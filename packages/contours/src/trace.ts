@@ -29,7 +29,17 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
 
   for (let j = -1; j < h; j++) {
     let leftTop = -Infinity, leftBottom = -Infinity;
+    const upper = j * w + 1, lower = upper + w, inner = j >= 0 && j < h - 1;
     for (let i = -1; i < w; i++) {
+      // Empty space, most of a fine raster of thin lines: on to the first sample that is not.
+      if (inner && !(leftTop > iso) && !(leftBottom > iso)) {
+        const from = i;
+        while (i < w - 1 && !(field[upper + i]! > iso) && !(field[lower + i]! > iso)) i++;
+        if (i > from) {
+          leftTop = field[upper + i - 1]!;
+          leftBottom = field[lower + i - 1]!;
+        }
+      }
       // Corners clockwise on screen: tl, tr, br, bl.
       // Reuse the previous cell's right pair as the left pair.
       const v0 = leftTop, v3 = leftBottom;

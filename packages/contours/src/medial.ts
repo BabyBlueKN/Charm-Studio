@@ -17,11 +17,13 @@ import { marchingSquares } from './trace';
 import type { Region, Ring } from './types';
 
 const INF = 1e20;
+/** No squared distance on a raster (pixels²) is as large as this. */
+const FAR = 2 ** 30;
 /** Fewer touching cells than this are the tip of a corner, not a line. */
 const TIP_CELLS = 24;
 
-/** Fill `mask` (nx × ny, pixel centres at x0 + (i + ½)·px, y0 + (j + ½)·px) with the even-odd interior of the rings. */
-export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: number, ny: number, mask: Uint8Array): void {
+/** Fill `mask` (nx × ny, pixel centres at x0 + (i + from + ½)·px, y0 + (j + from + ½)·px) with the even-odd interior of the rings. */
+export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: number, ny: number, mask: Uint8Array, from = 0): void {
   const edges: number[] = [];
   for (const g of rs)
     for (const r of [g.outer, ...g.holes])
@@ -34,13 +36,13 @@ export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: 
   const rows: number[][] = Array.from({ length: ny }, () => []);
   for (let k = 0; k < edges.length; k += 4) {
     const ya = edges[k + 1]!, yb = edges[k + 3]!;
-    const j0 = Math.max(0, Math.ceil((Math.min(ya, yb) - y0) / px - 0.5));
-    const j1 = Math.min(ny - 1, Math.floor((Math.max(ya, yb) - y0) / px - 0.5));
+    const j0 = Math.max(0, Math.ceil((Math.min(ya, yb) - y0) / px - 0.5) - from);
+    const j1 = Math.min(ny - 1, Math.floor((Math.max(ya, yb) - y0) / px - 0.5) - from);
     for (let j = j0; j <= j1; j++) rows[j]!.push(k);
   }
   const xs: number[] = [];
   for (let j = 0; j < ny; j++) {
-    const yc = y0 + (j + 0.5) * px;
+    const yc = y0 + (j + from + 0.5) * px;
     xs.length = 0;
     for (const k of rows[j]!) {
       const ax = edges[k]!, ay = edges[k + 1]!, bx = edges[k + 2]!, by = edges[k + 3]!;
@@ -49,11 +51,28 @@ export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: 
     }
     xs.sort((p, q) => p - q);
     for (let k = 0; k + 1 < xs.length; k += 2) {
-      const i0 = Math.max(0, Math.ceil((xs[k]! - x0) / px - 0.5));
-      const i1 = Math.min(nx - 1, Math.ceil((xs[k + 1]! - x0) / px - 0.5) - 1);
+      const i0 = Math.max(0, Math.ceil((xs[k]! - x0) / px - 0.5) - from);
+      const i1 = Math.min(nx - 1, Math.ceil((xs[k + 1]! - x0) / px - 0.5) - 1 - from);
       for (let i = i0; i <= i1; i++) mask[j * nx + i] = 1;
     }
   }
+}
+
+/** For every pixel the row of the nearest site in its own column, the earlier one on ties; −1 without any. */
+function nearestInColumn(site: Uint8Array, nx: number, ny: number): Int32Array {
+  const colRow = new Int32Array(nx * ny);
+  for (let j = 0, k = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++, k++) colRow[k] = site[k] ? j : j ? colRow[k - nx]! : -1;
+  const below = new Int32Array(nx).fill(-1);
+  for (let j = ny - 1; j >= 0; j--) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (site[k]) below[i] = j;
+      const up = colRow[k]!, down = below[i]!;
+      if (down >= 0 && (up < 0 || down - j < j - up)) colRow[k] = down;
+    }
+  }
+  return colRow;
 }
 
 /**
@@ -66,18 +85,7 @@ export function edt(site: Uint8Array, nx: number, ny: number): { d2: Float64Arra
   const near = new Int32Array(n).fill(-1);
   // Pass 1, columns: distance to the nearest site in the same column, and its row.
   // Contiguous scans avoid strided writes. Preserve the earlier row on ties.
-  const colRow = new Int32Array(n);
-  for (let k = 0; k < n; k++)
-    colRow[k] = site[k] ? Math.floor(k / nx) : k < nx ? -1 : colRow[k - nx]!;
-  const below = new Int32Array(nx).fill(-1);
-  for (let j = ny - 1; j >= 0; j--) {
-    for (let i = 0; i < nx; i++) {
-      const k = j * nx + i;
-      if (site[k]) below[i] = j;
-      const up = colRow[k]!, down = below[i]!;
-      if (down >= 0 && (up < 0 || down - j < j - up)) colRow[k] = down;
-    }
-  }
+  const colRow = nearestInColumn(site, nx, ny);
   const v = new Int32Array(nx);
   const z = new Float64Array(nx + 1);
   const f = new Float64Array(nx);
@@ -142,6 +150,8 @@ export interface MedialOptions {
   widthMm: number;
   /** Only where the artwork is narrower than this (mm); default `widthMm`: a wider part holds the disk anyway. */
   below?: number;
+  /** Only where it is at least this wide (mm); default everywhere. */
+  from?: number;
   /**
    * How far apart the two nearest edge points must be, as a share of the distance to the edge, to
    * count as the middle of a line; default 1.6. Two sides of a line give 2, a square corner 1.41.
@@ -165,29 +175,50 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   if (!tb) return [];
   const R = o.widthMm / 2;
   const pad = 2 * o.widthMm + 1;
-  const x0r = tb.min[0] - pad, y0r = tb.min[1] - pad;
   const wMm = tb.max[0] - tb.min[0] + 2 * pad, hMm = tb.max[1] - tb.min[1] + 2 * pad;
   const px = Math.max(o.pixelMm, Math.sqrt((wMm * hMm) / o.maxPixels));
-  const nx = Math.ceil(wMm / px), ny = Math.ceil(hMm / px);
-  const x0 = x0r, y0 = y0r;
+  // The disks reach no farther than their radius: whole cells of the margin beyond that are left out, on the same grid.
+  const spare = Math.max(0, Math.floor((pad - R) / px) - 6);
+  const nx = Math.ceil(wMm / px) - 2 * spare, ny = Math.ceil(hMm / px) - 2 * spare;
+  const x0 = tb.min[0] - pad, y0 = tb.min[1] - pad;
   const n = nx * ny;
   const inside = new Uint8Array(n);
-  rasterize(artwork, x0, y0, px, nx, ny, inside);
+  rasterize(artwork, x0, y0, px, nx, ny, inside, spare);
   const thinMask = new Uint8Array(n);
-  rasterize(thin, x0, y0, px, nx, ny, thinMask);
+  rasterize(thin, x0, y0, px, nx, ny, thinMask, spare);
   // Distance from inside pixels to the nearest outside pixel, with that pixel (the boundary point).
   const outside = new Uint8Array(n);
   for (let k = 0; k < n; k++) outside[k] = inside[k] ? 0 : 1;
-  const { d2, near } = edt(outside, nx, ny);
+  const colRow = nearestInColumn(outside, nx, ny);
   // Medial pixels: where the nearest boundary point jumps across the stroke between neighbours.
   // A real centre line separates the two sides of a stroke (about 2·D apart); a boundary wiggle
   // makes only a small jump, so it adds no spur.
   const seed = new Uint8Array(n);
   const rPx = R / px;
-  const below = (o.below ?? o.widthMm) / 2 / px;
+  const below = (o.below ?? o.widthMm) / 2 / px, from = (o.from ?? 0) / 2 / px;
   let seeds = 0;
+  // Lines cover a small part of the raster, and only their pixels need the nearest boundary point:
+  // each looks along its own row, as far as a nearer one can be (the same answer as `edt`).
+  const near = new Int32Array(n).fill(-2);
+  const nearest = (k: number) => {
+    if (near[k]! !== -2) return near[k]!;
+    const j = Math.floor(k / nx), i = k - j * nx;
+    let best = below + 3, at = -1;
+    best *= best;
+    for (let dx = 0; dx * dx <= best; dx++)
+      for (let side = dx ? -1 : 1; side <= 1; side += 2) {
+        const x = i + side * dx;
+        if (x < 0 || x >= nx) continue;
+        const y = colRow[j * nx + x]!;
+        if (y < 0) continue;
+        const d = dx * dx + (y - j) * (y - j);
+        // Ties: the leftmost.
+        if (d < best || (d === best && (at < 0 || x < at % nx))) { best = d; at = y * nx + x; }
+      }
+    return (near[k] = at);
+  };
   const jump = (a: number, b: number) => {
-    const fa = near[a]!, fb = near[b]!;
+    const fa = nearest(a), fb = nearest(b);
     if (fa < 0 || fb < 0) return 0;
     const dx = (fa % nx) - (fb % nx), dy = Math.floor(fa / nx) - Math.floor(fb / nx);
     return dx * dx + dy * dy;
@@ -196,8 +227,10 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
     for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i;
       if (!inside[k] || !thinMask[k]) continue;
-      const D = Math.sqrt(d2[k]!) - 0.5; // to the boundary, half a pixel nearer than the outside pixel centre
-      if (D >= below) continue; // a disk here would lie inside the artwork anyway
+      const at = nearest(k);
+      if (at < 0) continue;
+      const D = Math.hypot((at % nx) - i, Math.floor(at / nx) - j) - 0.5; // to the boundary, half a pixel nearer than the outside pixel centre
+      if (D >= below || D < from) continue; // a disk here would lie inside the artwork anyway
       const lim = Math.max(3, (o.jump ?? 1.6) * D);
       const lim2 = lim * lim;
       if (jump(k, k + 1) > lim2 || jump(k, k - 1) > lim2 || jump(k, k + nx) > lim2 || jump(k, k - nx) > lim2) {
@@ -213,13 +246,13 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   // Only samples within one cell of a disk can participate in a crossing.
   // For sparse seeds stamp exact squared distances in that neighbourhood.
   const reach = Math.ceil(rPx + 1);
-  const e = seeds * (2 * reach + 1) ** 2 < 8 * n
+  const e = seeds * (2 * reach + 1) ** 2 < 40 * n
     ? diskDistances(seed, nx, ny, reach)
     : edt(seed, nx, ny).d2;
-  const field = new Float32Array(n);
-  for (let k = 0; k < n; k++) field[k] = rPx - 0.5 - Math.sqrt(e[k]!);
+  const field = new Float32Array(n).fill(-INF);
+  for (let k = 0; k < n; k++) if (e[k]! < FAR) field[k] = rPx - 0.5 - Math.sqrt(e[k]!);
   const rings = marchingSquares(field, nx, ny, 0);
-  const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + x * px, y0 + y * px] as [number, number]));
+  const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + (x + spare) * px, y0 + (y + spare) * px] as [number, number]));
   return ringsToRegions(mm);
 }
 
@@ -248,8 +281,8 @@ function dropTips(seed: Uint8Array, nx: number, ny: number): number {
   return gone;
 }
 
-function diskDistances(seed: Uint8Array, nx: number, ny: number, reach: number): Float64Array {
-  const distances = new Float64Array(seed.length).fill(INF);
+function diskDistances(seed: Uint8Array, nx: number, ny: number, reach: number): Int32Array {
+  const distances = new Int32Array(seed.length).fill(FAR);
   for (let k = 0; k < seed.length; k++) {
     if (!seed[k]) continue;
     const x = k % nx, y = Math.floor(k / nx);

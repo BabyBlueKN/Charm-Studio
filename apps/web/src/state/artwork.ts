@@ -13,10 +13,12 @@ import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CutL
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, staysHere, toast, useApp } from './app';
-import { designChecks, isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, mirrorPieces, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
+import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
+import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupChoices, slicePieces, type HandEdit, type WaitingCuts, mirrorPieces, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
+import { putTogether } from './lineGroups';
+import { ungroup } from './ungroup';
 import { didNotWork } from './wording';
 
 const report = (r: DesignResult): boolean => {
@@ -178,32 +180,6 @@ export function setPiecesHeight(stampId: NodeId, ids: readonly string[], heightM
   return edit(stampId, `Set ${count(ids, 'piece')} to ${heightMm} mm high`, (d) => setPieceHeight(d, ids, heightMm));
 }
 
-/**
- * Every line of the pieces thicker (above 0) or thinner, in one undo step; the pieces stay chosen.
- * Runs in the contour worker, so a detailed picture does not stall the page.
- */
-export async function widenLines(stampId: NodeId, ids: readonly string[], deltaMm: number): Promise<boolean> {
-  const n = stampNode(stampId);
-  ids = free(stampId, ids);
-  if (!n || !ids.length) return false;
-  if (n.locked) return report({ ok: false, message: `${n.name} is locked. Unlock it to change it.` });
-  const thicker = deltaMm > 0;
-  try {
-    const r = await designChecks().lineWidth(designOf(n), [...ids], deltaMm);
-    if (stampNode(stampId) !== n) throw new Error('The picture changed while this ran. Try again.');
-    if (!r.changed.length) {
-      toast(thicker ? 'There is no room to make these lines thicker.' : 'These lines cannot be made thinner.', 'info');
-      return false;
-    }
-    if (!report(commitDesign(stampId, r.design, thicker ? 'Make lines thicker' : 'Make lines thinner'))) return false;
-    useWorkspace.setState({ pieceSel: { stampId, ids: [...r.changed, ...r.blocked] } });
-    return true;
-  } catch (e) {
-    toast(didNotWork(thicker ? 'Making the lines thicker' : 'Making the lines thinner', e), 'error');
-    return false;
-  }
-}
-
 export function solidPieces(stampId: NodeId, ids: readonly string[]): boolean {
   ids = free(stampId, ids);
   if (!ids.length) return false;
@@ -334,7 +310,7 @@ export function pieceTarget(): { stamp: StampNode; ids: string[] } | null {
 }
 
 /**
- * Keys for the selected pieces (Delete, arrows, Ctrl+D, Escape). Used by the 2D view and by the
+ * Keys for the selected pieces (Delete, arrows, Ctrl+D, Ctrl+G, Escape). Used by the 2D view and by the
  * application shortcuts, so Delete never removes the whole stamp while pieces are selected,
  * wherever the keyboard focus is. Returns true when the key was used.
  */
@@ -347,7 +323,11 @@ export function pieceKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; s
   // The 3D view shows the stamp itself, the picture mirrored: right is right there too.
   const right = useWorkspace.getState().view === '3d' && t.stamp.settings.mirror ? -step : step;
   if (ctrl && k === 'd') copyPieces(t.stamp.id, t.ids);
-  else if (ctrl) return false;
+  else if (ctrl && k === 'g') {
+    if (e.shiftKey) void ungroup(t.stamp.id, t.ids);
+    // One piece, or one group already: nothing to do, and nothing to say.
+    else if (groupChoices(t.stamp.artwork.design!, t.ids).group) groupChosen(t.stamp.id, t.ids);
+  } else if (ctrl) return false;
   else if (k === 'delete' || k === 'backspace') removePieces(t.stamp.id, t.ids);
   else if (k === 'escape') clearPieces();
   else if (k === 'arrowleft') movePieces(t.stamp.id, t.ids, -right, 0);
@@ -385,10 +365,11 @@ export function addLinePoint(stampId: NodeId, id: string, at: XY): boolean {
 export function removeLinePoint(stampId: NodeId, id: string, k: number): boolean {
   return edit(stampId, 'Remove a line point', (d) => deletePathPoint(d, id, k));
 }
-/** Make the pieces one group, or take their groups apart: one undo step, and the pieces stay selected. */
-export function setPiecesGrouped(stampId: NodeId, ids: readonly string[], together: boolean): boolean {
-  const ok = edit(stampId, together ? `Group ${count(ids, 'piece')}` : 'Ungroup pieces', (d) => (together ? groupPieces(d, ids) : ungroupPieces(d, ids)));
-  if (ok) useWorkspace.setState({ pieceSel: { stampId, ids: [...ids] } });
+/** Make one of the pieces: what they were before Ungroup, or a group. One undo step, and it is chosen. Ungroup is in state/ungroup.ts. */
+export function groupChosen(stampId: NodeId, ids: readonly string[]): boolean {
+  let now: string[] = [];
+  const ok = edit(stampId, `Group ${count(ids, 'piece')}`, (d) => { now = putTogether(d, ids); });
+  if (ok) useWorkspace.setState({ pieceSel: { stampId, ids: now } });
   return ok;
 }
 

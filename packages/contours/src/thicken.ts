@@ -35,8 +35,8 @@ export interface ThickenOptions {
   centreLine?: boolean;
   /** Fair the edges that grew (W-64), as smooth as the drawing's own; without it they are as before. */
   fair?: FairOptions | null;
-  /** Read-only sizing hint. Step growth and spacing checks can still change the outline. */
-  onCentreLine?: (regions: Region[]) => void;
+  /** Read-only sizing hint, once everything has grown: tidying up afterwards moves the outer edge by a few thousandths of a millimetre at most. */
+  onGrown?: (regions: Region[]) => void;
 }
 
 export interface Alternative {
@@ -86,7 +86,7 @@ const box = (b: B) => rect(b.min[0], b.min[1], b.max[0], b.max[1]);
  * Where a detail may not grow because of the others: within `d` of them, but not on its own far
  * side. A line lying in between keeps the space as it is, however much it grows away from them.
  */
-const keptFrom = (others: Region[], own: Region[], d: number, tol?: number) => touching(difference(offset(others, d, tol), own), others, 1e-9);
+const keptFrom = (others: Region[], own: Region[], d: number, tol = 0.002) => touching(difference(offset(others, d, tol), own), others, 1e-9);
 
 /**
  * One growth step from every seed (a thin part, or a whole detail for uniform growth). Seeds are
@@ -407,6 +407,8 @@ function ontoDrawing(x: Ring, edges: EdgeIndex): Ring {
 const GROWTH_TOL = 0.1, GROWTH_WAVE = 3, GROWTH_GRAIN = 0.07;
 /** Edges shorter than this many line widths (a button's cross, a snap) are only trimmed: a curve would change their shape. */
 const SMALL = 16;
+/** Up to so many places are searched one by one; cutting out more takes longer than the whole. */
+const FEW = 40;
 
 /**
  * Growing step by step leaves fins and notches much smaller than any line. The fins go unless the
@@ -424,7 +426,11 @@ function trimGrowth(r: Region[], a: Region[], edges: EdgeIndex, w: number, gap: 
     let next = touching(union(opening([g], k, tol), mine), mine, 1e-9);
     const fins = difference([g], next).filter((x) => regionArea(x) > 1e-5);
     if (fins.length) {
-      const thin = difference(thinParts(next, w, FIND_TOL), offset(thinParts([g], w, FIND_TOL), 3 * FIND_TOL)).filter((x) => regionArea(x) > 1e-4);
+      // Only beside a fin that went can a part have become thin.
+      const spots = fins.map((x) => pad(bb(x), w));
+      const near = (x: Region[], at: B[]) => thinParts(at.length > FEW ? x : intersection(x, at.map((s) => box(pad(s, 2 * w)))), w, FIND_TOL);
+      const now = near(next, spots).filter((x) => { const b = bb(x); return regionArea(x) > 1e-4 && spots.some((s) => hit(s, b)); });
+      const thin = now.length ? difference(now, offset(near([g], now.map((x) => pad(bb(x), w))), 3 * FIND_TOL)).filter((x) => regionArea(x) > 1e-4) : [];
       if (thin.length) next = union(next, touching(fins, offset(thin, w / 2), 1e-9));
     }
     if (!same(next, g)) next = [g];
@@ -520,9 +526,13 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
     return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide), spaces).map((q) => touching(q, inner, 1e-9));
   };
   const all = [box(bounds(r)!)];
-  const before = [offset(seen(r, false)[0]!, 3 * FIND_TOL), gaps];
+  let before: Region[][] | undefined;
   for (const share of [0.3, 0.05]) {
-    const worse = seen(next).flatMap((x, i) => difference(x, before[i]!)).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
+    const now = seen(next).map((x) => x.filter((q) => regionArea(q) > 1e-3));
+    if (!now.some((x) => x.length)) break;
+    // Looked up before anything is held, so around all that grew.
+    before ??= [offset(seen(r, false)[0]!, 3 * FIND_TOL), gaps];
+    const worse = now.flatMap((x, i) => difference(x, before![i]!)).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
     if (!worse.length) break;
     held = [...held, ...worse.map((b) => ({ b, share }))];
     const at = (p: readonly [number, number]) => held.reduce((m, x) => (p[0] >= x.b.min[0] && p[0] <= x.b.max[0] && p[1] >= x.b.min[1] && p[1] <= x.b.max[1] ? Math.min(m, x.share) : m), 1);
@@ -604,7 +614,6 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : [], thinOf, !!o.fair);
     r = res.r;
     if (res.grew) iterations++;
-    o.onCentreLine?.(r);
     pockets += res.pockets;
   }
   if (w > 0) {
@@ -613,6 +622,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     r = res.r;
     iterations += res.iterations;
     pockets += res.pockets;
+    o.onGrown?.(r);
   }
 
   // Spacing safety pass. Growth from several seeds can leave a space narrower than the minimum that

@@ -1,6 +1,6 @@
 /** W-16a: a first-time user, in simple mode: the welcome screen, a ready-made shape, a finished set; then the 3D Editor and back. */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 

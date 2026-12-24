@@ -10,6 +10,7 @@ import * as A from '../state/actions';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { closePages, openedPage, openPage } from '../state/pages';
 import { artOwnsKeys, pieceKey } from '../state/artwork';
+import { ungroupStamp } from '../state/ungroup';
 import { pickUpSelection } from '../state/carry';
 import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
@@ -132,7 +133,7 @@ function run({ id, shift }: Resolved): boolean {
     placeOnFace: () => A.setTool(useApp.getState().tool === 'placeOnFace' ? 'select' : 'placeOnFace'),
     pickUp: () => void pickUpSelection(),
     group: () => void A.groupSelection(),
-    ungroup: () => A.ungroupSelection(),
+    ungroup: () => void (ungroupStamp() || A.ungroupSelection()),
     solid: () => A.setRole('solid'),
     hole: () => A.setRole('hole'),
     hide: () => {

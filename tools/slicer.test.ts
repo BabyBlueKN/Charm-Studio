@@ -12,7 +12,7 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { CODE_NAMES, FILAMENT_CODE_NAMES, FILAMENT_SETTINGS, PRINT_SETTINGS } from '@charm-studio/printopt';
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
-import { LIMITS, SLICER_PATH as AT, slicerRequests, slicerSettings, type Limits, type SlicerRequests } from './slicer';
+import { LIMITS, SLICER_PATH as AT, slicerRequests, slicerSettings, type Limits, type SlicerRequests, warnedOf } from './slicer';
 
 const LOGIN = 'owner@example.com', HOST = 'pc.example.ts.net', SITE = `https://${HOST}`;
 let root = '', program = '', base = '';
@@ -38,7 +38,7 @@ else if (mode === 'big') { writeFileSync(join(out, 'plate_1.gcode'), Buffer.allo
 else if (mode !== 'nothing') {
   writeFileSync(join(out, 'plate_1.gcode'), '<script>alert(1)</script>');
   writeFileSync(join(out, 'plate_2.gcode'), 'G1 X1');
-  writeFileSync(join(out, 'result.json'), 'secret');
+  writeFileSync(join(out, 'result.json'), mode === 'warns' ? JSON.stringify({ sliced_plates: [{ id: 1, warning_message: 'It seems object secret has floating regions. Please re-orient' }, { id: 2, warning_message: '' }] }) : 'secret');
   writeFileSync(join(out, 'plate_x.gcode'), 'secret');
 }`;
 const mode = (m: string) => writeFileSync(join(root, 'mode'), m);
@@ -473,6 +473,17 @@ describe('what is said', () => {
     for (const s of said) expect(s).not.toMatch(/secret|[\\/]|gcode|fake/);
     expect(logs.flatMap((l) => l.mock.calls)).toEqual([]);
     logs.forEach((l) => l.mockRestore());
+  });
+
+  it('what the program warns of is told in a word of ours, never in its own text', async () => {
+    mode('warns');
+    const { run } = await serve(), done = await run();
+    expect(done).toMatchObject({ state: 'done', plates: [{ plate: 1, words: ['floating'] }, { plate: 2 }] });
+    expect(JSON.stringify(done)).not.toContain('secret');
+    const of = (...list: unknown[]) => [...warnedOf(JSON.stringify({ sliced_plates: list }))];
+    expect(of({ id: 1, warning_message: "It seems object a has floating cantilever. Please" }, { id: 2, warning_message: "Object can't be printed for empty layer between 1 and 2" }, { id: 3, warning_message: 'Unsupported overhangs were detected.\nModel a' }, { id: 4, warning_message: 'Something new' }, { id: 5, warning_message: ' ' }))
+      .toEqual([[1, ['leans-out']], [2, ['empty-layer']], [3, ['unsupported']], [4, ['other']]]);
+    for (const bad of ['', 'x', 'null', '[]', '{"sliced_plates":5}', '{"sliced_plates":[null,{"id":"1","warning_message":"x"},{"id":1,"warning_message":7}]}']) expect([...warnedOf(bad)], bad).toEqual([]);
   });
 
   it('without Bambu Studio: the page is not told that it is there, and nothing is taken', async () => {

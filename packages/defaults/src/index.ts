@@ -685,8 +685,6 @@ export const studioDefaults = {
    * value: the jumpsuit's drawn lines are 0.5-1.2 mm after thickening (CX-09 used 1.5 mm).
    */
   lineMaxWidthMm: 1.5,
-  /** One click on Thicker or Thinner in the picture changes every line by this much (mm): one 0.2 mm nozzle line. */
-  lineWidthStepMm: 0.2,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,
@@ -1431,4 +1429,53 @@ export const ballDefaults = {
    * arms of figures about 12 cm high turned out to have room for.
    */
   test: { ballMm: 10, roomsMm: [0, 0.05, 0.1] },
+} as const;
+
+/**
+ * "Look at these" on the Print page (W-65, apps/web/src/printing/lookFor.ts): what in the sliced layers may go wrong. Widths of lines and heights
+ * of layers come from the G-code itself; these are only shares of them, and sizes that no setting gives. Lead defaults, checked on sliced files
+ * (docs/design/PRINT_WORKSPACE.md) and NOT TESTED in print. Rather too few than too many: a list that cries wolf is not read.
+ */
+export const lookDefaults = {
+  /** A line rests on another when their middles are at most this many line widths apart: side by side, with a little to spare for curves. */
+  reachLines: 1.2,
+  /** So many lines beside each other hold on to the first one, over the edge of what is below: a ledge of about 2 mm. */
+  ledgeLines: 5,
+  /** How much lower than expected something may lie and still hold, as a share of the layer: heights are written rounded. */
+  slackLayers: 0.3,
+  /** A stretch between two held ends is a bridge when it is at most this much longer than straight. */
+  straight: 1.15,
+  /** A longer bridge sags: the same as in the check of the model. */
+  bridgeMaxMm: printCheckDefaults.bridgeMaxMm,
+  /** Held at both ends, this many times the room between two lines of filling is short enough whatever its shape. */
+  fillingGaps: 1.5,
+  /** So many line widths of plastic in the air, in one place, are worth a word: about 7 mm for a 0.4 mm nozzle. Less is a loose thread. */
+  airLines: 18,
+  /** More than this in one place makes a mess rather than a blemish, mm. */
+  airBadMm: 40,
+  /** Air this near each other, across and up, is one place, mm. */
+  nearMm: 6,
+  nearLayers: 4,
+  /** Support that leaves marks on what shows: at least this much on a part, and in one place, mm2. */
+  skinMm2: 30,
+  skinPlaceMm2: 4,
+  /** A cut face this near the support is the one it touches, mm. */
+  skinNearMm: 1,
+  /** Slowed down as far as it goes, a layer still takes less than this share of the time it needs to cool; over this much height, mm. */
+  hotShare: 0.4,
+  hotMm: 3,
+  /** What touches the plate, with its brim, is less than this share of the widest layer and less than this, mm2; for parts higher than this, mm. */
+  bareShare: 0.1,
+  bareMm2: 25,
+  bareHighMm: 6,
+  /** Support that begins to carry a part this low holds it, however small its foot: there is little to push against below it, mm. It carries once so much of the part lies on it, mm2. */
+  carriedMm: 3,
+  carriedMm2: 4,
+  /** Thrown away: more than this share of all, or this much and a third, g. */
+  wasteShare: 0.5,
+  wasteGrams: 50,
+  /** An order that saves less than this is not offered, g. */
+  saveGrams: 10,
+  /** Rows in sight; the rest behind one button. */
+  shown: 6,
 } as const;

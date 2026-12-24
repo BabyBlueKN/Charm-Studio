@@ -119,7 +119,7 @@ export interface ProcessArtwork {
 }
 
 /** A sizing trial this near to the last one (as a part of the size) is the last one, scaled: a line 0.5 mm wide changes by at most 0.001 mm. */
-const SAME_TRACE = 2e-3;
+export const SAME_TRACE = 2e-3;
 
 /** A processed picture made slightly larger or smaller. */
 export function rescaled(r: ProcessResult, k: number): ProcessResult {

@@ -1,0 +1,69 @@
+/** "Look at these" in words (W-65, slice 4): one row for each fault, the worst first. What is found comes from `printing/lookFor.ts` and from Bambu Studio. */
+import { lookDefaults } from '@charm-studio/defaults';
+import type { Fault, FaultKind, Place } from '../printing/lookFor';
+import type { ShownPlate, SlicerWord } from '../printing/shownLayers';
+import { wasteOf } from './fewer';
+
+export type LookKind = FaultKind | 'waste' | SlicerWord;
+export interface LookRow {
+  key: string;
+  kind: LookKind;
+  /** 3: may spoil the print. 2: may spoil a place. 1: a blemish, or a waste. */
+  grade: 1 | 2 | 3;
+  line: string;
+  /** Behind the "?", each a line of its own. */
+  help: string[];
+  /** To go to, the worst first. */
+  places: Place[];
+  fault?: Fault;
+}
+
+const mm = (v: number): string => `${v < 10 ? Math.round(v) || '1' : 5 * Math.round(v / 5)} mm`;
+const area = (mm2: number): string => (mm2 >= 100 ? `${(mm2 / 100).toFixed(mm2 < 1000 ? 1 : 0)} cm²` : `${Math.max(1, Math.round(mm2))} mm²`);
+const OURS = 'Our estimate from the layers, not tested in print.', THEIRS = 'Bambu Studio says so. It does not say where.';
+
+/** "Starts in the air: Body", or "4 places in the air: Body". */
+function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help'> {
+  const n = f.places.length, on = f.part ? `: ${f.part.name}` : '', most = Math.max(0, ...f.places.map((p) => p.mm));
+  switch (f.kind) {
+    case 'air': return { grade: f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${n > 1 ? `${n} places start` : 'Starts'} in the air${on}`, help: [`About ${mm(f.much)} of line has nothing below it, so it sags or comes loose.`, 'Support there helps, or turn the part.', OURS] };
+    case 'sags': return { grade: 2, line: `Long bridge may sag${on}`, help: [`A line spans about ${mm(f.much)} with nothing below. Over ${lookDefaults.bridgeMaxMm} mm it often hangs through.`, 'Support there helps, or turn the part.', OURS] };
+    case 'falls': case 'wobbles': return { grade: f.kind === 'falls' ? 3 : 2, line: `${f.kind === 'falls' ? 'May be knocked over' : 'May wobble'}${on}`, help: [f.thin ? `It is thin for its height: from about ${mm(f.places[0]!.at[2])} up the nozzle can push it aside.` : `It touches the plate on ${area(f.much)} only, which is little for its height.`, f.brim ? 'A brim, a prop or another side down helps.' : 'A prop or another side down helps. A brim alone is not enough.', 'Our estimate from its shape, not tested in print.'] };
+    case 'bare': return { grade: 3, line: `Hardly touches the plate${on}`, help: [`Its first layer covers only ${area(f.much)}, so it may come off.`, 'A brim, support or another side down helps.', OURS] };
+    case 'skin': return { grade: 1, line: `Support marks what shows${on}`, help: [`Support touches about ${area(f.much)} of it that can be seen${n > 1 ? `, in ${n} places` : ''}. It leaves a rough surface there.`, 'Turn the part so that it lies on a cut face, or keep it.', OURS] };
+    case 'hot': return { grade: 1, line: `${n > 1 ? 'Tips' : 'Tip'} may stay soft${on}`, help: [`Each layer there takes only about ${Math.max(1, Math.round(f.much))} s, too little to cool${most < 3 ? ' so small a tip' : ''}. It may come out blobby.`, 'More parts on the plate give it time.', OURS] };
+  }
+}
+const SAYS: Readonly<Record<SlicerWord, Pick<LookRow, 'grade' | 'line' | 'help'>>> = {
+  'empty-layer': { grade: 3, line: 'Too thin to print somewhere', help: ['A part has layers with nothing in them: it is too thin there, or has a hole. What is above would start in the air.', THEIRS] },
+  floating: { grade: 2, line: 'Something starts in the air', help: ['A small piece has nothing below it.', 'Support helps, or turn the part.', THEIRS] },
+  'leans-out': { grade: 2, line: 'Something leans out far', help: ['A piece leans out with nothing below it.', 'Support helps, or turn the part.', THEIRS] },
+  unsupported: { grade: 1, line: 'An overhang without support', help: ['Some of a part leans out where no support was made. Often it is small.', THEIRS] },
+  other: { grade: 2, line: 'Bambu Studio has a warning', help: ['It is one we do not know. Save the file and slice it in Bambu Studio to read it.'] },
+};
+/** What the slicer warns of that the layers show as well, with the place. */
+const SAME: Partial<Record<SlicerWord, readonly FaultKind[]>> = { floating: ['air'], 'leans-out': ['air', 'sags'], unsupported: ['air', 'sags'], 'empty-layer': ['air'] };
+
+/** Much of it goes into the bin: more than half, or a good deal and a third. */
+export function wastes(p: ShownPlate): boolean {
+  const bin = wasteOf(p);
+  return p.changes > 0 && (bin > lookDefaults.wasteShare * p.grams || (bin >= lookDefaults.wasteGrams && bin > p.grams / 3));
+}
+
+/** `own`: parts of the project have support made here. */
+export function looksOf(p: ShownPlate, own = false): LookRow[] {
+  const rows: (LookRow & { much: number })[] = [], seen = new Map<string, number>();
+  for (const f of p.faults) {
+    const id = `${f.kind} ${f.part?.id ?? ''}`, n = seen.get(id) ?? 0;
+    seen.set(id, n + 1);
+    rows.push({ key: n ? `${id} ${n}` : id, kind: f.kind, ...words(f), places: f.places, fault: f, much: f.much });
+  }
+  // On our own support it is meant to: the slicer does not know that it is one.
+  for (const w of p.words) if (!(w === 'floating' && own && p.sinks) && !SAME[w]?.some((k) => p.faults.some((f) => f.kind === k))) rows.push({ key: w, kind: w, ...SAYS[w], places: [], much: 0 });
+  if (wastes(p)) {
+    const bin = wasteOf(p);
+    rows.push({ key: 'waste', kind: 'waste', grade: 1, line: `${Math.round(bin)} of ${Math.round(p.grams)} g is thrown away`, help: ['Mostly plastic flushed out of the nozzle when the filament changes.', 'Fewer filaments, or parts on plates of their own, need fewer changes.', 'The total is Bambu Studio’s, the share is worked out here.'], places: [], much: 1e9 });
+  }
+  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'floating', 'leans-out', 'falls', 'bare', 'wobbles', 'sags', 'other', 'waste', 'skin', 'unsupported', 'hot'];
+  return rows.sort((a, b) => b.grade - a.grade || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.much - a.much).map(({ much: _, ...r }) => r);
+}

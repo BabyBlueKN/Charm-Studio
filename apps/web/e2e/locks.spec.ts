@@ -1,5 +1,5 @@
 /** The lock between the stamp and its cutter (owner, 2026-12-16): its switch, the cutter's holes, and a plate of loose locks. */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';

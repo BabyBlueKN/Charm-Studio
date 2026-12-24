@@ -2,6 +2,8 @@ import { newId } from '@charm-studio/core';
 import { nearestOnPath } from '@charm-studio/contours';
 import { changePoints, handles, pointPaths, type PointAction } from '../state/points';
 import { PictureActions, PieceSliders } from './PieceSliders';
+import { SLIDERS_ABOVE, SLIDERS_WIDE } from './besidePicture';
+import { useLines } from '../state/lineMarks';
 /**
  * 2D artwork view: an orthographic editor aligned to the stamp's artwork face. It edits the same
  * design the 3D model is built from (schema 14 `StampArtwork.design`) through state/artwork, so
@@ -24,7 +26,8 @@ import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { groupChosen, editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { canUngroup, ungroup } from '../state/ungroup';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
 import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
@@ -221,6 +224,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const [half, setHalf] = useState<{ design: CookieDesign; cuts: WaitingCuts } | null>(null);
   const waiting: WaitingCuts = tool === 'cut' && half && half.design === d ? half.cuts : {};
   const waitingLines = [...new Set(Object.values(waiting).flat())];
+  const pieceBoxes = useMemo(() => (d?.entities ?? []).filter((e) => !e.excluded).flatMap((e) => piecesBounds(d!, [e.id]) ?? []), [d]);
+  const ghost = useLines((s) => s.ghost?.stampId === stamp.id);
   const [eraserMm, setEraserMm] = useState<number>(workspaceDefaults.eraserMm[1]);
   const [pushMm, setPushMm] = useState<number>(workspaceDefaults.pushMm[1]);
   const simple = useSimple();
@@ -365,10 +370,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const holes = es.some((e) => e.kind !== 'stroke' && (e.holes?.length ?? 0) > 0);
     const hidden = es.length > 0 && es.every((e) => e.excluded);
     const n = ids.length;
-    const can = groupChoices(d, ids);
+    const can = { ...groupChoices(d, ids), ungroup: canUngroup(d, ids) !== 'no' };
     const together = [
-      can.group && { label: 'Group', icon: Group, disabled: locked, testId: 'menu-group', run: () => void setPiecesGrouped(stamp.id, ids, true) },
-      can.ungroup && { label: 'Ungroup', icon: Ungroup, disabled: locked, testId: 'menu-ungroup', run: () => void setPiecesGrouped(stamp.id, ids, false) },
+      can.group && { label: 'Group', icon: Group, keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: () => void groupChosen(stamp.id, ids) },
+      can.ungroup && { label: 'Ungroup', icon: Ungroup, keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: () => void ungroup(stamp.id, ids) },
       can.merge && { label: 'Merge into one piece', icon: SquaresUnite, disabled: locked, testId: 'menu-merge', run: () => void mergePieces(stamp.id, ids) },
     ];
     const all = { label: 'Select all pieces', icon: BoxSelect, keys: keyLabel('selectAll'), testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) };
@@ -741,13 +746,26 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const inset = 8 + (ruled ? RULER_LEFT_PX : 0);
   const contextTop = !frame ? 0 : frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44 - (ruled ? RULER_BOTTOM_PX : 0), frame.b[1] + 26);
   // Prefer the outside of the picture so the bar leaves neighbouring pieces available for Shift-click.
-  const sliderTop = frame && contextTop < frame.a[1] && frame.a[1] + frame.b[1] > size[1] && frame.b[1] + 124 < size[1]
-    ? frame.b[1] + 18
-    : contextTop > 126 && (frame && contextTop < frame.a[1] || contextTop + 150 > size[1]) ? contextTop - 80 : contextTop + 44;
   const contextWidth = simple && !cut ? 224 : 300;
   // Clear of the tools at the left, and of the properties, which have the same buttons.
   const contextLeft = Math.max(inset, room?.left ?? 0), contextRight = Math.min(size[0] - 8, room?.right ?? Infinity);
   const contextFits = !room || contextRight - contextLeft >= contextWidth || !document.querySelector('.props-window');
+  // The box with the sliders goes where it hides least of the chosen pieces and of the others, so that they can still be clicked, and not far off.
+  const sliderAt = ((): [number, number] => {
+    if (!frame) return [0, 0];
+    const left = room?.left ?? inset, right = Math.min(size[0] - 8, room?.right ?? Infinity), top = room?.top ?? 44, bottom = size[1] - SLIDERS_ABOVE, w = SLIDERS_WIDE, h = SLIDERS_ABOVE - 6;
+    const px = (b: { min: readonly number[]; max: readonly number[] }) => { const p = toPx([b.min[0]!, b.max[1]!]), q = toPx([b.max[0]!, b.min[1]!]); return [p[0], p[1], q[0], q[1]]; };
+    const others = pieceBoxes.map(px), mine = [frame.a[0], frame.a[1] - 24, frame.b[0], frame.b[1] + 20], bar = [contextLeft, contextTop - 4, contextLeft + contextWidth, contextTop + 40];
+    bar[0] = Math.min(Math.max(contextLeft, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(contextLeft, contextRight - contextWidth));
+    bar[2] = bar[0]! + contextWidth;
+    const mx = (frame.a[0] + frame.b[0]) / 2 - w / 2, my = (frame.a[1] + frame.b[1] - h) / 2;
+    const spots = [[mx, contextTop - h - 4], [mx, frame.a[1] - 24 - h], [mx, frame.b[1] + 22], [mx, contextTop + 42], [frame.b[0] + 14, my], [frame.a[0] - 14 - w, my], [left, top], [right - w, top], [left, bottom], [right - w, bottom], [left, my], [right - w, my]]
+      .map(([x, y]) => [Math.min(Math.max(left, x!), right - w), Math.min(Math.max(top, y!), bottom)] as const);
+    const over = (x: number, y: number, b: readonly number[]) => Math.max(0, Math.min(x + w, b[2]!) - Math.max(x, b[0]!)) * Math.max(0, Math.min(y + h, b[3]!) - Math.max(y, b[1]!));
+    const cost = ([x, y]: readonly [number, number]) => 4 * over(x, y, mine) + 8 * over(x, y, bar) + others.reduce((m, b) => { const o = over(x, y, b); return m + (o ? 20_000 + o : 0); }, 0) + 25 * Math.hypot(x - mx, y - my);
+    const best = spots.reduce((m, q) => (cost(q) < cost(m) ? q : m));
+    return [best[0] + w / 2, best[1]];
+  })();
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
@@ -781,9 +799,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
               : stamp.artwork.silhouette.map((g, i) => <path key={i} className="art-outline" d={regionPath(g)} />)}
             {!d && stamp.artwork.detail.map((g, i) => <path key={i} className="art-piece fixed" d={regionPath(g)} />)}
             {pieces.filter((p) => !picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={pushed?.get(p.e.id) ?? p.path} on={false} />)}
-            <g transform={previewTransform}>
+            <g transform={previewTransform} style={ghost ? { opacity: 0.3 } : undefined}>
               {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={moving?.id === p.e.id ? entityPath(moving) : pushed?.get(p.e.id) ?? p.path} on />)}
             </g>
+            {ghost && <PictureGhost px={v.s} />}
             {span && <polyline className="art-cut" data-testid="artwork-cut-preview" points={span.map((q) => `${q[0]},${q[1]}`).join(' ')} style={{ strokeWidth: (cutLine?.kind === 'stroke' ? cutLine.widthMm : 1) + 4 / v.s }} />}
             {cut?.pts.map((q, k) => q[0] !== undefined && q[1] !== undefined && (
               <circle key={k} className="art-cut-point" data-testid={`artwork-cut-point-${k}`} cx={q[0]} cy={q[1]} r={5 / v.s} style={{ strokeWidth: 1.5 / v.s }} />
@@ -914,7 +933,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       )}
 
       {d && frame && first && !preview && !cut && (tool === 'select' || tool === 'cut') && !drag && (
-        <PieceSliders stamp={stamp} ids={picked} x={(frame.a[0] + frame.b[0]) / 2} y={sliderTop} />
+        <PieceSliders stamp={stamp} ids={picked} x={sliderAt[0]} y={sliderAt[1]} />
       )}
       {d && frame && first && !preview && tool !== 'erase' && tool !== 'points' && tool !== 'push' && drag?.kind !== 'cut' && (cut || contextFits) && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
@@ -954,6 +973,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 }
 
 /** The size of the eraser or of the Push tool, under the pointer. */
+/** The new lines over the picture while a slider moves; on its own, so that a step does not draw the whole view again. */
+function PictureGhost({ px }: { px: number }) {
+  const ghost = useLines((s) => s.ghost);
+  return ghost && <path data-testid="line-ghost" d={ghost.regions.map(regionPath).join('')} fillRule="evenodd" pointerEvents="none" style={{ fill: 'var(--accent)', fillOpacity: 0.75, stroke: 'var(--accent)', strokeWidth: 1 / px }} />;
+}
+
 function ToolRing({ mm, px, soft }: { mm: number; px: number; soft?: boolean }) {
   const at = useWorkspace((s) => s.cursorMm);
   return at && <circle className={soft ? 'art-eraser soft' : 'art-eraser'} cx={at[0]} cy={at[1]} r={mm / 2} style={{ strokeWidth: 1.5 / px }} />;
