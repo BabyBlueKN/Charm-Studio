@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
+import { withRoom, type ResultLibrary } from './results';
 import { parseProject, serializeProject, type Project } from '@charm-studio/document';
 
 /**
@@ -39,7 +40,8 @@ interface DesignsDB extends DBSchema {
 
 export class DesignLibrary {
   private dbp: Promise<IDBPDatabase<DesignsDB>> | null = null;
-  constructor(private readonly dbName = 'web-cad-designs') {}
+  /** `results`: what goes when there is no room for a design. */
+  constructor(private readonly dbName = 'web-cad-designs', private readonly results: Pick<ResultLibrary, 'clear'> | null = null) {}
 
   /** Opened on first use. A browser that refuses storage fails each call, not the start of the app. */
   private db(): Promise<IDBPDatabase<DesignsDB>> {
@@ -65,7 +67,10 @@ export class DesignLibrary {
    * Keep a design: over the version in `link`, or as a new one. `apart` tells that another window had
    * changed it, and that this one is now kept beside it. One that was deleted meanwhile comes back.
    */
-  async keep(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
+  keep(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
+    return withRoom(this.results, () => this.write(project, card, link));
+  }
+  private async write(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
     const text = serializeProject(project);
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     const cards = tx.objectStore('cards');

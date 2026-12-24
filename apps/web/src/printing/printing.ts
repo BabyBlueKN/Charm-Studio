@@ -42,6 +42,7 @@ import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, s
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
 import { rememberPrinter } from '../state/lastPrinter';
+import { splitResults } from '../split/splitResults';
 import { handPlaced } from '../state/placement';
 import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
@@ -96,7 +97,7 @@ export const savesShapesOnly = (p: Project, q: ExportQuality = usePrinting.getSt
   // printer chosen there is nothing to make settings for.
   requiresGeometryOnly(p) && (q === 'shapes' || savesHandles(p) || !p.printing.printer);
 
-export const library = new PrintingLibrary();
+export const library = new PrintingLibrary(undefined, splitResults);
 
 let loading: Promise<BambuCatalog | null> | null = null;
 /** As it is in the app: with the filaments of one's own that it does not know (inventory/stock.ts). */

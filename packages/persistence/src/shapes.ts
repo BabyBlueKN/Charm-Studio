@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { withRoom, type ResultLibrary } from './results';
 import { newId } from '@charm-studio/core';
 
 /**
@@ -56,7 +57,8 @@ export function freeName(name: string, taken: ReadonlySet<string>): string {
 
 export class ShapeShelf {
   private dbp: Promise<IDBPDatabase<ShapesDB>> | null = null;
-  constructor(private readonly dbName = 'charm-studio-shapes') {}
+  /** `results`: what goes when there is no room for a shape. */
+  constructor(private readonly dbName = 'charm-studio-shapes', private readonly results: Pick<ResultLibrary, 'clear'> | null = null) {}
 
   /** Opened on first use. A browser that refuses storage fails each call, not the start of the app. */
   private db(): Promise<IDBPDatabase<ShapesDB>> {
@@ -75,7 +77,10 @@ export class ShapeShelf {
   }
 
   /** One change: all of it is written, or nothing. A full disk is reported as that, not as the aborted request it causes. */
-  private async change<T>(work: (tx: { cards: Store<ShapeCard>; data: Store<{ id: string; text: string }> }) => Promise<T>): Promise<T> {
+  private change<T>(work: (tx: { cards: Store<ShapeCard>; data: Store<{ id: string; text: string }> }) => Promise<T>): Promise<T> {
+    return withRoom(this.results, () => this.once(work));
+  }
+  private async once<T>(work: (tx: { cards: Store<ShapeCard>; data: Store<{ id: string; text: string }> }) => Promise<T>): Promise<T> {
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     const done = tx.done.then(() => null, (e: unknown) => tx.error ?? e);
     try {

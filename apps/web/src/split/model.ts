@@ -13,6 +13,7 @@ import type { FigureWay, PieceShape } from '@charm-studio/bambu3mf';
 import type { OwnValues } from '@charm-studio/printopt';
 import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-studio/io';
 import { ModelLibrary } from '@charm-studio/persistence';
+import { splitResults } from './splitResults';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { saveMade, type Made } from '../printing/madeFiles';
@@ -235,7 +236,7 @@ const NOTHING: ModelState = {
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
-export const modelLibrary = new ModelLibrary();
+export const modelLibrary = new ModelLibrary(undefined, splitResults);
 /** Grows with every change in the library, so that a list of it can be read again. */
 export const useLibraryVersion = create<{ version: number }>(() => ({ version: 0 }));
 const listChanged = (): void => useLibraryVersion.setState((s) => ({ version: s.version + 1 }));
