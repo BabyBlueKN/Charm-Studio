@@ -8,7 +8,7 @@ import { around, concat, prepare, read, type Local, type Own, type Piece } from 
 import { roundingOf } from './bodies';
 import { wayOut } from './choice';
 import { isFatal, withSolids, type Engine } from './engine';
-import { checkCut, type GateReport } from './gates';
+import { checkCut, refusal, type GateReport } from './gates';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
@@ -204,7 +204,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
     gates.passed = false;
     throw new MeshError('cut-failed', 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.');
   }
-  if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Choose a little more or less and try again.`);
+  if (!gates.passed) throw refusal(model, done.map((d) => d.mesh), gates, 'Choose a little more or less and try again.');
   // Along a smooth seam the skin shows the colour of the part it is on: the seam is where the colours meet, not the steps beside it.
   // Where the seam kept its steps the cut is the one without a smooth seam, and so is what is shown.
   const stepped = new Uint8Array(mine.length);

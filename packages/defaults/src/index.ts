@@ -448,6 +448,8 @@ export const splitterDefaults = {
    * `leastMm` wide at least and begins `faceMm` under the lowest skin. Room as for `inlay`. NOT TESTED in print.
    */
   inlayPlug: { shares: [0.7, 0.8, 0.88] as readonly number[], deepsMm: [1.5, 1] as readonly number[], waves: 2.5, leastMm: 2, faceMm: 0.8 },
+  /** Of an eye or a mouth so much is left everywhere between its skin and the slope behind it, mm (cleanup 14, `PlugSizes.skinMm`): one printed line of a 0.4 nozzle. Its edge ran out to nothing in the groove round an eye. NOT TESTED in print. */
+  inlaySkinMm: 0.42,
   /**
    * Seams along an edge of colour (packages/mesh/src/smoothSeam.ts; cleanup 12; owner, 2026-12-23: seams made smooth and the colour beside
    * them fixed by the app itself). `evenSeam`: one line with a point every `stepMm` is laid through the teeth of the triangles, so stiff

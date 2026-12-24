@@ -537,8 +537,8 @@ function smallOn(mesh: Mesh, on: Uint8Array): boolean {
   return mine > 0 && mine < splitterDefaults.partPlan.smallShare * all;
 }
 /** The plugs to try: as chosen by hand first, then wider and shorter ones, as without a choice. */
-function plugSizes(by?: { share: number; deepMm: number }): PlugSizes {
-  const D = splitterDefaults.inlayPlug;
+function plugSizes(cleanup: number, by?: { share: number; deepMm: number }): PlugSizes {
+  const D: PlugSizes = { ...splitterDefaults.inlayPlug, ...(cleanIn(cleanup) && { skinMm: splitterDefaults.inlaySkinMm }) };
   return by ? { ...D, shares: [by.share, ...D.shares.filter((v) => v > by.share)], deepsMm: [by.deepMm, ...D.deepsMm.filter((v) => v < by.deepMm)] } : D;
 }
 /**
@@ -858,7 +858,7 @@ const api = {
     // From cleanup 12 along one even line through its edge. A claw has a shelf of its own under it, and no line all round.
     // The claws of a foot as one piece are cut along a line that is even by itself (`cutRow`), and have one colour from cleanup 13.
     const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, unpackChoice(mesh, object), clean?.end) : null;
-    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
+    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
     if (inlay) {
       onStage?.('checking', 1);
       const from = even ?? { mesh, on: unpackChoice(mesh, object as string) }, skins = inlay.parts.map((p) => p.mesh as Mesh), own = fix ? await ownSides(row ? await Promise.all(skins.map((m, i) => (inlay.parts[i]!.chosen ? clawColoured(m, from) : m))) : skins, fix, { mesh: from.mesh, on: from.on, rest: inlay.parts.map((p) => !p.chosen) }) : null, made = inlay.parts.map((p, i) => {

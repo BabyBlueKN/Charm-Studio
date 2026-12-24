@@ -9,7 +9,7 @@
 import type { Manifold } from 'manifold-3d';
 import { findBodies, pick as pickShells, roundingOf } from './bodies';
 import { Solids, withSolids, type Engine } from './engine';
-import { checkCut, type GateReport } from './gates';
+import { checkCut, refusal, refusedThrough, throughItself, type GateReport } from './gates';
 import { connect, edges, triangleArea, volume } from './topology';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -148,7 +148,15 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
   }
   // Hollow spaces go with the piece around them.
   pieces.forEach((q, i) => {
-    if (q.volume < 0) group[i] = root(around(pieces, i));
+    if (!(q.volume < 0)) return;
+    try {
+      group[i] = root(around(pieces, i));
+    } catch (e) {
+      // Where the surface passes through itself, a piece inside out is no hollow.
+      const { positions: p, indices: x } = model, over = (v: number): boolean => u.normal[0] * p[3 * v]! + u.normal[1] * p[3 * v + 1]! + u.normal[2] * p[3 * v + 2]! > u.offset;
+      if (e instanceof MeshError && throughItself(model, (t) => over(x[3 * t]!) !== over(x[3 * t + 1]!) || over(x[3 * t]!) !== over(x[3 * t + 2]!))) throw refusedThrough();
+      throw e;
+    }
   });
 
   const members = new Map<number, Piece[]>();
@@ -163,7 +171,7 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
   });
 
   const gates = checkCut(model, local.map((l) => l.mesh), { normal: u.normal, offsets: local.map((l) => l.members[0]!.offset) }, pick.size === places.length);
-  if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Move the plane a little and try again.`);
+  if (!gates.passed) throw refusal(model, local.map((l) => l.mesh), gates, 'Move the plane a little and try again.');
   // A part on both sides of the plane stays where it is. A loose body beside the plane, such as an eye in a head, goes with the largest part there.
   const sideOf = (l: (typeof local)[number]): -1 | 0 | 1 => (l.members.every((q) => q.side === 'above') ? 1 : l.members.every((q) => q.side === 'below') ? -1 : 0);
   const reached = local.filter((l) => l.members.some((q) => q.places.length)).sort((a, b) => volume(b.mesh) - volume(a.mesh));

@@ -26,7 +26,7 @@ import { checkMesh } from './check';
 import { evenly, opensAt } from './curveCut';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { checkCut, type GateReport } from './gates';
+import { checkCut, refusal, type GateReport } from './gates';
 import { connect, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -234,7 +234,7 @@ export function cutBand(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], wa
     function finish(mid: Manifold, ring: Manifold): BandCut {
       const others = bodies.filter((b) => b !== home).map((b) => b.part), kept = read(mid, originalId), exact = read(ring, originalId);
       const gates = checkCut(model, [exact, concat([kept, ...others])], null, false);
-      if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
+      if (!gates.passed) throw refusal(model, [exact, concat([kept, ...others])], gates, '');
       const { most: seamOffMm, farShare } = seamAlong(exact, points, (t) => shown(t), sizes.nearMm);
       if (!(farShare <= sizes.farShare)) throw new MeshError('cut-failed', 'The cut cannot follow this line: the skin is not cut along it. Is the line on the skin, in the groove between the two?');
       let holed = exact, lostMm3 = 0;

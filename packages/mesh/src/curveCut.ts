@@ -41,7 +41,7 @@ import type { Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
-import { checkCut, type GateReport } from './gates';
+import { checkCut, refusal, type GateReport } from './gates';
 import { planeOf } from './seam';
 import { connect, volume } from './topology';
 import { TriTree } from './tree';
@@ -822,7 +822,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       done = finish(best);
     }
     const { gates, recess, room } = done, piece = best.piece;
-    if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Draw the loop a little differently and try again.`);
+    if (!gates.passed) throw refusal(model, [piece, concat([read(best.rest, originalId), ...others])], gates, 'Draw the loop a little differently and try again.');
     if (!recess) throw new MeshError('cut-failed', 'The recess for the piece inside this loop could not be made deeper than the piece. Draw the loop a little differently and try again.');
     const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });

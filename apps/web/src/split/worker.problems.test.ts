@@ -6,7 +6,7 @@
 import { writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { TriMesh, Vec3 } from '@charm-studio/mesh';
-import { CLEANUP } from './recipe';
+import { CLEANUP, THROUGH_ITSELF } from './recipe';
 import type { ModelWorkerApi, PartData } from './worker';
 
 let api!: ModelWorkerApi;
@@ -108,5 +108,19 @@ describe('a model with a fault is cut right or refused in words', () => {
     expect(r.kinds).toContain('self-intersecting');
     // Named, not refused (the check says so by design): then what is cut must still add up, or the cut is refused.
     if (r.parts) expect(r.parts.reduce((s, p) => s + p.volumeMm3, 0) / r.whole).toBeCloseTo(1, 4);
+  });
+  it('a cut through a place where the surface passes through itself says so, and one elsewhere does not', async () => {
+    const m = box([40, 30, 60]);
+    m.positions.set([0, 5, -20], 12);
+    for (const z of [5, 10, 25, 40]) {
+      const r = await tried(`box through itself, at ${z}`, up(m), z);
+      expect(r.parts).toBeNull();
+      expect(r.refused).toBe(`${THROUGH_ITSELF} Repair the model first, or cut somewhere else.`);
+    }
+    // A sound box beside it on the same plate: the plane goes through that one only, and it is cut.
+    const beside = await tried('through itself, cut beside it', up(both(m, box([40, 30, 40], [60, 0, 70]))), 110);
+    expect(beside.kinds).toContain('self-intersecting');
+    expect(beside.refused).toBeNull();
+    expect(beside.parts!.reduce((s, p) => s + p.volumeMm3, 0) / beside.whole).toBeCloseTo(1, 6);
   });
 });
