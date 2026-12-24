@@ -3,18 +3,18 @@ import type { Vec3 } from '@charm-studio/core';
 import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartShape } from '@charm-studio/render';
-import { pieceSpot, type PieceBlock, type PostBlock } from '@charm-studio/bambu3mf';
+import { pieceSpot, type PieceBlock, type PieceShape, type PostBlock } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { shownPart } from '../export/shownPart';
 import type { LookPart } from '../printing/lookFor';
 
 export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array }
 /** A purge piece beside its part. `shape`: where it stands, with the middle of the plate at 0, 0. */
-export interface ShownPiece extends Omit<PlatePart, 'hidden'>, Pick<PieceBlock, 'zones' | 'from' | 'size' | 'changes'> { /** Its front left corner on the plate. */ corner: [number, number]; grams: number; /** Put there by hand. */ moved: boolean }
+export interface ShownPiece extends Omit<PlatePart, 'hidden'>, Pick<PieceBlock, 'zones' | 'from' | 'size' | 'changes'> { /** What it became. */ piece: PieceShape; /** Its front left corner on the plate. */ corner: [number, number]; grams: number; /** Put there by hand. */ moved: boolean }
 /** `id`, `name`: of its part. `hexes`: the colour of each filament. */
 export function shownPiece(b: PieceBlock, id: string, name: string, hexes: readonly string[], moved: boolean): ShownPiece {
   const { shape, tint } = shownPart({ positions: b.positions, indices: b.indices, paint: b.paint, filament: b.paint[0] ?? 1 }, hexes);
-  return { id, name, shape, tint, at: [0, 0, 0], zones: b.zones, from: b.from, size: b.size, changes: b.changes, corner: b.at, grams: (b.mm3 / 1000) * splitterDefaults.purge.gramsPerCm3, moved };
+  return { id, name, shape, tint, at: [0, 0, 0], zones: b.zones, from: b.from, size: b.size, piece: b.shape, changes: b.changes, corner: b.at, grams: (b.mm3 / 1000) * splitterDefaults.purge.gramsPerCm3, moved };
 }
 /** A thin post beside its part, which is drawn like it. */
 export function shownPost(b: PostBlock, id: string, name: string, hexes: readonly string[]): PlatePart {

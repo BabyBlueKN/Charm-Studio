@@ -258,12 +258,18 @@ test('a reloaded design remains unsaved, and closing it asks when it cannot be k
   await expect(page.getByTestId('tree-Box')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await expect(page.getByText(/Autosaved/)).toBeVisible();
-  page.once('dialog', (dialog) => dialog.dismiss());
-  await page.getByTestId('doc-close').click();
+  // The question comes when keeping the design has failed, a moment after the press; a second press meanwhile does not ask again.
+  let asked = 0, yes = false;
+  page.on('dialog', (dialog) => { asked++; void (yes ? dialog.accept() : dialog.dismiss()); });
+  await page.getByTestId('doc-close').dblclick();
+  await expect.poll(() => asked).toBe(1);
+  await page.waitForTimeout(600);
+  expect(asked).toBe(1);
   await expect(page.getByTestId('tree-Box')).toBeVisible();
   await expect(page.getByText(/Autosaved/)).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept());
+  yes = true;
   await page.getByTestId('doc-close').click();
+  await expect.poll(() => asked).toBe(2);
   await expect.poll(() => rootCount(page)).toBe(0);
   await expect(page.getByText('Not yet autosaved')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(0);

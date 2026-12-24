@@ -10,6 +10,7 @@
 - **It never takes room from your own designs.** It holds 1.5 GB at most, the longest unused goes first, and all of it goes when a design, a model, a shape, a font or a printer needs the room. Deleting a model deletes what belongs to it. It stays in this browser.
 - Not faster: anything that is asked for the first time, such as another size of the connector (25 to 60 seconds on a large figure).
 - A saved design is as before: same file, same format, and it opens on other computers and in older versions.
+- Closing a design that cannot be kept: a second press while the app is still trying to keep it no longer asks a second time.
 
 ## Test results
 
@@ -34,3 +35,4 @@
 - PASS - `split-memory.spec.ts` with a made-up figure of 394,558 triangles: the tab weighs the same after all the work is done a second time (2,076 and 2,159 MiB right after the split by colour, 1,172 and 1,281 after undoing). It now empties the store before each round, or the second would only have read what was kept.
 - PASS - once more with the newest version of the app (the ways to lay all parts for a purpose are new in it): figure 2 with all parts laid to look best opens again in 4.5 and 4.2 s, 5.7 and 5.3 s with all supports, load 23 to 32 %; Undo and Redo 1.2 to 1.5 s; all sums and the 20 files of the 3MF equal within the run. Unit tests 352 (3 skipped), `quick-reopen.spec.ts` and `quick-reopen-faults.spec.ts` 8 of 8.
 - NOT TESTED: a disk that is really full (Chrome was told to give no more room), and Edge, Firefox and Safari.
+- `app.spec.ts`, closing a design that cannot be kept: failed twice on GitHub because the test gave its second answer before the first question had come. Repeated here by making the question 0.4 s late; the test now waits for each question and presses twice. Without the guard in the app it counts two questions, with it one.

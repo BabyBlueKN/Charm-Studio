@@ -1,10 +1,11 @@
 /** Print order of painted parts, in the words of the 3D Splitter (split/Filaments.tsx). Nothing for a design without a choice, such as a cookie set. */
-import type { Order } from '../split/plates';
+import { usePieceShape, type Order } from '../split/plates';
+import { pieceSentence } from '../print/pieceShapes';
 import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
 import { useApp } from '../state/app';
 
 export function PrintOrder() {
-  const project = useApp((s) => s.project), { order, said } = usePrintOrder();
+  const project = useApp((s) => s.project), { order, said } = usePrintOrder(), shape = usePieceShape((s) => s.shape);
   if (!offersOrder(project)) return null;
   const inTurn = order !== 'layers' && order !== 'plates';
   return (
@@ -28,7 +29,7 @@ export function PrintOrder() {
           </select>
         </label>
       )}
-      <p className="hint" data-testid="editor-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
+      <p className="hint" data-testid="editor-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
       {order !== 'layers' && <p className="hint">The saved file gets a new layout, with parts in one colour on plates of their own. Your design stays as it is.</p>}
       <p className="hint" role="status" data-testid="editor-order-said">{said?.project === project && said.order === order ? said.text : ''}</p>
     </div>
