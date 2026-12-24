@@ -246,7 +246,7 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   expect(copyRing.cx).toBeCloseTo(lowerRight.cx, 1);
   unchanged(before, all, copyIds);
 
-  // 9. Add text on the left leg.
+  // 9. Add text on the left leg, clear of the seam round the snaps (whole since W-64: before, it broke off there).
   before = all;
   await clearSelection(page);
   await page.getByTestId('design-add-text').fill('MOO');
@@ -256,7 +256,7 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   const textIds = all.filter((p) => !before.some((b) => b.id === p.id)).map((p) => p.id);
   expect(textIds.length).toBe(3);
   await step(page, '9 size text', () => setField(page, 'design-sel-width', '7'));
-  await step(page, '9 place text', () => setField(page, 'design-sel-x', '-9'));
+  await step(page, '9 place text', () => setField(page, 'design-sel-x', '-10.5'));
   await step(page, '9 place text (y)', () => setField(page, 'design-sel-y', '-17'));
   all = await pieces(page);
   unchanged(before, all, textIds);

@@ -149,7 +149,7 @@ test('a set from a picture: plain words, both previews, and the same set as all-
   await expectFriendly(page);
   // The engine's own words are still there for who wants them.
   await page.getByTestId('import-notes-details').locator('summary').click();
-  await expect(page.getByTestId('import-notes-details')).toContainText('0.5 mm');
+  await expect(page.getByTestId('import-notes-details')).toContainText('because thin parts at its outer edge grew');
   const t1 = Date.now();
   await page.getByTestId('import-add').click();
   const simple = await madeSet(page);

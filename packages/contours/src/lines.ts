@@ -134,6 +134,12 @@ function sortOut(body: Region[]): Sorted | null {
 /** Thickness of the usual line (mm); null when there are only filled areas. */
 export const usualLineWidth = (body: Region[]): number | null => sorted(body)?.widthMm ?? null;
 
+/** The lines and the filled areas by the usual line alone: in a drawing with fine lines a small nose is an area, though a line could be as thick in another. */
+export function linesAndAreas(body: Region[]): { lines: Region[]; areas: Region[]; widest: number; widthMm: number } | null {
+  const usual = usualLineWidth(body), widest = usual === null ? 0 : AREA_TIMES * usual;
+  return usual === null ? null : { ...sort(body, widest), widest, widthMm: usual };
+}
+
 export function linePlan(body: Region[], o: PlanOptions): LinePlan {
   const none: LinePlan = { body, lines: [], rim: [], areas: body, widthMm: null, varied: false, thinner: [], thicker: [], keep: [], open: [] };
   const found = body.length ? sorted(body) : null;

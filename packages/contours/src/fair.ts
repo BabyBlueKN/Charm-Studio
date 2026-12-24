@@ -67,13 +67,14 @@ function resample(r: readonly Vec2[], h: number, closed: boolean): Vec2[] {
   return out;
 }
 
-/** Solve (W + λ·D₃ᵀD₃) q = W p for both coordinates (a symmetric band of seven, by LDLᵀ). */
-function spline(px: Float64Array, py: Float64Array, w: Float64Array, lambda: number): [Float64Array, Float64Array] {
+/** Solve (W + λ·D₃ᵀV D₃) q = W p for both coordinates (a symmetric band of seven, by LDLᵀ); V is one everywhere unless `v` says how stiff each place is. */
+function spline(px: Float64Array, py: Float64Array, w: Float64Array, stiff: number, v?: Float64Array): [Float64Array, Float64Array] {
   const n = px.length;
   const d = new Float64Array(n), a1 = new Float64Array(n), a2 = new Float64Array(n), a3 = new Float64Array(n);
   for (let i = 0; i < n; i++) d[i] = w[i]!;
   // Third difference −1, 3, −3, 1.
   for (let i = 0; i + 3 < n; i++) {
+    const lambda = v ? stiff * v[i]! : stiff;
     d[i]! += lambda; d[i + 1]! += 9 * lambda; d[i + 2]! += 9 * lambda; d[i + 3]! += lambda;
     a1[i]! -= 3 * lambda; a1[i + 1]! -= 9 * lambda; a1[i + 2]! -= 3 * lambda;
     a2[i]! += 3 * lambda; a2[i + 1]! += 3 * lambda;
@@ -219,6 +220,42 @@ function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end
   for (let i = 0; i < n; i++) out[i] = [qx[i]!, qy[i]!];
   for (let i = 0; i < n; i++) if (base[i] === FIXED) out[i] = p[i]!;
   return out;
+}
+
+/** How often the stiffness is worked out anew, and the change of bend (a third difference, in grains) that counts as none. */
+const STEADY = 40, NO_CHANGE = 1e-5, WAVY = 2.5e-4;
+/** So stiff that only the hold on the trace makes it bend: what bends little becomes straight. */
+const STIFF = 1000;
+/**
+ * A line as it would be drawn on purpose, within `off` of `p`: where a smoothing spline spreads a tight bend out, so that the straight line beside it waves,
+ * here the change of bend is gathered in few places (it counts by its size, not by its square). What is left is straight or bends evenly in between.
+ * An open line keeps its ends. A closed one comes back as a ring.
+ */
+export function steadied(p: readonly Vec2[], closed: boolean, off: number, o: FairOptions): Vec2[] {
+  const { grainMm: grain, waveMm } = o;
+  const h = grain / 2, base = resample(p, h, closed), m = base.length, more = closed ? Math.min(m, Math.round(waveMm / h)) : 0;
+  if (m < 12) return p.slice();
+  const at = Array.from({ length: m + 2 * more }, (_, i) => base[(i - more + m) % m]!), n = at.length;
+  const px = Float64Array.from(at, (q) => q[0]), py = Float64Array.from(at, (q) => q[1]), w = new Float64Array(n), v = new Float64Array(n).fill(1), pull = new Float64Array(n).fill(1);
+  const lambda = STIFF * (waveMm / (2 * Math.PI * h)) ** 6, spread = Math.max(1, Math.round(waveMm / h / 16));
+  let best: [Float64Array, Float64Array] | null = null;
+  for (let round = 0; round < STEADY; round++) {
+    w.set(pull);
+    if (!closed) w[0] = w[n - 1] = FIXED * lambda;
+    const q = spline(px, py, w, lambda, v);
+    const [x, y] = q, grow = new Float64Array(n);
+    let worst = 0;
+    for (let i = 0; i < n; i++) { const by = Math.hypot(x[i]! - px[i]!, y[i]! - py[i]!) / off; worst = Math.max(worst, by); grow[i] = by > 1 ? Math.min(2, 2 * Math.log(by) + 0.15) : by < 0.7 ? -0.05 : 0; }
+    if (worst <= 1.1) best = q;
+    smoothed(grow, spread).forEach((g, i) => { pull[i]! *= Math.exp(g); });
+    for (let i = 0; i + 3 < n; i++) {
+      const c = Math.hypot(x[i + 3]! - 3 * x[i + 2]! + 3 * x[i + 1]! - x[i]!, y[i + 3]! - 3 * y[i + 2]! + 3 * y[i + 1]! - y[i]!) / grain;
+      v[i] = WAVY / (c + NO_CHANGE);
+    }
+  }
+  if (!best) return p.slice();
+  const [x, y] = best;
+  return pieces(Array.from({ length: m }, (_, i): Vec2 => (!closed && (i === 0 || i === m - 1) ? base[i]! : [x[i + more]!, y[i + more]!])), h, o, closed);
 }
 
 /** The fairest closed curve: worked on a line that runs on past its start, so there is no seam. No wave longer than a third of it goes: that is its shape. */
@@ -561,6 +598,11 @@ export function fairPolygon(pts: readonly Vec2[], straight: readonly boolean[], 
     return o.raggedMm ? oneCorner(f, o.raggedMm, o.cornerAngleDeg) : f;
   }
   if (p.some((_, i) => i > 0 && !short(i))) return null;
+  return fairOpen(p, o);
+}
+
+/** An open line as fair curves between its real corners, from its first point to its last. */
+export function fairOpen(p: readonly Vec2[], o: FairOptions): Vec2[] {
   const h = spacing(o), q = resample(p, h, false), cuts = [0, ...realCorners(q, h, o.grainMm, o.cornerAngleDeg, false), q.length - 1];
   return [...cuts.slice(1).flatMap((b, k) => pieces(fairLine(q.slice(cuts[k]!, b + 1), h, o, { corner: 0 }, { corner: 0 }), h, o, false).slice(0, -1)), q[q.length - 1]!];
 }
