@@ -17,7 +17,7 @@
 ### 2026-12-23 - As little scrolling as possible (W-69)
 
 - Height of the content as a share of the height seen, before and after, at 1440 x 900: chosen stamp 1.68, now fits; cutter 1.27, now fits; words 2.33, now 1.34; saving 1.47, now fits; Settings, Look 1.88, now fits; a box in the 3D Editor 2.30, now 1.03; a stamp there 1.56, now 1.29; Prepare in the 3D Splitter 3.22, now fits; a plan with 16 parts 6.11, now 1.33; a joint with a peg 4.55, now 1.03; filaments of a model 5.84, now 1.35.
-- At 1024 x 768: chosen stamp 2.03, now 1.19; words 2.82, now 1.68; a joint with a peg 5.45, now 1.28; a plan with 16 parts 7.33, now 1.61; filaments of a model 7.01, now 1.68; the filaments page 2.20, still about 2.
+- At 1024 x 768: chosen stamp 2.03, now 1.25; words 2.82, now 1.68; a joint with a peg 5.45, now 1.28; a plan with 16 parts 7.33, now 1.61; filaments of a model 7.01, now 1.68; the filaments page 2.20, still about 2.
 - Not much shorter: the gallery of shapes and the Add panel, which are lists of pictures.
 - `lineRace.test.ts`: another piece is clicked while the first one is being worked out; it failed before the fix.
 - `help-mark.spec.ts` opens and closes the mark by mouse, keyboard and touch, at the edge of the window, with axe in both themes. `panel-heights.spec.ts` fails when a panel grows by more than a tenth.
