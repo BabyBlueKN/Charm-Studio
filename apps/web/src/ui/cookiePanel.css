@@ -4,6 +4,8 @@
 .props-window.one-panel.over { grid-area: center; justify-self: end; z-index: 12; max-width: 100%; box-shadow: var(--shadow-pop); }
 .app:has(.one-panel.over) :is(.ws-3d, .view-2d > .ws-2d) { --over: var(--rw); }
 .app:has(.one-panel.over) .workspace:not(.view-split) { --hint-over: var(--rw); }
+/* Pinned it has a place of its own, so a small window keeps no room for it a second time (workspace.css). */
+@media (max-width: 1100px) { .app:has(.one-panel:not(.over)) .workspace.view-split { --split-at: min(var(--split), 100% - 190px); } }
 
 /* The list: one line for each part, about four of them in sight. */
 .one-panel > .tree { flex: 0 1 auto; padding: 4px var(--sp-2) 6px; border-bottom: 1px solid var(--border); }
@@ -39,29 +41,30 @@
 :is(.one-panel .inspector, .props .inspector, .model-side) .field :where(.field-input, select, .text-input) { height: 28px; font-size: var(--fs-sm); }
 :is(.one-panel .inspector, .props .inspector, .model-side) .field-input input { font-size: var(--fs-sm); }
 :is(.one-panel .inspector, .props .inspector, .model-side) .field-unit { font-size: var(--fs-xs); }
-:is(.one-panel .inspector, .props .inspector, .model-side) .field.has-slider { grid-template-columns: max-content minmax(40px, 1fr) calc(var(--fs-sm) * 5.8); column-gap: 8px; }
-.one-panel .inspector .words-fields .field:not(.has-slider), .one-panel .inspector .section-body > .field:not(.has-slider, .inside-row) { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 5.8); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field.has-slider { grid-template-columns: max-content minmax(20px, 1fr) calc(var(--fs-sm) * 3.9 + 28px); column-gap: 6px; }
+.one-panel .inspector .words-fields .field:not(.has-slider), .one-panel .inspector .section-body > .field:not(.has-slider, .inside-row) { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 3.9 + 28px); }
 .one-panel .inspector .words-fields .field:not(.has-slider):has(select), .one-panel .inspector .words-text { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
 .one-panel .words-text textarea { min-height: 28px; height: auto; padding-block: 4px; }
 .one-panel .inspector .words-fields { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
 .words-fields > :not(.words-more, .field:not(.has-slider, :has(select))) { grid-column: 1 / -1; }
 .one-panel .inspector .words-more { align-self: center; }
-:is(.one-panel .inspector, .props .inspector, .model-side) .inside-row { grid-template-columns: 50px minmax(0, 1fr); }
 :is(.one-panel .inspector, .props .inspector, .model-side) .segmented button { height: 28px; min-height: 28px; padding: 0 4px; font-size: var(--fs-xs); white-space: nowrap; }
 :is(.one-panel, .model-side) .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-:is(.one-panel .inspector, .props .inspector, .model-side) .field-pair .field { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 5.8); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field-pair .field { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 3.9 + 28px); }
 :is(.one-panel .inspector, .props .inspector, .model-side) .btn { min-height: 30px; font-size: var(--fs-xs); }
 :is(.one-panel .inspector, .props .inspector, .model-side) .simple-pair { gap: 6px; }
 :is(.one-panel, .model-side) .simple-pair .btn { justify-content: center; padding-inline: 4px; white-space: nowrap; }
-:is(.one-panel, .model-side) .simple-pair.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:is(.one-panel, .model-side) .simple-pair.four { display: flex; flex-wrap: wrap; }
+:is(.one-panel, .model-side) .simple-pair.four > .btn { flex: 1 1 calc(25% - 6px); }
 :is(.one-panel, .model-side) .simple-line { display: flex; align-items: center; gap: 8px; }
 :is(.one-panel .inspector, .props .inspector, .model-side) .hint { font-size: var(--fs-xs); line-height: 1.35; }
 :is(.one-panel .inspector, .props .inspector, .model-side) .check { min-height: 28px; margin: 0; font-size: var(--fs-xs); }
 :is(.one-panel .inspector, .props .inspector, .model-side) .check > input[type='checkbox'] { flex: none; width: 34px; height: 20px; }
 :is(.one-panel .inspector, .props .inspector, .model-side) .check > input[type='checkbox']::after { top: 2px; left: 2px; width: 12px; height: 12px; }
 :is(.one-panel .inspector, .props .inspector, .model-side) .check > input[type='checkbox']:checked::after { transform: translateX(14px); }
-.set-switch-grid { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr); gap: 0 8px; }
-.one-panel .inspector .set-switch-grid .check { gap: 6px; white-space: nowrap; }
+.set-switch-grid { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr); gap: 0 6px; }
+.one-panel .inspector .set-switch-grid .check { gap: 4px; white-space: nowrap; }
+.one-panel .inspector .set-switch-grid .check:nth-child(even) { white-space: normal; }
 .handle-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
 .handle-line .stepper-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .one-panel .handle-line .handle-select { min-height: 30px; white-space: nowrap; padding: 0 4px; font-size: var(--fs-xs); grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px; }
@@ -103,7 +106,9 @@
 .one-panel .part-line { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 20px; margin: -2px 4px -2px 4px; color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; }
 .one-panel .part-line p { margin: 0; }
 .one-panel .part-line .part-up { flex: 0 1 auto; margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
-:is(.one-panel .inspector, .props .inspector, .model-side) .inside-row { grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+/* Large letters: what does not fit beside the rest goes on a line of its own, whole. */
+:is(.one-panel .inspector, .props .inspector, .model-side) .inside-row { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.inside-row > .segmented { flex: 1 1 calc(var(--fs-xs) * 15.5); }
 .inside-row .field-label small { margin-left: 6px; color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
 .props .inspector > .part-head { padding-block: 2px; }
 .props .inspector .part-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; }

@@ -134,7 +134,7 @@
 /* Text */
 .simple .big-text { margin-top: 0; }
 .simple .big-text > span { font-size: var(--fs-md); }
-.text-content { min-height: 42px; max-height: 170px; padding: 4px var(--sp-3); border-radius: var(--radius); font-size: 22px; line-height: 1.45; resize: none; field-sizing: content; }
+.text-content { min-height: 48px; max-height: 170px; padding: 4px var(--sp-3); border-radius: var(--radius); font-size: 22px; line-height: 1.45; resize: none; field-sizing: content; }
 .how-many { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: var(--sp-2); padding: 3px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
 .how-many button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); height: var(--ctl-h); border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .how-many button:hover:not(.on) { background: var(--hover); color: var(--text); }

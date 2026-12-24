@@ -212,7 +212,7 @@
 .model-side { gap: 0; padding: 0; overflow: hidden; }
 .side-top { display: flex; align-items: center; gap: 4px; padding: 6px var(--sp-2); }
 .side-top .place-back { flex: none; width: 32px; height: 32px; margin: 0; }
-.side-steps { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.side-steps { flex: 1; display: grid; grid-template-columns: repeat(4, auto); gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .side-steps button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 30px; padding: 0 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
 .side-steps button[aria-selected='true'] { border-color: var(--accent); background: var(--panel); color: var(--accent); font-weight: 600; }
 .side-steps svg { width: 14px; height: 14px; color: var(--warn-text); }
@@ -238,8 +238,8 @@
 .model-side .btn-main { min-height: 32px; margin: 2px 0; }
 /* The button that does it stays in sight while its list is long. */
 .model-side .btn-primary.btn-main { position: sticky; bottom: -7px; z-index: 1; }
-.model-side .split-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.model-side .split-ways button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
+.model-side .split-ways { display: flex; flex-wrap: wrap; }
+.model-side .split-ways button { flex: 1 1 calc(50% - 4px); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
 .model-side .cut-slider { height: 26px; margin: 0; }
 .model-side .connector-pictures { margin: 2px 0; }
 .model-side .connector-pictures button { min-height: 54px; padding: 3px 2px; font-size: var(--fs-xs); }
