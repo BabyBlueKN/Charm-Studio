@@ -65,6 +65,22 @@ Not measured: the cutting tools "Click a part", "Draw around it" and "Straight c
 
 Everything else was inside its limit and is unchanged.
 
+### Flakes: named, still made (open)
+
+The check before printing names a flake or a flat edge as "Thin edge": "The edge here is thinner than 0.1 mm. It may come out a little open, or as a loose fin." It is something to look at, not a fault.
+
+Where they come from, on the two figures:
+
+- **The rim of a shell.** The cut goes outward from the loop as a straight sheet through the groove. Beside the loop the bead of the shell is round, so the sheet runs up to 0.1 mm under its skin for about 1.5 mm before it comes out into the air. That slice of the bead's skin stays on the body as a flake with slits in it.
+- **The rim of an eye.** The wall of its seat meets the skin at a small angle, so the eye runs out to a feather edge: under 0.1 mm thick for 0.2 mm on average, more than 0.6 mm in places.
+
+Two ways to stop making the flakes of the shell were tried on 2026-12-24 and taken back:
+
+1. A tool made of the flake's own skin (a prism for every triangle, then one slab), cut out of the body and joined to the shell. The flake is one sheet from 0 to 0.4 mm thick: the tool's sides cut it into hundreds of bits and leave films thinner than the rounding of a saved number. The cut then fails its own checks (hollow, thickness, crossing), and joining so many bits stops the cutting library.
+2. The body cut once more with the same tool moved 0.1 mm its way, and what is small and under it given to the shell. It passes the checks and moves 7 flakes (0.9 mm3), but it also slices a 0.1 mm layer wherever the sheet goes through solid material, and after putting those together again the check finds more thin places than before (41 mm2 against 12). One flake of 2.5 mm3 is larger than the limit that tells a flake from a layer.
+
+What would do it: the sheet follows the skin of the bead until the bottom of the groove (or the loop is moved to where the straight sheet leaves the skin), so that no slice is made. That is a change of the tool for the rim, with a new cleanup number. The flat at the end of an eye's taper was not tried.
+
 ## The limits (error budget)
 
 A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under that is there to catch a mistake in the program, not to promise a print.

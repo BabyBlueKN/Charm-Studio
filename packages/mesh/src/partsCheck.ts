@@ -58,6 +58,8 @@ export interface PartsFinding {
   other?: number;
   /** Stuck: what is in the way, when that is not `other` itself. */
   blocker?: number;
+  /** Thin: a flake or an edge that runs out flat, too narrow to count as a thin wall. */
+  flake?: true;
   /** Stuck, and nothing is in the way: its pegs do not all point one way. The place is then where the two meet. */
   pegs?: true;
   /** Stuck: the way in that was planned, or the best one there is. */
@@ -228,7 +230,7 @@ function inside(tree: TriTree, from: Vec3, way: Vec3, far: number): [number, num
 
 /* ------------------------------------------------------------------ thin walls */
 
-interface Patch { list: number[]; mm: number; areaMm2: number }
+interface Patch { list: number[]; mm: number; areaMm2: number; flake?: true }
 
 function* thinPlaces(part: Part, sizes: PartsCheckSizes, tell: (share: number) => PartsCheckStage): Generator<PartsCheckStage, Patch[]> {
   const { thinMm, flakeMm, flakeReachMm } = sizes, { some: q, tree } = part, thick = new Map<number, number>();
@@ -255,7 +257,7 @@ function* thinPlaces(part: Part, sizes: PartsCheckSizes, tell: (share: number) =
   // Flakes: the same with smaller sizes, but for what a thin wall already holds.
   const named = new Set(walls.flatMap((w) => w.list)), thinner = new Map([...thick].filter(([, mm]) => mm < flakeMm));
   // With so short a reach the points that hold one flake together lie further apart than the reach: they are joined from further off.
-  const flakes = (yield* placesOf(part, thinner, flakeMm, flakeReachMm, sizes.stepMm, tell, FLAKE_JOIN * sizes.stepMm)).filter((f) => f.list.filter((i) => named.has(i)).length <= f.list.length / 2);
+  const flakes = (yield* placesOf(part, thinner, flakeMm, flakeReachMm, sizes.stepMm, tell, FLAKE_JOIN * sizes.stepMm)).filter((f) => f.list.filter((i) => named.has(i)).length <= f.list.length / 2).map((f): Patch => ({ ...f, flake: true }));
   // Pieces that share points are one flake.
   const one: Patch[] = [];
   for (let now of flakes) {
@@ -263,7 +265,7 @@ function* thinPlaces(part: Part, sizes: PartsCheckSizes, tell: (share: number) =
       const o = one[k]!, mine = new Set(now.list);
       if (!o.list.some((i) => mine.has(i))) continue;
       const list = [...new Set([...o.list, ...now.list])];
-      now = { list, areaMm2: list.reduce((sum, i) => sum + q.area[i]!, 0), mm: (o.mm * o.areaMm2 + now.mm * now.areaMm2) / (o.areaMm2 + now.areaMm2) };
+      now = { flake: true, list, areaMm2: list.reduce((sum, i) => sum + q.area[i]!, 0), mm: (o.mm * o.areaMm2 + now.mm * now.areaMm2) / (o.areaMm2 + now.areaMm2) };
       one.splice(k, 1);
     }
     one.push(now);
@@ -608,7 +610,7 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
   }
   for (const { i, p } of places) {
     yield { what: 'thin', done: 1, of: 1 };
-    thin.push({ kind: 'thin', part: i, on: i, mm: p.mm, areaMm2: p.areaMm2, look: lookAt(parts, parts[i]!.some, p.list), ...placeOf(given[i]!.mesh, stepMm, parts[i]!.points, wholePlace(parts[i]!, parts[i]!.some, THIN_CELL_MM, p.list)) });
+    thin.push({ kind: 'thin', part: i, on: i, ...(p.flake && { flake: true as const }), mm: p.mm, areaMm2: p.areaMm2, look: lookAt(parts, parts[i]!.some, p.list), ...placeOf(given[i]!.mesh, stepMm, parts[i]!.points, wholePlace(parts[i]!, parts[i]!.some, THIN_CELL_MM, p.list)) });
   }
   const sumOf = (p: Part, list: readonly [number, number][]): number => list.reduce((s, [i]) => s + p.few.area[i]!, 0), deepOf = (p: Part, list: [number, number][]): number => middle(list.map(([i, d]) => [d, p.few.area[i]!]), 0.9);
   const pairs = parts.flatMap((p, a) => parts.slice(a + 1).flatMap((q, k): [number, number][] => (meet(p.box, q.box, 0) ? [[a, a + 1 + k]] : [])));

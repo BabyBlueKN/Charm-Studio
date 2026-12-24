@@ -25,8 +25,12 @@ export const ESTIMATE = 'These are estimates from the shape, not a test print. P
 
 export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string; what: string; fix: string }
 /** `name`: of a part, by its key. `len`: a length as it is shown on screen. The nozzle stays in mm, as nozzles are sold. */
-export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
+export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'flake' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
   const part = name(f.part), other = f.other === undefined ? 'another part' : name(f.other);
+  if (f.kind === 'thin' && f.flake) {
+    // Something to look at, not a fault: the part fits and prints without it.
+    return { tag: 'Thin edge', tone: 'warn', title: part, what: `The edge here is thinner than ${len(0.1, 1)}. It may come out a little open, or as a loose fin.`, fix: 'Look at it in your printing program. A fin comes off with a fingernail.' };
+  }
   if (f.kind === 'thin') {
     return {
       tag: 'Too thin to print', tone: 'warn', title: part, what: `The wall here is ${f.mm < 0.05 ? `thinner than ${len(0.05, 2)}` : `about ${len(f.mm, 2)} thick`}. A ${nozzleMm} mm nozzle may leave it out.`,

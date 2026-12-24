@@ -79,6 +79,7 @@ describe('check before printing: walls too thin for the nozzle', () => {
       const found = find([finned(1.3, 0.06)], [], flake);
       expect(found.map((f) => f.kind)).toEqual(['thin']);
       expect(found[0]!.mm).toBeLessThan(0.1);
+      expect(found[0]!.flake).toBe(true);
       expect(found[0]!.areaMm2).toBeGreaterThan(8);
       expect(span(found[0]!, 2)[0]).toBeGreaterThan(5.5);
     });
@@ -89,7 +90,7 @@ describe('check before printing: walls too thin for the nozzle', () => {
     it('still says nothing of edges that run out to nothing, and names a thin wall once', () => {
       for (const degrees of [45, 30, 20, 12]) expect(find([wedge(degrees)], [], flake), `${degrees} degrees`).toEqual([]);
       expect(find([meshOf(engine.Manifold.cylinder(12, 2, 0, 48))], [], flake)).toEqual([]);
-      expect(find([box(20, 15, 0.25)], [], flake)).toHaveLength(1);
+      expect(find([box(20, 15, 0.25)], [], flake).map((f) => f.flake)).toEqual([undefined]);
       expect(find([box(20, 15, 0.06)], [], flake)).toHaveLength(1);
     });
   });
