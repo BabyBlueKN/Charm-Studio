@@ -7,7 +7,7 @@ import { cosOf, footOf, furthestOut, leaned, pinsIn, pinSolids, plugSolids, tape
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { acrossOf, axisOf, placeFrom, roundOf, sideOf, SKIN_MM, type Tilt } from './jointFace';
+import { acrossOf, axisOf, placeFrom, roundOf, seenBefore, sideOf, SKIN_MM, type Tilt } from './jointFace';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -98,10 +98,13 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: Pe
  * floor (cut along a loop), pegs stand square to it (`FLOORED`), seen from the smaller of the two, whatever their order. 4 (2026-12-22):
  * a part on its own plug or in its own seat is held by it, so it gets no loose peg to a third part that is joined to the same one: that
  * peg would go in another way than the plug, and lock both. 5 (2026-12-23, CX-57): plain pegs (`PegSizes.plain`) that are part of one of the two parts (`Post`), round pins and tapers. 6 (2026-12-23, CX-57):
- * the numbers of the sliders (`PegOverride`), and a width chosen by hand also where only a small peg has room; what nothing was chosen for is as in 5. 1: none
+ * the numbers of the sliders (`PegOverride`), and a width chosen by hand also where only a small peg has room; what nothing was chosen for is as in 5. 7 (2026-12-23): skin that was repainted,
+ * simplified or repaired is skin, and not the face of a cut (`seenBefore`), for pegs and for magnets. 1: none
  * of these, the pegs of before.
  */
-export const PEG_LAYOUT = 6;
+export const PEG_LAYOUT = 7;
+/** Whether made skin counts as skin with this layout; see `PEG_LAYOUT`. */
+export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PEG_LAYOUT) >= 7;
 /**
  * `layout`: as `PEG_LAYOUT`, the newest when missing. `held`: pairs of parts that something else than a peg holds, as magnets do. A small
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
@@ -190,7 +193,7 @@ interface Placed { contact: Contact; way: Vec3; pegs: Peg[] }
 const floored = ({ faces, area }: Pick<Contact, 'faces' | 'area'>): boolean => area >= FLOORED.leastMm2 && !!faces[0]?.floor;
 /** `small`: a joint with a flat floor is seen from the smaller of its two parts, so that it comes out the same in whatever order they are given. */
 function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM, small = false): { contacts: Contact[]; tree: (i: number) => TriTree } {
-  const cut = parts.map((p) => only(p, (t) => p.source[t]! < 0)), trees: (TriTree | undefined)[] = [], box = parts.map((p, i) => boxOf(p, cut[i]!));
+  const cut = parts.map((p) => only(p, (t) => p.source[t] === -1)), trees: (TriTree | undefined)[] = [], box = parts.map((p, i) => boxOf(p, cut[i]!));
   const tree = (i: number): TriTree => (trees[i] ??= new TriTree(parts[i]!.positions, cut[i]!));
   const contacts: Contact[] = [];
   const size = small ? parts.map(volumeOf) : null;
@@ -216,9 +219,9 @@ export const joinsOf = (parts: readonly Local[], touchMm = TOUCH_MM): { parts: [
  * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
  * before it counts, so what comes later knows what is taken.
  */
-export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[] } {
+export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSizes, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[] } {
   // Never less room at the end than at the sides. Pegs laid out before layout 2 are made again as they were.
-  const layout = options.layout ?? PEG_LAYOUT, newer = layout >= 2, { big: _big, heldMm2: _held, ...older } = given;
+  const layout = options.layout ?? PEG_LAYOUT, newer = layout >= 2, parts = madeIsSkin(layout) ? asGiven : seenBefore(asGiven), { big: _big, heldMm2: _held, ...older } = given;
   const sizes = { ...(newer ? given : older), endGapMm: Math.max(given.endGapMm, given.gapMm) } as PegSizes;
   // Across the room a cut left between a piece and its recess, the faces still count as one joint.
   const touchMm = newer ? Math.max(sizes.gapMm, sizes.endGapMm) + ACROSS_MM : TOUCH_MM;
@@ -497,7 +500,7 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
     })]));
     leans.forEach((f) => f());
     const joints = contacts.map((c) => done.get(c)!);
-    const out = parts.map((p, i): Local => {
+    const out = asGiven.map((p, i): Local => {
       if (!holes[i]!.length) return p;
       const { bodies: list, originalId } = bodies(i), tool = own(engine.Manifold.union(holes[i]!.filter((h) => !h.add).map((h) => h.solid))), adds = holes[i]!.filter((h) => h.add).map((h) => h.solid);
       // Each pin goes onto the body its foot is in.
@@ -899,7 +902,7 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
     source.forEach((from, t) => {
       const [a, b, c] = [0, 1, 2].map((q) => [0, 1, 2].map((k) => p[3 * x[3 * t + q]! + k]!) as Vec3) as [Vec3, Vec3, Vec3];
       if ([0, 1, 2].some((k) => Math.max(a[k]!, b[k]!, c[k]!) < lo[k]! || Math.min(a[k]!, b[k]!, c[k]!) > hi[k]!)) return;
-      if (from >= 0) return void out.push(...a, ...b, ...c);
+      if (from !== -1) return void out.push(...a, ...b, ...c);
       // A large triangle of a cut face can lie against several parts: piece by piece.
       // An upright wall of a recess, with room beside it, is to be stayed away from as the skin is.
       const open: [Vec3, Vec3, Vec3][] = [[a, b, c]], out_ = unit(cross(along(b, a, -1), along(c, a, -1))), beside = Math.abs(dot(out_, way)) < BESIDE;
