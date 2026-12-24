@@ -1928,7 +1928,7 @@ export function setLay(on: boolean): void {
 /** Leaves one part as it stands, or turns it after all. */
 export function setStay(key: string, stays: boolean): void {
   const { lay } = get(), stay = [...lay.stay.filter((k) => k !== key), ...(stays ? [key] : [])];
-  if (lay.goal || lay.hand) return chooseHold({ stay, hand: { ...lay.hand, [key]: 'own' } });
+  if (lay.goal || lay.hand) return holdStep({ stay, hand: { ...lay.hand, [key]: 'own' } });
   set({ lay: { ...lay, stay } });
   keep();
 }
@@ -2165,7 +2165,7 @@ async function holdsReady(keys: readonly string[]): Promise<boolean> {
   return true;
 }
 /** What is chosen to hold the parts while they print: one step to undo. */
-function chooseHold(change: LayHold): void {
+function holdStep(change: LayHold): void {
   const s = get();
   dropFuture();
   set({ lay: { ...s.lay, ...change }, past: [...s.past, { ...s.now, lay: holdOf(s.lay, change) }], future: [] });
@@ -2174,14 +2174,23 @@ function chooseHold(change: LayHold): void {
 /** `and`: a step that also changed these gives them back too. */
 const holdOf = ({ on, stay, tilt, props, goal, hand }: LayChoice, and: LayHold = {}): LayHold => ({ ...(and.on !== undefined && { on }), ...(and.stay && { stay }), ...(tilt && { tilt }), ...(props !== undefined && { props }), ...(goal && { goal }), ...(hand && { hand }) });
 /** One switch for all parts that would fall over: another side, a brim or props of their own, or nothing. */
-export function setProps(on: boolean): void {
-  if (!!get().lay.props !== on) chooseHold({ props: on });
+export const setProps = (on: boolean): void => chooseHold({ props: on });
+/**
+ * Several of these choices together are one step to undo: whether parts are laid at all, the switch for small supports, and domes. A dome that is chosen here lies by
+ * hand when the parts are laid for a purpose. Nothing happens when all of it is so already.
+ */
+export function chooseHold({ on, props, tilt }: { on?: true; props?: boolean; tilt?: Record<string, DomeWay> }): void {
+  const { lay } = get(), own = lay.goal || lay.hand, domes = Object.entries(tilt ?? {}).filter(([k, way]) => (lay.tilt?.[k] ?? false) !== way || (own && goalOf(get(), k)));
+  const change: LayHold = {
+    ...(on && !lay.on && { on }), ...(props !== undefined && !!lay.props !== props && { props }),
+    ...(domes.length && { tilt: { ...lay.tilt, ...Object.fromEntries(domes) }, ...(own && { hand: { ...lay.hand, ...Object.fromEntries(domes.map(([k]) => [k, 'own'] as const)) } }) }),
+  };
+  if (Object.keys(change).length) holdStep(change);
 }
+/** Supports of the slicer are off for all parts. Not while ours hold them: that choice comes back with one Undo, which this one is no part of. */
+export const noSupportNow = (noSupport: boolean, { on, props, goal, tilt }: LayChoice): boolean => noSupport && !(on && (props || (!goal && Object.values(tilt ?? {}).some(Boolean))));
 /** Prints a dome tilted with its own support (true), standing with a brace, the better of the two, or the usual way. */
-export function setTilt(key: string, on: DomeWay): void {
-  const { tilt, goal, hand } = get().lay, own = goal || hand;
-  if ((tilt?.[key] ?? false) !== on || (own && goalOf(get(), key))) chooseHold({ tilt: { ...tilt, [key]: on }, ...(own && { hand: { ...hand, [key]: 'own' } }) });
-}
+export const setTilt = (key: string, on: DomeWay): void => chooseHold({ tilt: { [key]: on } });
 /**
  * Lays all parts for one purpose (W-65), but those that were chosen by hand: one step to undo. Parts that were left as they stand before anyone could choose
  * a purpose were chosen by hand too.
@@ -2190,13 +2199,13 @@ export function setGoal(goal: Goal): void {
   const { lay } = get();
   if (lay.on && lay.goal === goal) return;
   const hand = lay.goal || lay.hand ? lay.hand : lay.on && lay.stay.length ? Object.fromEntries(lay.stay.map((k) => [k, 'own'] as const)) : undefined;
-  chooseHold({ goal, props: lay.props ?? true, ...(!lay.on && { on: true }), ...(hand && { hand }) });
+  holdStep({ goal, props: lay.props ?? true, ...(!lay.on && { on: true }), ...(hand && { hand }) });
 }
 /** Lays one part otherwise than all, by hand; null gives it back. */
 export function setPartWay(key: string, way: ByHandWay | null): void {
   const { lay } = get(), { [key]: was, ...others } = lay.hand ?? {};
   if ((was ?? null) === way) return;
-  chooseHold({ hand: way ? { ...others, [key]: way } : others, ...(!lay.on && { on: true }), props: lay.props ?? true });
+  holdStep({ hand: way ? { ...others, [key]: way } : others, ...(!lay.on && { on: true }), props: lay.props ?? true });
 }
 /** Whether the Print page is open, which says what each purpose costs. */
 export const compareGoals = (comparing: boolean): void => { if (get().comparing !== comparing) set({ comparing }); };

@@ -1,5 +1,18 @@
 # Session handoff
 
+**Session 2026-12-23, afternoon and evening (Claude, lead), printing, preparing a model and lines of a picture**
+
+- Merged, all nine checks green on the exact commit: 252 to 265, last 265 at `c049852d`. Among them: 257 (W-64, smooth pictures), 259 (CX-58, a shell printed standing with a brace), 260 and 262 (W-65, Print tab and Show the layers), 261 (CX-57, connector sliders, seen through the model, tilt), 263 (W-66, line thickness, smooth lines, filled or hollow), 264 (CX-62 and CX-61, Get your model ready, colour lines inside a part), 265 (W-64, faster pictures). [V]
+- Show the layers is switched on for the owner's sign-in only. Tried live: the layers of a cookie set came after 13 s; without a sign-in, or with another one, the server refuses. How: `docs/DEPLOYMENT.md`. [V]
+- A browser test against the hosted address counts as the owner and saves its designs into the owner's folder. Answer `/__charm_status` without `designs` in such a test. [V]
+- Owner, about the interface: as little scrolling as possible, explanations behind "?", only what is truly important in view, text on one line; in the Cookie Cutter one panel with a small part list on top and the properties below, denser (W-69, `claude/less-scrolling`). [O]
+- Owner, about the picture of a cookie: Ungroup on the raised artwork breaks lines apart where they meet, Group puts them back (W-68, `claude/ungroup-lines`). [O]
+- Best looking, Simple, Strong (W-65 slice 6, `claude/print-ways`): built, held back by the lead. On both real figures Best looking equals Simple, because our own support holds only a dome. First a support for any leaning part, on hidden faces. [L][V]
+- Also at work: `claude/look-at-these` (W-65 slice 4, faults in the layers), `claude/clean-seams` (last small seam faults, cleanup 13 if needed). Then: W-65 slices 5 and 7, CX-56c to e, the phone's Print page. [V]
+- In a part's `source` only -1 is a hidden cut face; values below -1 are skin that was repainted, simplified or repaired. `pegs.ts` and `jointFace.ts` still read them as cut faces (in `claude/clean-seams`). [V]
+- Accessibility checks failed three times on GitHub on a button halfway through a change of colour. Tests take axe from `apps/web/e2e/axe.ts`, which waits until nothing fades. [V]
+- Nothing was printed in this session. [P]
+
 **Session 2026-12-23, daytime (Claude, lead), smooth seams, the drawing place and the Print tab**
 
 - Merged, all nine checks green on the exact commit: 243 (CX-57, simple connectors, cleanup 10), 244, 245, 246, 247, 249 (W-63, the drawing place, all seven slices), 248 (CX-60, smooth seams and fixed colours, belly and tail, cleanup 12), 250 (CX-63, a figure is planned the same way every time). [V]

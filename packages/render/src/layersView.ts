@@ -70,6 +70,9 @@ export class LayersView {
   private rest: ReturnType<typeof setTimeout> | undefined;
   private frame = 0;
   private gone = false;
+  /** Round the place that is shown, over everything. */
+  private readonly ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringPicture(), depthTest: false, depthWrite: false, transparent: true }));
+  private flying = 0;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -81,10 +84,14 @@ export class LayersView {
     canvas.setAttribute('aria-label', 'The layers in 3D. Drag or use the arrow keys to turn them, scroll or use plus and minus to zoom.');
     host.appendChild(canvas);
     this.camera.up.set(0, 0, 1);
-    this.scene.add(this.plate);
+    this.ring.visible = false;
+    this.ring.renderOrder = 1;
+    this.scene.add(this.plate, this.ring);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', this.onTurn);
+    // Whoever takes hold of the view has it.
+    this.controls.addEventListener('start', this.land);
     canvas.addEventListener('keydown', this.onKey);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.resize = new ResizeObserver(() => this.fitCanvas());
@@ -157,6 +164,43 @@ export class LayersView {
     this.draw();
   }
 
+  /** Turns to a place, comes near and puts a ring round it; null takes the ring away. `mm`: how far the place reaches. */
+  showPlace(place: { at: readonly [number, number, number]; mm: number } | null): void {
+    this.land();
+    this.ring.visible = !!place;
+    if (!place || !this.data) return this.draw();
+    const { min, max } = this.data.box, to = new THREE.Vector3(...place.at), wide = Math.max(1.5, 1.35 * place.mm);
+    this.ring.position.copy(to);
+    this.ring.scale.setScalar(2 * wide);
+    // From the side of the plate it lies on, and from above: what is printed in the layer that is shown lies open there.
+    const side = new THREE.Vector3(to.x - (min[0] + max[0]) / 2, to.y - (min[1] + max[1]) / 2, 0), now = this.camera.position.clone().sub(this.controls.target).setZ(0);
+    if (side.length() < 0.15 * Math.hypot(max[0] - min[0], max[1] - min[1])) side.copy(now.lengthSq() > 1e-6 ? now : new THREE.Vector3(0.35, -1, 0));
+    const from = side.normalize().setZ(0.85).normalize(), far = Math.max(28, (2.6 * wide) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect)), eye = to.clone().addScaledVector(from, far);
+    this.camera.near = Math.min(this.camera.near, far / 100);
+    this.camera.updateProjectionMatrix();
+    const start = performance.now(), target = this.controls.target.clone(), place0 = this.camera.position.clone(), ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350;
+    const step = (): void => {
+      const t = ms ? Math.min(1, (performance.now() - start) / ms) : 1, k = t * t * (3 - 2 * t);
+      this.controls.target.lerpVectors(target, to, k);
+      this.camera.position.lerpVectors(place0, eye, k);
+      this.controls.update();
+      this.draw();
+      this.flying = t < 1 && !this.gone ? requestAnimationFrame(step) : 0;
+    };
+    step();
+  }
+  private readonly land = (): void => {
+    cancelAnimationFrame(this.flying);
+    this.flying = 0;
+  };
+  /** Where the ring is in the picture, px, and how far the eye is from it; null without one. For tests. */
+  ringAt(): { x: number; y: number; far: number } | null {
+    if (!this.ring.visible) return null;
+    this.camera.updateMatrixWorld();
+    const p = this.ring.position.clone().project(this.camera);
+    return { x: ((p.x + 1) / 2) * this.host.clientWidth, y: ((1 - p.y) / 2) * this.host.clientHeight, far: this.camera.position.distanceTo(this.ring.position) };
+  }
+
   /** What lies on the graphics card, and how long a picture takes when it is waited for, ms, and how much of it is not background. For tests and measurements. */
   measure(): { geometries: number; lines: number; ms: number; share: number } {
     const gl = this.renderer.getContext(), t = performance.now();
@@ -171,6 +215,9 @@ export class LayersView {
 
   dispose(): void {
     this.gone = true;
+    this.land();
+    this.ring.material.map?.dispose();
+    this.ring.material.dispose();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.rest);
     this.resize.disconnect();
@@ -252,6 +299,7 @@ export class LayersView {
     if (!turn && !zoom) return;
     e.preventDefault();
     e.stopPropagation();
+    this.land();
     const away = this.camera.position.clone().sub(this.controls.target);
     if (zoom) away.multiplyScalar(zoom);
     if (turn) {
@@ -300,6 +348,22 @@ export class LayersView {
   }
 }
 
+/** A pink ring with a white edge, seen on any colour of filament. */
+function ringPicture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'), size = 256;
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (g) for (const [colour, wide] of [['#ffffff', 20], ['#d6256b', 11]] as const) {
+    g.beginPath();
+    g.arc(size / 2, size / 2, size / 2 - 12, 0, 2 * Math.PI);
+    g.lineWidth = wide;
+    g.strokeStyle = colour;
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 /** As it is on the screen: the shader does no colour maths of its own. */
 function shown(hex: string): THREE.Vector3 {
   const n = /^#[0-9a-f]{6}$/i.test(hex) ? parseInt(hex.slice(1), 16) : 0x808080;

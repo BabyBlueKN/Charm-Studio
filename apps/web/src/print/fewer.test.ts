@@ -8,7 +8,7 @@ const real = showPlate(readLayers(new TextEncoder().encode(sampleCode({ layers: 
 /** `order`: the filaments of each layer. 2 g for each change, 60 s, and a tower of 20 g and 1000 s. */
 function plate(order: number[][], changes: number): ShownPlate {
   const pairs = [0, 1, 2, 3].flatMap((from) => [0, 1, 2, 3].flatMap((to) => (from === to ? [] : [{ from, to, count: 1, grams: 2 }])));
-  return { ...real, grams: 100, changes, thrown: { flushed: 2 * changes, tower: 20, piece: 0, support: 0, brim: 0 }, changing: { order, flushes: pairs, changeSeconds: 60, binSeconds: 1000 } };
+  return { ...real, grams: 100, changes, thrown: { flushed: 2 * changes, tower: 20, piece: 0, support: 0, brim: 0 }, changing: { order, parts: [], flushes: pairs, changeSeconds: 60, binSeconds: 1000 } };
 }
 const ORANGE = '#FF6A13', RUST = '#B15533', BLUE = '#0A2989', AMBER = '#FF9016';
 

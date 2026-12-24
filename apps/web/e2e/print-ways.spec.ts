@@ -149,6 +149,16 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await expect(id(page, 'print-part-back')).toHaveCount(0);
   await laid(page);
   same(await file(page, 'print-save'), looks);
+
+  // Another support for all is one step, and one Undo gives the same file as before: what the row says is what is in it.
+  for (const other of ['none', 'studio']) {
+    await id(page, 'print-support').selectOption(other);
+    await expect(id(page, 'print-support')).toHaveValue(other);
+    await page.getByRole('button', { name: /^Undo/ }).first().click();
+    await expect(id(page, 'print-support')).toHaveValue('own');
+    await laid(page);
+    same(await file(page, 'print-save'), looks);
+  }
 });
 
 for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a small window and with wide letters, ${theme}`, async ({ page }) => {

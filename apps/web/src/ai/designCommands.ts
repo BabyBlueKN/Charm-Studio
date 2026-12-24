@@ -6,13 +6,14 @@
  * Pieces are named p1, p2, … in the order the pieces panel lists them, so a proposal never has to
  * copy internal ids. Coordinates are artwork millimetres on the readable impression, X right, Y up.
  */
-import { cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieShape } from '@charm-studio/contours';
+import { breakLines, cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieShape } from '@charm-studio/contours';
 import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
 import { designOf } from '../state/designOf';
-import { addPieces, closeLines, combinePieces, cutLine, joinLines, splitLine, removeThinFromPieces, thickenThinPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
+import { mayBreak, putTogether, takeApart, wasTaken } from '../state/lineGroups';
+import { addPieces, closeLines, combinePieces, cutLine, joinLines, splitLine, removeThinFromPieces, thickenThinPieces, asRegions, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, shapeKey, ungroupPieces } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
 const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
@@ -113,7 +114,7 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
     if (op.op === 'resize_design' && !(op.longestMm! > 0)) throw new Error('resize_design needs longestMm above 0');
     if (op.op === 'add_shape' && (!op.shape || op.centerXMm === null || op.centerYMm === null || !(op.widthMm! > 0))) throw new Error('add_shape needs shape, centre and widthMm');
     if (op.op === 'mirror' && !op.axis) throw new Error('mirror needs axis');
-    if ((op.op === 'merge' || op.op === 'subtract' || op.op === 'intersect') && ids.length < 2) throw new Error(`${op.op} needs at least two pieces`);
+    if ((op.op === 'merge' || op.op === 'subtract' || op.op === 'intersect' || op.op === 'group') && ids.length < 2) throw new Error(`${op.op} needs at least two pieces`);
     if (op.op === 'cut_line') {
       if (ids.length !== 1) throw new Error('cut_line needs exactly one line piece');
       if (d.entities.find((e) => e.id === ids[0])!.kind !== 'stroke') throw new Error(`cut_line: ${op.pieces[0]} is not a line piece`);
@@ -139,7 +140,7 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
 const f = (v: number) => String(Math.round(v * 100) / 100);
 
 /** Apply parsed operations to a copy of the design. Returns the new design and one line per operation. */
-export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & { ids: string[] })[], defaultRaisedMm: number, library: readonly LibraryShape[] = [], texts: ReadonlyMap<string, Region[]> = new Map()): { design: CookieDesign; lines: string[] } {
+export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & { ids: string[] })[], defaultRaisedMm: number, library: readonly LibraryShape[] = [], texts: ReadonlyMap<string, Region[]> = new Map(), found: ReadonlyMap<string, Region[] | null> = new Map()): { design: CookieDesign; lines: string[] } {
   const d = structuredClone(design);
   const lines: string[] = [];
   const refs = (o: DesignOp) => o.pieces.join(', ');
@@ -202,6 +203,28 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         lines.push(`Split ${refs(o)} at ${f(o.x1Mm!)}, ${f(o.y1Mm!)}${parts.length > 1 ? ' into two lines' : ' (opened there)'}`);
         break;
       }
+      case 'ungroup': {
+        const chosen = d.entities.filter((e) => live.includes(e.id));
+        if (chosen.some((e) => e.groupId) && !chosen.some((e) => wasTaken(e.id))) {
+          ungroupPieces(d, live);
+          lines.push(`Ungroup ${refs(o)}`);
+          break;
+        }
+        const parts = new Map<string, Region[]>();
+        for (const e of chosen.filter(mayBreak)) {
+          const g = asRegions(e), key = shapeKey(g);
+          // Looked up beforehand in a worker; a shape an earlier operation changed is done here.
+          const all = found.has(key) ? found.get(key)! : g.length === 1 ? breakLines(g[0]!) : null;
+          if (all && all.length > 1) parts.set(e.id, all);
+        }
+        if (!parts.size) throw new Error(`ungroup: no lines cross or meet in ${refs(o)}`);
+        lines.push(`Ungroup ${refs(o)} into ${takeApart(d, live, parts).length} pieces`);
+        break;
+      }
+      case 'group':
+        putTogether(d, live);
+        lines.push(`Group ${refs(o)}`);
+        break;
       case 'join_lines': {
         if (!joinLines(d, live)) throw new Error('join_lines needs at least two open line pieces');
         lines.push(`Join ${refs(o)} into one line`);
@@ -270,7 +293,10 @@ export const textKey = (text: string, capMm: number) => `${capMm}|${text.trim()}
 /** Makes lettering outlines at a capital height (the text worker in the app). */
 export type MakeText = (text: string, capMm: number) => Promise<Region[]>;
 
-export async function draftDesignEdit(store: DocumentStore, revision: number, stampId: string, input: unknown, library: readonly LibraryShape[] = [], makeText?: MakeText) {
+/** Finds the lines in a shape (the worker of Ungroup in the app); null when there is nothing to take apart. */
+export type FindLines = (shape: Region) => Promise<Region[] | null>;
+
+export async function draftDesignEdit(store: DocumentStore, revision: number, stampId: string, input: unknown, library: readonly LibraryShape[] = [], makeText?: MakeText, findLines?: FindLines) {
   const check = () => {
     if (store.revision !== revision) throw new Error('Design changed. Request a new edit.');
   };
@@ -286,8 +312,13 @@ export async function draftDesignEdit(store: DocumentStore, revision: number, st
     const cap = o.heightMm ?? studioDefaults.addPieceTextCapMm, key = textKey(o.text!, cap);
     if (!texts.has(key)) texts.set(key, await makeText(o.text!.trim(), cap));
   }
+  const found = new Map<string, Region[] | null>();
+  if (findLines) for (const e of base.entities) if (mayBreak(e) && ops.some((o) => o.op === 'ungroup' && o.ids.includes(e.id))) {
+    const g = asRegions(e);
+    if (g.length === 1) found.set(shapeKey(g), await findLines(g[0]!));
+  }
   check();
-  const { design, lines } = applyDesignOps(base, ops, n.settings.detailMm, library, texts);
+  const { design, lines } = applyDesignOps(base, ops, n.settings.detailMm, library, texts, found);
   const gen = designArtwork(design);
   const errors = gen.issues.filter((i) => i.severity === 'error');
   if (errors.length) throw new Error(errors.map((e) => e.message).join(' '));

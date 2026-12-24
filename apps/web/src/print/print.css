@@ -81,6 +81,9 @@
 .print-choices[hidden] { display: none; }
 .segmented.print-sides { flex: none; margin: var(--sp-3) var(--sp-4) 0; }
 .segmented.print-sides button, .print-group > .segmented button { min-height: 32px; height: auto; font-size: var(--fs-sm); white-space: normal; }
+/* Large letters: under each other sooner than cut off. */
+.print-group > .segmented { flex-wrap: wrap; }
+.print-group > .segmented button { flex: 1 0 auto; }
 .layers-stage { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .layers-view { position: relative; flex: 1; min-height: 120px; overflow: hidden; }
 .layers-view canvas { display: block; }

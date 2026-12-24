@@ -37,6 +37,14 @@ export function savedBy(plate: ShownPlate, from: readonly number[], into: number
   return { changes: Math.round(gone), grams: thrown.flushed * (was.grams ? 1 - then.grams / was.grams : 0) + (thrown.tower + thrown.piece) * less, seconds: gone * c.changeSeconds + c.binSeconds * less };
 }
 
+/** What it would save on this plate to print each of its parts on one of its own: nothing is flushed there for the others. */
+export function savedApart({ changing: c, thrown, changes }: ShownPlate): Saved {
+  const same = Array.from({ length: Math.max(0, ...c.order.flat()) + 1 }, (_, f) => f), was = changesOf(c, same);
+  if (c.parts.length < 2 || !was.changes || !changes) return { grams: 0, seconds: 0, changes: 0 };
+  const then = c.parts.map((order) => changesOf({ ...c, order }, same)).reduce((s, p) => ({ changes: s.changes + p.changes, grams: s.grams + p.grams }), { changes: 0, grams: 0 }), less = Math.max(0, 1 - then.changes / was.changes), gone = changes * less;
+  return { changes: Math.round(gone), grams: thrown.flushed * Math.max(0, was.grams ? 1 - then.grams / was.grams : 0) + (thrown.tower + thrown.piece) * less, seconds: gone * c.changeSeconds + c.binSeconds * less };
+}
+
 /** The best to put together for one plate, with what that saves on all of them. `spools`: by their numbers in the file. `share`: how much of the model each covers; the larger one stays. */
 export function fewerFilaments(plate: ShownPlate, all: readonly ShownPlate[], spools: readonly { hex: string }[], share: readonly number[]): Fewer | null {
   const { join, joinGrams, grey } = splitterDefaults.filaments, here = [...new Set(plate.changing.order.flat())].filter((f) => spools[f]);

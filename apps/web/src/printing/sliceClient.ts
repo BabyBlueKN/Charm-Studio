@@ -5,7 +5,8 @@
  */
 import { LayersError, type PlateArea } from '@charm-studio/bambu3mf/layers';
 import { checkInWorker, type CheckWorker } from './checkWorker';
-import type { ShownPlate } from './shownLayers';
+import type { LookPart } from './lookFor';
+import { SLICER_WORDS, type ShownPlate, type SlicerWord } from './shownLayers';
 import type { ReadPlateApi } from './sliceClient.worker';
 
 export const SLICER_AT = '/__charm_slicer';
@@ -36,14 +37,16 @@ type Fetch = typeof fetch;
 export interface SliceTools {
   fetch?: Fetch;
   /** Fetches a plate and reads it away from the page's own thread. */
-  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[]) => Promise<ShownPlate>;
+  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[]) => Promise<ShownPlate>;
   /** Where purge pieces stand in the project; plates are counted from 0. */
   pieces?: readonly (PlateArea & { plate: number })[];
+  /** The parts on a plate, counted from 1, for finding what may go wrong. */
+  parts?: (plate: number) => LookPart[];
   mostLines?: number;
   pauseMs?: number;
 }
-async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[]): Promise<ShownPlate> {
-  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces), 0, signal, READ_MS);
+async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[]): Promise<ShownPlate> {
+  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces, parts), 0, signal, READ_MS);
   if ('wrong' in r) throw new LayersError(r.wrong, 'The sliced plate could not be read.');
   return r;
 }
@@ -84,14 +87,15 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
       // The connection of a phone comes and goes.
       if (!now?.ok) { if (++missed >= 5) return end({ state: 'failed', why: 'failed' }); await pause(tools.pauseMs ?? PAUSE_MS, signal); continue; }
       missed = 0;
-      const { state, why, of } = now.said, plates = (Array.isArray(now.said.plates) ? now.said.plates as { plate?: unknown }[] : []).map((p) => p?.plate).filter((p): p is number => Number.isInteger(p));
+      const { state, why, of } = now.said, list = Array.isArray(now.said.plates) ? now.said.plates as { plate?: unknown; words?: unknown }[] : [], plates = list.map((p) => p?.plate).filter((p): p is number => Number.isInteger(p));
       if (state === 'done') {
         const done: { plate: number; sliced: ShownPlate }[] = [];
         let lines = 0;
         // One at a time: each may take a hundred megabytes while it is read.
         for (const plate of plates) {
           tell({ state: 'reading', ready: done.length, of: plates.length });
-          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1));
+          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1), tools.parts?.(plate) ?? []), words = list.find((p) => p?.plate === plate)?.words;
+          if (Array.isArray(words)) sliced.words = SLICER_WORDS.filter((w): w is SlicerWord => words.includes(w));
           if ((lines += sliced.count) > (tools.mostLines ?? MOST_LINES)) return end({ state: 'failed', why: 'too-much' });
           done.push({ plate, sliced });
         }

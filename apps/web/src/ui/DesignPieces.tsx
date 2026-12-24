@@ -17,7 +17,7 @@ import { useWorkspace } from '../state/workspace';
 import { applyLineCut, cancelLineCut, complete, cutSpan, flipCutSide, putCutPoint, startLineCut, type LineCut, type XY } from '../state/lineCut';
 import { saveShape, shapeProblem, useShapeLibrary } from '../state/shapeLibrary';
 import { deleteMyShape } from './MyShapes';
-import { GroupButtons } from './GroupButtons';
+import { GroupButtons, UngroupPicture } from './GroupButtons';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -120,6 +120,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
         <button type="button" className="btn" disabled={locked} title={help} aria-description={help} data-testid="design-make-pieces" onClick={() => report(makePiecesEditable(n))}>
           Edit pieces separately
         </button>
+        <UngroupPicture stamp={n} disabled={locked} />
       </Section>
     );
   }

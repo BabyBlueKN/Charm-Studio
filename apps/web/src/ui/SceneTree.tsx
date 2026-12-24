@@ -13,6 +13,7 @@ import { NumberField } from './NumberField';
 import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
+import { PieceRows } from './PieceRows';
 import { pieceName, plainKind } from './simpleParts';
 import { clearPieces, selectPieces, useWorkspace } from '../state/workspace';
 
@@ -222,7 +223,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         </>}
       </div>
       {n.kind === 'group' && !whole && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
-      {n.kind === 'stamp' && showPieces && <div role="group" aria-label={`${simple ? 'Picture' : 'Artwork'} of ${n.name}`}>{pieces.map((e, i) => <PieceRow key={e.id} stamp={n} e={e} i={i} depth={depth + 1} />)}</div>}
+      {n.kind === 'stamp' && showPieces && <div role="group" aria-label={`${simple ? 'Picture' : 'Artwork'} of ${n.name}`}><PieceRows stamp={n} depth={depth + 1} keys={rowKey} row={(e, i, at) => <PieceRow key={e.id} stamp={n} e={e} i={i} depth={at} />} /></div>}
     </>
   );
 }
