@@ -1,12 +1,13 @@
 /** The bars around the workspace: the top bar of each tab and the tool rail (W-16a, W-20a). */
 import {
-  Box, ChevronDown, CircleHelp, Columns2, Copy, Download, FilePlus, FolderOpen, Keyboard, ListChecks, ListTree, Moon, Move, PanelRight,
-  Plus, Printer, Redo2, Rotate3d, Save, Scaling, Scissors, Settings, SquareDashedMousePointer, Stamp, Sun, Trash, Triangle, Undo2,
+  Box, ChevronDown, CircleHelp, Columns2, Copy, Download, FilePlus, FolderOpen, Group, Keyboard, ListChecks, ListTree, Moon, Move, PanelRight,
+  Plus, Printer, Redo2, Rotate3d, Save, Scaling, Scissors, Settings, SquareDashedMousePointer, Stamp, Sun, Trash, Triangle, Undo2, Ungroup,
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
+import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, hollowed, modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
@@ -241,6 +242,15 @@ export function useGizmo() {
 
 const PICK = 'Click a part first';
 
+/** For the lines of a picture: in the Cookie Cutter, beside Copy and Delete (owner, 2026-12-24). */
+function LineTools() {
+  const { group, ungroup } = useLineTools(), { tip } = useKeyLabels();
+  return <>
+    <Btn title={group.run ? tip(group.why, 'group') : group.why} label="Group" onClick={() => group.run?.()} disabled={!group.run} testId="tool-group"><Group /></Btn>
+    <Btn title={ungroup.run ? tip(ungroup.why, 'ungroup') : ungroup.why} label="Ungroup" onClick={() => ungroup.run?.()} disabled={!ungroup.run} testId="tool-ungroup"><Ungroup /></Btn>
+  </>;
+}
+
 /** The tools down the left side of the Cookie Cutter and 3D Splitter workspaces, with words. The 3D Editor has `ToolPanel`. */
 export function ToolRail() {
   const splitter = useAppTab() === 'splitter';
@@ -261,6 +271,8 @@ export function ToolRail() {
       <Btn title={canEdit ? tip('Make a copy', 'duplicate') : PICK} label="Copy" onClick={A.duplicateSelection} disabled={!canEdit} testId="tool-copy"><Copy /></Btn>
       <Btn title={canEdit ? tip('Delete. Undo brings it back', 'delete') : PICK} label="Delete" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash /></Btn>
       {!splitter && <>
+        <span className="rail-sep" />
+        <LineTools />
         <span className="rail-sep" />
         <Btn title="Print many handles at once, to glue to your stamps" label="Handles" onClick={() => goToTab('handles')} testId="tab-handles"><Stamp /></Btn>
       </>}

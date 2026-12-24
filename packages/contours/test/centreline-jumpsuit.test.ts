@@ -107,7 +107,8 @@ it('widens a line beside a button on its free side, so leaving out thin parts do
   const art = traceRaster(image, { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
   const th = thicken(art.detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, longestMm, fair: art.fair });
   const outline = th.regions.reduce((a, b) => (regionArea(a) > regionArea(b) ? a : b));
-  // The seams beside the two rows of buttons, as before W-64; half-grown necks had been taken for the tips of sharp corners, and there were ten.
-  expect(thinLines([outline], 0.5)).toHaveLength(4);
+  // The seams beside the two rows of buttons; half-grown necks had been taken for the tips of sharp corners, and there were ten.
+  // Four until the curves stopped swinging out beside corners (smooth feet); the fourth, 0.12 mm², reaches its width now.
+  expect(thinLines([outline], 0.5)).toHaveLength(3);
   expect(th.regions.flatMap((g) => removeThinParts([g], 0.5).regions).length).toBeLessThanOrEqual(th.regions.length);
 }, 90_000);

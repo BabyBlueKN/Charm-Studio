@@ -24,6 +24,7 @@ import { useWorkspace } from '../state/workspace';
 import { MenuButton, showMenu, type MenuEntries } from './ContextMenu';
 import { dialogFocus, trapTab } from './dialogFocus';
 import { Problem } from './Problem';
+import { SharedLine } from './SharedLine';
 
 /** So many are shown before "Show all", so the ready-made shapes stay in sight. */
 const FIRST = 4;
@@ -195,6 +196,7 @@ export function MyShapes({ query, onPicked }: { query: string; onPicked?: () => 
           if (f) void addFromFile(f);
         }} />
       </div>
+      <SharedLine kind="shapes" />
       {problem && <Problem severity="warning" message={problem} testId="mine-problem" />}
       {cards && !cards.length && !problem && <p className="mine-empty" data-testid="mine-empty">Nothing here yet. Choose a cookie you made and press “Save as my shape”.</p>}
       {shown.length > 0 && <div className="library-grid library-shapes" data-testid="mine-list">{shown.map((c) => <Tile key={c.id} c={c} onPicked={onPicked} />)}</div>}

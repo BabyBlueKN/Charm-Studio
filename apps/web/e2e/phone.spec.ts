@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import AxeBuilder from './axe';
+import { scan, unusable } from './phoneUse';
 
 test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
@@ -56,11 +56,6 @@ const design = (page: Page) => page.evaluate(() => {
   return { name: p.name, ids: nodes.map((n) => n.id).sort(), stamps: stamps.length, across: Math.max(...xs) - Math.min(...xs), ink };
 });
 
-async function scan(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
-  expect(violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
-}
-
 /** Difference between the lightest and the darkest dot of a picture on the screen (0 to 255). */
 const shades = async (page: Page, of: import('@playwright/test').Locator) => page.evaluate(async (png) => {
   const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: 'image/png' }));
@@ -69,17 +64,6 @@ const shades = async (page: Page, of: import('@playwright/test').Locator) => pag
   const green = at.getImageData(0, 0, image.width, image.height).data.filter((_, i) => i % 4 === 1);
   return green.reduce((a, b) => Math.max(a, b)) - green.reduce((a, b) => Math.min(a, b));
 }, (await of.screenshot()).toString('base64'));
-
-/** What a finger or an eye cannot use: too small, or outside the page. */
-const unusable = (page: Page) => page.getByTestId('phone').evaluate((phone) => [
-  ...(phone.scrollWidth > phone.clientWidth ? ['the page is too wide'] : []),
-  ...[...phone.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')].filter((e) => e.checkVisibility()).flatMap((e) => {
-    // A switch works on its whole line, and a number on the whole box around it.
-    const b = (e.closest('.check, .field-input') ?? e).getBoundingClientRect(), text = parseFloat(getComputedStyle(e).fontSize);
-    // An iPhone zooms in on anything smaller than 16 px that is typed in.
-    return b.height < 44 || b.width < 44 || text < (e.matches('input, select, textarea') ? 16 : 14) || b.left < 0 || b.right > phone.clientWidth ? [`${e.textContent || e.getAttribute('aria-label')}: ${Math.round(b.width)}x${Math.round(b.height)}, ${text}px`] : [];
-  }),
-]);
 
 /** One finger turns, two zoom and move, and the page itself stays where it is. */
 async function gestures(page: Page) {
@@ -196,14 +180,14 @@ for (const theme of ['light', 'dark'] as const) {
     await barAtBottom(page);
     await scan(page);
     const download = page.waitForEvent('download');
-    await button(page, 'Keep on this phone').tap();
+    await button(page, 'Keep on phone').tap();
     const file = await download;
     await expect(ready).toContainText('Look in Downloads. On an iPhone that is in the Files app.');
     const bytes = readFileSync(await file.path());
     if (theme === 'light') {
       // Fine detail print settings by default (owner, 2026-12-19).
       expect(file.suggestedFilename()).toMatch(/^Bunny.*-FineDetail-NotSliced[.]3mf$/);
-      await expect(ready).toContainText('Bambu Studio does not run on a phone.');
+      await expect(ready).toContainText('Check printer and filament');
       const zip = unzipSync(bytes);
       expect(zip['3D/3dmodel.model']).toBeDefined();
       expect(zip['Metadata/project_settings.config']).toBeDefined();
@@ -213,6 +197,8 @@ for (const theme of ['light', 'dark'] as const) {
     }
     expect(await file.failure()).toBeNull();
     // Another size: the file from before is never offered as if it were this cookie.
+    await button(page, 'Back').tap();
+    await expect(page.getByTestId('phone-save')).toBeVisible();
     await button(page, 'Back').tap();
     await tab(page, 'Size').tap();
     await type(page, 'phone-size', '90');
@@ -347,9 +333,9 @@ test('trying sizes keeps one design; My designs and a reload go on with it', asy
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bunny', { timeout: 60000 });
   await expect(size(page)).toHaveValue('65', { timeout: 60000 });
   await toSave(page);
-  for (const [quality, says] of [['fine', 'Fine detail print settings'], ['fast', 'Fast print settings'], ['shapes', 'Shapes only, with no print settings']] as const) {
+  for (const [quality, says] of [['fine', 'Fine detail'], ['fast', 'Fast'], ['shapes', 'Shapes only']] as const) {
     await page.getByTestId('phone-quality').selectOption(quality);
-    await expect(page.getByTestId('phone')).toContainText(says);
+    await expect(page.getByTestId('phone-quality').locator('option:checked')).toHaveText(says);
     // The same choice as on the computer.
     expect(await page.evaluate(() => localStorage.getItem('charm-studio:export-quality'))).toBe(quality);
   }
@@ -358,7 +344,7 @@ test('trying sizes keeps one design; My designs and a reload go on with it', asy
 test('a picture from the phone', async ({ page }) => {
   await page.goto('/');
   await button(page, 'Use a picture').tap();
-  await page.getByText('A photo of a person, a pet or a cookie?').tap();
+  await page.getByText('A person, a pet or a cookie?').tap();
   await expect(page.getByTestId('phone')).toContainText('ChatGPT does that, on your computer only');
   expect(await unusable(page)).toEqual([]);
   const input = page.getByTestId('phone-picture');
@@ -405,7 +391,7 @@ test('a picture from the phone', async ({ page }) => {
 test('designs and shapes from Files', async ({ page }) => {
   await page.goto('/');
   await button(page, 'My designs').tap();
-  await expect(page.getByTestId('phone')).toContainText('Nothing here yet');
+  await expect(page.getByTestId('phone')).toContainText('Every cookie you make is kept here by itself');
   await expect(page.getByTestId('phone')).toContainText('Kept on this phone only');
   const input = page.getByTestId('phone-file');
   // An iPhone does not know what a design file is and would not let it be chosen from a list of types.
@@ -462,17 +448,21 @@ test('sends the file to the computer with the phone’s own menu', async ({ page
   await chosen(page, 'Snowflake');
   await toSave(page);
   await page.getByTestId('phone-save').tap();
-  const ready = page.getByTestId('phone-ready'), send = button(page, 'Send to my computer');
+  const ready = page.getByTestId('phone-ready'), send = button(page, 'Send to computer');
   await send.tap();
   const toast = page.locator('.toast');
   // The menu was closed again: nothing is wrong.
   await expect.poll(() => page.evaluate(() => (window as unknown as { sent: string[] }).sent)).toEqual(['Snowflake-FineDetail-NotSliced.3mf model/3mf true']);
   await expect(toast).toHaveCount(0);
   await send.tap();
-  await expect(toast).toContainText('The phone could not send it. Use “Keep on this phone”.');
-  await expect(ready).toContainText('Find Snowflake-FineDetail-NotSliced.3mf in your Downloads folder');
+  await expect(toast).toContainText('The phone could not send it. Use “Keep on phone”.');
+  // What to do there is behind the "?" of each step.
+  await button(page, 'Open the file: how?').tap();
+  await expect(page.getByTestId('help-text')).toContainText('Find Snowflake-FineDetail-NotSliced.3mf in your Downloads folder');
+  await page.keyboard.press('Escape');
 
-  // Back and forth: the file is still this cookie's.
+  // Back to what can be chosen for the file, and from there to the cookie.
+  await button(page, 'Back').tap();
   await button(page, 'Back').tap();
   await tab(page, 'Style').tap();
   await page.getByTestId('stamp-mode-emboss').tap();
@@ -480,7 +470,9 @@ test('sends the file to the computer with the phone’s own menu', async ({ page
   await page.getByText('Other files', { exact: true }).tap();
   await button(page, /^The design itself/).tap();
   await expect(ready).toContainText('Snowflake.wcad');
-  await expect(ready).toContainText('choose My designs, then “Open a file”');
+  await button(page, 'Open the design: how?').tap();
+  await expect(page.getByTestId('help-text')).toContainText('choose My designs, then “Open a file”');
+  await page.keyboard.press('Escape');
   await send.tap();
   await expect.poll(() => page.evaluate(() => (window as unknown as { sent: string[] }).sent.at(-1))).toBe('Snowflake.wcad application/octet-stream true');
 });
@@ -729,7 +721,9 @@ test('every choice can be taken back, and words and areas are changed with a fin
   await made(page);
   await expect(button(page, 'Stamp')).toHaveCount(0);
   await toSave(page);
-  await expect(page.getByRole('list', { name: 'In the file' }).getByRole('listitem')).toHaveText(['goat cutter']);
+  await page.getByTestId('phone-filament').tap();
+  await expect(page.getByTestId('phone-spool')).toHaveText([/^Cookie cutter/]);
+  await button(page, 'Close').tap();
   await button(page, 'Back').tap();
   await menu(page, 'Dark theme');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

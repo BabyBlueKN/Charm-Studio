@@ -5,15 +5,18 @@
  */
 import { create } from 'zustand';
 import type { FilamentColour, FilamentProduct } from '@charm-studio/catalog';
+import { later, UNTIMED } from '@charm-studio/persistence';
+import { joinRolls, rollKey, type Roll, type Rolls } from '../state/joinLists';
+import { OWNED_FILE_FORMAT, OWNED_MAX, ROLLS_MAX } from './ownedLimits';
 
+export { OWNED_FILE_FORMAT, OWNED_MAX, ROLLS_MAX };
 export interface OwnedFilament { productId: string; colour: string; rolls: number }
 
 export const OWNED_KEY = 'charm-studio:my-filaments';
+/** When each of them last changed and what was removed, to have the same list on the phone and the computer. The list itself says what there is. */
+export const OWNED_TIMES_KEY = 'charm-studio:my-filaments-times';
 /** Where the Splitter kept its own list on 2026-12-17, before there was one for the whole app. */
 const OLD_KEY = 'charm-studio:my-spools';
-export const OWNED_FILE_FORMAT = 'charm-studio-filaments';
-export const OWNED_MAX = 2000;
-export const ROLLS_MAX = 99;
 const VERSION = 1;
 
 const same = (a: Pick<OwnedFilament, 'productId' | 'colour'>, b: Pick<OwnedFilament, 'productId' | 'colour'>) => a.productId === b.productId && a.colour === b.colour;
@@ -237,24 +240,76 @@ function read(): OwnedFilament[] {
 
 export const useOwned = create<{ list: OwnedFilament[]; /** The switch: null follows the list (mine when there is one). */ mine: boolean | null }>(() => ({ list: read(), mine: null }));
 
-/** The last change could not be stored, so the list here is the newer one. */
-let unsaved = false;
+interface Times { /** The list has been joined with that of the other device. */ joined: boolean; at: Record<string, number>; removed: Record<string, number> }
+function readTimes(): Times {
+  try {
+    const t = JSON.parse(localStorage.getItem(OWNED_TIMES_KEY) ?? 'null') as Partial<Times> | null;
+    const numbers = (v: unknown) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([, n]) => Number.isInteger(n))) as Record<string, number>;
+    return { joined: t?.joined === true, at: numbers(t?.at), removed: numbers(t?.removed) };
+  } catch {
+    return { joined: false, at: {}, removed: {} };
+  }
+}
+
+/** The last change could not be stored, so what is here is the newer one: these times and the list in use. */
+let unsaved: Times | null = null;
+const inUse = (): { list: OwnedFilament[]; times: Times } => (unsaved ? { list: useOwned.getState().list, times: unsaved } : { list: read(), times: readTimes() });
+function store(list: OwnedFilament[], times: Times): boolean {
+  try {
+    // The times first: alone they change nothing, but a list without them would forget what was removed.
+    localStorage.setItem(OWNED_TIMES_KEY, JSON.stringify(times));
+    localStorage.setItem(OWNED_KEY, JSON.stringify(list));
+    unsaved = null;
+  } catch {
+    unsaved = times;
+  }
+  return !unsaved;
+}
+
+/** The same list on the phone and the computer (sharedLists.ts), when that is on. */
+export const ownedOutside = { changed: (): void => undefined };
 
 /** Change the list, starting from what is stored: another window may have changed it. Returns false when it could not be kept. */
 export function changeOwned(change: (list: readonly OwnedFilament[]) => OwnedFilament[]): boolean {
-  const list = change(unsaved ? useOwned.getState().list : read());
-  useOwned.setState({ list });
-  try {
-    localStorage.setItem(OWNED_KEY, JSON.stringify(list));
-    unsaved = false;
-  } catch {
-    unsaved = true;
+  const { list: was, times } = inUse(), list = change(was);
+  const before = new Map(was.map((o) => [rollKey(o), o.rolls])), at: Times['at'] = {}, removed = { ...times.removed };
+  for (const o of list) {
+    const k = rollKey(o), same = before.get(k) === o.rolls;
+    if (!same) at[k] = later(Math.max(times.at[k] ?? 0, removed[k] ?? 0));
+    else if (times.at[k]) at[k] = times.at[k];
+    before.delete(k);
+    delete removed[k];
   }
-  return !unsaved;
+  // Until the first joining a removal is not noted: that one keeps everything.
+  if (times.joined) for (const k of before.keys()) removed[k] = later(times.at[k]);
+  useOwned.setState({ list });
+  const kept = store(list, { joined: times.joined, at, removed });
+  ownedOutside.changed();
+  return kept;
+}
+
+/** The list with its times, and what was removed. */
+export function ownedRolls(): Rolls {
+  const { list, times } = inUse(), have = new Set(list.map(rollKey));
+  const gone = Object.entries(times.removed).filter(([k]) => !have.has(k)).map(([k, at]): Roll => { const cut = k.indexOf('\n'); return { productId: k.slice(0, cut), colour: k.slice(cut + 1), rolls: 0, at }; });
+  return joinRolls(list.map((o) => ({ ...o, at: times.at[rollKey(o)] ?? UNTIMED })), gone);
+}
+
+/** Join what the other device has into the list. Returns the list as it is then. */
+export function takeOwned(there: Rolls): Rolls {
+  const joined = joinRolls(ownedRolls().values(), there.values()), { list: was } = inUse(), list: OwnedFilament[] = [], times: Times = { joined: true, at: {}, removed: {} };
+  for (const [k, { at, ...o }] of joined) {
+    times[o.rolls ? 'at' : 'removed'][k] = at;
+    if (o.rolls) list.push(o);
+  }
+  // A list that is the same stays the same one, so nothing that shows it starts anew.
+  if (JSON.stringify(list) !== JSON.stringify(was)) useOwned.setState({ list });
+  store(list, times);
+  return joined;
 }
 
 /** Put what was read on the list: an order adds its rolls, a saved list sets them. */
 export const withRead = (list: readonly OwnedFilament[], r: ReadList): OwnedFilament[] =>
   r.found.reduce((all, o) => withRolls(all, o.productId, o.colour, o.rolls + (r.saved ? 0 : all.find((x) => same(x, o))?.rolls ?? 0)), [...list]);
 
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === OWNED_KEY || e.key === null) { unsaved = false; useOwned.setState({ list: read() }); } });
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === OWNED_KEY || e.key === null) { unsaved = null; useOwned.setState({ list: read() }); } });

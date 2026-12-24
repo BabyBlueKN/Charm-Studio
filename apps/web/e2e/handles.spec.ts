@@ -1,6 +1,5 @@
 /** The Handles page and the handle in the stamp's settings (owner, 2026-12-16): mixed designs and sizes on a plate, and the size of the hole. */
 import AxeBuilder from './axe';
-import { openCard } from './open';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { fileURLToPath } from 'node:url';
@@ -215,7 +214,6 @@ test('goat handle fit test opens another tab, records a fit and saves the plate'
   });
   await id('set-with-handle').check();
   expect((await built(page)).parts).toContainEqual(expect.objectContaining({ kind: 'handle', standard: 'V7.1' }));
-  await openCard(page, 'simple-more');
   await page.getByRole('button', { name: 'Make a fit test' }).click();
   await expect(id('doc-name')).toHaveCount(2);
   const plate = await built(page);
