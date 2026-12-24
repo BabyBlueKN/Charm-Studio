@@ -259,7 +259,7 @@ export function breakLines(shape: Region): Region[] {
       const a = touch(one), c = touch(two), pick = through.has(one) === through.has(two) ? (a >= c ? one : two) : through.has(one) ? (c > 0.3 * a ? two : one) : a > 0.3 * c ? one : two;
       more[pick]!.push(x);
     }
-    m.arms.forEach((a, i) => give(a.branch, [glue[i]!, ...(through.has(i) ? [...got[i]!, ...offset(more[i]!, GLUE, 0.002)] : foot(a, got[i]!, more[i]!, here))]));
+    m.arms.forEach((a, i) => give(a.branch, [glue[i]!, ...(through.has(i) ? [...got[i]!, ...(more[i]!.length ? intersection(offset(more[i]!, GLUE, 0.002), here) : [])] : foot(a, got[i]!, more[i]!, here))]));
   }
 
   const done = [...pieces.values()].map((rs) => union(rs, []));
@@ -349,7 +349,7 @@ function endIn(a: Arm, m: Meeting, reach: (p: Vec2) => number): Region[] {
 /** The same end with the corners beside it that belong to it, without nicks between them. */
 function foot(a: Arm, end: Region[], corners: Region[], body: Region[]): Region[] {
   if (!corners.length) return end;
-  const all = union(end, offset(corners, GLUE, 0.002)), r = a.width / 2;
+  const all = union(end, intersection(offset(corners, GLUE, 0.002), body)), r = a.width / 2;
   // The line itself, a little way out, so that rounding leaves its cut alone.
   const line = quad(between(a.left, a.right, 0), a.right, 0.5 * r), wide = offset(union(all, [line]), 0.6 * r, 0.01);
   const even = offset(offset(wide, -0.95 * r, 0.01), 0.35 * r, 0.01);
