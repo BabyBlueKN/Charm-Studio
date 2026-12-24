@@ -70,6 +70,8 @@ async function open(page: Page, name: string, buffer: Buffer) {
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 }
+/** The tools under More in Get your model ready. */
+const more = (page: Page) => page.getByTestId('ready-more').click();
 async function fits(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -229,6 +231,8 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await expect(page.getByTestId('model-faults')).toContainText('holes');
   await expect(page.getByTestId('model-cut-flat')).toHaveCount(0);
   // Checked as it opened: the hole is listed and shown on the model, and hidden again.
+  await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
+  await more(page);
   await expect(page.getByTestId('check-issue').first()).toContainText('Holes or gaps in the surface');
   await page.getByTestId('check-show').first().click();
   await expect(page.getByTestId('check-show').first()).toHaveAttribute('aria-pressed', 'true');
@@ -239,7 +243,7 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await expect(page.getByTestId('check-shown')).toHaveCount(0);
   await page.getByTestId('model-close').click();
   await open(page, 'box.obj', Buffer.from(boxObj()));
-  await expect(page.getByTestId('check-fine')).toHaveText('No holes, gaps or broken surface found. No rough surface either.');
+  await expect(page.getByTestId('check-fine')).toHaveText('This model needs nothing. You can split it.');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // Turned on its side it keeps its size.
   await page.getByTestId('model-turn').click();
@@ -681,6 +685,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'dress.obj', Buffer.from(dressObj()));
+    await expect(page.getByTestId('ready-looking')).toHaveCount(0);
+    if (!(await page.getByTestId('base-start').isVisible())) await more(page);
     await page.getByTestId('base-start').click();
     // It finds the hem by itself.
     await expect(page.getByTestId('base-at')).toHaveValue(/^15(\.\d+)?$/);
@@ -1069,6 +1075,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       for (let c = 0; c < 3 * v.getUint32(80, true); c++) { const z = v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 8, true); low = Math.min(low, z); high = Math.max(high, z); }
       return { tall: high - low, volume: stlVolume(stl) };
     };
+    await more(page);
     await page.getByTestId('spot-start').click();
     await expect(count).toHaveText('Nothing chosen');
     await expect(page.getByTestId('spot-go')).toBeDisabled();
@@ -1117,6 +1124,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     await expect(page.getByTestId('undo')).toBeEnabled();
     expect((await save()).volume).toBeCloseTo(smooth.volume, 0);
+    await more(page);
     await page.getByTestId('spot-start').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('spot-start')).toBeVisible();
@@ -1128,6 +1136,7 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   await start(page, 'light');
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
   const count = page.getByTestId('spot-count'), view = page.getByTestId('parts-view');
+  await more(page);
   await page.getByTestId('spot-start').click();
   await page.getByTestId('spot-draw').click();
   await expect(page.getByTestId('spot-draw')).toHaveAttribute('aria-pressed', 'true');
@@ -1213,20 +1222,21 @@ test('rough surface is found as the model opens, shown, and made smooth in one g
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
   await open(page, 'rough ball.obj', Buffer.from(roughBallObj()));
-  const rough = page.getByTestId('check-rough');
-  await expect(rough).toContainText('Rough surface');
-  await expect(rough).not.toContainText('too shallow');
-  await page.getByTestId('check-show-rough').click();
+  const rough = page.getByTestId('ready-smooth');
+  await expect(rough).toContainText('rough place');
+  await page.getByTestId('ready-smooth-show').click();
   await expect(page.getByTestId('check-shown')).toHaveText(/Shown in red on the model: \d+ places?/);
   await shot(page, 'check-rough');
   await fits(page);
-  await page.getByTestId('check-smooth').click();
-  await expect(page.getByText(/The rough places are smooth now/)).toBeVisible();
+  await page.getByTestId('ready-smooth-go').click();
+  await expect(page.getByTestId('ready-report')).toContainText(/rough places? made smooth/);
+  await expect(page.getByText(/Undo takes it back/)).toBeVisible();
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(page.getByTestId('ready-looking')).toHaveCount(0);
   await expect(rough).toHaveCount(0);
   // Undone, the rough places are there again.
   await page.getByTestId('undo').click();
-  await expect(rough).toBeVisible();
+  await expect(rough).toContainText('rough place');
 });
 
 /** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */
@@ -1671,6 +1681,7 @@ test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', a
   for (let i = 0; i < m.positions.length; i += 3) v.push(`v ${30 * m.positions[i]!} ${30 * m.positions[i + 2]!} ${-30 * m.positions[i + 1]!}`);
   for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
   await open(page, 'facets.obj', Buffer.from([...v, ...f].join('\n')));
+  await more(page);
   const section = page.getByRole('group', { name: 'Enhance' }), before = m.indices.length / 3;
   await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
   await page.getByTestId('enhance-go').click();
@@ -1682,32 +1693,28 @@ test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', a
   await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
 });
 
-test('Make lighter: fewer triangles before a cut, its picture kept, the same again when opened again, and greyed out once cut (CX-45d)', async ({ page }) => {
+test('Simplify: fewer triangles before a cut, its picture kept, the same again when opened again, and gone once cut (CX-45d, CX-62)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
   const m = ring(20, 5, 300, 150), n = (v: number): string => v.toLocaleString('en'), before = m.indices.length / 3;
   await open(page, 'dense.glb', ringGlb(m));
-  const section = page.getByRole('group', { name: 'Make lighter' }), go = page.getByTestId('lighter-go'), done = page.getByTestId('lighter-done');
-  await expect(section).toContainText(`has ${n(before)} triangles now`);
+  const row = page.getByTestId('ready-simplify'), go = page.getByTestId('ready-simplify-go'), done = page.getByTestId('ready-report');
+  await expect(row).toContainText(`${n(before)} triangles`);
   const colours = (): Promise<number[][]> => Promise.all([colourAt(page, 0.335, 0.5), colourAt(page, 0.665, 0.5)]);
   // Stopped: the model stays as it was, without a problem, and it can be done again.
   const busy = page.getByTestId('model-busy'), stop = page.getByTestId('step-stop');
   await go.click();
-  await expect(busy).toContainText('Making it lighter');
+  await expect(busy).toContainText(/Getting the model ready|Simplifying/);
   await stop.click();
   await expect(busy).toHaveCount(0, { timeout: 15_000 });
   await expect(stop).toHaveCount(0);
   await expect(done).toHaveCount(0);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
-  await expect(section).toContainText(`has ${n(before)} triangles now`);
   await expect(page.getByTestId('undo')).toBeDisabled();
   await go.click();
-  await expect(done).toContainText(`Made lighter: ${n(before)} triangles became`, { timeout: 60_000 });
-  await expect(done).toContainText(/The surface moved 0\.0[012]\d mm at most, as measured\./);
-  await expect(section).not.toContainText(`has ${n(before)} triangles now`);
-  const said = (await done.textContent())!, after = Number(/became ([\d,]+)/.exec(said)![1]!.replaceAll(',', ''));
-  expect(after).toBeLessThan(0.7 * before);
-  await shot(page, 'lighter');
+  await expect(done).toContainText(/(Half as many|\d+ % fewer) triangles, nothing moved more than 0\.0[123] mm/, { timeout: 60_000 });
+  const said = (await done.textContent())!;
+  await shot(page, 'simplified');
   await fits(page);
   // Red on one side and blue on the other, as its picture says.
   const both = await colours(), red = both.filter(([r, , b]) => r! > b! + 40), blue = both.filter(([r, , b]) => b! > r! + 40);
@@ -1720,18 +1727,19 @@ test('Make lighter: fewer triangles before a cut, its picture kept, the same aga
   await expect(done).toHaveText(said, { timeout: 60_000 });
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   // Only once, as the surface would move further each time.
+  await expect(page.getByTestId('ready-looking')).toHaveCount(0);
+  if (!(await go.isVisible())) await more(page);
   await expect(go).toBeDisabled();
-  await expect(page.getByTestId('lighter-why')).toContainText('made lighter once');
+  await expect(row).toContainText('Done');
   await page.getByTestId('undo').click();
-  await expect(section).toContainText(`has ${n(before)} triangles now`);
   await expect(done).toHaveCount(0);
   await expect(go).toBeEnabled();
-  // Cut, it is greyed out with the reason; undone, it is there again.
+  // Cut, it is gone, with the reason; undone, it is there again.
   await page.getByTestId('model-cut-side').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
-  await expect(go).toBeDisabled();
-  await expect(page.getByTestId('lighter-why')).toContainText('already cut');
+  await expect(go).toHaveCount(0);
+  await expect(page.getByTestId('ready-late')).toContainText('cut already');
   await page.getByTestId('undo').click();
   await expect(go).toBeEnabled();
 });

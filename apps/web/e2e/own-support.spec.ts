@@ -169,3 +169,27 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(held).toHaveCount(1);
   });
 }
+
+test('a model made ready keeps the brace of its shell, worked out again when its connector changes', async ({ page }) => {
+  await open(page, 'light', 'turtle.obj', await turtle());
+  await page.getByTestId('ready-all').click({ timeout: 90_000 });
+  await expect(page.getByTestId('ready-report')).toBeVisible({ timeout: 200_000 });
+  await idle(page);
+  await page.getByTestId('auto-plan').click();
+  await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 200_000 });
+  await idle(page);
+  for (const item of await page.getByTestId('plan-item').all()) await item.getByRole('checkbox').first().setChecked((await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent)) === 'Shell');
+  await page.getByTestId('plan-cut').click();
+  await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
+  await idle(page);
+  const dome = page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText('Shell', { exact: true }) }), own = dome.getByTestId('tilt-brace'), wait = dome.getByTestId('tilt-wait');
+  await expect(own).toBeChecked({ timeout: 200_000 });
+  await page.getByTestId('peg-joint').first().click();
+  const width = page.getByTestId(/^joint-(peg|pin)-widthMm$/), was = Number(await width.inputValue());
+  await width.fill(String(was - 1));
+  await width.press('Enter');
+  await expect(wait).toBeVisible({ timeout: 60_000 });
+  await expect(own).toBeChecked({ timeout: 200_000 });
+  await expect(wait).toHaveCount(0, { timeout: 200_000 });
+  expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
+});

@@ -184,3 +184,24 @@
 .more-options[open] > summary::before { transform: rotate(90deg); }
 .more-options .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 4px 4px 0; }
 .more-options .btn svg { width: 16px; height: 16px; }
+
+/* Get your model ready (CX-62). Its buttons grow with their words. */
+.ready-jobs, .ready-report ul { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.ready-jobs li { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--sp-2); }
+.ready-jobs .btn { height: auto; min-height: 40px; padding-block: 5px; }
+.ready-job { flex: 1 1 150px; justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; }
+.ready-job > span { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.ready-job small { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
+.ready-job:disabled small { color: inherit; }
+/* Side by side as long as their words fit. */
+.ready-both { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ready-both .btn { flex: 1 1 90px; justify-content: center; }
+.ready-report { display: grid; gap: var(--sp-2); }
+.ready-report li { display: flex; gap: 8px; font-size: var(--fs-md); line-height: 1.35; }
+.ready-report .check-ok { flex: none; margin-top: 2px; }
+.ready-stand, .ready-tool { display: grid; gap: var(--sp-2); }
+.ready-more[open] { display: grid; gap: var(--sp-2); }
+.ready-more h4 { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
+.ready-first { display: flex; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: var(--fs-md); line-height: 1.4; }
+.ready-first svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.ready-first .btn { height: auto; min-height: 32px; margin-top: 6px; white-space: normal; }

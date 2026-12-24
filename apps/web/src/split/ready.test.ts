@@ -1,0 +1,169 @@
+/** Get your model ready (CX-62) in the app: its words, its step in the recipe, and the same result however soon it is asked for. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReadyDone } from '@charm-studio/mesh';
+import type { PartData } from './worker';
+import type { Found } from './readyJob';
+import type { CutStep } from './recipe';
+
+const made = vi.hoisted(() => ({ api: null as unknown, jobs: null as unknown }));
+vi.mock('../state/app', () => ({ toast: () => undefined }));
+// The jobs run here instead of in a worker of their own.
+vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
+vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => made.jobs }));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+await import('./worker');
+const { lookJob, makeJob } = await import('./readyJob');
+made.jobs = { look: lookJob, make: makeJob };
+const { cutPlan, planParts, resizeModel, stopStep, undoModel, useModel, workerForTest } = await import('./model');
+const { readyAll, readyOne, useReady } = await import('./ready');
+const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyToDo } = await import('./readyWords');
+const { readRecipe } = await import('./recipe');
+
+type Asked = Record<string, (...a: unknown[]) => unknown>;
+const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+const simplify = { before: 1000, after: 480, movedMm: 0.0113, toleranceMm: 0.02, print: '0123456789abcdef', frozen: '' };
+const step = (done: ReadyDone, more: object = {}): CutStep => ({ part: '0', ready: { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: readySizes(), all: true, from: 1000, done, ...more } }) as CutStep;
+const look = (over: Partial<Found> = {}): Found => ({ sound: true, mendable: true, stands: true, places: {}, ...over });
+
+describe('the words', () => {
+  it('say what was done with numbers people understand', () => {
+    expect(doneLines({ repair: { holes: 2, doubled: 0, turned: 0, joined: 1 }, loose: { crumbs: 3, hollows: 1 }, smooth: { places: 14, levels: 1 }, colours: { lines: 28, specks: 437, mm2: 9 }, simplify }, 1000)).toEqual([
+      'Filled 2 holes', 'Joined 2 pieces that ran into each other', 'Removed 3 loose crumbs', 'Filled 1 hidden hollow inside', '14 rough places made smooth', 'Flat facets made round', '28 colour lines made even', '437 specks of colour cleaned away', 'Half as many triangles, nothing moved more than 0.02 mm',
+    ]);
+    // Not fewer than at the start, as the jobs before it made some: not called fewer.
+    expect(doneLines({ simplify }, 470)[0]).toBe('Kept light: 480 triangles, nothing moved more than 0.02 mm');
+    expect(doneLines({ simplify: { ...simplify, after: 700 } })[0]).toContain('30 % fewer triangles');
+  });
+  it('say what was not needed, and what could not be done', () => {
+    expect(readyReport([])).toBeNull();
+    expect(readyReport([step({ simplify, left: ['smooth'] }, { jobs: ['smooth', 'simplify'] })])).toEqual({ done: ['Half as many triangles, nothing moved more than 0.02 mm'], not: 'Not needed: repairs, loose bits and colours.', left: 'Left as it was, as it could not be changed without harm: smoothing.' });
+  });
+  it('tell each button its state, and offer the step in one sentence', () => {
+    const l = look({ smooth: { places: 3, facets: false }, colours: { lines: 0, specks: 5 }, simplify: { triangles: 90000 } });
+    expect(buttonState('smooth', l, [])).toEqual({ text: '3 rough places', todo: true });
+    expect(buttonState('colours', l, [])).toEqual({ text: '5 specks', todo: true });
+    expect(buttonState('loose', l, [])).toEqual({ text: 'Not needed', todo: false });
+    expect(buttonState('simplify', l, [step({ simplify })])).toEqual({ text: 'Done', todo: false });
+    expect(readyToDo(l, [step({ simplify })])).toEqual(['smooth', 'colours']);
+    expect(readyFirst(l, [])).toBe('This model has rough places and uneven colour lines. It splits better when it is made ready first.');
+    expect(readyFirst(look({ sound: false, repair: { holes: 1, doubled: 0, turned: 0, joined: 0 } }), [])).toContain('has to be made ready before it can be split');
+    // Many triangles alone spoil no split.
+    expect(readyFirst(look({ simplify: { triangles: 90000 } }), [])).toBeNull();
+  });
+});
+
+describe('the step in a recipe', () => {
+  const read = (...cuts: unknown[]) => readRecipe({ version: 1, tallMm: 100, turns: 0, names: {}, cuts: structuredClone(cuts) });
+  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }, all = step({ colours: { lines: 1, specks: 0, mm2: 3 }, simplify }), after = (c: CutStep, part: string): CutStep => ({ ...c, part });
+  it('is read back as it was, before a cut', () => {
+    expect(read(all, { ...cut, part: '0.1' })!.cuts).toEqual([all, { ...cut, part: '0.1' }]);
+    expect(read(all, after(step({ smooth: { places: 1, levels: 0 } }), '0.1'))).not.toBeNull();
+  });
+  it('is refused when damaged, after a cut, or when it simplifies twice', () => {
+    expect(read(cut, after(all, '0.1'))).toBeNull();
+    expect(read(all, after(all, '0.1'))).toBeNull();
+    expect(read({ part: '0', lighten: { moveMm: 0.02, colour: 10, done: simplify } }, after(all, '0.1'))).toBeNull();
+    const ready = (all as { ready: object }).ready;
+    for (const bad of [null, {}, { ...ready, jobs: [] }, { ...ready, jobs: ['paint'] }, { ...ready, jobs: ['colours', 'colours'] }, { ...ready, done: undefined }, { ...ready, sizes: {} }, { ...ready, sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, stepMm: 0 } } }, { ...ready, done: { simplify: { ...simplify, print: 'x' } } }, { ...ready, done: { colours: { lines: -1, specks: 0, mm2: 0 } } }, { ...ready, jobs: ['colours'] }]) expect(read({ part: '0', ready: bad })).toBeNull();
+  });
+});
+
+/** A blue ball of 30 mm with a red spot whose edge is all teeth, rough skin beside it, and a crumb next to it. */
+function ballObj(): string {
+  const rows = 60, cols = 120, v: string[] = [], f: string[] = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) {
+    const a = (Math.PI * i) / rows, b = (2 * Math.PI * j) / cols, d = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)] as const;
+    const rough = Math.hypot(d[0] - 0.4, d[1] + 0.9, d[2]) * 30 < 9, r = 30 + (rough ? 0.4 * Math.sin(12.9898 * i + 78.233 * j) * Math.cos(4.1 * i * j) : 0);
+    v.push(`v ${d.map((c) => (r * c).toFixed(4)).join(' ')} ${Math.hypot(d[0], d[1] + 1, d[2]) * 30 < 12 ? '0.9 0.1 0.1' : '0.1 0.2 0.8'}`);
+  }
+  const at = (i: number, j: number): number => (i === 0 ? 1 : i === rows ? rows * cols + 1 : i * cols + (j % cols) + 1);
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    if (i > 0) f.push(`f ${at(i, j)} ${at(i + 1, j)} ${at(i, j + 1)}`);
+    if (i < rows - 1) f.push(`f ${at(i, j + 1)} ${at(i + 1, j)} ${at(i + 1, j + 1)}`);
+  }
+  const n = v.length;
+  for (let i = 0; i < 8; i++) v.push(`v ${40 + (i & 1)} ${(i >> 1) & 1} ${i >> 2} 0.1 0.2 0.8`);
+  for (const q of [[1, 3, 4, 2], [5, 6, 8, 7], [1, 2, 6, 5], [3, 7, 8, 4], [1, 5, 7, 3], [2, 4, 8, 6]]) f.push(`f ${q.map((i) => n + i).join(' ')}`);
+  return [...v, ...f].join('\n');
+}
+/** Opens the ball. `slow`: every answer comes late, those that are looked for in the background most of all. */
+async function open(slow: boolean): Promise<Map<string, PartData>> {
+  const real = made.api as Asked, seen = new Map<string, PartData>();
+  const keep = (d: unknown): void => { for (const p of [d, (d as { part?: unknown })?.part, ...((d as { parts?: unknown[] })?.parts ?? [])] as (PartData | undefined)[]) if (p?.picture) seen.set(p.key, p); };
+  const desk = Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => {
+    const r = await real[name]!(...a);
+    if (slow) await wait(name === 'rough' || name === 'readyLook' ? 300 : 5);
+    keep(r);
+    return r;
+  }]));
+  const info = (await real.open!('ball.obj', new TextEncoder().encode(ballObj()).buffer)) as { size: number[] };
+  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 60, turns: 0, info: info as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, selected: null });
+  workerForTest(desk as never);
+  await resizeModel(info.size[2]!, 0);
+  return seen;
+}
+const found = (): Promise<void> => vi.waitFor(() => { expect(useReady.getState().look).not.toBeNull(); expect(useModel.getState().rough).not.toBeNull(); }, { timeout: 30_000 });
+
+vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined });
+/** Makes it ready, plans it and cuts it: every part as it came out, to the last corner. */
+async function split(slow: boolean): Promise<{ steps: string[]; corners: string[] }> {
+  const seen = await open(slow);
+  if (!slow) await found();
+  else expect(useReady.getState().look).toBeNull(); // pressed the moment it is open
+  await readyAll();
+  await planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
+  await cutPlan();
+  const s = useModel.getState();
+  expect(s).toMatchObject({ busy: null, problem: null });
+  return { steps: s.now.cuts.map((c) => JSON.stringify(c)), corners: s.now.parts.map(({ key }) => { const { positions, indices } = seen.get(key)!.picture; return Array.from(indices, (i) => positions.subarray(3 * i, 3 * i + 3).join()).join(' '); }) };
+}
+
+it('gives the same parts when it is asked for at once and when all was found before', async () => {
+  const later = await split(false), atOnce = await split(true);
+  expect(later.corners.length).toBeGreaterThan(1);
+  expect(JSON.parse(later.steps[0]!)).toMatchObject({ ready: { jobs: ['loose', 'smooth', 'colours'], all: true, done: { loose: { crumbs: 1 } } } });
+  expect(atOnce.steps).toEqual(later.steps);
+  expect(atOnce.corners.every((c, i) => c === later.corners[i])).toBe(true);
+}, 120_000);
+
+it('plans the parts of a model with its colours fixed and made lighter as it plans those of the same model before', async () => {
+  const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 }, planned = () => useModel.getState().plan!.items.map(({ object: _, ...i }) => i);
+  await open(false);
+  await found();
+  // The crumb and the rough skin first: those change the shape, so they are the same for both.
+  for (const job of ['loose', 'smooth'] as const) await readyOne(job);
+  await planParts(8, plate);
+  const before = planned();
+  expect(before.some((i) => i.chosen)).toBe(true);
+  useModel.setState({ plan: null });
+  for (const job of ['colours', 'simplify'] as const) await readyOne(job);
+  expect(useModel.getState().now.cuts).toHaveLength(4);
+  await planParts(8, plate);
+  expect(planned()).toEqual(before);
+  await cutPlan();
+  expect(useModel.getState()).toMatchObject({ problem: null });
+  expect(useModel.getState().now.parts.length).toBeGreaterThan(1);
+}, 120_000);
+
+it('is stopped while it still looks, does nothing the second time, and each button is one step', async () => {
+  await open(true);
+  const running = readyAll();
+  expect(useModel.getState()).toMatchObject({ busy: 'Looking at what this model needs…', stoppable: true });
+  stopStep();
+  await running;
+  expect(useModel.getState()).toMatchObject({ busy: null, problem: null, past: [] });
+  await found();
+  await readyAll();
+  const now = useModel.getState().now;
+  expect(now.cuts).toHaveLength(1);
+  await vi.waitFor(() => expect(useReady.getState()).toMatchObject({ of: now.parts[0], look: expect.anything() as object }), { timeout: 30_000 });
+  await readyAll();
+  expect(useModel.getState().now).toBe(now);
+  undoModel();
+  await readyOne('colours');
+  expect(useModel.getState().now.cuts).toMatchObject([{ ready: { jobs: ['colours'] } }]);
+  undoModel();
+  expect(useModel.getState().now.cuts).toEqual([]);
+}, 120_000);

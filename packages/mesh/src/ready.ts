@@ -1,0 +1,245 @@
+/**
+ * Get your model ready (CX-62; owner, 2026-12-23: "Before splitting, there should be a button to simplify without degrading quality, one
+ * button to smooth out and repair surfaces, one button to fix colours ... Maybe there's an auto option?"). What a model needs before it is
+ * cut, and the jobs that do it, in the one order that works: what is broken first, as nothing else can be done to a model with holes; then
+ * what does not belong to it; then the surface; then the colours, on the surface as it stays; and fewer triangles last, as the jobs before
+ * make more of them.
+ */
+import { checkMesh } from './check';
+import { colourLines, unevenColours, type ColourLineSizes } from './colourLines';
+import type { Local } from './cut';
+import { enhance, facetDeg, type EnhanceSizes } from './enhance';
+import { isFatal, type Engine } from './engine';
+import { lighten, type LightenSizes, type LightenStage } from './lighten';
+import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
+import { mend, type MendSizes } from './mend';
+import { smoothArea } from './repair';
+import { findRough } from './rough';
+import { TriTree } from './tree';
+import { likeOf, type MeshHealth, type TriMesh, type Vec3 } from './types';
+
+/** In the order they are done. */
+export const READY_JOBS = ['repair', 'loose', 'smooth', 'colours', 'simplify'] as const;
+export type ReadyJob = (typeof READY_JOBS)[number];
+export interface ReadySizes {
+  mend: MendSizes;
+  loose: LooseSizes;
+  /** Facets show when most edges turn by more than this, degrees, and there are so few triangles that they are large. */
+  facets: { fromDeg: number; mostTriangles: number };
+  enhance: EnhanceSizes;
+  colourLines: ColourLineSizes;
+  /** So many filament colours at most. */
+  mostColours: number;
+  simplify: Pick<LightenSizes, 'moveMm' | 'colour' | 'mostLeft'>;
+  /** A model with fewer triangles than this is light enough. */
+  simplifyFrom: number;
+}
+/** The colours of the model as it was opened: red, green and blue of each of its triangles, and 1 where several colours lie on one. */
+export interface ReadyPaint { rgb: Uint8Array; mixed: Uint8Array | null }
+
+/** What was found, for each job. A job with nothing to do has nothing here. */
+export interface ReadyLook {
+  /** False when it can be cut only after the repair; `mendable`: the repair works. */
+  sound: boolean;
+  mendable: boolean;
+  repair?: { holes: number; doubled: number; turned: number; joined: number };
+  loose?: { crumbs: number; hollows: number };
+  smooth?: { places: number; facets: boolean };
+  colours?: { lines: number; specks: number };
+  simplify?: { triangles: number };
+  /** Where to look, for each job, and the skin of loose bits. */
+  places: Partial<Record<ReadyJob, Vec3[]>>;
+  faces: TriMesh[];
+}
+/** What each job did. One that was asked for and changed nothing is not here. */
+export interface ReadyDone {
+  repair?: { holes: number; doubled: number; turned: number; joined: number };
+  loose?: { crumbs: number; hollows: number };
+  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number };
+  colours?: { lines: number; specks: number; mm2: number };
+  /** With what is needed to make the very same again. */
+  simplify?: { before: number; after: number; movedMm: number; toleranceMm: number; print: string; frozen: string };
+  /** Could not be done without harm: the model stayed as it was there. */
+  left?: ReadyJob[];
+}
+
+/** The jobs a model needs, in their order. `done`: what was done to it already, which is not done twice. */
+export function readyPlan(look: ReadyLook, done: readonly ReadyJob[] = []): ReadyJob[] {
+  if (!look.sound && !look.mendable) return [];
+  return READY_JOBS.filter((j) => look[j] && !done.includes(j));
+}
+
+const facetsShow = (mesh: Local, { facets, enhance: { creaseDeg } }: ReadySizes): boolean => mesh.source.length <= facets.mostTriangles && facetDeg(mesh, creaseDeg) > facets.fromDeg;
+const counted = (bits: readonly LooseBit[]): { crumbs: number; hollows: number } => ({ crumbs: bits.filter((b) => !b.hidden).length, hollows: bits.filter((b) => b.hidden).length });
+
+/** Looks a model over without changing it. `health`: its check, when it was made already. */
+export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, sizes: ReadySizes, health: MeshHealth = checkMesh(engine, mesh)): ReadyLook {
+  const out: ReadyLook = { sound: health.ready, mendable: true, places: {}, faces: [] };
+  let now = mesh;
+  if (!health.ready) {
+    // The rest is looked for on the model as the repair would leave it.
+    const m = mended(engine, mesh, sizes);
+    if (!m) return { ...out, mendable: false };
+    out.repair = { holes: m.holes, doubled: m.doubled, turned: m.turned, joined: m.joined };
+    out.places.repair = m.places;
+    now = m.mesh;
+  }
+  const bits = looseBits(now, sizes.loose);
+  if (bits.length) {
+    out.loose = counted(bits);
+    out.places.loose = bits.map((b) => b.centre);
+    out.faces = bits.map((b) => b.face);
+    now = withoutBits(now, bits);
+  }
+  const rough = findRough(now), facets = facetsShow(now, sizes);
+  if (rough.length || facets) {
+    out.smooth = { places: rough.length, facets };
+    out.places.smooth = rough.map((r) => r.centre);
+  }
+  const uneven = paint && unevenColours(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines);
+  if (uneven && (uneven.lines || uneven.specks)) {
+    out.colours = { lines: uneven.lines, specks: uneven.specks };
+    out.places.colours = uneven.places;
+  }
+  if (now.source.length >= sizes.simplifyFrom) out.simplify = { triangles: now.source.length };
+  return out;
+}
+
+/**
+ * Whether a model stands by itself as it is turned: its middle lies over the points it touches the plate with (within `touchMm` of the
+ * lowest one), those are more than a line, and it can lean by `LEAST_TIP_DEG` before it falls over. A figure on two flat feet stands; one on its toes or with a round bottom does not.
+ */
+export function standsFlat({ positions: p }: TriMesh, touchMm: number): boolean {
+  let low = Infinity;
+  for (let i = 2; i < p.length; i += 3) low = Math.min(low, p[i]!);
+  const at: [number, number][] = [], middle = [0, 0], count = p.length / 3;
+  let high = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    middle[0]! += p[i]! / count;
+    middle[1]! += p[i + 1]! / count;
+    high += (p[i + 2]! - low) / count;
+    if (p[i + 2]! <= low + touchMm) at.push([p[i]!, p[i + 1]!]);
+  }
+  // Around the points: every one on the left.
+  at.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (a: number[], b: number[], c: number[]): number => (b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!), half = (list: [number, number][]): [number, number][] => { const out: [number, number][] = []; for (const q of list) { while (out.length > 1 && turn(out.at(-2)!, out.at(-1)!, q) <= 0) out.pop(); out.push(q); } return out.slice(0, -1); };
+  const hull = [...half(at), ...half([...at].reverse())];
+  let area = 0;
+  hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length]!; area += (a[0] * b[1] - b[0] * a[1]) / 2; });
+  const least = high * Math.tan((LEAST_TIP_DEG * Math.PI) / 180);
+  return area >= LEAST_STAND_MM2 && hull.every((a, i) => { const b = hull[(i + 1) % hull.length]!; return turn(a, b, middle) >= least * Math.hypot(b[0] - a[0], b[1] - a[1]); });
+}
+const LEAST_STAND_MM2 = 4, LEAST_TIP_DEG = 10;
+
+/**
+ * Which triangle of the model as it was opened each one of now lies on, for a model whose colours were fixed: `source` says what it looks
+ * like, and that may be a triangle beside it. A plan of the parts is made with the colours as they came, so that a cleaned line, which can
+ * join two claws or part a mouth in two, does not give other parts than without it.
+ */
+export function liesUpon(mesh: Local, opened: TriMesh): Int32Array {
+  const on = liesOn(mesh, opened, (t) => mesh.source[t]! < -1);
+  return mesh.source.map((s, t) => (s >= -1 ? s : on[t]! < 0 ? likeOf(s) : on[t]!));
+}
+/** For each triangle the one of `other`, the same surface divided otherwise, that is nearest to its middle; -1 for those not looked at. */
+export function liesOn({ positions: p, indices: x }: TriMesh, other: TriMesh, look: (t: number) => boolean = () => true): Int32Array {
+  const tree = new TriTree(other.positions, other.indices), at = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  return Int32Array.from({ length: x.length / 3 }, (_, t) => (look(t) ? tree.nearestTriangle(at(t, 0), at(t, 1), at(t, 2)) : -1));
+}
+
+function mended(engine: Engine, mesh: Local, sizes: ReadySizes): ReturnType<typeof mend> {
+  try {
+    return mend(engine, mesh, sizes.mend);
+  } catch (e) {
+    // A shape the library refuses is one that cannot be mended; the library itself failing is not.
+    if (isFatal(e)) throw e;
+    return null;
+  }
+}
+
+export interface ReadyHooks {
+  onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void;
+  /** Of a step that was kept: made again exactly as it was then, or not at all. */
+  again?: ReadyDone;
+  /** What `checkMesh` said of the model that comes in, when it is known. */
+  health?: MeshHealth;
+}
+export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean; /** As it was before its colours were fixed and it was made lighter, when one of the other jobs changed it: a plan of the parts is made on this. */ before?: Local }
+
+/** Does these jobs, each only where the model needs it, and checks the model again. It gives a sound model, or the one that came in. */
+export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again, health: known }: ReadyHooks = {}): MadeReady {
+  const done: ReadyDone = {}, left: ReadyJob[] = [], wants = (j: ReadyJob): boolean => jobs.includes(j) && (!again || !!again[j]);
+  let now = mesh, health = known ?? checkMesh(engine, mesh);
+  const kinds = (h: MeshHealth): Set<string> => new Set(h.issues.map((i) => i.kind));
+  /** Takes a new surface when it is as sound as the one before it. */
+  const take = (job: ReadyJob, next: Local | null): boolean => {
+    const h = next && checkMesh(engine, next), was = kinds(health);
+    if (!h?.ready || (health.ready && [...kinds(h)].some((k) => !was.has(k)))) {
+      if (!left.includes(job)) left.push(job);
+      return false;
+    }
+    now = next!;
+    health = h;
+    return true;
+  };
+  const tried = <T>(work: () => T): T | null => { try { return work(); } catch (e) { if (isFatal(e)) throw e; return null; } };
+
+  if (wants('repair') && !health.ready) {
+    onStage?.('repair');
+    const m = mended(engine, now, sizes);
+    if (m) {
+      now = m.mesh;
+      health = m.health;
+      done.repair = { holes: m.holes, doubled: m.doubled, turned: m.turned, joined: m.joined };
+    } else left.push('repair');
+  }
+  // Nothing else can be done to a model that is not closed.
+  let before = now;
+  if (health.ready) {
+    if (wants('loose')) {
+      onStage?.('loose');
+      const bits = looseBits(now, sizes.loose);
+      if (bits.length && take('loose', withoutBits(now, bits))) done.loose = counted(bits);
+    }
+    if (wants('smooth')) {
+      onStage?.('smooth');
+      const rough = findRough(now);
+      let places = 0;
+      const smooth = (triangles: readonly number[]): boolean => {
+        const chosen = new Uint8Array(now.source.length);
+        for (const t of triangles) chosen[t] = 1;
+        const r = tried(() => smoothArea(engine, now, { chosen, keepColours: true }, paint?.rgb));
+        return !!r && take('smooth', r.mesh);
+      };
+      if (rough.length && smooth(rough.flatMap((r) => r.triangles))) places = rough.length;
+      // All at once did not come out sound: one after the other, each found anew as the triangles change.
+      else if (rough.length > 1) for (let i = 0, k = 0; i < rough.length; i++) { const next = findRough(now)[k]; if (!next) break; if (smooth(next.triangles)) places++; else k++; }
+      if (places) left.splice(0, left.length, ...left.filter((j) => j !== 'smooth'));
+      let levels = 0;
+      if (again?.smooth ? again.smooth.levels > 0 : facetsShow(now, sizes)) {
+        const r = enhance(now, { ...sizes.enhance, ...(again?.smooth && { levels: again.smooth.levels }) });
+        if (take('smooth', r.mesh)) levels = r.levels;
+      }
+      if (places || levels) done.smooth = { places, levels };
+    }
+    before = now;
+    if (wants('colours') && paint) {
+      onStage?.('colours');
+      const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines);
+      if (c && take('colours', c.mesh)) done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
+    }
+    if (wants('simplify') && (again || now.source.length >= sizes.simplifyFrom || jobs.length === 1)) {
+      const model = (s: number): number => Math.max(s, likeOf(s)), rgb = paint && new Uint8Array(3 * now.source.length);
+      if (rgb) now.source.forEach((s, t) => rgb.set(paint.rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t));
+      const r = lighten(engine, now, rgb && { rgb, keep: Uint8Array.from(now.source, (s) => (s >= 0 && paint!.mixed?.[s] ? 1 : 0)) }, { ...sizes.simplify, ...(again?.simplify && { again: again.simplify }) }, health, (pass, stage) => onStage?.('simplify', pass, stage));
+      if (again && !r.mesh) return { mesh: null, done, health, other: true };
+      if (r.mesh) {
+        now = r.mesh;
+        const { before, after, movedMm, toleranceMm, print, frozen } = r;
+        done.simplify = { before, after, movedMm, toleranceMm, print, frozen };
+        health = { ...health, triangles: after };
+      } else if (r.reason === 'unsafe') left.push('simplify');
+    }
+  }
+  if (left.length) done.left = left;
+  return { mesh: now === mesh ? null : now, done, health, ...(before !== mesh && before !== now && { before }) };
+}
