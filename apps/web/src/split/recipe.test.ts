@@ -12,6 +12,13 @@ describe('first size of a model', () => {
     expect(defaultRecipe(file([30, 40, 61.23456], 'z'))).toMatchObject({ tallMm: 61.23456, turns: 0 });
   });
   it('takes a GLB in millimetres for what it is', () => expect(defaultRecipe(file([40, 80, 30])).tallMm).toBe(80));
+  it('takes something flat by its longest side: a sign 3 mm high stays 3 mm high', () => {
+    expect(defaultRecipe(file([80, 60, 3], 'z')).tallMm).toBe(3);
+    expect(sizeSource(file([80, 60, 3], 'z')).from).toBe('file');
+    expect(sizeSource(file([0.08, 0.003, 0.06])).from).toBe('file');
+    expect(defaultRecipe(file([80, 3, 60])).tallMm).toBe(3);
+    expect(defaultRecipe(file([80, 60, 0], 'z')).tallMm).toBe(150);
+  });
   it('says so when the file does not have a usable one', () => {
     const f = file([1.2, 1.9, 1.1]);
     expect(defaultRecipe(f).tallMm).toBe(150);

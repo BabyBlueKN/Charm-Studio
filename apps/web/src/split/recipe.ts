@@ -262,19 +262,27 @@ export function planTries(part: string, object: string, connector: ConnectorChoi
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
 export interface Recipe { version: 1 | 2; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
-export const defaultRecipe = (o: Opened): Recipe => {
-  const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
+/** What is read of a file to give it a first size: here, and where the 3D Editor opens one. */
+export type FileSize = Pick<Opened, 'size' | 'up' | 'unitMm'>;
+const highOf = (o: FileSize): number => o.size[o.up === 'y' ? 1 : 2]!;
+/** Millimetres for each unit of the file that give a size one can believe, or null. By the height; of something flat, such as a sign, by its longest side. */
+function likelyUnit(o: FileSize): number | null {
+  const { shortestMm, tallestMm } = splitterDefaults.height, fits = (v: number): boolean => v >= shortestMm && v <= tallestMm;
   // Some programs write millimetres where the file kind says metres.
-  const likely = [high * o.unitMm, high].find((v) => v >= shortestMm && v <= tallestMm);
-  return { version: 1, tallMm: likely ?? usualMm, turns, cuts: [], names: {} };
+  const units = [o.unitMm, 1], high = highOf(o), flat = high > 0 ? Math.max(...o.size) : 0;
+  return units.find((u) => fits(high * u)) ?? units.find((u) => high * u < shortestMm && fits(flat * u)) ?? null;
+}
+export const defaultRecipe = (o: FileSize): Recipe => {
+  const unit = likelyUnit(o);
+  return { version: 1, tallMm: unit === null ? splitterDefaults.height.usualMm : highOf(o) * unit, turns: o.up === 'y' ? 1 : 0, cuts: [], names: {} };
 };
 /**
  * Where the first size of a model comes from: the file as it is written; its numbers taken as millimetres though its kind says metres
  * (`as-mm`); or neither, and the model starts at the usual height. The last two are guesses, and the person is told when the model opens.
  */
-export function sizeSource(o: Opened): { from: 'file' | 'as-mm' | 'usual'; /** How tall the file says it is, mm. */ saysMm: number } {
-  const high = o.size[o.up === 'y' ? 1 : 2]!, { shortestMm, tallestMm } = splitterDefaults.height, fits = (v: number): boolean => v >= shortestMm && v <= tallestMm;
-  return { from: fits(high * o.unitMm) ? 'file' : fits(high) ? 'as-mm' : 'usual', saysMm: high * o.unitMm };
+export function sizeSource(o: FileSize): { from: 'file' | 'as-mm' | 'usual'; /** How tall the file says it is, mm. */ saysMm: number } {
+  const unit = likelyUnit(o);
+  return { from: unit === null ? 'usual' : unit === o.unitMm ? 'file' : 'as-mm', saysMm: highOf(o) * o.unitMm };
 }
 /** What is said about a size that is a guess, or null for one that is in the file. `tall`: a length in words. */
 export function sizeGuessWords(o: Opened, tall: (mm: number) => string): string | null {

@@ -8,9 +8,14 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { addMeshNodes, bounds } from './meshNodes';
 import { marksAfterRepair } from './marks';
 import { read3mf, type Shape } from './read3mf';
+import { defaultRecipe, sizeSource, type FileSize } from '../split/recipe';
 import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
 
-export interface Preview { width: number; unit: number; fixed: boolean; ignored: boolean; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
+/**
+ * `size`: of all parts as they stand, in the units of the file. `unitMm`: what one of them is by the kind of the file, null when it does not say.
+ * `unit`: what one is taken as, the size the 3D Splitter gives the same file. `guess`: that is not the size in the file. `fixed`: the file has true sizes.
+ */
+export interface Preview { size: [number, number, number]; unitMm: number | null; unit: number; guess: boolean; fixed: boolean; ignored: boolean; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
 /** What the user chose. `settings`: use the print settings of the file, with the code that was turned on by its id. */
 export interface Choice { unit: number; fix: boolean; settings: { code: string[] } | null }
 export type Reply = { preview: Preview } | { project: Project } | { error: string } | { checked: string };
@@ -32,7 +37,7 @@ async function understand(file: ReturnType<typeof read3mf>): Promise<FoundSettin
   }
 }
 
-async function read(name: string, bytes: Uint8Array, companions: File[]): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null }> {
+async function read(name: string, bytes: Uint8Array, companions: File[]): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null; file?: FileSize }> {
   if (/\.3mf$/i.test(name)) {
     const file = read3mf(bytes);
     const settings = await understand(file);
@@ -48,6 +53,7 @@ async function read(name: string, bytes: Uint8Array, companions: File[]): Promis
     }
   }
   const model = readModel(name, bytes, mtl, images);
+  const size: FileSize = { size: bounds([{ name, positions: model.positions, indices: model.indices }]).size, up: model.up, unitMm: model.unitMm };
   let ignored = !!model.coloursElsewhere;
   const rgb = await coloursOf(model, () => { ignored = true; }, true);
   if (model.format === 'glb') {
@@ -80,7 +86,7 @@ async function read(name: string, bytes: Uint8Array, companions: File[]): Promis
       shapes.push({ ...paint, name: obj.name, positions: Float32Array.from(positions), indices: local });
     }
   }
-  return { shapes, ignored };
+  return { shapes, ignored, file: size };
 }
 
 function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: boolean, shape: Shape): Shape {
@@ -157,15 +163,15 @@ async function open({file, companions, list}: {file: File; companions: File[]; l
   if (file.size > MODEL_LIMITS.bytes) throw Error('This file is larger than 300 MB.');
   name = file.name;
   if (companions.reduce((n,f) => n+f.size,file.size) > MODEL_LIMITS.bytes) throw Error('Choose files under 300 MB in total.');
-  const { shapes, ignored, settings } = await read(name, new Uint8Array(await file.arrayBuffer()), companions);
+  const { shapes, ignored, settings, file: said } = await read(name, new Uint8Array(await file.arrayBuffer()), companions);
   original = shapes;
   found = settings ?? null;
-  const { width } = bounds(shapes);
-  const fixed = /\.(3mf|glb)$/i.test(name);
-  const unit = /\.glb$/i.test(name) ? 1000 : fixed || width >= 12 ? 1 : width < .25 ? 1000 : width <= 4 ? 25.4 : 10;
+  const { size } = bounds(shapes), high = said ? said.size[said.up === 'y' ? 1 : 2] : 0;
+  // The size the 3D Splitter gives the same file. Something without a height keeps its numbers.
+  const unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, glb = /\.glb$/i.test(name);
   pending = shapes.reduce((sum,s) => sum+s.indices.length,0) > 900000;
   const health = pending ? { repairs: 0, broken: 0 } : await inspect();
-  send({ preview: { width, unit, fixed, ignored, count: shapes.length, pending, ...health, ...(found && { settings: found.view }) } });
+  send({ preview: { size, unitMm: !said ? 1 : glb ? said.unitMm : null, unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', fixed: !said, ignored, count: shapes.length, pending, ...health, ...(found && { settings: found.view }) } });
 }
 
 async function place({ unit, fix, settings }: Choice) {
@@ -184,7 +190,7 @@ async function place({ unit, fix, settings }: Choice) {
     const { broken, repairs } = await inspect();
     pending = false;
     if (repairs) {
-      send({ preview: { width: bounds(original).width, unit, count: shapes.length, fixed: true, ignored: false, repairs, broken, pending, followup: true } });
+      send({ preview: { size: bounds(original).size, unitMm: 1, unit, guess: false, count: shapes.length, fixed: true, ignored: false, repairs, broken, pending, followup: true } });
       return;
     }
     send({ checked: broken ? 'The original mesh has faults and may not print well.' : 'The mesh check found no open or crossing surfaces.' });
