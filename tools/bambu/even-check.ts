@@ -4,10 +4,11 @@
  * Without files it takes plain shapes. Names of files are not printed: a file may be private. Nothing is sent to a printer; the slicer gets a settings
  * folder of its own.
  *
- *   node --import tsx tools/bambu/even-check.ts [file.3mf ...] [--ways layers,turns,alone,plain] [--own "speed=0.7;walls:wall_loops=3"] [--set "gyroid:sparse_infill_pattern=gyroid"] [--tips] [--two 2,3] [--only-soft] [--parts] [--speeds] [--keep]
+ *   node --import tsx tools/bambu/even-check.ts [file.3mf ...] [--ways layers,turns,alone,plain] [--own "speed=0.7;walls:wall_loops=3"] [--set "gyroid:sparse_infill_pattern=gyroid"] [--tips] [--two 2,3] [--post 12] [--only-soft | --only-short 0.1] [--parts] [--speeds] [--keep]
  *   node --import tsx tools/bambu/even-check.ts plate_1.gcode ...
  *
- * `--tips`: plain shapes with thin tips. `--two`: parts with a tip that may stay soft, so many times on the plate. `--only-soft`: only the plates with such a part, for all runs.
+ * `--tips`: plain shapes with thin tips. `--two`: parts with a tip that may stay soft, so many times on the plate. `--post`: a square post so wide, mm, and as tall as the tallest of them beside them. `--only-soft`: only the plates with such a part, for all runs. `--only-short`: only plates where such a share
+ * of the layers has no time to cool; all their parts count as soft, and the post is as tall as the tallest.
  * `--own`: changes of the Print page, each group a run of its own beside the one without. `--set`: values written straight into the settings of the
  * project, for trying what the page does not offer. `name:key=value,key=value;name:…`
  */
@@ -15,9 +16,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { plateGeometry, printerById } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { buildFigureProject } from '@charm-studio/bambu3mf';
+import { buildFigureProject, type FigurePart } from '@charm-studio/bambu3mf';
 import { LINE_KINDS, type Move, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import type { StrategyKind } from '@charm-studio/document';
 import type { OwnValues } from '@charm-studio/printopt';
@@ -27,9 +29,9 @@ import { openedFigure, plainShapes, readGcode } from './figures';
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), out = resolve(arg('--out', 'tools/bambu/out/even-check'));
 const files = args.filter((a) => a.endsWith('.3mf')).map((f) => resolve(f)), ways = arg('--ways', 'layers').split(','), strategy = arg('--profile', 'balanced') as StrategyKind;
-interface Trial { name: string; times?: number; own: Record<string, string>; set: Record<string, string> }
+interface Trial { name: string; times?: number; post?: number; own: Record<string, string>; set: Record<string, string> }
 const trials = (text: string, to: 'own' | 'set'): Trial[] => text.split(';').filter(Boolean).map((t) => { const [name, list] = t.includes(':') ? t.split(':') as [string, string] : [t, t]; return { name, own: {}, set: {}, [to]: Object.fromEntries(list.split(',').map((kv) => kv.split('=') as [string, string])) }; });
-const all: Trial[] = [{ name: 'as now', own: {}, set: {} }, ...trials(arg('--own', ''), 'own'), ...trials(arg('--set', ''), 'set'), ...arg('--two', '').split(',').filter(Boolean).map((n): Trial => ({ name: `${n} of each soft one`, own: {}, set: {}, times: Number(n) }))];
+const all: Trial[] = [{ name: 'as now', own: {}, set: {} }, ...trials(arg('--own', ''), 'own'), ...trials(arg('--set', ''), 'set'), ...arg('--two', '').split(',').filter(Boolean).map((n): Trial => ({ name: `${n} of each soft one`, own: {}, set: {}, times: Number(n) })), ...arg('--post', '').split(',').filter(Boolean).map((n): Trial => ({ name: `a post of ${n} mm beside`, own: {}, set: {}, post: Number(n) }))];
 
 const OUTER = LINE_KINDS.indexOf('outer-wall'), OVER = LINE_KINDS.indexOf('overhang'), NOT_PART = new Set((['other', 'tower', 'support', 'support-top', 'brim', 'piece'] as const).map((k) => LINE_KINDS.indexOf(k)));
 type Line = readonly [number, number, number, number];
@@ -158,15 +160,24 @@ const told = (list: readonly Facts[]): string => {
 const speedsOf = (list: readonly Facts[]): string => { const all = add(list.map((f) => f.speeds.outer)), sum = [...all.values()].reduce((n, m) => n + m, 0); return [...all].filter(([, m]) => m > 0.005 * sum).sort((a, b) => a[0] - b[0]).map(([v, m]) => `${v}: ${((100 * m) / sum).toFixed(0)} %`).join(', '); };
 const codes = args.filter((a) => a.endsWith('.gcode'));
 codes.forEach((f, i) => { const one = [factsOf(f)]; console.log(`G-code ${i + 1}: ${told(one)}\n    ${speedsOf(one)}`); });
+/** A square post in the filament of a part, as tall as that. */
+function postFor(p: FigurePart, wide: number): FigurePart {
+  let low = Infinity, high = -Infinity;
+  for (let i = 2; i < p.positions.length; i += 3) { low = Math.min(low, p.positions[i]!); high = Math.max(high, p.positions[i]!); }
+  const positions = [low, high].flatMap((z) => [[0, 0], [wide, 0], [wide, wide], [0, wide]].flatMap(([x, y]) => [x!, y!, z]));
+  return { name: 'post', filament: p.filament, positions, indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, ...[0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [i, j, j + 4, i, j + 4, i + 4]; })] };
+}
 /** What may stay soft on each plate, with the numbers of the parts. */
 function softOf(plates: readonly Facts[], input: Omit<Parameters<typeof buildFigureProject>[0], 'layoutOnly'>): { part: number; fault: Fault }[][] {
   const r = buildFigureProject({ ...input, layoutOnly: true });
   if (!r.ok) return [];
-  return plates.map((f, k) => lookFor(f.plate, input.parts.flatMap((p, i) => { const at = r.places![i]!; return at.plate === k ? [{ id: String(i), name: p.name, positions: Float32Array.from(p.positions), indices: Uint32Array.from(p.indices), by: at.by }] : []; })).faults.filter((q) => q.kind === 'hot').map((fault) => ({ part: Number(fault.part?.id ?? -1), fault })));
+  const g = plateGeometry(printerById(catalog, printerId) ?? null, { width: 256, depth: 256, height: 256 }, 0);
+  return plates.map((f, k) => lookFor(f.plate, input.parts.flatMap((p, i) => { const at = r.places![i]!; return at.plate === k ? [{ id: String(i), name: p.name, positions: Float32Array.from(p.positions), indices: Uint32Array.from(p.indices), by: [at.by[0] + g.widthMm / 2, at.by[1] + g.depthMm / 2, at.by[2]] as [number, number, number] }] : []; })).faults.filter((q) => q.kind === 'hot').map((fault) => ({ part: Number(fault.part?.id ?? -1), fault })));
 }
 for (const fig of codes.length ? [] : files.length ? files.map((f, i) => openedFigure(f, `figure ${i + 1}`)) : [plainShapes(args.includes('--tips'))]) for (const way of ways) {
   let parts = way === 'plain' ? fig.parts.map(({ paint: _, ...p }) => p) : fig.parts, soft: number[] = [];
-  const input = (t: Trial) => ({ title: 'check', catalog, presets, printerId, filaments: fig.filaments, parts: parts.flatMap((p, i) => (t.times && soft.includes(i) ? Array.from({ length: t.times }, () => p) : [p])), strategy, inTurn: way === 'turns', alone: way === 'alone', own: t.own as OwnValues });
+  const high = (i: number): number => { let low = Infinity, top = -Infinity; const q = parts[i]!.positions; for (let k = 2; k < q.length; k += 3) { low = Math.min(low, q[k]!); top = Math.max(top, q[k]!); } return top - low; }, tallest = (): number => soft.reduce((a, i) => (a < 0 || high(i) > high(a) ? i : a), -1);
+  const input = (t: Trial) => ({ title: 'check', catalog, presets, printerId, filaments: fig.filaments, parts: parts.flatMap((p, i) => (t.times && soft.includes(i) ? Array.from({ length: t.times }, () => p) : t.post && i === tallest() ? [p, postFor(p, t.post)] : [p])), strategy, inTurn: way === 'turns', alone: way === 'alone', own: t.own as OwnValues });
   const run = (t: Trial): Facts[] | null => {
     const r = buildFigureProject({ ...input(t), estimate: true });
     if (!r.ok) { console.log(`${fig.name}, ${way}, ${t.name}: ${r.issues.map((i) => i.message).join(' ')}`); return null; }
@@ -174,15 +185,16 @@ for (const fig of codes.length ? [] : files.length ? files.map((f, i) => openedF
     console.log(`${fig.name}, ${way}, ${t.name}: ${got ? told(got) : 'NOT SLICED'}${Object.keys(t.set).length ? '' : `; our estimate ${(r.estimate!.reduce((n, e) => n + e.seconds, 0) / 60).toFixed(0)} min, ${r.estimate!.reduce((n, e) => n + e.grams, 0).toFixed(1)} g`}`);
     if (got && args.includes('--speeds')) console.log(`    ${speedsOf(got)}`);
     if (got && args.includes('--parts')) got.forEach((f, k) => console.log(`    plate ${k + 1}: ${told([f])}`));
-    if (got && args.includes('--two')) for (const [k, list] of softOf(got, input(t)).entries()) for (const { part, fault: q } of list) console.log(`    soft on plate ${k + 1}: part ${part + 1}, layers from ${q.much.toFixed(1)} s, ${q.places.map((o) => `${o.mm.toFixed(0)} mm wide at ${o.at[2].toFixed(0)} mm`).join(', ')}`);
+    if (got && (args.includes('--two') || args.includes('--post'))) for (const [k, list] of softOf(got, input(t)).entries()) for (const { part, fault: q } of list) console.log(`    soft on plate ${k + 1}: part ${part + 1}, layers from ${q.much.toFixed(1)} s, ${q.places.map((o) => `${o.mm.toFixed(0)} mm wide at ${o.at[2].toFixed(0)} mm`).join(', ')}`);
     return got;
   };
-  if (args.includes('--only-soft')) {
-    const got = run({ name: 'all plates', own: {}, set: {} }), found = got ? softOf(got, input(all[0]!)) : [], r = buildFigureProject({ ...input(all[0]!), layoutOnly: true });
+  const share = Number(arg('--only-short', '0'));
+  if (args.includes('--only-soft') || share) {
+    const got = run({ name: 'all plates', own: {}, set: {} }), found = got && !share ? softOf(got, input(all[0]!)) : [], r = buildFigureProject({ ...input(all[0]!), layoutOnly: true });
     if (!r.ok) continue;
-    const keep = parts.flatMap((_, i) => (found[r.places![i]!.plate]?.length ? [i] : [])), hot = new Set(found.flat().map((q) => q.part));
+    const keep = parts.flatMap((_, i) => ((share ? got && got[r.places![i]!.plate]!.short >= share * got[r.places![i]!.plate]!.layers : found[r.places![i]!.plate]?.length) ? [i] : [])), hot = new Set(found.flat().map((q) => q.part));
     parts = keep.map((i) => parts[i]!);
-    soft = keep.flatMap((i, k) => (hot.has(i) ? [k] : []));
+    soft = keep.flatMap((i, k) => (share || hot.has(i) ? [k] : []));
     if (!parts.length) { console.log(`${fig.name}, ${way}: no tip that may stay soft`); continue; }
   }
   for (const t of all) {
