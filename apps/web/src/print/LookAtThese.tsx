@@ -26,7 +26,7 @@ export function LookAtThese({ plate, own, subject, old, note, others, onShow }: 
   };
   return (
     <section className="print-group look" aria-labelledby={id} data-testid="look-at-these">
-      <h2 id={id}>Look at these <HelpMark what="this list" testId="look-help">{helpLines('What may go wrong, the worst first: from Bambu Studio, and worked out here from the layers.', 'It is a calculation, not a print. It can miss something, and it can be wrong.')}</HelpMark></h2>
+      <h2 id={id}>Look at these <HelpMark what="this list" testId="look-help">{helpLines('What may go wrong, the worst first: from Bambu Studio, and worked out here from the layers.', 'It is a calculation, not a print. It can miss something, and it can be wrong.', ...(own && plate.words.includes('floating') && plate.sinks ? ['Bambu Studio says that something floats. Support made here looks like that to it, so it is not in the list: look through the layers yourself.'] : []))}</HelpMark></h2>
       {!rows.length && <p className="print-fact" data-testid="look-nothing"><strong>Nothing found.</strong> This is a calculation, not a print.</p>}
       <ul>
         {shown.map((r) => {
