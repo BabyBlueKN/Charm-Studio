@@ -392,7 +392,7 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
       if (!even || even.mesh.source.length === part.source.length) continue;
       const now = Uint8Array.from(even.mesh.source, (i, t) => { const c = here.paint[i]!; return c === a || c === b ? (even.on[t] ? a : b) : c; });
       // Nothing may be divided on the border of the piece, or the skin beside it would come apart.
-      if (openSides(even.mesh) !== border || shrinks(part, here.paint, even.mesh, now, [a, b], sizes.lostShare)) continue;
+      if (openSides(even.mesh) !== border || (along ? loses(part, here.paint, even.mesh, now, [a, b], sizes.lostShare) : shrinks(part, here.paint, even.mesh, now, [a, b], sizes.lostShare))) continue;
       for (const v of borderPoints(even.mesh, now, neighboursOf(even.mesh.indices, even.mesh.positions.length / 3), (u, v) => (u === a && v === b) || (u === b && v === a))) if (v >= here.points.length) done.add(nameOf([0, 1, 2].map((k) => even.mesh.positions[3 * v + k]!) as Vec3));
       ({ mesh, paint } = putBack(mesh, paint, here, { ...even.mesh, source: even.mesh.source.map((i) => here.mesh.source[i]!) }, now));
       return true;
@@ -412,6 +412,21 @@ function shrinks(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair:
   };
   const a = patches(from, was), b = patches(to, now);
   return pair.some((c) => { const u = a.get(c)!, v = b.get(c)!; return u.some((s, i) => s > CRUMB_MM2 && Math.abs((v[i] ?? 0) - s) > most * s) || v.some((s, i) => s > CRUMB_MM2 && !((u[i] ?? 0) > CRUMB_MM2 / 2)); });
+}
+
+/**
+ * The same, by the skin itself: whether a patch of one of the two colours loses more than `most` of it to the other, or takes more than that of its own size from it. A patch that hangs together by
+ * a thread, the skin between two claws, may come apart into two or join another: by their sizes alone the whole edge of a sole stayed as it was.
+ */
+function loses(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair: readonly number[], most: number): boolean {
+  const patch = new Int32Array(was.length).fill(-1), all: number[] = [], left: number[] = [], near = neighboursOf(from.indices, from.positions.length / 3);
+  for (const g of groupsOf(was, near, (c) => pair.includes(c))) { for (const t of g) patch[t] = all.length; all.push(g.reduce((s, t) => s + triangleArea(from.positions, from.indices, t), 0)); left.push(0); }
+  to.source.forEach((s, t) => { if (patch[s]! >= 0 && now[t] === was[s]) left[patch[s]!]! += triangleArea(to.positions, to.indices, t); });
+  if (all.some((s, i) => s > CRUMB_MM2 && s - left[i]! > most * s)) return true;
+  // What one of them loses the other gets: a small patch may not grow by much either.
+  const sum = (c: number, l: number[]): number => l.reduce((s, v, i) => s + (kindOf[i] === c ? v : 0), 0), kindOf: number[] = [];
+  patch.forEach((i, t) => { if (i >= 0) kindOf[i] = was[t]!; });
+  return pair.some((c, i) => { const mine = sum(c, all), o = pair[1 - i]!, got = sum(o, all) - sum(o, left); return mine > CRUMB_MM2 && got > most * mine; });
 }
 
 /** Step 4: what each triangle is shown as. `now.source` names the triangles of `mesh`. */

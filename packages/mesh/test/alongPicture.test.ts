@@ -1,0 +1,94 @@
+/** Colour lines of a model that is painted by a picture finer than its triangles (CX-62), on a ball made up here. */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { alongPicture, checkMesh, colourLines, connect, likeOf, loadEngine, triangleArea, unevenColours, volume, type Engine, type PaintedPicture, type TriMesh, type Vec3 } from '../src/index';
+import { neighboursOf } from '../src/regions';
+import { sphere } from './shapes';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+type Local = TriMesh & { source: Int32Array };
+type Rgb = [number, number, number];
+const D = splitterDefaults.colourLines, A = splitterDefaults.alongPicture, MOST = splitterDefaults.filaments.most, R = 20, ORANGE: Rgb = [220, 110, 40], BLACK: Rgb = [15, 15, 18], WHITE: Rgb = [245, 245, 245], W = 2048, H = 1024;
+/** Triangles about 2.6 mm long, a dot of the picture 0.06 mm. */
+const ball = connect(sphere(R, 24)), n = ball.source.length, corner = (v: number): Vec3 => [0, 1, 2].map((k) => ball.positions[3 * v + k]!) as Vec3;
+const SPOT: Vec3 = [Math.cos(0.3) * Math.cos(2), Math.cos(0.3) * Math.sin(2), Math.sin(0.3)], off = (c: Vec3): number => R * Math.acos(Math.min(1, (c[0] * SPOT[0] + c[1] * SPOT[1] + c[2] * SPOT[2]) / Math.hypot(...c)));
+const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+
+/** The ball with its picture, and what the app reads from that for each triangle: the mean of four places, and whether they differ. */
+function painted(colour: (c: Vec3) => Rgb): { picture: PaintedPicture; rgb: Uint8Array; mixed: Uint8Array } {
+  const data = new Uint8Array(4 * W * H), positions = new Float32Array(9 * n), uv = new Float32Array(6 * n), rgb = new Uint8Array(3 * n), mixed = new Uint8Array(n);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = (2 * Math.PI * (x + 0.5)) / W, b = Math.PI * ((y + 0.5) / H - 0.5); data.set([...colour([Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]), 255], 4 * (y * W + x)); }
+  for (let t = 0; t < n; t++) {
+    // Each triangle with corners of its own: where the picture ends, a point lies at both of its sides.
+    const mid = middle(ball, t), at = Math.atan2(mid[1], mid[0]);
+    for (let k = 0; k < 3; k++) {
+      const c = corner(ball.indices[3 * t + k]!), turn = Math.hypot(c[0], c[1]) < 1e-6 ? at : Math.atan2(c[1], c[0]), near = turn + 2 * Math.PI * Math.round((at - turn) / (2 * Math.PI));
+      positions.set(c, 9 * t + 3 * k);
+      uv.set([near / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, c[2] / R))) / Math.PI], 6 * t + 2 * k);
+    }
+    const seen = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]].map((s) => colour([0, 1, 2].map((k) => s.reduce((r, e, i) => r + e * positions[9 * t + 3 * i + k]!, 0)) as Vec3));
+    rgb.set([0, 1, 2].map((k) => seen.reduce((s, c) => s + c[k]!, 0) / 4), 3 * t);
+    mixed[t] = seen.some((c) => c.some((v, k) => Math.abs(v - seen[0]![k]!) > 24)) ? 1 : 0;
+  }
+  return { picture: { width: W, height: H, data, uv, on: { positions, indices: Uint32Array.from({ length: 3 * n }, (_, i) => i) } }, rgb, mixed };
+}
+/** The filament a triangle is seen in: on a triangle of the model the picture there, else the colour of the one it looks like. */
+const shown = (mesh: Local, p: ReturnType<typeof painted>, colour: (c: Vec3) => Rgb, t: number): Rgb => { const s = mesh.source[t]!; return s >= 0 ? colour(middle(mesh, t)) : [...p.rgb.subarray(3 * likeOf(s), 3 * likeOf(s) + 3)] as Rgb; };
+const dark = (c: Rgb): boolean => c[0] < 100;
+/** How far the points where dark ends are from the middle of the spot. */
+function edgeOf(mesh: Local, is: (t: number) => boolean): number[] {
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), out: number[] = [];
+  for (let t = 0; t < mesh.source.length; t++) if (is(t)) for (let k = 0; k < 3; k++) if (!is(near[3 * t + k]!)) { const v = 3 * mesh.indices[3 * t + k]!; out.push(off([mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!])); }
+  return out;
+}
+
+describe('a model painted by a picture finer than its triangles', () => {
+  const spot = (c: Vec3): Rgb => (off(c) < 5 ? BLACK : ORANGE), p = painted(spot), along = { picture: p.picture, sizes: A };
+  const isDark = (m: Local) => (t: number): boolean => dark(shown(m, p, spot, t));
+
+  it('is divided only along the edge of a colour, without a gap, and its shape stays', () => {
+    const { mesh, piece } = alongPicture(ball, p.rgb, p.mixed, (r) => (r < 100 ? 1 : 0), p.picture, A.stepMm), { positions: q, indices: x } = mesh;
+    expect(checkMesh(engine, mesh).ready).toBe(true);
+    expect(volume(mesh)).toBeCloseTo(volume(ball), 2);
+    expect([...mesh.source].every((s) => s >= 0 && s < n)).toBe(true);
+    const far = [...piece.keys()].filter((t) => piece[t]).map((t) => Math.abs(off(middle(mesh, t)) - 5));
+    expect(far.length).toBeGreaterThan(100);
+    expect(Math.max(...far)).toBeLessThan(3);
+    // The other side of the ball has the triangles it had.
+    expect([...mesh.source.keys()].filter((t) => off(middle(mesh, t)) > 12)).toHaveLength([...ball.source.keys()].filter((t) => off(middle(ball, t)) > 12).length);
+    // Where an edge of the picture goes well through it, it is as small as asked for.
+    for (let t = 0; t < mesh.source.length; t++) {
+      const c = [0, 1, 2].map((k) => 3 * x[3 * t + k]!), o = c.map((v) => off([q[v]!, q[v + 1]!, q[v + 2]!]));
+      if (Math.min(...o) < 4.8 && Math.max(...o) > 5.2) expect(Math.max(...c.map((a, k) => Math.hypot(...[0, 1, 2].map((i) => q[a + i]! - q[c[(k + 1) % 3]! + i]!))))).toBeLessThanOrEqual(A.stepMm + 1e-4);
+    }
+  });
+
+  it('keeps a round spot round: its edge is where the picture has it', () => {
+    const before = colourLines(ball, p.rgb, p.mixed, MOST, D)!.mesh, now = colourLines(ball, p.rgb, p.mixed, MOST, D, along)!, wrong = (m: Local): number => Math.max(...edgeOf(m, isDark(m)).map((d) => Math.abs(d - 5)));
+    // By its triangles alone the edge had corners.
+    expect(wrong(before)).toBeGreaterThan(0.4);
+    expect(wrong(now.mesh)).toBeLessThan(0.2);
+    expect(checkMesh(engine, now.mesh).ready).toBe(true);
+    expect(volume(now.mesh)).toBeCloseTo(volume(ball), 1);
+  });
+
+  it('leaves no shade in between: a piece beside the edge has one of the two colours', () => {
+    const { mesh } = colourLines(ball, p.rgb, p.mixed, MOST, D, along)!;
+    for (let t = 0; t < mesh.source.length; t++) if (mesh.source[t]! < 0) expect([ORANGE.join(), BLACK.join()]).toContain(shown(mesh, p, spot, t).join());
+  });
+
+  it('keeps a stripe thinner than the triangles, in a colour that the model has elsewhere too', () => {
+    // White on the far side: a colour that no triangle has all over it is nowhere to be taken from, and such a stripe is lost.
+    const ring = (c: Vec3): Rgb => (off(c) < 5 ? BLACK : off(c) < 6 || off(c) > 50 ? WHITE : ORANGE), q = painted(ring), { mesh } = colourLines(ball, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
+    const white = [...mesh.source.keys()].filter((t) => off(middle(mesh, t)) < 20 && shown(mesh, q, ring, t)[2] > 200).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0);
+    expect(white / (2 * Math.PI * R * R * (Math.cos(5 / R) - Math.cos(6 / R)))).toBeCloseTo(1, 1);
+  });
+
+  it('finds the line with it as without it, and works the same twice', () => {
+    expect(unevenColours(ball, p.rgb, p.mixed, MOST, D, along).lines).toBe(1);
+    const [a, b] = [0, 1].map(() => colourLines(ball, p.rgb, p.mixed, MOST, D, along)!.mesh);
+    expect(a).toEqual(b);
+  });
+});

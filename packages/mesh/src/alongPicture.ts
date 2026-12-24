@@ -26,10 +26,24 @@ const MOST_ROUNDS = 26;
 /** Places are read this far inside the triangle of the model, as a share of it: the dots beyond its edge may be of something else. */
 const INSIDE = 0.05;
 
+/**
+ * The triangles that may have an edge of the picture on them: each at a point where a mixed one lies, or ones of two kinds. `mixed` alone is not
+ * enough, as it comes from a few places well inside: an edge that only cuts off a corner is not seen there.
+ */
+function besideAnEdge({ positions, indices: x, source }: Local, rgb: Uint8Array, mixed: Uint8Array, kind: (r: number, g: number, b: number) => number): Uint8Array {
+  const at = new Int32Array(positions.length / 3).fill(-1), edge = new Uint8Array(at.length);
+  source.forEach((s, t) => {
+    if (s < 0) return;
+    const is = kind(rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!);
+    for (let i = 3 * t; i < 3 * t + 3; i++) { const v = x[i]!; if (mixed[s] || (at[v]! >= 0 && at[v] !== is)) edge[v] = 1; at[v] = is; }
+  });
+  return Uint8Array.from(source, (s, t) => (s >= 0 && (edge[x[3 * t]!] || edge[x[3 * t + 1]!] || edge[x[3 * t + 2]!]) ? 1 : 0));
+}
+
 /** `rgb`: of each triangle of `mesh`. `mixed`: 1 where the picture is not of one colour. `kind`: the filament colour that a colour counts to. */
 export function alongPicture(mesh: Local, rgb: Uint8Array, mixed: Uint8Array, kind: (r: number, g: number, b: number) => number, { width: w, height: h, data, uv, on }: PaintedPicture, stepMm: number): AlongPicture {
   const { positions: q, indices: y } = on, p = Array.from(mesh.positions);
-  let x: number[] | Uint32Array = mesh.indices, source: number[] | Int32Array = mesh.source, from: number[] | Int32Array = Int32Array.from(source, (_, t) => t), piece: number[] | Uint8Array = new Uint8Array(source.length), look: number[] | Uint8Array = Uint8Array.from(source, (s) => (s >= 0 ? mixed[s]! : 0));
+  let x: number[] | Uint32Array = mesh.indices, source: number[] | Int32Array = mesh.source, from: number[] | Int32Array = Int32Array.from(source, (_, t) => t), piece: number[] | Uint8Array = new Uint8Array(source.length), look: number[] | Uint8Array = besideAnEdge(mesh, rgb, mixed, kind);
   /** Where a point lies on a triangle of the model as it was opened, as shares of its second and third corner. */
   const shares = (v: number, s: number): [number, number] => {
     const a = 3 * y[3 * s]!, b = 3 * y[3 * s + 1]!, c = 3 * y[3 * s + 2]!;
