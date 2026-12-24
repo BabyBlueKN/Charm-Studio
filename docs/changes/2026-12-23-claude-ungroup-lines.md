@@ -19,7 +19,7 @@
 - Two sample drawings at 65 mm, in the app: 48 and 42 pieces. The volume of the raised stamp changes by less than 0.00001 % on both, and so does that of the engraved stamp.
 - At six other sizes, measured on the walls only: the first drawing within 0.006 %. The second within 0.08 %; a few corners of 0.01 mm are lost there. That is more than the 0.01 % aimed at.
 - Finding the lines takes about 0.5 to 0.6 seconds for the first drawing (up to 1 second the first time) and 0.3 to 0.5 seconds for the second, in a worker, on a computer that also did other work. The aim of 0.5 seconds for the first is not met every time. It is done when the piece is chosen, before the button is pressed.
-- From the press to the new pieces: about 0.3 to 0.5 seconds, in which the page stands still for up to 0.4 seconds. The 3D stamp follows about 3 seconds later.
-- Lighting a clicked piece in 3D: 63 to 107 ms before, 53 to 85 ms with 48 pieces. Turning the view: 16.7 ms a frame both times, with one single slow frame of 0.7 seconds in one of three runs.
+- From the press to the new pieces: 0.25 to 0.5 seconds, and 0.7 to 0.9 with long tests running beside it. Most of that time the page stands still (0.4 to 0.6 seconds). The 3D stamp follows 2 to 5 seconds later.
+- Lighting a clicked piece in 3D: 63 to 110 ms before and 53 to 85 ms with 48 pieces; with long tests running beside it 87 to 229 and 98 to 163 ms. Turning the view: 16.7 ms a frame both times, with one single slow frame of 0.7 seconds in one of several runs.
 - New tests: `breakLines.test.ts`, `lineGroups.test.ts`, `designCommands.test.ts`, and in the browser `ungroup.spec.ts` (buttons, keys, both menus, touch size, volume raised and engraved, saving and opening).
 - Not tested: a print, a real finger on a touch screen, Firefox and Safari.
