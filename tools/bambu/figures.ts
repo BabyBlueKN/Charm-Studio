@@ -25,7 +25,7 @@ export function readGcode(file: string, seen?: (m: Move) => void): SlicedPlate {
   return r.end();
 }
 /** Three painted parts of plain shapes: a ball with a cap, a column of two colours, and a flat block with a spot on top. `tips`: instead parts that end in a thin tip, one with a tall one beside it. */
-export function plainShapes(tips = false): Figure {
+export function plainShapes(tips = false, colours = false): Figure {
   const lathe = (name: string, rings: readonly [number, number][], ink: (z: number, turn: number) => number, round = 48): FigurePart => {
     const positions: number[] = [], indices: number[] = [], paint: number[] = [];
     for (const [r, z] of rings) for (let k = 0; k < round; k++) positions.push(r * Math.cos((2 * Math.PI * k) / round), r * Math.sin((2 * Math.PI * k) / round), z);
@@ -36,6 +36,6 @@ export function plainShapes(tips = false): Figure {
   };
   const ball = Array.from({ length: 41 }, (_, i): [number, number] => { const a = -1.2 + (i * 2.7) / 40; return [Math.max(0.5, 28 * Math.cos(a)), 28 * (Math.sin(a) + Math.sin(1.2))]; }), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!;
   const parts = [lathe('ball', ball, (z) => (z > 38 ? 2 : 0)), lathe('column', [[14, 0], [14, 45], [9, 50], [9, 70]], (_, turn) => (turn < 0.5 ? 3 : 0)), lathe('flat', [[40, 0], [40, 4], [40, 8], [12, 8]], (z) => (z === 8 ? 2 : 0), 64)];
-  if (tips) return { name: 'thin tips', parts: [lathe('needle', [[12, 0], [12, 6], [3, 6.01], [0.4, 30]], () => 0), lathe('low cone', [[8, 0], [0.6, 14]], () => 0)], filaments: ['Orange'].map((c) => slotFor(basic, basic.colours.find((q) => q.name.includes(c)) ?? basic.colours[0]!)) };
+  if (tips) return { name: 'thin tips', parts: [lathe('needle', [[12, 0], [12, 6], [3, 6.01], ...(colours ? [[1.7, 18] as [number, number]] : []), [0.4, 30]], (z) => (colours && z > 18 ? 2 : 0)), lathe('low cone', [[8, 0], [4.3, 7], [0.6, 14]], (z) => (colours && z > 7 ? 3 : 0)), ...(colours ? [lathe('drum', [[12, 0], [12, 10], [12, 16]], (z) => (z > 10 ? 2 : 0))] : [])], filaments: (colours ? ['Orange', 'Black', 'White'] : ['Orange']).map((c) => slotFor(basic, basic.colours.find((q) => q.name.includes(c)) ?? basic.colours[0]!)) };
   return { name: 'plain shapes', parts, filaments: ['Orange', 'Black', 'White'].map((c, i) => slotFor(basic, basic.colours.find((q) => q.name.includes(c)) ?? basic.colours[i]!)) };
 }

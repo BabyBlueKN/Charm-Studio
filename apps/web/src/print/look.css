@@ -8,6 +8,11 @@
 .look-row > p { flex: 1 1 calc(100% - 9em); min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .look-row > .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }
 .look-row.on > .link-btn { font-weight: 600; }
-.look-row > .look-fix { height: auto; min-height: 32px; margin: 0 auto var(--sp-2) calc(var(--icon-sm) + var(--sp-2)); white-space: normal; text-align: left; }
+.look-row > .look-fix { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 auto var(--sp-2) calc(var(--icon-sm) + var(--sp-2)); }
+.look-fix > .btn { height: auto; min-height: 32px; white-space: normal; text-align: left; }
 .look-row > .print-fewer, .look-row > .print-hint { flex: 1 1 100%; margin-bottom: var(--sp-2); }
 .look > .link-btn { min-height: 32px; font-size: var(--fs-sm); }
+.post-rows { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.post-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 36px; }
+.post-rows span { min-width: 0; overflow-wrap: anywhere; }
+.post-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }

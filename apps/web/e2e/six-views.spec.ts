@@ -43,6 +43,9 @@ test('six sides by click and by key, beside everything else at every size', asyn
   // Each shows the model as it looks from there, and says its key.
   await expect(id(page, 'six-views').locator('img')).toHaveCount(6);
   await expect(id(page, 'view-front')).toHaveAttribute('title', 'Front (1)');
+  // Large enough to tell the sides apart, each with its name in one line.
+  await expect(id(page, 'six-views').getByRole('button')).toHaveText(['Front', 'Back', 'Left', 'Right', 'Top', 'Bottom']);
+  expect((await id(page, 'view-front').locator('img').boundingBox())!.width).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole('group', { name: 'Look from' }).getByRole('button')).toHaveCount(6);
   await id(page, 'view-front').click();
   const whole = (await eye(page)).mm;

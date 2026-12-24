@@ -18,7 +18,8 @@ const SIDES: readonly { key: ActionId; name: string; way: Vec3; side: string; se
   { key: 'modelTop', name: 'Top', way: [0, -0.02, 1], side: '12,2.5 20.5,7.2 12,12 3.5,7.2', seen: true },
   { key: 'modelBottom', name: 'Bottom', way: [0, -0.02, -1], side: '12,12 20.5,16.8 12,21.5 3.5,16.8', seen: false },
 ];
-const PICTURE_PX = 80;
+/** Twice as large as shown, for sharp screens. */
+const PICTURE_PX = 128;
 
 const lookFrom = (way: Vec3): void => viewOfModel.view?.lookFrom(way, useCutTool.getState().step === 'check' && useCutTool.getState().kind !== null);
 
@@ -36,7 +37,7 @@ export function SixViews() {
   const now = useModel((s) => s.now), done = useCutTool((s) => s.step === 'done'), [pictures, setPictures] = useState<string[]>([]);
   useEffect(() => {
     // Not while the page is still busy putting the model there.
-    const wait = setTimeout(() => { const v = viewOfModel.view, { apart } = useModel.getState(); if (v) setPictures(SIDES.map(({ way }) => v.look({ way, apart }, PICTURE_PX))); }, 120);
+    const wait = setTimeout(() => { const v = viewOfModel.view, { apart } = useModel.getState(); if (v) setPictures(SIDES.map(({ way }) => v.look({ way, apart, box: v.around({ way, apart }) }, PICTURE_PX))); }, 120);
     return () => clearTimeout(wait);
   }, [now, done]);
   useEffect(() => {
@@ -54,7 +55,7 @@ export function SixViews() {
     <div className="six-views" role="group" aria-label="Look from" data-testid="six-views">
       {SIDES.map(({ key, name, way, side, seen }, i) => {
         const press = keysFor(keyOverrides(), key)[0];
-        return <button key={key} type="button" title={press ? `${name} (${press})` : name} aria-label={`Look from the ${name.toLowerCase()}`} aria-keyshortcuts={press} data-testid={`view-${name.toLowerCase()}`} onClick={() => lookFrom(way)}>{pictures[i] ? <img src={pictures[i]} alt="" /> : <Cube side={side} seen={seen} />}</button>;
+        return <button key={key} type="button" title={press ? `${name} (${press})` : name} aria-label={`Look from the ${name.toLowerCase()}`} aria-keyshortcuts={press} data-testid={`view-${name.toLowerCase()}`} onClick={() => lookFrom(way)}>{pictures[i] ? <img src={pictures[i]} alt="" /> : <Cube side={side} seen={seen} />}<span>{name}</span></button>;
       })}
     </div>
   );

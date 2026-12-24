@@ -207,3 +207,27 @@ test('a font is picked with the keyboard, drawn in its bold weight, and built on
   const ps = await parts(page);
   expect(ps.every((p) => p.error === undefined)).toBe(true);
 });
+
+test('typing on while the words before are still being drawn: Apply takes the letters that are there now', async ({ page }) => {
+  // The drawing of the words before can come in at any time after the change. It was taken for the new one: the click was lost, or the
+  // stamp got the old letters under the new name.
+  for (const wait of [200, 220, 240, 260, 280, 320]) {
+    await page.getByTestId('new-menu').click();
+    await page.getByTestId('add-text').click();
+    await settled(page);
+    await mark(page);
+    await page.getByTestId('text-content').fill('Bánh quy bơ');
+    await page.waitForTimeout(wait);
+    await page.getByTestId('text-content').fill('Bé');
+    await page.getByTestId('text-apply').click();
+    await expect(page.getByTestId('text-dialog')).toHaveCount(0, { timeout: 15_000 });
+    const made = await page.evaluate(() => {
+      type Node = { kind: string; artwork?: { text?: { content: string }; detail: { outer: [number, number][] }[] } };
+      const { project } = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, Node> } } } }).__charmStudio.docStore;
+      const { artwork } = project.rootIds.map((id) => project.nodes[id]!).filter((q) => q.kind === 'stamp').at(-1)!, xs = artwork!.detail.flatMap((r) => r.outer.map(([a]) => a));
+      return { words: artwork!.text?.content, wideMm: Math.max(...xs) - Math.min(...xs) };
+    });
+    expect(made.words).toBe('Bé');
+    expect(made.wideMm).toBeLessThan(30);
+  }
+});

@@ -3,6 +3,7 @@
 ### 2026-12-23 - Click a part, Draw around it, Straight cut: three tools with the whole window (CX-56 c, d, e, CX-45c)
 
 - **Four buttons beside the model** in the 3D Splitter: Split it for me, Click a part, Draw around it and Straight cut, each with its name, and a picture and one sentence when pointed at.
+- **The six view buttons are large and have their names:** Front, Back, Left, Right, Top, Bottom under a picture of the model that fills it (60 px, 44 px on small windows).
 - **A tool has the whole window** and three steps: choose, check the cut, done. One small panel, one main button that says what happens next, six pictures of the model to look at it from another side. Escape goes one step back and asks only when three or more clicks or dots would be lost. Enter goes on. Undo and Redo take back one click, one moved dot, one choice of connector or one cut at a time.
 - **Click a part:** what a click would take lights up under the pointer. A click takes it, more clicks add, Leave out (or Shift) takes away, and each click can be taken back by itself. What was found can also be chosen by its name. A click on the body itself says that it cannot come off, and offers to draw a line instead.
 - **Draw around it:** put dots around a part and click the first one to close the line.
