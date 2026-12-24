@@ -25,7 +25,7 @@ export interface Penned {
 }
 
 /** Distance between the points of a line that is moved, and how far a bend runs on to either side (mm). */
-const EVERY = 0.25, BEND = 3.2;
+const EVERY = 0.25, BEND = 6;
 /** Lines that meet may be near to each other this many times the room they need along the way from there. */
 const JOINT = 1.1;
 /** Lines that part at a narrow angle stay as they are, and close up, until the picture has them that far apart; at most this many times the room they need. */
@@ -176,19 +176,70 @@ export function penned(a: Region[], all: Drawing, fair: FairOptions, least: numb
   const d: Drawing = { strokes: all.strokes.filter((s) => s.p.some((q) => a.some((g) => within(g, q))) && !hair(s)), areas: all.areas.filter((x) => touching([x], a, 1e-6).length > 0) };
   if (!d.strokes.length) return null;
   const wide = least + contourDefaults.thickenCentreLineMarginMm;
-  let best: Penned | null = null;
+  let best: Penned | null = null, short = 0;
   // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
   // same: down to the least that prints, then as little below as does it.
   for (const [w, arms, tight] of [[wide, ARMS, false], [wide, 0.8 * ARMS, false], [wide, 0, false], [wide, 0, true], [least, 0, true], [0.94 * least, 0, true], [0.88 * least, 0, true], [0.82 * least, 0, true]] as const) {
+    // Far too little room: the steps in between do not make up for that.
+    if (short > 0.3 && w === wide && (arms || !tight)) continue;
     const r = drawn(a, d, fair, w, gap, arms * w, tight);
     if (!r) continue;
+    short = r.miss;
     best = { regions: r.regions, moved: r.moved, gaveWay: w < least ? w : null };
-    if (!r.crowded) return best;
+    if (short <= MISS) return best;
   }
   return best;
 }
 
-function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: boolean): { regions: Region[]; moved: number[]; crowded: boolean } | null {
+/** A line may leave its own course by this much (mm) to part from another one sooner, and does so at this angle. */
+const ASIDE = 0.4, PART = Math.PI / 3;
+
+/**
+ * Two lines that part at a narrow angle would be one long blot up to where there is room between them. They run as
+ * one line instead; then the inner one leaves the other at a clear angle, as soon as there is room, and goes on along
+ * its own course. The outer edge of the drawing never does that.
+ */
+function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i: number) => boolean, gap: number): void {
+  const nearest = (o: Stroke, q: Vec2) => {
+    let best = { d: Infinity, q, i: 0, t: 0 };
+    for (let i = 0; i < o.p.length - (o.closed ? 0 : 1); i++) {
+      const a = o.p[i]!, b = o.p[(i + 1) % o.p.length]!, x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * x + (q[1] - a[1]) * y) / (x * x + y * y || 1))), c: Vec2 = [a[0] + x * t, a[1] + y * t], d = dist(q, c);
+      if (d < best.d) best = { d, q: c, i, t };
+    }
+    return best;
+  };
+  strokes.forEach((s, i) => {
+    for (const first of [true, false]) {
+      if (s.closed || s.free[first ? 0 : 1]) continue;
+      const r = railOf(first ? s.p : [...s.p].reverse(), first ? s.half : [...s.half].reverse(), false), end = r.base[0]!;
+      for (const [k, o] of strokes.entries()) {
+        if (k === i || shape[k] !== shape[i] || nearest(o, end).d > 0.02 + r.half[0]! / 4) continue;
+        const need = r.half[0]! + Math.max(...o.half) + gap + 0.02, long = WEDGE * need;
+        // Where there is room on its own course, and where there is when it steps aside.
+        const at = r.base.map((q, m) => (r.arc[m]! < long ? nearest(o, q) : null)), wide = at.findIndex((x) => !!x && x.d >= need), m = at.findIndex((x) => !!x && x.d >= need - ASIDE);
+        if (wide < 0 || r.arc[wide]! < 1.6 * need || m < 1 || fixed(s, first ? Math.min(s.p.length - 2, 2) : Math.max(1, s.p.length - 3)) && fixed({ ...s, p: r.base, half: r.half }, m)) continue;
+        const c = at[m]!, back = need / Math.tan(PART), a = o.p[c.i]!, b = o.p[(c.i + 1) % o.p.length]!, l = dist(a, b) || 1, u: Vec2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        // The other line, from there back towards where the two met.
+        const way = (end[0] - c.q[0]) * u[0] + (end[1] - c.q[1]) * u[1] > 0 ? 1 : -1;
+        let q = c.q, left = back, j = c.i;
+        for (; ;) { const v = way > 0 ? o.p[j + 1] : o.p[j]; if (!v) break; const z = dist(q, v); if (z >= left) { q = [q[0] + ((v[0] - q[0]) * left) / z, q[1] + ((v[1] - q[1]) * left) / z]; left = 0; break; } left -= z; q = v; j += way; if (dist(q, end) < 1e-6) break; }
+        // Its own course, moved aside where it is too near, and back to it little by little.
+        const aside = r.base.map((p, n): Vec2 => { const x = at[n]; if (!x || n < m) return p; const by = Math.max(need - x.d, (need - c.d) * (1 - smooth((r.arc[n]! - r.arc[m]!) / (long - r.arc[m]!)))); return by > 0 ? [p[0] + ((p[0] - x.q[0]) * by) / x.d, p[1] + ((p[1] - x.q[1]) * by) / x.d] : p; });
+        const on = aside.findIndex((_, n) => n > m && r.arc[n]! - r.arc[m]! >= 0.7 * back);
+        if (on < 0) continue;
+        const g = aside[m]!, h = aside[on]!, turn = Array.from({ length: 7 }, (_, n): Vec2 => { const t = n / 7; return [(1 - t) ** 2 * q[0] + 2 * t * (1 - t) * g[0] + t * t * h[0], (1 - t) ** 2 * q[1] + 2 * t * (1 - t) * g[1] + t * t * h[1]]; });
+        const p = [...turn, ...aside.slice(on)], half = [...turn.map(() => r.half[on]!), ...r.half.slice(on)];
+        s.p = first ? p : [...p].reverse();
+        s.half = first ? half : [...half].reverse();
+        // Corners further on keep their place.
+        s.sharp = [];
+        break;
+      }
+    }
+  });
+}
+
+function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: boolean): { regions: Region[]; moved: number[]; miss: number } | null {
   const grain = fair.grainMm, small = 5 * (pen + gap);
   const outline = new EdgeIndex(union(a.map((g) => ({ outer: g.outer, holes: [] })), []).map((g) => g.outer), 0.5);
   // Which shape each line belongs to, and which small shapes move as one: those inside a ring go with it.
@@ -232,6 +283,9 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     const like = [...grows].filter(([k]) => Math.abs(was.get(k)! - was.get(i)!) < contourDefaults.redraw.roundGrains * grain), to = Math.max(...like.map(([, x]) => x)), k = to / was.get(i)!, c = boxes[shape[i]!]!.c;
     if (to > r - 1e-9 && k > 1 + 1e-6) strokes[i]!.p = strokes[i]!.p.map((q): Vec2 => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]);
   }
+
+  fork(strokes, shape, (s, i) => (outline.nearest(s.p[i]!)?.d ?? Infinity) < 1.3 * s.usual + grain, gap);
+  strokes.forEach((s, i) => { const was = before[i]!; if (s.p.length !== was.length) before[i] = s.p.map((q) => was.reduce((m, x, k) => { const y = was[k + 1] ?? x, l = dist(x, y), t = l ? Math.max(0, Math.min(1, ((q[0] - x[0]) * (y[0] - x[0]) + (q[1] - x[1]) * (y[1] - x[1])) / (l * l))) : 0, z: Vec2 = [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t]; return dist(z, q) < dist(m, q) ? z : m; }, was[0]!)); });
 
   const at: number[][] = [];
   const rail = (p: Vec2[], half: readonly number[], closed: boolean, shape: number, more: Partial<Rail>): Rail => {
@@ -400,6 +454,6 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
   }
   // The same shapes with the same holes, but for one that is smaller than the least gap can show.
   const tiny = a.reduce((n, g) => n + g.holes.filter((h) => Math.abs(ringArea(h)) < 2 * gap * gap).length, 0), holes = countHoles(a) - countHoles(ink);
-  return ink.length === a.length && holes >= 0 && holes <= tiny ? { regions: ink, moved, crowded: miss > MISS } : null;
+  return ink.length === a.length && holes >= 0 && holes <= tiny ? { regions: ink, moved, miss } : null;
 }
 

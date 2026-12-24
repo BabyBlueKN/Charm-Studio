@@ -422,6 +422,7 @@ export function drawingOf(a: Region[], o: FairOptions): Drawing | null {
   joinBits(lines, q);
   tidyForks(lines, o.grainMm);
   toCorners(lines, a, o.grainMm);
+  for (const s of [...lines]) if (s.p.length < 2 || lengthOf(s) < 1e-6) lines.splice(lines.indexOf(s), 1);
   const d: Drawing = { strokes: [...lines, ...points], areas: found.areas };
   const other = alike(d, a, o.grainMm);
   evenKinds(d.strokes, o.grainMm);
