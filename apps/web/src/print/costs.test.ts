@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutGrams, aboutTime, costNote } from './costs';
+import { aboutGrams, aboutTime, costNote, moreTime } from './costs';
 
 describe('what a way to print takes', () => {
   it('is rounded as far as an estimate goes, and told as one', () => {
@@ -12,5 +12,9 @@ describe('what a way to print takes', () => {
     expect(costNote({ ...c, about: false })).toBe('3 h 42 min, 211 g');
     expect(costNote(undefined)).toBeUndefined();
     expect(costNote({ problem: 'too large' })).toBeUndefined();
+  });
+  it('says how much longer one choice takes, once both are known', () => {
+    const c = (min: number) => ({ seconds: 60 * min, grams: 200, binGrams: 0, changes: 0, plates: 1, about: true });
+    expect([moreTime(c(410), c(363)), moreTime(c(364), c(363)), moreTime(c(410), c(363), 1.7), moreTime(undefined, c(363)), moreTime(c(363), { problem: 'too large' })]).toEqual(['≈ 45 min more', 'hardly any more time', '≈ 1 h 20 min more', null, null]);
   });
 });

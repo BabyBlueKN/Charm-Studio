@@ -60,5 +60,11 @@ export function aboutGrams(grams: number): string {
 }
 export const costTime = (c: { seconds: number; about: boolean }): string => (c.about ? aboutTime(c.seconds) : timeWords(c.seconds));
 export const costGrams = (c: { grams: number; about: boolean }): string => (c.about ? aboutGrams(c.grams) : gramWords(c.grams));
+/** What one choice takes more than another, both worked out here: "≈ 50 min more". Null while that is not known. `times`: how much more it was in sliced files. */
+export function moreTime(one: PrintCost | undefined, than: PrintCost | undefined, times = 1): string | null {
+  if (!one || !than || 'problem' in one || 'problem' in than) return null;
+  const more = times * (one.seconds - than.seconds);
+  return more < 150 ? 'hardly any more time' : `${aboutTime(more)} more`;
+}
 /** On a card: "≈ 3 h 40 min, 210 g". */
 export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);
