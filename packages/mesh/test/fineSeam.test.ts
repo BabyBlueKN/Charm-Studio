@@ -3,7 +3,7 @@ import { splitterDefaults as D } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutLargeSeat, cutObject, cutRow, evenSeam, loadEngine, offSole, oneColour, ownColours, triangleArea, volume, type Engine, type TriMesh, type Vec3 } from '../src/index';
 import { outlineOf } from '../src/inlay';
-import { beadBeside } from '../src/curveCut';
+import { BEAD_REACH, beadBeside } from '../src/curveCut';
 import { withSolids } from '../src/engine';
 import { TriTree } from '../src/tree';
 import { clawedFoot } from './foot';
@@ -61,8 +61,26 @@ it('a cut along a line leaves no hair of the piece on the rest, and is the same 
   for (const q of [now.rest, now.piece]) expect(checkMesh(engine, q).ready).toBe(true);
   expect(volume(now.piece) - volume(was.piece)).toBeGreaterThan(0);
   expect(volume(now.piece) / volume(was.piece)).toBeLessThan(1.001);
-  // What the piece gained the rest lost.
-  expect(volume(now.piece) + volume(now.rest)).toBeCloseTo(volume(was.piece) + volume(was.rest), 1);
+  // What the piece gained is exactly what the rest lost: the two do not go into each other, nothing was taken out of the gap between
+  // them, and no new gap was left. And it reaches no further than the bead: its width to the sides, 1.3 times that downward.
+  withSolids((own) => {
+    const solid = (m: TriMesh) => own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: Float64Array.from(m.positions), triVerts: m.indices }))), mm3 = (a: ReturnType<typeof solid>, b: ReturnType<typeof solid>): number => own(a.subtract(b)).volume();
+    const [pieceWas, restWas, piece, rest] = [was.piece, was.rest, now.piece, now.rest].map(solid) as [ReturnType<typeof solid>, ReturnType<typeof solid>, ReturnType<typeof solid>, ReturnType<typeof solid>];
+    const gained = own(piece.subtract(pieceWas)), lost = own(restWas.subtract(rest)), skin = new TriTree(was.piece.positions, was.piece.indices), { vertProperties: p, numProp } = gained.getMesh();
+    expect(own(piece.intersect(rest)).volume()).toBeLessThan(1e-3);
+    expect(mm3(pieceWas, piece)).toBeLessThan(1e-3);
+    expect(mm3(rest, restWas)).toBeLessThan(1e-3);
+    expect(gained.volume()).toBeGreaterThan(0.05);
+    expect(mm3(gained, lost)).toBeLessThan(1e-3);
+    expect(mm3(lost, gained)).toBeLessThan(1e-3);
+    // Each point of what was gained that does not lie in the old face of the piece: how far from the line, and how far from the piece as it was.
+    const toLine = (q: Vec3): number => line.reduce((least, a, i) => { const b = line[(i + 1) % line.length]!, d = b.map((v, k) => v - a[k]!), w = q.map((v, k) => v - a[k]!), f = Math.max(0, Math.min(1, (w[0]! * d[0]! + w[1]! * d[1]! + w[2]! * d[2]!) / (d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2 || 1))); return Math.min(least, Math.hypot(w[0]! - f * d[0]!, w[1]! - f * d[1]!, w[2]! - f * d[2]!)); }, Infinity);
+    let off = 0, reach = 0;
+    for (let i = 0; i < p.length; i += numProp) { const q: Vec3 = [p[i]!, p[i + 1]!, p[i + 2]!], far = skin.nearest(...q, 5); reach = Math.max(reach, far); if (far > 0.01) off = Math.max(off, toLine(q)); }
+    expect(off).toBeGreaterThan(0.05);
+    expect(off).toBeLessThan(BEAD_REACH * D.seamBeadMm + 0.03);
+    expect(reach).toBeLessThan((2 + BEAD_REACH) * D.seamBeadMm);
+  });
 }, 60_000);
 
 it('takes no hair where the piece stops short of a turn of the line: that would be a tongue out over the rest', () => {
@@ -72,6 +90,17 @@ it('takes no hair where the piece stops short of a turn of the line: that would 
   const reach = withSolids((own) => { const { vertProperties: p, numProp } = beadBeside(engine, own, [tip, ...line], piece, AXIS, D.seamBeadMm).getMesh(), skin = new TriTree(piece.positions, piece.indices); let most = 0; for (let i = 0; i < p.length; i += numProp) most = Math.max(most, skin.nearest(p[i]!, p[i + 1]!, p[i + 2]!, 5)); return [most, p.length]; });
   expect(reach[1]).toBeGreaterThan(300);
   expect(reach[0]).toBeLessThan(0.31);
+});
+
+it('takes no hair where the line goes over the face of an earlier cut: there is no skin, and the piece would get a rail as thin as the bead', () => {
+  const cap = connect(sphere(20, 60)), on = pick(cap, (c) => turnOf(c) < 0.6), { parts } = cutObject(engine, cap, on), piece = parts.find((p) => p.chosen)!.mesh, line = outlineOf(cap, on)!;
+  // The half of the ball to one side of the middle of the piece counts as the face of an earlier cut.
+  const l = Math.hypot(AXIS[1], AXIS[0]), side: Vec3 = [AXIS[1] / l, -AXIS[0] / l, 0], across = (q: Vec3): number => q[0] * side[0] + q[1] * side[1];
+  const shown = new TriTree(cap.positions, cap.indices.filter((_, i) => across(middle(cap, Math.floor(i / 3))) > 0));
+  const lowest = (skin: TriTree | null): number => withSolids((own) => { const { vertProperties: p, numProp } = beadBeside(engine, own, line, piece, AXIS, D.seamBeadMm, skin).getMesh(); let least = Infinity; for (let i = 0; i < p.length; i += numProp) least = Math.min(least, across([p[i]!, p[i + 1]!, p[i + 2]!])); return least; });
+  expect(lowest(null)).toBeLessThan(-5);
+  // One step of the line past the edge of the skin at most.
+  expect(lowest(shown)).toBeGreaterThan(-1.5);
 });
 
 it('the strip that joins a row of claws has one tint, and nothing on them shows the foot', () => {

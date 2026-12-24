@@ -479,6 +479,13 @@ export const splitterDefaults = {
   /**
    * How far from the line a cut follows the rest keeps no skin, mm (cleanup 13, `CurveCutSizes.beadMm`). The skin between two points of the line lies up to
    * 0.03 mm beside it, and hairs of it stood along the seam: 0.03 to 0.08 mm wide. Chosen on two figures, NOT TESTED in print.
+   *
+   * The limit that follows from it, measured and tested (`fineSeam.test.ts`, `worker.seams.test.ts`): the piece gains only what the rest loses, to
+   * within 0.001 mm3, so nothing overlaps and no gap opens; the two touch where a hair was taken, as they do in the tight strip under the line, and the room
+   * set elsewhere stays as it was (a foot pocket is up to this much narrower right at the line). What it gains lies within 0.13 mm of the
+   * line (`BEAD_REACH` times this), and at most 0.33 mm beyond where the piece ended before (`2 + BEAD_REACH` times this): that far only where the piece
+   * stopped short of its line. Nothing is taken where the line goes over the face of an earlier cut, further than twice this from skin, nor where more
+   * than a speck would come loose.
    */
   seamBeadMm: 0.1,
   /**

@@ -83,6 +83,8 @@ it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, num
   else {
     // From cleanup 13 the piece takes the hairs of skin that the other part had left beside the line: no more than a bead along it.
     expect(moved[0] * moved[1]).toBeLessThan(0);
+    // And what the one gains is what the other loses: nothing is taken out of the gap between them, and no new gap is left.
+    expect(Math.abs(moved[0] + moved[1])).toBeLessThan(1e-3);
     expect(reach).toBeLessThan(splitterDefaults.seamBeadMm);
     for (const mm3 of moved) expect(Math.abs(mm3)).toBeLessThan(2 * Math.PI * 12 * splitterDefaults.seamBeadMm ** 2);
   }

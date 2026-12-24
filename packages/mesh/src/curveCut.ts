@@ -129,7 +129,12 @@ const FOOT_FLOOR = 0.35;
 /** The ways a point of a foot is moved to make its pocket wider: along the axes and between them, 26 ways; between two of them the pocket is wider by this share of the move at least. */
 const FOOT_WAYS: Vec3[] = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].flatMap((k): Vec3[] => (i || j || k ? [[i / Math.hypot(i, j, k), j / Math.hypot(i, j, k), k / Math.hypot(i, j, k)]] : [])))), FOOT_ROUND = 0.88;
 /** The corners of a bead round a point of the loop, its size 1: round seen along the way, and under it a point so low that it hangs over no more than a wall that prints without support. */
-const BEAD: Vec3[] = [[0, 0, 1], [0, 0, -1.3], ...Array.from({ length: 8 }, (_, k): Vec3 => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4), 0])];
+const BEAD_LOW = 1.3, BEAD: Vec3[] = [[0, 0, 1], [0, 0, -BEAD_LOW], ...Array.from({ length: 8 }, (_, k): Vec3 => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4), 0])];
+/**
+ * How far a bead reaches from its line at most, in its own size: to its lowest point. It is laid only where the piece lies within twice its size
+ * of the line (`beadBeside`), so with it a piece reaches at most `2 + BEAD_REACH` times the bead further than without: 0.33 mm for 0.1 mm.
+ */
+export const BEAD_REACH = BEAD_LOW;
 export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 };
 
 export interface CurveCutPart {
@@ -252,11 +257,14 @@ function beadAlong(engine: Engine, own: Own, loop: readonly Vec3[], u: Vec3, v: 
 
 /**
  * The bead along a loop, `way` the side that comes off, only where the piece lies beside it. Where the wall was evened out past a sharp turn
- * of the loop, the piece stops short of it: a bead there would give it a tongue as thin as a hair, out over the rest.
+ * of the loop, the piece stops short of it: a bead there would give it a tongue as thin as a hair, out over the rest. `shown`: the skin
+ * of the part that was cut. A hair is skin: where the loop goes over the face of an earlier cut (the hollow a limb sat in, the flat face
+ * a head came off), there is none, and a bead there would only give the piece a rail as thin as itself along that face.
+ * As for the piece, skin within twice the bead of a point counts: the lines worked out for limbs lie up to a tenth of a mm off the skin.
  */
-export function beadBeside(engine: Engine, own: Own, loop: readonly Vec3[], piece: TriMesh, way: Vec3, mm: number): Manifold {
+export function beadBeside(engine: Engine, own: Own, loop: readonly Vec3[], piece: TriMesh, way: Vec3, mm: number, shown: TriTree | null = null): Manifold {
   const skin = new TriTree(piece.positions, piece.indices), u = unit(cross(way, Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
-  return beadAlong(engine, own, loop, u, cross(way, u), way, mm, loop.map((q) => skin.nearest(...q, 2 * mm) < 2 * mm));
+  return beadAlong(engine, own, loop, u, cross(way, u), way, mm, loop.map((q) => skin.nearest(...q, 2 * mm) < 2 * mm && (!shown || shown.nearest(...q, 2 * mm) < 2 * mm)));
 }
 
 /**
@@ -628,10 +636,11 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
 
     if (sizes.beadMm && !sizes.tight) {
-      const { taken, rest } = best, [hairs, beside] = rest.split(beadBeside(engine, own, points, best.piece, best.way, sizes.beadMm)).map(own) as [Manifold, Manifold];
-      // What the bead cuts loose of the rest goes with the piece as well. Where that leaves more than a crumb by itself, the cut stays as it was.
+      const { taken, rest } = best, skin = new TriTree(model.positions, model.indices.filter((_, i) => shown(Math.floor(i / 3)))), [hairs, beside] = rest.split(beadBeside(engine, own, points, best.piece, best.way, sizes.beadMm, skin)).map(own) as [Manifold, Manifold];
+      // What the bead cuts loose of the rest goes with the piece as well: specks only, smaller than a printer lays down. Where more would come
+      // loose (a flap of the rest that hangs on it along the line only), or more than a crumb would be left by itself, the cut stays as it was.
       const [stays, ...loose] = pieces(beside).sort((a, b) => b.volume() - a.volume()), [all, ...crumbs] = pieces(own(engine.Manifold.union([taken, hairs, ...loose]))).sort((a, b) => b.volume() - a.volume());
-      if (stays && all && !crumbs.some((q) => q.volume() > CRUMB_MM3)) best = { ...best, taken: all, rest: stays, piece: read(all, originalId) };
+      if (stays && all && !loose.some((q) => q.volume() > SPECK_MM3) && !crumbs.some((q) => q.volume() > CRUMB_MM3)) best = { ...best, taken: all, rest: stays, piece: read(all, originalId) };
     }
 
     // The foot: what the rest has inside the hull of its points that is joined to the piece. Only when the piece is one piece with it
