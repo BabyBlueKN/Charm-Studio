@@ -7,7 +7,7 @@
 - **My settings:** save what was changed under a name and pick it again for any design or figure.
 - **Split figures** have Fast, Balanced and Fine too, and a choice of nozzle and plate.
 - **Tested settings stay the start.** Cookie cutters, stamps, handles and locks print as before until something is changed. Then the page says "Not the tested settings", and the file is called `OwnSettings`. Handles and locks keep their own settings in any case.
-- **The page:** the plate fills the middle, with its parts near and in their colours. All plates stand above it with a picture that shows what is on them. While Bambu Studio works, that is said in the middle. What the colours of the lines mean lies on the picture. Settings stay in sight beside the layers. Time, filament, changes of colour and what is thrown away are in one line at the button, for all plates together.
+- **The page:** the plate fills the middle, with its parts near and in their colours. All plates stand above it with a picture that shows what is on them. While Bambu Studio works, that is said in the middle. What the colours of the lines mean lies on the picture. The layers come as near as the print allows. Settings stay in sight beside the layers. Time, filament, changes of colour and what is thrown away are in one line at the button, for all plates together.
 - Brims, seams, smoothing and support stay in the design; the other settings are remembered in this browser for each design and each figure.
 - No change to the file format.
 

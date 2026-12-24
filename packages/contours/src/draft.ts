@@ -327,6 +327,60 @@ function gapsAcross(loop: Ring, max: number, notches: boolean): number[] {
   });
 }
 
+/** How much of the radius of an inside curve its foot may take, and how fast that room grows along the outline (per mm). */
+const CURVE_SHARE = 0.9, CURVE_SLOPE = 0.3;
+
+/** Points closer together than this (mm) are one place: clipping leaves a corner in two points now and then. */
+const ONE_PLACE = 0.01;
+
+/** An inside turn sharper than this in one place is a corner; a curve that turns by less than the other in all may crease at the foot unseen. */
+const CORNER_TURN = (25 * Math.PI) / 180, CURVE_TURN = Math.cos((22 * Math.PI) / 180);
+
+/**
+ * For each point of a loop, the radius of the inside curve it is on: a foot wider than that folds
+ * into a crease which is not on the wall above. Curves only: the two sides of a real corner meet in
+ * a crease from top to foot, as drawn. `max` where the curve is wider; `reach` is how far
+ * along the loop the other side of a curve may be.
+ */
+function curveRoom(loop: Ring, max: number, reach: number): number[] {
+  const n = loop.length, out = loop.map((p, i) => normal(p, loop[(i + 1) % n]!));
+  const mean = loop.map((_, i): Vec2 => { const b = add(out[(i - 1 + n) % n]!, out[i]!), l = len(b); return l > 1e-9 ? mul(b, 1 / l) : out[i]!; });
+  const turn = loop.map((p, i) => { const u = sub(p, loop[(i - 1 + n) % n]!), v = sub(loop[(i + 1) % n]!, p); return Math.atan2(cross(u, v), dot(u, v)); });
+  const corner = loop.map((p, i) => {
+    let sum = turn[i]!;
+    for (const dir of [1, -1]) for (let k = 1; k < n; k++) {
+      const j = (i + dir * k + n * k) % n;
+      if (len(sub(loop[j]!, p)) > ONE_PLACE) break;
+      sum += turn[j]!;
+    }
+    return sum < -CORNER_TURN;
+  });
+  const room = loop.map(() => max);
+  loop.forEach((p, i) => {
+    if (corner[i]) return;
+    let way = 0;
+    for (let j = (i + 1) % n, last = p; j !== i; j = (j + 1) % n) {
+      const q = loop[j]!;
+      way += len(sub(q, last));
+      last = q;
+      if (way > reach || corner[j]) break;
+      if (dot(mean[i]!, mean[j]!) < CURVE_TURN) {
+        const d = sub(q, p), l2 = dot(d, d), a = dot(d, mean[i]!), b = -dot(d, mean[j]!);
+        if (a > 0 && b > 0) {
+          room[i] = Math.min(room[i]!, l2 / (2 * a));
+          room[j] = Math.min(room[j]!, l2 / (2 * b));
+        }
+      }
+    }
+  });
+  // Evenly from place to place: it sets the shape of the wall.
+  for (const dir of [1, -1, 1, -1]) for (let k = 0; k < n; k++) {
+    const i = dir > 0 ? k : n - 1 - k, j = (i - dir + n) % n;
+    room[i] = Math.min(room[i]!, room[j]! + CURVE_SLOPE * len(sub(loop[i]!, loop[j]!)));
+  }
+  return room;
+}
+
 /** Ring points of one boundary loop; `first[i]` is the index of vertex i's first ring point. */
 function loopPoints(loop: Ring, sMax: number, fanTol: number, even = false): { pts: RingPoint[]; first: number[] } {
   const n = loop.length;
@@ -649,7 +703,7 @@ const sameClamp = (a: { sMax: Float64Array; clamped: Uint8Array }, b: { sMax: Fl
  * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
  * `index`), used to keep flares inside the local free space.
  */
-export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; evenFoot?: boolean | 'narrow' }, reuse?: DraftReuse): DraftResult {
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; evenFoot?: boolean | 'narrow'; roundFoot?: boolean }, reuse?: DraftReuse): DraftResult {
   const H = levels[0]!.z;
   const sMax = levels[levels.length - 1]!.s;
   const even = !!opts.evenFoot && sMax > 0 && Number.isFinite(opts.gapMarginMm);
@@ -732,13 +786,18 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // Flare changes gradually along each loop (1.1.3): every clamp or repair is a local cut, and a
   // point whose flare drops alone leaves a notch in the wall's foot (jagged edges on thickened
   // pictures). Lowering flare never needs the clamp again, so this only ever narrows the foot.
+  const curves = even && opts.roundFoot ? loops.map((l) => curveRoom(l, 2 * sMax, Math.PI * sMax)) : null;
+  curves?.forEach((room, l) => {
+    const { pts, first } = built[l]!;
+    room.forEach((r, i) => { for (let j = first[i]!; j < (first[i + 1] ?? pts.length); j++) pts[j]!.sMax = Math.min(pts[j]!.sMax, CURVE_SHARE * r); });
+  });
   for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
   if (even) {
     const foot = evenFoot(region, levels, built.map(({ pts, first }, l) => loops[l]!.map((at, i) => {
       let flare = Infinity;
       for (let j = first[i]!; j < (first[i + 1] ?? pts.length); j++) flare = Math.min(flare, pts[j]!.sMax);
-      return { at, flare };
-    })));
+      return { at, flare, ...(curves ? { curve: curves[l]![i]! } : {}) };
+    })), opts.roundFoot);
     // Notches filled at the foot may close off a floor: then they are left open, and failing that each point goes its own way.
     if (!foot) return draftRegion(region, levels, ctx, { ...opts, evenFoot: opts.evenFoot === 'narrow' ? false : 'narrow' });
     const share = built.flatMap(({ pts }) => pts).reduce((t, p) => [t[0] + Math.min(sMax, p.sMax) * len(p.w), t[1] + sMax * len(p.w)] as const, [0, 0] as readonly [number, number]);

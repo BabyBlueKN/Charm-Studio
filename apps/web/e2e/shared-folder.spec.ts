@@ -2,40 +2,18 @@
  * The same designs on the phone and the computer (W-27): two browsers on the server of docs/DEPLOYMENT.md, with a temporary folder.
  * Emulated phone; the sign-in of Tailscale is written by the test. SHOTS=<folder> saves pictures.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { openDevice, startHost } from './sharedHost';
 
-const port = Number(process.env.CHARM_HOST_PORT) || 5190, site = `http://127.0.0.1:${port}`, login = 'owner@example.com';
-let server: ChildProcess, root = '', folder = '';
-test.beforeAll(async () => {
-  root = mkdtempSync(join(tmpdir(), 'charm-shared-'));
-  folder = join(root, 'Charm Studio');
-  server = spawn(process.execPath, ['tools/host.mjs'], { cwd: fileURLToPath(new URL('../../..', import.meta.url)), stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, CHARM_HOST_PORT: String(port), CHARM_DESIGNS_FOLDER: folder, CHARM_DESIGNS_LOGIN: login, CHARM_DESIGNS_SITE: site } });
-  let said = '';
-  server.stdout!.on('data', (d) => { said += d; });
-  await expect.poll(() => said).toContain('Designs are kept in the folder that was set');
-  expect(said).not.toContain(root);
-});
-test.afterAll(async () => {
-  if (server.exitCode === null) await new Promise((done) => { server.once('exit', done); server.kill(); });
-  rmSync(root, { recursive: true, force: true });
-});
+let folder = '', stop = async (): Promise<void> => undefined;
+test.beforeAll(async () => { ({ folder, stop } = await startHost()); });
+test.afterAll(() => stop());
 
 type Cs = { __charmStudio: { docStore: { project: { name: string; rootIds: string[] } }; commands: { addPrimitive(s: unknown, kind: string, o: object): string } } };
 const errors: string[] = [];
-async function device(browser: Browser, phone: boolean): Promise<Page> {
-  const context = await browser.newContext({ baseURL: site, extraHTTPHeaders: { 'Tailscale-User-Login': login }, storageState: { cookies: [], origins: [] }, ...(phone ? { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } }) });
-  const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => void d.accept());
-  await page.goto('/');
-  return page;
-}
+const device = (browser: Browser, phone: boolean): Promise<Page> => openDevice(browser, phone, errors);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 const files = () => readdirSync(folder).filter((f) => f.endsWith('.wcad'));
 const inFolder = () => files().map((f) => (JSON.parse(readFileSync(join(folder, f), 'utf8')) as { card: { name: string; about: string } }).card).map((c) => `${c.name}: ${c.about}`).sort();

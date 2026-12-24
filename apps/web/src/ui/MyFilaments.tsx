@@ -6,6 +6,7 @@ import { downloadBytes } from '@charm-studio/io';
 import { isVendorId, type FilamentColour } from '@charm-studio/catalog';
 import { changeOwned, LIST_MAX, ownedFileText, readList, ROLLS_MAX, useOwned, withRead, type ReadList } from '../printing/ownedFilaments';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
+import { SharedLine } from './SharedLine';
 
 /** A spool's colours: hard edges for several colours side by side, a blend for a gradient. */
 export function paint(c: FilamentColour): string {
@@ -77,6 +78,7 @@ export function MyFilamentTools() {
   return (
     <>
     {list.length > 0 && <p className="hint" data-testid="mine-count">You have {colours(list.length)}, {rolls} {rolls === 1 ? 'roll' : 'rolls'}.</p>}
+    <SharedLine kind="filaments" />
     <details className="disclosure mine-tools" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="mine-tools">
       <summary>Add from a list or an order</summary>
       <p className="hint">Paste your order, or type one filament on each line, for example "Bambu PLA Matte Plum x2".</p>
