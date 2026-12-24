@@ -190,3 +190,17 @@ it('leaves no tiny steps beside the notch of the ready-made heart', () => {
     expect(steps(wall), `cutter at ${mm} mm`).toEqual([]);
   }
 });
+
+it('ends on the very size that was asked for, or the nearest one near enough', async () => {
+  // The finished stamp is a little more than the drawing, and not by the same part at every size.
+  const sized = (more: (mm: number) => number) => { const asked: number[] = []; return { asked, make: async (mm: number) => { asked.push(mm); const s = mm * 1.002 + 5.6 + more(mm); return { size: { stamp: s, bore: s, outer: s } }; } }; };
+  for (const mm of [40, 57.3, 65, 80]) {
+    const t = sized((v) => 0.0018 * Math.sin(v));
+    expect(Math.abs((await solveSize('stamp', mm, t.make))!.size.stamp - mm)).toBeLessThan(1.6e-4);
+    expect(t.asked.length).toBeLessThanOrEqual(5);
+  }
+  // An edge that moves in steps of 0.004 mm: a few more tries, then the nearest.
+  const steps = { asked: 0, make: async (mm: number) => { steps.asked++; const s = Math.round(mm / 0.004) * 0.004 + 5.6011; return { size: { stamp: s, bore: s, outer: s } }; } };
+  expect(Math.abs((await solveSize('stamp', 65, steps.make))!.size.stamp - 65)).toBeLessThan(0.0021);
+  expect(steps.asked).toBeLessThanOrEqual(6);
+});
