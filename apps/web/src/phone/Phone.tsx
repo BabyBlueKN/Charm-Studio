@@ -21,7 +21,9 @@ import { canUndo } from './cookie';
 import { Notes } from './Fold';
 import { HomeScreen, onHomeScreen } from './HomeScreen';
 import { PartsTab, PictureTab, SizeTab, StyleTab, Tabs, WordsTab, type Tab } from './Make';
-import { FileReady, SaveFor, useSaving } from './Save';
+import { useLayers } from '../print/layers';
+import { useSaving } from './Save';
+import { LayersChips, SaveStep } from './SaveStep';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
 import './phone.css';
@@ -70,7 +72,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const there = project.rootIds.length > 0;
   const [step, setStep] = useState<Step>(there ? 'make' : 'cookie'), [way, setWay] = useState<Way>('shape'), [tab, setTab] = useState<Tab>('size');
   const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null), [home, setHome] = useState(false);
-  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null), [over, setOver] = useState<HTMLElement | null>(null);
 
   const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
   const go = useCallback((next: Step) => { moved.current = true; setTool(null); setHint(null); setStep(next); }, []);
@@ -94,17 +96,19 @@ export function Phone({ computer }: { computer: () => void }) {
   const flat = !make || fresh ? null
     : shownTab === 'picture' && n && made && traced ? <PictureStage key={n.id} n={n} made={{ ...made, traced }} work={work} tool={tool} onHint={setHint} />
       : shownTab === 'words' && n && words.length ? <WordsStage n={n} words={words} chosen={word ?? words.at(-1)!.key} choose={setWord} /> : null;
-  const show3D = step !== 'cookie' && !fresh && !flat && there;
+  // The layers of the sliced file take the place of the parts, and the way back is under them.
+  const layered = useLayers((s) => !!s.kept) && step === 'save' && !saving.file, layers = useLayers((s) => s.open) && layered;
+  const show3D = step !== 'cookie' && !fresh && !flat && there && !layers;
   const [seen, setSeen] = useState(false);
   if (show3D && !seen) setSeen(true);
 
   const back = () => {
-    if (step === 'save') return go('make');
+    if (step === 'save') return saving.file ? saving.again() : go('make');
     // With an error there is no cookie to come back to.
     go('cookie');
   };
   const goOn = there && !fresh && <button type="button" className="phone-primary" onClick={() => go('make')}>Go on with {designName(project)}</button>;
-  return <div className="phone" data-testid="phone" data-step={step}><div className="phone-app">
+  return <div className="phone" data-testid="phone" data-step={step} data-layers={layers || undefined}><div className="phone-app">
     <header>
       {step === 'cookie' ? <span className="phone-mark"><Cookie aria-hidden /></span> : <button type="button" aria-label="Back" onClick={back}><ChevronLeft aria-hidden /></button>}
       {name === null || fresh ? <h1><span>{name ?? 'Charm Studio'}</span></h1> : <Name key={project.id} name={name} />}
@@ -125,10 +129,11 @@ export function Phone({ computer }: { computer: () => void }) {
 
     {make && <Drawing work={work} onOther={() => go('cookie')} />}
     {flat}
-    {seen && <View3D hidden={!show3D} n={n} busy={work.busy} />}
+    {seen && <View3D hidden={!show3D} n={n} busy={work.busy} chips={layered ? <LayersChips /> : undefined} />}
+    <div className="phone-over" ref={setOver} />
 
     <main>
-      <h2 ref={title} tabIndex={-1} className={step === 'cookie' ? undefined : 'sr-only'}>{step === 'cookie' ? 'Choose a cookie' : step === 'make' ? 'Make it yours' : 'Save'}</h2>
+      <h2 ref={title} tabIndex={-1} className="sr-only">{step === 'cookie' ? 'Choose a cookie' : step === 'make' ? 'Make it yours' : 'Save'}</h2>
       <div hidden={step !== 'cookie'} className="phone-panel" tabIndex={0}>
         <Choose shown={step === 'cookie'} way={way} setWay={setWay} bar={step === 'cookie' ? bar : null} goOn={goOn} onChoose={(s) => { work.choose(s); setTab('size'); go('make'); }} onOpened={() => go('make')} />
       </div>
@@ -142,14 +147,13 @@ export function Phone({ computer }: { computer: () => void }) {
         {!fresh && <Notes notes={made?.notes ?? []} issues={issues} onLeaveOut={() => work.reading && work.ask({ reading: { ...work.reading, removeThin: true } })} />}
       </Tabs> : <div className="phone-panel" tabIndex={0}><p>You can look at this design here and save it. To change it, open it on a computer.</p><Notes notes={[]} issues={issues} /></div>)}
       {step === 'save' && <div className="phone-panel" tabIndex={0}>
-        {saving.file ? <section data-testid="phone-ready"><FileReady key={saving.file.files.map((f) => f.name).join()} ready={saving.file} bar={bar} /></section> : <SaveFor ready={ready} saving={saving} />}
-        {!saving.file && <Notes notes={[]} issues={issues} />}
+        <SaveStep ready={ready} waiting={work.busy || !current} saving={saving} issues={issues} stage={over} bar={bar} />
       </div>}
     </main>
 
     <div className="phone-bar" ref={setBar}>
       {make && <MainButton ready={!fresh && !work.busy && there} waiting={work.busy} onPress={() => go('save')} testId="phone-next">Next: save</MainButton>}
-      {step === 'save' && !saving.file && <MainButton ready={ready && !saving.busy} waiting={(work.busy || !current) && !saving.busy} onPress={() => saving.run('print')} testId="phone-save">{saving.busy ? 'Making your file…' : 'Save for printing'}</MainButton>}
+
     </div>
     {home && <HomeScreen onClose={() => {
       setHome(false);

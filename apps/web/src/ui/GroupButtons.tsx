@@ -1,8 +1,9 @@
 /** Keep pieces of a picture together, take them apart where their lines cross, or make one piece of them. */
 import { useMemo } from 'react';
 import { Group, SquaresUnite, Ungroup } from 'lucide-react';
-import { cutPieceOfSet, type CookieDesign, type StampNode } from '@charm-studio/document';
-import { docStore } from '../state/app';
+import { cutPieceOfSet, isEffectivelyLocked, type CookieDesign, type StampNode } from '@charm-studio/document';
+import { docStore, useApp } from '../state/app';
+import { livePieces, useWorkspace } from '../state/workspace';
 import { groupChosen, mergePieces } from '../state/artwork';
 import { groupChoices } from '../state/design';
 import { onlyKeepsTogether } from '../state/lineGroups';
@@ -12,6 +13,32 @@ import type { MenuEntry } from './ContextMenu';
 import { HelpMark } from './HelpMark';
 
 const APART = 'Take it apart where its lines cross or meet, so each line can be chosen by itself';
+
+/** Merge alone, for the Cookie Cutter: Group and Ungroup are on its toolbar. */
+export function MergeButton({ stampId, design, ids, disabled }: { stampId: string; design: CookieDesign; ids: readonly string[]; disabled: boolean }) {
+  if (!groupChoices(design, ids).merge) return null;
+  return <div className="group-row"><button type="button" className="btn" disabled={disabled} title="Make one piece of them. It gets the depth of the first one." data-testid="piece-merge" onClick={() => mergePieces(stampId, ids)}><SquaresUnite aria-hidden /> Merge</button></div>;
+}
+
+/** Group and Ungroup on the toolbar of the Cookie Cutter (owner, 2026-12-24): for the chosen pieces, or for the whole picture of the chosen stamp. `why` says what is missing while a button is off. */
+export function useLineTools(): Record<'group' | 'ungroup', { run?: () => void; why: string }> {
+  const stamp = useApp((s) => (s.selection.length === 1 && s.project.nodes[s.selection[0]!]?.kind === 'stamp' ? (s.project.nodes[s.selection[0]!] as StampNode) : null));
+  const sel = useWorkspace((s) => s.pieceSel), ids = livePieces(stamp, sel), d = stamp?.artwork.design ?? null;
+  const usable = useApp((s) => !!stamp && !isEffectivelyLocked(s.project, stamp.id) && !cutPieceOfSet(s.project, stamp.id));
+  const ofPieces = useCanUngroup(d, ids), ofPicture = useCanUngroupPicture(ids.length ? null : stamp);
+  const key = ids.join(), only = useMemo(() => !!d && !!key && groupChoices(d, key.split(',')).group && onlyKeepsTogether(d, key.split(',')), [d, key]);
+  if (!stamp) return { group: { why: 'Group: choose pieces of a picture first' }, ungroup: { why: 'Ungroup: choose a stamp or pieces of its picture first' } };
+  if (!usable) return { group: { why: 'This stamp cannot be changed now' }, ungroup: { why: 'This stamp cannot be changed now' } };
+  const free = !ids.some((id) => d?.entities.find((e) => e.id === id)?.locked);
+  return {
+    group: free && d && ids.length && groupChoices(d, ids).group
+      ? { run: () => void groupChosen(stamp.id, ids), why: only ? 'Group: keeps them together. The first outline only comes back from all its pieces, unchanged since Ungroup' : 'Group: choose and move them together' }
+      : { why: free ? 'Group: choose two or more pieces first' : 'One of these pieces is locked' },
+    ungroup: free && (ids.length ? ofPieces : ofPicture) !== 'no'
+      ? { run: () => void ungroup(stamp.id, ids.length ? ids : undefined), why: `Ungroup: ${APART[0]!.toLowerCase()}${APART.slice(1)}` }
+      : { why: free ? 'Nothing to ungroup: no lines cross or meet here' : 'One of these pieces is locked' },
+  };
+}
 
 export function GroupButtons({ stampId, design, ids, disabled, merge = false }: { stampId: string; design: CookieDesign; ids: readonly string[]; disabled: boolean; merge?: boolean }) {
   const can = groupChoices(design, ids), apart = useCanUngroup(design, ids);
