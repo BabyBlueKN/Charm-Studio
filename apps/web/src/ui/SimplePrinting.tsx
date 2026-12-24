@@ -15,6 +15,7 @@ import { PrinterPicture } from './PrinterPicture';
 import { COMMON_PRINTERS, plateSize, printerShape, setupForModel } from './printerChoice';
 import { Problem } from './Problem';
 import { HandleNozzle } from './save/HandleNotes';
+import { ToPrint } from './ToPrint';
 
 const shortName = (name: string) => name.replace('Bambu Lab ', '');
 
@@ -140,6 +141,7 @@ export function SimplePrinting({ close }: { close: () => void }) {
             {err && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${err}`} />}
             {!cat && !err && <p className="hint">Loading the printers…</p>}
             {cat && <Choices cat={cat} />}
+            <ToPrint />
           </div>
         </div>
         <div className="modal-actions finish-actions">

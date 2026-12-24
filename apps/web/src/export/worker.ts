@@ -9,6 +9,7 @@ import type { PrintPlan } from '@charm-studio/printopt';
 import { buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Ordered, type PartMesh, type PrintOrder } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
+import { shownPart, type FigureLook } from './shownPart';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -24,6 +25,8 @@ export interface ExportJob {
   meshes: [string, PartMesh][];
   /** Parts with several filaments are not printed all together: the parts are laid on plates anew. */
   order?: PrintOrder;
+  /** Only where the parts would lie: no file is written. */
+  layoutOnly?: boolean;
 }
 export type BuildResult = BambuExportResult & Partial<Ordered>;
 
@@ -59,6 +62,14 @@ const api = {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const r = buildFigureProject({ ...job, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
+  },
+  /** How the parts of a figure lie on their plates, ready to draw in their filaments: from the code that writes the file, without writing it. */
+  async figureLook(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureLook> {
+    const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
+    const r = buildFigureProject({ ...job, layoutOnly: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
+    if (!r.ok) return { ok: false, issues: r.issues };
+    const parts = job.parts.map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, job.filaments.map((f) => f.hex)) }));
+    return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   async build({ order, ...job }: ExportJob): Promise<BuildResult> {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));

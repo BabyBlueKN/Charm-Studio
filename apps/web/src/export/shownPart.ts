@@ -1,0 +1,30 @@
+/** A part as it goes into the file, as something to draw: every triangle in the colour of its filament. */
+import type { ExportIssue, OrderPart, PartPlace } from '@charm-studio/bambu3mf';
+import type { PartShape } from '@charm-studio/render';
+
+export interface ShownPart { shape: PartShape; /** The colour of the part's own filament. */ tint: string; /** Its filaments, counted from 1. */ filaments: number[] }
+export type FigureLook =
+  | { ok: false; issues: ExportIssue[] }
+  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string })[] };
+
+/** `hexes`: the colour of each filament. Every triangle has corners of its own, for hard edges and one colour. */
+export function shownPart({ positions: p, indices: x, paint, filament }: Pick<OrderPart, 'positions' | 'indices' | 'paint' | 'filament'>, hexes: readonly string[]): ShownPart {
+  const n = x.length / 3, positions = new Float32Array(9 * n), normals = new Float32Array(9 * n), indices = new Uint32Array(3 * n), used = new Set<number>();
+  const several = !!paint && Array.prototype.some.call(paint, (f: number) => f && f !== filament), colours = several ? new Uint8Array(9 * n) : undefined;
+  const rgb = hexes.map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+  for (let t = 0; t < n; t++) {
+    const at = 9 * t, f = paint?.[t] || filament;
+    used.add(f);
+    for (let k = 0; k < 3; k++) {
+      indices[3 * t + k] = 3 * t + k;
+      for (let a = 0; a < 3; a++) {
+        positions[at + 3 * k + a] = p[3 * x[3 * t + k]! + a]!;
+        if (colours) colours[at + 3 * k + a] = rgb[f - 1]?.[a] ?? 128;
+      }
+    }
+    const [a, b, c, d, e, g] = [3, 4, 5, 6, 7, 8].map((k) => positions[at + k]! - positions[at + (k % 3)]!) as [number, number, number, number, number, number];
+    const nx = b * g - c * e, ny = c * d - a * g, nz = a * e - b * d, long = Math.hypot(nx, ny, nz) || 1;
+    for (let k = 0; k < 9; k += 3) { normals[at + k] = nx / long; normals[at + k + 1] = ny / long; normals[at + k + 2] = nz / long; }
+  }
+  return { shape: { positions, normals, ...(colours && { colours }), indices, cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } }, tint: hexes[filament - 1] ?? '#888888', filaments: [...used].sort((a, b) => a - b) };
+}

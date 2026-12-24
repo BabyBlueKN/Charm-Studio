@@ -19,10 +19,10 @@ import { PLACE_MODES, type PlaceMode } from '../state/placement';
 /** Everything the status bar says to someone who is not technical. */
 /** A 3D model in view: how it is kept, and how large it is. */
 function ModelStatus() {
-  const kept = useModel((s) => !!s.id && !s.unsaved), unsaved = useModel((s) => s.unsaved), triangles = useModel((s) => s.info?.triangles);
+  const kept = useModel((s) => !!s.id && !s.unsaved), keeping = useModel((s) => s.keeping), unsaved = useModel((s) => s.unsaved), triangles = useModel((s) => s.info?.triangles);
   return (
     <footer className="statusbar simple" aria-label="Status">
-      {kept && <span className="sb-item" data-testid="model-kept"><CloudCheck aria-hidden /> Kept on this computer</span>}
+      {kept && <span className="sb-item" data-testid={keeping ? 'model-keeping' : 'model-kept'}><CloudCheck aria-hidden /> {keeping ? 'Saving…' : 'Kept on this computer'}</span>}
       {unsaved && <span className="sb-item" data-testid="model-unsaved"><AlertTriangle aria-hidden /> Not kept in this browser</span>}
       {triangles && <span className="sb-item">{triangles.toLocaleString()} triangles</span>}
     </footer>

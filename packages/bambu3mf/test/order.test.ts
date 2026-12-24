@@ -43,6 +43,17 @@ describe('the print order of the parts of a design', () => {
     expect(read(r.bytes).map((p) => p.parts.join()).sort()).toEqual(['a', 'b', 'c', 'd']);
     expect(r.turns.pieces).toBe(0);
   });
+  it('tells where the parts will lie as the file has them, without writing it', () => {
+    for (const order of [{ inTurn: true as const }, { alone: true as const }]) {
+      const r = save(order), look = buildOrderedProject({ ...job('balanced'), layoutOnly: true }, order);
+      if (!r.ok || !look.ok) throw new Error('not saved');
+      expect(look.bytes).toHaveLength(0);
+      const cfg = strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!), plates = [...cfg.matchAll(/<plate>[\s\S]*?<\/plate>/g)].map(([p]) => [...p.matchAll(/key="object_id" value="(\d+)"/g)].map(([, id]) => new RegExp(`<object id="${id}">\\s*<metadata key="name" value="Part ([^"]+)"`).exec(cfg)?.[1]));
+      expect(look.places!.map((p) => p.plate)).toEqual(['a', 'b', 'c', 'd'].map((n) => plates.findIndex((l) => l.includes(n))));
+      // Every part whole on its plate.
+      [...job('balanced').meshes.values()].forEach((m, i) => { for (let k = 0; k < m.positions.length; k += 3) for (const a of [0, 1]) expect(Math.abs(m.positions[k + a]! + look.places![i]!.by[a]!)).toBeLessThanOrEqual(128); });
+    }
+  });
   it('says which part has no room', () => {
     const r = save({ inTurn: true }, 'balanced', 240);
     expect(r).toMatchObject({ ok: false, issues: [{ message: '"Part a" does not fit on the plate of the Bambu Lab A1 together with the purge piece. Choose another print order, or make it smaller.' }] });
