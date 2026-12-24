@@ -34,6 +34,19 @@ describe('GLB', () => {
     expect([...m.positions]).toEqual([10, 0, 0, 8, 0, 0, 10, 2, 0]);
     expect([...m.indices]).toEqual([0, 2, 1]);
   });
+  it('whole numbers that stand for -1 to 1: the lowest one is -1 too, not a little less', () => {
+    // Bytes (to 4 bytes a point) and shorts (8 bytes a point): -128 and -32768 lie one step below -1 and stand for -1 (glTF 2.0, 3.6.2.5).
+    const file = (type: 5120 | 5122, low: number, high: number): Uint8Array => {
+      const each = type === 5120 ? 1 : 2, stride = type === 5120 ? 4 : 8, points = new DataView(new ArrayBuffer(3 * stride));
+      [low, low, 0, high, low, 0, low, high, 0].forEach((v, i) => (type === 5120 ? points.setInt8(Math.floor(i / 3) * stride + (i % 3), v) : points.setInt16(Math.floor(i / 3) * stride + (i % 3) * each, v, true)));
+      return glb({
+        asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, scale: [20, 20, 20] }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }], extensionsUsed: ['KHR_mesh_quantization'], extensionsRequired: ['KHR_mesh_quantization'],
+        accessors: [{ bufferView: 0, componentType: type, normalized: true, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }],
+        bufferViews: [{ buffer: 0, byteLength: 3 * stride, byteStride: stride }, { buffer: 0, byteOffset: 3 * stride, byteLength: 6 }],
+      }, Uint8Array.from([...bytesOf(points), ...bytesOf(INDEX)]));
+    };
+    for (const [type, low, high] of [[5120, -127, 127], [5120, -128, 127], [5122, -32767, 32767], [5122, -32768, 32767]] as const) expect([...readModel('a.glb', file(type, low, high)).positions]).toEqual([-20, -20, 0, 20, -20, 0, -20, 20, 0]);
+  });
   it('a quarter turn', () => {
     const s = Math.SQRT1_2, m = readModel('a.glb', triangle({ nodes: [{ mesh: 0, rotation: [0, 0, s, s] }] }));
     [0, 0, 0, 0, 1, 0, -1, 0, 0].forEach((v, i) => expect(m.positions[i]).toBeCloseTo(v, 6));
