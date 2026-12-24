@@ -77,6 +77,11 @@ export const splitterDefaults = {
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
   partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  /**
+   * Flakes that the cut through the groove of a shell leaves are taken off (cleanup 14; packages/mesh/src/flakes.ts, where each number is explained), where
+   * the check above names them. `thinMm` is a little more than what it calls a flake. NOT TESTED in print.
+   */
+  flakes: { thinMm: 0.12, marginMm: 0.03, nearMm: 1.5, mostMm3: 1 },
   /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**
@@ -136,9 +141,10 @@ export const splitterDefaults = {
      * and a recessed on the fire instead of printing a separate piece of connector"). It goes where it prints best: a face that looks up on the plate
      * (within 45 degrees), then one that looks to the side, never one that looks down by more than about 20 degrees, which the part may lie on.
      * On a face to the side it stands on an edge, so that its undersides slope, if one at least 0.7 times as wide fits so. `small`: for a face with
-     * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. NOT TESTED in print, nor how strong it is.
+     * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. `snug` (peg layout 8): the widths tried there
+     * once more by the square outline of the peg, with `wallMm` round its hole and a shoulder of `footMm`, one and a half printed lines, round its foot, where there is no hole. NOT TESTED in print, nor how strong it is.
      */
-    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2 } },
+    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },
     /**
      * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
      * protrude on the top shell"). Short, with a tip that slopes at 45 degrees, so that they also print on a part that lies tilted. The
