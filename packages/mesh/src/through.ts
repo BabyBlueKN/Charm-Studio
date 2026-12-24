@@ -372,13 +372,13 @@ class TooMany extends TooClose {}
 /** More triangles than this passing through each other are no places to repair, and would take minutes. */
 const MOST_PAIRS = 60_000;
 
-/** Of two faces in one plane that of the larger body lies above, so that no pattern of both comes out: the points of each shell are moved outward, those of a larger one further. */
 /** The box round each shell. */
 function boxes({ positions: p, indices: x }: Local, { shell, shells }: Edges): number[][] {
   const out = Array.from({ length: shells }, () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
   for (let i = 0; i < x.length; i++) { const b = out[shell[triangleOf(i)]!]!; for (let k = 0; k < 3; k++) { const v = p[3 * x[i]! + k]!; b[k] = Math.min(b[k]!, v); b[k + 3] = Math.max(b[k + 3]!, v); } }
   return out;
 }
+/** Of two faces in one plane that of the larger body lies above, so that no pattern of both comes out: the points of each shell are moved outward, those of a larger one further. */
 function lifted({ positions: p, indices: x }: Local, { shell, shells }: Edges): (v: number) => Vec3 {
   const out = new Float64Array(p.length), size = new Float64Array(shells), of = new Int32Array(p.length / 3);
   for (let t = 0; t < shell.length; t++) {
