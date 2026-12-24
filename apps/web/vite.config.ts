@@ -1,4 +1,5 @@
 import { assistantServer } from './assistantServer.ts';
+import { splitCode } from './splitCode.ts';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -23,10 +24,10 @@ function productionCsp(): Plugin {
 const devPort = Number(process.env.CHARM_DEV_PORT ?? process.env.PORT) || 5173;
 
 export default defineConfig({
-  plugins: [react(), productionCsp(), assistantServer()],
+  plugins: [react(), productionCsp(), assistantServer(), splitCode()],
   server: { port: devPort, strictPort: true },
   preview: { port: 4173, strictPort: true },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [splitCode()] },
   build: {
     target: 'es2022',
     sourcemap: true,

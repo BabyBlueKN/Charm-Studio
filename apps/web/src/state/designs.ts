@@ -4,12 +4,13 @@
  */
 import { isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
 import { DesignLibrary, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
+import { splitResults } from '../split/splitResults';
 import { drawPart } from '../ui/MeshPicture';
 import { cookiePaths } from '../ui/PartPicture';
 import { docStore, storage, toast, useApp } from './app';
 import { withDetails } from './wording';
 
-export const designs = new DesignLibrary();
+export const designs = new DesignLibrary(undefined, splitResults);
 
 /** The folder on the owner's computer, when there is one (`sharedDesigns.ts`): fetch a design from it before it is opened, and hear that one was kept. */
 export const outside: { bring: (id: string) => Promise<void>; kept: () => void } = { bring: async () => undefined, kept: () => undefined };
