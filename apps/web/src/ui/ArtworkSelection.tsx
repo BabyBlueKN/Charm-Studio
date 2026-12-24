@@ -14,6 +14,7 @@ import { previewLines, setLines } from '../state/lineMarks';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from '../state/workspace';
 import { ChevronLeft, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Lock, Trash2 } from 'lucide-react';
 import { useSimple } from '../state/uiMode';
+import { ArrangePieces } from './ArrangePieces';
 import { ThinNotice } from './DesignPieces';
 import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
@@ -23,8 +24,8 @@ import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
 
 /** Line thickness, smooth lines and the inside of the chosen pieces: the same as in the box beside them. */
-function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: StampNode; d: CookieDesign; ids: readonly string[]; disabled: boolean; plain?: boolean }) {
-  const view = useLineView(stamp, ids), note = view && lineNote(view, stamp.settings.mode === 'emboss');
+export function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: StampNode; d: CookieDesign; ids: readonly string[]; disabled: boolean; plain?: boolean }) {
+  const view = useLineView(stamp, ids, d), note = view && lineNote(view, stamp.settings.mode === 'emboss');
   const drawn = ids.every((id) => d.entities.find((e) => e.id === id)?.kind === 'stroke');
   const slide = (now: number, v: number, change: LineChange) => void previewLines(v === now ? null : change);
   const body = (
@@ -36,9 +37,8 @@ function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: Stamp
       )}
       <NumberField label="Smooth lines" description="Takes out wobbles and kinks. Corners stay sharp." value={view ? Math.round(view.smooth * 100) : null} unit="%" min={0} max={100} step={5} slider={[0, 100]} disabled={disabled || !view} testId="piece-smooth"
         onSlide={(v) => slide(Math.round(view!.smooth * 100), v, { smooth: v / 100 })} onCommit={(v) => void setLines({ smooth: v / 100 })} />
-      {!!view?.choices.length && <div><span className="field-label">Inside</span><InsideChoice view={view} disabled={disabled} /></div>}
-      {(note || view?.about) && <p className="hint" data-testid="piece-lines-note">{note ?? 'The lines differ. This is the usual thickness.'}</p>}
-      {!view && !disabled && <p className="hint">Measuring the lines…</p>}
+      {!!view?.choices.length && <div className="field inside-row"><span className="field-label">Inside{view.inside === null && <small data-testid="piece-inside-mixed">Mixed</small>}</span><InsideChoice view={view} disabled={disabled} /></div>}
+      {note && <p className="hint" data-testid="piece-lines-note">{note}</p>}
     </>
   );
   return plain ? body : <Section kind="shape" title="Lines" id="piece-lines">{body}</Section>;
@@ -49,11 +49,10 @@ export function PieceHead({ stamp, d, ids }: { stamp: StampNode; d: CookieDesign
   const one = ids.length === 1;
   return (
     <>
-      <button type="button" className="btn btn-small simple-back" data-testid="piece-back" onClick={clearPieces}><ChevronLeft aria-hidden /> {stamp.name}</button>
-      <header className="part-head">
-        <div className="part-frame"><PiecePicture design={d} ids={ids} size={44} /></div>
+      <header className="part-head small piece-head">
+        <button type="button" className="btn btn-small simple-back" data-testid="piece-back" title={`Back to ${stamp.name}`} onClick={clearPieces}><ChevronLeft aria-hidden /> <span>{stamp.name}</span></button>
+        <div className="part-frame"><PiecePicture design={d} ids={ids} size={22} /></div>
         <div className="part-title">
-          <h2>{one ? 'Piece of the picture' : 'Pieces of the picture'}</h2>
           <p className="piece-name" data-testid="piece-name">{one ? pieceName(d.entities.find((e) => e.id === ids[0])!, d.entities.findIndex((e) => e.id === ids[0])) : `${ids.length} pieces`}</p>
         </div>
       </header>
@@ -105,33 +104,33 @@ export function ArtworkSelection() {
           </div>
         )}
         {stamp.locked && <div className="notice issue issue-info"><p>The stamp is locked. Go back to it to unlock it.</p></div>}
-        <Section kind="picture" title="Depth" id="piece-depth">
+        <Section kind="picture" title="Picture" id="piece-depth">
           <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} slider={[0.5, 6]} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
-          {depths.size > 1 && <p className="hint">These pieces have different depths; a new depth is given to all of them.</p>}
+          {depths.size > 1 && <p className="hint">Different depths now. A new one goes to all.</p>}
+          <LineSettings stamp={stamp} d={d} ids={ids} disabled={off || hidden} plain />
+          <div className="group-row"><GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge /></div>
         </Section>
-        <LineSettings stamp={stamp} d={d} ids={ids} disabled={off || hidden} />
+        <ArrangePieces />
         <ThinNotice n={stamp} picked={ids} locked={off === true} simple />
-        <div className="simple-pair">
+        <div className="simple-pair four">
           <button type="button" className="btn" disabled={stamp.locked} data-testid="piece-copy" onClick={() => copyPieces(stamp.id, ids)}><Copy aria-hidden /> Copy</button>
           <button type="button" className="btn" disabled={off} data-testid="piece-delete" onClick={() => removePieces(stamp.id, ids)}><Trash2 aria-hidden /> Delete</button>
           <button type="button" className="btn" disabled={off} data-testid="piece-hide" title={hidden ? 'Put it back on the stamp' : 'Leave it off the stamp. You can show it again.'} onClick={() => setPiecesHidden(stamp.id, ids, !hidden)}>
             {hidden ? <Eye aria-hidden /> : <EyeOff aria-hidden />} {hidden ? 'Show' : 'Hide'}
           </button>
           <button type="button" className="btn" disabled={off} data-testid="piece-lock" title="Keep it as it is until you unlock it" onClick={() => setPiecesLocked(stamp.id, ids, true)}><Lock aria-hidden /> Lock</button>
-          <GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge />
         </div>
-        <Section kind="size" title="Size" id="piece-size">
+        <Section kind="size" title="Size" id="piece-size" help="Width and height change together, so the shape stays the same.">
           <NumberField label="Width" value={round(w)} min={0.1} slider={[1, Math.max(60, Math.ceil(w * 1.5))]} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />
           <NumberField label="Height" value={round(h)} min={0.1} slider={[1, Math.max(60, Math.ceil(h * 1.5))]} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
-          <p className="hint">Width and height change together, so the shape stays the same.</p>
         </Section>
-        <Section kind="position" title="Place" id="piece-place">
+        <Section kind="position" title="Place" id="piece-place" defaultOpen={false} hint={`${round(cx)}, ${round(cy)} mm`} help="X is left or right of the middle of the picture, Y is up or down from it.">
           <div className="grid-2">
-            <NumberField label="X" description="Left or right of the middle, in the picture" value={round(cx)} step={0.5} disabled={off} testId="piece-x" onCommit={(v) => void movePieces(stamp.id, ids, v - cx, 0)} />
-            <NumberField label="Y" description="Up or down from the middle, in the picture" value={round(cy)} step={0.5} disabled={off} testId="piece-y" onCommit={(v) => void movePieces(stamp.id, ids, 0, v - cy)} />
+            <NumberField label="X" value={round(cx)} step={0.5} disabled={off} testId="piece-x" onCommit={(v) => void movePieces(stamp.id, ids, v - cx, 0)} />
+            <NumberField label="Y" value={round(cy)} step={0.5} disabled={off} testId="piece-y" onCommit={(v) => void movePieces(stamp.id, ids, 0, v - cy)} />
           </div>
         </Section>
-        <Section kind="turn" title="Turn and mirror" id="piece-turn">
+        <Section kind="turn" title="Turn and mirror" id="piece-turn" defaultOpen={false} hint={`${Math.round(turned * 100) / 100}°`}>
           <NumberField label="Turned" value={turned} unit="deg" step={15} slider={[-180, 180]} disabled={off} testId="piece-rotate" onCommit={turnTo} />
           <div className="simple-pair">
             <button type="button" className="btn" disabled={off} data-testid="piece-mirror-h" title="Mirror left to right" onClick={() => flipPieces(stamp.id, ids, 'horizontal')}><FlipHorizontal2 aria-hidden /> Left–right</button>

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { shownLimit, shownStep, toShown, toStored } from '../state/units';
 import { useWorkspace } from '../state/workspace';
 import { evaluateExpression, fmt } from './expr';
+import { HelpMark } from './HelpMark';
 
 interface Props {
   label: string;
+  /** What it is, behind a "?" beside the label. */
   description?: string;
   value: number | null;
   decimals?: number;
@@ -97,8 +99,8 @@ export function NumberField({ label, description, value: stored, decimals, unit 
   // Said by name: the label would also read the slider and its value.
   const spoken = [label, unit && !hideUnit && unit !== 'count' && (unit === 'deg' ? 'degrees' : inches ? 'in' : unit)].filter(Boolean).join(' ');
   return (
-    <label className={`field ${error ? 'field-error' : ''}${slider ? ' has-slider' : ''}`} title={error ?? description}>
-      <span className="field-label">{label}</span>
+    <label className={`field ${error ? 'field-error' : ''}${slider ? ' has-slider' : ''}`} title={error ?? undefined}>
+      <span className="field-label">{label}{description && <HelpMark what={label}>{description}</HelpMark>}</span>
       <span className="field-input">
         <input
           aria-label={spoken} aria-invalid={error ? true : undefined}
@@ -192,8 +194,9 @@ function Slider({ label, value, ends, step, disabled, testId, onDraw, onCommit, 
   );
 }
 
-/** Said once per panel that has number boxes. */
-export const NumberHint = () => <p className="hint number-hint">Number boxes also take sums and percentages: 60 + 5, or 120%.</p>;
+/** Once per panel that has number boxes. */
+export const NUMBER_HELP = 'Number boxes also take sums and percentages: 60 + 5, or 120%.';
+export const NumberHint = () => <p className="hint number-hint">Typing numbers <HelpMark name="How can numbers be typed?">{NUMBER_HELP}</HelpMark></p>;
 
 /** A slider for a part's own size: up to 100, or twice what it is now, within what is allowed. */
 export const sliderEnds = (min: number | undefined, max: number | undefined, value: number): [number, number] => [Math.max(min ?? 0, 0), Math.min(max ?? Infinity, Math.max(100, Math.ceil(value * 2)))];

@@ -60,6 +60,7 @@ export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING,
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
 export { mend, type Mended, type MendSizes } from './mend';
+export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 export { liesOn, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';

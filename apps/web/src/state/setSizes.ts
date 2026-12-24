@@ -40,7 +40,7 @@ export const sizedByLetters = (n: StampNode): TextSpec | null => (n.artwork.text
 /** To a thousandth of a millimetre: outlines lie on a grid of a tenth of that, so 65.0001 is 65. */
 const said = (v: number) => Math.round(v * 1000) / 1000;
 
-const measure = async (n: StampNode, artwork: Artwork, settings: Partial<StampSettings>): Promise<FinishedSize> => {
+export const measure = async (n: StampNode, artwork: Artwork, settings: Partial<StampSettings>): Promise<FinishedSize> => {
   const size = await kernel.measureSet({ detail: artwork.detail, silhouette: artwork.silhouette, ...(artwork.detailHeights ? { detailHeights: artwork.detailHeights } : {}) }, { ...n.settings, ...settings });
   return { ...size, stamp: said(size.stamp), bore: said(size.bore), outer: said(size.outer) };
 };
@@ -54,7 +54,7 @@ function fromDesign(n: StampNode, d: CookieDesign): Artwork {
   const problem = gen.issues.find((i) => i.severity === 'error');
   if (problem) throw new Error(problem.message);
   const heights = n.artwork.design || n.artwork.detailHeights ? { detailHeights: gen.detailHeights } : {};
-  return { detail: gen.detail, silhouette: gen.silhouette, source: n.artwork.source, text: n.artwork.design ? n.artwork.text : null, ...heights, ...(n.artwork.design ? { design: d } : {}) };
+  return { detail: gen.detail, silhouette: gen.silhouette, source: n.artwork.source, text: n.artwork.design ? n.artwork.text : null, ...heights, ...(n.artwork.design ? { design: d } : {}), ...(n.artwork.drawing ? { drawing: n.artwork.drawing } : {}) };
 }
 
 /**

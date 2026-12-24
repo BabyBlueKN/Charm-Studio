@@ -99,6 +99,34 @@ describe('DocumentStore undo/redo', () => {
     expect((s.project.nodes[id] as { params: Record<string, number> }).params.width).toBe(20);
   });
 
+  it('makes one step of a choice that takes several commands, also when one of them fails', () => {
+    const s = new DocumentStore(createProject());
+    const id = commands.addPrimitive(s, 'box'), width = () => (s.project.nodes[id] as { params: Record<string, number> }).params.width, was = s.project, mark = s.historyMark();
+    const twice = () => s.oneStep(() => {
+      commands.setParams(s, id, { width: width()! + 1 }, 'drag');
+      s.oneStep(() => commands.rename(s, id, 'Wide'));
+      commands.setParams(s, id, { width: width()! + 1 });
+      return width();
+    });
+    expect(twice()).toBe(22);
+    // The next choice is a step of its own.
+    expect(twice()).toBe(24);
+    commands.setParams(s, id, { width: 25 });
+    expect(s.stepsSince(mark)).toBe(3);
+    s.undo(); s.undo();
+    expect(width()).toBe(22);
+    s.undo();
+    expect(s.project).toEqual(was);
+    s.redo();
+    expect([width(), s.project.nodes[id]!.name]).toEqual([22, 'Wide']);
+    expect(() => s.oneStep(() => { commands.setParams(s, id, { width: 30 }); commands.setParams(s, id, { width: -1 }); })).toThrow();
+    commands.setParams(s, id, { width: 31 });
+    s.undo();
+    expect(width()).toBe(30);
+    s.undo();
+    expect(width()).toBe(22);
+  });
+
   it('rejects invalid parameters without changing state', () => {
     const s = new DocumentStore(createProject());
     const id = commands.addPrimitive(s, 'roundedBox');

@@ -1,13 +1,13 @@
 /** What the floating box and the properties share: the words and the three choices for the inside of a piece (W-66). */
 import { useEffect, useMemo } from 'react';
-import type { StampNode } from '@charm-studio/document';
+import type { CookieDesign, StampNode } from '@charm-studio/document';
 import type { Inside, LineView } from '../state/designOps';
 import { openLines, setLines, shownLines, useLines } from '../state/lineMarks';
 
 /** The lines of the chosen pieces; null until they are measured. */
-export function useLineView(stamp: StampNode, ids: readonly string[]): LineView | null {
+export function useLineView(stamp: StampNode, ids: readonly string[], design?: CookieDesign): LineView | null {
   const open = useLines((s) => s.open), facts = useLines((s) => s.facts), asked = useLines((s) => s.asked), key = ids.join();
-  useEffect(() => openLines(stamp, ids), [stamp, key]); // eslint-disable-line react-hooks/exhaustive-deps -- the names of the pieces, not the array
+  useEffect(() => openLines(stamp, ids, design), [stamp, design, key]); // eslint-disable-line react-hooks/exhaustive-deps -- the names of the pieces, not the array
   return useMemo(() => (open?.stampId === stamp.id && open.ids.join() === key ? shownLines({ open, facts, asked }) : null), [open, facts, asked, stamp.id, key]);
 }
 
@@ -31,7 +31,7 @@ const WORDS: Record<Inside, [string, string]> = {
 
 export function InsideChoice({ view, disabled, small }: { view: LineView; disabled: boolean; small?: boolean }) {
   return (
-    <div className={small ? 'segmented' : 'segmented mine-switch'} role="group" aria-label="Inside" style={{ margin: 0 }}>
+    <div className={small ? 'segmented' : 'segmented mine-switch'} role="group" aria-label={view.inside === null ? 'Inside, mixed' : 'Inside'} style={{ margin: 0 }}>
       {view.choices.map((c) => (
         <button key={c} type="button" className={view.inside === c ? 'on' : ''} aria-pressed={view.inside === c} data-testid={`${small ? 'box' : 'piece'}-inside-${c}`}
           disabled={disabled || (c === 'hollow' && view.tooSmall)} title={c === 'hollow' && view.tooSmall ? 'Too small to be hollow' : WORDS[c][1]}

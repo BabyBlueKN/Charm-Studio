@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { loadEngine } from '../../../packages/mesh/src/engine';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 
@@ -75,11 +76,13 @@ test('a painted figure of 400,000 triangles, split by colour and then at the joi
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('model-input').setInputFiles({ name: 'figure.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(obj) });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible({ timeout: LONG });
   await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: LONG });
   const parts = page.getByTestId('model-part'), all: Held[] = [await measure(page, 'opened', 0)];
   for (let round = 1; round <= ROUNDS; round++) {
     const t0 = Date.now();
+    await side(page, 'cut', 'model-object');
     await page.getByTestId('auto-colour').click();
     await expect(page.getByTestId('colour-part').first()).toBeVisible({ timeout: LONG });
     const colours = await page.getByTestId('colour-part').count();

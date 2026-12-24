@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62), apart from the worker it runs in, so that it can be tested without one. */
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { loadEngine, lookOver, makeReady, placesAround, spotOf, standsFlat, triangleArea, type LightenStage, type MeshHealth, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { loadEngine, lookOver, makeReady, placesAround, spotOf, standsFlat, triangleArea, type LightenStage, type MeshHealth, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type ThroughStage, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PlaceData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -28,6 +28,6 @@ export async function lookJob({ mesh, paint, sizes, health, aroundMm, touchMm }:
   for (const [job, points] of Object.entries(places) as [ReadyJob, Vec3[]][]) shown[job] = job === 'loose' ? faces.map((f, i) => placeOf(f, Array.from({ length: f.indices.length / 3 }, (_, t) => t), i)) : placesAround(mesh, points.slice(0, MOST_SHOWN), aroundMm).map((t, i) => placeOf(mesh, t, i));
   return { ...look, stands: standsFlat(mesh, touchMm), places: shown };
 }
-export async function makeJob({ mesh, paint, jobs, sizes, again, health }: MakeAsk, onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void): Promise<ReturnType<typeof makeReady>> {
+export async function makeJob({ mesh, paint, jobs, sizes, again, health }: MakeAsk, onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage) => void): Promise<ReturnType<typeof makeReady>> {
   return makeReady(await loadEngine(wasmUrl), mesh, paint, jobs, sizes, { onStage, again, health });
 }

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { aabb } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
@@ -24,6 +24,7 @@ import { livePieces, useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
 import { useFace } from '../state/face';
 import { ArtworkSelection, PieceHead } from './ArtworkSelection';
+import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { DesignPieces } from './DesignPieces';
 import { FacePanel } from './FacePanel';
 import { canBeHole, panelFor } from './panelFor';
@@ -136,7 +137,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
   // A child of a locked group is locked too (enforced again in the commands).
   const locked = isEffectivelyLocked(project, n.id);
   // A cookie set's parts: everyday settings first, placement and appearance folded.
-  const part = n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle';
+  const part = n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle', drawn = stampFor(n, project.nodes);
 
   return (
     <section className="panel inspector" aria-label="Properties">
@@ -152,6 +153,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
       <HelperNote node={n} />
 
+      {drawn && !cutPieceOfSet(project, drawn.id) && <ChangeDrawing stamp={drawn} disabled={isEffectivelyLocked(project, drawn.id)} />}
       {n.kind !== 'stamp' && <Issues result={result} stamp={stampFor(n, project.nodes)} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
@@ -264,7 +266,7 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
   const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
-    <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
+    <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={false} hint={value === 'mixed' ? 'Several' : slots.find((f) => f.id === value)?.colourName ?? slots[0]?.colourName ?? 'Not chosen'}>
       <FilamentChoice ids={ids} disabled={disabled} />
       {slots.length === 0 ? (
         <p className="hint">
