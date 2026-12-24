@@ -453,6 +453,48 @@ function smoothFlare(pts: RingPoint[], slope: number): void {
   }
 }
 
+/** The highest places of a loop's flare are rounded over this length to each side (mm), the lowest ones with this bend (1/mm). */
+const PEAK = 0.3, DIP = 4;
+
+/**
+ * Where the flare grows and then shrinks again, or the other way round, the wall would bend in one line from
+ * top to bottom, up to 57° (`FLARE_SLOPE` both ways). Here it becomes a curve. No point gets more flare than it had.
+ */
+function roundFlare(pts: RingPoint[], sMax: number): void {
+  const n = pts.length, run = [0];
+  pts.forEach((p, i) => run.push(run[i]! + len(sub(pts[(i + 1) % n]!.o, p.o))));
+  const all = run[n]!, w = Math.min(PEAK, all / 4), steps = 6, was = pts.map((p) => Math.min(sMax, p.sMax));
+  if (!(w > 0) || was.every((v) => v === was[0])) return;
+  // A dip: under a bow that stands on each point. Farther than this a point cannot matter.
+  const reach = Math.min(all / 2, FLARE_SLOPE / DIP);
+  const f = was.map((v, i) => {
+    let low = v;
+    for (const dir of [1, -1]) for (let k = 1; k < n; k++) {
+      const j = (i + dir * k + n) % n, d = (dir * (run[j]! - run[i]!) + all) % all;
+      if (d > reach) break;
+      low = Math.min(low, was[j]! + (DIP / 2) * d * d);
+    }
+    return low;
+  });
+  // A peak: no point is higher than the average around it.
+  pts.forEach((p, i) => {
+    let sum = f[i]! * steps, weight = steps;
+    for (const dir of [1, -1]) {
+      let j = i;
+      for (let k = 1; k < steps; k++) {
+        // The place this far along the loop, and between which two points it is.
+        const far = (run[i]! + (dir * w * k) / steps + all) % all;
+        while (!(run[j]! <= far && far <= run[j + 1]!)) j = (j + dir + n) % n;
+        const l = run[j + 1]! - run[j]!, a = f[j]!, b = f[(j + 1) % n]!;
+        sum += (steps - k) * (l > 0 ? a + ((b - a) * (far - run[j]!)) / l : a);
+        weight += steps - k;
+      }
+    }
+    const to = Math.min(f[i]!, sum / weight);
+    if (to < was[i]! - 1e-6) p.sMax = to;
+  });
+}
+
 /** Points (`ring:index`) whose outgoing segments cross or touch another segment of the rings. */
 export function crossingPoints(rings: Vec2[][]): Set<string> {
   const flat = flatRings(rings.map((r) => r.length));
@@ -791,7 +833,10 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     const { pts, first } = built[l]!;
     room.forEach((r, i) => { for (let j = first[i]!; j < (first[i + 1] ?? pts.length); j++) pts[j]!.sMax = Math.min(pts[j]!.sMax, CURVE_SHARE * r); });
   });
-  for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
+  for (const { pts } of built) {
+    smoothFlare(pts, FLARE_SLOPE);
+    if (curves) roundFlare(pts, sMax);
+  }
   if (even) {
     const foot = evenFoot(region, levels, built.map(({ pts, first }, l) => loops[l]!.map((at, i) => {
       let flare = Infinity;
