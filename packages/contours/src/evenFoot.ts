@@ -85,13 +85,14 @@ function exactly(ring: Ring, edges: EdgeIndex, wide: (ring: number, i: number) =
       const line = found.reduce((m, f) => (Math.abs(f.off) < Math.abs(m.off) ? f : m)), lean = (f: typeof line) => Math.abs(line.x * f.y - line.y * f.x);
       const other = found.reduce((m, f) => (lean(f) > lean(m) ? f : m));
       to = [q[0] - line.off * line.x, q[1] - line.off * line.y];
-      if (lean(other) > 0.02) {
+      if (lean(other) > 1e-5) {
         const d = line.x * other.y - line.y * other.x, meet: Vec2 = [(line.c * other.y - other.c * line.y) / d, (line.x * other.c - other.x * line.c) / d];
         if (Math.hypot(meet[0] - q[0], meet[1] - q[1]) < 5 * ON_GRID) to = meet;
       }
     }
+    // One point where two straight pieces go on almost alike: a second one would make a sliver between them.
     const was = out[out.length - 1];
-    if (!was || Math.hypot(to[0] - was[0], to[1] - was[1]) > 1e-6) out.push(to);
+    if (!was || Math.hypot(to[0] - was[0], to[1] - was[1]) > (found.length ? EPS : 1e-6)) out.push(to);
   }
   // Two points a hair apart may have changed places on their line: none may run back along it.
   for (let i = 0, still = 0; out.length > 3 && still < out.length; ) {
@@ -144,7 +145,12 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
  */
 function simpler(rs: Region[], eps: number): Region[] {
   const key = (p: Vec2) => `${p[0]},${p[1]}`, kept = new Set(simplify(rs, eps).flatMap((g) => [g.outer, ...g.holes]).flatMap((x) => x.map(key)));
-  const thin = (x: Ring) => x.filter((p, i) => kept.has(key(p)) || [x[(i + x.length - 1) % x.length]!, x[(i + 1) % x.length]!].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > LONG));
+  const near = (p: Vec2, q: Vec2) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const thin = (x: Ring) => {
+    const n = x.length, end = x.map((p, i) => near(p, x[(i + n - 1) % n]!) > LONG || near(p, x[(i + 1) % n]!) > LONG);
+    // A point a hair from such an end would only make a sliver.
+    return x.filter((p, i) => end[i] || (kept.has(key(p)) && ![i + n - 1, i + 1].some((k) => end[k % n] && near(p, x[k % n]!) < eps)));
+  };
   return rs.map((g) => ({ outer: thin(g.outer), holes: g.holes.map(thin).filter((x) => x.length > 2) })).filter((g) => g.outer.length > 2);
 }
 
