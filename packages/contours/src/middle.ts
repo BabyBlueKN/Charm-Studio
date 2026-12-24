@@ -10,7 +10,8 @@ import { rasterize } from './medial';
 import type { Region, Ring, Vec2 } from './types';
 
 /** Distance between the samples along a middle, and the raster it is found on (mm). */
-const STEP = 0.06, CELL = 0.04, MOST_CELLS = 5_000_000;
+export const STEP = 0.06;
+const CELL = 0.04, MOST_CELLS = 5_000_000;
 /** A line's middle over this many widths decides what is even, at the most smoothing. */
 const REACH = 1.8;
 /** A twig that reaches this far out of its line, in half widths, is a tuft and no lump. */
@@ -19,7 +20,7 @@ const RAD = Math.PI / 180;
 /** A bend sharper than this, all within a line's width, is a corner of the drawing. */
 const CORNER = 36 * RAD;
 
-interface Course {
+export interface Course {
   /** Samples `STEP` apart along the middle as it was found, the middle and half the width between the two edges there, and how far they can be trusted. */
   at: Vec2[];
   mid: Vec2[];
@@ -27,6 +28,8 @@ interface Course {
   sure: number[];
   /** Here the line stays as it is: a corner, a tuft, or where lines meet. */
   stop: boolean[];
+  /** The corners among them. */
+  corner: boolean[];
   /** How much the edges turn to and fro around each sample (radians): nothing on an even curve. */
   sway: number[];
   /** The two edges as they are. */
@@ -60,13 +63,13 @@ export class Edges {
   /** Distance from `p` along the unit vector `d` to the first edge, at most `far`. */
   cast(p: Vec2, d: Vec2, far: number): number {
     let best = far;
-    const seen = new Set<number>(), n = Math.ceil(far / (this.cell / 2));
-    for (let s = 0; s <= n; s++) {
-      const t0 = (s * far) / n;
-      if (t0 - this.cell > best) break;
-      const key = Math.floor((p[0] + d[0] * t0) / this.cell) * 1048576 + Math.floor((p[1] + d[1] * t0) / this.cell);
-      if (seen.has(key)) continue;
-      seen.add(key);
+    // From cell to cell, through every one the line crosses, however short.
+    let x = Math.floor(p[0] / this.cell), y = Math.floor(p[1] / this.cell);
+    const next = (k: 0 | 1, i: number) => (d[k] === 0 ? Infinity : ((i + (d[k] > 0 ? 1 : 0)) * this.cell - p[k]) / d[k]);
+    for (let t0 = 0; t0 <= best; ) {
+      const key = x * 1048576 + y, tx = next(0, x), ty = next(1, y);
+      t0 = Math.min(tx, ty);
+      if (tx <= ty) x += Math.sign(d[0]); else y += Math.sign(d[1]);
       for (const k of this.cells.get(key) ?? []) {
         const ax = this.e[k]! - p[0], ay = this.e[k + 1]! - p[1], bx = this.e[k + 2]! - p[0], by = this.e[k + 3]! - p[1];
         const u = ax * d[1] - ay * d[0], v = bx * d[1] - by * d[0];
@@ -80,7 +83,7 @@ export class Edges {
 }
 
 /** Weighted fit of a parabola (or a line) around each sample; `ys` are the numbers to even out. */
-function evenOut(ys: readonly (readonly number[])[], w: readonly number[], reach: readonly number[], closed: boolean, bend: boolean): number[][] {
+export function evenOut(ys: readonly (readonly number[])[], w: readonly number[], reach: readonly number[], closed: boolean, bend: boolean): number[][] {
   const n = w.length, out = ys.map(() => new Array<number>(n).fill(0));
   for (let i = 0; i < n; i++) {
     const s = Math.max(1, reach[i]! / STEP), k = Math.ceil(2.6 * s);
@@ -126,10 +129,11 @@ export const direction = (p: readonly Vec2[], i: number, closed: boolean, k = 2)
 };
 
 /** The middles of the lines of `body`, up to `widest` mm wide. */
-function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges: Edges } {
-  if (!lined.length) return { courses: [], edges: new Edges([]) };
+export function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges: Edges; tufts: { p: Vec2[]; half: number[] }[] } {
+  if (!lined.length) return { courses: [], edges: new Edges([]), tufts: [] };
   const b = bounds(lined)!, w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], px = Math.max(CELL, Math.sqrt((w * h) / MOST_CELLS));
-  const x0 = b.min[0] - 2 * px, y0 = b.min[1] - 2 * px, nx = Math.ceil(w / px) + 5, ny = Math.ceil(h / px) + 5, mask = new Uint8Array(nx * ny);
+  // Points lie on a grid of 0.0001 mm: a hair beside it none lies right on a row, where a rounding would fill the whole row.
+  const x0 = b.min[0] - 2 * px - 3.7e-5, y0 = b.min[1] - 2 * px - 3.7e-5, nx = Math.ceil(w / px) + 5, ny = Math.ceil(h / px) + 5, mask = new Uint8Array(nx * ny);
   rasterize(lined, x0, y0, px, nx, ny, mask);
   const edges = new Edges(lined), dirs = Array.from({ length: 16 }, (_, i): Vec2 => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]);
   const radius = (p: Vec2) => dirs.reduce((m, d) => Math.min(m, edges.cast(p, d, m)), 2 * widest);
@@ -172,7 +176,7 @@ function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges:
     }
   }
   // A point or a tuft on the edge is drawn on purpose, so the line stays as it is there.
-  const tufts: { p: Vec2; r: number }[] = [];
+  const tufts: { p: Vec2; r: number; twig: Vec2[] }[] = [];
   // Twigs that hardly reach out of the line they are on belong to a lump or a corner of its edge.
   for (let again = true; again;) {
     again = false;
@@ -183,7 +187,7 @@ function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges:
       const r = size.get(foot)!, t = size.get(tip)!, out = dist(spots.get(tip)!, spots.get(foot)!) + t - r;
       return out < 0.9 * r || (t < 0.45 * r && out < 2 * r) ? [{ e, foot, out, r }] : [];
     }).sort((x, y) => x.out - y.out);
-    if (twigs[0]) { const t = twigs[0]; if (t.out > TUFT * t.r) tufts.push({ p: spots.get(t.foot)!, r: t.r }); branches = branches.filter((x) => x !== twigs[0]!.e); again = true; }
+    if (twigs[0]) { const t = twigs[0]; if (t.out > TUFT * t.r) tufts.push({ p: spots.get(t.foot)!, r: t.r, twig: t.e.p }); branches = branches.filter((x) => x !== twigs[0]!.e); again = true; }
     if (!again) break;
     // Where only two are left the line runs on.
     const left = settle();
@@ -258,7 +262,8 @@ function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges:
       stop.push(rs[i]! > widest / 2 || over.some((o) => dist(o.p, q) < 1.15 * o.r));
       sure.push(ok && !stop[i] ? 1 : 0);
     });
-    for (const c of corners) for (let k = -inner; k <= inner; k++) { const j = closed ? (((c + k) % n) + n) % n : c + k; if (j >= 0 && j < n) { sure[j] = 0; stop[j] = true; } }
+    const corner = new Array<boolean>(n).fill(false);
+    for (const c of corners) for (let k = -inner; k <= inner; k++) { const j = closed ? (((c + k) % n) + n) % n : c + k; if (j >= 0 && j < n) { sure[j] = 0; stop[j] = corner[j] = true; } }
     // A place where the edge is out of reach for more than a moment is no lump.
     for (let i = 0; i < n; i++) if (!sure[i] && !stop[i]) { let j = i; while (j < n && !sure[j] && !stop[j]) j++; if ((j - i) * STEP > 0.6) for (let k = i; k < j; k++) stop[k] = true; i = j; }
     const sway = new Array<number>(n).fill(0);
@@ -277,7 +282,7 @@ function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges:
         sway[i] = Math.max(sway[i]!, sum - Math.abs(net));
       }
     }
-    courses.push({ at: pts, mid, half, sure, stop, sway, left, right, closed, free, usual });
+    courses.push({ at: pts, mid, half, sure, stop, corner, sway, left, right, closed, free, usual });
   };
   for (const p of rings) add(p, true, [], [false, false]);
   const done = new Set<Branch>(), count = settle();
@@ -303,7 +308,7 @@ function middlesOf(lined: Region[], widest: number): { courses: Course[]; edges:
   };
   for (const e of branches) for (const first of [true, false]) if (!done.has(e) && !next.has(id({ e, first }))) walk(e, first);
   for (const e of branches) if (!done.has(e)) walk(e, true);
-  return { courses, edges };
+  return { courses, edges, tufts: tufts.map(({ twig }) => { const [x, y] = evenOut([twig.map((q) => q[0]), twig.map((q) => q[1])], twig.map(() => 1), twig.map(() => 0.1), false, true) as [number[], number[]], p = x.map((v, i): Vec2 => [v, y[i]!]); return { p, half: p.map(radius) }; }) };
 }
 
 /** A bit that came loose and is smaller than this is a speck (mm²). */
@@ -456,7 +461,7 @@ function without(body: Region[], list: readonly Stretch[]): Region[] {
 }
 
 /** Where a line ends, its direction there, and how far its ink goes on. */
-function endOf(P: readonly Vec2[], first: boolean, r: number, usual: number, edges: Edges): { o: Vec2; d: Vec2; far: number } {
+export function endOf(P: readonly Vec2[], first: boolean, r: number, usual: number, edges: Edges): { o: Vec2; d: Vec2; far: number } {
   const e = first ? 0 : P.length - 1, inner = first ? Math.min(P.length - 1, 5) : Math.max(0, P.length - 6), o = P[e]!, d = unit(o[0] - P[inner]![0], o[1] - P[inner]![1]);
   const out = (q: Vec2) => [-0.4, 0, 0.4].map((s) => edges.cast([q[0] - d[1] * r * s, q[1] + d[0] * r * s], d, 4 * usual + 0.3)).sort((a, b) => a - b)[1]!;
   // The point itself may lie past the end of the ink already.
@@ -551,7 +556,7 @@ function thinned(L: readonly Vec2[], R: readonly Vec2[], sag: number): number[] 
 }
 
 /** One four-sided piece after another: a line that crosses or folds over itself stays filled. */
-function quads(L: readonly Vec2[], R: readonly Vec2[], closed: boolean): Ring[] {
+export function quads(L: readonly Vec2[], R: readonly Vec2[], closed: boolean): Ring[] {
   const n = L.length, out: Ring[] = [];
   for (let i = 0; i < (closed ? n : n - 1); i++) {
     const j = (i + 1) % n;
@@ -563,7 +568,7 @@ function quads(L: readonly Vec2[], R: readonly Vec2[], closed: boolean): Ring[] 
   return out;
 }
 const box = (o: Vec2, d: Vec2, from: number, to: number, half: number): Ring => [[from, -half], [to, -half], [to, half], [from, half]].map(([x, y]): Vec2 => [o[0] + d[0] * x! - d[1] * y!, o[1] + d[1] * x! + d[0] * y!]);
-function disc(p: Vec2, r: number, sag: number): Ring {
+export function disc(p: Vec2, r: number, sag: number): Ring {
   const n = Math.max(12, Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - sag / Math.max(r, 2 * sag)))));
   return Array.from({ length: n }, (_, i): Vec2 => [p[0] + r * Math.cos((2 * Math.PI * i) / n), p[1] + r * Math.sin((2 * Math.PI * i) / n)]);
 }

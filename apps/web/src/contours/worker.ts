@@ -236,6 +236,7 @@ const api = {
         stepMm: w.stepMm,
         extraOutlineMm: w.extraOutlineMm,
         fair: artwork.fair ?? usualFair(options),
+        pen: artwork.drawing,
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
         ...(hint ? { onGrown: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
       };
@@ -267,7 +268,7 @@ const api = {
     const a = analysis ?? (!w.traceOnly && !later && detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);
     const t3 = performance.now();
     return {
-      artwork,
+      artwork: { ...artwork, drawing: undefined },
       detail,
       added,
       alternatives,
