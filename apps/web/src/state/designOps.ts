@@ -710,7 +710,8 @@ export function lineView(marks: Readonly<Record<string, LineMark>>, f: LineFacts
     widthMm, about: isLine && (f.varied || !same(lines.map(([, m]) => m.byMm))),
     ends: [isLine ? Math.min(min, start) : min, Math.max(most, widthMm ?? min)],
     smooth: all[0]?.[1].smooth ?? 0,
-    inside: shapes.length && same(insides) ? insides[0]! : null,
+    // Untouched pieces are all as drawn, also when only some of them have something cut out.
+    inside: !shapes.length ? null : holes && shapes.every(([, m]) => m.inside === 'drawn') ? 'drawn' : same(insides) ? insides[0]! : null,
     choices: shapes.length ? (holes ? ['drawn', 'filled', 'hollow'] : ['filled', 'hollow']) : [],
     tooSmall: shapes.length > 0 && !shapes.some(([id]) => canBeHollow(f, id)),
     note: widthMm === null ? 'filled' : share < (by < 0 ? 0.95 : 0.85) ? (by < 0 ? 'thinnest' : 'room') : hollow.length ? 'island' : isLine && by !== 0 && f.areas ? 'areas' : !f.rough && all.some(([, m]) => m.smooth > 0) ? 'even' : null,

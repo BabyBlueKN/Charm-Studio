@@ -38,7 +38,7 @@ export function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp
       )}
       <NumberField label="Smooth lines" description="Takes out wobbles and kinks. Corners stay sharp." value={view ? Math.round(view.smooth * 100) : null} unit="%" min={0} max={100} step={5} slider={[0, 100]} disabled={disabled || !view} testId="piece-smooth"
         onSlide={(v) => slide(Math.round(view!.smooth * 100), v, { smooth: v / 100 })} onCommit={(v) => void setLines({ smooth: v / 100 })} />
-      {!!view?.choices.length && <div className="field inside-row"><span className="field-label">Inside</span><InsideChoice view={view} disabled={disabled} /></div>}
+      {!!view?.choices.length && <div className="field inside-row"><span className="field-label">Inside{view.inside === null && <small data-testid="piece-inside-mixed">Mixed</small>}</span><InsideChoice view={view} disabled={disabled} /></div>}
       {note && <p className="hint" data-testid="piece-lines-note">{note}</p>}
     </>
   );

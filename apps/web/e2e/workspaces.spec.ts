@@ -138,14 +138,14 @@ test('a tab is renamed in place and closed; its design stays in My designs', asy
 test('one panel: the list on top, the settings of what is chosen below it, and the keyboard goes there and back', async ({ page }) => {
   await start(page, 'cookie');
   await heart(page);
-  const rows = page.locator('.tree-row'), name = page.getByTestId('part-name');
+  const rows = page.locator('.tree-row'), name = page.locator('.tree-row.selected .tree-label');
   await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { setSelection: (ids: string[]) => void } } }).__charmStudio.actions.setSelection([]));
   // Nothing chosen: the settings of the whole set.
   await expect(page.locator('.props')).toContainText('Parts in this set');
   await expect(name).toHaveCount(0);
   const before = (await page.locator('.parts-window').boundingBox())!, viewBefore = (await page.locator('.center').boundingBox())!;
   await rows.filter({ hasText: 'Heart cutter' }).click();
-  await expect(name).toHaveValue('Heart cutter');
+  await expect(name).toHaveText('Heart cutter');
   const list = (await page.locator('.parts-window .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
   // Beside the view, which keeps its size, and below the list, which stays under the pointer.
   expect(props.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
@@ -157,7 +157,7 @@ test('one panel: the list on top, the settings of what is chosen below it, and t
   await page.locator('.props').evaluate((e) => e.scrollTo(0, 400));
   await expect(name).toBeInViewport();
   await rows.filter({ hasText: 'Heart stamp' }).click();
-  await expect(name).toHaveValue('Heart stamp');
+  await expect(name).toHaveText('Heart stamp');
   expect(await page.locator('.props').evaluate((e) => e.scrollTop)).toBe(0);
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.props'))).toBe(true);
@@ -183,8 +183,8 @@ test('the parts list: unpinned it waits behind a button, opens from it, and goes
   await tile.click();
   // Choosing a part and changing it keep the list; a click in the view puts it away.
   await page.locator('.tree-row').filter({ hasText: 'Heart cutter' }).locator('.tree-label').click();
-  await expect(page.getByTestId('part-name')).toHaveValue('Heart cutter');
-  await page.getByTestId('part-name').click();
+  await expect(page.locator('.tree-row.selected .tree-label')).toHaveText('Heart cutter');
+  await page.getByTestId('part-size').click();
   await expect(list).toBeVisible();
   const v = (await page.locator('.center').boundingBox())!;
   await page.mouse.click(v.x + 30, v.y + 30);
@@ -268,9 +268,11 @@ test('Escape in the name keeps the old one; Move works in the 3D Splitter, which
   await start(page, 'cookie');
   await heart(page);
   await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).locator('.tree-label').click();
-  await page.getByTestId('part-name').fill('Something else');
+  await page.getByTestId('row-menu').click();
+  await page.getByTestId('menu-rename').click();
+  await page.getByLabel('Part name').fill('Something else');
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('part-name')).toHaveValue('Heart stamp');
+  await expect(page.locator('.tree-row.selected .tree-label')).toHaveText('Heart stamp');
   expect(await names(page)).toEqual(['Heart stamp', 'Heart cutter']);
   await page.getByTestId('view-2d').click();
   await page.getByTestId('tab-splitter').click();

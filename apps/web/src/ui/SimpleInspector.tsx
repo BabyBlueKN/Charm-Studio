@@ -226,8 +226,8 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {n.kind === 'stamp' && <ThinNotice n={n} locked={locked} simple />}
       {!words && picture}
       {n.kind === 'cutter' && !stamp && <p className="hint">Its stamp was deleted, so this cutter keeps the shape it had.</p>}
-      {stamp && <SetRows stamp={stamp} locked={stampLocked} />}
       <Colour ids={[n.id]} />
+      {stamp && <SetRows stamp={stamp} locked={stampLocked} />}
       <Changed n={n} />
       <HistorySection n={n} locked={locked} />
       <Section title="More settings" id="simple-more" defaultOpen={false} help={NUMBER_HELP}>

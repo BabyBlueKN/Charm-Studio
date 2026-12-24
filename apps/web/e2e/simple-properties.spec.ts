@@ -93,7 +93,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // Pick the stamp from that list. A fresh set has no changed settings to mention.
     await page.getByTestId('tree-Bunny stamp').click();
-    await expect(page.getByTestId('part-name')).toHaveValue('Bunny stamp');
+    await expect(page.locator('.tree-row.selected .tree-label')).toHaveText('Bunny stamp');
     for (const kind of ['cutter', 'stamp']) {
       await select(page, kind);
       await expect(page.getByTestId('part-changed')).toHaveCount(0);
