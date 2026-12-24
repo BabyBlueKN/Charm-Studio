@@ -1,4 +1,4 @@
-/** For figures on the Print page (W-70c): even gloss, with what it takes before one chooses. What it does to a print is read from sliced files (tools/bambu/even-check.ts). */
+/** For figures on the Print page (W-70c): even gloss, with what it takes before one chooses, and going around walls. What it does to a print is read from sliced files (tools/bambu/even-check.ts). */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -53,6 +53,14 @@ test('even gloss says what it takes, slows only the outside walls, for all or fo
   await id(page, 'part-even_gloss-value').uncheck();
   const back = await saved(page);
   expect(back).toEqual(before);
+  // Around walls from the start, and it can be turned off.
+  const around = id(page, 'set-reduce_crossing_wall-value');
+  await expect(around).toBeChecked();
+  expect(before.all.reduce_crossing_wall).toBe('1');
+  await around.uncheck();
+  expect((await saved(page)).all.reduce_crossing_wall).toBe('0');
+  await id(page, 'set-reduce_crossing_wall-back').click();
+  await expect(around).toBeChecked();
   // The fine profile has slow outside walls already.
   await id(page, 'print-quality-max-detail').click();
   await expect(gloss).toHaveCount(0, { timeout: 90_000 });

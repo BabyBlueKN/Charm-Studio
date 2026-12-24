@@ -119,6 +119,13 @@ describe('settings changed on the Print page', () => {
   });
 });
 
+it('a figure goes around walls from the start, unless one says otherwise; a design as its profile does', () => {
+  expect([made().config.reduce_crossing_wall, made({ own: { reduce_crossing_wall: '0' } }).config.reduce_crossing_wall]).toEqual(['1', '0']);
+  const { process } = profile('N2S', 0.4), r = planFigure(cat, 'N2S', {});
+  expect(process.settings.reduce_crossing_wall).toBeUndefined();
+  expect(r.ok && settingsNow(r.plan, {}).all.reduce_crossing_wall).toBe('1');
+});
+
 describe('even gloss', () => {
   const wall = (c: Config): string[] => [c.outer_wall_speed ?? []].flat();
   it.each(PRINTERS)('%s with %s mm: the outside walls at one speed for every kind of nozzle, nothing else', (printerId, nozzleMm) => {

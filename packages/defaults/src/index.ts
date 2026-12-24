@@ -497,8 +497,9 @@ export const splitterDefaults = {
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
+   * `reduce_crossing_wall`: half as many moves over outside walls within an island for at most 1 % more time, on two sliced figures (tools/bambu/even-check.ts).
    */
-  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', reduce_crossing_wall: '1' } as Record<string, string> },
   /**
    * The purge piece of a part that changes filament and is printed alone on its turn (CX-52). The
    * prime towers of Bambu Studio measured in G-code took 10 mm³ of each filament after a change in three colours, 39 mm³ in two. `foot`: a wider start, so that it stands.

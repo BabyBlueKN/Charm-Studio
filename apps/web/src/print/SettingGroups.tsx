@@ -46,6 +46,7 @@ export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: st
       <Group title="Walls and filling" testId="set-filling"><NumberRow h={h} k="wall_loops" /><Inside h={h} /></Group>
       <Group title="Surface and hold" testId="set-surface">
         {gloss && <SwitchRow h={h} k="even_gloss" note={figure.gloss} />}
+        {figure && <SwitchRow h={h} k="reduce_crossing_wall" />}
         <ChoiceRow h={h} k="seam_position" />
         <ChoiceRow h={h} k="ironing_type" />
         <Brim h={h} />

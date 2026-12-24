@@ -14,7 +14,7 @@ const LIST = {
   sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
   brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: {},
   support_on_build_plate_only: {}, support_threshold_angle: {}, support_top_z_distance: {}, support_interface_top_layers: {},
-  enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true },
+  enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, reduce_crossing_wall: {},
 } as const satisfies Record<string, { part?: true }>;
 export type OwnKey = keyof typeof LIST;
 export const OWN_KEYS = Object.keys(LIST) as OwnKey[];
@@ -50,7 +50,7 @@ export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'lay
 }
 const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
   sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
-  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'],
+  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], reduce_crossing_wall: ['0', '1'],
 };
 export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;
 const NUMBER = /^\d{1,3}(?:\.\d{1,3})?%?$/;
@@ -87,7 +87,7 @@ const HEIGHTS: readonly OwnKey[] = ['layer_height', 'fine_layer_height', 'initia
 /** The speeds of a print, without the first layer, places in the air and moves: those are slow or fast for a reason of their own. */
 const SPEEDS = ['outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed', 'small_perimeter_speed'] as const;
 /** What Bambu Studio does where a profile says nothing. */
-const USUAL: Settings = { brim_type: 'auto_brim', brim_width: String(D.usualBrimMm), flush_into_infill: '0' };
+const USUAL: Settings = { brim_type: 'auto_brim', brim_width: String(D.usualBrimMm), flush_into_infill: '0', reduce_crossing_wall: '0' };
 
 /** Whether even gloss changes anything: profiles for looks have slow outside walls already. */
 export const glossCounts = (process: Settings): boolean => [process.outer_wall_speed ?? []].flat().some((v) => Number(v) > D.glossMmS);
