@@ -20,6 +20,7 @@
     "@charm-studio/document": "*",
     "@charm-studio/io": "*",
     "@charm-studio/kernel": "*",
+    "@charm-studio/learning": "*",
     "@charm-studio/mesh": "*",
     "@charm-studio/persistence": "*",
     "@charm-studio/printopt": "*",

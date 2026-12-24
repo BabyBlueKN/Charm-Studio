@@ -20,13 +20,14 @@ import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
 import { MergeButton } from './GroupButtons';
 import { Taper } from './Taper';
+import { FromPictures, useFromPictures } from './FromPictures';
 import { InsideChoice, lineNote, useLineView } from './lineControls';
 import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
 
 /** Line thickness, smooth lines and the inside of the chosen pieces: the same as in the box beside them. */
 export function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: StampNode; d: CookieDesign; ids: readonly string[]; disabled: boolean; plain?: boolean }) {
-  const view = useLineView(stamp, ids, d), note = view && lineNote(view, stamp.settings.mode === 'emboss');
+  const view = useLineView(stamp, ids, d), learned = useFromPictures(stamp, view), note = view && lineNote(view, stamp.settings.mode === 'emboss');
   const drawn = ids.every((id) => d.entities.find((e) => e.id === id)?.kind === 'stroke');
   const slide = (now: number, v: number, change: LineChange) => void previewLines(v === now ? null : change);
   const body = (
@@ -39,7 +40,10 @@ export function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp
       <NumberField label="Smooth lines" description="Takes out wobbles and kinks. Corners stay sharp." value={view ? Math.round(view.smooth * 100) : null} unit="%" min={0} max={100} step={5} slider={[0, 100]} disabled={disabled || !view} testId="piece-smooth"
         onSlide={(v) => slide(Math.round(view!.smooth * 100), v, { smooth: v / 100 })} onCommit={(v) => void setLines({ smooth: v / 100 })} />
       {!!view?.choices.length && <div className="field inside-row"><span className="field-label">Inside{view.inside === null && <small data-testid="piece-inside-mixed">Mixed</small>}</span><InsideChoice view={view} disabled={disabled} /></div>}
-      {note && <p className="hint" data-testid="piece-lines-note">{note}</p>}
+      {/* One line at most, so that the panel does not grow: a limit goes first, an explanation behind the "?". */}
+      {plain && learned && view?.note !== 'room' && view?.note !== 'thinnest'
+        ? <FromPictures start={learned} more={note} disabled={disabled} />
+        : note && <p className="hint" data-testid="piece-lines-note">{note}</p>}
     </>
   );
   return plain ? body : <Section kind="shape" title="Lines" id="piece-lines">{body}</Section>;
