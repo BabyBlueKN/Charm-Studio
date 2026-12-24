@@ -112,3 +112,7 @@
 .layers-run { padding-bottom: var(--sp-3); }
 .layers-run > [role='status'] { color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
 .layers-run progress { display: block; width: 100%; height: 8px; margin-bottom: var(--sp-2); accent-color: var(--accent); }
+/* A part laid by hand: its note belongs to its row, so the line comes below both. */
+.print-by-hand > div { border-bottom: 1px solid var(--border); }
+.print-by-hand .print-row { border-bottom: 0; }
+.print-by-hand .print-hint { margin: 0; padding-bottom: 8px; }

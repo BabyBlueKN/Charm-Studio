@@ -33,7 +33,7 @@ export function PartWays({ disabled }: { disabled: boolean }) {
           return (
             <div key={p.key} data-testid="print-part-way">
               <Pick label={name} value={way ?? 'all'} options={way === 'own' && !goal ? [...ways, { id: 'own' as const, name: 'As in 3D Splitter' }] : ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => setPartWay(p.key, id === 'all' ? null : id)} />
-              {way && <p className="print-hint">Chosen by hand: the choice for all parts leaves it alone. <button type="button" className="link-btn" disabled={disabled} aria-label={`Let ${name} lie as all parts`} data-testid="print-part-back" onClick={() => setPartWay(p.key, null)}>{goal ? 'Lay it as all parts' : 'Lay it as before'}</button></p>}
+              {way && <p className="print-hint">Chosen by hand: the choice for all parts leaves it alone. <button type="button" className="link-btn" disabled={disabled} aria-label={`${goal ? 'Lay it as all parts' : 'Lay it as before'}: ${name}`} data-testid="print-part-back" onClick={() => setPartWay(p.key, null)}>{goal ? 'Lay it as all parts' : 'Lay it as before'}</button></p>}
             </div>
           );
         })}
