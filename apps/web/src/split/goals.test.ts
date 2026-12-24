@@ -1,0 +1,168 @@
+/**
+ * Best looking, Simple and Strong for all parts of a split (W-65), from the choice to the files: the app's own code with both its workers, run
+ * here on a pebble made here, whose upper half is cut off as a shell.
+ */
+import { unzipSync } from 'fflate';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { writeBinaryStl } from '@charm-studio/io';
+import { loadEngine } from '@charm-studio/mesh';
+
+type Jobs = Record<string, (...args: unknown[]) => unknown>;
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], kept: null as unknown, project: null as unknown }));
+vi.mock('comlink', () => ({
+  expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+  wrap: (worker: { of: 'pegs' | 'model' }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
+}));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => run.said.push(text) }));
+vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
+vi.stubGlobal('window', globalThis);
+vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
+await import('./worker');
+await import('./pegs.worker');
+const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel } = await import('./model');
+const { costWords, domeFor, goalWords, together } = await import('./goals');
+const { readRecipe } = await import('./recipe');
+
+let data: ArrayBuffer;
+beforeAll(async () => {
+  const { Manifold: M } = await loadEngine(), pebble = M.sphere(1, 96).scale([26, 26, 11]).translate([0, 0, 11]), g = pebble.getMesh();
+  data = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
+  vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { run.kept = JSON.parse(JSON.stringify(recipe)); return true; });
+}, 60_000);
+
+const round = Array.from({ length: 96 }, (_, i) => [26 * Math.cos((i * Math.PI) / 48), 26 * Math.sin((i * Math.PI) / 48), 11]);
+const recipe = (lay: object) => ({ version: 1, tallMm: 22, turns: 0, cuts: [{ part: '0', loop: { points: round, way: [0, 0, -1] } }], names: { '0.2': 'Shell', '0.1': 'Base' }, lay }), [TOP, LOW] = ['0.2', '0.1'] as const; // the lower half is the first
+const open = async (lay: object): Promise<void> => {
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: recipe(lay) } as never);
+  await openKeptModel('kept');
+  await quiet();
+  expect([useModel.getState().problem, useModel.getState().rest]).toEqual([null, []]);
+};
+const now = () => useModel.getState();
+const files = async (): Promise<Record<string, string>> => {
+  run.saved.length = 0;
+  await saveParts();
+  expect(now().problem).toBeNull();
+  return Object.fromEntries(Object.entries(unzipSync(run.saved[0]!.bytes)).map(([name, b]) => [name.replace('.stl', ''), Buffer.from(b).toString('base64')]));
+};
+const keptLay = (): unknown => (run.kept as { lay: unknown }).lay;
+
+describe('all parts laid for a purpose', () => {
+  it('changes nothing until one is chosen, also when the costs are asked for', async () => {
+    await open({ on: true, stay: [LOW] });
+    const before = await files();
+    compareGoals(true);
+    await vi.waitFor(() => { for (const k of [TOP, LOW]) for (const w of ['looks', 'simple', 'strong', 'own'] as const) expect(costNow(now(), k, w), `${k} ${w}`).not.toBeNull(); }, { timeout: 250_000 });
+    expect(await files()).toEqual(before);
+    expect(now().lay).toEqual({ on: true, stay: [LOW] });
+    expect(now().past.some((p) => p.lay)).toBe(false);
+  }, 300_000);
+
+  it('lays all at once with one step to undo, but not a part that was left as it stands by hand', async () => {
+    const was = now().lay, low = layOf(now(), LOW), top = layOf(now(), TOP);
+    setGoal('looks');
+    expect(now().lay).toEqual({ on: true, stay: [LOW], props: true, goal: 'looks', hand: { [LOW]: 'own' } });
+    expect([goalOf(now(), TOP), goalOf(now(), LOW)]).toEqual(['looks', null]);
+    // A dome gets the better of its two ways of our own.
+    await vi.waitFor(() => expect(tiltNow(now(), TOP)).not.toBeNull(), { timeout: 100_000 });
+    expect(tiltNow(now(), TOP)!.kind).toBe(domeFor('looks', holdsNow(now())[TOP]!));
+    expect(costNow(now(), TOP, 'looks')!.grams).toBeCloseTo(tiltNow(now(), TOP)!.grams!, 5);
+    expect(layOf(now(), TOP)).not.toEqual(top);
+    expect(layOf(now(), LOW)).toEqual(low);
+    expect(Object.keys(await files()).sort()).toEqual(['Base', 'Shell (own support)']);
+    setGoal('simple');
+    expect(tiltNow(now(), TOP)).toBeNull();
+    expect(layOf(now(), LOW)).toEqual(low);
+    undoModel();
+    expect(now().lay.goal).toBe('looks');
+    undoModel();
+    expect(now().lay).toEqual(was);
+    expect(layOf(now(), TOP)).toEqual(top);
+    redoModel();
+    expect(now().lay).toMatchObject({ goal: 'looks', hand: { [LOW]: 'own' } });
+  }, 200_000);
+
+  it('keeps one part otherwise by hand, and gives it back', async () => {
+    setPartWay(LOW, null);
+    expect(goalOf(now(), LOW)).toBe('looks');
+    setPartWay(TOP, 'strong');
+    setGoal('simple');
+    expect([goalOf(now(), TOP), goalOf(now(), LOW)]).toEqual(['strong', 'simple']);
+    setPartWay(TOP, null);
+    expect(goalOf(now(), TOP)).toBe('simple');
+    undoModel();
+    expect(goalOf(now(), TOP)).toBe('strong');
+    // What is chosen for a part in the 3D Splitter is by hand too, with one step.
+    setTilt(LOW, false);
+    expect(now().lay.hand).toEqual({ [TOP]: 'strong', [LOW]: 'own' });
+    undoModel();
+    expect(now().lay.hand).toEqual({ [TOP]: 'strong' });
+    setStay(LOW, true);
+    expect(now().lay).toMatchObject({ stay: [LOW], hand: { [LOW]: 'own' } });
+    undoModel();
+    expect(now().lay.stay).toEqual([LOW]); // as it was left at first
+    expect(goalOf(now(), LOW)).toBe('simple');
+    // Without supports of our own a dome cannot have its brace.
+    setGoal('looks');
+    setPartWay(TOP, null);
+    setProps(false);
+    expect(tiltNow(now(), TOP)).toBeNull();
+  }, 100_000);
+
+  it('is kept with the split, and opens to the same files', async () => {
+    undoModel();
+    const lay = now().lay;
+    await vi.waitFor(() => expect(keptLay()).toEqual(lay), { timeout: 60_000 });
+    const got = await files();
+    expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
+    await open(lay);
+    expect(await files()).toEqual(got);
+  }, 250_000);
+
+  it('turns the parts when that was off, and one step takes that back too', async () => {
+    await open({ on: false, stay: [] });
+    const before = await files();
+    await vi.waitFor(() => { for (const k of [TOP, LOW]) expect(costNow(now(), k, 'simple')).not.toBeNull(); }, { timeout: 200_000 });
+    expect(await files()).toEqual(before);
+    setGoal('simple');
+    expect(now().lay).toEqual({ on: true, stay: [], props: true, goal: 'simple' });
+    undoModel();
+    expect(now().lay).toEqual({ on: false, stay: [] });
+  }, 250_000);
+
+  it('is refused in a file when it is damaged', () => {
+    const lay = { on: true, stay: [] };
+    expect(readRecipe(recipe({ ...lay, goal: 'fast' }))).toBeNull();
+    expect(readRecipe(recipe({ ...lay, hand: { '0.1': 'brace' } }))).toBeNull();
+    expect(readRecipe(recipe({ ...lay, hand: [] }))).toBeNull();
+    expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
+  });
+});
+
+describe('the words', () => {
+  const mm = (v: number): string => `${Math.round(v)} mm`;
+  it('say about what each costs, in the same order', () => {
+    const all = together([{ grams: 10.2, marksMm2: 1155, underMm2: 1155, stepsMm2: 1675, heightMm: 150 }, { grams: 3, marksMm2: 0, underMm2: 0, stepsMm2: 200, heightMm: 44 }]);
+    expect(costWords(all, mm)).toBe('About 13 g of support, marks only underneath (12 cm²), 19 cm² of wide layer lines. Tallest part: about 150 mm.');
+    expect(costWords({ ...all, underMm2: 200 }, mm)).toContain('about 9.6 cm² of marks where people look and 2.0 cm² underneath');
+    expect(costWords({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('Less than 1 g of support, hardly a mark. Tallest part: about 20 mm.');
+  });
+  it('give a dome its brace to be simple or strong only when it would fall over without', () => {
+    const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });
+    const known = { goals, tilt: way(700), brace: way(100) };
+    expect([domeFor('looks', known), domeFor('simple', known), domeFor('strong', known)]).toEqual(['brace', null, null]);
+    expect(domeFor('simple', { ...known, goals: { ...goals, loose: true } })).toBe('brace');
+    // Little gained is not worth a support of our own, and nothing is said before all is known.
+    expect(domeFor('looks', { ...known, brace: way(700) })).toBeNull();
+    expect(domeFor('looks', { goals, tilt: way(700) })).toBeUndefined();
+  });
+  it('say which parts lie otherwise, or that nothing does', () => {
+    expect(goalWords('looks', ['Shell'], false)).toBe('Fewer marks and wide lines where people look: Shell lies differently.');
+    expect(goalWords('looks', [], true)).toBe('The same as Simple for these parts.');
+    expect(goalWords('strong', ['A', 'B', 'C', 'D'], true)).toBe('Layers run along A, B and 2 more, so their thin places break less easily.');
+    expect(goalWords('strong', [], true)).toContain('already run along');
+    // Never a number of what it holds.
+    for (const other of [[], ['Tail']]) expect(goalWords('strong', other, true)).not.toMatch(/\d|kg|newton/i);
+  });
+});

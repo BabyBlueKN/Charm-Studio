@@ -64,6 +64,16 @@ describe('what shows', () => {
   });
 });
 
+describe('skin that was made like other skin', () => {
+  it('shows like any other: only -1 is a cut', () => {
+    // A trunk with a wide head, cut off on top; every other triangle of its skin was painted anew, simplified or repaired.
+    const M = engine.Manifold, p = partOf(M.union([M.cylinder(30, 9, 9, 48), M.sphere(26, 64).translate([0, 0, 50])]).trimByPlane([0, 0, -1], -65), (_x, _y, z) => z > 64.9), made: Part = { ...p, source: p.source.map((v, t) => (v === -1 || t % 2 ? v : -2 - v)) };
+    expect(made.source.some((v) => v < -1)).toBe(true);
+    expect(showing(made, 0, S)).toEqual(showing(p, 0, S));
+    expect(ways(made)).toMatchObject({ usual: ways(p).usual, looks: ways(p).looks, simple: ways(p).simple, strong: ways(p).strong });
+  });
+});
+
 describe('ways for a purpose', () => {
   it('leaves a box as it lies, whatever it is for', () => {
     const g = ways(partOf(engine.Manifold.cube([30, 20, 10])));

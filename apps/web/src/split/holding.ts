@@ -2,8 +2,9 @@
  * Supports of our own for a part of a split, made with it: a dome printed tilted (CX-58), and props for one that would fall over (CX-51). Pure, with the engine given,
  * so it is tested without a worker; pegs.worker.ts runs it, as it takes seconds. NOTHING HERE HAS BEEN PRINTED.
  */
-import { braceDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { laid, laidWith, layDown, newFaces, shellLook, shellWay, steady, turnTo, uprightWay, type Engine, type LaidWith, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { braceDefaults, goalWayDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { goalWays, laid, laidWith, layDown, newFaces, shellLook, shellWay, showing, steady, turnTo, uprightWay, type Engine, type GoalWay, type LaidWith, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
+import type { Goal, GoalCost } from './goals';
 
 type Mesh = TriMesh & { source: Int32Array };
 type Lay = LaidWith['lay'];
@@ -97,4 +98,36 @@ export function bracePart(engine: Engine, part: Mesh, plain: Mesh | null, usual:
     },
     mesh: made.mesh,
   };
+}
+
+/** A part laid for a purpose, and what keeps it from falling over then. `lies`: how, without that. */
+export type GoalLaid = Steady & { lies: { down: Vec3; lay: Lay; /** The support it needs. */ way: WayUp }; cost: GoalCost };
+/** `null` for a purpose: the usual way is the best for it too. The costs of that one, and of the part left as it stands. */
+export interface Goals { laid: Record<Goal, GoalLaid | null>; usual: GoalCost; stands: GoalCost; /** It has a narrow place, so there is something to win by layers along it. */ thin: boolean;
+  /** Nothing holds it the usual way: it may fall over while it prints. */
+  loose: boolean; }
+
+const costOf = (w: GoalWay, props: number): GoalCost => ({ grams: w.grams + props, marksMm2: w.marksMm2, underMm2: w.underMm2, stepsMm2: w.stepsMm2, heightMm: w.heightMm });
+/** How a part lies for each purpose. `usual`: as it lies otherwise, before what holds it; `tableMm`: the lowest place of the whole figure. */
+export function goalPart(engine: Engine, part: Mesh, plain: Mesh | null, usual: { down: Vec3; lay: Lay }, tableMm: number): { data: Goals; meshes: Partial<Record<Goal, Mesh>> } {
+  // The usual way may already be turned so that the part does not fall over: then that is what the others are compared with.
+  const now = steadyPart(engine, part, plain, usual.lay, true).data, down = now.down ?? usual.down;
+  const ways = goalWays(part, showing(part, tableMm, goalWayDefaults), down, WAY, STAND, goalWayDefaults), tried = new Map<Vec3, { data: Steady; mesh: Mesh | null; lay: Lay }>(), meshes: Partial<Record<Goal, Mesh>> = {};
+  const held = (d: Vec3): { data: Steady; mesh: Mesh | null; lay: Lay } => {
+    const known = tried.get(d) ?? ((lay: Lay) => ({ ...steadyPart(engine, part, plain, lay, false), lay }))(layDown(part.positions, d));
+    tried.set(d, known);
+    return known;
+  };
+  const one = (goal: Goal): GoalLaid | null => {
+    const list = ways[goal].slice(0, -1).slice(0, 4);
+    // Lying flat for strength it rests on support all along, so it may do without ours. For the others nothing is taken that nothing holds.
+    const w = list.find((o) => held(o.down).data.what !== 'none') ?? (goal === 'strong' ? list[0] : undefined);
+    if (!w) return null;
+    const { data, mesh, lay } = held(w.down);
+    if (mesh) meshes[goal] = mesh;
+    return { ...data, lies: { down: w.down, lay, way: w }, cost: costOf(w, data.grams) };
+  };
+  // What nothing holds the usual way is laid as for Simple for the other two as well.
+  const simple = one('simple'), other = (goal: Goal): GoalLaid | null => one(goal) ?? (now.what === 'none' && simple ? again(goal, simple) : null), again = (goal: Goal, laid: GoalLaid): GoalLaid => { if (meshes.simple) meshes[goal] = meshes.simple; return laid; };
+  return { data: { laid: { looks: other('looks'), simple, strong: ways.usual.along > 1 - goalWayDefaults.strongNear && ways.weak.length ? one('strong') : other('strong') }, usual: costOf(ways.usual, now.grams), stands: costOf(ways.rate([0, 0, -1]), 0), thin: ways.weak.length > 0, loose: now.what === 'none' }, meshes };
 }

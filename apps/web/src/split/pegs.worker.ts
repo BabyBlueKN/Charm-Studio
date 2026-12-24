@@ -3,7 +3,8 @@ import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { bestWayUp, builtMeshes, connectParts, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { bracePart, steadyPart, tiltPart, type Steady, type Tilted } from './holding';
+import { bracePart, goalPart, steadyPart, tiltPart, type Goals, type Steady, type Tilted } from './holding';
+import type { Goal } from './goals';
 import type { MagnetChoice } from './recipe';
 
 const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice => o?.mode === 'magnet';
@@ -63,6 +64,10 @@ const api = {
   /** Whether a part stands while it prints, and what holds it when not (CX-51): `steadyPart`. */
   async steady(part: Mesh, plain: Mesh | null, lay: LaidWith['lay'], mayTurn: boolean): Promise<{ data: Steady; mesh: Mesh | null }> {
     return steadyPart(await loadEngine(wasmUrl), part, plain, lay, mayTurn);
+  },
+  /** How a part lies to look best, to be simple and to be strong (W-65): `goalPart`. */
+  async goals(part: Mesh, plain: Mesh | null, usual: { down: Vec3; lay: LaidWith['lay'] }, tableMm: number): Promise<{ data: Goals; meshes: Partial<Record<Goal, Mesh>> }> {
+    return goalPart(await loadEngine(wasmUrl), part, plain, usual, tableMm);
   },
   /** How many magnets of each common size fit between the first two parts, measured. */
   fits(parts: [Mesh, Mesh], pegs: PegSizes, roomMm: number): { magnet: Magnet; fit: 0 | 1 | 2 }[] {

@@ -29,6 +29,7 @@
 .print-card.on, .print-card.on:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-2); }
 .print-card strong { font-size: var(--fs-sm); font-weight: 600; }
 .print-card span { color: var(--text-2); }
+.print-card .print-cost { color: var(--text); }
 /* Large letters: below each other before a word breaks. */
 @container choices (max-width: 22em) { .print-cards { grid-template-columns: minmax(0, 1fr); } }
 

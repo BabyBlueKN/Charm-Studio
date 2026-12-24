@@ -9,7 +9,8 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
-import type { Steady, Tilted } from './holding';
+import type { Goals, Steady, Tilted } from './holding';
+import type { Goal } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
@@ -45,7 +46,7 @@ export interface PaintedPart { name: string; filament: number; paint?: Uint8Arra
 /** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
 export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
-export type Held = 'tilt' | 'brace' | 'turned' | 'stays';
+export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
@@ -1454,6 +1455,12 @@ const api = {
   async steady(key: string, finished: boolean, stays: boolean): Promise<Steady | null> {
     const mesh = shapeOf(key, finished), plain = part(key), [way] = api.ways([key], finished), { api: jobs, stopped } = holderNow(), r = await Promise.race([jobs.steady(mesh, plain === mesh ? null : plain, stays ? way!.stands : way!.turned, !stays), stopped]);
     if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), [stays ? 'stays' : 'turned']: r.mesh });
+    return r && r.data;
+  },
+  /** How a part lies to look best, to be simple and to be strong. `tableMm`: the lowest place of the whole figure. As `tilt`. */
+  async goals(key: string, finished: boolean, tableMm: number): Promise<Goals | null> {
+    const mesh = shapeOf(key, finished), plain = part(key), [way] = api.ways([key], finished), { api: jobs, stopped } = holderNow(), r = await Promise.race([jobs.goals(mesh, plain === mesh ? null : plain, { down: way!.best.down, lay: way!.turned }, tableMm), stopped]);
+    if (r) heldOf.set(mesh, { ...heldOf.get(mesh), ...r.meshes });
     return r && r.data;
   },
   /** Stops working out what holds the parts, and gives the memory back. */

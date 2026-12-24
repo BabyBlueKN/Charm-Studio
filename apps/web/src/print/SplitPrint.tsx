@@ -15,6 +15,7 @@ import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { ORDERS, PIECES, PURGE_WORDS } from './DesignPrint';
 import { ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
+import { PartWays } from './PartWays';
 import { Nothing, PrintPage } from './PrintTab';
 import { useSplitPlates } from './useSplitPlates';
 
@@ -51,7 +52,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
   if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
 
-  const tilts = Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]), support: Support = noSupport ? 'none' : lay.on && (lay.props || tilts.length) ? 'own' : 'studio';
+  const tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]), support: Support = noSupport ? 'none' : lay.on && (lay.props || tilts.length) ? 'own' : 'studio';
   const setSupport = (to: Support): void => {
     if (to !== 'own') {
       setProps(false);
@@ -59,8 +60,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     } else {
       if (!lay.on) setLay(true);
       setProps(true);
-      // A dome gets the better of its two ways, as in the 3D Splitter.
-      for (const [k, h] of Object.entries(holdsNow(useModel.getState()))) { const way = ownWay(h); if (way) setTilt(k, way); }
+      // A dome gets the better of its two ways, as in the 3D Splitter; laid for a purpose, by that.
+      if (!lay.goal) for (const [k, h] of Object.entries(holdsNow(useModel.getState()))) { const way = ownWay(h); if (way) setTilt(k, way); }
     }
     setInks({ noSupport: to === 'none' });
   };
@@ -85,6 +86,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       <Group title="How should it print?">
         <p className="print-fact"><strong>Balanced</strong>, for a {splitterDefaults.project.nozzleMm} mm nozzle. Split models have only this one so far.</p>
       </Group>
+      {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colours" testId="print-colours">
         <MineSwitch />
         <ul className="print-colour-list">
