@@ -1,5 +1,5 @@
 /**
- * A band round a part, cut off as a ring of its own: the bead of another colour round the edge of a shell, with a groove where the two meet (CX-61).
+ * A band round a part, cut off as a ring of its own: the bead of another colour round the edge of a shell, with a groove where the two meet (CX-64).
  *
  * The line between the two goes round a whole side of the part, far from flat, and the part is solid behind it: no face lies across
  * it (`loopPlug` leaves the part, `cutAlongLoop` finds no floor). So the middle keeps all that lies behind it, as a plug that goes
@@ -82,6 +82,8 @@ export interface BandCut {
 const CRUMB_MM3 = 1e-3, SPECK_MM3 = 0.05;
 /** The tool reaches this far beyond the part above and below, mm. */
 const BEYOND_MM = 1;
+/** The wall leans in no further than this share of the way from the line to its middle, seen along the way. */
+const MOST_IN = 0.35;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -178,7 +180,9 @@ export function cutBand(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], wa
     bottom -= BEYOND_MM + sizes.edgeMm + sizes.lipMm;
     // Under the lip the wall leans inward down to where the part ends, and goes straight on from there.
     const lean = Math.tan((Math.min(Math.max(sizes.leanDeg, 0), 40) * Math.PI) / 180), cos = Math.cos(Math.atan(lean));
-    const deep = (i: number): number => dot(points[i]!, w) - (sizes.edgeMm + sizes.lipMm) - (bottom + BEYOND_MM / 2);
+    // No further in than a share of the way to the middle, so that the wall never meets itself.
+    const centre = points.reduce((m, q) => [m[0]! + dot(q, u) / n, m[1]! + dot(q, v) / n], [0, 0]), room = MOST_IN * Math.min(...points.map((q) => Math.hypot(dot(q, u) - centre[0]!, dot(q, v) - centre[1]!)));
+    const deep = (i: number): number => Math.min(dot(points[i]!, w) - (sizes.edgeMm + sizes.lipMm) - (bottom + BEYOND_MM / 2), Math.max(room - sizes.lipMm, 0) / Math.max(lean, 1e-6));
     /** A point of the wall: so far inward of point `i` of the line and so far above it. */
     const at = (i: number, r: number, h: number): Vec3 => [0, 1, 2].map((k) => points[i]![k]! + r * inward[i]![k]! + h * w[k]!) as Vec3;
     const level = (ring: Vec3[], h: number): Vec3[] => ring.map((q) => { const d = h - dot(q, w); return [0, 1, 2].map((k) => q[k]! + d * w[k]!) as Vec3; });

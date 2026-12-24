@@ -566,6 +566,15 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   expect(read({ ...pegs, all: 'bars' })).toBeNull();
 });
 
+it('reads back a band cut off as a ring, and refuses one that is damaged', () => {
+  const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), good = { points, way: [0, 0, 1] }, r = (band: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', band, seams: 13 }], names: {} });
+  expect(readRecipe(structuredClone(r(good)))).toEqual(r(good));
+  for (const bad of [null, {}, { ...good, points: points.slice(0, 5) }, { ...good, points: [...points, [1, 2]] }, { ...good, way: [0, 0, 0] }, { points }]) expect(readRecipe(r(bad))).toBeNull();
+  // With another kind beside it: damaged. Builds from before know no such kind, and refuse it.
+  expect(readRecipe({ ...r(good), cuts: [{ part: '0', band: good, loop: { points, way: [0, 0, 1] } }] })).toBeNull();
+  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 13 });
+});
+
 it('reads back a cut along a line with its plug and its sizes, and refuses one that is damaged', () => {
   const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = outlineSizes(), shape = { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15 };
   const good = { line, way: [0, 0, 1], shape, on: 'body', sizes }, r = (outline: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', outline, seams: true }], names: {} });

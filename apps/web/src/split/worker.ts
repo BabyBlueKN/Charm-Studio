@@ -1119,7 +1119,7 @@ const api = {
     return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /**
-   * Cuts the band outside a closed line on the skin of a part off as a ring of its own, the bead of another colour round a shell (CX-61):
+   * Cuts the band outside a closed line on the skin of a part off as a ring of its own, the bead of another colour round a shell (CX-64):
    * the middle keeps a plug that goes through the ring (`cutBand`). `way`: the way the middle looks. The new parts are named as after any cut.
    */
   async bandCut(key: string, points: Vec3[], way: Vec3, fix = 0): Promise<SeamCutData> {
@@ -1442,7 +1442,7 @@ const api = {
           // What of the rim curls under rests on support: the seam can go to the line where the rim is widest instead, and that strip stays
           // on the body. It is offered beside the groove (lead, 2026-12-22: a seam in a groove is harder to see).
           const clear = clearRim(mesh, rim, off.way, { ...D.wayUp, ...D.layWay }, { ...E.clear, smoothMm: E.smoothMm }, gone, near), widest = clear && edgeLoop(mesh, clear.on, { ...E, outMm: 0 }, gone, hollow, near);
-          // Its band of another colour can come off as a ring of its own (CX-61): large enough, and its line with the rest goes most of the way round.
+          // Its band of another colour can come off as a ring of its own (CX-64): large enough, and its line with the rest goes most of the way round.
           const B = D.bandCut, ringMm2 = areaOf(Uint8Array.from(band, (v, t) => (v && rim[t] ? 1 : 0)));
           if (ringMm2 >= B.leastArea * areaOf(rim) && ringMm2 <= B.mostArea * areaOf(rim)) {
             const inner = edgeLoop(mesh, Uint8Array.from(rim, (v, t) => (v && !band[t] ? 1 : 0)), { ...E, outMm: 0 }, gone, hollow, near), long = (q: Vec3[]): number => q.reduce((s, a, i) => s + Math.hypot(...a.map((v, k) => v - q[(i + 1) % q.length]![k]!)), 0);

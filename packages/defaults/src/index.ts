@@ -372,7 +372,7 @@ export const splitterDefaults = {
    * covers `colourShare` of its skin. NOT TESTED in print.
    */
   /**
-   * A band of another colour round a part, the white bead round a turtle's shell, comes off as a ring of its own (CX-61; `bandCut.ts` in
+   * A band of another colour round a part, the white bead round a turtle's shell, comes off as a ring of its own (CX-64; `bandCut.ts` in
    * packages/mesh). The middle keeps a plug that goes through the ring: from the line between the two colours the wall goes straight in
    * for `edgeMm`, inward at 45 degrees for `lipMm`, the lip the ring lies on, and on leaning inward by `leanDeg`, so that skin of the band that curls under comes off with it. The line passes
    * straight over the end of a groove: its points further than `offMm` from the line evened out over `straightMm` are left out. The hole of the ring is wider by `gapMm`,

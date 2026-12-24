@@ -179,7 +179,7 @@ export const DRAWN_CLEANUP = 7;
  */
 export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; /** A plane the pocket round the foot ends at, on the side its normal points to: only with a foot. */ footStop?: { normal: [number, number, number]; point: [number, number, number] } }; cleanup?: number }
 /** The step for a cut along a line that was worked out, kept with the cleanup of now when it has a foot. */
-/** A band round a part cut off as a ring of its own, the bead of another colour round a shell (CX-61): `points` the line between the two, `way` the way the middle looks. Builds before it refuse a recipe with it. */
+/** A band round a part cut off as a ring of its own, the bead of another colour round a shell (CX-64): `points` the line between the two, `way` the way the middle looks. Builds before it refuse a recipe with it. */
 export interface BandStep { part: string; band: { points: [number, number, number][]; way: [number, number, number] } }
 export const loopStep = (part: string, edge: { loop: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; footStop?: { normal: [number, number, number]; point: [number, number, number] } }): LoopStep =>
   ({ part, loop: { points: edge.loop, way: edge.way, ...(edge.rim && { rim: true }), ...(edge.foot && { foot: edge.foot }), ...(edge.foot && edge.footStop && { footStop: { normal: edge.footStop.normal, point: edge.footStop.point } }) }, ...(edge.foot && { cleanup: CLEANUP }) });

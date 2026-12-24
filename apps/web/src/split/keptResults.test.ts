@@ -93,6 +93,7 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'a line drawn with dots', does: 'seamCut', made: (api) => api.seamCut('0', ring(8), false, true, undefined, CLEANUP) },
   { what: 'a line along an edge', does: 'loopCut', made: (api) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, CLEANUP) },
   { what: 'a cut along a line with a taper, by the splitting tools', does: 'outlineCut', made: (api) => api.outlineCut('0', taper(), CLEANUP) },
+  { what: 'a band cut off as a ring', does: 'bandCut', made: (api) => api.bandCut('0', ring(180), [0, 0, 1], CLEANUP) },
   { what: 'Enhance', does: 'enhance', made: (api) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2 }, []), again: (api, r: { levels: number }) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2, levels: r.levels }, []) },
   { what: 'Make lighter', does: 'lighten', made: (api) => api.lighten('0', { moveMm: 0.02, colour: 10 } as never), again: (api, r: { done: never }) => api.lighten('0', { moveMm: 0.02, colour: 10, done: r.done } as never) },
   { what: 'Get your model ready', does: 'makeReady', made: (api) => api.makeReady('0', { jobs: ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), again: (api, r: { done: { through?: unknown } }) => api.makeReady('0', { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 }, done: r.done as never }) },

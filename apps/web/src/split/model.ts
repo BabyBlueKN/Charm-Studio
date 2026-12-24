@@ -2913,9 +2913,11 @@ export async function cutPlan(most?: number): Promise<void> {
             renamePart(ring, item.name || 'Rim');
             made.push(ring);
           }
-          // What it went round keeps its name, its pins and its way on the plate.
+          // What it went round keeps its name, its pins (they follow a part that is cut again) and its way on the plate. The ring gets
+          // no pegs or pins: it lies on the lip of what goes through it, held between that and what that is seated on.
           if (middle && named) renamePart(middle, named);
-          if (middle && round) hold(round, middle, was);
+          if (middle && round && isShell(round)) set((n) => ({ lay: { ...n.lay, tilt: { ...n.lay.tilt, [middle]: 'best' } } }));
+          if (ring) holdJoints(Object.fromEntries(get().now.parts.map((p) => p.key).filter((k) => k !== ring).map((k) => [jointKey(ring, k), { mode: 'off' as const }])));
           continue;
         }
         if (item.plane) {
