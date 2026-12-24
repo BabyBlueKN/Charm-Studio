@@ -68,11 +68,9 @@ describe('opening a file and setting its size', () => {
     ['lowest-short.glb', glbOf(stored(-32768, 32767), 5122, true, [0.02, 0.03, 0.015]), [0.04, 0.06, 0.03], 1000],
     ['lowest-byte.glb', glbOf(stored(-128, 127), 5120, true, [0.02, 0.03, 0.015]), [0.04, 0.06, 0.03], 1000],
   ];
-  // Measured 2026-12-24 before any change: the two files with the lowest whole number come out 0.24 mm and 0.0009 mm too large on one
-  // side, without a word. Marked as failing until the reader is put right.
-  const wrong = (name: string): boolean => name.startsWith('lowest');
-  it.each(files.filter(([name]) => !wrong(name)))('%s: the size in the file is the size of the model', (...a) => sized(...a));
-  it.fails.each(files.filter(([name]) => wrong(name)))('%s: the size in the file is the size of the model', (...a) => sized(...a));
+  // Measured 2026-12-24 before the reader was put right: the two files with the lowest whole number came out 0.24 mm and 0.0009 mm too
+  // large on one side, without a word.
+  it.each(files)('%s: the size in the file is the size of the model', (...a) => sized(...a));
   async function sized(name: string, bytes: Uint8Array, inFile: Vec3, unitMm: number): Promise<void> {
     const o = await api.open(name, buffer(bytes)), r = defaultRecipe(o), off = Math.max(...o.size.map((v, k) => Math.abs(v - inFile[k]!) * unitMm));
     told.push(`open ${name}: size in the file off by ${off.toExponential(1)} mm`);
@@ -131,6 +129,22 @@ describe('a cut by hand', () => {
     expect(far).toBeLessThan(STILL_MM);
     expect(near).toBeLessThan(MOVED_MM);
     expect(outer).toBeLessThan(STILL_MM);
+  }, 120_000);
+});
+
+describe('a step that is meant to change the shape', () => {
+  it('making a place smooth says how far the surface moved, and that is how far it moved', async () => {
+    await fresh();
+    // The sharp rim at the top of the post, made round over 3 mm.
+    const { positions: p, indices: x } = postMesh, far = (t: number): number => Math.hypot(...[0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3 - [12, 0, 60][k]!));
+    let triangle = 0;
+    for (let t = 1; t < x.length / 3; t++) if (far(t) < far(triangle)) triangle = t;
+    const r = await api.smooth('0', [{ triangle, radiusMm: 3 }], false), measured = furthestFrom(skinOf(r.part), postMesh, undefined, 0.15);
+    told.push(`smooth the rim over 3 mm: said ${r.movedMm.toFixed(3)} mm, measured all over the new skin ${measured.toFixed(3)} mm; ${r.addedMm3.toFixed(2)} mm3 added`);
+    expect(r.movedMm).toBeGreaterThan(0.05);
+    expect(Math.abs(r.movedMm - measured)).toBeLessThan(0.05);
+    // Away from the place nothing moved.
+    expect(furthestFrom(skinOf(r.part), postMesh, (q) => Math.hypot(q[0] - 12, q[1], q[2] - 60) > 6, 0.7)).toBeLessThan(STILL_MM);
   }, 120_000);
 });
 
