@@ -132,7 +132,7 @@ function read(code: string, pieces: Rect[], objects: Rect[]): string {
     if (X) x = Number(X[1]);
     if (Y) y = Number(Y[1]);
     if (Z) z = Number(Z[1]);
-    if (/^support/i.test(feature) && prints && E && Number(E[1]) > 0 && pieces.some((b) => !isRim(b) && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) held += Number(E[1]) * Math.PI * 0.875 ** 2;
+    if (/^support/i.test(feature) && prints && (X || Y) && E && Number(E[1]) > 0 && pieces.some((b) => !isRim(b) && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) held += Number(E[1]) * Math.PI * 0.875 ** 2;
     if (!waiting || !prints || !E || !(Number(E[1]) > 0) || !(X || Y)) continue;
     const where = /prime tower/i.test(feature) ? 'prime tower' : pieces.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1) ? 'purge piece' : /^support/i.test(feature) ? 'support' : 'part';
     if (!from) { from = where; first[where] = (first[where] ?? 0) + 1; if (where === 'part') { const own = objects.find((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1)?.of, none = !pieces.some((b) => b.of === own && b.filament === tool + 1 && z > b.z0 + 0.01 && z < b.z1 + 0.05); if (none) noPlace++; if (bad.length < 60) bad.push(`z ${z.toFixed(1)} filament ${tool + 1} ${feature} at ${x.toFixed(0)},${y.toFixed(0)}${none ? ' (no place in the piece)' : ''}`); } }
