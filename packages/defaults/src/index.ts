@@ -531,6 +531,14 @@ export const splitterDefaults = {
     volumeMm3: 45, sizes: { normal: 45, medium: 25, small: 12 }, deepMm: 15, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, flatDeg: 35, shells: { top: 5, bottom: 3 }, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
+    /** What the piece is until somebody chooses: 'block', 'pot' or 'stand'. Change it here only. */
+    firstShape: 'block' as 'block' | 'pot' | 'stand',
+    /** What a purge piece can be instead of a block (slice 9, packages/bambu3mf/src/pieceShape.ts). NOT TESTED in print. */
+    shapes: {
+      stripMm: 1.3, footFrom: 4,
+      pot: { leastMm: 12, acrossMm: [36, 44, 52, 60], openMm: 26, floorMm: 1.2 },
+      stand: { leastMm: 15, wideMm: 30, deepMm: 20, mostTimes: 2, slotMm: [1.4, 2.6] as const, slotDeepMm: 12, leanDeg: 15 },
+    },
   },
   /**
    * The thin post beside a tip that may stay soft (W-70e, packages/bambu3mf/src/post.ts), for figures: a hollow square of up to `walls` walls, as wide as
@@ -1228,6 +1236,8 @@ export const printOptDefaults = {
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
+ * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
+ * figures with two sizes: at most 13 minutes of 95 and 3 g of 52 off the slicer; without it up to 100 minutes and 13 g.
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
@@ -1236,6 +1246,7 @@ export const printEstimateDefaults = {
   supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
+  strip: { movesMm: 60, walls: 0.5 },
 } as const;
 
 /**

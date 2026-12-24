@@ -7,6 +7,7 @@ import { modelingDefaults, ownPrintDefaults, printingDefaults, splitterDefaults 
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { headRoom, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
+import type { PieceShape } from './pieceShape';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED } from './writer';
@@ -29,6 +30,8 @@ export interface FigureInput extends FigureWay {
   alone?: boolean;
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
+  /** What the purge pieces are; without, plain blocks. */
+  shape?: PieceShape;
   /** One after another, but without purge pieces. */
   noPiece?: boolean;
   /** As in `BambuExportInput`. */
@@ -55,7 +58,7 @@ export function planFigure(catalog: BambuCatalog, printerId: string, { strategy,
   return { ok: true, plan: withOwnChanges(plan, changes) };
 }
 
-export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
+export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
   if (!parts.length) return fail('There is no part to save.');
@@ -108,7 +111,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   const withPosts = parts.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
   const boxesWith = boxes.map((b, i) => { const q = posts[i], m = q ? brimOf(parts[i]!) : 0; return q ? { ...b, min: [Math.min(b.min[0], q.x0 - m), Math.min(b.min[1], q.y0 - m), b.min[2]] as typeof b.min, max: [Math.max(b.max[0], q.x1 + m), Math.max(b.max[1], q.y1 + m), b.max[2]] as typeof b.max } : b; });
   const room = headRoom(presets, plan.machinePreset.name), build = (alone: boolean, posted: boolean): FigureResult => {
-    const around = posted ? boxesWith : boxes, laid = layOut({ parts: posted ? withPosts : parts, boxes: around, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
+    const around = posted ? boxesWith : boxes, laid = layOut({ parts: posted ? withPosts : parts, boxes: around, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);
