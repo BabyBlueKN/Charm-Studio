@@ -6,6 +6,7 @@ import type { KeptLink } from './designs';
 export * from './designs';
 export * from './models';
 export * from './shapes';
+export * from './results';
 
 /**
  * Local-first storage with one autosave record per browser tab.

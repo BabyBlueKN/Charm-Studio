@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
+import { sumOf, withRoom, type ResultLibrary } from './results';
 
 /**
  * 3D models opened in the 3D Splitter. The file is kept exactly as it came, once; what was done to it is a short list of
@@ -23,7 +24,8 @@ interface ModelsDB extends DBSchema {
 
 export class ModelLibrary {
   private dbp: Promise<IDBPDatabase<ModelsDB>> | null = null;
-  constructor(private readonly dbName = 'charm-studio-models') {}
+  /** `results`: what was worked out from these models. It makes room for them, and what belongs to a deleted one goes with it. */
+  constructor(private readonly dbName = 'charm-studio-models', private readonly results: ResultLibrary | null = null) {}
 
   private db(): Promise<IDBPDatabase<ModelsDB>> {
     this.dbp ??= openDB<ModelsDB>(this.dbName, 1, {
@@ -42,7 +44,10 @@ export class ModelLibrary {
     return (await (await this.db()).getAll('cards')).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   }
 
-  async add(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
+  add(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
+    return withRoom(this.results, () => this.write(fileName, data, name, recipe));
+  }
+  private async write(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
     const id = newId(), tx = (await this.db()).transaction(['cards', 'files', 'recipes'], 'readwrite');
     await Promise.all([
       tx.objectStore('files').put({ id, fileName, data }),
@@ -54,7 +59,10 @@ export class ModelLibrary {
   }
 
   /** False when the model was deleted meanwhile, for example in another window. */
-  async keep(id: string, recipe: unknown, change: Partial<Pick<ModelCard, 'name' | 'about' | 'picture'>>): Promise<boolean> {
+  keep(id: string, recipe: unknown, change: Partial<Pick<ModelCard, 'name' | 'about' | 'picture'>>): Promise<boolean> {
+    return withRoom(this.results, () => this.change(id, recipe, change));
+  }
+  private async change(id: string, recipe: unknown, change: Partial<Pick<ModelCard, 'name' | 'about' | 'picture'>>): Promise<boolean> {
     const tx = (await this.db()).transaction(['cards', 'recipes'], 'readwrite');
     const card = await tx.objectStore('cards').get(id);
     if (card) await Promise.all([tx.objectStore('cards').put({ ...card, ...change, savedAt: new Date().toISOString() }), tx.objectStore('recipes').put({ id, recipe })]);
@@ -70,7 +78,8 @@ export class ModelLibrary {
   }
 
   async remove(id: string): Promise<void> {
-    const tx = (await this.db()).transaction(['cards', 'files', 'recipes'], 'readwrite');
+    const db = await this.db(), file = this.results && (await db.get('files', id)), tx = db.transaction(['cards', 'files', 'recipes'], 'readwrite');
     await Promise.all([...(['cards', 'files', 'recipes'] as const).map((s) => tx.objectStore(s).delete(id)), tx.done]);
+    if (file) void this.results!.forget(sumOf(file.data));
   }
 }
