@@ -45,6 +45,7 @@ import { Taper } from './Taper';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, handleShort, holeNote } from './handleWords';
 import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
+import { FromPictures } from './FromPictures';
 import { artworkLongest, changedSettings, pictureDepth } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
 import { fmt } from './expr';
@@ -297,7 +298,7 @@ function StampGap({ stamp }: { stamp: StampNode }) {
 /** Line thickness, smooth lines and the inside, for the whole picture. */
 function StampLines({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const d = useMemo(() => designOf(stamp), [stamp]), ids = useMemo(() => d.entities.filter((e) => !e.excluded && !e.locked).map((e) => e.id), [d]);
-  return ids.length ? <LineSettings stamp={stamp} d={d} ids={ids} disabled={locked} plain /> : null;
+  return ids.length ? <><LineSettings stamp={stamp} d={d} ids={ids} disabled={locked} plain /><FromPictures stamp={stamp} ids={ids} design={d} locked={locked} /></> : null;
 }
 
 /**

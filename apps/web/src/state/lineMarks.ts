@@ -73,6 +73,25 @@ function givenBefore(design: CookieDesign, marks: Readonly<Record<string, LineMa
   return null;
 }
 
+/** The pieces whose lines the sliders of the whole picture change. */
+const livePieces = (d: CookieDesign) => d.entities.filter((e) => !e.locked && !e.excluded);
+/** What was asked of the lines of a picture, piece by piece; null for a piece where that is not known, such as after another edit. */
+export const knownMarks = (d: CookieDesign): (LineMark | null)[] => livePieces(d).map((e) => memory.get(keyOf(e)) ?? null);
+/** Names for the points of each piece of a picture as they are, and as they were before the lines were changed (null: not known). */
+export const pieceKeys = (d: CookieDesign): { now: string; mark: LineMark | null; was: string | null }[] =>
+  livePieces(d).map((e) => { const now = keyOf(e), mark = memory.get(now) ?? null; return { now, mark, was: mark && shapeKeyOf(mark.was) }; });
+/** Marks for a whole picture: with what was asked before, or with its lines as they are now for the start. */
+export const marksFor = (d: CookieDesign, asTheyAre = false): Record<string, LineMark> =>
+  Object.fromEntries(livePieces(d).map((e) => [e.id, asTheyAre ? { was: pieceShape(e), byMm: 0, smooth: 0, inside: 'drawn', ringMm: 0 } : markOf(e)]));
+
+/** Give a stamp lines that were worked out beforehand, so that the sliders know them. False when the stamp cannot take them. */
+export function putLines(stampId: NodeId, before: CookieDesign, after: CookieDesign, marks: Readonly<Record<string, LineMark>>, name: string): boolean {
+  keepGiven(before, marksFor(before));
+  if (!commitDesign(stampId, after, name).ok) return false;
+  for (const e of (docStore.project.nodes[stampId] as StampNode).artwork.design!.entities) if (marks[e.id]) remember(e, marks[e.id]!);
+  return true;
+}
+
 interface Open { stampId: NodeId; design: CookieDesign; /** The picture has no pieces yet: these are the ones it splits into, and a change makes them. */ split: StampNode['artwork'] | null; ids: string[]; marks: Record<string, LineMark> }
 interface LinesState {
   open: Open | null;
@@ -150,7 +169,7 @@ export async function setLines(change: LineChange): Promise<void> {
   }
 }
 
-const label = (c: LineChange) => (c.inside ? { drawn: 'Inside as drawn', filled: 'Fill in', hollow: 'Make hollow' }[c.inside] : c.smooth !== undefined ? 'Smooth lines' : 'Line thickness');
+const label = (c: LineChange) => (c.smooth !== undefined && c.widthMm !== undefined ? 'Lines' : c.inside ? { drawn: 'Inside as drawn', filled: 'Fill in', hollow: 'Make hollow' }[c.inside] : c.smooth !== undefined ? 'Smooth lines' : 'Line thickness');
 
 async function make(change: LineChange): Promise<boolean> {
   const { open, facts } = getState();
