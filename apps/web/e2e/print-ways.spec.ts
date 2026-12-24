@@ -178,6 +178,7 @@ test('our own support that only touches is an object by itself, and only when it
   await id(page, 'print-touch').selectOption('touch');
   await expect(id(page, 'print-touch-note')).toContainText('not tested');
   await whole(page, 'touching only');
+  await id(page, 'print-touch-note').scrollIntoViewIfNeeded();
   await shot(page, 'touch', 'Print tab: our own support only touches the parts (a try-out)');
   const touch = objects((await file(page, 'print-save')).bytes), with1 = touch.findIndex((o) => o.name === 'Part 1, support');
   expect(with1).toBeGreaterThan(0);
