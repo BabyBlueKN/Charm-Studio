@@ -119,13 +119,13 @@ function areasAt(z: number, p: ArrayLike<number>, t: ArrayLike<number>, triangle
   return out;
 }
 
-const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Mesh => ({
+export const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Mesh => ({
   positions: [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 
 /** Layers of one height, or with the tops that are given. Numbers of layers are counted from 0, borders from the plate. */
-function layersOf(of: number | readonly number[], topMm: number) {
+export function layersOf(of: number | readonly number[], topMm: number) {
   if (typeof of === 'number') {
     const count = Math.max(1, Math.round(topMm / of));
     // What ends on the border of two layers belongs to the lower one.
@@ -140,10 +140,10 @@ function layersOf(of: number | readonly number[], topMm: number) {
 /**
  * The purge piece for a part that stands on z = 0, or null when it never changes filament. `layerMm`: the layer height it is printed with, or the top of every layer.
  * Every filament of a layer has a place of its own in the piece, and only on layers where the part uses it too, so the piece adds no change.
- * `wish`: where its corner should stand; it goes to the nearest place that is right.
+ * `wish`: where its corner should stand; it goes to the nearest place that is right. `beside`: what stands beside the part and is printed with it.
  */
-export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules, wish?: readonly [number, number]): PurgePiece | null {
-  const { positions: p, indices: t, paint } = part, n = t.length / 3;
+export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules, wish?: readonly [number, number], beside?: Mesh): PurgePiece | null {
+  const { paint } = part, n = part.indices.length / 3, own = part.positions.length, both = beside && { p: [...Array.from(part.positions), ...Array.from(beside.positions)], t: [...Array.from(part.indices), ...Array.from(beside.indices, (i) => i + own / 3)] }, p = both?.p ?? part.positions, t = both?.t ?? part.indices;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
   for (let i = 0; i < p.length; i += 3) {
     x0 = Math.min(x0, p[i]!); x1 = Math.max(x1, p[i]!);
@@ -160,6 +160,8 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
     const below = up / long > flat ? r.shells.top : r.spreadLayers, above = -up / long > flat ? r.shells.bottom : r.spreadLayers;
     for (let k = Math.max(0, a - below); k <= Math.min(layers - 1, b + above); k++) uses[k]!.add(f);
   }
+  // It brings no filament that its part does not print there, but it is an area of its own.
+  for (let q = n; q < t.length / 3; q++) { const z = [0, 1, 2].map((k) => p[3 * t[3 * q + k]! + 2]!); for (let k = Math.max(0, L.above(Math.min(...z))); k <= Math.min(layers - 1, L.below(Math.max(...z))); k++) crossing[k]!.push(q); }
   let last = -1, changes = 0;
   uses.forEach((s, k) => { if (s.size > 1) { last = k; changes += s.size - 1; } });
   if (last < 0) return null;

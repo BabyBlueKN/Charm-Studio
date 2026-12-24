@@ -70,12 +70,13 @@ export const splitterDefaults = {
   /**
    * Check before printing (CX-49), over the parts of a split figure. A wall is too thin under the width of the nozzle
    * (`project.nozzleMm`), but only where it goes on for `thinReachNozzles` nozzles around a point: the sharp edge of a tapered seam
-   * is narrower than that. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
+   * is narrower than that. A flake is thinner than `flakeNozzles` nozzles (0.1 mm: under what a slicer makes a line of) for
+   * `flakeReachNozzles` nozzles around a point, which is less far than a wall: a cut that grazes a wall leaves such. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
    * of a cut. A part does not go in where more than `snagLeastMm2` stands in the way by more than `snagMm`; less gives way or is sanded
    * off. `nearMm` is more than the widest room between a part and its place (`pegs.endGapMm`, `curveCut.footGapMm`).
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
-  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
   /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**
@@ -531,6 +532,11 @@ export const splitterDefaults = {
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
   },
+  /**
+   * The thin post beside a tip that may stay soft (W-70e, packages/bambu3mf/src/post.ts), for figures: a hollow square of up to `walls` walls, as wide as
+   * the time of a layer asks for. Sizes from sliced files (tools/bambu/even-check.ts). NOT TESTED in print. Its foot is that of the purge piece.
+   */
+  post: { tipSeconds: 1.2, leastMm: 6, mostMm: 25, slender: 8, walls: 4, roomMm: 4, showsMm: 2 },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /**
@@ -1233,12 +1239,14 @@ export const printOptDefaults = {
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
+ * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9,
   flush: { least: 130, lighter: 450, darker: 40, flow: 12 },
   supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
   gloss: { plain: 1.35, painted: 1.6 },
+  post: { seconds: 0.55, grams: 0.7 },
 } as const;
 
 /**

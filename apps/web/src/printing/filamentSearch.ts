@@ -31,12 +31,12 @@ function colourWords(f: FilamentProduct, text: string): string[] {
   return words(text).filter((w) => !i.text.includes(w));
 }
 
-const EASY_FIRST = ['PLA', 'PETG'];
-const ease = (f: FilamentProduct) => (EASY_FIRST.includes(f.type) ? EASY_FIRST.indexOf(f.type) : EASY_FIRST.length);
+/** PLA is always on top (owner, 2026-12-24), then its blends such as PLA-CF, then PETG; what only holds a print up comes last. */
+const ease = (f: FilamentProduct) => (f.support ? 4 : f.type === 'PLA' ? 0 : /^PLA\b/.test(f.type) ? 1 : f.type === 'PETG' ? 2 : 3);
 
 /**
  * Products that match, best first: the name starts with the search, then every word in the name, then
- * by colour; PLA and PETG before other materials, plain names before longer ones. No search keeps the catalogue's order.
+ * by colour; PLA before other materials, plain names before longer ones. Without a search PLA comes first and the rest keeps the catalogue's order.
  */
 export function searchFilaments(list: readonly FilamentProduct[], q: FilamentQuery): FilamentProduct[] {
   const phrase = fold(q.text.trim());
@@ -48,7 +48,7 @@ export function searchFilaments(list: readonly FilamentProduct[], q: FilamentQue
     if (rest.length && !i.colours.some((c) => rest.every((w) => c.includes(w)))) continue;
     hits.push({ f, rank: rest.length ? 2 : i.name.startsWith(phrase) ? 0 : 1 });
   }
-  if (phrase) hits.sort((a, b) => a.rank - b.rank || ease(a.f) - ease(b.f) || a.f.name.length - b.f.name.length);
+  hits.sort((a, b) => (phrase ? a.rank - b.rank || ease(a.f) - ease(b.f) || a.f.name.length - b.f.name.length : ease(a.f) - ease(b.f)));
   return hits.map((h) => h.f);
 }
 

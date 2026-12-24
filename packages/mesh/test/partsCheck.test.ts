@@ -70,6 +70,30 @@ describe('check before printing: walls too thin for the nozzle', () => {
     const spike = engine.Manifold.cylinder(12, 2, 0, 48);
     expect(find([meshOf(spike)])).toEqual([]);
   });
+  describe('flakes', () => {
+    const flake = { flakeMm: D.partsCheck.flakeNozzles * D.project.nozzleMm, flakeReachMm: D.partsCheck.flakeReachNozzles * D.project.nozzleMm };
+    /** A block with a fin on its top that leans over at 30 degrees: `wide` mm from foot to edge, `mm` thick, 12 mm long. */
+    const finned = (wide: number, mm: number): TriMesh => meshOf(block([0, 0, 0], [20, 15, 6]).add(block([0, 0, 0], [wide + 0.2, 12, mm]).rotate([0, -30, 0]).translate([8, 1.5, 5.9])));
+    it('names a flake 1.3 mm wide and 0.06 mm thick, which is too narrow to count as a thin wall', () => {
+      expect(find([finned(1.3, 0.06)])).toEqual([]);
+      const found = find([finned(1.3, 0.06)], [], flake);
+      expect(found.map((f) => f.kind)).toEqual(['thin']);
+      expect(found[0]!.mm).toBeLessThan(0.1);
+      expect(found[0]!.flake).toBe(true);
+      expect(found[0]!.areaMm2).toBeGreaterThan(8);
+      expect(span(found[0]!, 2)[0]).toBeGreaterThan(5.5);
+    });
+    it('says nothing of the same fin when it is 0.2 mm thick, nor of one 0.3 mm wide', () => {
+      expect(find([finned(1.3, 0.2)], [], flake)).toEqual([]);
+      expect(find([finned(0.3, 0.06)], [], flake)).toEqual([]);
+    });
+    it('still says nothing of edges that run out to nothing, and names a thin wall once', () => {
+      for (const degrees of [45, 30, 20, 12]) expect(find([wedge(degrees)], [], flake), `${degrees} degrees`).toEqual([]);
+      expect(find([meshOf(engine.Manifold.cylinder(12, 2, 0, 48))], [], flake)).toEqual([]);
+      expect(find([box(20, 15, 0.25)], [], flake).map((f) => f.flake)).toEqual([undefined]);
+      expect(find([box(20, 15, 0.06)], [], flake)).toHaveLength(1);
+    });
+  });
   it('does say so of an edge as flat as paper, which would be missing for many millimetres', () => {
     expect(find([wedge(3)]).map((f) => f.kind)).toEqual(['thin']);
   });

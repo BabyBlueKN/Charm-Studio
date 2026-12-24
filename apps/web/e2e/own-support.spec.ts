@@ -110,7 +110,10 @@ for (const theme of ['light', 'dark'] as const) {
     // The check does not take our support for a fault of the part.
     await side(page, 'save', 'model-before-print');
     await page.getByTestId('before-print-go').click();
-    await expect(page.getByTestId('before-print-verdict')).toContainText('Nothing found', { timeout: 120_000 });
+    await expect(page.getByTestId('before-print-verdict')).toBeVisible({ timeout: 120_000 });
+    // The cut leaves a thin edge on the body beside its neck, which the check names; nothing on the shell that stands on our support.
+    await expect(page.getByTestId('before-print-fault').filter({ hasText: 'Shell' })).toHaveCount(0);
+    await expect(page.locator('[data-testid="before-print-fault"]:not(:has-text("Thin edge"))')).toHaveCount(0);
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
     // The other way, and back with Undo.
     await side(page, 'save', 'model-print');
