@@ -30,6 +30,12 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0
 export const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const corner = (p: Float32Array, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 
+/**
+ * The parts as pegs and magnets saw them before peg layout 7: skin that was repainted, simplified or repaired (`source` below -1) counted as
+ * the face of a cut. Only so are those of a split kept then made again where they were; from 7 on it is skin.
+ */
+export const seenBefore = (parts: readonly Local[]): Local[] => parts.map((p) => ({ ...p, source: p.source.map((s) => Math.max(s, -1)) }));
+
 interface Sample { at: Vec3; normal: Vec3; area: number }
 
 /** Points all over the cut faces of one part where the other lies against them, or across from them within `nearMm`. (As `facesOf` in pegs.ts, which keeps it to itself.) */
@@ -37,7 +43,7 @@ function samplesOf({ positions: p, indices: x, source }: Local, other: TriTree, 
   const tris: { a: Vec3; u: Vec3; v: Vec3; normal: Vec3; area: number }[] = [];
   let all = 0;
   source.forEach((from, t) => {
-    if (from >= 0) return;
+    if (from !== -1) return;
     const [a, b, c] = [0, 1, 2].map((k) => corner(p, x[3 * t + k]!)) as [Vec3, Vec3, Vec3];
     if ([0, 1, 2].some((k) => Math.max(a[k]!, b[k]!, c[k]!) < box[k]! - nearMm || Math.min(a[k]!, b[k]!, c[k]!) > box[k + 3]! + nearMm)) return;
     const u = along(b, a, -1), v = along(c, a, -1), n = cross(u, v), area = Math.hypot(...n) / 2;
@@ -179,7 +185,7 @@ export class Joint {
         for (let t = 0; t < x.length / 3; t++) {
           const world = [0, 1, 2].map((i) => corner(p, x[3 * t + i]!)) as [Vec3, Vec3, Vec3], q = world.map((c) => flat(c, z)) as [Flat, Flat, Flat];
           if ([0, 1, 2].some((i) => Math.max(q[0][i]!, q[1][i]!, q[2][i]!) < lo[i]! || Math.min(q[0][i]!, q[1][i]!, q[2][i]!) > hi[i]!)) continue;
-          const cut = !source || source[t]! < 0;
+          const cut = !source || source[t] === -1;
           tris.push({ p: q, cut, face: !!source && cut && z * dot(unit(cross(along(world[1], world[0], -1), along(world[2], world[0], -1))), way) < -NEARLY });
         }
       };

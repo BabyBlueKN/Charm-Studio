@@ -7,6 +7,19 @@ import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group, Pick, Segments } from './parts';
 
+/** How one part lies, when it is not to lie as all parts do. Stands in "For one part only". */
+export function PartWay({ part: key, disabled }: { part: string; disabled: boolean }) {
+  const s = useModel(), { lay } = s, p = s.now.parts.find((q) => q.key === key), way = lay.hand?.[key], goal = lay.on ? lay.goal ?? null : null;
+  if (!p) return null;
+  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal || way === 'own' ? [{ id: 'own' as const, name: 'As in 3D Splitter' }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
+  return (
+    <div data-testid="print-part-way">
+      <Pick label="How it lies" value={way ?? 'all'} options={ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => setPartWay(key, id === 'all' ? null : id)} />
+      {way && <p className="print-back"><button type="button" className="link-btn" disabled={disabled} aria-label={`${back}: ${partNamed(s, p)}`} data-testid="print-part-back" onClick={() => setPartWay(key, null)}>{back}</button></p>}
+    </div>
+  );
+}
+
 /** What each is for, as long as its cost is not known. */
 const FOR = { looks: 'Marks and wide layer lines go where nobody looks.', simple: 'Flat and firm on the plate, with little support.', strong: 'Layers run along thin places, so they should break less easily.' } as const;
 
@@ -26,7 +39,6 @@ export function PartWays({ disabled }: { disabled: boolean }) {
     'A part that leans gets a thin support of its own at faces that are hidden when the parts are together. Break it off by hand after printing.',
     'All of this is an estimate. Nothing was tested in print yet.',
   );
-  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal ? [{ id: 'own' as const, name: 'As in 3D Splitter' }] : [])];
   return (
     <Group title="How should the parts lie?" testId="print-ways" help={<HelpMark name="How do the three ways differ?" testId="print-ways-help">{help}</HelpMark>}>
       <Segments label="How should the parts lie?" value={goal} options={GOALS.map((id) => ({ id, name: GOAL_NAMES[id] }))} disabled={disabled} testId="print-way" onChoose={setGoal} />
@@ -34,18 +46,7 @@ export function PartWays({ disabled }: { disabled: boolean }) {
         {s.wayProblem ? `What it costs could not be worked out: ${s.wayProblem}` : lost.length > 0 ? `What it costs could not be worked out for ${lost.map((p) => partNamed(s, p)).join(', ')}.` : line ? line : `Working out what each costs: ${left} of ${parts.length} parts to go`}
       </p>
       {falls.length > 0 && <p className="print-hint" role="status" data-testid="print-ways-falls">{listed(falls)} may fall over while {falls.length === 1 ? 'it prints' : 'they print'}. Leave the supports of Bambu Studio on.</p>}
-      <details className="print-more print-by-hand" data-testid="print-by-hand">
-        <summary><span>Choose for one part</span><small>{byHand.length ? `${byHand.length} chosen by hand` : ''}</small></summary>
-        {parts.map((p) => {
-          const name = partNamed(s, p), way = hand[p.key];
-          return (
-            <div key={p.key} data-testid="print-part-way">
-              <Pick label={name} value={way ?? 'all'} options={way === 'own' && !goal ? [...ways, { id: 'own' as const, name: 'As in 3D Splitter' }] : ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => setPartWay(p.key, id === 'all' ? null : id)} />
-              {way && <p className="print-back"><button type="button" className="link-btn" disabled={disabled} aria-label={`${goal ? 'Lay it as all parts' : 'Lay it as before'}: ${name}`} data-testid="print-part-back" onClick={() => setPartWay(p.key, null)}>{goal ? 'Lay it as all parts' : 'Lay it as before'}</button></p>}
-            </div>
-          );
-        })}
-      </details>
+      {byHand.length > 0 && <p className="print-hint" data-testid="print-by-hand">{listed(byHand.map((p) => partNamed(s, p)))} {byHand.length === 1 ? 'lies' : 'lie'} as chosen under “For one part only”.</p>}
     </Group>
   );
 }

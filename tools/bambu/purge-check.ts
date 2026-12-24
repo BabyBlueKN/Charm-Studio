@@ -94,8 +94,9 @@ function piecesOf(z: Record<string, Uint8Array>): { pieces: Rect[]; objects: Rec
 }
 const slice = (file: string): Promise<string[]> => {
   const dir = join(out, `${basename(file, '.3mf')}-sliced`), where = piecesOf(unzipSync(readFileSync(file)));
-  mkdirSync(dir, { recursive: true });
-  return new Promise((done) => spawn(exe, ['--outputdir', dir, '--slice', '0', '--export-3mf', 'sliced.3mf', file], { cwd: dir, stdio: 'ignore' }).on('exit', () => {
+  // A settings folder of its own, never the one of the installed program.
+  mkdirSync(join(dir, 'data'), { recursive: true });
+  return new Promise((done) => spawn(exe, ['--datadir', join(dir, 'data'), '--outputdir', dir, '--slice', '0', '--export-3mf', 'sliced.3mf', file], { cwd: dir, stdio: 'ignore' }).on('exit', () => {
     const made = join(dir, 'sliced.3mf'), name = basename(file, '.3mf');
     if (!existsSync(made)) return done([`${name}: NOT SLICED ${existsSync(join(dir, 'result.json')) ? readFileSync(join(dir, 'result.json'), 'utf8').replace(/\s+/g, ' ').slice(0, 260) : ''}`]);
     const z = unzipSync(readFileSync(made)), info = strFromU8(z['Metadata/slice_info.config']!), per = [...info.matchAll(/<plate>([\s\S]*?)<\/plate>/g)].map((m) => m[1]!);

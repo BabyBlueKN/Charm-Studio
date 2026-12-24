@@ -282,6 +282,9 @@ export function primeTowerGroups(project: Project, plateOf: ReadonlyMap<string, 
   return out;
 }
 
+/** Layer heights the user chose in place of the profile's, mm: of the whole part, of its fine places, and the first layer. */
+export interface OwnLayers { layerMm?: number; fineMm?: number; firstMm?: number }
+
 export function planPrint(
   cat: BambuCatalog,
   setup: PrinterSetup,
@@ -289,6 +292,7 @@ export function planPrint(
   kind: StrategyKind,
   custom: CustomStrategy | null = null,
   shared: readonly SharedLayering[] = [],
+  own: OwnLayers = {},
 ): PlanResult {
   const sc = checkSetup(cat, setup);
   if (!sc.model || !sc.preset) return { ok: false, error: sc.issues[0]?.message ?? 'The printer setup is not supported.' };
@@ -308,14 +312,16 @@ export function planPrint(
   }
   const nozzle = mp.nozzleMm;
   const { structural, precision } = pickPresets(kind, procs, mp, nozzle, custom);
-  const structuralLayer = kind === 'custom' ? custom!.structuralLayerMm : structural.layerHeightMm;
-  const precisionLayer = kind === 'custom' ? custom!.precisionLayerMm : precision.layerHeightMm;
+  const structuralLayer = own.layerMm ?? (kind === 'custom' ? custom!.structuralLayerMm : structural.layerHeightMm);
+  const precisionLayer = own.fineMm ?? (kind === 'custom' ? custom!.precisionLayerMm : precision.layerHeightMm);
   const process = structural;
   const base = process.settings;
-  const first = firstLayer(process);
+  const first = own.firstMm ?? firstLayer(process);
   const zoned = kind === 'intelligent' || kind === 'custom';
   const globalSettings: Settings = {};
   if (kind === 'max-detail') globalSettings.resolution = String(printOptDefaults.maxDetailResolutionMm);
+  if (own.layerMm !== undefined) globalSettings.layer_height = String(own.layerMm);
+  if (own.firstMm !== undefined) globalSettings.initial_layer_print_height = String(own.firstMm);
 
   const rangesFor = (regions: readonly FeatureRegion[]): PlanRange[] => {
     const ranges: PlanRange[] = [];
@@ -378,7 +384,7 @@ export function planPrint(
 
   const notes: string[] = [];
   if (zoned) notes.push(`Structural regions: ${structuralLayer} mm layers from "${structural.name}". Precision regions: ${precisionLayer} mm layers and the walls of "${precision.name}".`);
-  else notes.push(`Every object prints with "${process.name}" (${process.layerHeightMm} mm layers).`);
+  else notes.push(`Every object prints with "${process.name}" (${structuralLayer} mm layers).`);
   for (const g of shared) {
     if (zoned && g.ids.filter((id) => sharedRanges.has(id)).length > 1)
       notes.push(`${g.label} uses more than one filament, so Bambu Studio adds a prime tower and needs every part on it to share the same layer heights: its parts use one set of height ranges that keeps every part's critical heights.`);
