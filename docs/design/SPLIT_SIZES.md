@@ -65,23 +65,27 @@ Not measured: the cutting tools "Click a part", "Draw around it" and "Straight c
 
 Everything else was inside its limit and is unchanged.
 
-### Flakes: named, still made (open)
+### Flakes, the spike and the rim of an eye: no longer made (cleanup 14, CX-65)
 
-The check before printing names a flake or a flat edge as "Thin edge": "The edge here is thinner than 0.1 mm. It may come out a little open, or as a loose fin." It is something to look at, not a fault.
+New splits only: a split kept before is made again as it was. Numbers from the two figures at 150 mm, before and after. Nothing here was printed.
 
-Where they come from, on the two figures:
+| What | Before | After |
+| --- | --- | --- |
+| Spike of the body beside the left arm, second figure | the body reaches 48.1 mm to that side | 42.4 mm: gone |
+| Skin of that body with its other side nearer than 0.05 / 0.1 mm | 86 / 106 mm2 | 23 / 38 mm2 |
+| "Thin edge" on that body, in the check before printing | 4 places (7.0, 4.1, 3.4, 2.2 mm2) | 2 places (1.6 and 1.5 mm2) |
+| How far the seam of the shell lies from its line at most | 7.6 mm | 1.65 mm |
+| Eyes of the first figure: "Thin edge", and slits right through the rim | one on each eye (4.9 and 7.1 mm2), 4 slits each | none, none |
+| Eyes of the second figure: slits through the rim | 8 and 2 | none |
 
-- **The rim of a shell.** The cut goes outward from the loop as a straight sheet through the groove. Beside the loop the bead of the shell is round, so the sheet runs up to 0.1 mm under its skin for about 1.5 mm before it comes out into the air. That slice of the bead's skin stays on the body as a flake with slits in it.
-- **The rim of an eye.** The wall of its seat meets the skin at a small angle, so the eye runs out to a feather edge: under 0.1 mm thick for 0.2 mm on average, more than 0.6 mm in places.
+Why they were made, and what is done now:
 
-Two ways to stop making the flakes of the shell were tried on 2026-12-24 and taken back:
+- **The groove of a shell.** The sheet of the cut went outward the way the skin faces on average, at most 75 degrees up. The groove is open only in a narrow fan, so the sheet ran under the skin of the bead (flakes), and beside an arm through the rim (the spike). Now it looks which ways are clear at each place and takes those, turning as little as it can from one place to the next (`clearest`). The line of the cut is moved to the bottom of the groove, by 1 mm at most, where it lay on the side of the bead (`intoFold`): the strip between the two stayed on the body as a thread. Sizes: `splitterDefaults.edgeCut.clean`.
+- **The rim of an eye.** The slope behind an eye began 0.2 mm under its edge. Where a groove runs round the eye, the skin goes down faster than the slope, and the slope came out through it. Now 0.42 mm, one printed line, is left between the two, measured straight back (`splitterDefaults.inlaySkinMm`). Outline, back and plug stay as they were; the eye is up to 0.7 mm deeper, its hole as well, and the room beside the longer straight wall is the same 0.15 mm. Where the body has no room for that, the eye is cut as before.
 
-1. A tool made of the flake's own skin (a prism for every triangle, then one slab), cut out of the body and joined to the shell. The flake is one sheet from 0 to 0.4 mm thick: the tool's sides cut it into hundreds of bits and leave films thinner than the rounding of a saved number. The cut then fails its own checks (hollow, thickness, crossing), and joining so many bits stops the cutting library.
-2. The body cut once more with the same tool moved 0.1 mm its way, and what is small and under it given to the shell. It passes the checks and moves 7 flakes (0.9 mm3), but it also slices a 0.1 mm layer wherever the sheet goes through solid material, and after putting those together again the check finds more thin places than before (41 mm2 against 12). One flake of 2.5 mm3 is larger than the limit that tells a flake from a layer.
+What is left: a spur of 1.6 mm2 beside the right arm, a sharp corner of 1.5 mm2 where the shell and the head meet (out of sight), short teeth under 0.3 mm along the lower edge of the shell's seat, and a fin of about 0.1 mm at the top of one eye of the second figure, where the seam itself lies on the side of a groove.
 
-The band cut of CX-64 (the rim as a ring of its own) does not change this: the flakes are made by the groove cut between shell and body, which stays as it is, and they stay on the body.
-
-What would do it: the sheet follows the skin of the bead until the bottom of the groove (or the loop is moved to where the straight sheet leaves the skin), so that no slice is made. That is a change of the tool for the rim, with a new cleanup number. The flat at the end of an eye's taper was not tried.
+Two other ways were tried on 2026-12-24 and taken back: a tool made of the flake's own skin (hundreds of bits, and the cut fails its checks), and the body cut once more 0.1 mm lower (more thin places than before).
 
 ## The limits (error budget)
 
@@ -114,7 +118,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | Bodies that run into each other, or one inside another | Named ("Pieces that run into each other"), no cutting tool until repaired. |
 | A hollow model (inner body wound from inside) | Cut right: both parts hollow, volumes add up. |
 | Bodies apart | Cut right where the plane meets them; a part is one piece each. |
-| Surface that passes through itself | Named ("it can still be cut"). A cut through such a place is refused: "The cut did not pass its checks (skin). Move the plane a little and try again." Told, but the words do not point at the cause. Open: say that the surface passes through itself there. |
+| Surface that passes through itself | Named ("it can still be cut"), and most such models are cut right. A cut that fails because of it says so: "The surface of this model passes through itself, so this cut cannot be made. Cut somewhere else, or repair the model first.", with a button "Repair it" beside it when the app can repair it. A model that is cut already says to undo the cuts first; one that cannot be repaired without harm says that. |
 | Very thin (0.3 mm sheet) | Cut exactly. The check before printing names walls under the nozzle width that go on for 1.5 mm. See "thin flakes" below. |
 | Tiny (0.6 mm) and huge (2 m) | Cut exactly (2 m: within 0.0002 mm). The size field takes 5 to 2000 mm. |
 | A cut that misses, or lies on a face (a part with no volume) | Refused: "The plane does not pass through the model." |
@@ -128,7 +132,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | The size changed after cutting | Cannot happen in the app: once there is a cut the height cannot be typed ("Undo the cuts to change that"), so room and connectors are never scaled with the model. A part scaled later in a slicer has its room scaled with it: 0.15 mm at 80 % is 0.12 mm. Nothing in the app can tell. |
 | Size not in the file, or its unit guessed | Told when the model opens (fixed here; before: only behind "?"). |
 | Wrong size from a GLB with whole numbers | Fixed here. |
-| **Thin flakes nobody mentions** | Along a groove cut the body of the second figure keeps flakes about 1.3 mm wide and under 0.1 mm thick (median 0.06), with 35 slits between them. The check before printing says nothing: a thin wall counts only where it goes on for 1.5 mm (3.75 nozzles), so that the sharp edge of a tapered seam is not named. Not fixed here: the flakes come from the groove tool (owned by another change), and lowering the reach would name every tapered edge. Open. |
+| Thin flakes along a groove | Not made any more by new cuts (cleanup 14), and named by the check when a model has them. See "Flakes" above. |
 | Hairs of one part's skin on its neighbour | Taken by the cut since cleanup 13 (0.1 mm bead); 0.017 mm3 of them is left in the 0.5 mm room of one foot pocket. |
 
 ## What only a print can tell
