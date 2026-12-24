@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import AxeBuilder from '@axe-core/playwright';
+import { settle } from './reach';
 
 test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
@@ -57,6 +58,8 @@ const design = (page: Page) => page.evaluate(() => {
 });
 
 async function scan(page: Page) {
+  // Buttons fade for a moment after a change of theme: their colours count once that is over.
+  await settle(page);
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
   expect(violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
 }
