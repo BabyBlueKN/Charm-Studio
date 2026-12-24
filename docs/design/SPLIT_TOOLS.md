@@ -60,6 +60,21 @@ So the engine is ahead in most rows, and the way to it is behind. The two rows w
 
 A design kept before this opens as it was cut: new cuts get a new recipe value that older builds refuse.
 
+All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/click-a-part` (2026-12-23).
+
+## As built, and where it departs from the design
+
+- **Where it is.** `cutTool.ts` has the steps and what can be taken back, `ToolFrame.tsx` the bar, the panel and the four buttons, `toolDesk.ts` what is asked of the model's worker, `pickJob.ts` with `pick.worker.ts` what a click takes. `LightUp` in `packages/render` draws what is lit up. There is no second engine: dots, joints, plugs and seams are the ones there were.
+- **A new kind of step** in a kept split, `outline`: the line, the way the piece comes off, its plug or none, and every number it was made with, so that it is made again byte for byte whatever the defaults are by then. Builds from before refuse it. Peg and round pin, and a taper on a flat cut, are joints as before.
+- **An uneven line** gets a taper, which can follow it. A peg or a pin needs a flat face, so with those the cut goes flat a little behind the line, as Draw dots always did. The face shown there is a close one, not the exact one.
+- **Which connector first.** An eye, a mouth, a belly or a claw: taper. Anything else: a peg where the cut is flat and wide enough, else a taper. Where nothing fits, such as a small claw: none, only the face is shown, and it says that the part is too small for a connector.
+- **The view comes closer** when a cut is checked, and looks at it from the side the piece comes off to. After it all of the model is seen again. A dot on the far side shows a hand, and a click on it turns the model to it. It is never dragged from there.
+- **By name.** A list of what was found (arms, legs, eyes) chooses without pointing. It is the way by keyboard, and the view turns to what was chosen.
+- **The old sections stay for now.** "Split off an object" and "Cut straight" still have what the tools do not: the brush, colours, a slanted cut by numbers, dividing a large part. They go when the tools have those too.
+- **Magnets** are not offered while a cut is checked. They are chosen after it, with the joint, as before.
+- **What only the cut finds out.** The check looks at the face and the connector. That a part is joined to something else as well, beside the line, is found when it is cut: nothing is cut then, it says why, and offers to cut flat there instead.
+- **Not yet.** Dots cannot be set by keyboard. One click takes one claw, not all of a foot at once.
+
 ## Done means
 
 - The two real figures: every limb, eye and claw that the owner takes off by hand comes off with **Click a part** in at most three clicks, and the same ones with **Draw around it**. Pictures with the parts fully apart, from the front and from behind.

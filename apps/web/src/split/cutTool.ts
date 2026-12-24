@@ -102,7 +102,7 @@ function look(part: string): void {
   lineAhead(part);
   const mine = ++looks;
   set({ looked: false, names: [] });
-  askModel((a) => a.pickReady(part) as Promise<PickName[]>).then((names) => { if (mine === looks) set({ looked: true, names }); }, (e: unknown) => { if (mine === looks && toolOpen()) set({ working: null, problem: { text: wordsOf(e), fix: 'draw' } }); });
+  askModel((a) => a.pickReady(part) as Promise<PickName[]>).then((names) => { if (mine !== looks) return; set({ looked: true, names }); if (under && !hovering) void light(); }, (e: unknown) => { if (mine === looks && toolOpen()) set({ working: null, problem: { text: wordsOf(e), fix: 'draw' } }); });
 }
 
 export function openTool(kind: ToolKind, keys = false): void {
@@ -160,10 +160,11 @@ let under: { part: string; from: Vec3; way: Vec3 } | null = null, hovering = fal
 /** The pointer rests on the model: what a click there takes lights up. */
 export function toolHover(part: string, from: Vec3, way: Vec3): void {
   const s = get();
-  if (s.kind !== 'click' || s.step !== 'choose' || !s.looked) return;
+  if (s.kind !== 'click' || s.step !== 'choose') return;
   under = part === s.part ? { part, from, way } : null;
   if (!under) { if (s.hover) set({ hover: null }); return; }
-  if (!hovering) void light();
+  // What the pointer rests on while the model is looked over lights up right after it.
+  if (s.looked && !hovering) void light();
 }
 async function light(): Promise<void> {
   hovering = true;
