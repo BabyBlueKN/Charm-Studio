@@ -8,6 +8,7 @@ import type { FilamentSlot } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
+import type { PieceShape } from './pieceShape';
 import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
 import type { PartInput } from './writer';
@@ -33,6 +34,8 @@ export interface PrintOrder {
   alone?: boolean;
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
+  /** What the purge pieces are; without, plain blocks. */
+  shape?: PieceShape;
   /** One after another, but without purge pieces: the first plastic after a change goes into the part. */
   noPiece?: boolean;
   /** `OrderPart.pieceAt` of the parts of a design, by their ids. */
@@ -43,7 +46,7 @@ export interface Ordered {
   /** The filaments of each plate, counted from 1. */
   plates: number[][];
   /** Plates printed one part after another, and the plastic in their purge pieces. */
-  turns: { plates: number; pieces: number; purgeMm3: number };
+  turns: { plates: number; pieces: number; purgeMm3: number; /** How many of the pieces are something useful, when there are some. */ shaped?: number };
   /** Where the purge pieces and the posts stand, each on its plate, which is counted from 0. */
   pieces: PieceArea[];
   /** Where each part lies, in the order the parts were given. Only with `layoutOnly`. */
@@ -68,6 +71,8 @@ export interface PieceBlock {
   from: [number, number];
   /** Without the foot. */
   size: [number, number, number];
+  /** What it became: see `PurgePiece`. */
+  shape: PieceShape;
   /** Plastic in it, and the changes it is there for. */
   mm3: number;
   changes: number;
@@ -89,16 +94,6 @@ function clearOf(area: Area, excluded: readonly Area[], margin: number): Area {
   }
   return { x0: a.x0 + margin, y0: a.y0 + margin, x1: a.x1 - margin, y1: a.y1 - margin };
 }
-/** Of a straight box, from its corners. */
-function volumeOf(p: ArrayLike<number>): number {
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i++) {
-    lo[i % 3] = Math.min(lo[i % 3]!, p[i]!);
-    hi[i % 3] = Math.max(hi[i % 3]!, p[i]!);
-  }
-  return hi.reduce((v, h, k) => v * (h - lo[k]!), 1);
-}
-
 /** The filaments a part is printed with, counted from 1. */
 export function filamentsIn(p: OrderPart): number[] {
   const used = new Set<number>(), n = p.indices.length / 3;
@@ -165,18 +160,36 @@ function staysClear(placed: readonly { id: string; plate: number; x: number; y: 
 
 /** The parts of one colour by colour, then those with several, which share plates or (`alone`) have one each. */
 export function layOut(inp: LayOutInput): LaidOut {
-  const laid = layOnce(inp);
-  // No room for a purge piece where it was put: then all stand where they take the least.
-  return laid.ok || !inp.parts.some((p) => p.pieceAt) ? laid : layOnce({ ...inp, parts: inp.parts.map(({ pieceAt: _, ...p }) => p) });
+  const made = new Map<string, PurgePiece | null>(), { shape = 'block' } = inp.rules, lay = (shaped: ReadonlySet<number>): LaidOut => {
+    const laid = layOnce(inp, shaped, made);
+    // No room for a purge piece where it was put: then all stand where they take the least.
+    return laid.ok || !inp.parts.some((p) => p.pieceAt) ? laid : layOnce({ ...inp, parts: inp.parts.map(({ pieceAt: _, ...p }) => p) }, shaped, made);
+  };
+  let best = lay(new Set());
+  if (shape === 'block' || !best.ok) return best;
+  // Something useful is larger than a block. It never costs a further plate, or a part its piece: there the block stays. The highest are asked first.
+  const shaped = new Set<number>();
+  for (const { part } of [...best.blocks].sort((a, b) => b.size[2] - a.size[2] || a.part - b.part)) {
+    const next = lay(new Set([...shaped, part]));
+    if (!next.ok || next.plates.length > best.plates.length || next.blocks.length < best.blocks.length || next.blocks.find((b) => b.part === part)?.shape !== shape) continue;
+    best = next;
+    shaped.add(part);
+  }
+  return best;
 }
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, noPiece }: LayOutInput): LaidOut {
+/** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, noPiece }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
   const pieces = new Map<number, PurgePiece>(), /** Where a piece was put elsewhere: the one it would have. */ usual = new Map<number, PurgePiece>();
   if (inTurn && !noPiece) parts.forEach((p, i) => {
     if (usedBy[i]!.length < 2) return;
-    const { min } = boxes[i]!, mesh = { positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, post = p.post && joinedMesh(p.post.parts, (v, k) => v - min[k]!), make = (at?: OrderPart['pieceAt']) => purgePiece(mesh, layersOf(i), { ...rules, ...rulesOf?.(i) }, at, post), piece = make(p.pieceAt);
+    const { min } = boxes[i]!, shape = shaped.has(i) ? rules.shape! : 'block', meshOf = () => ({ positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }), make = (at?: OrderPart['pieceAt']): PurgePiece | null => {
+      const key = `${i} ${shape} ${at ?? ''}`, had = made.get(key), q = had === undefined ? purgePiece(meshOf(), layersOf(i), { ...rules, ...rulesOf?.(i), shape }, at, p.post && joinedMesh(p.post.parts, (v, k) => v - min[k]!)) : had;
+      made.set(key, q);
+      return q;
+    }, piece = make(p.pieceAt);
     if (piece) pieces.set(i, piece);
     if (piece && p.pieceAt) usual.set(i, make()!);
   });
@@ -185,7 +198,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const key = usedBy[i]!.length === 1 ? String(usedBy[i]![0]) : alone ? `part ${i}` : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
-  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], inPiece = (q: PurgePiece): number => q.parts.reduce((m, e) => m + volumeOf(e.mesh.positions) * (e.settings === rules.full ? 1 : rules.carryShare), 0);
+  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
   const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
   /** The part where it was laid, and its post with it. */
   const lay = (i: number, plate: number, by: readonly [number, number]): void => {
@@ -241,7 +254,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
         if (!piece) continue;
         const [x0, y0] = toPrinter(geometry, k, wx + piece.x0, wy + piece.y0), [x1, y1] = toPrinter(geometry, k, wx + piece.x1, wy + piece.y1);
         stand.push({ plate: k, x0, y0, x1, y1 });
-        blocks.push(blockOf(piece, s.i, k, [wx - k * geometry.pitchMm, wy], inPiece(piece), rules.deepMm));
+        blocks.push(blockOf(piece, s.i, k, [wx - k * geometry.pitchMm, wy], inPiece(piece)));
         purged++;
         extra.set(m.id, [...(extra.get(m.id) ?? []), ...piece.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => v + [wx, wy, min[2]][j % 3]!) } }))]);
       }
@@ -271,7 +284,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + inPiece(q), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3 }, pieces: stand, blocks, posts };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts };
 }
 /** Several volumes as one, with the filament of each triangle. */
 function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) => number): { positions: Float32Array; indices: Uint32Array; paint: Uint8Array } {
@@ -286,10 +299,9 @@ function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) =>
   }
   return { positions, indices, paint };
 }
-function blockOf(q: PurgePiece, part: number, plate: number, from: [number, number], mm3: number, deepMm: number): PieceBlock {
+function blockOf(q: PurgePiece, part: number, plate: number, from: [number, number], mm3: number): PieceBlock {
   const [x, y] = from, { positions, indices, paint } = joinedMesh(q.parts, (v, k) => v + [x, y, 0][k]!);
-  const foot = q.at[0] - q.x0;
-  return { part, plate, from, at: [q.at[0] + x, q.at[1] + y], size: [q.x1 - q.x0 - 2 * foot, deepMm, q.topMm], mm3, changes: q.changes, positions, indices, paint,
+  return { part, plate, from, at: [q.at[0] + x, q.at[1] + y], size: q.size, shape: q.shape, mm3, changes: q.changes, positions, indices, paint,
     zones: { behindY: q.zones.behindY + y, besideY: q.zones.besideY + y, leftX: q.zones.leftX + x, rightX: q.zones.rightX + x } };
 }
 
@@ -327,7 +339,7 @@ export function shellsOfPart(presets: PresetData, plan: PrintPlan, id: string, t
  * The parts of a design as `buildBambuProject` saves them, but laid on plates anew for this print order. Parts of one colour lie on plates of
  * their own colour. The plan is made without shared layers: no plate has a prime tower for several parts.
  */
-export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purgeMm3, noPiece, pieceAt }: PrintOrder): OrderedResult {
+export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purgeMm3, shape, noPiece, pieceAt }: PrintOrder): OrderedResult {
   const { project, geometry, plan, presets } = inp, slots = project.printing.filaments, name = printerById(inp.catalog, project.printing.printer?.modelId ?? '')?.name ?? 'printer';
   const fail = (message: string): OrderedResult => ({ ok: false, issues: [{ severity: 'error', message }] });
   const ids = project.rootIds.filter((id) => project.nodes[id] && inp.meshes.has(id));
@@ -338,7 +350,7 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
   const boxes = parts.map((p, i) => boxOf(ids[i]!, p.positions, reach(usedBy[i]!)));
   const D = splitterDefaults.purge;
   const layers = boxes.map((b) => layersOfPart(presets, plan, b)), room = headRoom(presets, plan.machinePreset.name);
-  const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room, rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn, ...(noPiece && { noPiece }) });
+  const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room, rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn, ...(noPiece && { noPiece }) });
   if (!laid.ok) {
     const { names } = laid, one = names.length === 1, which = `${names.map((n) => `"${n}"`).join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${name}`;
     if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${name} needs between parts. Choose another print order.`);

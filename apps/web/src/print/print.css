@@ -189,3 +189,18 @@
 .print-piece select { flex: 1; min-width: 0; min-height: 32px; font-size: var(--fs-sm); }
 .print-piece-move .btn { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; }
 .print-piece-move .btn .lucide { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* What a purge piece is: a small picture and a name each. */
+.print-shapes { display: grid; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.print-shapes > span { display: flex; align-items: center; gap: 6px; }
+.print-shapes > [role='radiogroup'] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.print-shapes .print-card { align-items: flex-start; text-align: left; }
+.print-shapes .print-card svg { flex: none; color: var(--text-2); }
+.print-shapes .print-card.on svg { color: var(--accent); }
+.print-shapes > .print-hint { padding-top: 0; }
+/* Below each other: the picture on the left, the words beside it. */
+@container choices (max-width: 24em) {
+  .print-shapes > [role='radiogroup'] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .print-shapes .print-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); }
+  .print-shapes .print-card svg { grid-row: 1 / 4; }
+}
