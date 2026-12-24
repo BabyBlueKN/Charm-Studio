@@ -97,7 +97,7 @@ export function Phone({ computer }: { computer: () => void }) {
     : shownTab === 'picture' && n && made && traced ? <PictureStage key={n.id} n={n} made={{ ...made, traced }} work={work} tool={tool} onHint={setHint} />
       : shownTab === 'words' && n && words.length ? <WordsStage n={n} words={words} chosen={word ?? words.at(-1)!.key} choose={setWord} /> : null;
   // The layers of the sliced file take the place of the parts, and the way back is under them.
-  const layered = useLayers((s) => !!s.kept) && step === 'save', layers = useLayers((s) => s.open) && layered;
+  const layered = useLayers((s) => !!s.kept) && step === 'save' && !saving.file, layers = useLayers((s) => s.open) && layered;
   const show3D = step !== 'cookie' && !fresh && !flat && there && !layers;
   const [seen, setSeen] = useState(false);
   if (show3D && !seen) setSeen(true);

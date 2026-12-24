@@ -35,10 +35,16 @@ async function host(page: Page, there = true): Promise<Host> {
   });
   return h;
 }
-async function toSave(page: Page, shape = 'Bunny') {
+async function toSave(page: Page, shape = 'Bunny', handle = false) {
   await page.goto('/');
   await id(page, 'phone-shapes').getByRole('button', { name: shape, exact: true }).tap();
   await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  if (handle) {
+    await page.getByRole('tab', { name: 'Parts' }).tap();
+    await page.getByText('Make a handle too', { exact: true }).tap();
+    await expect(button(page, 'Handle')).toBeVisible({ timeout: 90_000 });
+    await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  }
   await id(page, 'phone-next').tap();
   await expect(id(page, 'phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
 }
@@ -72,6 +78,10 @@ for (const theme of ['light', 'dark'] as const) test('time, filament, what to lo
   await fine(page);
   await scan(page);
   expect(await layer(page)).toBe(60);
+  // One long slider, with a button for one layer at each end of it.
+  const [less, slider, more] = await Promise.all([button(page, 'One layer down'), id(page, 'layer-slider'), button(page, 'One layer up')].map(async (l) => (await l.boundingBox())!));
+  expect(slider!.width).toBeGreaterThan(240);
+  expect([Math.round(less!.y), Math.round(more!.y)]).toEqual([Math.round(slider!.y), Math.round(slider!.y)]);
   await button(page, 'One layer down').tap();
   await button(page, 'One layer down').tap();
   expect(await layer(page)).toBe(58);
@@ -187,7 +197,11 @@ test('the file that is saved is the one whose layers were shown; a filament for 
 
 test('without Bambu Studio the step is as it was, with one short line, and nothing is asked but whether it is there', async ({ page }) => {
   const h = await host(page, false);
-  await toSave(page);
+  await toSave(page, 'Bunny', true);
+  // Every part has its own filament, here too.
+  await id(page, 'phone-filament').tap();
+  await expect(id(page, 'phone-spool')).toHaveText([/^Stamp/, /^Cookie cutter/, /^Handle/, /^All parts/]);
+  await close(page);
   await expect(id(page, 'phone-no-layers')).toContainText('No layers or print time here');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   await fine(page);

@@ -87,7 +87,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar }: {
   const Tone = worst ? { 3: CircleAlert, 2: TriangleAlert, 1: Info }[worst.grade] : CircleCheck;
   return <>
     {stage && createPortal(<>
-      {open && layers && plate && <LayersPicture plate={layers} name={plate.key} widthMm={plates.shown.widthMm} depthMm={plates.shown.depthMm} by={by} look={look}
+      {open && !done && layers && plate && <LayersPicture plate={layers} name={plate.key} widthMm={plates.shown.widthMm} depthMm={plates.shown.depthMm} by={by} look={look}
         chips={layered.length < 2 ? <LayersChips /> : <Chips label="What to look at" value={plate.key} onChange={(k) => (k ? setKey(k) : openLayers(false))} options={[['', 'Parts'], ...layered.map((p) => [p.key, p.name] as const)]} />} />}
       {sheet}
     </>, stage)}
