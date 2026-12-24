@@ -37,6 +37,10 @@ describe('narrow places', () => {
     expect(large!.weak / small!.weak).toBeLessThan(1.15);
     for (const m of [M.sphere(12, 48), M.cube([20, 30, 25]), M.sphere(1, 64).scale([20, 20, 9]).trimByPlane([0, 0, 1], 0)]) expect(weakPlaces(partOf(m), S)).toEqual([]);
   });
+  it('counts an arm that is twice as long as it is thick', () => {
+    const M = engine.Manifold, [arm] = weakPlaces(partOf(M.cylinder(50, 10, 9, 48).add(M.sphere(9, 48).translate([0, 0, 50]))), S);
+    expect(off(arm!.pull, [0, 0, 1])).toBeLessThan(12);
+  });
   it('finds a long peg that is one piece with the part, and no ring, which hangs together the other way round', () => {
     const M = engine.Manifold, peg = weakPlaces(partOf(M.cube([30, 30, 20]).add(M.cylinder(13, 3, 3, 32).rotate([0, 90, 0]).translate([29, 15, 10]))), S);
     expect(off(peg[0]!.pull, [1, 0, 0])).toBeLessThan(8);

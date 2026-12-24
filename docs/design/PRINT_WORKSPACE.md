@@ -112,12 +112,27 @@ About a day each, each useful alone.
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes. **Built 2026-12-23** (`apps/web/src/print/layers.ts` and `LayersPanel.tsx`, drawn by `packages/render/src/layersView.ts`; tests `e2e/print-layers.spec.ts`). The host still has to switch slicing on | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |
-| **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
+| **6** | Best looking, Simple, Strong for all parts at once, with what each costs. **Built 2026-12-23** (`packages/mesh/src/goalWay.ts`, `apps/web/src/split/goals.ts`, `apps/web/src/print/PartWays.tsx`; test `e2e/print-ways.spec.ts`), see [How the parts lie](#how-the-parts-lie-slice-6) | 1 |
 | **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
 | **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
 | **9** | A purge piece of use | a printed block |
 
 **Done means:** a new user gets from parts to layers without help; at most about seven choices in view; the old ways give the same file as before, byte for byte; by keyboard, both themes, 1024 × 768; layers there within 15 s for a cookie set.
+
+## How the parts lie (slice 6)
+
+One choice for all parts of a split figure. None is chosen at first, and then the parts lie, and the files are, as before. Cookie parts are not asked: the standard says how they lie.
+
+- **What shows** comes from the cuts, never from colour: a face with `source` -1 was made by a cut and is hidden, and so is what the figure stands on. Skin that faces steeply down is seen only from below and counts a third.
+- **Best looking:** fewest marks and wide layer lines (skin flatter than 25°) on what shows, then least support. A dome takes the better of its brace and 45°, when that gains 3 cm² or more. A part is never stood on a point for its looks.
+- **Simple:** flat and firm on the plate, with little support. The usual way where that is firm already.
+- **Strong:** layers along the pull at the narrowest places, found by cutting the part in slices in many directions. A part that sits in a seat has none. The page never gives a load.
+- **For Simple and Strong** a dome gets its brace only when it would fall over without.
+- **By hand:** one part can be laid otherwise; the choice for all then leaves it alone until it is given back. What is chosen for a part in 3D Splitter counts as by hand too.
+
+**Computed:** the space below overhangs, marks, wide lines, height, narrow sections and the angle of the layers there. **Rules of thumb:** grams of support (fitted to five slices with tree support), what a mark counts against a wide line, when a place counts as narrow. Nothing has been printed.
+
+**Open:** a large part that is no dome, such as a rounded body, stays flat with wide lines on top, because nothing we build holds it leaning. Hours are not given, only the height.
 
 ## Proof of the layers (2026-12-23)
 

@@ -1282,7 +1282,7 @@ export const braceDefaults = {
  */
 export const goalWayDefaults = {
   flatDeg: 25, supportGrams: 0.0018, markTimes: 2, gramMm2: 5, leastShare: 0.2, leastMm2: 40, underTimes: 0.33, underMm: 4, underDeg: 45,
-  acrossShare: 0.5, weakFrom: 14, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 4, domeMm2: 300, tries: 6, apartDeg: 12,
+  acrossShare: 0.5, weakFrom: 8, outTimes: 1.25, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 4, domeMm2: 300, tries: 6, apartDeg: 12,
 } as const;
 
 /**

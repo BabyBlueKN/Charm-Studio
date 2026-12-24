@@ -32,6 +32,8 @@ export interface GoalSizes {
   acrossShare: number;
   /** Places this weak and more are looked at (`Weak.weak`), and beside the weakest only those at least `besideShare` as weak; with at least this much beyond them, mm3. */
   weakFrom: number;
+  /** What lies beyond reaches out at least this many times as far as the place is thick: an arm does, a shell or a low dome does not. */
+  outTimes: number;
   besideShare: number;
   leastMm3: number;
   /** Strong: ways within this much of the strongest are as good, and the usual way stays when it is one of them. */
@@ -167,8 +169,8 @@ function backTo(mesh: TriMesh, down: Vec3, at: Vec3): { at: Vec3; pull: Vec3 } {
 }
 
 /** The narrow places of a part, the weakest first: arms, tails, necks, and pegs that are one piece with it. */
-export function weakPlaces(mesh: TriMesh, { weakFrom, besideShare, leastMm3 }: Pick<GoalSizes, 'weakFrom' | 'besideShare' | 'leastMm3'>): Weak[] {
-  const found: Weak[] = [], look = (d: Vec3): void => { found.push(...sectionsAcross(mesh, d, weakFrom, leastMm3)); };
+export function weakPlaces(mesh: TriMesh, { weakFrom, outTimes, besideShare, leastMm3 }: Pick<GoalSizes, 'weakFrom' | 'outTimes' | 'besideShare' | 'leastMm3'>): Weak[] {
+  const found: Weak[] = [], look = (d: Vec3): void => { found.push(...sectionsAcross(mesh, d, weakFrom, leastMm3).filter((w) => w.reachMm >= outTimes * Math.sqrt((4 * w.areaMm2) / Math.PI))); };
   for (const d of spread(HALF)) look(d);
   /** One of each place: sections that lie near each other for their size cut off the same thing. */
   const places = (): Weak[] => {
