@@ -29,12 +29,13 @@ import {
 import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults, printOptDefaults } from '@charm-studio/defaults';
 import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
-import { fileHeldBack, fileInUse, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, type PlanResult } from '@charm-studio/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
+import { fileHeldBack, fileInUse, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
+import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
+import type { ExportJob } from '../export/worker';
 import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
@@ -175,7 +176,7 @@ export function slotsOf(p: Project, id: NodeId) {
 }
 
 /** Visible solid top-level parts with exact bounds. */
-function printedParts(p: Project, results: Map<NodeId, NodeResult>): { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] {
+export function printedParts(p: Project, results: Map<NodeId, NodeResult>): { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] {
   const out: { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] = [];
   for (const id of p.rootIds) {
     const n = p.nodes[id];
@@ -474,6 +475,29 @@ export async function exportFineStamps(): Promise<string | null> {
   }
 }
 
+/** What a design is saved from: also for looking at the plates it would get in a print order of its own. */
+async function exportJob(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, plan: PrintPlan, order: PrintOrder | undefined): Promise<ExportJob> {
+  const check = checkProject(p, results, cat);
+  const parts = printedParts(p, results);
+  // One request for every part (review 2026-12-11: one per part sent the whole scene each time).
+  const byId = new Map((await kernel.exportMeshes(p, parts.map((q) => q.id))).map((m) => [m.id, m] as const));
+  const meshes: [string, PartMesh][] = [];
+  for (const q of parts) {
+    const m = byId.get(q.id);
+    if (m) meshes.push([q.id, m]);
+  }
+  return { project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes, ...(order && { order }) };
+}
+
+/** Where the parts of a design are laid when it is saved in its print order: the place of each on a plate, or why it cannot be saved like that. */
+export async function orderedPlaces(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog): Promise<{ places: Map<NodeId, PartPlace> } | { problem: string }> {
+  const rep = exportReport(p, results, true, cat), order = orderFor(p);
+  if (!order || !rep.ready || !rep.plan?.ok) return { problem: rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.' };
+  const job = await exportJob(p, results, cat, rep.plan.plan, order), ids = p.rootIds.filter((id) => job.meshes.some(([k]) => k === id)), r = await buildInWorker({ ...job, layoutOnly: true });
+  if (!r.ok || !r.places) return { problem: (!r.ok && r.issues.find((i) => i.severity === 'error')?.message) || 'Please try again.' };
+  return { places: new Map(ids.map((id, i) => [id, r.places![i]!])) };
+}
+
 /**
  * Build the Bambu Studio project from the exact geometry (in workers) and download it. Returns the names of the saved
  * files, or null when nothing was saved. `only`: one side of a design whose stamps and cutters are apart.
@@ -493,16 +517,7 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
   const order = orderFor(p), chosen = usePrintOrder.getState().order;
   usePrinting.setState({ exporting: true });
   try {
-    const check = checkProject(p, results, cat);
-    const parts = printedParts(p, results);
-    // One request for every part (review 2026-12-11: one per part sent the whole scene each time).
-    const byId = new Map((await kernel.exportMeshes(p, parts.map((q) => q.id))).map((m) => [m.id, m] as const));
-    const meshes: [string, PartMesh][] = [];
-    for (const q of parts) {
-      const m = byId.get(q.id);
-      if (m) meshes.push([q.id, m]);
-    }
-    const r = await buildInWorker({ project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes, ...(order && { order }) });
+    const r = await buildInWorker(await exportJob(p, results, cat, rep.plan.plan, order));
     if (!r.ok) {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;

@@ -11,6 +11,7 @@
 - **A line beside a small part grows on its other side.** Close to a button, a line used to stay thin on both sides; now it gets its width on the free side, and a small counter narrowed by it gets its space back.
 - **The size asked for is the size made:** a set asked to be 65 mm measured up to 0.0018 mm more and read "65.0018". The search now goes on until the size is right, and shows it to a thousandth of a millimetre.
 - No size of the standard changed: clearance, walls, edge, rounding radius and slope are as before.
+- **Points: a click just beside a point without a handle picks that point.** Before it had to be hit exactly; otherwise a second one was put on the same spot, which was refused with "The outline would cross or fold over itself".
 
 ## Test results
 

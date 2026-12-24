@@ -45,6 +45,7 @@ import { setupForModel } from './printerChoice';
 import { HandleNozzle } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { SimplePrinting } from './SimplePrinting';
+import { ToPrint } from './ToPrint';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
@@ -434,6 +435,7 @@ export function PrintingDialog() {
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         {err && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${err}`} />}
+        <ToPrint />
         {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printers…</p>}
         {cat && tab === 'printer' && <PrinterTab cat={cat} />}
         {cat && tab === 'filaments' && <FilamentsTab cat={cat} />}

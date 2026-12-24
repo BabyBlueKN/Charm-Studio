@@ -445,9 +445,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         const hit = pointPaths(target).map((path, ring) => ({ ...nearestOnPath(path, at), ring }))
           .sort((a, b) => a.distance - b.distance)[0]!;
         if (hit.distance * view.s <= reach) {
-          if (hit.pos.t === 0 || hit.pos.t === 1) {
-            const path = pointPaths(target)[hit.ring]!;
-            const id = path.ids[(hit.pos.seg + hit.pos.t) % path.ids.length]!;
+          // A point without a handle is meant as well when the click is just beside it: a second one on the same spot would fold the outline.
+          const path = pointPaths(target)[hit.ring]!, ends = [hit.pos.seg, (hit.pos.seg + 1) % path.ids.length].map((i) => ({ i, px: Math.hypot(hit.point[0] - path.points[i]![0], hit.point[1] - path.points[i]![1]) * view.s }));
+          const end = ends[1]!.px < ends[0]!.px ? ends[1]! : ends[0]!;
+          if (end.px <= reach / 2) {
+            const id = path.ids[end.i]!;
             setPointPick({ piece: target.id, ids: [id], pinned: [id, ...anchors] });
             return;
           }

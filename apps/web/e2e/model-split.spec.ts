@@ -164,7 +164,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(Math.abs(whole / (scale ** 3 * asked) - 1)).toBeLessThan(1e-4);
 
     // Another day: it is still there, with its cut and its names.
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await expect(page.getByTestId('kept-model')).toContainText('2 parts');
@@ -318,7 +318,7 @@ test('a name given while the cuts are made again does not lose the others, and t
   await cutFlat(page, 2);
   await cutFlat(page, 3);
   await cutFlat(page, 4);
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   await slow(page, 'cut', 1500);
@@ -329,7 +329,7 @@ test('a name given while the cuts are made again does not lose the others, and t
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Change the name of Foot' })).toBeFocused();
   await expect(page.getByTestId('model-part')).toHaveCount(4);
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   await expect(page.getByTestId('kept-model')).toContainText('4 parts');
@@ -440,7 +440,7 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
   expect(cuts[0]!.made!.every((v) => v > 0)).toBe(true);
   const parts = page.getByTestId('model-part'), problem = page.getByTestId('model-problem');
   const again = async () => {
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByTestId('kept-model').click();
@@ -651,7 +651,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const was = await save();
     expect(was.reduce((s, [, b]) => s + stlVolume(Buffer.from(b, 'base64')), 0)).toBeGreaterThan(520_000);
     // Another day the same cuts give the same files, to the last byte.
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await expect(page.getByTestId('kept-model')).toContainText('4 parts');
@@ -765,7 +765,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const both = await save();
     expect(both['Skirt.stl']).toBeCloseTo(alone['Skirt.stl']!, 0);
     expect(both[two]).toBeLessThan(was[two]! - 10);
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByTestId('kept-model').click();
@@ -832,7 +832,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await page.keyboard.press('Control+y');
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
@@ -899,7 +899,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await shot(page, `joint-by-hand-${theme}`);
     await fits(page);
     // Kept with the model.
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
@@ -954,7 +954,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await expect(page.getByTestId('hollow-on')).toBeChecked();
     expect(await save()).toBeLessThan(0.98 * full);
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
@@ -1039,7 +1039,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('inks-finish').selectOption(product.includes('Matte') ? 'Silk' : 'Matte');
     await expect(verdict).toContainText('Its one colour is missing');
     // Kept for another day, and taken away again.
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /balls/ }).first().click();
@@ -1111,7 +1111,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.keyboard.press('Control+y');
     await expect(page.getByTestId('redo')).toBeDisabled();
     expect(await save()).toEqual(smooth);
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /balls/ }).first().click();
@@ -1184,7 +1184,7 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(page.getByTestId('spot-start')).toBeVisible();
   // It is kept as a step, and comes back after a reload.
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   await page.getByRole('button', { name: /balls/ }).first().click();
@@ -1278,7 +1278,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Too big for the printer.
     await page.getByTestId('lay-printer').selectOption({ label: 'Bambu Lab A1 mini' });
     await expect(page.getByTestId('lay-big')).toHaveCount(0);
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /funnel/ }).first().click();
@@ -2301,7 +2301,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   await expect(page.getByTestId('model-part')).toHaveCount(3);
   await expect(page.getByTestId('model-parts').getByText(/Taper/)).toHaveCount(2);
   const parts = await page.getByTestId('model-part').allInnerTexts();
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('kept-model').click();

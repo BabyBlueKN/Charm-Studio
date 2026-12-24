@@ -31,6 +31,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(id('welcome')).toBeVisible();
     await scan('welcome');
     await activate(id('tab-cookie'), 'End');
+    await expect(id('print-nothing')).toBeVisible();
+    await scan('Print');
+    await activate(id('tab-print'), 'ArrowLeft');
     await expect(id('split-start')).toBeVisible();
     await scan('Splitter');
     await activate(id('tab-splitter'), 'Home');
