@@ -143,6 +143,17 @@ describe('connectors of several joints in one part', () => {
   });
 });
 
+describe('made again', () => {
+  it.each(kinds)('%s: the same cut and the same connector made a second time (after undo, or when a kept split is opened) are the same to the last bit', (_name, o) => {
+    const once = made(box(), o, [0, 0, -1]), twice = made(box(), o, [0, 0, -1]);
+    expect(twice.joint).toEqual(once.joint);
+    once.parts.forEach((p, i) => {
+      expect(Buffer.from(twice.parts[i]!.positions.buffer).equals(Buffer.from(p.positions.buffer))).toBe(true);
+      expect(Buffer.from(twice.parts[i]!.indices.buffer).equals(Buffer.from(p.indices.buffer))).toBe(true);
+    });
+  });
+});
+
 describe('how far a step moved the surface', () => {
   it('is the furthest a new point lies from the surface as it was, and nothing where nothing is new', () => {
     const was = meshOf(engine.Manifold.cube([40, 30, 40], true)), now = { ...was, positions: was.positions.slice() };

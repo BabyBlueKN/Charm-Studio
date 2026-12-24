@@ -48,6 +48,7 @@ All in mm unless said. "Largest" is the worst place found, "usual" what half of 
 | Laid on the plate ("stands", "turned") and saved as STL | volume off 0.000005 mm3 of 13,833 | 0 | lowest point at 0; read back from the file |
 | Saved as STL as cut | 0 | 0 | 32-bit numbers, as the parts are held |
 | Bambu project (3MF) | 0.0000005 | - | numbers are written to a millionth of a mm (read from the writer, `num`) |
+| The same cut and connector made a second time (undo and redo, a kept split opened) | 0 | 0 | positions and triangles the same to the last bit, for a peg, a pin and a taper |
 | Saved split opened again | 0 | 0 | both figures: all 20 parts the same to the last bit, also the split of cleanup 12 made again |
 
 Not measured: the cutting tools "Click a part", "Draw around it" and "Straight cut" as tools (another change owns them; the cuts they end in are measured above), the store for quick reopening (another change), ball joints, supports and props, and anything on a print.
@@ -104,6 +105,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | Parts that run into each other, or do not go together | The check before printing: "overlap" from 0.1 mm deep over 1 mm2, "stuck" from 0.25 mm over 1.5 mm2 (`partsCheck.test.ts`). |
 | Colours that do not close round a part | Belongs to the cutting tools (another change); a cut by colour that does not come free is refused with its reason (`worker.test.ts`). |
 | Memory | A cut that would not fit is refused before it starts, with what to do instead (`worker.memory.test.ts`). |
+| The size changed after cutting | Cannot happen in the app: once there is a cut the height cannot be typed ("Undo the cuts to change that"), so room and connectors are never scaled with the model. A part scaled later in a slicer has its room scaled with it: 0.15 mm at 80 % is 0.12 mm. Nothing in the app can tell. |
 | Size not in the file, or its unit guessed | Told when the model opens (fixed here; before: only behind "?"). |
 | Wrong size from a GLB with whole numbers | Fixed here. |
 | **Thin flakes nobody mentions** | Along a groove cut the body of the second figure keeps flakes about 1.3 mm wide and under 0.1 mm thick (median 0.06), with 35 slits between them. The check before printing says nothing: a thin wall counts only where it goes on for 1.5 mm (3.75 nozzles), so that the sharp edge of a tapered seam is not named. Not fixed here: the flakes come from the groove tool (owned by another change), and lowering the reach would name every tapered edge. Open. |
