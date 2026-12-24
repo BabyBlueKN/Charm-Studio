@@ -1123,6 +1123,15 @@ export const contourDefaults = {
    * An SVG path of many short straight pieces is treated as traced from a picture `svgGrains` pixels long.
    */
   fair: { toleranceGrains: 0.75, maxToleranceMm: 0.12, leastToleranceGrains: 0.25, waveGrains: 50, maxWaveMm: 8, raggedMm: 0.4, sagMm: 0.008, turnDeg: 7, pieceMm: 1.5, settleGrains: 4, svgGrains: 1300 },
+  /**
+   * Lines of a picture drawn anew (contours/redraw.ts), in pixels of the picture: those up to `thinGrains` thick. The middle of a line stays
+   * within `toleranceGrains` of the traced one, and waves shorter than `waveGrains` go. A closed line within
+   * `roundGrains` of a circle is a circle. Thickness that differs by less than `sameThickGrains`, or by less
+   * than the part `sameThick` of it, is the same thickness. New lines match the traced ones within `offGrains`; a
+   * missed bit larger than `missedGrains` (square pixels) comes back, and with more than the part `wrong` too much a
+   * shape stays as it was traced.
+   */
+  redraw: { thinGrains: 8, toleranceGrains: 0.35, waveGrains: 50, roundGrains: 0.8, sameThickGrains: 0.8, sameThick: 0.1, offGrains: 0.7, missedGrains: 40, wrong: 0.02 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**

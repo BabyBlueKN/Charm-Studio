@@ -11,6 +11,7 @@ import { insideBorder } from './border';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
 import { fairRings, type FairOptions } from './fair';
+import { redrawn } from './redraw';
 import { settleOutline, trimFringe } from './settle';
 import { cornerAnalysis, simplifyRing } from './smooth';
 import { importSvg } from './svg';
@@ -36,6 +37,8 @@ export interface ContourOptions {
   edits?: readonly AreaEdit[];
   /** Raster only: look for the border of a sticker (border.ts) and leave it out; `keep`: only say that there is one. Without it nobody looks. */
   stickerBorder?: 'leave-out' | 'keep';
+  /** Raster only: draw thin lines anew, as with a pen (redraw.ts), instead of as their pixels were traced. */
+  redraw?: boolean;
 }
 
 export function defaultContourOptions(): ContourOptions {
@@ -261,7 +264,7 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
     const rings = raw.map((r) => r.map(toMm));
     return ringsToRegions(fair ? fairRings(rings, fair, plain) : rings.map(plain));
   };
-  const detail = finalize(rawDet);
+  const traced = finalize(rawDet), detail = o.redraw && fair ? redrawn(traced, fair).regions : traced;
   const silAll = f.singleColour ? detail : finalize(fair ? trimFringe(ringsToRegions(rawSil), 1).map((g) => g.outer) : rawSil);
   let silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
   if (fair && !f.singleColour) silhouette = settleOutline(silhouette, detail, contourDefaults.fair.settleGrains * fair.grainMm, fair);

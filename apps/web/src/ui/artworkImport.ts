@@ -96,6 +96,7 @@ export function toOptions(s: ArtworkSettings): ContourOptions {
     threshold: s.autoThreshold ? null : s.threshold,
     invert: s.invert,
     stickerBorder: s.withoutBorder ? 'leave-out' : 'keep',
+    redraw: true,
     smoothing: s.smoothing,
     cornerAngleDeg: d.cornerAngleDeg,
     simplifyMm: d.simplifyMm,

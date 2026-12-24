@@ -561,6 +561,11 @@ export function fairPolygon(pts: readonly Vec2[], straight: readonly boolean[], 
     return o.raggedMm ? oneCorner(f, o.raggedMm, o.cornerAngleDeg) : f;
   }
   if (p.some((_, i) => i > 0 && !short(i))) return null;
+  return fairOpen(p, o);
+}
+
+/** An open line as fair curves between its real corners, from its first point to its last. */
+export function fairOpen(p: readonly Vec2[], o: FairOptions): Vec2[] {
   const h = spacing(o), q = resample(p, h, false), cuts = [0, ...realCorners(q, h, o.grainMm, o.cornerAngleDeg, false), q.length - 1];
   return [...cuts.slice(1).flatMap((b, k) => pieces(fairLine(q.slice(cuts[k]!, b + 1), h, o, { corner: 0 }, { corner: 0 }), h, o, false).slice(0, -1)), q[q.length - 1]!];
 }

@@ -26,7 +26,7 @@ export async function pictureRegions(file: File): Promise<Region[]> {
   const client = new ContourClient();
   try {
     await client.load(file);
-    const r = await client.process({ ...defaultContourOptions(), stickerBorder: 'leave-out', size: { mode: 'fit', longestMm: studioDefaults.addPiecePictureMm } }, {
+    const r = await client.process({ ...defaultContourOptions(), stickerBorder: 'leave-out', redraw: true, size: { mode: 'fit', longestMm: studioDefaults.addPiecePictureMm } }, {
       minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, autoThicken: true, extraOutlineMm: 0, stepMm: contourDefaults.thickenStepMm,
     });
     if (!r?.detail.length) throw new Error('Nothing was found in this picture. Try one with dark lines on a light background.');
