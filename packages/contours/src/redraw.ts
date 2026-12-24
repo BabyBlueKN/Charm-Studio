@@ -407,18 +407,22 @@ function alike(d: Drawing, body: readonly Region[], grain: number): Set<Region> 
   return other;
 }
 
+/** A line that turns more than this at one point has a corner there. */
+const POINTED = Math.PI / 6;
 /** Straight where the picture is straight, and bent evenly in between; corners and ends stay. */
 function steady(s: Stroke, o: FairOptions): void {
   const off = contourDefaults.redraw.steadyGrains * o.grainMm;
   if (lengthOf(s) < o.waveMm / 2 || (s.closed && circleOf(s.p, 0.05 * o.grainMm))) return;
   // Each new point is as thick as the line was there.
   const was = s.p, half = s.half, thick = (p: readonly Vec2[]) => (s.even ? p.map(() => half[0]!) : p.map((q) => half[was.reduce((b, v, i) => (dist(v, q) < dist(was[b]!, q) ? i : b), 0)]!));
-  const cuts = s.closed ? s.sharp : [0, ...s.sharp, s.p.length - 1];
+  // Every pointed corner stays, also one that is not marked: a round one turns a little at each of many points.
+  const n = s.p.length, turns = (i: number) => (s.closed ? turnAt([s.p[(i + n - 1) % n]!, s.p[i]!, s.p[(i + 1) % n]!], 1) : i > 0 && i < n - 1 ? turnAt(s.p, i) : 0);
+  const pointed = s.p.map((_, i) => i).filter((i) => s.sharp.includes(i) || turns(i) > POINTED), cuts = s.closed ? pointed : [0, ...pointed.filter((i) => i > 0 && i < n - 1), n - 1];
   if (s.closed && !cuts.length) { s.p = steadied(s.p, true, off, o); s.half = thick(s.p); return; }
   const p: Vec2[] = [], sharp: number[] = [];
   for (let k = 0; k + (s.closed ? 0 : 1) < cuts.length; k++) {
     const from = cuts[k]!, to = cuts[(k + 1) % cuts.length]!, part = to > from ? s.p.slice(from, to + 1) : [...s.p.slice(from), ...s.p.slice(0, to + 1)];
-    if (s.closed || k > 0) sharp.push(p.length);
+    if ((s.closed || k > 0) && s.sharp.includes(from)) sharp.push(p.length);
     p.push(...steadied(part, false, off, o).slice(0, -1));
   }
   if (!s.closed) p.push(s.p.at(-1)!);
