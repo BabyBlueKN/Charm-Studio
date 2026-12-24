@@ -17,6 +17,9 @@ const ids = (d: CookieDesign) => d.entities.map((e) => e.id);
 const all = (d: CookieDesign) => union(d.entities.filter((e) => !e.excluded).flatMap(asRegions), []);
 const apart = (a: Region[], b: Region[]) => totalArea(difference(a, offset(b, 0.01))) + totalArea(difference(b, offset(a, 0.01)));
 
+/** The same without the names of the outlines and their points, which every change gives anew. */
+const nameless = <T>(x: T): T => JSON.parse(JSON.stringify(x, (k, v) => (k === 'id' && /^[cs]_/.test(v) ? undefined : v)));
+
 function ungrouped() {
   const d = start(), was = structuredClone(d), made = takeApart(d, ids(d), lines(d, ids(d)));
   return { d, was, made };
@@ -39,15 +42,16 @@ describe('Ungroup and Group', () => {
     const d = start(), was = structuredClone(d), first = d.entities[0]!.id, made = takeApart(d, [first], lines(d, [first]));
     expect(made).toHaveLength(3);
     expect(putTogether(d, made)).toEqual([first]);
-    expect(d).toEqual(was);
-    expect(JSON.stringify(d)).toBe(JSON.stringify(was));
+    expect(JSON.stringify(nameless(d))).toBe(JSON.stringify(nameless(was)));
+    const names = d.entities.flatMap((e) => (e.kind === 'stroke' ? [] : [e.outer, ...e.holes].flatMap((c) => [c.id, ...c.segments.map((q) => q.id)])));
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('several shapes come back as they were, as one group, and Ungroup takes that apart into lines at once', () => {
     const { d, was, made } = ungrouped();
     const now = putTogether(d, made);
     expect(now).toEqual(ids(was));
-    expect(d.entities.map(({ groupId: _, ...e }) => e)).toEqual(was.entities);
+    expect(nameless(d.entities.map(({ groupId: _, ...e }) => e))).toEqual(nameless(was.entities));
     expect(new Set(d.entities.map((e) => e.groupId)).size).toBe(1);
     expect(now.every(wasTaken)).toBe(true);
     expect(takeApart(d, now, lines(d, now))).toHaveLength(4);
@@ -156,7 +160,7 @@ describe('Ungroup and Group', () => {
     expect(now()).toEqual(first);
     s.redo();
     edit((d) => { putTogether(d, made); });
-    expect(now().entities.map(({ groupId: _, ...e }) => e)).toEqual(first.entities);
+    expect(nameless(now().entities.map(({ groupId: _, ...e }) => e))).toEqual(nameless(first.entities));
   });
 
   // Saved, closed and opened: only the file is left. `fresh` is the app started again, which remembers nothing itself.

@@ -3,8 +3,9 @@
  * The lines of one Ungroup share a mark in `source.label`: the list shows them as one row, and they
  * are not taken apart a second time.
  *
- * The piece as it was is remembered in the design (`design.ungrouped`), so also in its file: Group
- * gives it back point for point when nothing about its lines has changed.
+ * The piece as it was is remembered in the design (`design.ungrouped`), so also in its file, and only
+ * there: Group gives it back point for point when nothing about its lines has changed. Its points get
+ * new names then, as they do in every other change of an outline.
  */
 import type { Region } from '@charm-studio/contours';
 import { newId } from '@charm-studio/core';
@@ -17,11 +18,11 @@ export const linesMark = (e: DesignEntity): string | null => (e.source?.label?.s
 /** Whether to look for lines in it at all: a drawn line is one line, and what came out of an Ungroup is done. */
 export const mayBreak = (e: DesignEntity): boolean => e.kind !== 'stroke' && !linesMark(e) && !e.locked;
 
-/** The pieces taken apart since the app was opened, by the mark of what they became: with the ids of their points too, which a design does not keep. */
-const here = new Map<string, DesignEntity>();
+/** The pieces taken apart since the app was opened, by id. */
+const here = new Set<string>();
 const MOST = 400;
 /** Taken apart before: Ungroup does it again at once, also when they were made a group since. */
-export const wasTaken = (id: string): boolean => [...here.values()].some((e) => e.id === id);
+export const wasTaken = (id: string): boolean => here.has(id);
 
 const contour = (r: readonly (readonly [number, number])[]): DesignContour => ({ id: newId('c'), segments: r.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as [number, number] })) });
 
@@ -45,8 +46,9 @@ export function takeApart(d: CookieDesign, ids: readonly string[], lines: Readon
     const record = rememberPiece(e, now);
     if (!record) continue;
     taken.push(record);
-    here.set(record.same, e);
-    if (here.size > MOST) here.delete(here.keys().next().value!);
+    here.delete(e.id);
+    here.add(e.id);
+    if (here.size > MOST) here.delete(here.values().next().value!);
   }
   setTaken(d, [...(d.ungrouped ?? []), ...taken]);
   return made;
@@ -59,7 +61,7 @@ export function putBack(d: CookieDesign, ids: readonly string[]): string[] {
   for (const { record, was } of takenApart(d)) {
     const own = d.entities.filter((e) => record.pieces.includes(e.id));
     if (!own.every((e) => chosen.includes(e.id))) continue;
-    d.entities.splice(d.entities.indexOf(own[0]!), 1, structuredClone(here.get(record.same) ?? was));
+    d.entities.splice(d.entities.indexOf(own[0]!), 1, was);
     d.entities = d.entities.filter((e) => !own.includes(e));
     chosen = [...chosen.filter((id) => !record.pieces.includes(id)), was.id];
     back.add(record);

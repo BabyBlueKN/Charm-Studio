@@ -1,31 +1,98 @@
 /**
- * UI-side client for the artwork worker. Only the most recent request runs to completion from the
- * UI's point of view: while one is running, newer settings replace any queued request, and replies
- * to superseded requests are dropped.
+ * UI-side client for the artwork worker. Only the most recent request counts: newer settings replace
+ * a queued request, and one that is running and takes long is stopped (its worker ends, and a new one
+ * takes over the picture and its trace), so nobody waits for a result that is not wanted any more.
  */
 import * as Comlink from 'comlink';
 import type { ContourOptions, Region } from '@charm-studio/contours';
 import type { CookieDesign } from '@charm-studio/document';
 import { contourDefaults } from '@charm-studio/defaults';
 import type { LineChange, LineMark } from '../state/designOps';
-import type { ContourWorkerApi, LoadedFile, ProcessResult, WidthOptions } from './worker';
+import type { Checked, ContourWorkerApi, LoadedFile, ProcessResult, StepMessage, WidthOptions } from './worker';
 
-export type { LoadedFile, ProcessResult, WidthOptions };
+export type { Checked, LoadedFile, ProcessResult, WidthOptions };
+type Step = StepMessage['step'];
+
+interface Job {
+  id: number;
+  options: ContourOptions;
+  width: WidthOptions;
+  hint?: MessagePort;
+  onStep?: (step: Step) => void;
+  resolve: (r: ProcessResult | null) => void;
+  reject: (e: unknown) => void;
+}
+
+/** What a trace depends on. */
+const traceKey = (o: ContourOptions) => JSON.stringify({ ...o, size: undefined });
 
 export class ContourClient {
-  private worker: Worker;
-  private api: Comlink.Remote<ContourWorkerApi>;
+  private worker!: Worker;
+  private api!: Comlink.Remote<ContourWorkerApi>;
   private seq = 0;
-  private running = false;
-  private queued: { id: number; options: ContourOptions; width: WidthOptions; hint?: MessagePort; resolve: (r: ProcessResult | null) => void; reject: (e: unknown) => void } | null = null;
+  private running: Job | null = null;
+  private queued: Job | null = null;
+  private file: File | null = null;
+  /** The newest trace, waiting in a channel for the next worker: it is never unpacked on the page. */
+  private trace: { key: string; port: MessagePort } | null = null;
+  /** Until a worker that took over has the picture. */
+  private ready: Promise<unknown> = Promise.resolve();
+  /** Ends the wait for work that takes long. */
+  private giveUp: (() => void) | null = null;
 
   constructor() {
+    this.start();
+  }
+
+  private start(): void {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'artwork' });
+    this.worker.addEventListener('message', ({ data }: MessageEvent<Partial<StepMessage> | null>) => { if (data?.step) this.running?.onStep?.(data.step); });
     this.api = Comlink.wrap<ContourWorkerApi>(this.worker);
+  }
+
+  /** The work under way is not wanted any more: a new worker takes over the picture and its trace. */
+  private startOver(): void {
+    const { giveUp, trace, file } = this;
+    this.worker.terminate();
+    this.start();
+    this.trace = null;
+    this.ready = (async () => {
+      if (!file) return;
+      await this.send(file);
+      if (!trace) return;
+      await this.api.receivePixels(Comlink.transfer(trace.port, [trace.port]));
+      await this.keepTrace(trace.key);
+    })();
+    // A failure is reported by the job that waits for it.
+    this.ready.catch(() => {});
+    giveUp?.();
+  }
+
+  /** Work that takes long: null once it is not wanted any more. */
+  private async long<T>(call: () => Promise<T>): Promise<T | null> {
+    const stopped = new Promise<null>((resolve) => { this.giveUp = () => resolve(null); });
+    try {
+      return await Promise.race([call(), stopped]);
+    } finally {
+      this.giveUp = null;
+    }
+  }
+
+  private async keepTrace(key: string): Promise<void> {
+    const { port1, port2 } = new MessageChannel();
+    this.trace = { key, port: port2 };
+    await this.api.sharePixels(Comlink.transfer(port1, [port1]));
   }
 
   async load(file: File): Promise<LoadedFile> {
     this.seq++;
+    this.trace = null;
+    const loaded = await this.send(file);
+    this.file = file;
+    return loaded;
+  }
+
+  private async send(file: File): Promise<LoadedFile> {
     const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
     // Refuse oversized files before reading them into memory.
     const limit = isSvg ? contourDefaults.limits.maxSvgBytes : contourDefaults.limits.maxImageBytes;
@@ -57,13 +124,20 @@ export class ContourClient {
   }
 
   /** Resolves with the result, or null if a newer request superseded this one. */
-  process(options: ContourOptions, width: WidthOptions, hint?: MessagePort): Promise<ProcessResult | null> {
+  process(options: ContourOptions, width: WidthOptions, hint?: MessagePort, onStep?: (step: Step) => void): Promise<ProcessResult | null> {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       if (this.queued) this.queued.resolve(null);
-      this.queued = { id, options, width, ...(hint ? { hint } : {}), resolve, reject };
+      this.queued = { id, options, width, ...(hint ? { hint } : {}), ...(onStep ? { onStep } : {}), resolve, reject };
+      if (this.giveUp && this.file) this.startOver();
       void this.pump();
     });
+  }
+
+  /** The check of the widths that a trial left out; null when something newer was asked for meanwhile. */
+  async check(r: ProcessResult, width: Pick<WidthOptions, 'minFeatureWidthMm' | 'minGapMm'>): Promise<Checked | null> {
+    await this.ready;
+    return this.long(() => this.api.check(r, width));
   }
 
   /** Copy unsized contours directly between workers, keeping pixel data off the UI thread. */
@@ -77,13 +151,17 @@ export class ContourClient {
 
   private async pump(): Promise<void> {
     if (this.running) return;
-    this.running = true;
     try {
       while (this.queued) {
-        const job = this.queued;
+        const job: Job = this.running = this.queued;
         this.queued = null;
         try {
-          const r = await this.api.process(job.options, job.width, job.hint && Comlink.transfer(job.hint, [job.hint]));
+          await this.ready;
+          const run = () => this.api.process(job.options, job.width, job.hint && Comlink.transfer(job.hint, [job.hint]));
+          // A plain trace is soon done, and the next request needs it as well.
+          const r = job.width.traceOnly ? await run() : await this.long(run);
+          const key = traceKey(job.options);
+          if (r?.artwork.source === 'png' && job.width.traceOnly && this.trace?.key !== key) await this.keepTrace(key);
           job.resolve(job.id === this.seq ? r : null);
         } catch (e) {
           if (job.id === this.seq) job.reject(e);
@@ -91,7 +169,7 @@ export class ContourClient {
         }
       }
     } finally {
-      this.running = false;
+      this.running = null;
     }
   }
 

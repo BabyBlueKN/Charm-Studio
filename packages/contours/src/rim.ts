@@ -24,15 +24,20 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
 
   const next = (i: number) => i % 3 === 2 ? i - 2 : i + 1;
   const opposite = (i: number) => next(next(i));
-  const edges = new Map<number, number>();
-  const stride = 2 ** 26;
-  const key = (i: number) => stride * tri[i]! + tri[next(i)]!;
+  // The other side of every edge, -1 at a boundary.
+  const twin: number[] = new Array<number>(tri.length).fill(-1);
+  const pair = (i: number, j: number) => { twin[i] = j; if (j >= 0) twin[j] = i; };
   const turn = (a: P3, b: P3, c: P3) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const distance = (a: P3, b: P3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
   const pending: number[] = [];
+  const leaving = new Int32Array(n).fill(-1), after = new Int32Array(tri.length);
+  const from = (a: number, b: number) => { let i = leaving[a]!; while (i >= 0 && tri[next(i)] !== b) i = after[i]!; return i; };
   for (let i = 0; i < tri.length; i++) {
-    if (edges.has(key(i))) throw invalid();
-    edges.set(key(i), i);
+    const a = tri[i]!, b = tri[next(i)]!;
+    if (from(a, b) >= 0) throw invalid();
+    after[i] = leaving[a]!;
+    leaving[a] = i;
+    pair(i, from(b, a));
     pending.push(i);
   }
   function shorten(initial: boolean) {
@@ -41,8 +46,8 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
       if (--budget < 0) throw invalid();
       const i = pending.pop()!;
       const a = tri[i]!, b = tri[next(i)]!;
-      const j = edges.get(b * stride + a);
-      if (j === undefined) continue;
+      const j = twin[i]!;
+      if (j < 0) continue;
       const c = tri[opposite(i)]!, d = tri[opposite(j)]!;
       const A = points[a]!, B = points[b]!, C = points[c]!, D = points[d]!;
       // A chord between vertices on the same level would create a shelf.
@@ -50,27 +55,28 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
       if (C[2] === D[2] && A[2] !== B[2]) continue;
       if ((!initial || (A[2] === B[2]) === (C[2] === D[2])) && distance(C, D) >= distance(A, B) - 1e-10) continue;
       if (turn(C, D, B) <= 1e-10 || turn(D, C, A) <= 1e-10) continue;
-      const changed = [i, next(i), opposite(i), j, next(j), opposite(j)];
-      for (const k of changed) edges.delete(key(k));
-      tri[i] = c; tri[next(i)] = d; tri[opposite(i)] = b;
-      tri[j] = d; tri[next(j)] = c; tri[opposite(j)] = a;
-      for (const k of changed) {
-        edges.set(key(k), k);
-        pending.push(k);
-      }
+      const i1 = next(i), i2 = next(i1), j1 = next(j), j2 = next(j1), bc = twin[i1]!, ca = twin[i2]!, ad = twin[j1]!, db = twin[j2]!;
+      tri[i] = c; tri[i1] = d; tri[i2] = b;
+      tri[j] = d; tri[j1] = c; tri[j2] = a;
+      pair(i1, db); pair(i2, bc); pair(j1, ca); pair(j2, ad);
+      pending.push(i, i1, i2, j, j1, j2);
     }
   }
   shorten(true);
   // Refine both incident faces together where a diagonal departs from
   // the distance field. Keep boundary edges intact for the neighbouring walls.
   const radial = (z: number) => wide - (wide - narrow) * (z - low) / (high - low);
-  const checked = new Set<number>();
+  // Edges that were looked at, by their points: for each lower number the higher ones.
+  const checked: number[][] = [];
   for (let pass = 0; pass < 30; pass++) {
-    const split: { a: number; b: number; error: number; point: P3 }[] = [];
+    /** `i`: the edge from a to b, a the lower number. */
+    const split: { a: number; b: number; error: number; point: P3; i: number }[] = [];
     for (let i = 0; i < tri.length; i++) {
       const a = tri[i]!, b = tri[next(i)]!;
-      if (a > b || checked.has(key(i)) || !edges.has(b * stride + a)) continue;
-      checked.add(key(i));
+      if (a > b || twin[i]! < 0) continue;
+      const seen = checked[a] ??= [];
+      if (seen.includes(b)) continue;
+      seen.push(b);
       const A = points[a]!, B = points[b]!;
       let error = tolerance, point: P3 | undefined;
       for (const t of [0.5, 0.25, 0.75]) {
@@ -81,39 +87,45 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
         error = diff;
         point = [x, y, low + (wide-r) * (high-low) / (wide-narrow)];
       }
-      if (point) split.push({ a, b, error, point });
+      if (point) split.push({ a, b, error, point, i });
     }
     if (!split.length) break;
     // Bisect long neighbours as well to avoid an endless sequence of
     // progressively thinner triangles across a medial ridge.
-    const scheduled = new Set(split.map(({a,b}) => a*stride+b));
-    for (const {a,b} of [...split]) {
-      for (const k of [a*stride+b,b*stride+a]) {
-        const edge = edges.get(k)!;
+    const scheduled = new Map(split.map((x) => [x.i, x]));
+    for (const {a,b,i} of [...split]) {
+      for (const edge of [i, twin[i]!]) {
         for (const h of [next(edge),opposite(edge)]) {
-          const u = Math.min(tri[h]!,tri[next(h)]!), v = Math.max(tri[h]!,tri[next(h)]!);
-          if (scheduled.has(u*stride+v) || !edges.has(v*stride+u) || !edges.has(u*stride+v)) continue;
+          const u = Math.min(tri[h]!,tri[next(h)]!), v = Math.max(tri[h]!,tri[next(h)]!), rising = tri[h] === u ? h : twin[h]!;
+          if (twin[h]! < 0 || scheduled.has(rising)) continue;
           const U = points[u]!, V = points[v]!;
           if (distance(U,V) < distance(points[a]!,points[b]!)*0.9) continue;
           const x = (U[0]+V[0])/2, y = (U[1]+V[1])/2;
           const r = Math.max(narrow, bore.nearestOther([x,y], -1, wide));
-          split.push({a:u,b:v,error:1,point:[x,y,low+(wide-r)*(high-low)/(wide-narrow)]});
-          scheduled.add(u*stride+v);
+          const more = {a:u,b:v,error:1,point:[x,y,low+(wide-r)*(high-low)/(wide-narrow)] as P3,i:rising};
+          split.push(more);
+          scheduled.set(rising, more);
         }
       }
     }
     if (pass === 29 || points.length + split.length > n + 50000) throw new Error('The slope exceeds the refinement limit. Check tight corners and spacing.');
-    for (const {a, b, point} of split.sort((x,y) => y.error - x.error)) {
-      const m = points.push(point) - 1;
-      for (const k of [a * stride + b, b * stride + a]) {
-        const i = edges.get(k)!;
-        const v = tri[next(i)]!, w = tri[opposite(i)]!;
-        edges.delete(k);
-        tri[next(i)] = m;
+    for (const { i: there, point } of split.sort((x,y) => y.error - x.error)) {
+      const m = points.push(point) - 1, back = twin[there]!, first = tri.length;
+      for (const i of [there, back]) {
+        const side = next(i), v = tri[side]!, w = tri[opposite(i)]!, beyond = twin[side]!;
+        tri[side] = m;
         const j = tri.length;
         tri.push(m, v, w);
-        for (const h of [i, next(i), j, j+1, j+2]) { edges.set(key(h), h); pending.push(h); }
+        twin.push(-1, -1, -1);
+        pair(j + 1, beyond);
+        pair(side, j + 2);
+        // The edge from v to w has a new place; it may be one that is still to be split.
+        const due = scheduled.get(side);
+        if (due) { due.i = j + 1; scheduled.delete(side); scheduled.set(j + 1, due); }
+        pending.push(i, side, j, j + 1, j + 2);
       }
+      pair(there, first + 3);
+      pair(back, first);
     }
     shorten(false);
   }
