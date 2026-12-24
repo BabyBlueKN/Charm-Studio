@@ -70,16 +70,19 @@ export function mendThrough(engine: Engine, mesh: Local, sizes: ThroughSizes, he
     if (bad.length) { spared.push(...bad); continue; }
     if (!cut.places.length) break;
     onStage?.('checking');
-    const raw = kept(s, cut);
+    // Crossings are looked for beside what was cut: every other one that there was is known, unless places stay.
+    const raw = kept(s, cut), touched = new Set(cut.of.map((t) => mesh.source[t]!)), only = spared.length ? undefined : (t: number): boolean => touched.has(t);
     let wrong: Place[] = [];
     for (const made of [withoutSplinters(raw, p, sizes.splinterMm), raw]) {
-      const now = checkMesh(engine, made);
+      const now = checkMesh(engine, made, only);
       wrong = stillWrong(now, made, cut.places, spared, least);
       if (!wrong.length) return { ...saidOf(s, cut.places, spared, made), mesh: made, health: now };
     }
     spared.push(...wrong);
   }
-  return { ...saidOf(s, [], spared, mesh), mesh: null, health };
+  const said = saidOf(s, [], spared, mesh);
+  // Not even told apart: what was found is all that can be said.
+  return { ...said, ...(!said.left && met.length && { left: 1, leftAt: met.slice(0, 200).flatMap((c) => crossingAt(p, x, c).slice(0, 1)) }), mesh: null, health };
 }
 /** What is told of it. A place that only touches is no fault, and is not spoken of. */
 function saidOf({ mesh, shells }: Surface, done: readonly Place[], spared: readonly Place[], now: Local): Pick<Through, 'places' | 'joined' | 'left' | 'at' | 'leftAt'> {
@@ -129,7 +132,7 @@ interface Arranged {
 }
 interface Stretch { u: number; v: number; pair: number; aOut: number; aIn: number; bOut: number; bIn: number }
 interface Place {
-  /** Points along its lines, `SHOWN_MM` apart. */
+  /** Points along its lines, one for each cell of `SHOWN_MM`. */
   at: Vec3[];
   lo: Vec3;
   hi: Vec3;
@@ -171,6 +174,7 @@ function arranged(s: Surface, spared: readonly Place[]): Arranged | null {
       return arrange(s, spared, seed);
     } catch (e) {
       if (!(e instanceof TooClose)) throw e;
+      if (e instanceof TooMany || e instanceof Spared) break;
     }
   }
   return null;
@@ -197,9 +201,9 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
         points.push({ point, side: h, triangle: t, at: [0, 1, 2].map((k) => p[3 * u + k]! + along * (p[3 * v + k]! - p[3 * u + k]!)) as Vec3 });
         push(onSide, h, made);
         push(inside, t, made);
+        known.set(id, made);
       }
     }
-    known.set(id, made);
     return made;
   };
   /** Follows the line two triangles meet in from triangle to triangle, to its end or round to its beginning. */
@@ -211,6 +215,7 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
       const a = Math.min(t, u), b = Math.max(t, u), ends: number[] = [], both = corners(a).filter((v) => corners(b).includes(v));
       for (const [s, o] of [[a, b], [b, a]] as const) for (let h = 3 * s; h < 3 * s + 3; h++) { const q = pierce(sideNo(h), o); if (q >= 0) ends.push(q); }
       if (!ends.length) { pairAt.set(key, -1); continue; }
+      if (pairs.length >= MOST_PAIRS) throw new TooMany('The surface passes through itself almost everywhere.');
       if (both.length === 1 && ends.length === 1) ends.unshift(both[0]!);
       if (ends.length !== 2 || both.length > 1) throw new TooClose('A line has no end.');
       pairAt.set(key, pairs.length);
@@ -223,11 +228,15 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
   for (const { a, b } of met) follow(a, b);
   if (bodies) {
     // Bodies whose faces lie in one plane meet along edges only, which counts as no crossing: all their triangles are asked.
-    const box = (t: number): number[] => { const [a, b, c] = corners(t).map((v) => 3 * v) as [number, number, number]; return [0, 1, 2, 3, 4, 5].map((k) => (k < 3 ? Math.min(p[a + k]!, p[b + k]!, p[c + k]!) - least : Math.max(p[a + k - 3]!, p[b + k - 3]!, p[c + k - 3]!) + least)); }, room = boxes(mesh, shells);
+    const room = boxes(mesh, shells), box = new Float32Array(6 * T);
+    for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) { const a = p[3 * x[3 * t]! + k]!, b = p[3 * x[3 * t + 1]! + k]!, c = p[3 * x[3 * t + 2]! + k]!; box[6 * t + k] = Math.min(a, b, c) - least; box[6 * t + k + 3] = Math.max(a, b, c) + least; }
+    const near = (t: number, u: number): boolean => box[6 * t]! <= box[6 * u + 3]! && box[6 * t + 1]! <= box[6 * u + 4]! && box[6 * t + 2]! <= box[6 * u + 5]! && box[6 * u]! <= box[6 * t + 3]! && box[6 * u + 1]! <= box[6 * t + 4]! && box[6 * u + 2]! <= box[6 * t + 5]!;
+    /** Whether both have corners on both sides of the other: most that are near do not. */
+    const both = (t: number, u: number): boolean => { const a = x[3 * t]!, b = x[3 * t + 1]!, c = x[3 * t + 2]!, i = grid.side(a, b, c, x[3 * u]!), j = grid.side(a, b, c, x[3 * u + 1]!); return i * j < 0 || (i || j) * grid.side(a, b, c, x[3 * u + 2]!) < 0; }, may = (t: number, u: number): boolean => both(t, u) && both(u, t);
     for (let t = 0; t < T; t++) {
-      const o = shells.shell[t]!, b = box(t);
+      const o = shells.shell[t]!, b = box.subarray(6 * t, 6 * t + 6);
       if (!room.some((r, s) => s !== o && [0, 1, 2].every((k) => r[k]! <= b[k + 3]! && r[k + 3]! >= b[k]!))) continue;
-      tree.query(b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!, (u) => { if (u > t && shells.shell[u] !== o) { const c = box(u); if ([0, 1, 2].every((k) => c[k]! <= b[k + 3]! && c[k + 3]! >= b[k]!)) follow(t, u); } });
+      tree.query(b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!, (u) => { if (u > t && shells.shell[u] !== o && near(t, u) && may(t, u)) follow(t, u); });
     }
   }
 
@@ -339,9 +348,9 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
   const all = new Groups(P + pairs.length), byPoint = new Map<number, number>();
   pairs.forEach((q, i) => { for (const v of q.points) { const o = byPoint.get(v); if (o === undefined) byPoint.set(v, i); else all.join(P + o, P + i); } });
   for (const s of stretches) for (const f of [s.aOut, s.aIn, s.bOut, s.bIn]) if (before[patch[f]!]) all.join(P + s.pair, patch[f]!);
-  type Found = Place & { mm3: number; mm2: number };
-  const found = new Map<number, Found>(), placeAt = (i: number): Found => { const r = all.root(i); let q = found.get(r); if (!q) { q = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], keys: [], pairs: [], gone: [], whole: [], unsure: false, own: false, touch: false, at: [], mm3: 0, mm2: 0 }; found.set(r, q); } return q; };
-  const see = (o: Found, c: Vec3): void => { c.forEach((w, k) => { o.lo[k] = Math.min(o.lo[k]!, w); o.hi[k] = Math.max(o.hi[k]!, w); }); if (!o.at.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < SHOWN_MM)) o.at.push(c); };
+  type Found = Place & { mm3: number; mm2: number; cells: Set<string> };
+  const found = new Map<number, Found>(), placeAt = (i: number): Found => { const r = all.root(i); let q = found.get(r); if (!q) { q = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], keys: [], pairs: [], gone: [], whole: [], unsure: false, own: false, touch: false, at: [], mm3: 0, mm2: 0, cells: new Set() }; found.set(r, q); } return q; };
+  const see = (o: Found, c: Vec3): void => { c.forEach((w, k) => { o.lo[k] = Math.min(o.lo[k]!, w); o.hi[k] = Math.max(o.hi[k]!, w); }); const cell = c.map((w) => Math.round(w / SHOWN_MM)).join(); if (!o.cells.has(cell)) { o.cells.add(cell); o.at.push(c); } };
   pairs.forEach((q, i) => { const o = placeAt(P + i); o.keys.push(keyOf(q.a, q.b)); o.pairs.push(i); o.own ||= shells.shell[q.a] === shells.shell[q.b]; for (const v of q.points) see(o, place3(v)); });
   for (let q = 0; q < P; q++) {
     // A shell that lies in another body goes; one that is inside out, or is to be spared, stays.
@@ -355,10 +364,13 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
   for (const s of stretches) if (unsure[patch[s.aOut]!]) placeAt(P + s.pair).unsure = true;
   // How much space is there twice: a film as thin as rounding is only a touch.
   for (let f = 0; f < F; f++) if (patch[f]! >= 0 && before[patch[f]!]) { const [a, b, c] = corner3(f) as [Vec3, Vec3, Vec3], o = found.get(all.root(patch[f]!)); if (o) { const [d, e, g] = [a, b, c].map((v) => v.map((w, k) => w - o.lo[k]!)) as [Vec3, Vec3, Vec3]; o.mm3 += (d[0] * (e[1] * g[2] - e[2] * g[1]) - d[1] * (e[0] * g[2] - e[2] * g[0]) + d[2] * (e[0] * g[1] - e[1] * g[0])) / 6; o.mm2 += areaOf([a, b, c]); } }
-  const deep = new Set(met.map(({ a, b }) => keyOf(a, b))), places = [...found.values()].map(({ mm3, mm2, ...q }): Place => ({ ...q, touch: !q.whole.length && Math.abs(mm3) <= least * mm2 && !q.keys.some((k) => deep.has(k)) }));
+  const deep = new Set(met.map(({ a, b }) => keyOf(a, b))), places = [...found.values()].map(({ mm3, mm2, cells: _, ...q }): Place => ({ ...q, touch: !q.whole.length && Math.abs(mm3) <= least * mm2 && !q.keys.some((k) => deep.has(k)) }));
   return { points, pairs, pieces, of, isCut, patch, before, stretches, places };
 }
 class Spared extends TooClose {}
+class TooMany extends TooClose {}
+/** More triangles than this passing through each other are no places to repair, and would take minutes. */
+const MOST_PAIRS = 60_000;
 
 /** Of two faces in one plane that of the larger body lies above, so that no pattern of both comes out: the points of each shell are moved outward, those of a larger one further. */
 /** The box round each shell. */
