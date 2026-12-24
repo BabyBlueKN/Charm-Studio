@@ -69,7 +69,7 @@ export function LayersStage({ plate, name, widthMm, depthMm, by, old }: { plate:
 }
 
 /** `names`: of the filaments, by colour, as they were chosen on the page. */
-export function LayersFacts({ plate, printer, by, onBy, names }: { plate: ShownPlate; printer: string | null; by: ColourBy; onBy: (by: ColourBy) => void; names: ReadonlyMap<string, string> }) {
+export function LayersFacts({ plate, printer, by, onBy, names, own }: { plate: ShownPlate; printer: string | null; by: ColourBy; onBy: (by: ColourBy) => void; names: ReadonlyMap<string, string>; own: boolean }) {
   const thrown = thrownList(plate.thrown), bin = thrown.reduce((s, l) => s + l.grams, 0);
   return (
     <>
@@ -81,7 +81,7 @@ export function LayersFacts({ plate, printer, by, onBy, names }: { plate: ShownP
           <div><dt>filament {plate.changes === 1 ? 'change' : 'changes'}</dt><dd data-testid="layers-changes">{plate.changes}</dd></div>
         </dl>
         {thrown.length > 0 && <div data-testid="layers-bin"><h3>Thrown away</h3>{thrown.map((l) => <Fact key={l.what} label={l.what[0]!.toUpperCase() + l.what.slice(1)}>{gramWords(l.grams)}</Fact>)}</div>}
-        <p className="print-hint">Time and filament are Bambu Studio’s own figures. How much of it is thrown away is worked out here.</p>
+        <p className="print-hint">Time and filament are Bambu Studio’s own figures. How much of it is thrown away is worked out here.{own && ' Support made by Charm Studio counts as part of the model here.'}</p>
       </section>
       <section className="print-group" aria-labelledby="layers-legend">
         <h2 id="layers-legend">What you see</h2>
