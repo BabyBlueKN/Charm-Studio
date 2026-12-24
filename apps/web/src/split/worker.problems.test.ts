@@ -115,7 +115,7 @@ describe('a model with a fault is cut right or refused in words', () => {
     for (const z of [5, 10, 25, 40]) {
       const r = await tried(`box through itself, at ${z}`, up(m), z);
       expect(r.parts).toBeNull();
-      expect(r.refused).toBe(`${THROUGH_ITSELF} Repair the model first, or cut somewhere else.`);
+      expect(r.refused).toBe(`${THROUGH_ITSELF} Cut somewhere else, or repair the model first.`);
     }
     // A sound box beside it on the same plate: the plane goes through that one only, and it is cut.
     const beside = await tried('through itself, cut beside it', up(both(m, box([40, 30, 40], [60, 0, 70]))), 110);

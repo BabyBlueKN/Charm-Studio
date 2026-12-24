@@ -2642,3 +2642,32 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await sheet.close();
   });
 }
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 640]] as const) {
+  test(`a cut where the surface goes through itself says so, and its button repairs the model: then the same cut is made (${theme}, ${width} px)`, async ({ page }) => {
+    // A box with one of its upper corners pushed down through its floor, so little that it can be repaired.
+    const v = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i === 4 ? [0, 5, -1] : [i & 1 ? 40 : 0, i & 2 ? 30 : 0, i & 4 ? 60 : 0])), faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'dented box.obj', Buffer.from([...v.map(([a, b, c]) => `v ${a} ${c} ${-b!}`), ...faces.map((f) => `f ${f.map((i) => i + 1).join(' ')}`)].join('\n')));
+    await side(page, 'cut', 'model-cut');
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    const problem = page.getByTestId('model-problem');
+    await expect(problem).toContainText('The surface of this model passes through itself, so this cut cannot be made.');
+    const repair = page.getByTestId('problem-repair');
+    await expect(repair).toBeEnabled({ timeout: 60_000 });
+    await shot(page, `through-${theme}`);
+    await fits(page);
+    await repair.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('undo')).toBeEnabled({ timeout: 60_000 });
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(problem).toHaveCount(0);
+    await side(page, 'cut', 'model-cut');
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).not.toHaveCount(1, { timeout: 30_000 });
+    await expect(problem).toHaveCount(0);
+  });
+}

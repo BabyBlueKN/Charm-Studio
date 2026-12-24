@@ -153,8 +153,7 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
       group[i] = root(around(pieces, i));
     } catch (e) {
       // Where the surface passes through itself, a piece inside out is no hollow.
-      const { positions: p, indices: x } = model, over = (v: number): boolean => u.normal[0] * p[3 * v]! + u.normal[1] * p[3 * v + 1]! + u.normal[2] * p[3 * v + 2]! > u.offset;
-      if (e instanceof MeshError && throughItself(model, (t) => over(x[3 * t]!) !== over(x[3 * t + 1]!) || over(x[3 * t]!) !== over(x[3 * t + 2]!))) throw refusedThrough();
+      if (e instanceof MeshError && throughItself(model, () => true)) throw refusedThrough();
       throw e;
     }
   });

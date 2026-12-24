@@ -132,10 +132,10 @@ export function refusal(model: TriMesh, parts: readonly Part[], report: GateRepo
   if (throughItself(model, touched)) return refusedThrough();
   return new MeshError('cut-failed', `The cut did not pass its checks (${report.failed.join(', ')}). ${advice}`.trim());
 }
-export const THROUGH_ITSELF = 'The surface passes through itself where this cut goes, so it cannot be cut there.';
+export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** Whether the surface passes through itself at one of these triangles, deeper than number rounding. */
 export const throughItself = ({ positions, indices }: TriMesh, at: (triangle: number) => boolean): boolean => { const least = 4 * roundingOf(positions); return crossings(positions, indices, at).some((c) => c.depthMm > least); };
-export const refusedThrough = (): MeshError => new MeshError('cut-failed', `${THROUGH_ITSELF} Repair the model first, or cut somewhere else.`);
+export const refusedThrough = (): MeshError => new MeshError('cut-failed', `${THROUGH_ITSELF} Cut somewhere else, or repair the model first.`);
 
 function perimeter(p: Float32Array, x: Uint32Array, t: number): number {
   let sum = 0;
