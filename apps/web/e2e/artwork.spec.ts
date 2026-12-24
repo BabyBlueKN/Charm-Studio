@@ -1065,11 +1065,12 @@ test('jumpsuit in the 2D view: box-select and delete the bear face, drop a cow f
 });
 
 test('shell: views, panels and theme are remembered', async ({ page }) => {
+  await addSet(page);
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
   await page.keyboard.press('2');
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '2d');
   await expect(page.getByTestId('status-mode')).toHaveText('2D artwork');
-  await expect(page.getByTestId('artwork-view')).toContainText('Make a cookie set first');
+  await expect(page.getByTestId('artwork-view')).toBeVisible();
 
   await page.getByTestId('theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

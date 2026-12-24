@@ -1,4 +1,4 @@
-/* The one panel of the Cookie Cutter (W-69): the parts on top, their settings below. Denser than the other panels; letters never under 12 px. */
+/* The one panel of the Cookie Cutter and the 3D Editor (W-69, W-73): the parts on top, their settings below. Denser than the other panels; letters never under 12 px. */
 .props-window.one-panel { grid-area: parts; justify-self: auto; z-index: auto; width: var(--rw); max-width: none; box-shadow: none; animation: none; }
 /* Not pinned: over the edge of the view, and what is drawn at that edge steps aside. */
 .props-window.one-panel.over { grid-area: center; justify-self: end; z-index: 12; max-width: 100%; box-shadow: var(--shadow-pop); }
@@ -124,3 +124,24 @@
 .group-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .group-row:empty { display: none; }
 .group-row .btn { flex: 1 1 0; justify-content: center; white-space: nowrap; }
+
+/* Three numbers in a row: room for -1234.5 in each. */
+.props .inspector:not(.simple) .xyz.in-row { gap: 4px; }
+.props .inspector:not(.simple) .xyz.in-row .field { gap: 3px; }
+.props .inspector:not(.simple) .xyz.in-row .field-input { padding-inline: 1px; }
+.props .inspector:not(.simple) .xyz.in-row .field-input input { padding-inline: 1px; }
+/* Short names: the slider has the room up to the number. */
+.props .inspector:not(.simple) .field.has-slider > .field-label { min-width: calc(var(--fs-sm) * 5.6); }
+.props .inspector:not(.simple) .axes .field.has-slider > .field-label { min-width: var(--fs-sm); }
+.one-panel .inspector.simple > .part-head { margin-inline: calc(-1 * var(--sp-2)); }
+
+/* In the 3D Editor: the list may have a height of its own, and has the whole panel while nothing is chosen. */
+.one-panel.full > .tree { border-bottom: none; }
+.one-panel.full:not(.list-only) .tree-body { height: var(--list-h, auto); max-height: min(var(--list-h, max(138px, 20vh)), 60vh); }
+.one-panel.full.list-only > .tree { flex: 1 1 0; }
+.one-panel.full.list-only .tree-body { flex: 1 1 0; max-height: none; }
+.list-divider { flex: none; position: relative; height: 9px; margin-top: -4px; cursor: row-resize; touch-action: none; }
+.list-divider::after { content: ''; position: absolute; inset: 4px 0 auto; height: 1px; background: var(--border-strong); }
+.list-divider:is(:hover, :focus-visible)::after { inset-block-start: 3px; height: 3px; background: var(--accent); }
+.app .list-divider:focus-visible { outline: none; box-shadow: none; }
+.one-panel.full .tree-icon { display: grid; place-items: center; }

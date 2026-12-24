@@ -23,8 +23,7 @@ export const workspaceDefaults = {
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
   /** The window with the parts list. */
-  listWidthPx: 192,
-  listWidthRangePx: [180, 400] as const,
+  listHeightRangePx: [64, 600] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
@@ -1176,6 +1175,17 @@ export const contourDefaults = {
    * An SVG path of many short straight pieces is treated as traced from a picture `svgGrains` pixels long.
    */
   fair: { toleranceGrains: 0.75, maxToleranceMm: 0.12, leastToleranceGrains: 0.25, waveGrains: 50, maxWaveMm: 8, raggedMm: 0.4, sagMm: 0.008, turnDeg: 7, pieceMm: 1.5, settleGrains: 4, svgGrains: 1300 },
+  /**
+   * Lines of a picture drawn anew (contours/redraw.ts), with the picture `sizeMm` large, in its pixels: those up to `thinGrains` thick. The middle of a line stays
+   * within `toleranceGrains` of the traced one, and waves shorter than `waveGrains` go; then, within `steadyGrains`, straight parts become straight. A closed line within
+   * `roundGrains` of a circle is a circle. Thickness that differs by less than `sameThickGrains`, or by less
+   * than the part `sameThick` of it, is the same thickness. New lines match the traced ones within `offGrains`; a
+   * missed bit larger than `missedGrains` (square pixels) comes back, and with more than the part `wrong` too much a
+   * shape stays as it was traced. Usual thicknesses within `kindGrains` are one kind of line; small details, up to
+   * `detailGrains` large, that differ by less than `alikeGrains` are the same detail. Two ends of a line up to `bitsWidths` line widths apart, that
+   * face each other within `bitsTurnDeg`, are bits of one line.
+   */
+  redraw: { sizeMm: 75, thinGrains: 6, toleranceGrains: 0.35, steadyGrains: 0.65, waveGrains: 50, roundGrains: 0.8, sameThickGrains: 0.8, sameThick: 0.1, offGrains: 0.7, missedGrains: 40, wrong: 0.02, kindGrains: 0.8, alikeGrains: 1.8, detailGrains: 60, bitsWidths: 24, bitsTurnDeg: 25 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**

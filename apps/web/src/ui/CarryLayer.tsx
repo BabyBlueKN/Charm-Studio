@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { cancelCarry, canChooseSurface, carryAgain, carryTo, keepSurface, nextSurface, notePointer, placeCarried, useCarry, type Where } from '../state/carry';
 import { usePage } from '../state/pages';
 import { useAppTab } from '../state/uiMode';
-import { useWorkspace } from '../state/workspace';
+import { useShownView } from '../state/shownView';
 import { lengths } from '../state/units';
 
 /** The view under an event: only its drawing surface counts, not the panels on top of it. */
@@ -119,7 +119,7 @@ export function CarryLayer() {
   const hint = useCarry((s) => s.hint);
   const ghost = useCarry((s) => s.ghost2d);
   const kept = useCarry((s) => !!s.kept);
-  const view = useWorkspace((s) => s.view);
+  const view = useShownView();
   const page = usePage(), tab = useAppTab();
   useCarryEvents(!!item);
   // Let go when a page opens, the tab changes or the views close.

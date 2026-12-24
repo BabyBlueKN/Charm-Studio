@@ -94,7 +94,7 @@ The owner asked for several designs open as tabs under each workspace, "similar 
 | Workspace | Left: tools | Under the tabs |
 |---|---|---|
 | Cookie Cutter (first, the default) | Add, Move, Turn, Resize, Copy, Delete, Handles | The steps, from choosing a cookie to saving for printing |
-| 3D Editor | Add, the change tools, then the tool groups with their names | The steps, small; they can be hidden |
+| 3D Editor | One slim column: Add, Open, the change tools, shapes, Text, Sketch; the other groups open beside it | Nothing; the cookie cutter steps only for those who ask for them |
 | 3D Splitter | Cut, Move, Turn, Copy, Delete | Nothing |
 
 **Places inside a workspace.** Handles (Cookie Cutter) and Sketch (3D Editor) open from the tools, fill the window under the bars, and have a way back. The workspace's name and its design tabs also go back.
@@ -103,7 +103,11 @@ The owner asked for several designs open as tabs under each workspace, "similar 
 
 **Right side: from a part to its properties.** One column. The list of parts is on top, as high as its rows need; the properties of the chosen part are right under it, with a header in the colour of the chosen row that stays in sight while the rest scrolls. Choosing a part in the 3D view shows its row; pointing at a row lights up the part. Enter goes from a row to its properties, Escape back. The line between the two can be dragged, and a double-click makes it automatic again. Nothing about a part is ever on the left.
 
-**Tool groups of the 3D Editor** (`state/ribbon.ts`, `ui/ToolPanel.tsx`): each a rounded box with its name above in the group's colour; the name folds it. Colour marks the group only, icons stay neutral, and every button has a word. Settings chooses the groups and their order; a hidden group is one button at the end. What changes only the view is one button in the top bar. Tools that cannot be used now are dimmed and say why on hover.
+**The 3D Editor is for making and editing 3D models** (owner, 2026-12-24), and looks like that at first sight. An empty design shows the plate and a card: "Open a 3D file" as the main button, then the basic shapes, Text and Sketch. Open is also the second tool, the first entry of Create and in the empty object list, and a file can be dropped anywhere in the tab. The cookie cutter steps are off (Layouts, in View, brings them back). 2D and Split are there only with a stamp; without one the tab shows 3D, whatever was chosen before (`state/shownView.ts`). The object list and the properties are one column, the panel of the Cookie Cutter (`ui/CookiePanel.tsx`): the list on top, its height dragged, the properties below; each can be hidden.
+
+**The slim tools** (`ui/ToolPanel.tsx`): 52 px wide, pictures only except Add and Open; pointing at one or going to it by key shows its name and key at once. What is used most is a button of its own; Combine, Copies, Edges and Arrange are a button with a small corner mark that shows their tools, with names, beside the column. A tool that is on is filled, a group that is open is outlined. All of it fits 1280 x 720 without scrolling. "Show names" at the foot, and in Settings, brings back the wider tools below.
+
+**Tool groups of the 3D Editor with names** (`state/ribbon.ts`): each a rounded box with its name above in the group's colour; the name folds it. Colour marks the group only, icons stay neutral, and every button has a word. Settings chooses the groups and their order; a hidden group is one button at the end. What changes only the view is one button in the top bar. Tools that cannot be used now are dimmed and say why on hover.
 
 **3D Splitter** shows only what works, and its start page says what comes later. A Charm design gets a straight cut through a part, in three directions, at a typed or dragged place.
 

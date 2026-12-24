@@ -47,7 +47,7 @@ describe('settings file', () => {
     expect(prefs().theme).toBe('dark');
     expect(useApp.getState().detail).toEqual(before.detail);
     expect(useKeyBindings.getState().overrides).toMatchObject({ fitAll: ['J'] });
-    expect(useRibbon.getState()).toEqual({ order: groups, hidden: ['measure'], folded: [] });
+    expect(useRibbon.getState()).toEqual({ order: groups, hidden: ['measure'], folded: [], names: false });
     expect(useLayouts.getState().saved).toEqual(before.saved);
     expect(settingsFileName(now)).toBe('charm-studio-settings-2026-12-15.json');
   });
@@ -77,7 +77,7 @@ describe('settings file', () => {
   it('leaves out broken and unknown values and keeps what is in use', () => {
     setPrefs({ theme: 'dark' });
     const p = parts({
-      workspace: { theme: 'pink', leftWidth: 'wide', rightWidth: 1e9, view: '2d', flowOpen: 'no', snap: { edges: false, points: 3, insetMm: null }, path: 'x' },
+      workspace: { theme: 'pink', leftWidth: 'wide', rightWidth: 1e9, view: '2d', stepsOpen: 'no', snap: { edges: false, points: 3, insetMm: null }, path: 'x' },
       detail: { grid: false, axes: 'yes', other: true },
       keys: { nonsense: ['a'], fitAll: [5], undo: 'x' },
       toolbar: { order: 'view' },

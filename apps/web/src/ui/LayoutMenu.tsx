@@ -6,7 +6,7 @@ import { applyLayout, arrangementOf, BUILT_IN_LAYOUTS, deleteLayout, LAYOUT_NAME
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { useKeyLabels } from '../state/keyBindings';
 
-const PANELS = [{ key: 'leftOpen', label: 'Object list' }, { key: 'rightOpen', label: 'Properties' }, { key: 'flowOpen', label: 'Cookie cutter steps' }] as const;
+const PANELS = [{ key: 'leftOpen', label: 'Object list' }, { key: 'rightOpen', label: 'Properties' }, { key: 'stepsOpen', label: 'Cookie cutter steps' }] as const;
 
 export function LayoutMenu() {
   const [pos, setPos] = useState<React.CSSProperties | null>(null);

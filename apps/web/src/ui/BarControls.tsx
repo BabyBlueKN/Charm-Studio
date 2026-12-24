@@ -1,5 +1,5 @@
 /** The button of the bars (top bar, tool rail, tool panel), and the one that unfolds more buttons. Menus are in `ContextMenu.tsx`. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string }) {
   return (
@@ -24,6 +24,7 @@ export function Unfold({ label, title, children, testId, side = 'below', classNa
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const inside = (to: EventTarget | null) => to instanceof Element && (!!host.current?.contains(to) || !!to.closest('.ctx-menu'));
   useEffect(() => {
     if (!pos) return;
@@ -31,13 +32,19 @@ export function Unfold({ label, title, children, testId, side = 'below', classNa
     window.addEventListener('pointerdown', away, true);
     return () => window.removeEventListener('pointerdown', away, true);
   }, [pos]);
+  // Beside its button, but never past the foot of the window.
+  useLayoutEffect(() => {
+    if (side !== 'right' || !popup.current || typeof pos?.top !== 'number') return;
+    const top = Math.max(8, Math.min(pos.top, window.innerHeight - popup.current.offsetHeight - 8));
+    if (top !== pos.top) setPos({ ...pos, top });
+  }, [pos, side]);
   const toggle = () => {
     if (pos) return setPos(null);
     const r = trigger.current!.getBoundingClientRect();
     // Fixed position from the trigger, so a scrolling rail or the window edge never clips the menu.
     // To the right of the whole tool rail, so a menu never covers the buttons beside its own.
     const edge = trigger.current!.closest('.tool-rail')?.getBoundingClientRect().right ?? r.right;
-    if (side === 'right') setPos({ left: Math.max(r.right, edge) + 8, top: Math.max(8, Math.min(r.top, window.innerHeight - 360)) });
+    if (side === 'right') setPos({ left: Math.max(r.right, edge) + 8, top: r.top });
     else if (r.left + 260 > window.innerWidth) setPos({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 });
     else setPos({ left: r.left, top: r.bottom + 6 });
   };
@@ -47,7 +54,7 @@ export function Unfold({ label, title, children, testId, side = 'below', classNa
         {label}
       </button>
       {pos && (
-        <div className="tb-dropdown" role="group" aria-label={title} style={pos}>
+        <div className="tb-dropdown" role="group" aria-label={title} style={pos} ref={popup}>
           {children(() => setPos(null))}
         </div>
       )}

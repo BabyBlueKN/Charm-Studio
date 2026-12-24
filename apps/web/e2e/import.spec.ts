@@ -288,7 +288,8 @@ test('a long import says what it is doing, the page stays usable, and another si
   expect(first, 'the artwork worker').toBeDefined();
   await page.getByTestId('import-longest').fill('50');
   await page.getByTestId('import-longest').press('Enter');
-  await expect.poll(() => page.workers().includes(first!), { message: 'the worker of the first size has ended', timeout: 3000 }).toBe(false);
+  // It is told to stop at once; Chrome itself takes two seconds to end one that is busy, and longer on a slow computer.
+  await expect.poll(() => page.workers().includes(first!), { message: 'the worker of the first size has ended', timeout: 10_000 }).toBe(false);
   await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 50.00 mm', { timeout: 90_000 });
   const { said, stood } = await page.evaluate(() => { const w = window as unknown as { said: string[]; stood: number[] }; return { said: w.said, stood: w.stood }; });
   // In this order, each in words that say what happens.
@@ -313,6 +314,11 @@ test('parts that cannot be printed can be left out, and the set still builds', a
   test.setTimeout(5 * 60_000);
   await open(page, 'jumpsuit.jpg');
   const summary = page.getByTestId('import-summary');
+  // At the usual size every line gets its thickness; this small there is no room for that.
+  await expect(page.getByTestId('import-issues')).not.toContainText('could not be thickened');
+  await page.getByTestId('import-longest').fill('40');
+  await page.getByTestId('import-longest').press('Enter');
+  await expect(summary).toContainText('Stamp footprint 40.00 mm', { timeout: 120_000 });
   await expect(page.getByTestId('import-issues')).toContainText('could not be thickened');
   await expect(page.getByTestId('import-remove-thin')).not.toBeChecked();
   await page.getByTestId('import-alt-remove-thin').click();
@@ -321,7 +327,7 @@ test('parts that cannot be printed can be left out, and the set still builds', a
   await expect(summary).not.toContainText('updating', { timeout: 120_000 });
   await expect(page.getByTestId('import-issues')).toContainText('Left out');
   await expect(page.getByTestId('import-issues')).not.toContainText('could not be thickened');
-  await expect(summary).toContainText('Stamp footprint 65.00 mm');
+  await expect(summary).toContainText('Stamp footprint 40.00 mm');
   // Unticking (under More options) brings them back.
   await page.getByText('More options').click();
   await page.getByTestId('import-remove-thin').uncheck();

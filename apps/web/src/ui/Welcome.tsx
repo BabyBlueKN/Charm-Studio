@@ -1,11 +1,13 @@
 /**
  * The welcome screen (W-16a): what people see while the project is empty. Picture cards for each way
- * to start, the ready-made shapes, and a saved project. In simple mode it fills the workspace; with
- * all tools it is a small card over the 3D view that steps aside while something is dragged in.
+ * to start, the ready-made shapes, and a saved project. In simple mode it fills the workspace. In the
+ * 3D Editor it is a small card over the plate: open a 3D file, or start with a basic shape. It steps
+ * aside while something is dragged in or carried.
  */
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, PenTool, Type } from 'lucide-react';
+import type { PrimitiveKind } from '@charm-studio/document';
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
@@ -16,11 +18,13 @@ import { GO_ON, useWaiting } from '../state/drawings';
 import { closePages, openImport, openPage, usePage } from '../state/pages';
 import { openModelFile } from '../split/model';
 import { openCookieDrawing } from '../sketch/SketchDialog';
+import { useCarry } from '../state/carry';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
+import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
 import { DesignPictureView, useDesigns } from './MyDesigns';
 
@@ -185,6 +189,9 @@ function ShapeCookie({ id }: { id: string }) {
 
 /* ------------------------------------------------------------------ the screen */
 
+/** The basic shapes that are used most: beside each other here, and at once in the tools of the 3D Editor. */
+export const BASICS: readonly { kind: PrimitiveKind; word: string }[] = [{ kind: 'box', word: 'Box' }, { kind: 'cylinder', word: 'Cylinder' }, { kind: 'sphere', word: 'Ball' }, { kind: 'cone', word: 'Cone' }];
+
 /** As many ready-made shapes as fit one row; the rest is in the Add panel. */
 const SHOWN = 8;
 /** And as many of the user's own, newest first. */
@@ -193,7 +200,7 @@ const MINE = 2;
 export function Welcome() {
   const simple = useSimple();
   const booted = useWelcomeState((s) => s.booted);
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState(false), carried = useCarry((s) => s.item !== null);
   const [input, openProject] = useOpenProject('welcome-open-input');
   const cards = useDesigns(booted);
   const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
@@ -218,20 +225,23 @@ export function Welcome() {
   const leave = () => useWelcomeState.setState({ leftFor: useApp.getState().project.id });
 
   if (!simple) {
-    if (!booted || over) return null;
+    if (!booted || over || carried) return null;
     return (
-      <section className="welcome-card" aria-label="Start" data-testid="welcome">
-        <h1>What cookie would you like to make?</h1>
+      <section className="welcome-card" aria-labelledby="editor-start" data-testid="welcome">
+        <h1 id="editor-start">What would you like to make?</h1>
+        <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
+        <p>STL, OBJ, GLB, 3MF or STEP. You can also drop it anywhere here.</p>
+        <h2>Or start with a shape</h2>
         <div className="welcome-quick">
-          {STARTS.map((s) => (
-            <button key={s.id} type="button" className="welcome-mini" data-testid={`welcome-${s.id}`} onClick={s.run}>
-              <svg viewBox="0 0 200 110" aria-hidden="true">{ART[s.id]}</svg>
-              <span>{titleOf(s)}</span>
-            </button>
-          ))}
+          {BASICS.map((s) => <button key={s.kind} type="button" className="welcome-mini" data-testid={`start-${s.kind}`} onClick={() => void A.addPrimitive(s.kind)}><PrimitiveIcon kind={s.kind} size={30} /><span>{s.word}</span></button>)}
+          <button type="button" className="welcome-mini" data-testid="start-text" onClick={() => openPage('text')}><Type aria-hidden /><span>Text</span></button>
+          <button type="button" className="welcome-mini" data-testid="start-sketch" onClick={() => goToTab('sketch')}><PenTool aria-hidden /><span>Sketch</span></button>
         </div>
-        <a className="link-btn" href="?stickers" target="_blank" rel="noopener">Photo &amp; Stickers</a>
-        <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>
+        {input}
+        <div className="welcome-links">
+          <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty plate</button>
+          <button type="button" className="link-btn" data-testid="start-cookie" onClick={() => goToTab('cookie')}>Make a cookie cutter</button>
+        </div>
       </section>
     );
   }
