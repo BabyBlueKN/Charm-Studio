@@ -35,7 +35,7 @@ function decided(width: number[], smooth: number[] = [], usual = 1) {
   at.kept.set(LEARNING_KEY, JSON.stringify({ version: 1, on: true, decisions: [...width.map(entry('picture-line-width', usual)), ...smooth.map(entry('picture-line-smooth', 0))] }));
 }
 const record = () => (JSON.parse(at.kept.get(LEARNING_KEY) ?? '{"decisions":[]}') as { decisions: { about: string; of: string; usual: number; proposed: number; kept: number }[] }).decisions;
-const mine = () => record().filter((d) => !d.of.startsWith('p-s')).map((d) => [d.about, d.usual, d.proposed, d.kept]);
+const mine = () => record().filter((d) => !/^p-s\d{1,2}$/.test(d.of)).map((d) => [d.about, d.usual, d.proposed, d.kept]);
 
 let id: string;
 const stamp = () => at.doc.project.nodes[id] as StampNode;
