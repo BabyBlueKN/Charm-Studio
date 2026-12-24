@@ -9,6 +9,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { ring, sphere } from '../../../packages/mesh/test/shapes';
+import { bare } from './bare';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(150_000);
@@ -81,7 +82,7 @@ async function fits(page: Page) {
 }
 /** The colour in the middle of a small square of the 3D view, at a share of its width and height. */
 const colourAt = async (page: Page, x: number, y: number) => {
-  const b = (await page.getByTestId('parts-view').boundingBox())!, png = await page.screenshot({ clip: { x: b.x + x * b.width, y: b.y + y * b.height, width: 4, height: 4 } });
+  const b = (await page.getByTestId('parts-view').boundingBox())!, png = await page.screenshot({ ...bare, clip: { x: b.x + x * b.width, y: b.y + y * b.height, width: 4, height: 4 } });
   return page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;
@@ -580,7 +581,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const choice = page.getByTestId('choice'), part = page.getByTestId('model-part');
     /** Looks for a spot of one colour in the view, and clicks its middle. */
     const clickOn = async (is: (c: [number, number, number]) => boolean) => {
-      const spots = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+      const spots = await page.screenshot({ ...bare, clip: box }).then((png) => page.evaluate(async (src) => {
         const i = new Image();
         i.src = src;
         await i.decode();
@@ -1131,7 +1132,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.keyboard.press('Enter');
     await expect(count).toHaveText('Nothing chosen');
     // The red ball at the top, somewhere in the upper middle of the view.
-    const box = (await page.getByTestId('parts-view').boundingBox())!, red = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+    const box = (await page.getByTestId('parts-view').boundingBox())!, red = await page.screenshot({ ...bare, clip: box }).then((png) => page.evaluate(async (src) => {
       const i = new Image();
       i.src = src;
       await i.decode();
@@ -1187,7 +1188,7 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   await expect(page.getByTestId('spot-draw')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('spot-size')).toHaveCount(0);
   await expect(page.getByTestId('spot-go')).toBeDisabled();
-  const box = (await view.boundingBox())!, red = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+  const box = (await view.boundingBox())!, red = await page.screenshot({ ...bare, clip: box }).then((png) => page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;
     await i.decode();
@@ -2048,7 +2049,7 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
   };
   /** The place of the pink line nearest to a point of the screen, seen in a picture of it. */
   const lineNear = async ([x, y]: At): Promise<At> => {
-    const half = 60, png = await page.screenshot({ clip: { x: x - half, y: y - half, width: 2 * half, height: 2 * half } });
+    const half = 60, png = await page.screenshot({ ...bare, clip: { x: x - half, y: y - half, width: 2 * half, height: 2 * half } });
     const at = await page.evaluate(async ({ src, half: h }) => {
       const i = new Image();
       i.src = src;
@@ -2304,7 +2305,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.waitForTimeout(400);
   await side(page, 'cut');
   await shot(page, 'dots-see-inside');
-  const png = (await page.screenshot({ clip: { x: cx - 180, y: cy - 180, width: 360, height: 360 } })).toString('base64');
+  const png = (await page.screenshot({ ...bare, clip: { x: cx - 180, y: cy - 180, width: 360, height: 360 } })).toString('base64');
   const blue = await page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;

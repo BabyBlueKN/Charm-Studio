@@ -6,6 +6,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
+import { bare } from './bare';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(150_000);
@@ -58,7 +59,7 @@ async function fits(page: Page) {
 }
 /** How much of the 3D view is the red of a finding, as a share of it. */
 async function red(page: Page): Promise<number> {
-  const png = await page.getByTestId('parts-view').screenshot();
+  const png = await page.getByTestId('parts-view').screenshot(bare);
   return page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;
