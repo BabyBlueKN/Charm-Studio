@@ -12,6 +12,7 @@ import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
+import { startLines } from '../state/pictureLines';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
@@ -313,6 +314,12 @@ function ImportArtworkBody() {
   const fileInput = useRef<HTMLInputElement>(null);
   const close = () => useApp.setState({ importOpen: false, importTarget: null, importPreset: null });
   const set = <K extends keyof ArtworkSettings>(k: K, v: ArtworkSettings[K]) => setS((o) => ({ ...o, [k]: v }));
+  const borderSwitch = result?.artwork.stickerBorder && (
+    <label className="set-control border-switch">
+      <input type="checkbox" role="switch" className="set-switch" checked={s.withoutBorder} onChange={(e) => set('withoutBorder', e.target.checked)} data-testid="import-border" />
+      <span>Sticker border left out</span>
+    </label>
+  );
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -465,6 +472,7 @@ function ImportArtworkBody() {
         commands.replaceStampArtwork(docStore, target.id, { detail: regions, silhouette: result.artwork.silhouette, source });
         close();
         A.setSelection([target.id]);
+        void startLines(target.id);
         await A.fitWhenReady();
         return;
       }
@@ -473,6 +481,7 @@ function ImportArtworkBody() {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
+        void startLines(ids.stampId);
         await A.fitWhenReady();
         return;
       }
@@ -585,6 +594,7 @@ function ImportArtworkBody() {
         <PlainNotes testId="import-notes" notes={error ? notes.filter((n) => n.tone !== 'stop') : notes} details={busy ? [] : [...issues.map((i) => L.text(i.message)), ...(s.use === 'detail' ? (result?.alternatives ?? []).map((a) => L.text(a.message)) : [])]}
           action={() => <button type="button" className="btn" onClick={() => set('removeThin', true)} data-testid="import-alt-remove-thin">Leave them out</button>} />
         {s.removeThin && !busy && <p className="hint">Parts too thin to print are left out. <button type="button" className="link-btn" onClick={() => set('removeThin', false)} data-testid="import-keep-thin">Put them back</button></p>}
+        {borderSwitch}
         {isPng && result && (
           <div className="touch-up" data-testid="import-edit">
             <h3 className="start-step">Touch it up</h3>
@@ -746,6 +756,7 @@ function ImportArtworkBody() {
                       <span className="key key-thin" /> thinner than {L.len(s.minFeatureWidthMm)} <span className="key key-gap" /> gap under {L.len(s.minGapMm)}
                     </p>
                   )}
+                  {borderSwitch}
                   <ul className="import-issues" data-testid="import-issues">
                     {issues.map((i, k) => (
                       <li key={k} className={`issue issue-${i.severity}`}>{L.text(i.message)}</li>

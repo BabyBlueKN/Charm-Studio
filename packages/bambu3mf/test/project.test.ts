@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
-import { catalogFor, makeSetup, mergeVendors, plateGeometry, plateRect, PLATE_TYPES, printerById, slotFor } from '@charm-studio/catalog';
+import { catalogFor, genericPresetFor, makeSetup, mergeVendors, plateGeometry, plateRect, PLATE_TYPES, printerById, slotFor } from '@charm-studio/catalog';
 import { vendorData } from '@charm-studio/catalog/vendors';
 import { vendorPresets } from '@charm-studio/catalog/vendor-presets';
 import { commands, createProject, DocumentStore, type FilamentSlot } from '@charm-studio/document';
@@ -97,6 +97,14 @@ describe('Bambu Studio project export', () => {
     expect(file([1, 8])).toEqual({ most: ['2', '8'], plaChanged: false });
     expect(file([1, 12])).toEqual({ most: ['2', '10'], plaChanged: false });
     expect(file([0, 1.5])).toEqual({ most: ['1.5', '10'], plaChanged: true });
+  });
+
+  it('a flow taken from the general settings of a wide nozzle becomes that of the fine one (W-71)', () => {
+    const wide = genericPresetFor(cat, 'PETG', 'Bambu Lab A1 0.4 nozzle')!.maxVolumetricSpeedMm3S, fine = genericPresetFor(cat, 'PETG', 'Bambu Lab A1 0.2 nozzle')!.maxVolumetricSpeedMm3S;
+    expect(fine).toBeLessThan(wide);
+    const r = setup({ filaments: [pla, { ...custom, custom: { ...custom.custom!, maxVolumetricSpeedMm3S: wide } }], cutterFilament: 1 }).run();
+    if (!r.ok) throw new Error('export failed');
+    expect(unzip(r.bytes).cfg.filament_max_volumetric_speed).toEqual(['2', String(fine)]);
   });
 
   it('exports cookie parts with Bambu PLA Tough+ when the project has no filaments, and says so', () => {

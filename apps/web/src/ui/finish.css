@@ -129,6 +129,7 @@
 .modal .set-row p { margin: 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .set-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
 .set-control > span { font-size: var(--fs-md); font-weight: 500; text-align: right; }
+.set-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-1) var(--sp-2); }
 .set-control .segmented { margin: 0; }
 .set-control .segmented button { flex: 1 0 auto; min-width: 80px; height: var(--ctl-h); }
 .set-control select { min-width: 148px; }
@@ -140,6 +141,7 @@
 .set-control .set-switch:checked { border-color: var(--accent); background: var(--accent); }
 .set-control .set-switch:checked::after { background: var(--on-accent); transform: translateX(16px); }
 .set-control .set-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.border-switch { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 4px 0; white-space: nowrap; cursor: pointer; }
 .set-layouts { margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
 .set-layouts li { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; }
 .set-layouts li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }

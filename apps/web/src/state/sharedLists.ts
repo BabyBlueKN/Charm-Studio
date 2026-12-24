@@ -1,40 +1,72 @@
 /**
- * My filaments and My shapes, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
- * browser first, as always; when the server on the owner's computer offers it, they are joined with the two files there: what is new
+ * The filaments, My shapes and the fit tests, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
+ * browser first, as always; when the server on the owner's computer offers it, they are joined with the files there: what is new
  * comes, and only what was changed here goes. The rule is in joinLists.ts. Nothing waits for it, and without it all works as before.
  */
 import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
-import { ownedOutside, takeOwned } from '../printing/ownedFilaments';
+import { FILAMENTS, type Filament } from '../inventory/filaments';
+import { stockNow, stockOutside, stockReady, takeStock } from '../inventory/stock';
+import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type TableFault } from '../inventory/table';
+import { fitsOutside, takeFits } from '../printing/fitResults';
 import { toast } from './app';
-import { isShapeId, newerRolls, readRoll, readRolls, rollsFile, type Rolls } from './joinLists';
+import { fitsFile, isShapeId, newerFits, readFits, type Fits } from './joinLists';
 import { shapeMarks, shapesOutside, shapeText, takeShapes } from './shapeLibrary';
 import { ask, Told } from './sharedAsk';
 
-export type ListKind = 'filaments' | 'shapes';
-/** The folder gave no answer; its file cannot be read; it has no room. */
-export type Trouble = 'away' | 'broken' | 'full';
-export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null }>(() => ({ offered: false, filaments: null, shapes: null }));
+export type ListKind = 'filaments' | 'shapes' | 'fits';
+/** The folder gave no answer; its file cannot be read; it has no room; another program holds the file. */
+export type Trouble = 'away' | 'broken' | 'full' | 'open';
+/** What of Filaments.csv cannot be read: some lines, or all of it. */
+export interface FileFaults { bad: BadLine[]; whole: TableFault | null }
+const FINE: FileFaults = { bad: [], whole: null };
+export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null; fits: Trouble | null; file: FileFaults }>(() => ({ offered: false, filaments: null, shapes: null, fits: null, file: FINE }));
 
 /** After the last change (ms), and between two tries (ms). */
 const SOON = 2000, AGAIN = 60_000;
+/** A file that Excel holds is tried again after (ms). While the filaments are looked at, the file is asked for so often (ms), and else so often: hand changes come by themselves. */
+const OPEN_AGAIN = 15_000, LOOK = 5000, LOOK_ELSE = 60_000;
 /** The answer to what was sent can bring something new (a name that was taken), so it goes round again, but never without end. */
 const ROUNDS = 5;
 /** How much of My shapes goes at once (characters). */
 const PART = 4 * 2 ** 20;
 
-function rollsOf(answer: unknown): Rolls {
-  const rolls = readRolls(answer);
-  if (!rolls) throw new Error('not a list');
-  return rolls;
+/** The file as it was last seen, by the mark the folder gave it. */
+let seen: { mark: string; there: Entries<Filament> } | null = null;
+class Unreadable extends Error {}
+async function askStock(mine: Entry<Filament>[]): Promise<Entries<Filament>> {
+  const a = await ask<{ mark: string; same?: true; bad?: BadLine[] } & Partial<TableFault>>('/filaments', { ...toSend(FILAMENTS, mine), ...(seen && !mine.length && { mark: seen.mark }) });
+  if (a.same && seen) return seen.there;
+  const file: FileFaults = { bad: a.bad ?? [], whole: a.fault ? { fault: a.fault, line: a.line ?? 1 } : null };
+  if (JSON.stringify(file) !== JSON.stringify(useLists.getState().file)) useLists.setState({ file });
+  const there = file.whole ? null : readSent(FILAMENTS, a);
+  seen = there && { mark: a.mark, there };
+  if (file.whole) throw new Unreadable();
+  if (!there) throw new Error('not a list');
+  return there;
 }
 
 export async function matchFilaments(): Promise<void> {
-  let there = rollsOf(await ask('/filaments'));
+  if (!(await stockReady())) throw new Error('no catalogue');
+  let there = await askStock([]);
   for (let i = 0; i < ROUNDS; i++) {
-    const mine = newerRolls(takeOwned(there), there).filter((r) => readRoll(r, !r.rolls));
+    takeStock(there);
+    const mine = newer(FILAMENTS, stockNow(), there);
     if (!mine.length) return;
-    there = rollsOf(await ask('/filaments', rollsFile(mine)));
+    there = await askStock(mine);
+  }
+}
+
+export async function matchFits(): Promise<void> {
+  const fitsOf = (answer: unknown): Fits => { const fits = readFits(answer); if (!fits) throw new Error('not a list'); return fits; };
+  let answer: unknown;
+  // A server from before there were fit tests: they stay on this device, and nothing is wrong.
+  try { answer = await ask('/fits'); } catch (e) { if (e instanceof Told && e.code === 404) return; throw e; }
+  let there = fitsOf(answer);
+  for (let i = 0; i < ROUNDS; i++) {
+    const mine = newerFits(takeFits(there), there);
+    if (!mine.length) return;
+    there = fitsOf(await ask('/fits', fitsFile(mine)));
   }
 }
 
@@ -79,7 +111,7 @@ export async function matchShapes(): Promise<void> {
   }
 }
 
-const match: Record<ListKind, () => Promise<void>> = { filaments: matchFilaments, shapes: matchShapes };
+const match: Record<ListKind, () => Promise<void>> = { filaments: matchFilaments, shapes: matchShapes, fits: matchFits };
 const running = new Map<ListKind, Promise<void>>(), once = new Set<ListKind>(), timers = new Map<ListKind, ReturnType<typeof setTimeout>>();
 function inAWhile(kind: ListKind, ms: number): void {
   clearTimeout(timers.get(kind));
@@ -99,11 +131,12 @@ export function matchLists(kind: ListKind): Promise<void> {
       await match[kind]();
     } catch (e) {
       // A window that keeps no shapes has none to join; My shapes says so itself.
-      trouble = e instanceof ShapesBlockedError ? null : e instanceof ShapesFullError || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Told && e.code === 409 ? 'broken' : 'away';
+      trouble = e instanceof ShapesBlockedError ? null : e instanceof ShapesFullError || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
     }
     if (useLists.getState()[kind] !== trouble) useLists.setState({ [kind]: trouble });
     if (trouble) once.delete(kind);
     if (trouble === 'away') inAWhile(kind, AGAIN);
+    if (trouble === 'open') inAWhile(kind, OPEN_AGAIN);
   };
   // And one at a time over the windows of this browser.
   const next = (navigator.locks ? navigator.locks.request(`charm-studio:my-${kind}`, work) : work()).then(() => undefined, () => undefined).then(() => {
@@ -114,18 +147,34 @@ export function matchLists(kind: ListKind): Promise<void> {
   return next;
 }
 
+/** So many places show the filaments now. */
+let looking = 0;
+export function lookAtFilaments(): () => void {
+  looking++;
+  void matchLists('filaments');
+  return () => { looking--; };
+}
+
 /** The server offers it (sharedDesigns.ts asks once, at the start of the app). Until `signal` ends. */
 export function shareLists(signal: AbortSignal): void {
   useLists.setState({ offered: true });
-  ownedOutside.changed = () => inAWhile('filaments', SOON);
+  stockOutside.changed = () => inAWhile('filaments', SOON);
   shapesOutside.changed = () => inAWhile('shapes', SOON);
-  const now = () => { void matchLists('filaments'); void matchLists('shapes'); };
+  fitsOutside.changed = () => inAWhile('fits', SOON);
+  const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); };
   window.addEventListener('online', now, { signal });
+  let last = Date.now();
+  const ticks = setInterval(() => {
+    if (document.hidden || useLists.getState().filaments === 'open' || Date.now() - last < (looking ? LOOK : LOOK_ELSE)) return;
+    last = Date.now();
+    void matchLists('filaments');
+  }, LOOK);
   // Also when it is hidden: a phone stops the page soon after.
   document.addEventListener('visibilitychange', now, { signal });
   signal.addEventListener('abort', () => {
     timers.forEach((t) => clearTimeout(t));
-    ownedOutside.changed = shapesOutside.changed = () => undefined;
+    clearInterval(ticks);
+    stockOutside.changed = shapesOutside.changed = fitsOutside.changed = () => undefined;
   });
   now();
 }

@@ -6,6 +6,7 @@ import type { JoinAsk, Smaller } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
+import { TestGap } from './TestGap';
 import { hideJoin, joinStartOf, keepTune, round2, showJoin, snap, withTune } from './joinView';
 import { useModel } from './model';
 import { TAPER_RANGE, type JoinKind, type Tune } from './recipe';
@@ -75,6 +76,9 @@ function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
   });
 }
 
+/** Without a gap of its own. */
+const less = ({ gapMm: _, ...rest }: NonNullable<Tune['taper']> = {}): Tune['taper'] => (Object.keys(rest).length ? rest : undefined);
+
 /**
  * The numbers of a connector, each with a slider and a way back. The cut face, the connector and its hole are shown through the model and
  * follow them; letting go keeps the number. `of`: the joint, or the number in the plan. `made`: as it was made, null while it is not.
@@ -127,6 +131,7 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
         </div>
       )}
       {rowsOf(ask, hand).map(row)}
+      <TestGap kind={kind} value={ask.kind === 'taper' ? ask.shape.gapMm : ask.kind === 'none' ? 0 : ask.gapMm} usual={gapMm} disabled={disabled} onChoose={(v) => keep(kind === 'taper' ? { taper: v === null ? less(hand.taper) : { ...hand.taper, gapMm: v } } : { gapMm: v ?? undefined })} />
       {fold(<>
       {slant.map(row)}
       {!!tilt && <p className="hint">The parts go together along the connector.</p>}
@@ -141,7 +146,6 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
       )}
       {(view?.stopped || (!view && smaller?.at)) && <p className="hint" role="status" data-testid={`${testId}-edge`}>It stops here, so that a wall stays around it.</p>}
       </>)}
-      <p className="hint">This fit has not been print-tested yet. <HelpMark name="Which gap should I choose?">{D.gapMm} mm is a start. Print the test piece under More options to find yours.</HelpMark></p>
     </div>
   );
 }

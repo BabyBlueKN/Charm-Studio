@@ -4,6 +4,7 @@
  */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { openTools } from './ribbon';
 
 type Drawn = { id: string; triangles: number[]; focus: number; hidden: boolean } | null;
 type Studio = {
@@ -28,6 +29,7 @@ async function ready(page: Page) {
 
 /** Open Get ready to print and wait for the verdict and the map; logs how long that took. */
 async function openCheck(page: Page, label: string, verdict: string | RegExp) {
+  await openTools(page, 'arrange', 'rb-way-up');
   await expect(page.getByTestId('rb-way-up')).toBeEnabled();
   const start = Date.now();
   await page.getByTestId('rb-way-up').click();

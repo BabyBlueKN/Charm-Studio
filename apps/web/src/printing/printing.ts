@@ -30,7 +30,7 @@ import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modeling
 import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, withOwnChanges, type OwnChanges, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PrintOrder } from '@charm-studio/bambu3mf';
+import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { PrintLayers } from '@charm-studio/render';
@@ -63,8 +63,6 @@ export interface PrintingUiState {
   activePlate: number;
   /** Bambu Studio export dialog open. */
   exportOpen: boolean;
-  /** The page with the spools the user owns is open. */
-  spoolsOpen: boolean;
   /** An export is being built. */
   exporting: boolean;
   /** Print settings in saved cookie files, and their quality (owner, 2026-12-19). */
@@ -82,7 +80,6 @@ export const usePrinting = create<PrintingUiState>(() => ({
   dialog: null,
   activePlate: 0,
   exportOpen: false,
-  spoolsOpen: false,
   exporting: false,
   exportQuality: savedQuality(),
   lastExport: null,
@@ -103,6 +100,8 @@ export const savesShapesOnly = (p: Project, q: ExportQuality = usePrinting.getSt
 export const library = new PrintingLibrary(undefined, splitResults);
 
 let loading: Promise<BambuCatalog | null> | null = null;
+/** As it is in the app: with the filaments of one's own that it does not know (inventory/stock.ts). */
+const inUse = (c: BambuCatalog | null): BambuCatalog | null => c && usePrinting.getState().catalog;
 /** Load the bundled catalog (once). */
 export function loadCatalog(): Promise<BambuCatalog | null> {
   loading ??= import('@charm-studio/catalog/bambu')
@@ -116,7 +115,7 @@ export function loadCatalog(): Promise<BambuCatalog | null> {
       usePrinting.setState({ catalogError: e instanceof Error ? e.message : String(e) });
       return null;
     });
-  return loading;
+  return loading.then(inUse);
 }
 
 let loadingVendors: Promise<BambuCatalog | null> | null = null;
@@ -137,7 +136,7 @@ export function loadVendorCatalog(): Promise<BambuCatalog | null> {
       return null;
     }
   })();
-  return loadingVendors;
+  return loadingVendors.then(inUse);
 }
 
 const usesVendors = (p: Project) => p.printing.filaments.some((f) => isVendorId(f.productId));
@@ -491,9 +490,9 @@ async function exportJob(p: Project, results: Map<NodeId, NodeResult>, cat: Bamb
 }
 
 /** About what a design takes in a print order. Null when that cannot be told now. */
-export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order): Promise<PrintCost | null> {
+export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order, shape?: PieceShape): Promise<PrintCost | null> {
   const plan = planFor(p, results, cat, undefined, order);
-  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order))), layoutOnly: true, estimate: true })) : null;
+  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order, shape))), layoutOnly: true, estimate: true })) : null;
 }
 
 /** Where the parts of a design are laid when it is saved in its print order: the place of each on a plate, or why it cannot be saved like that. */

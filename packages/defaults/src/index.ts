@@ -7,6 +7,13 @@
 export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
+/** What is at home (W-71). None of these is stored in a project. */
+export const inventoryDefaults = {
+  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
+  rollGrams: 1000,
+  rollGramsRange: [1, 20_000] as const,
+} as const;
+
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
  * is a manufacturing dimension, and none is stored in a project.
@@ -16,8 +23,7 @@ export const workspaceDefaults = {
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
   /** The window with the parts list. */
-  listWidthPx: 192,
-  listWidthRangePx: [180, 400] as const,
+  listHeightRangePx: [64, 600] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
@@ -175,6 +181,21 @@ export const splitterDefaults = {
       /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
       taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
     },
+  },
+  /**
+   * The piece that shows which gap fits (W-70b, docs/design/SPLIT_SIZES.md), one for all connectors, with the gaps of `pegs.testGapsMm`. Those
+   * go from 0.05 to 0.30 mm as in test print 1 of docs/research/PRINT_PROPOSALS.md, 0.05 apart: a printer with a 0.4 mm nozzle shows about
+   * 0.05 mm at best, so finer steps could not be told apart. Whole outer sizes, so that it also serves for calipers: 60.00 long, 6.00 and 11.00
+   * high, a peg of 6.00 whose top is 16.00 above the plate. NOT TESTED in print.
+   */
+  fitTest: {
+    longMm: 60, highMm: 6, pegHighMm: 11, numbersMm: 7, rowMm: { peg: 11, pin: 10, taper: 12 },
+    peg: { widthMm: 6, lengthMm: 6 }, pin: { widthMm: 5, lengthMm: 4 }, taper: { sizeMm: [6, 8.5] as const, roundMm: 1 },
+    foot: { wideMm: 14, highMm: 10, waistMm: 1.5, markMm: 1.2 },
+    /** Lines of two widths of a 0.4 mm nozzle: the first layer spreads by up to 0.2 mm on each side (docs/research/PRINT_FAILURES.md) and leaves them open. */
+    digit: { wideMm: 2.8, tallMm: 5, lineMm: 0.8, deepMm: 0.6, apartMm: 0.6 },
+    /** What lies between two holes can be typed in steps of this, mm. */
+    stepMm: 0.01,
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
@@ -553,6 +574,14 @@ export const splitterDefaults = {
     volumeMm3: 45, sizes: { normal: 45, medium: 25, small: 12 }, deepMm: 15, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, flatDeg: 35, shells: { top: 5, bottom: 3 }, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
+    /** What the piece is until somebody chooses: 'block', 'pot' or 'stand'. Change it here only. */
+    firstShape: 'block' as 'block' | 'pot' | 'stand',
+    /** What a purge piece can be instead of a block (slice 9, packages/bambu3mf/src/pieceShape.ts). NOT TESTED in print. */
+    shapes: {
+      stripMm: 1.3, footFrom: 4,
+      pot: { leastMm: 12, acrossMm: [36, 44, 52, 60], openMm: 26, floorMm: 1.2 },
+      stand: { leastMm: 15, wideMm: 30, deepMm: 20, mostTimes: 2, slotMm: [1.4, 2.6] as const, slotDeepMm: 12, leanDeg: 15 },
+    },
   },
   /**
    * The thin post beside a tip that may stay soft (W-70e, packages/bambu3mf/src/post.ts), for figures: a hollow square of up to `walls` walls, as wide as
@@ -1161,6 +1190,17 @@ export const contourDefaults = {
    * An SVG path of many short straight pieces is treated as traced from a picture `svgGrains` pixels long.
    */
   fair: { toleranceGrains: 0.75, maxToleranceMm: 0.12, leastToleranceGrains: 0.25, waveGrains: 50, maxWaveMm: 8, raggedMm: 0.4, sagMm: 0.008, turnDeg: 7, pieceMm: 1.5, settleGrains: 4, svgGrains: 1300 },
+  /**
+   * Lines of a picture drawn anew (contours/redraw.ts), with the picture `sizeMm` large, in its pixels: those up to `thinGrains` thick. The middle of a line stays
+   * within `toleranceGrains` of the traced one, and waves shorter than `waveGrains` go; then, within `steadyGrains`, straight parts become straight. A closed line within
+   * `roundGrains` of a circle is a circle. Thickness that differs by less than `sameThickGrains`, or by less
+   * than the part `sameThick` of it, is the same thickness. New lines match the traced ones within `offGrains`; a
+   * missed bit larger than `missedGrains` (square pixels) comes back, and with more than the part `wrong` too much a
+   * shape stays as it was traced. Usual thicknesses within `kindGrains` are one kind of line; small details, up to
+   * `detailGrains` large, that differ by less than `alikeGrains` are the same detail. Two ends of a line up to `bitsWidths` line widths apart, that
+   * face each other within `bitsTurnDeg`, are bits of one line.
+   */
+  redraw: { sizeMm: 75, thinGrains: 6, toleranceGrains: 0.35, steadyGrains: 0.65, waveGrains: 50, roundGrains: 0.8, sameThickGrains: 0.8, sameThick: 0.1, offGrains: 0.7, missedGrains: 40, wrong: 0.02, kindGrains: 0.8, alikeGrains: 1.8, detailGrains: 60, bitsWidths: 24, bitsTurnDeg: 25 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**
@@ -1259,6 +1299,8 @@ export const printOptDefaults = {
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
+ * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
+ * figures with two sizes: at most 13 minutes of 95 and 3 g of 52 off the slicer; without it up to 100 minutes and 13 g.
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
@@ -1267,6 +1309,7 @@ export const printEstimateDefaults = {
   supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
+  strip: { movesMm: 60, walls: 0.5 },
 } as const;
 
 /**

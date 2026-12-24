@@ -1,5 +1,6 @@
 /** Best way up (W-24a): a cone standing on its tip is turned onto its base, in one undo step. */
 import { expect, test } from '@playwright/test';
+import { ribbonTool } from './ribbon';
 
 type W = { __charmStudio: {
   docStore: { project: { nodes: Record<string, { transform: { rotation: number[] } }> }; undo: () => void };
@@ -25,7 +26,7 @@ test('a cone on its tip is turned onto its base, and undo puts it back', async (
     return { rotation: cs.docStore.project.nodes[id]!.transform.rotation.map((v) => Math.round(v) % 360), minZ: +b.min[2]!.toFixed(3) };
   }, id);
   const start = await state();
-  await page.getByTestId('rb-way-up').click();
+  await ribbonTool(page, 'arrange', 'rb-way-up');
   await page.getByTestId('way-pick-0').click();
   await expect(page.getByText(/Turned so it needs about/)).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
@@ -33,7 +34,7 @@ test('a cone on its tip is turned onto its base, and undo puts it back', async (
   expect(turned.minZ).toBe(0);
   expect(turned.rotation).not.toEqual(start.rotation);
   // Asked again, it is already the best way up.
-  await page.getByTestId('rb-way-up').click();
+  await ribbonTool(page, 'arrange', 'rb-way-up');
   await page.getByTestId('way-pick-0').click();
   await expect(page.getByText(/already/)).toBeVisible({ timeout: 30_000 });
   // One undo step puts it back.

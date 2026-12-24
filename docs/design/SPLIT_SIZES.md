@@ -143,24 +143,31 @@ Geometry cannot answer these, and the limits above say nothing about them:
 - The first layer spreading ("elephant foot"): faces on the plate come out wider, holes at the plate smaller. `pegs.mouthMm` (0.4) widens the mouth of a hole for it; not tried.
 - Holes come out smaller than drawn, round ones more than square ones; pegs a little larger.
 - Seams, strings and blobs on a wall add up to 0.1 mm at places.
-- Whether 0.15 mm of room is a push fit, loose or tight on this printer with this filament: the app's own test piece with rooms from 0.05 to 0.3 mm is for that.
+- Whether 0.15 mm of room is a push fit, loose or tight on this printer with this filament: "Test how tight it fits" is for that (below).
 - Whether a wall, a flake or a hair of 0.1 mm is printed at all: the slicer decides.
 
-### One test piece for calipers (designed, NOT printed)
+### One test piece, for the hand and for calipers (NOT printed)
 
-One flat bar, printed lying as it is, no support, about 7.4 cm3:
+The app makes it: "Test how tight it fits", beside the gap of every connector, under "Room, test piece and magnets" and on the Print page (W-70b). One block with three rows of six holes, and a peg, a round pin and a taper on a grip to try in them. All of them are made by the code that makes the connectors of a split (`packages/mesh/src/fitPiece.ts`), with rooms of 0.05 to 0.30 mm in steps of 0.05 (`pegs.testGapsMm`: a 0.4 mm nozzle shows about 0.05 mm at best). The holes open to the plate, and the rooms are written beside them on the underside.
 
-| Mark | Measure | Drawn | Tells |
-| --- | --- | --- | --- |
-| A | length | 60.00 | shrinkage along x |
-| B | width | 20.00 | shrinkage along y |
-| C | thickness of the bar | 6.00 | height, first layer |
-| D | height at the raised end (10 mm long) | 10.00 | height |
-| E | round hole | 10.00 | holes: how much smaller |
-| F | round hole | 5.00 | the same, small |
-| G | square hole | 6.30 | the hole of a 6 mm peg with 0.15 mm of room |
-| H | square post on top, across | 6.00 | a peg: how much larger |
-| I | top of the post above the plate | 12.00 | height |
-| J | from the face of the raised end to the far face of the post | 46.00 | a length that does not end at the first layer |
+It is also for calipers, in place of the bar that was designed here before:
 
-The bar is 60 x 20 x 6 mm; its first 10 mm are 10 mm tall; the holes go through at 20, 32 and 42 mm along the middle; the post is 6 x 6 x 6 mm, centred at 53 mm. Measure each three times and write the mean beside the drawn value: G minus H is the real room of a peg. A file of it is with the owner's private test files; the app does not make it yet.
+| Measure | Drawn | Tells |
+| --- | --- | --- |
+| length of the block | 60.00 | shrinkage along x |
+| its width | 40.00 | shrinkage along y |
+| its height at the back | 6.00 | height, first layer |
+| its height at the holes for the peg | 11.00 | height |
+| the peg, across | 6.00 | a peg: how much larger |
+| the round pin, across | 5.00 | the same, round |
+| top of the peg above the foot of its grip | 16.00 | height |
+| the square hole at .15, deeper than its mouth | 6.30 | holes: how much smaller |
+| the round hole at .15, deeper than its mouth | 5.30 | the same, round |
+
+Measure each three times and write the mean beside the drawn value: hole minus peg is the real room. Left out of the bar before: the 10 mm hole and the length between two faces that both stand up.
+
+**Sliced, not printed** (Bambu Studio 02.09.02.65, `tools/bambu/fit-check.ts`): A1 49 minutes and 14.3 g, X2D 45 minutes and 14.6 g, both with a 0.4 mm nozzle, PLA Tough+ and the balanced profile, no warning. Measured in the G-code between the outsides of the lines, every room is what was drawn to 0.02 mm at three heights, so none is closed by the slicer. In the first layer the room at the mouths of pegs and pins is 0.4 to 0.55 mm more, which is for a first layer that spreads; at the taper it is 0.07 to 0.15 mm more, since that has no wider mouth in a split either. The lines of the numbers are 0.8 mm wide and stay 0.8 mm open in the first layer, the inside of a 0 stays 1.2 mm wide.
+
+**How the holes lie in real splits.** In two real figures split and laid by the app (2026-12-24): of 8 pegs and pins 5 holes open to the plate, 3 lie on their side and none opens upward, and every peg lies. Of 12 tapers 2 holes open to the plate, 8 lie on their side, 2 open upward; their direction was taken from the way the part comes apart, so it is an estimate. So 11 of 20 lie on their side, which this piece does not show: its pegs stand and its holes open to the plate, as it prints without support. The app says in one line that such joints can come out tighter, and behind "?" to take the next larger gap when one is too tight. How much tighter is not known; a second small piece with lying joints is on the roadmap (W-70f).
+
+**What the app does with the answer.** What fitted is kept for one printer, nozzle and filament (the product, in any colour), and offered as "Your test" beside the usual gap: at each connector, and once for a whole plan. Only a test for the same printer, nozzle and filament is offered. For another there is the usual gap and one line that names what was tested; while the filament of a design is not known yet, one press says that it is the one of the test. It is never put in by itself, never changes a default or a design by itself, and is not read by cookie cutters, stamps, handles or locks. "Fits" means: goes in by hand, stays in when turned over. When two holes do that the looser one is taken: a joint that is too tight cannot be put together and may break its peg, and glue holds one that is a little loose.

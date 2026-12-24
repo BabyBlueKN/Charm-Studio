@@ -1,22 +1,36 @@
 /**
- * My filaments and My shapes, the same on two devices and the computer (W-27): the app's own code on several made-up devices, against
+ * My filaments, My shapes and the fit tests, the same on two devices and the computer (W-27): the app's own code on several made-up devices, against
  * the real folder in a temporary place, with changes, lost answers and time without a connection in every order. All rolls are made up.
  */
 import 'fake-indexeddb/auto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Region } from '@charm-studio/contours';
 import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { ShapeShelf } from '@charm-studio/persistence';
-import { changeOwned, OWNED_KEY, OWNED_TIMES_KEY, ownedRolls, useOwned, withRolls } from '../apps/web/src/printing/ownedFilaments';
-import { joinRolls, newerRolls, type Roll } from '../apps/web/src/state/joinLists';
+import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventory/filaments';
+import { removeRow, setRow, STOCK_KEY, stockNow, stockReady, useStock } from '../apps/web/src/inventory/stock';
+import { join as joined, newer, type Entry } from '../apps/web/src/inventory/table';
+import { OWNED_KEY } from '../apps/web/src/printing/ownedFilaments';
+import { fitOf, FITS_KEY, keepFit, type FitGaps } from '../apps/web/src/printing/fitResults';
+import { fitsFile, readFits } from '../apps/web/src/state/joinLists';
 import { deleteShape, refreshShapes, renameShape, saveCookieShape, saveShape, setShelf, shapeMarks, shapeText, useShapeLibrary } from '../apps/web/src/state/shapeLibrary';
-import { matchFilaments, matchShapes } from '../apps/web/src/state/sharedLists';
+import { matchFilaments, matchFits, matchShapes } from '../apps/web/src/state/sharedLists';
 import { DesignFolder, LIMITS, Refused } from './designFolder';
 
 vi.mock('../apps/web/src/state/app', () => ({ toast: () => undefined }));
+// A small made-up catalogue: the list of before says its filaments by it.
+vi.mock('../apps/web/src/printing/printing', async () => {
+  const { create } = await import('zustand');
+  const colours = ['Plum', 'Mint', 'Sand', 'Sky'].map((name, i) => ({ name, hex: [`#${i}0A0B0`], code: `${i}` }));
+  const cat = { bases: [], filaments: [{ id: 'v:made-up', vendor: 'Acme', name: 'Acme PLA Glow', type: 'PLA', colours, profiles: {}, temps: {} }] };
+  const usePrinting = create<{ catalog: typeof cat | null; vendors: string }>(() => ({ catalog: null, vendors: 'idle' }));
+  // As in the app: everyone hears of it before the one who asked.
+  const load = async () => { await Promise.resolve(); usePrinting.setState({ catalog: null }); usePrinting.setState({ catalog: cat, vendors: 'ready' }); return cat; };
+  return { usePrinting, loadCatalog: load, loadVendorCatalog: load };
+});
 
 /** The same numbers every time, so a failure can be repeated. */
 function dice(seed: number) {
@@ -48,7 +62,7 @@ beforeEach(async () => {
     asked.push(`${body ? 'POST' : 'GET'} ${path}`);
     let code = 200, said: object;
     try {
-      said = await (path === '/filaments' ? (body ? folder.joinFilaments(body) : folder.filaments()) : path === '/shapes/read' ? folder.readShapes(body!.ids) : body ? folder.joinShapes(body) : folder.shapes());
+      said = await (path === '/fits' ? (body ? folder.joinFits(body) : folder.fits()) : path === '/filaments' ? (body ? folder.joinFilaments(body) : folder.filaments()) : path === '/shapes/read' ? folder.readShapes(body!.ids) : body ? folder.joinShapes(body) : folder.shapes());
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       [code, said] = [e.code, { error: e.word }];
@@ -64,20 +78,22 @@ afterEach(() => {
 });
 
 const PLUM = 'Plum', MINT = 'Mint', SAND = 'Sand', SKY = 'Sky';
-const set = (colour: string, rolls: number) => { clock += 1000; changeOwned((l) => withRolls(l, 'v:made-up', colour, rolls)); };
-const list = (d: Device) => { use(d); return Object.fromEntries((JSON.parse(d.box.get(OWNED_KEY) ?? '[]') as { colour: string; rolls: number }[]).map((o) => [o.colour, o.rolls]).sort()); };
-const before = (d: Device, rolls: Record<string, number>) => d.box.set(OWNED_KEY, JSON.stringify(Object.entries(rolls).map(([colour, n]) => ({ productId: 'v:made-up', colour, rolls: n }))));
+const one = (colour: string, rolls = 1): Filament => ({ ...NEW_FILAMENT, brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour, hex: [`#${[PLUM, MINT, SAND, SKY].indexOf(colour)}0A0B0`], code: `${[PLUM, MINT, SAND, SKY].indexOf(colour)}`, rolls });
+const set = (colour: string, rolls: number) => { clock += 1000; const f = one(colour, rolls), key = FILAMENTS.keyOf(f); if (rolls) setRow(key, f); else removeRow(key); };
+const count = (all: Iterable<Entry<Filament>>) => Object.fromEntries([...all].flatMap((e) => (e.item ? [[e.item.colour, e.item.rolls] as const] : [])).sort());
+const list = (d: Device) => { use(d); return count(stockNow().values()); };
+/** The list of a device from before the Inventory. */
+const before = async (d: Device, rolls: Record<string, number>) => { d.box.set(OWNED_KEY, JSON.stringify(Object.entries(rolls).map(([colour, n]) => ({ productId: 'v:made-up', colour, rolls: n })))); use(d); expect(await stockReady()).toBe(true); };
 const match = async (d: Device) => { use(d); await matchFilaments(); };
 
 describe('my filaments', () => {
   it('first joining of two filled lists: everything is kept, doubles once with the larger number', async () => {
     const phone = device('phone'), pc = device('pc');
-    before(phone, { [PLUM]: 1, [MINT]: 2 });
-    before(pc, { [PLUM]: 3, [SAND]: 1 });
+    await before(phone, { [PLUM]: 1, [MINT]: 2 });
     // Taken off before the lists were ever joined: it does not reach the other device.
     use(phone);
     set(SKY, 1); set(SKY, 0);
-    before(pc, { [PLUM]: 3, [SAND]: 1, [SKY]: 4 });
+    await before(pc, { [PLUM]: 3, [SAND]: 1, [SKY]: 4 });
     for (const d of [phone, pc, phone]) await match(d);
     expect(list(phone)).toEqual({ [PLUM]: 3, [MINT]: 2, [SAND]: 1, [SKY]: 4 });
     expect(list(pc)).toEqual(list(phone));
@@ -85,8 +101,8 @@ describe('my filaments', () => {
 
   it('added on either is on both; removed stays removed, also for a device that was away; added again it is back', async () => {
     const phone = device('phone'), pc = device('pc'), old = device('old');
-    before(pc, { [PLUM]: 1, [MINT]: 1 });
-    before(old, { [PLUM]: 1 });
+    await before(pc, { [PLUM]: 1, [MINT]: 1 });
+    await before(old, { [PLUM]: 1 });
     for (const d of [pc, phone, old]) await match(d);
     use(phone); set(PLUM, 0); set(SKY, 2);
     use(pc); set(SAND, 1);
@@ -121,31 +137,31 @@ describe('my filaments', () => {
     lost = 'no';
     await match(phone); await match(pc);
     expect(list(pc)).toEqual({ [PLUM]: 2 });
-    const shown = useOwned.getState().list;
+    const shown = useStock.getState().rows;
     asked = [];
     await match(pc);
-    expect([asked, useOwned.getState().list === shown]).toEqual([['GET /filaments'], true]);
+    expect([asked, useStock.getState().rows === shown]).toEqual([['POST /filaments'], true]);
   });
 
   it('a list whose file on the computer was lost makes a new one, with what was removed', async () => {
     const phone = device('phone'), pc = device('pc');
-    before(pc, { [PLUM]: 1, [MINT]: 1 });
+    await before(pc, { [PLUM]: 1, [MINT]: 1 });
     await match(pc); await match(phone);
     use(phone); set(PLUM, 0);
     await match(phone);
-    rmSync(join(root, 'Charm Studio', 'my-filaments.json'));
+    for (const name of ['Filaments.csv', 'filaments-times.json']) rmSync(join(root, 'Charm Studio', name));
     await match(phone); await match(pc);
     expect([list(phone), list(pc)]).toEqual([{ [MINT]: 1 }, { [MINT]: 1 }]);
   });
 
   it('does not matter in which order, how often or in which groups changes are joined', () => {
     for (let seed = 1; seed <= 300; seed++) {
-      const d = dice(seed), some: Roll[] = Array.from({ length: 12 }, () => ({ productId: 'v:made-up', colour: d.one([PLUM, MINT, SAND]), rolls: d.upTo(4), at: 1 + d.upTo(5) }));
-      const all = joinRolls(some), as = (m: ReturnType<typeof joinRolls>) => [...m.values()].map((r) => `${r.colour} ${r.rolls} ${r.at}`).sort();
+      const d = dice(seed), some = Array.from({ length: 12 }, (): Entry<Filament> => { const f = one(d.one([PLUM, MINT, SAND]), d.upTo(4)); return { key: FILAMENTS.keyOf(f), at: 1 + d.upTo(5), item: f.rolls ? { ...f, notes: d.one(['', 'dry', 'open']), left: d.one([null, 400]) } : null }; });
+      const joinRows = (...of: Iterable<Entry<Filament>>[]) => joined(FILAMENTS, ...of), all = joinRows(some), as = (m: typeof all) => [...m.values()].map((r) => JSON.stringify(r)).sort();
       const mixed = d.mixed([...some, ...some]), cut = d.upTo(mixed.length);
-      expect(as(joinRolls(joinRolls(mixed.slice(cut)).values(), joinRolls(mixed.slice(0, cut)).values())), `seed ${seed}`).toEqual(as(all));
-      const part = joinRolls(some.slice(0, 6));
-      expect(as(joinRolls(part.values(), newerRolls(all, part)))).toEqual(as(all));
+      expect(as(joinRows(joinRows(mixed.slice(cut)).values(), joinRows(mixed.slice(0, cut)).values())), `seed ${seed}`).toEqual(as(all));
+      const part = joinRows(some.slice(0, 6));
+      expect(as(joinRows(part.values(), newer(FILAMENTS, all, part)))).toEqual(as(all));
     }
   });
 
@@ -176,29 +192,32 @@ describe('my filaments', () => {
 
   it('a browser that stores nothing still joins, and a removal stays', async () => {
     const phone = device('phone'), pc = device('pc');
-    before(pc, { [PLUM]: 1, [MINT]: 1 });
+    await before(pc, { [PLUM]: 1, [MINT]: 1 });
     await match(pc);
     use(phone);
-    useOwned.setState({ list: [] });
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('off'); }, setItem: () => { throw new Error('off'); } });
     await matchFilaments();
-    expect(useOwned.getState().list.map((o) => o.colour)).toEqual([PLUM, MINT]);
-    changeOwned((l) => withRolls(l, 'v:made-up', PLUM, 0));
+    expect(count(stockNow().values())).toEqual({ [PLUM]: 1, [MINT]: 1 });
+    set(PLUM, 0);
     await matchFilaments();
-    expect([...ownedRolls().values()].filter((r) => r.rolls).map((r) => r.colour)).toEqual([MINT]);
-    expect(JSON.stringify(await folder.filaments())).toContain('"removed":[{"productId":"v:made-up","colour":"Plum"');
+    expect(count(stockNow().values())).toEqual({ [MINT]: 1 });
+    expect(await folder.filaments()).toMatchObject({ rows: [{ item: { colour: MINT } }], removed: [{ key: FILAMENTS.keyOf(one(PLUM)) }] });
     // The next test starts from storage again.
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
-    changeOwned((l) => [...l]);
+    set(MINT, 1);
   });
 
-  it('leaves times it cannot read out, and keeps the list', () => {
-    const phone = device('phone');
-    use(phone);
-    before(phone, { [PLUM]: 1 });
+  it('takes the list of before over with its times; those it cannot read are left out', async () => {
+    const good = device('good');
+    good.box.set('charm-studio:my-filaments-times', JSON.stringify({ joined: true, at: { 'v:made-up\nPlum': 500 }, removed: { 'v:made-up\nMint': 600 } }));
+    await before(good, { [PLUM]: 2 });
+    expect([...stockNow().values()].map((e) => [e.item?.colour ?? null, e.at])).toEqual([[PLUM, 500], [null, 600]]);
+    expect(good.box.get(STOCK_KEY)).toContain('"joined":true');
     for (const bad of ['{', 'null', '[]', '{"at":5,"removed":{"x":"y"}}']) {
-      phone.box.set(OWNED_TIMES_KEY, bad);
-      expect([...ownedRolls().values()].map((r) => [r.colour, r.rolls, r.at])).toEqual([[PLUM, 1, 1]]);
+      const phone = device(bad);
+      phone.box.set('charm-studio:my-filaments-times', bad);
+      await before(phone, { [PLUM]: 1 });
+      expect([...stockNow().values()].map((e) => [e.item, e.at])).toEqual([[one(PLUM), 1]]);
     }
   });
 });
@@ -288,4 +307,61 @@ describe('my shapes', () => {
     expect(await names(pc)).toContain('Broken');
   });
 
+});
+
+describe('the fit tests', () => {
+  const a1 = { printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10' }, silk = { ...a1, productId: 'GFA05' }, fine = { ...a1, nozzleMm: 0.2 };
+  const keep = (what: typeof a1, gaps: FitGaps) => { clock += 1000; keepFit(what, gaps); };
+  const has = (d: Device, what: typeof a1) => { use(d); return fitOf(readFits(JSON.parse(d.box.get(FITS_KEY) ?? 'null')) ?? new Map(), what)?.gaps ?? null; };
+  const same = async (d: Device) => { use(d); await matchFits(); };
+
+  it('is on both after a change on either, the later change of one test counts, and a removal goes along', async () => {
+    const phone = device('phone'), pc = device('pc', 60_000);
+    use(phone); keep(a1, { peg: 0.18, taper: 0.2 });
+    use(pc); keep(silk, { pin: 0.25 }); keep(fine, { peg: 0.1 });
+    for (const d of [phone, pc, phone]) await same(d);
+    for (const d of [phone, pc]) expect([has(d, a1), has(d, silk), has(d, fine)]).toEqual([{ peg: 0.18, taper: 0.2 }, { pin: 0.25 }, { peg: 0.1 }]);
+    use(phone); keep(silk, {}); keep(a1, { peg: 0.2 });
+    // The answer gets lost: it is sent again, and counts once.
+    lost = 'answer';
+    await same(phone).catch(() => undefined);
+    lost = 'no';
+    for (const d of [phone, pc]) await same(d);
+    for (const d of [phone, pc]) expect([has(d, a1), has(d, silk)]).toEqual([{ peg: 0.2 }, null]);
+    asked = [];
+    await same(pc);
+    expect(asked).toEqual(['GET /fits']);
+  });
+
+  it('comes out the same on all devices, whatever the order', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const d = dice(seed), all = [device(`a${seed}`), device(`b${seed}`, 5000), device(`c${seed}`, -5000)];
+      for (let i = 0; i < 25; i++) {
+        use(d.one(all));
+        if (d.upTo(3)) keep(d.one([a1, silk, fine]), d.upTo(4) ? { [d.one(['peg', 'pin', 'taper'] as const)]: d.one([0.1, 0.18, 0.3]) } : {});
+        else { lost = d.one(['no', 'ask', 'answer'] as const); await matchFits().catch(() => undefined); lost = 'no'; }
+      }
+      for (const x of [...all, ...all]) await same(x);
+      const said = all.map((x) => JSON.stringify([a1, silk, fine].map((w) => has(x, w))));
+      expect(new Set(said).size, `seed ${seed}`).toBe(1);
+    }
+  });
+
+  it('stays on this device, without a fault, when the computer does not know fit tests yet', async () => {
+    const phone = device('phone');
+    use(phone); keep(a1, { peg: 0.18 });
+    vi.stubGlobal('fetch', async () => new Response('{"error":"not-here"}', { status: 404 }));
+    await matchFits();
+    expect(has(phone, a1)).toEqual({ peg: 0.18 });
+  });
+
+  it('refuses what is no test, whole, and never writes over a file it cannot read', async () => {
+    const good = { ...a1, gaps: { peg: 0.18 }, at: 5 }, file = (t: object) => ({ format: 'charm-studio-fit-tests', version: 1, tests: [t], removed: [] });
+    expect(readFits(file(good))?.size).toBe(1);
+    for (const bad of [{ ...good, gaps: { peg: 5 } }, { ...good, gaps: {} }, { ...good, gaps: { taper: 0.01 } }, { ...good, nozzleMm: '0.4' }, { ...good, printerId: 'a\nb' }, { ...good, at: 0.5 }]) expect(readFits(file(bad))).toBeNull();
+    await expect((async () => folder.joinFits(file({ ...good, gaps: { peg: 5 } })))()).rejects.toMatchObject({ code: 422 });
+    writeFileSync(join(root, 'Charm Studio', 'my-fit-tests.json'), '{"format":"something else"}');
+    await expect(folder.joinFits(file(good))).rejects.toMatchObject({ code: 409 });
+    expect(JSON.stringify(fitsFile(readFits(file(good))!.values()))).toContain('0.18');
+  });
 });

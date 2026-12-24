@@ -107,7 +107,7 @@ jobs:
         run: npx playwright install --with-deps chrome
         working-directory: apps/web
       - name: Browser tests (development server)
-        run: npx playwright test ${{ matrix.tests == 'splitter' && '"e2e/(model|clean)-split" --fully-parallel' || '"e2e/(?!(model|clean)-split)"' }} --trace off --shard=${{ matrix.part }}
+        run: npx playwright test ${{ matrix.tests == 'splitter' && '"e2e/((model|clean)-split|quick-reopen)" --fully-parallel' || '"e2e/(?!(model|clean)-split|quick-reopen)"' }} --trace off --shard=${{ matrix.part }}
         working-directory: apps/web
         env:
           PW_CHANNEL: chrome
