@@ -40,10 +40,10 @@ export const workspaceDefaults = {
   fitMargin: 0.12,
   /** Rotation handle: angle step while Shift is held, degrees. */
   rotateStepDeg: 15,
-  /** Eraser sizes in the 2D view, mm: small, medium, large. An editing aid, not a manufacturing limit. */
-  eraserMm: [1, 2.5, 6] as const,
-  /** How far around the pointer the Push tool takes the picture along, mm: small, medium, large. */
-  pushMm: [2, 5, 12] as const,
+  /** How wide the eraser in the 2D view is, mm. An editing aid, not a manufacturing limit. */
+  eraserMm: { min: 0.5, max: 12, step: 0.1, start: 2.5 },
+  /** How wide the circle is in which the Push tool takes the picture along, mm. */
+  pushMm: { min: 2, max: 40, step: 0.5, start: 10 },
 } as const;
 
 /** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */

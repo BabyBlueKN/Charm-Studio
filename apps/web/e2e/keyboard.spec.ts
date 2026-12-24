@@ -4,6 +4,7 @@
  * is reached with Tab alone; `a11y-flow.spec.ts` walks through the bars and panels as well.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -65,8 +66,10 @@ test('one straight cut in the 3D Splitter, with Tab alone', async ({ page }) => 
   const chooser = page.waitForEvent('filechooser');
   await press(page, 'model-open');
   await (await chooser).setFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(`${at}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`) });
+  await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await goesOn(page, 'opening the model');
+  await side(page, 'cut', 'model-cut');
   await press(page, 'model-cut-flat');
   await press(page, 'model-cut-go');
   await expect(page.getByTestId('model-part')).toHaveCount(2);

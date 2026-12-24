@@ -11,13 +11,3 @@
 .look-row > .look-fix { height: auto; min-height: 32px; margin: 0 auto var(--sp-2) calc(var(--icon-sm) + var(--sp-2)); white-space: normal; text-align: left; }
 .look-row > .print-fewer, .look-row > .print-hint { flex: 1 1 100%; margin-bottom: var(--sp-2); }
 .look > .link-btn { min-height: 32px; font-size: var(--fs-sm); }
-
-/* The "?" of the whole app comes with W-69 (visual.css). These are its rules, word for word: delete them once it is there. */
-.help { display: inline-flex; flex: none; vertical-align: middle; }
-.help-mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px -4px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--text-2); cursor: pointer; }
-.help-mark > span { display: grid; place-items: center; width: 24px; height: 24px; transform: scale(0.84); border: 1.5px solid currentColor; border-radius: 50%; background: var(--panel); font-size: 14px; font-weight: 700; line-height: 1; }
-.help-mark:hover > span, .help-mark[aria-expanded='true'] > span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.help-text { position: fixed; inset: auto; z-index: 1000; width: max-content; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); font-weight: 400; font-style: normal; line-height: 1.45; letter-spacing: normal; text-align: left; text-transform: none; white-space: normal; cursor: default; user-select: text; }
-.help-line { display: block; }
-.help-line + .help-line { margin-top: 6px; }
-@media (pointer: coarse) { .help-mark { width: 44px; height: 44px; margin: -12px -8px; } }

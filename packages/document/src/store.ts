@@ -47,6 +47,8 @@ export class DocumentStore {
   private listeners = new Set<Listener>();
   private readonly maxDepth: number;
   private coalesceOpen: string | undefined;
+  /** Set while `oneStep` runs. */
+  private joining: string | undefined;
   private rev = 0;
   private epoch = 0;
   /** Changes on every edit, undo, redo and load; used to tell whether a save is still current. */
@@ -86,6 +88,7 @@ export class DocumentStore {
    * Throws (and leaves state untouched) if the recipe throws.
    */
   transact(label: string, recipe: (draft: Draft<Project>) => void, opts: TransactOptions = {}): boolean {
+    const coalesceKey = this.joining ?? opts.coalesceKey;
     const [next, patches, inverse] = produceWithPatches(this.state, (d) => {
       recipe(d);
     });
@@ -101,21 +104,32 @@ export class DocumentStore {
       if (opts.amendLast && top) {
         top.patches.push(...allPatches);
         top.inverse.unshift(...allInverse);
-      } else if (opts.coalesceKey && top && top.coalesceKey === opts.coalesceKey && this.coalesceOpen === opts.coalesceKey) {
+      } else if (coalesceKey && top && top.coalesceKey === coalesceKey && this.coalesceOpen === coalesceKey) {
         top.patches.push(...allPatches);
         top.inverse.unshift(...allInverse);
         top.time = Date.now();
       } else {
         const entry: HistoryEntry = { label, patches: allPatches, inverse: allInverse, time: Date.now() };
-        if (opts.coalesceKey) entry.coalesceKey = opts.coalesceKey;
+        if (coalesceKey) entry.coalesceKey = coalesceKey;
         this.undoStack.push(entry);
         if (this.undoStack.length > this.maxDepth) this.undoStack.shift();
       }
-      if (!opts.amendLast) this.coalesceOpen = opts.coalesceKey;
+      if (!opts.amendLast) this.coalesceOpen = coalesceKey;
       this.redoStack = [];
     }
     this.emit('edit');
     return true;
+  }
+
+  /** All that `work` changes is one undo step: for one choice of the user that takes several commands. */
+  oneStep<T>(work: () => T): T {
+    if (this.joining) return work();
+    this.joining = `one step ${this.rev}`;
+    try {
+      return work();
+    } finally {
+      this.joining = this.coalesceOpen = undefined;
+    }
   }
 
   /** Opaque marker of the latest undo step (undefined while the history is empty). */

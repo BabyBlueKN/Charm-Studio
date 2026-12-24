@@ -3,6 +3,7 @@
  * choices on the right and one button that saves the file. It holds no work of its own: it shows the design or the split model as it is now,
  * and its choices are the ones of the older windows. See docs/design/PRINT_WORKSPACE.md.
  */
+import { HelpMark } from '../ui/HelpMark';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, Layers, Square } from 'lucide-react';
 import { loadCatalog, usePrinting } from '../printing/printing';
@@ -80,7 +81,7 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
   useEffect(() => { if (other) forgetLayers(); }, [other]);
   const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p.parts, shown!) })) }); };
   const canShow = there === true && sliced.none === undefined, { busy } = saving;
-  const saved = saving.said ?? (fresh ? null : saving.wait), said = saved ?? (fresh ? 'This file is the one whose layers you see. That is worked out, not printed: look at it all before you print.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print: this page does not slice.');
+  const saved = saving.said ?? (fresh ? null : saving.wait), said = saved ?? (fresh ? 'This file is the one whose layers you see. That is worked out, not printed: look at it all before you print.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.');
   return (
     <>
       <aside className="print-plates" aria-label="Plates">
@@ -111,7 +112,7 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
           others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l, sliced.own).length : 0; return count ? [{ name: p.name, count }] : []; })} />} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
-          {there === false && <p data-testid="layers-elsewhere">To see the layers, open Charm Studio on the computer that has Bambu Studio.</p>}
+          {there === false && <p data-testid="layers-elsewhere">No layers to see on this computer. <HelpMark name="Where can I see the layers?">To see the layers, open Charm Studio on the computer that has Bambu Studio.</HelpMark></p>}
           {there && sliced.none && <p data-testid="layers-none">{sliced.none}</p>}
           {run && <Progress />}
           <p role="status" data-testid="print-said">{said}</p>

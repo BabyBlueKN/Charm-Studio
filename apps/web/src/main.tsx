@@ -8,6 +8,7 @@ import './ui/welcome.css';
 import './ui/studio.css';
 import './ui/properties.css';
 import './ui/finish.css';
+import './ui/cookiePanel.css';
 
 const Stickers = lazy(() => import('./stickers/Studio'));
 createRoot(document.getElementById('root')!).render(

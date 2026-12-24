@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
+import { openCard } from './open';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -83,15 +84,16 @@ for (const theme of ['light', 'dark'] as const) {
     await makeBunny(page, theme);
     const panel = page.locator('.behind-page');
 
-    // Nothing selected: help and the parts, not grid settings.
+    // Nothing selected: the parts and the settings of the whole set, not grid settings.
     await select(page, null);
-    await expect(panel).toContainText('Click a part to change it');
+    await expect(panel).toContainText('Parts in this set');
+    await expect(page.getByTestId('cookie-size')).toHaveValue('65');
     await plainWords(page, 'nothing selected');
     await fitsAndReads(page, 'nothing selected');
 
     // Pick the stamp from that list. A fresh set has no changed settings to mention.
     await page.getByTestId('tree-Bunny stamp').click();
-    await expect(page.getByTestId('part-name')).toHaveValue('Bunny stamp');
+    await expect(page.locator('.tree-row.selected .tree-label')).toHaveText('Bunny stamp');
     for (const kind of ['cutter', 'stamp']) {
       await select(page, kind);
       await expect(page.getByTestId('part-changed')).toHaveCount(0);
@@ -112,7 +114,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('cookie-size')).toHaveValue('80');
 
     // A handle on and off again; the hole in the stamp stays.
-    await expect(page.getByTestId('set-handles-where')).toContainText('Make handles many at once');
+    await page.getByRole('button', { name: 'What is Parts in this set?' }).click();
+    await expect(page.getByTestId('help-text')).toContainText('Make handles many at once');
+    await page.keyboard.press('Escape');
     await page.getByTestId('set-with-handle').click();
     await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
     await idle(page);
@@ -185,11 +189,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('#336699');
 
     // More options open.
-    await page.getByTestId('section-simple-more').click();
+    await openCard(page, 'simple-more');
     await plainWords(page, 'more options');
     await fitsAndReads(page, 'more options');
 
     // Into the picture, split it, and add a heart.
+    await select(page, 'cutter');
     await page.getByTestId('set-edit-artwork').click();
     await page.getByTestId('artwork-make-pieces').click();
     await expect.poll(() => pieces(page)).toBeGreaterThan(1);
@@ -289,7 +294,7 @@ test('the section cards: one colour each, in both modes, and selecting opens the
 test('a setting changed in all tools is named in simple mode, and its value stays', async ({ page }) => {
   await makeBunny(page, 'light');
   await select(page, 'stamp');
-  await page.getByTestId('section-simple-more').click();
+  await openCard(page, 'simple-more');
   const thickness = page.getByTestId('stamp-backingMm');
   const was = Number(await thickness.inputValue());
   await thickness.fill(String(was + 1));
@@ -297,7 +302,7 @@ test('a setting changed in all tools is named in simple mode, and its value stay
   await idle(page);
   await expect(page.getByTestId('part-changed')).toContainText(`stamp thickness ${was + 1} mm`);
   await plainWords(page, 'changed setting');
-  await expect(page.getByTestId('part-changed')).toContainText('under All settings below');
+  await expect(page.getByTestId('part-changed')).toContainText('See More settings.');
   await page.getByTestId('tab-editor').click();
   await expect(page.getByTestId('part-changed')).toHaveCount(0);
   expect(await page.evaluate(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')!.settings.backingMm)).toBe(was + 1);
@@ -351,6 +356,7 @@ test('Cookie Cutter shows every setting of a part, the rarer ones folded at the 
   await makeBunny(page, 'light');
   for (const [kind, group] of [['stamp', 'all-stamp'], ['cutter', 'all-cutter']] as const) {
     await select(page, kind);
+    await openCard(page, 'simple-more');
     const all = page.getByTestId('part-all-settings');
     await expect(all).toBeVisible();
     await expect(page.getByTestId('part-all-tools')).toHaveCount(0);

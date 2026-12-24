@@ -16,6 +16,10 @@ Owner direction, 2026-12-15: the app must look polished and modern, and must be 
 8. **Nothing is scary.** Undo always works and says so. Ask only before something that cannot be undone.
 9. **Big enough.** Text at least 12 px and normally 13 or more, controls 32 px high, main actions 44 px.
 10. **Honest.** Simpler words never hide a limit. If a fit or a print has not been tested, simple mode says so in plain words.
+11. **Little to scroll, little to read** (owner, 2026-12-23; W-69).
+   - A sentence stays in sight only when it is a warning, a fault and what to do, a result with numbers, what blocks the next step, a cost one chooses by, or a limit that changes what to do now. An explanation goes behind the "?" (`ui/HelpMark.tsx`, the only help mark, never text on hover alone). What the label says already goes away. A fault or a warning is never hidden; a long one is a few words with the rest behind "?".
+   - Label, control and value stand in one row. Shorten the label before the letters. Buttons never wrap, with wide letters (Verdana) either.
+   - One scrolling area to a panel, its main button always in view. What is rarely changed is folded, with its value in the title. At 1440 x 900 a panel does not scroll when it opens; at 1024 x 768 it is at most one and a half times its height. `e2e/panel-heights.spec.ts` holds the heights.
 
 ## Two modes
 

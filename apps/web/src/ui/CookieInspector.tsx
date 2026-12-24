@@ -11,6 +11,7 @@ import { editDesign, setPieceHeight } from '../state/design';
 import { partNotices, type NoticeFix } from './partNotices';
 import { neededThickness, pictureDepth } from './simpleParts';
 import { changeSetParts } from './setPartsChange';
+import { HelpMark, helpLines } from './HelpMark';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { PictureLooks } from './PictureLooks';
@@ -56,19 +57,19 @@ function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
 }
 
 /** Notes about a part in plain words; the engine's own sentence and numbers are under "Details". */
-export function Issues({ result, stamp = null, only }: { result: NodeResult | undefined; stamp?: StampNode | null; only?: 'problems' | 'notes' }) {
+export function Issues({ result, stamp = null, only, short = false }: { result: NodeResult | undefined; stamp?: StampNode | null; only?: 'problems' | 'notes'; /** Notes in one sentence, with the rest behind "?". */ short?: boolean }) {
   const L = useLengths();
   const list = partNotices(result).filter((n) => !only || (n.severity === 'info') === (only === 'notes'));
   if (!list.length) return null;
   return (
     <div className="notices" data-testid={only === 'notes' ? 'part-notes' : 'part-issues'}>
       {list.map((n, k) => {
-        const label = n.fix && fixLabel(n.fix, stamp);
+        const label = n.fix && fixLabel(n.fix, stamp), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
         return (
           <div key={`${k}:${n.text}`} className={`notice issue issue-${n.severity}`}>
-            <p>{L.text(n.text)}</p>
+            <p>{first ?? said}{first && <> <HelpMark name="What does this note mean?">{helpLines(said.slice(first.length).trim(), n.detail && L.text(n.detail))}</HelpMark></>}</p>
             {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp)}>{label}</button>}
-            {n.detail && <details><summary>Details</summary><p>{L.text(n.detail)}</p></details>}
+            {n.detail && !first && <details><summary>Details</summary><p>{L.text(n.detail)}</p></details>}
           </div>
         );
       })}

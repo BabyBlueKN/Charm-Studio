@@ -24,7 +24,7 @@ import { shortSpool } from './words';
 import { useDesignPlates } from './useDesignPlates';
 
 /** Short enough for a card; the whole meaning is in the standard and in the older window. */
-const COOKIE_TEXT: Record<ExportQuality, string> = { fast: 'Thick layers, you see them more', fine: 'Fine for picture and edge, fast for the rest', ultra: 'Thin layers, takes much longer', shapes: 'No print settings: you choose them in Bambu Studio' };
+const COOKIE_TEXT: Record<ExportQuality, string> = { fast: 'Thick layers, you see them', fine: 'Fine where it shows', ultra: 'Takes much longer', shapes: 'Without print settings' };
 const COOKIE_QUALITIES = EXPORT_QUALITIES.map((q) => ({ id: q.id, name: q.name, text: COOKIE_TEXT[q.id], ...(q.id === 'shapes' && { wide: true }) }));
 
 export const ORDERS: readonly { id: 'layers' | 'normal' | 'plates'; name: string }[] = [{ id: 'layers', name: 'All together' }, { id: 'normal', name: 'One after another' }, { id: 'plates', name: 'One on each plate' }];
@@ -108,8 +108,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         {offersOrder(project) ? (
           <>
             <Pick label="Print the parts" value={inTurn ? 'normal' : order as 'layers' | 'plates'} options={ORDERS} disabled={exporting} testId="print-order-choice" onChoose={choosePrintOrder} />
-            {inTurn && <Pick label="Purge piece" value={order} options={PIECES} disabled={exporting} testId="print-purge" onChoose={choosePrintOrder} />}
-            {inTurn && <p className="print-hint">{PURGE_WORDS}</p>}
+            {inTurn && <Pick label="Purge piece" help={PURGE_WORDS} value={order} options={PIECES} disabled={exporting} testId="print-purge" onChoose={choosePrintOrder} />}
+            
           </>
         ) : sides ? (
           <Pick label="Print the parts" value={project.printing.apart ? 'apart' : 'together'} options={[{ id: 'together', name: 'All together' }, { id: 'apart', name: 'Stamps and cutters apart' }]} disabled={exporting || !current} testId="print-sides" onChoose={(v) => void setApart(v === 'apart')} />

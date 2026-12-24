@@ -4,6 +4,7 @@ import { Download, Magnet as MagnetIcon, Puzzle, ShoppingBag, TriangleAlert } fr
 import { magnetDefaults } from '@charm-studio/defaults';
 import { MAGNET_MARKING, magnetName, type Magnet } from '@charm-studio/mesh';
 import { NumberField } from '../ui/NumberField';
+import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { chooseMagnet, fitsNow, gluedNow, hasSeat, jointName, magnetsEverywhere, measureFits, pegsEverywhere, roomOf, saidNow, setMagnetRoom, useMagnets, type Fit } from './magnetActions';
 import { buyLines, FIT_WORDS, forAll, gluedJoints, gluedWords, hasMagnets, insteadOf, magnetHolds, pullWords, sameMagnet, type GluedThrough, type JointMagnets } from './magnets';
@@ -50,7 +51,7 @@ export function MagnetJoint({ jointKey: key, choice, found, joint: { pegs, why }
   return (
     <>
       <Safety />
-      <span className="field-label">Size of the magnets, across × thick, mm</span>
+      <span className="field-label">Size, across × thick, mm</span>
       <Sizes value={choice.magnet} fits={fits} disabled={blocked} testId="magnet-size" onChoose={(magnet) => chooseMagnet(key, magnet, choice.hold)} />
       {fits === undefined && ready && <p className="hint" data-testid="magnet-measuring">Measuring which sizes fit here…</p>}
       <label className="field long-choice"><span className="field-label">How many</span>
@@ -110,18 +111,19 @@ export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: b
   const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
   return (
       <details className="magnet-all">
-        <summary data-testid="magnets-open"><MagnetIcon aria-hidden /> Magnets, so that parts come apart again</summary>
+        <summary data-testid="magnets-open"><MagnetIcon aria-hidden /> Magnets</summary>
+        <p className="hint">With magnets the parts come apart again.</p>
         <Safety />
-        <span className="field-label">Size of the magnets, across × thick, mm</span>
+        <span className="field-label">Size, across × thick, mm</span>
         <Sizes value={size} disabled={!!s.busy} testId="magnets-size" onChoose={(m) => useMagnets.setState({ size: m })} />
-        <label className="check"><input type="checkbox" checked={smaller} disabled={!!s.busy} data-testid="magnets-smaller" onChange={(e) => setSmaller(e.target.checked)} /> Where there is too little room, use a smaller size</label>
-        {(seated > 0 || seats) && <label className="check"><input type="checkbox" checked={seats} disabled={!!s.busy} data-testid="magnets-seats" onChange={(e) => setSeats(e.target.checked)} /> Also behind eyes and other parts that sit in a seat</label>}
+        <label className="check"><input type="checkbox" checked={smaller} disabled={!!s.busy} data-testid="magnets-smaller" onChange={(e) => setSmaller(e.target.checked)} /> Smaller where there is too little room</label>
+        {(seated > 0 || seats) && <label className="check"><input type="checkbox" checked={seats} disabled={!!s.busy} data-testid="magnets-seats" onChange={(e) => setSeats(e.target.checked)} /> Also behind eyes and other seated parts</label>}
         <button type="button" className="btn btn-main" disabled={blocked} data-testid="magnets-all" onClick={() => void magnetsEverywhere(size, { smaller, seats })}><MagnetIcon aria-hidden /> Magnets in all joints</button>
         {chosen && <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-none" onClick={pegsEverywhere}><Puzzle aria-hidden /> Glued pegs in all joints</button>}
         <div role="status">{lines && <div data-testid="magnets-said">{lines.map((l) => <p className="hint" key={l}>{l}</p>)}</div>}</div>
-        <NumberField label="Room around a magnet, each side" value={roomOf(s)} min={least} max={most} step={0.05} alwaysMm disabled={!!s.busy} testId="magnets-room" onCommit={setMagnetRoom} />
-        <p className="hint">Pockets for magnets have not been print-tested yet. The test piece has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Type the one that fits best above.</p>
-        <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece(size)}><Download aria-hidden /> Save the magnet test piece</button>
+        <NumberField label="Room around a magnet" description="On each side." value={roomOf(s)} min={least} max={most} step={0.05} alwaysMm disabled={!!s.busy} testId="magnets-room" onCommit={setMagnetRoom} />
+        <p className="hint">Pockets for magnets have not been print-tested yet.</p>
+        <div className="simple-line"><button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece(size)}><Download aria-hidden /> Save the magnet test piece</button><HelpMark what="the magnet test piece">It has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Print it and type the one that fits best above.</HelpMark></div>
       </details>
   );
 }
@@ -131,10 +133,9 @@ export function MagnetsToBuy() {
   const { now, joined } = useModel(), magnets = joined?.now === now ? joined.magnets : [];
   if (!hasMagnets(magnets)) return null;
   return (
-    <Section kind="parts" icon={ShoppingBag} title="Magnets to buy" id="model-magnets">
+    <Section kind="parts" icon={ShoppingBag} title="Magnets to buy" id="model-magnets" help={helpLines('They are not printed and not in the files. You glue them into round pockets in the parts.', 'Move the parts apart to see them: a red dot is the pen mark, and without a dot the mark faces into the part. The assembly sheet shows every joint.')}>
       <ul className="buy-list" data-testid="magnets-buy">{buyLines(magnets).map((l) => <li key={l}>{l}</li>)}</ul>
       <div className="magnet-warning" role="note" data-testid="magnets-warning"><strong><TriangleAlert aria-hidden /> {warning.title}</strong><span>{warning.text}</span></div>
-      <p className="hint">They are not printed and not in the files. You glue them into round pockets in the parts. Move the parts apart to see them: a red dot is the pen mark, and without a dot the mark faces into the part. The assembly sheet shows every joint.</p>
       <details className="note-details"><summary>How to put them in the right way round</summary><ol>{MAGNET_MARKING.map((m) => <li key={m}>{m}</li>)}</ol></details>
     </Section>
   );
