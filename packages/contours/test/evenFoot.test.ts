@@ -126,8 +126,11 @@ describe('even foot', () => {
     });
 
     it('where there is room nothing changes', () => {
-      const rs = line([[0, 0], [10, 0]]);
-      expect(made(rs, true)).toEqual(made(rs, false));
+      const rs = line([[0, 0], [10, 0]]), [before] = made(rs, false), [now] = made(rs, true);
+      expect(now).toMatchObject({ maxFlareMm: before!.maxFlareMm, clampedFraction: 0, draftScale: 1 });
+      // To the grid the outlines are joined on.
+      expect(totalArea(difference([now!.base], offset([before!.base], 0.002)))).toBe(0);
+      expect(totalArea(difference([before!.base], offset([now!.base], 0.002)))).toBe(0);
     });
   });
 
