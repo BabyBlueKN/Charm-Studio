@@ -11,6 +11,7 @@
 - **One column** for the object list and the properties, the same panel as in the Cookie Cutter: the list on top, small, the properties below. The line between them is dragged or moved with the arrow keys and remembered; a double click sets it back. The panel has a place of its own and no longer covers the model. The list and the properties can still be hidden, each by itself; with the list hidden the properties lie over the edge of the view.
 - In the properties, the unit of Position is in its heading so that long numbers fit, sliders use the whole row, and the kind of a part is not repeated when its name says it.
 - **Create** begins with the 3D ways and ends with one entry for a cookie cutter. "Measured (exact B-rep)" is "Measured", with the explanation behind "?".
+- In the narrowest window the bar over the picture stays on one row (signs for Add and Line up), so the size of the Eraser no longer goes under the tools.
 
 ## Test results
 
