@@ -389,8 +389,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const undo = (): void => { kept.forEach((h, i) => { holes[i] = h; }); placed.splice(0, placed.length, ...order_); };
       const now = noted(() => jointOf(beside, true)), next = now.joint.posts?.[0], size = (p: Post): number => p.widthMm ** 2 * p.lengthMm, off = (p: Post): number => apart(p.at, was.centre);
       if (!next || now.joint.posts!.length > 1 || !(size(next) > 1.01 * size(post) || (size(next) > 0.99 * size(post) && off(next) < off(post) - 1))) return undo();
-      const then = noted(() => jointOf(pinned, true)), after = then.joint.pins ?? [], whole = (l: readonly Pin[]): number => l.reduce((s, p) => s + p.widthMm ** 2 * p.lengthMm, 0);
-      if (after.length !== pins.length || whole(after) < 0.99 * whole(pins)) return undo();
+      const together = parts.map((_, i) => i).filter((i) => group[i] === group[pinned.parts[0]]), then = noted(() => jointOf(pinned, true)), after = then.joint.pins ?? [], whole = (l: readonly Pin[]): number => l.reduce((s, p) => s + p.widthMm ** 2 * p.lengthMm, 0);
+      if (after.length !== pins.length || whole(after) < 0.99 * whole(pins) || !comesApart(together, placed, contacts, newer)) return undo();
       for (const [c, m] of [[beside, now], [pinned, then]] as const) { done.set(c, m.joint); put.set(c, m.made); }
     };
     // Once all joints are made: how one leans must leave the others a way together too.
@@ -414,7 +414,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       const kind = layout < 5 ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? 'peg';
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
-      if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
+      // One made again is looked at once all are back in (`makeWay`): with a joint out, what it held together would count as locked.
+      if (!again && !comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
       if (kind !== 'peg') {
         const made = builtIn(contact, main, kind, over?.on ?? (kind === 'pin' && carrier(a, b, main.way) ? carrier(a, b, main.way)! : volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b), over ?? {}, sizes, joint.centre);
         if (made) {

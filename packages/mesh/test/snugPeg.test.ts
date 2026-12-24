@@ -64,6 +64,19 @@ describe('round pins beside a peg', () => {
     // Nothing but what the pins and the peg are made of changed, and they do not meet.
     for (const [a, b] of [[0, 1], [1, 2]] as const) expect(solidOf(now.parts[a]!).intersect(solidOf(now.parts[b]!)).volume()).toBeLessThan(1e-3);
   }, 60_000);
+  it('make way as well when other parts come out only once the pinned one is off', () => {
+    // A foot on both sides of the block, each behind an apron of the plate: with the joint of the pins taken out for a moment, they would count as locked in.
+    const box = (x0: number, x1: number, y: number, z0: number, z1: number): Manifold => engine.Manifold.cube([x1 - x0, 2 * y, z1 - z0]).translate([x0, -y, z0]);
+    const cutFace = (s: Manifold): Local => { const m = meshOf(s); return { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => {
+      const q = [0, 1, 2].map((k) => m.positions.subarray(3 * m.indices[3 * t + k]!, 3 * m.indices[3 * t + k]! + 3)), all = (axis: number, h: number): boolean => q.every((v) => Math.abs(Math.abs(v[axis]!) - h) < 1e-3);
+      return all(2, 0) || all(2, 11) || all(0, 30) || all(0, 45) ? -1 : t;
+    }) }; };
+    const plate = box(-50, 50, 20, 0, 11).add(box(-50, -45, 20, -12, 0)).add(box(45, 50, 20, -12, 0)), three = [box(-30, 30, 20, -30, 0), plate, box(-45, -30, 7, -30, 0), box(30, 45, 7, -30, 0)].map(cutFace);
+    const at = pegParts(engine, three, sizes, [], pinned({})).joints.find((j) => j.pins)!.pins![0]!.at, parts = [...three, cutFace(box(-9, 9, 9, 11, 41).translate([at[0], at[1], 0]))];
+    const of = (layout: number) => pegParts(engine, parts, sizes, [], pinned({ layout })).joints, size = (l: number): number => { const p = of(l).find((j) => j.parts.includes(4))!.posts![0]!; return p.widthMm ** 2 * p.lengthMm; };
+    for (const foot of [2, 3]) expect(of(8).find((j) => j.parts.includes(0) && j.parts.includes(foot))!.posts).toHaveLength(1);
+    expect(size(8)).toBeGreaterThan(1.1 * size(7));
+  }, 60_000);
   it('stay where they were when the peg is as large already', () => {
     const parts = stack([0, 0, 0]), a = pegParts(engine, parts, sizes, [], pinned({ layout: 7 })), b = pegParts(engine, parts, sizes, [], pinned({}));
     const pins = (r: typeof a) => r.joints.find((j) => j.pins)!.pins;
