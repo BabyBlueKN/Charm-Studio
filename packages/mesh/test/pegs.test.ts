@@ -216,7 +216,7 @@ describe('pegs', () => {
   });
   // Lead review of CX-37, finding 2: the large peg and pegs in rings changed the pegs of every model kept before, with nothing to say so.
   it('lays out pegs as before for a model kept before layout 2: small pegs on a flat face, none in a ring that holds', () => {
-    expect(PEG_LAYOUT).toBe(6);
+    expect(PEG_LAYOUT).toBe(7);
     const flat = halves(engine.Manifold.cube([40, 20, 40], true), 2), before = pegParts(engine, flat, sizes, [], { layout: 1 }), now = pegParts(engine, flat, sizes, [], { layout: 2 });
     // As `small` gives them, the pegs of before.
     expect(before.joints[0]!.pegs.map((p) => p.widthMm)).toEqual(pegged(flat, small).joints[0]!.pegs.map((p) => p.widthMm));

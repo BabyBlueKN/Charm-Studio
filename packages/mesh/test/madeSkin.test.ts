@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { braceDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '../../defaults/src/index';
-import { connect, cutAtPlane, joinFace, loadEngine, madeLike, pegParts, propsFor, uprightWay, type Engine, type TriMesh } from '../src';
+import { braceDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '../../defaults/src/index';
+import { connect, connectParts, cutAtPlane, joinFace, loadEngine, madeLike, pegParts, propsFor, uprightWay, type Engine, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 /**
@@ -44,9 +44,17 @@ describe('skin that was made like other skin is finished skin', () => {
     const [a, b] = [parts, mades].map((p) => joinFace(engine, p[0], p[1], 0.3));
     a!.faces.forEach((f, i) => same(b!.faces[i]!, f));
     const [c, d] = [parts, mades].map((p) => pegParts(engine, p, splitterDefaults.pegs));
-    // Pegs still count the rim of such skin as face (their places in splits kept before depend on it): it moves them by hundredths of a millimetre.
-    const [p, q] = [c, d].map((r) => r!.joints[0]!.posts![0]!);
-    expect(Math.hypot(...p!.at.map((v, k) => v - q!.at[k]!))).toBeLessThan(0.1);
-    expect({ ...q, at: 0, side: 0 }).toEqual({ ...p, at: 0, side: 0 });
+    expect(d!.joints).toEqual(c!.joints);
+    c!.parts.forEach((p, i) => same(d!.parts[i]!, p));
+    const magnets = (p: readonly Local[], layout?: number) => connectParts(engine, p, splitterDefaults.pegs, magnetDefaults, () => ({ magnet: { diameterMm: 5, thickMm: 2 } }), [], layout ? { layout } : {});
+    expect(magnets(mades).magnets).toEqual(magnets(parts).magnets);
+    // Before peg layout 7 the rim of such skin counted as face. In a split kept then, pegs and magnets stay where they were (numbers from the version before).
+    const near = (a: readonly number[], b: readonly number[]): void => a.forEach((v, k) => expect(v).toBeCloseTo(b[k]!, 6));
+    const kept = pegParts(engine, mades, splitterDefaults.pegs, [], { layout: 6 });
+    near(kept.joints[0]!.posts![0]!.at, [0.0281888533, -0.3737541538, 0]);
+    near(pegParts(engine, parts, splitterDefaults.pegs, [], { layout: 6 }).joints[0]!.posts![0]!.at, [0.025789802, -0.3419452897, 0]);
+    near(magnets(mades, 6).magnets[0]!.pairs[0]!.pockets[0].at, [-15.9567096074, 9.5739795708, 0]);
+    // The skin keeps its own numbers whatever the layout.
+    expect(kept.parts.every((p) => p.source.some((s) => s < -1))).toBe(true);
   }, 60_000);
 });

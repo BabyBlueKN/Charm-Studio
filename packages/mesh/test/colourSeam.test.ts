@@ -311,7 +311,14 @@ describe('a smooth seam', () => {
   it('takes no longer on 400,000 triangles in three colours', () => {
     const m = connect(sphere(R, 316)), masks = [patch(m, 0.7), patch(m, 0.5, unit([-1, 0.5, 0.4]))].map((on) => packChoice(m, on));
     const timed = (smooth: boolean): [number, ObjectPart[]] => { const start = performance.now(), parts = cutColours(engine, m, masks, undefined, undefined, smooth); return [performance.now() - start, parts]; };
-    const [before] = timed(false), [after, parts] = timed(true);
+    // The best of three each, taken in turn: other work on the computer makes a run longer, never shorter.
+    let before = Infinity, after = Infinity, parts: ObjectPart[] = [];
+    for (let round = 0; round < 3; round++) {
+      before = Math.min(before, timed(false)[0]);
+      const [ms, made] = timed(true);
+      after = Math.min(after, ms);
+      parts = made;
+    }
     expect(m.indices.length / 3).toBeGreaterThan(390000);
     expect(parts).toHaveLength(3);
     for (const p of parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
