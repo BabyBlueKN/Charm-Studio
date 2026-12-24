@@ -7,9 +7,9 @@ import { buffersOf, showPlate, type ShownPlate } from './shownLayers';
 
 const api = {
   /** `pieces`: where purge pieces stand on it; `parts`: the others, as the page has them. A mistake that has a word is told by it: only its text would come through on its own. */
-  async read(url: string, headers: Record<string, string>, pieces: readonly PlateArea[], parts: readonly LookPart[]): Promise<ShownPlate | { wrong: LayersError['code'] }> {
+  async read(url: string, headers: Record<string, string>, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number): Promise<ShownPlate | { wrong: LayersError['code'] }> {
     try {
-      const sliced = await readPlate(url, headers, fetch, undefined, pieces), p = { ...showPlate(sliced), ...lookFor(sliced, parts) };
+      const sliced = await readPlate(url, headers, fetch, undefined, pieces, mostLines), p = { ...showPlate(sliced), ...lookFor(sliced, parts) };
       return Comlink.transfer(p, buffersOf(p));
     } catch (e) {
       if (e instanceof LayersError) return { wrong: e.code };

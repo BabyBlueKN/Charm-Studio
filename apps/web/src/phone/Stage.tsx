@@ -2,7 +2,7 @@
  * The cookie, large at the top of the phone page: in 3D, all of it or one part; as the picture it came
  * from; or flat, where words are moved with a finger.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Maximize } from 'lucide-react';
 import { defaultCutterSettings, setPartsOf, type DesignEntity, type StampNode } from '@charm-studio/document';
 import type { DetailFlags } from '@charm-studio/render';
@@ -27,14 +27,14 @@ const ABOVE: [number, number, number] = [0.12, -0.62, 1];
 /** Everything in the 3D view as large as it fits, once the view has its size. */
 export const showAll = () => { requestAnimationFrame(() => viewportRef.current?.fitShown()); };
 
-function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+export function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
   return <div className="phone-chips" role="group" aria-label={label}>
     {options.map(([id, name]) => <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange(id)}>{name}</button>)}
   </div>;
 }
 
 /** In 3D. Made once and then only hidden: each new view takes a phone's memory and time. */
-export function View3D({ hidden, n, busy }: { hidden: boolean; n: StampNode | null; busy: boolean }) {
+export function View3D({ hidden, n, busy, chips }: { hidden: boolean; n: StampNode | null; busy: boolean; /** In place of the parts one by one. */ chips?: ReactNode }) {
   const project = useApp((s) => s.project), current = useApp((s) => s.resultsProject === s.project);
   const [want, show] = useState<Shown>('all'), view = useRef<HTMLDivElement>(null);
   // This view is made when there is something to see, long after the page got its theme.
@@ -46,7 +46,7 @@ export function View3D({ hidden, n, busy }: { hidden: boolean; n: StampNode | nu
     return { stamp: seen([n.id]), cutter: seen(cutterIds), handle: seen(handleIds) };
   }, [project, n]);
   const can = (['cookie', 'stamp', 'cutter', 'handle'] as const).filter((k) => parts && (k === 'cookie' ? parts.cutter.length : parts[k].length));
-  const shown: Shown = want !== 'all' && can.includes(want) && can.length > 1 ? want : 'all';
+  const shown: Shown = !chips && want !== 'all' && can.includes(want) && can.length > 1 ? want : 'all';
   const ids = shown === 'all' ? Object.keys(project.nodes).sort().join() : shown === 'cookie' ? '' : parts![shown].join();
   const only = useMemo<ViewOnly>(() => ({ parts: new Set(ids.split(',')), cookies: shown === 'all' || shown === 'cookie', detail: { ...CLEAN, edges: shown !== 'all' } }), [ids, shown]);
 
@@ -86,7 +86,7 @@ export function View3D({ hidden, n, busy }: { hidden: boolean; n: StampNode | nu
       <button type="button" aria-label="Show everything" title="Show everything" onClick={() => { viewportRef.current?.lookFrom(ABOVE, false); showAll(); }}><Maximize aria-hidden /></button>
       <span role="status">{busy ? 'Drawing it again…' : current ? '' : 'Making your parts…'}</span>
     </div>
-    {can.length > 1 && <Chips label="What to look at" value={shown} onChange={show} options={(['all', ...can] as const).map((k) => [k, NAMES[k]] as const)} />}
+    {chips ?? (can.length > 1 && <Chips label="What to look at" value={shown} onChange={show} options={(['all', ...can] as const).map((k) => [k, NAMES[k]] as const)} />)}
   </div>;
 }
 
