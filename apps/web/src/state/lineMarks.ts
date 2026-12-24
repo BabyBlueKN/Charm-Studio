@@ -26,7 +26,22 @@ function keyOf(e: DesignEntity): string {
   if (!k) keys.set(e, (k = e.kind === 'stroke' ? `${e.widthMm}|${e.path.closed}|${shapeKey([{ outer: e.path.points.map((q) => [q.at[0], q.at[1]]), holes: [] }])}` : shapeKey(asRegions(e))));
   return k;
 }
-const markOf = (e: DesignEntity): LineMark => memory.get(keyOf(e)) ?? { was: pieceShape(e), byMm: 0, smooth: 0, inside: 'drawn', ringMm: 0 };
+const plain = (e: DesignEntity): LineMark => ({ was: pieceShape(e), byMm: 0, smooth: 0, inside: 'drawn', ringMm: 0 });
+/**
+ * What was asked of these pieces; null where that is not known. A piece that kept its points whatever was
+ * asked, such as a filled eye, cannot tell whether that was undone since: it goes along with the lines
+ * that did change, or did not.
+ */
+function known(pieces: readonly DesignEntity[]): (LineMark | null)[] {
+  const all = pieces.map((e) => memory.get(keyOf(e)) ?? null), silent = all.map((m, i) => !!m && shapeKeyOf(m.was) === keyOf(pieces[i]!));
+  const telling = all.filter((_, i) => !silent[i]), ask = (m: LineMark | null) => m && `${m.byMm}|${m.smooth}`;
+  if (!telling.length) return all;
+  const count = new Map<string | null, number>();
+  for (const m of telling) count.set(ask(m), (count.get(ask(m)) ?? 0) + 1);
+  const most = [...count].sort((a, b) => b[1] - a[1])[0]![0], lead = telling.find((m) => ask(m) === most) ?? null;
+  return all.map((m, i) => (!m || !silent[i] || count.has(ask(m)) ? m : lead && { ...m, byMm: lead.byMm, smooth: lead.smooth }));
+}
+const marksIn = (pieces: readonly DesignEntity[]): Record<string, LineMark> => { const k = known(pieces); return Object.fromEntries(pieces.map((e, i) => [e.id, k[i] ?? plain(e)])); };
 function remember(e: DesignEntity, m: LineMark) {
   const k = keyOf(e);
   memory.delete(k);
@@ -73,6 +88,27 @@ function givenBefore(design: CookieDesign, marks: Readonly<Record<string, LineMa
   return null;
 }
 
+/** The pieces whose lines the sliders of the whole picture change. */
+const livePieces = (d: CookieDesign) => d.entities.filter((e) => !e.locked && !e.excluded);
+/** What was asked of the lines of a picture, piece by piece; null for a piece where that is not known, such as after another edit. */
+export const knownMarks = (d: CookieDesign): (LineMark | null)[] => known(livePieces(d));
+/** Names for the points of each piece of a picture as they are, and as they were before the lines were changed (null: not known). */
+export const pieceKeys = (d: CookieDesign): { now: string; mark: LineMark | null; was: string | null }[] => {
+  const marks = knownMarks(d);
+  return livePieces(d).map((e, i) => { const mark = marks[i]!; return { now: keyOf(e), mark, was: mark && shapeKeyOf(mark.was) }; });
+};
+/** Marks for a whole picture: with what was asked before, or with its lines as they are now for the start. */
+export const marksFor = (d: CookieDesign, asTheyAre = false): Record<string, LineMark> =>
+  (asTheyAre ? Object.fromEntries(livePieces(d).map((e) => [e.id, plain(e)])) : marksIn(livePieces(d)));
+
+/** Give a stamp lines that were worked out beforehand, so that the sliders know them. False when the stamp cannot take them. */
+export function putLines(stampId: NodeId, before: CookieDesign, after: CookieDesign, marks: Readonly<Record<string, LineMark>>, name: string): boolean {
+  keepGiven(before, marksFor(before));
+  if (!commitDesign(stampId, after, name).ok) return false;
+  for (const e of (docStore.project.nodes[stampId] as StampNode).artwork.design!.entities) if (marks[e.id]) remember(e, marks[e.id]!);
+  return true;
+}
+
 interface Open { stampId: NodeId; design: CookieDesign; /** The picture has no pieces yet: these are the ones it splits into, and a change makes them. */ split: StampNode['artwork'] | null; ids: string[]; marks: Record<string, LineMark> }
 interface LinesState {
   open: Open | null;
@@ -90,7 +126,7 @@ export function openLines(stamp: StampNode, ids: readonly string[], design = des
   const was = getState().open;
   if (was?.design === design && was.ids.join() === ids.join()) return;
   const pieces = design.entities.filter((e) => ids.includes(e.id) && !e.locked && !e.excluded);
-  const open: Open = { stampId: stamp.id, design, split: stamp.artwork.design ? null : stamp.artwork, ids: [...ids], marks: Object.fromEntries(pieces.map((e) => [e.id, markOf(e)])) };
+  const open: Open = { stampId: stamp.id, design, split: stamp.artwork.design ? null : stamp.artwork, ids: [...ids], marks: marksIn(pieces) };
   // The same pieces after a change of their own: what is known stays on screen until it is measured again.
   const same = was?.stampId === stamp.id && was.ids.join() === ids.join();
   setState({ open, ghost: null, ...(same ? {} : { facts: null, asked: null }) });
@@ -130,6 +166,11 @@ export async function previewLines(change: LineChange | null): Promise<void> {
 }
 
 let working = false, next: LineChange | null = null;
+/** Once what was asked of the lines is in the design, or could not be done. */
+export const linesDone = (): Promise<void> => new Promise((done) => {
+  if (!working) return done();
+  const stop = useLines.subscribe((s) => { if (!s.asked) { stop(); done(); } });
+});
 /** Make the change, in one undo step. What comes in while one is worked out is taken together as the next. */
 export async function setLines(change: LineChange): Promise<void> {
   wanted = null;
@@ -150,7 +191,7 @@ export async function setLines(change: LineChange): Promise<void> {
   }
 }
 
-const label = (c: LineChange) => (c.inside ? { drawn: 'Inside as drawn', filled: 'Fill in', hollow: 'Make hollow' }[c.inside] : c.smooth !== undefined ? 'Smooth lines' : 'Line thickness');
+const label = (c: LineChange) => (c.smooth !== undefined && c.widthMm !== undefined ? 'Lines' : c.inside ? { drawn: 'Inside as drawn', filled: 'Fill in', hollow: 'Make hollow' }[c.inside] : c.smooth !== undefined ? 'Smooth lines' : 'Line thickness');
 
 async function make(change: LineChange): Promise<boolean> {
   const { open, facts } = getState();

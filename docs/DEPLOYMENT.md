@@ -105,17 +105,17 @@ Keep the values out of the repository.
 - Put the folder where your backup finds it. Do not make it a link. Run only one server on it.
 - To switch it off, start the server without the three settings. The files stay, and each device keeps its own copies.
 
-**My filaments and My shapes in the same folder** have one more switch, off by default. It works only together with the three above, and
+**The filaments of the Inventory and My shapes in the same folder** have one more switch, off by default. It works only together with the three above, and
 only after the review of "The two lists" in [PHONE_AND_COMPUTER.md](design/PHONE_AND_COMPUTER.md):
 
 ```powershell
 $env:CHARM_DESIGNS_LISTS = "on"      # exactly this word; anything else leaves it off and says so
 ```
 
-The server then also says "My filaments and My shapes too." Before the first time, save both to files: "Save my list" in My filaments and
+The server then also says "My filaments and My shapes too." The filaments are `Filaments.csv` in that folder, which opens in Excel ([INVENTORY.md](design/INVENTORY.md)); a `my-filaments.json` from before is taken over once and kept in `deleted`. Before the first time, save both to files: "Save as CSV" in Inventory, under "Add filaments", and
 "Save all to a file" in My shapes, on each device. To check it: `/__charm_status` at the `ts.net` address says `"lists":true` for you and for nobody else, and both lists show
 "On phone and computer". To switch it off, leave the setting out: the lists stay on each device as they are then. If the app says
-that a list on the computer is damaged, move that file out of the folder; the devices make a new one.
+that a list on the computer is damaged, move that file out of the folder; it is made anew from the devices. For the filaments, mend the line that the app names instead.
 
 ### Slicing with Bambu Studio on this PC
 

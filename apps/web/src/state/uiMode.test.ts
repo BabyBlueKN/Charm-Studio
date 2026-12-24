@@ -27,5 +27,10 @@ describe('app tabs', () => {
     setAppTab('editor');
     setAppTab('print');
     expect(workspaceOf('print')).toBe('editor');
+    // The Inventory belongs to none, and Print still shows the same work after it.
+    setAppTab('inventory');
+    expect(useUiMode.getState()).toEqual({ tab: 'inventory', mode: 'simple', from: 'editor' });
+    setAppTab('print');
+    expect(workspaceOf('print')).toBe('editor');
   });
 });

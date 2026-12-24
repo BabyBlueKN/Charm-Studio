@@ -58,6 +58,7 @@ test('from the empty start to a saved cookie, with Tab alone', async ({ page }) 
 test('one straight cut in the 3D Splitter, with Tab alone', async ({ page }) => {
   await page.goto('/');
   await press(page, 'tab-cookie', 'End');
+  await press(page, 'tab-inventory', 'ArrowLeft');
   await expect(id(page, 'print-nothing')).toBeVisible();
   await press(page, 'tab-print', 'ArrowLeft');
   await expect(id(page, 'split-start')).toBeVisible();

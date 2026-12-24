@@ -15,7 +15,6 @@ import { usePieceShape, type Order } from '../split/plates';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
 import { goToTab } from '../ui/AppTabs';
-import { MineSwitch } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
@@ -81,7 +80,6 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       </Group>
       {!shapes && (
         <Group title="Colours" testId="print-colours">
-          <MineSwitch />
           <ul className="print-colour-list">
             {rows.map(([k, all]) => {
               if (all.length < 2) return row(all[0]!, false);

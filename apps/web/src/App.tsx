@@ -14,6 +14,7 @@ import { SplitStart } from './ui/SplitStart';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { PrintTab } from './print/PrintTab';
+import { InventoryTab } from './inventory/InventoryTab';
 import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
@@ -76,7 +77,7 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
-  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print';
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', beside = print || inventory;
   // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
   const propsPref = useWorkspace((s) => s.rightOpen), chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id]));
   const simple = useSimple(), propsOpen = chosen && (propsPref || !editor);
@@ -181,9 +182,9 @@ export function App() {
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `max(${railWidth}px, var(--fs-xs) * ${editor || sketch ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
-      {!print && <DocTabs />}
+      {!beside && <DocTabs />}
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page || start || sketch || handles || print}>
+      <div className="behind-page" inert={page || start || sketch || handles || beside}>
       {editor || sketch ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
         <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
@@ -194,21 +195,22 @@ export function App() {
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {!simple && propsOpen && !model && !print && (
+      {!simple && propsOpen && !model && !beside && (
         <aside className="sidebar props-window" aria-label="Properties" onKeyDown={backToList}>
           <Divider pref="rightWidth" className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
           <div className="props"><Inspector /></div>
         </aside>
       )}
-      {simple ? !model && !print && <CookiePanel /> : <PartsWindow />}
+      {simple ? !model && !beside && <CookiePanel /> : <PartsWindow />}
       </div>
       {welcome && cookie && <Welcome />}
       {splitStart && <SplitStart />}
       {model && <ModelSplit />}
       {print && <PrintTab inert={page} />}
+      {inventory && <InventoryTab inert={page} />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
-      <FloatingChat hidden={page || sketch || handles || print} />
+      <FloatingChat hidden={page || sketch || handles || beside} />
       <StatusBar />
       {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />

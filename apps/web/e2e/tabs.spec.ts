@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
 
-const tab = (page: Page, id: 'cookie' | 'splitter' | 'editor') => page.getByTestId(`tab-${id}`);
+const tab = (page: Page, id: 'cookie' | 'splitter' | 'editor' | 'print' | 'inventory') => page.getByTestId(`tab-${id}`);
 const design = (page: Page) => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
 const addShape = (page: Page, kind: string) => page.getByTestId(`rb-${kind}`).press('Enter');
 /** The bars cut nothing off, and neighbours in the top bar do not touch. */
@@ -51,7 +51,9 @@ test('going to another workspace or place changes nothing in the design; the las
   await expect(tab(page, 'cookie')).toBeFocused();
   await expect(tab(page, 'cookie')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  // Round to the last one, Print, and on to the one before it.
+  // Round to the last ones, Inventory and Print, and on to the one before them.
+  await page.keyboard.press('ArrowLeft');
+  await expect(tab(page, 'inventory')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'print')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
