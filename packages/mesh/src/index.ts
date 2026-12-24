@@ -17,6 +17,7 @@ export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddl
 export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
+export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
 export { findScars, loopArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';

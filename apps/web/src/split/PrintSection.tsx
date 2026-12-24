@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planShort, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, movedWords, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planShort, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
@@ -92,7 +92,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   }
   return (
     <>
-      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}</p>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (
           <li key={i} data-testid="plan-item">

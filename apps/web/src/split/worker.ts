@@ -19,7 +19,7 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './fig
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { placeDots, type PlacedDots } from '@charm-studio/mesh';
+import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -1091,7 +1091,8 @@ const api = {
     return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
-  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
+  /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number; movedMm: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
@@ -1115,7 +1116,7 @@ const api = {
     }
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
-    return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, movedMm: furthestMoved(mesh, r.mesh) }, buffersOf(d));
   },
 
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */

@@ -8,7 +8,7 @@ import type { Manifold } from 'manifold-3d';
 import { writeFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { axisOf, connect, cutAtPlane, hollowPart, loadEngine, magnetParts, pegMesh, pegParts, volume, type Engine, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
+import { axisOf, connect, cutAtPlane, furthestMoved, hollowPart, loadEngine, magnetParts, pegMesh, pegParts, volume, type Engine, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { boundsOf, mirrored, pointsOn, roomsBetween, turned, turnedWay, type Room } from './measure';
 import { TriTree } from '../src/tree';
@@ -117,6 +117,22 @@ describe('the room round a connector, measured all round', () => {
     // The numbers themselves, for docs/design/SPLIT_SIZES.md: EXACT_SIZES_OUT names the file they are written to.
     if (process.env['EXACT_SIZES_OUT']) writeFileSync(process.env['EXACT_SIZES_OUT'], ['joint | asked side, end | from the connector: side (least usual most) | end | slant || from the hole: side | end | slant', ...told.map((m) => `${m.name} | ${m.gapMm} ${m.endMm} | ${f(m.from['side'])} | ${f(m.from['end'])} | ${f(m.from['slant'])} || ${f(m.back['side'])} | ${f(m.back['end'])} | ${f(m.back['slant'])}`)].join('\n'));
     expect(told.length).toBeGreaterThan(30);
+  });
+});
+
+describe('how far a step moved the surface', () => {
+  it('is the furthest a new point lies from the surface as it was, and nothing where nothing is new', () => {
+    const was = meshOf(engine.Manifold.cube([40, 30, 40], true)), now = { ...was, positions: was.positions.slice() };
+    expect(furthestMoved(was, now)).toBe(0);
+    // One corner pulled 3 mm straight up, and another pushed 2 mm into the box along its diagonal.
+    const corner = (x: number, y: number, z: number): number => { for (let i = 0; i < was.positions.length; i += 3) if (was.positions[i] === x && was.positions[i + 1] === y && was.positions[i + 2] === z) return i; return expect.fail('no such corner'); };
+    now.positions[corner(20, 15, 20) + 2] = 23;
+    expect(furthestMoved(was, now)).toBeCloseTo(3, 5);
+    const i = corner(-20, -15, -20), d = 2 / Math.hypot(1, 1, 1);
+    now.positions.set([-20 + d, -15 + d, -20 + d], i);
+    expect(furthestMoved(was, now)).toBeCloseTo(3, 5);
+    now.positions[corner(20, 15, 20) + 2] = 20;
+    expect(furthestMoved(was, now)).toBeCloseTo(d, 5);
   });
 });
 
