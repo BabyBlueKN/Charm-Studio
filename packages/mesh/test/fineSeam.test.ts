@@ -103,4 +103,16 @@ describe('blur along a curved seam', () => {
     expect(shown(parts[0]!.source, is)).toBeGreaterThan(1);
     expect(shown(ownColours(parts, (s) => colours[s] ?? null, null, SIZES).sources[0]!, is)).toBe(0);
   });
+  it('goes with a narrow edge of what was chosen that stayed on the rest, not with a broad one', () => {
+    const ball = connect(sphere(10, 160)), inner = cutObject(engine, ball, pick(ball, (c) => turnOf(c) < 0.66)).parts, list = [inner.find((p) => p.chosen)!.mesh as Local, inner.find((p) => !p.chosen)!.mesh as Local];
+    /** The pale skin left on the rest, before and after, mm2, where all within this turn was chosen. */
+    const left = (turn: number): number[] => {
+      const on = pick(ball, (c) => turnOf(c) < turn), rest = list[1]!, pale = (source: Int32Array): number => source.reduce((sum, s, t) => (s >= 0 && on[s] ? sum + triangleArea(rest.positions, rest.indices, t) : sum), 0);
+      return [rest.source, ownColours(list, (s) => (on[s] ? CREAM : RED), null, SIZES, { mesh: ball, on, rest: [false, true] }).sources[1]!].map(pale);
+    };
+    const [narrow, broad] = [left(0.7), left(0.8)];
+    expect(narrow[0]).toBeGreaterThan(10);
+    expect(narrow[1]).toBe(0);
+    expect(broad[1]).toBe(broad[0]);
+  });
 });

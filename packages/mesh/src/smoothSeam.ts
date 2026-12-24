@@ -59,8 +59,9 @@ export interface SeamColourSizes {
    * all along a piece with more than the share `others` of other colours, an eye or a mouth. Missing: as before everywhere.
    * The colour of its own side is there the mean within `calmMm`, and the lender the triangle nearest to the place that is nearest to that
    * mean too, a mm further off for every `perMm` that it differs: lent by the nearest alone, the skin beside a seam was a patchwork.
+   * Chosen skin that the cut left on the rest keeps its colour only where it goes further than `edgeMm` from the seam, as the inside of a lip does.
    */
-  blur?: { differs: number; dark: number; bright: number; off: number; others: number; calmMm: number; perMm: number };
+  blur?: { differs: number; dark: number; bright: number; off: number; others: number; calmMm: number; perMm: number; edgeMm: number };
 }
 
 /** One stretch of the edge that was made even: closed, or between two places where it meets a face made by an earlier cut. */
@@ -657,6 +658,14 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
     const round = new Map<string, { mean: Vec3; theirs: Vec3[] } | null>(), lends = new Map<string, number | null>();
     // On an eye or a mouth nothing tells blur from a detail: a piece has to be of one colour along nearly all of the seam.
     const blur = sizes.blur !== undefined && (choice?.rest[me] === true || parted[me]! <= sizes.blur.others);
+    /** The chosen skin on the rest that keeps its colour: patches that go further from the seam than an edge. */
+    const wide = new Set<number>(), left = new Set<number>(sizes.blur && taken && choice!.rest[me] ? [...side.off.keys()].filter((t) => taken.nearest(...middleOf(side.mesh, t), SAME_MM) <= SAME_MM) : []);
+    for (const first of left) {
+      const patch = [first];
+      left.delete(first);
+      for (let i = 0; i < patch.length; i++) for (let k = 0; k < 3; k++) { const o = side.near[3 * patch[i]! + k]!; if (left.delete(o)) patch.push(o); }
+      if (patch.some((t) => side.off.get(t)! > sizes.blur!.edgeMm)) for (const t of patch) wide.add(t);
+    }
     const { mesh: { positions: p, indices: x, source }, near, off } = side, wrong = new Map<number, { to: number; own: Vec3; is: Vec3; other: Vec3 }>(), odd = new Map<number, { to: number; is: Vec3; own: Vec3; other: Vec3 }>(), stay = new Set<number>();
     for (const [t, d] of off) {
       const is = d <= sizes.sliverMm ? rgb(model(source[t]!)) : null;
@@ -668,7 +677,7 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
       const alone = blur ? roundOf(me, q, round) : null;
       if (alone) own.rgb = alone.mean;
       // Beside a corner where three things meet, the other side has two colours, and the nearer one may be that of this side, or not the one that is here.
-      const against = [other.rgb, ...(alone?.theirs ?? [])], to = source[own.t]!, v = sub(is, own.rgb), theirs = (): boolean => !!taken && choice!.rest[me]! && taken.nearest(...q, SAME_MM) <= SAME_MM;
+      const against = [other.rgb, ...(alone?.theirs ?? [])], to = source[own.t]!, v = sub(is, own.rgb), theirs = (): boolean => (sizes.blur ? wide.has(t) : !!taken && choice!.rest[me]! && taken.nearest(...q, SAME_MM) <= SAME_MM);
       let told = false;
       for (let i = 0; i < against.length && !told; i++) {
         const c = against[i]!, way = sub(c, own.rgb), long = Math.hypot(...way);

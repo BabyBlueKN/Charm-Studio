@@ -457,10 +457,10 @@ export const splitterDefaults = {
   /**
    * Blur beside a seam (cleanup 13): skin that differs from its own side by more than `differs` and lies within `off` of a mix of both sides,
    * from `dark` to `bright` times as bright, goes with the slivers. Only along a side with no more than the share `others` of other colours. Its own colour is the
-   * mean within `calmMm`, and a triangle that differs from that by `perMm` lends its colour as if it lay a mm further off. Chosen on two
+   * mean within `calmMm`, and a triangle that differs from that by `perMm` lends its colour as if it lay a mm further off. Chosen skin left on the rest within `edgeMm` goes too. Chosen on two
    * figures and on made-up ones, NOT TESTED on prints.
    */
-  seamBlur: { differs: 14, dark: 0.5, bright: 1.2, off: 25, others: 0.1, calmMm: 2, perMm: 8 },
+  seamBlur: { differs: 14, dark: 0.5, bright: 1.2, off: 25, others: 0.1, calmMm: 2, perMm: 8, edgeMm: 0.6 },
   /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
    * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
