@@ -13,10 +13,11 @@ import { difference, offset, regionArea, ringArea, simplify, strokePolylines, un
 import { EdgeIndex } from './fair';
 
 type P3 = [number, number, number];
-export interface FootPoint { at: Vec2; flare: number }
+/** `curve`: radius of the inside curve the point is on; none = no such curve. */
+export interface FootPoint { at: Vec2; flare: number; curve?: number }
 
-/** Sag of the bands' arcs, the least step from level to level, and how far simplifying may move an outline (mm). */
-const SAG = 0.003, STEP = 0.005, EPS = 0.0015;
+/** The most one piece of the bands' arcs turns, their sag, the least step from level to level, and how far simplifying may move an outline (mm). */
+const ARC_TURN = Math.PI / 12, SAG = 0.003, STEP = 0.005, EPS = 0.0015;
 
 /** With a foot that fits the room: two details a few hundredths of a millimetre apart must not meet. */
 const LEAST_STEP = 0.001;
@@ -28,7 +29,7 @@ const PIT = 0.5;
 function capsule(a: Vec2, ra: number, b: Vec2, rb: number): Ring {
   const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
   const arc = (c: Vec2, r: number, from: number, to: number): Ring => {
-    const n = Math.max(1, Math.ceil((to - from) / (2 * Math.acos(Math.max(0, 1 - SAG / r)))));
+    const n = Math.max(1, Math.ceil((to - from) / Math.min(ARC_TURN, 2 * Math.acos(Math.max(0, 1 - SAG / r)))));
     return Array.from({ length: n + 1 }, (_, i): Vec2 => {
       const t = from + ((to - from) * i) / n;
       return [c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)];
@@ -149,22 +150,71 @@ const inside = (p: Vec2, r: Ring) => {
   return c;
 };
 
+/** Heights along an outline are evened out over this length to each side (mm). */
+const EVEN_OUT = 0.3;
+
+/** An outline whose height changes on the way gets a point at least this often there (mm). */
+const RISE_PIECE = 0.25;
+
+/** An outline with its heights, and points between where they change. */
+function lifted(ring: Ring, height: (p: Vec2) => P3): P3[] {
+  const ends = ring.map(height);
+  return evenHeights(ends.flatMap((a, i) => {
+    const b = ends[(i + 1) % ends.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / RISE_PIECE);
+    if (n < 2) return [a];
+    const between = Array.from({ length: n - 1 }, (_, k): P3 => height([a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]));
+    return b[2] === a[2] && between.every((q) => q[2] === a[2]) ? [a] : [a, ...between];
+  }));
+}
+
+/**
+ * Walls that meet in an inside corner may have different room at the foot, and so another height at
+ * the same level: along the outline the one then runs over into the other.
+ */
+function evenHeights(ring: P3[]): P3[] {
+  const n = ring.length;
+  if (ring.every((p) => p[2] === ring[0]![2])) return ring;
+  const run = [0];
+  ring.forEach((p, i) => { const q = ring[(i + 1) % n]!; run.push(run[i]! + Math.hypot(q[0] - p[0], q[1] - p[1])); });
+  const all = run[n]!, w = Math.min(EVEN_OUT, all / 4), steps = 6;
+  return ring.map((p, i) => {
+    let sum = p[2] * steps, weight = steps;
+    for (const dir of [1, -1]) {
+      let j = i;
+      for (let k = 1; k < steps; k++) {
+        // The place `far` along the outline, and between which two points it is.
+        const far = (run[i]! + (dir * w * k) / steps + all) % all;
+        while (!(run[j]! <= far && far <= run[j + 1]!)) j = (j + dir + n) % n;
+        const l = run[j + 1]! - run[j]!, a = ring[j]![2], b = ring[(j + 1) % n]![2];
+        sum += (steps - k) * (l > 0 ? a + ((b - a) * (far - run[j]!)) / l : a);
+        weight += steps - k;
+      }
+    }
+    return [p[0], p[1], sum / weight];
+  });
+}
+
 /** Least radius of the rounding at the foot, as a share of the room there. */
 const LEAST_ROUND = 0.25;
+
+/** The same on an inside curve hardly wider than the foot: a wall that comes to a point at its foot stands in folds. */
+const CURVE_ROUND = 0.4;
 
 /**
  * The levels of a wall that has only `flare` of room at its foot (the profile has more). The rounding
  * is made with a smaller radius, so that it still runs out level with the floor; cut off where the
  * room ends, it left a step there, which showed as a dark stroke. The wall keeps its slope as long
- * as a rounding of a quarter of the room fits below it, and is steeper where there is less.
+ * as a rounding of a quarter of the room fits below it, and is steeper where there is less, and a
+ * little more so on a tight inside curve (of radius `curve`).
  */
-export function fitted(levels: { z: number; s: number }[], flare: number): { z: number; s: number }[] {
+export function fitted(levels: { z: number; s: number }[], flare: number, curve = Infinity): { z: number; s: number }[] {
   const H = levels[0]!.z, n = levels.length - 1, first = levels[1]!, whole = levels[n]!.s;
   if (n < 2 || flare >= whole) return levels;
   const slope = Math.atan2(first.s, H - first.z), f = Math.max(flare, 1e-6);
   let a = slope, r = ((f - H * Math.tan(slope)) * Math.cos(slope)) / (1 - Math.sin(slope));
-  if (r < LEAST_ROUND * f) {
-    r = LEAST_ROUND * f;
+  const least = f * (LEAST_ROUND + (CURVE_ROUND - LEAST_ROUND) * Math.max(0, Math.min(1, 2 - curve / whole)));
+  if (r < least) {
+    r = least;
     // The straight wall from the artwork's edge that touches a circle of radius r standing on the floor at the end of the room.
     a = Math.atan2(f, H - r) - Math.asin(r / Math.hypot(f, H - r));
   }
@@ -183,7 +233,7 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
   const walls: P3[][] = [];
   let r = loops.map((l) => l.map(() => 0)), last = region;
   const whole = levels.at(-1)!.s, tight = round && loops.some((l) => l.some((p) => p.flare < whole));
-  const own = tight ? loops.map((l) => l.map((p) => fitted(levels, p.flare))) : null;
+  const own = tight ? loops.map((l) => l.map((p) => fitted(levels, p.flare, p.curve))) : null;
   const edge = tight ? new EdgeIndex(loops.map((l) => l.map((p) => p.at)), Math.max(1, 2 * whole)) : null;
   /** Height of a point of level k: that of the wall it belongs to. */
   const height = (k: number) => ([x, y]: Vec2): P3 => {
@@ -200,7 +250,8 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
       if (own) return flare >= whole ? s : own[i]![j]![k]!.s;
       return flare >= s ? s : Math.max(flare, was + STEP);
     }));
-    const all = k > 1 || own ? union(grown(region, loops, r, s), own ? offset([last], LEAST_STEP) : [last]) : grown(region, loops, r, s);
+    const band = grown(region, loops, r, s);
+    const all = own ? union(band, offset([last], LEAST_STEP)) : k > 1 ? union(band, [last]) : band;
     const level = (eps: number) => {
       const of = (eps ? simplify(all, eps) : all).filter((x) => regionArea(x) > 0);
       const g = of.length === 1 ? of[0] : of.find((x) => inside(region.outer[0]!, x.outer));
@@ -209,7 +260,7 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
       const holes = last.holes.map((h) => g.holes.filter((x) => inside(x[0]!, h)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a))));
       if (holes.some((h) => !h.length || h.slice(1).some((x) => Math.abs(ringArea(x)) > PIT))) return undefined;
       const next: Region = { outer: g.outer, holes: holes.map((h) => h[0]!) };
-      const low = [next.outer, ...next.holes].map((ring) => ring.map(height(k)));
+      const low = [next.outer, ...next.holes].map((ring) => (own && k < levels.length - 1 ? lifted(ring, height(k)) : ring.map(height(k))));
       const strips = low.map((ring, i) => (i ? strip(up[i]!, [ring]) : strip(ring, [up[0]!])));
       if (!strips.some((x) => !x)) return { next, low, strips: strips as P3[][][] };
       // Simplified, two outlines a thousandth of a millimetre apart may touch.
