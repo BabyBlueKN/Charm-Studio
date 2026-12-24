@@ -7,6 +7,7 @@
  */
 import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union, SCALE } from './clip';
+import { insideBorder } from './border';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
 import { fairRings, type FairOptions } from './fair';
@@ -33,6 +34,8 @@ export interface ContourOptions {
   size: SizeSpec;
   /** Raster only: areas removed or added after detection, in source pixels, applied in order. */
   edits?: readonly AreaEdit[];
+  /** Raster only: look for the border of a sticker (border.ts) and leave it out; `keep`: only say that there is one. Without it nobody looks. */
+  stickerBorder?: 'leave-out' | 'keep';
 }
 
 export function defaultContourOptions(): ContourOptions {
@@ -69,6 +72,8 @@ export interface Artwork {
   /** Raster only: background mode and ink threshold actually used. */
   background?: Exclude<BackgroundMode, 'auto'>;
   threshold?: number;
+  /** Raster only: the picture has the border of a sticker, and whether it is in `detail`. */
+  stickerBorder?: 'left-out' | 'kept';
   stats: { regions: number; holes: number; points: number; silhouetteRegions: number };
   validation: ValidationReport;
   issues: Issue[];
@@ -225,7 +230,8 @@ export function tracePixels(img: Raster, o: ContourOptions) {
   if (o.edits?.length) applyAreaEdits(f, o.edits);
   const detail = marchingSquares(f.detail, f.width, f.height, f.detailIso);
   const silhouette = f.singleColour ? detail : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
-  return { detail, silhouette, singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold };
+  const inner = o.stickerBorder ? insideBorder(detail) : null, out = !!inner && o.stickerBorder === 'leave-out';
+  return { ...(out ? inner : { detail, silhouette }), singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold, stickerBorder: inner ? (out ? 'left-out' as const : 'kept' as const) : undefined };
 }
 
 export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions): Artwork {
@@ -259,7 +265,7 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
   const silAll = f.singleColour ? detail : finalize(fair ? trimFringe(ringsToRegions(rawSil), 1).map((g) => g.outer) : rawSil);
   let silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
   if (fair && !f.singleColour) silhouette = settleOutline(silhouette, detail, contourDefaults.fair.settleGrains * fair.grainMm, fair);
-  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, pixelOrigin: [t.cx, t.cy] });
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, stickerBorder: f.stickerBorder, pixelOrigin: [t.cx, t.cy] });
 }
 
 /** Import SVG text. */
