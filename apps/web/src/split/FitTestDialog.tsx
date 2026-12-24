@@ -100,7 +100,7 @@ function FitTest() {
               </div>
             );
           })}
-          <p className="hint" data-testid="fit-side">Holes on the side of a part can come out tighter. <HelpMark name="What about holes on the side?">The holes of this piece open to the plate. One that lies on its side has a roof that can sag a little. If such a joint is too tight, give it the next larger gap.</HelpMark></p>
+          <p className="hint" data-testid="fit-side">Joints that print on their side can come out tighter. <HelpMark name="What about joints on their side?">In this piece the pegs stand and the holes open to the plate. In a figure many lie on their side, where a roof can sag a little. If such a joint is too tight, give it the next larger gap.</HelpMark></p>
         </section>
         {kept.length > 0 && (
           <section>

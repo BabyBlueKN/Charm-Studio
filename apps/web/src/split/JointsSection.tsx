@@ -39,7 +39,7 @@ function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: st
 }
 
 export function JointsSection() {
-  const L = useLengths(), s = useModel(), { now, pegs, joined, pegProblem, busy } = s, last = useMagnets((m) => m.last);
+  const s = useModel(), { now, pegs, joined, pegProblem, busy } = s, last = useMagnets((m) => m.last);
   if (now.parts.length < 2) return null;
   const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.

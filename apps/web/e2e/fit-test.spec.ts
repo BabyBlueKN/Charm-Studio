@@ -172,6 +172,27 @@ test('a plan takes the gaps of the test for all its connectors, and gives them b
   expect(new Set(m.seats)).toEqual(new Set([0.25]));
 });
 
+test('on the Print page: the test, and a word about pins that stand up in a filament that is weak across its layers', async ({ page }) => {
+  await start(page, { 'charm-studio:splitter-printer': 'N2S' });
+  await two(page);
+  await id(page, 'tab-print').click();
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const note = id(page, 'print-filament-note'), rows = id(page, 'print-filament');
+  for (let k = 0; k < (await rows.count()); k++) {
+    await rows.nth(k).click();
+    await id(page, 'choice-search').fill('matte dark blue');
+    await id(page, 'filament-groups').getByRole('button', { name: 'Bambu PLA Matte Dark Blue' }).first().click();
+    if (await id(page, 'choice-search').count()) await rows.nth(k).click();
+  }
+  await expect(note).toHaveText([/^PLA Matte: weak across the layers, its pegs that stand up can snap/], { timeout: 60_000 });
+  await id(page, 'print-fit').scrollIntoViewIfNeeded();
+  await shot(page, 'print');
+  await id(page, 'print-fit').click();
+  // The filament of the design is the one that is tested.
+  await expect(id(page, 'fit-filament').locator('option:checked')).toHaveText('Bambu PLA Matte');
+  await expect(id(page, 'fit-save')).toBeEnabled();
+});
+
 for (const [name, look] of Object.entries({ light: { width: 1024, height: 640 }, dark: { width: 1440, height: 800 }, phone: { width: 375, height: 760 } })) {
   test(`it can be read and used with the keyboard, in wide letters (${name})`, async ({ page }) => {
     await start(page, { [KEPT]: testOf({ peg: 0.18 }, 'GFA00'), 'charm-studio:splitter-printer': 'N2S', 'charm-studio:computer-layout': 'yes', 'charm-studio:workspace': JSON.stringify({ theme: name === 'dark' ? 'dark' : 'light' }) });
