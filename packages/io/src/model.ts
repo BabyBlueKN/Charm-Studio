@@ -158,8 +158,10 @@ function readGlb(bytes: Uint8Array): ModelFile {
     const { bytes: b, stride = own * read.size } = part(a.bufferView), from = a.byteOffset ?? 0;
     if (a.count && from + (a.count - 1) * stride + own * read.size > b.length) bad(DAMAGED);
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = whole ? new Uint32Array(a.count) : new Float32Array(a.count * own);
-    const scale = a.normalized ? 1 / read.max : 1;
-    for (let i = 0; i < a.count; i++) for (let k = 0; k < (whole ? 1 : own); k++) out[whole ? i : i * own + k] = read.get(v, from + i * stride + k * read.size) * scale;
+    // A whole number stands for a share of its highest value. The lowest signed one lies a step below -1 (-128 of 127) and stands for -1 as well
+    // (glTF 2.0, 3.6.2.5): read as it is, a model that uses it came out 0.8 % too long on that side, without a word.
+    const scale = a.normalized ? 1 / read.max : 1, least = a.normalized && a.componentType !== 5126 ? -1 : -Infinity;
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < (whole ? 1 : own); k++) out[whole ? i : i * own + k] = Math.max(least, read.get(v, from + i * stride + k * read.size) * scale);
     return { values: out, width: own, count: a.count };
   };
 
