@@ -418,6 +418,9 @@ test('several parts: line up by picture, and keep the last one in place', async 
   await page.evaluate(() => {
     const s = window.__charmStudio!;
     const boxes = (Object.values(s.docStore!.project.nodes) as unknown as P[]).filter((n) => n.kind === 'primitive').map((n) => n.id);
+    // A copy goes to the nearest free place, which can be right below its original: here it has to stand to the left as well.
+    const { commands, docStore } = s as unknown as { commands: { setTransform(d: unknown, id: string, to: { position: number[] }): void }; docStore: { project: { nodes: Record<string, P> } } }, [x, y, z] = docStore.project.nodes[boxes[1]!]!.transform.position;
+    commands.setTransform(docStore, boxes[1]!, { position: [x - 7, y, z] });
     s.useApp!.setState({ selection: boxes as never });
   });
   const before = await xs();
