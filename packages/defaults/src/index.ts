@@ -664,8 +664,6 @@ export const studioDefaults = {
    * value: the jumpsuit's drawn lines are 0.5-1.2 mm after thickening (CX-09 used 1.5 mm).
    */
   lineMaxWidthMm: 1.5,
-  /** One click on Thicker or Thinner in the picture changes every line by this much (mm): one 0.2 mm nozzle line. */
-  lineWidthStepMm: 0.2,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,
