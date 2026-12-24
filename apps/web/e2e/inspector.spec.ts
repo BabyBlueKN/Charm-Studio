@@ -122,6 +122,8 @@ test('a line and a shape of the picture: place, size, line width, mirror, and no
   await expect(page.getByTestId('artwork-height')).toHaveCount(0);
   await type(page, 'piece-x', '8');
   await expect(page.getByTestId('piece-x')).toHaveValue('8');
+  // A filled dot is no line: it has no thickness until it is made hollow.
+  await expect(page.locator('.props-window').getByTestId('piece-inside-hollow')).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('piece-line-width')).toHaveCount(0);
   await panelIsSound(page, 'shape, 3D Editor');
   await page.getByTestId('piece-back').click();
@@ -131,7 +133,7 @@ test('a line and a shape of the picture: place, size, line width, mirror, and no
   const b = (await page.getByTestId('artwork-canvas').boundingBox())!;
   await page.mouse.click(b.x + b.width / 2 + (-12 + 5.5 - v[0]!) * v[2]!, b.y + b.height / 2 - (10 - v[1]!) * v[2]!);
   await page.getByTestId('design-make-lines').click();
-  await expect(page.getByTestId('piece-line-width')).toBeVisible();
+  await expect(page.getByTestId('piece-line-width')).toBeEnabled({ timeout: 30_000 });
   await type(page, 'piece-line-width', '1.4');
   await expect.poll(async () => (await design()).entities.find((e: any) => e.kind === 'stroke').widthMm).toBeCloseTo(1.4, 6);
   await panelIsSound(page, 'line, 3D Editor');
