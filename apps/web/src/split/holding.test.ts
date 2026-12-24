@@ -62,9 +62,10 @@ describe('the words', () => {
     expect(standsWords(of({ what: 'none' }), true, len)).toContain('leave the supports of your printing program on');
   });
   it('name on the sheet what is to be broken off', () => {
-    expect(takeOffWords(true, null)).toBe('its whole support, downward');
-    expect(takeOffWords(false, of({ brimMm: 5 }))).toBe('two small props and the thin brim round its foot');
-    expect(takeOffWords(false, of({ props: 0 }))).toBeNull();
+    expect(takeOffWords('tilt', null)).toBe('its whole support, downward');
+    expect(takeOffWords('brace', null)).toBe('the thin brace at its back');
+    expect(takeOffWords(null, of({ brimMm: 5 }))).toBe('two small props and the thin brim round its foot');
+    expect(takeOffWords(null, of({ props: 0 }))).toBeNull();
   });
 });
 it('holds parts that are laid anew, unless that was switched off', () => {
