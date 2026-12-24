@@ -37,16 +37,17 @@ type Fetch = typeof fetch;
 export interface SliceTools {
   fetch?: Fetch;
   /** Fetches a plate and reads it away from the page's own thread. */
-  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[]) => Promise<ShownPlate>;
+  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number) => Promise<ShownPlate>;
   /** Where purge pieces stand in the project; plates are counted from 0. */
   pieces?: readonly (PlateArea & { plate: number })[];
   /** The parts on a plate, counted from 1, for finding what may go wrong. */
   parts?: (plate: number) => LookPart[];
+  /** Of all plates together. */
   mostLines?: number;
   pauseMs?: number;
 }
-async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[]): Promise<ShownPlate> {
-  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces, parts), 0, signal, READ_MS);
+async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number): Promise<ShownPlate> {
+  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces, parts, mostLines), 0, signal, READ_MS);
   if ('wrong' in r) throw new LayersError(r.wrong, 'The sliced plate could not be read.');
   return r;
 }
@@ -63,7 +64,7 @@ export async function slicerThere(get: Fetch = fetch): Promise<boolean> {
 
 /** Slices `project`, a file as it is saved for Bambu Studio. `tell` hears each new state; the last one is also the answer. Stop it with `signal`. Never rejects. */
 export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: SliceState) => void, signal: AbortSignal, tools: SliceTools = {}): Promise<SliceState> {
-  const get = tools.fetch ?? fetch, read = tools.read ?? inWorker, end = (s: SliceState): SliceState => { tell(s); return s; };
+  const most = tools.mostLines ?? MOST_LINES, get = tools.fetch ?? fetch, read = tools.read ?? inWorker, end = (s: SliceState): SliceState => { tell(s); return s; };
   const ask = async (path: string, init: RequestInit = {}): Promise<{ ok: boolean; said: Record<string, unknown> }> => {
     const r = await get(`${SLICER_AT}${path}`, { redirect: 'error', cache: 'no-store', ...init, headers: { ...HEADERS, ...(init.headers as Record<string, string> | undefined) } });
     const said: unknown = await r.json().catch(() => null);
@@ -94,9 +95,9 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
         // One at a time: each may take a hundred megabytes while it is read.
         for (const plate of plates) {
           tell({ state: 'reading', ready: done.length, of: plates.length });
-          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1), tools.parts?.(plate) ?? []), words = list.find((p) => p?.plate === plate)?.words;
+          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1), tools.parts?.(plate) ?? [], most - lines), words = list.find((p) => p?.plate === plate)?.words;
           if (Array.isArray(words)) sliced.words = SLICER_WORDS.filter((w): w is SlicerWord => words.includes(w));
-          if ((lines += sliced.count) > (tools.mostLines ?? MOST_LINES)) return end({ state: 'failed', why: 'too-much' });
+          if ((lines += sliced.count) > most) return end({ state: 'failed', why: 'too-much' });
           done.push({ plate, sliced });
         }
         return end({ state: 'done', plates: done });

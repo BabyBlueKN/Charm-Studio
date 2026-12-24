@@ -126,12 +126,12 @@
 .layers-legend i { flex: none; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .layers-legend strong { margin-left: auto; font-weight: 600; white-space: nowrap; }
 
-/* On the picture, out of its middle. */
-.layers-key { position: absolute; top: var(--sp-3); left: var(--sp-3); z-index: 1; width: min(17em, 45%); max-height: 60%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); font-size: var(--fs-sm); overflow: hidden auto; }
-.layers-key .segmented { margin: 0; }
-.layers-key .layers-legend { margin-top: var(--sp-1); }
-.layers-key .layers-legend li { min-height: 26px; border-bottom: 0; }
-.layers-key .layers-legend i { width: 14px; height: 14px; }
+/* On the picture, out of its middle. In a list on the phone it stands like the rest. */
+.layers-stage > .layers-key { position: absolute; top: var(--sp-3); left: var(--sp-3); z-index: 1; width: min(17em, 45%); max-height: 60%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); font-size: var(--fs-sm); overflow: hidden auto; }
+.layers-stage > .layers-key .segmented { margin: 0; }
+.layers-stage > .layers-key .layers-legend { margin-top: var(--sp-1); }
+.layers-stage > .layers-key .layers-legend li { min-height: 26px; border-bottom: 0; }
+.layers-stage > .layers-key .layers-legend i { width: 14px; height: 14px; }
 
 .print-foot { max-height: 65%; overflow: hidden auto; }
 .print-foot .btn .lucide { flex: none; width: var(--icon-md); height: var(--icon-md); }

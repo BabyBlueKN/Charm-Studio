@@ -1,61 +1,14 @@
 /** The layers of a plate (W-65): in the middle the lines up to a layer, with the slider below them, and on the right what they cost and mean. */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { LayersView } from '@charm-studio/render';
-import type { Place } from '../printing/lookFor';
-import { LINE_GROUPS, type LineGroup, type ShownPlate } from '../printing/shownLayers';
-import { useShownTheme } from '../ui/theme';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import type { ShownPlate } from '../printing/shownLayers';
 import { gramWords, thrownList, timeWords } from './layers';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Fact } from './parts';
+import { GROUP_LOOK, useLayersView, type ColourBy, type LayersOf } from './useLayersView';
 
-export type ColourBy = 'kind' | 'filament';
-/** The words of the lines and their colours, the same in the picture and beside it. */
-export const GROUP_LOOK: Readonly<Record<LineGroup, { name: string; colour: string }>> = {
-  outside: { name: 'Outside wall', colour: '#ee8a33' }, inside: { name: 'Inside wall', colour: '#f8cb59' }, air: { name: 'Over air: leans out or spans a gap', colour: '#3d62e0' }, skin: { name: 'Top and underside', colour: '#a06fd0' },
-  filling: { name: 'Filling', colour: '#b5684f' }, support: { name: 'Support, to break off', colour: '#45b063' }, tower: { name: 'Tower for filament changes', colour: '#b0b096' }, piece: { name: 'Purge piece, to throw away', colour: '#7f8a99' },
-  brim: { name: 'Brim, holds it on the plate', colour: '#2f9a9a' }, other: { name: 'Other', colour: '#d977a8' },
-};
-const KINDS = LINE_GROUPS.map((g) => GROUP_LOOK[g].colour);
-
-export function LayersStage({ plate, name, widthMm, depthMm, by, old, look, children }: { plate: ShownPlate; name: string; widthMm: number; depthMm: number; by: ColourBy; /** Something changed since. */ old: boolean; /** A place of this plate to go to; the same one again is another object. */ look: { plate: ShownPlate; place: Place } | null; /** On the picture: what its colours mean. */ children?: ReactNode }) {
-  const host = useRef<HTMLDivElement>(null), view = useRef<LayersView | null>(null), before = useRef<string | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false), id = useId();
-  const most = plate.layers.length, [at, setAt] = useState({ plate, layer: most }), layer = at.plate === plate ? at.layer : most, [typed, setTyped] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    let v: LayersView;
-    try {
-      v = new LayersView(host.current!);
-    } catch {
-      setLost(true); // no graphics in this browser
-      return;
-    }
-    view.current = v;
-    // For tests and measurements.
-    (window.__charmStudio ??= {}).layers = v;
-    return () => {
-      view.current = null;
-      delete window.__charmStudio?.layers;
-      v.dispose();
-    };
-  }, []);
-  useEffect(() => view.current?.setTheme(theme), [theme]);
-  useEffect(() => view.current?.setPlate(widthMm, depthMm), [widthMm, depthMm]);
-  useEffect(() => {
-    view.current?.setLines(plate, before.current !== name);
-    before.current = name;
-  }, [plate, name]);
-  useEffect(() => {
-    const colours: string[] = [];
-    for (const f of plate.filaments) colours[f.at] = f.colour;
-    view.current?.setColours({ by, kinds: KINDS, filaments: Array.from(colours, (c) => c ?? '#808080') });
-  }, [plate, by]);
-  useEffect(() => view.current?.setLayer(layer - 1), [plate, layer]);
-  useEffect(() => {
-    if (look?.plate !== plate) return view.current?.showPlace(null);
-    setAt({ plate, layer: Math.min(plate.layers.length, look.place.layer + 1) });
-    setTyped(null);
-    view.current?.showPlace(look.place);
-  }, [look, plate]);
-  const go = (to: number): void => { view.current?.showPlace(null); setAt({ plate, layer: Math.max(1, Math.min(most, Math.round(to) || 1)) }); }, top = `${(plate.layers[layer - 1]?.z ?? 0).toFixed(2).replace(/0$/, '')} mm above the plate`;
+export function LayersStage({ old, children, ...of }: Omit<LayersOf, 'twoFingers'> & { /** Something changed since. */ old: boolean; /** On the picture: what its colours mean. */ children?: ReactNode }) {
+  const { plate, look } = of, { host, lost, layer, most, high, go } = useLayersView(of), id = useId(), [typed, setTyped] = useState<string | null>(null), top = `${high} above the plate`;
+  useEffect(() => { if (look?.plate === plate) setTyped(null); }, [look, plate]);
   return (
     <div className={`layers-stage${old ? ' old' : ''}`} data-testid="layers-stage" data-old={old}>
       <div className="layers-view" ref={host} data-testid="layers-view" data-layer={layer}>
