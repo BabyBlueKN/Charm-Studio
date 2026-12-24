@@ -147,9 +147,14 @@ class SegmentGrid {
   private seen: Uint32Array;
   private query = 0;
   private static key = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
+  /** Start, way and squared length of every segment. */
+  private flat: Float64Array;
   constructor(private segs: [Vec2, Vec2][], private cell: number, private owner: number[]) {
     this.seen = new Uint32Array(segs.length);
+    this.flat = new Float64Array(5 * segs.length);
     segs.forEach(([p, q], i) => {
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      this.flat.set([p[0], p[1], dx, dy, dx * dx + dy * dy], 5 * i);
       const x0 = Math.floor(Math.min(p[0], q[0]) / cell), x1 = Math.floor(Math.max(p[0], q[0]) / cell);
       const y0 = Math.floor(Math.min(p[1], q[1]) / cell), y1 = Math.floor(Math.max(p[1], q[1]) / cell);
       for (let x = x0; x <= x1; x++)
@@ -252,7 +257,7 @@ class SegmentGrid {
       this.seen.fill(0);
       this.query = 1;
     }
-    const query = this.query;
+    const query = this.query, { flat, seen, owner } = this;
     for (let k = 0; ; k++) {
       for (let x = cx - k; x <= cx + k; x++) {
         const step = k === 0 || x === cx - k || x === cx + k ? 1 : 2 * k;
@@ -260,14 +265,12 @@ class SegmentGrid {
           const c = this.cells.get(SegmentGrid.key(x, y));
           if (!c) continue;
           for (const i of c) {
-            if (this.seen[i] === query) continue;
-            this.seen[i] = query;
-            if (this.owner[i] === self) continue;
-            const [p, r] = this.segs[i]!;
-            const ddx = r[0] - p[0], ddy = r[1] - p[1];
-            const l2 = ddx * ddx + ddy * ddy;
-            const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[0]) * ddx + (qy - p[1]) * ddy) / l2)) : 0;
-            const dx = qx - (p[0] + ddx * t), dy = qy - (p[1] + ddy * t);
+            if (seen[i] === query) continue;
+            seen[i] = query;
+            if (owner[i] === self) continue;
+            const f = 5 * i, px = flat[f]!, py = flat[f + 1]!, ddx = flat[f + 2]!, ddy = flat[f + 3]!, l2 = flat[f + 4]!;
+            const along = l2 > 0 ? ((qx - px) * ddx + (qy - py) * ddy) / l2 : 0, t = along <= 0 ? 0 : along >= 1 ? 1 : along;
+            const dx = qx - (px + ddx * t), dy = qy - (py + ddy * t);
             if (dx * dx + dy * dy > limit) continue;
             const dist = Math.hypot(dx, dy);
             if (dist < best) {
