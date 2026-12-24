@@ -6,14 +6,14 @@ import type { CutStep, ReadyStep } from './recipe';
 
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(): ReadySizes {
-  const { ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  const { ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
+  return { mend: { ...mend }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, picture: { ...alongPicture }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
 export const READY_BUTTONS = [
   { id: 'smooth', title: 'Smooth and repair', jobs: ['repair', 'through', 'smooth'] },
-  { id: 'colours', title: 'Fix colours', jobs: ['colours'] },
+  { id: 'colours', title: 'Fix colours', jobs: ['picture', 'colours'] },
   { id: 'loose', title: 'Remove loose bits', jobs: ['loose'] },
   { id: 'simplify', title: 'Simplify', jobs: ['simplify'] },
 ] as const satisfies readonly { id: string; title: string; jobs: readonly ReadyJob[] }[];
@@ -67,7 +67,7 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
   }
   return out;
 }
-const NAMES: Record<ReadyJob, string> = { repair: 'repairs', through: 'places where the surface goes through itself', loose: 'loose bits', smooth: 'smoothing', colours: 'colours', simplify: 'simplifying' };
+const NAMES: Record<ReadyJob, string> = { repair: 'repairs', through: 'places where the surface goes through itself', loose: 'loose bits', smooth: 'smoothing', picture: 'colours', colours: 'colours', simplify: 'simplifying' };
 const listed = (l: string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** What was done to the model in all, what it did not need, and what was left as it was. */
 export function readyReport(cuts: readonly CutStep[]): { done: string[]; not: string | null; left: string | null } | null {
@@ -75,7 +75,7 @@ export function readyReport(cuts: readonly CutStep[]): { done: string[]; not: st
   if (!steps.length) return null;
   const asked = new Set(steps.flatMap((c) => c.ready.jobs)), did = readyDone(cuts), left = READY_JOBS.filter((j) => !did.includes(j) && steps.some((c) => c.ready.done!.left?.includes(j)));
   // Only after the button for all of it: it looked for everything.
-  const not = steps.some((c) => c.ready.all) ? READY_JOBS.filter((j) => j !== 'through' && !did.includes(j) && !left.includes(j) && !asked.has(j) && !(j === 'repair' && did.includes('through'))) : [];
+  const not = steps.some((c) => c.ready.all) ? READY_JOBS.filter((j) => j !== 'through' && j !== 'picture' && !did.includes(j) && !left.includes(j) && !asked.has(j) && !(j === 'repair' && did.includes('through'))) : [];
   const stay = Math.max(0, ...steps.map((c) => c.ready.done!.through?.left ?? 0));
   return {
     done: steps.flatMap((c) => doneLines(c.ready.done!, c.ready.from)),
@@ -112,7 +112,7 @@ export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string
   if (!what.length) return null;
   return `This model has ${listed(what)}. ${look.sound ? 'It splits better when it is made ready first.' : 'It has to be made ready before it can be split.'}`;
 }
-const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
+const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', picture: 'Making the colour lines even…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
 const THROUGH: Record<ThroughStage, string> = { looking: 'finding the places', cutting: 'cutting along the line', checking: 'checking the result' };
 export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage): string => (job === 'through' && stage ? `Repairing where the surface goes through itself: ${THROUGH[stage as ThroughStage]}…` : stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage as LightenStage]}…` : STAGES[job]);
 

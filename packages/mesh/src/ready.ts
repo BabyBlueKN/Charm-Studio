@@ -6,7 +6,8 @@
  * make more of them.
  */
 import { checkMesh } from './check';
-import { colourLines, unevenColours, type ColourLineSizes } from './colourLines';
+import type { PaintedPicture } from './alongPicture';
+import { colourLines, unevenColours, type Along, type AlongSizes, type ColourLineSizes } from './colourLines';
 import type { Local } from './cut';
 import { enhance, facetDeg, type EnhanceSizes } from './enhance';
 import { isFatal, type Engine } from './engine';
@@ -19,8 +20,8 @@ import { mendThrough, passesThrough, type Through, type ThroughSizes, type Throu
 import { TriTree } from './tree';
 import { likeOf, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
-/** In the order they are done. A step with `through` (2026-12-23) is refused by a version from before, which would leave the surface as it is. */
-export const READY_JOBS = ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'] as const;
+/** In the order they are done. A step with `through` (2026-12-23) is refused by a version from before, which would leave the surface as it is; so is one with `picture` (2026-12-24): the colours are fixed along the picture of the model then, and not along its triangles. It is a part of `colours`, and does nothing without it. */
+export const READY_JOBS = ['repair', 'through', 'loose', 'smooth', 'picture', 'colours', 'simplify'] as const;
 export type ReadyJob = (typeof READY_JOBS)[number];
 export interface ReadySizes {
   mend: MendSizes;
@@ -31,6 +32,8 @@ export interface ReadySizes {
   facets: { fromDeg: number; mostTriangles: number };
   enhance: EnhanceSizes;
   colourLines: ColourLineSizes;
+  /** Missing in a step from before there was any: the colours are fixed along the triangles then. */
+  picture?: AlongSizes;
   /** So many filament colours at most. */
   mostColours: number;
   simplify: Pick<LightenSizes, 'moveMm' | 'colour' | 'mostLeft'>;
@@ -38,7 +41,9 @@ export interface ReadySizes {
   simplifyFrom: number;
 }
 /** The colours of the model as it was opened: red, green and blue of each of its triangles, and 1 where several colours lie on one. */
-export interface ReadyPaint { rgb: Uint8Array; mixed: Uint8Array | null }
+export interface ReadyPaint { rgb: Uint8Array; mixed: Uint8Array | null; /** The picture they are from, when there is one. */ picture?: PaintedPicture }
+/** What the colours are fixed along, when that is asked for and the model has a picture. */
+const alongOf = (paint: ReadyPaint, sizes: ReadySizes, wanted: boolean): Along | null => (wanted && paint.picture && paint.mixed && sizes.picture ? { picture: paint.picture, sizes: sizes.picture } : null);
 
 /** What was found, for each job. A job with nothing to do has nothing here. */
 export interface ReadyLook {
@@ -52,6 +57,8 @@ export interface ReadyLook {
   stays?: number;
   loose?: { crumbs: number; hollows: number };
   smooth?: { places: number; facets: boolean };
+  /** The colours are fixed along the picture of the model. */
+  picture?: { stepMm: number };
   colours?: { lines: number; specks: number };
   simplify?: { triangles: number };
   /** Where to look, for each job, and the skin of loose bits. */
@@ -64,6 +71,8 @@ export interface ReadyDone {
   through?: { places: number; joined: number; left: number };
   loose?: { crumbs: number; hollows: number };
   smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number };
+  /** So many triangles more, divided along the picture. */
+  picture?: { triangles: number };
   colours?: { lines: number; specks: number; mm2: number };
   /** With what is needed to make the very same again. */
   simplify?: { before: number; after: number; movedMm: number; toleranceMm: number; print: string; frozen: string };
@@ -102,10 +111,11 @@ export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, 
     out.smooth = { places: rough.length, facets };
     out.places.smooth = rough.map((r) => r.centre);
   }
-  const uneven = paint && unevenColours(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines);
+  const along = paint && alongOf(paint, sizes, true), uneven = paint && unevenColours(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
   if (uneven && (uneven.lines || uneven.specks)) {
     out.colours = { lines: uneven.lines, specks: uneven.specks };
     out.places.colours = uneven.places;
+    if (along) out.picture = { stepMm: along.sizes.stepMm };
   }
   if (now.source.length >= sizes.simplifyFrom) out.simplify = { triangles: now.source.length };
   return out;
@@ -266,8 +276,11 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     before = now;
     if (wants('colours') && paint) {
       onStage?.('colours');
-      const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines);
-      if (c && take('colours', c.mesh)) done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
+      const along = alongOf(paint, sizes, wants('picture')), n = now.source.length, c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
+      if (c && take('colours', c.mesh)) {
+        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
+        if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
+      }
     }
     if (wants('simplify') && (again || now.source.length >= sizes.simplifyFrom || jobs.length === 1)) {
       const model = (s: number): number => Math.max(s, likeOf(s)), rgb = paint && new Uint8Array(3 * now.source.length);

@@ -61,7 +61,8 @@ export { propsFor, propTestPiece, standing, standingWay, standWords, steady, ste
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
-export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
+export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
+export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPicture';
 export { mend, type Mended, type MendSizes } from './mend';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
