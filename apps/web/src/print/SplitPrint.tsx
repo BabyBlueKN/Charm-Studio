@@ -12,7 +12,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { Ink } from '../split/worker';
 import { joinedNow, joinInks, makeSplit, paintedNow, splitSubject, undoJoin, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
 import { ownWay } from '../split/holdWords';
-import { holdsNow, partNamed, setLay, setProps, setTilt, useModel } from '../split/model';
+import { chooseHold, holdsNow, noSupportNow, partNamed, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, useSplitPrinter, useSplitWay } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
 import { MineSwitch, useOwnedData } from '../ui/MyFilaments';
@@ -22,6 +22,7 @@ import { ORDERS, PIECES, PURGE_WORDS } from './DesignPrint';
 import { DESIGN_QUALITIES } from './designChoices';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
+import { PartWays } from './PartWays';
 import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
 import { useBase, type SettingsHost } from './SettingRows';
@@ -72,17 +73,11 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
   if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
 
-  const tilts = Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]), support: Support = noSupport ? 'none' : lay.on && (lay.props || tilts.length) ? 'own' : 'studio';
+  const tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]), support: Support = noSupportNow(noSupport, lay) ? 'none' : lay.on && (lay.props || tilts.length) ? 'own' : 'studio';
   const setSupport = (to: Support): void => {
-    if (to !== 'own') {
-      setProps(false);
-      for (const k of tilts) setTilt(k, false);
-    } else {
-      if (!lay.on) setLay(true);
-      setProps(true);
-      // A dome gets the better of its two ways, as in the 3D Splitter.
-      for (const [k, h] of Object.entries(holdsNow(useModel.getState()))) { const way = ownWay(h); if (way) setTilt(k, way); }
-    }
+    if (to !== 'own') chooseHold({ props: false, tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
+    // A dome gets the better of its two ways, as in the 3D Splitter; laid for a purpose, by that.
+    else chooseHold({ on: true, props: true, ...(!lay.goal && { tilt: Object.fromEntries(Object.entries(holdsNow(s)).flatMap(([k, h]) => { const way = ownWay(h); return way ? [[k, way]] : []; })) }) });
     setInks({ noSupport: to === 'none' });
   };
   const opening = phase !== 'open' || !health, fixed = saving || opening, off = !!busy || fixed;
@@ -141,6 +136,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         {printer && <MyRows h={host} tested={false} profile={{ kind: 'model', id: way.strategy }} onProfile={(id) => { const strategy = SPLIT_PROFILES.find((p) => p === id); if (strategy) chooseSplitWay({ strategy }); }} />}
       </Group>
+      {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colours" testId="print-colours">
         <MineSwitch />
         <ul className="print-colour-list">
@@ -168,6 +164,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {printer && painted && !!plan && plan.length > left.length + 1 && <ChangeRows h={host} tower={!several || !inTurn} />}
         <Pick<Support> label="Support" value={support} options={[...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours where needed' }] : []), { id: 'studio', name: 'From Bambu Studio' }, { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />
         {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. Bambu Studio supports the rest. Not tested in print yet.` : 'No part needs ours. Bambu Studio supports them.'}</p>}
+        {/* Room for how our own support holds (HoldTouch of claude/no-marks), which waits for a print: `support === 'own' && !!plates.own`. */}
         {printer && support !== 'none' && <SupportRows h={host} />}
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>

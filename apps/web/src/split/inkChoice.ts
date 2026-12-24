@@ -14,7 +14,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
-import { inksOfModel, makeProject, useModel, type PrintJob } from './model';
+import { inksOfModel, makeProject, noSupportNow, useModel, type PrintJob } from './model';
 import { splitWayFor, useOrder, useSplitPrinter, useSplitWay } from './plates';
 import type { Ink } from './worker';
 
@@ -96,7 +96,7 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[]): Print
     const product = filamentById(catalog, s.productId)!;
     return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
   });
-  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: several && order !== 'layers' && order !== 'plates' ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, useSplitWay.getState()), own: own.all, parts: own.parts }, ...(noSupport && { noSupport }) };
+  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: several && order !== 'layers' && order !== 'plates' ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, useSplitWay.getState()), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }) };
 }
 
 /** What the words about the last file are about. */

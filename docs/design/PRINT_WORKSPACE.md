@@ -35,7 +35,7 @@ Since 2026-12-24 the plates stand above the picture and the settings beside it a
 
 | | What it does | What it costs |
 |---|---|---|
-| **Best looking** | Marks and wide layer steps go where nobody looks; a dome is tilted and gets its own support | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
+| **Best looking** | Marks and wide layer steps go where nobody looks: a rounded part leans on a support of its own, a dome is tilted or gets its brace | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
 | **Simple** | Least support, flat and firm on the plate | Layer steps where they fall |
 | **Strong** | Layers run along the pull; more walls and thinner layers where it is narrow | Asks where it is held and pulled. More filament. Never a number of kilograms |
 
@@ -112,7 +112,7 @@ About a day each, each useful alone.
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes. **Built 2026-12-23** (`apps/web/src/print/layers.ts` and `LayersPanel.tsx`, drawn by `packages/render/src/layersView.ts`; tests `e2e/print-layers.spec.ts`). The host still has to switch slicing on | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me. **Built 2026-12-23**: see "Look at these" below; tests `printing/lookFor.test.ts`, `print/looks.test.ts`, `e2e/print-look.spec.ts` | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and walls, filling and the rest. **Built 2026-12-24**: see "The settings" below; tests `bambu3mf/test/ownSettings.test.ts`, `printing/ownPrint.test.ts`, `e2e/print-settings.spec.ts`, and sliced with `tools/bambu/print-settings-check.ts` | 1 |
-| **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
+| **6** | Best looking, Simple, Strong for all parts at once, with what each costs. **Built 2026-12-23** (`packages/mesh/src/goalWay.ts`, `apps/web/src/split/goals.ts`, `apps/web/src/print/PartWays.tsx`; test `e2e/print-ways.spec.ts`), see [How the parts lie](#how-the-parts-lie-slice-6) | 1 |
 | **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
 | **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
 | **9** | A purge piece of use | a printed block |
@@ -121,7 +121,7 @@ About a day each, each useful alone.
 
 ## The settings (slice 5, 2026-12-24)
 
-Owner, 2026-12-24: "needs to be more polished with more settings", and "I don't like that I have to click on more settings to see more setting, I should still be able to scroll". One column, in the order one decides: how it should print, colours, order and support, layers, walls and filling, surface and hold, one part only, printer. Under it stay what the print takes and the two buttons.
+Owner, 2026-12-24: "needs to be more polished with more settings", and "I don't like that I have to click on more settings to see more setting, I should still be able to scroll". One column, in the order one decides: how it should print, how the parts lie, colours, order and support, layers, walls and filling, surface and hold, one part only, printer. Under it stay what the print takes and the two buttons.
 
 **What looked unfinished before** (pictures of a cookie set, a figure and an opened file, both themes, 1440 and 1024 px):
 
@@ -151,11 +151,30 @@ Walls, filling, pattern, solid layers and brim also for one part (`model_setting
 - **Handles and locks keep the settings of their standard**, whatever is changed for the others. Cookie parts can be changed; the page then says "Not the tested settings", and the name of the file says `OwnSettings`. The profile itself is as before, byte for byte.
 - **Another nozzle:** what it cannot print waits, is not used, and is said.
 - **An opened file** starts from its own settings. Where it has heights by range, layer heights are not offered. Its code stays unsaved and is said, as before.
-- **Left out:** *small ears*, since Bambu Studio makes only ears that somebody placed by hand: `brim_ears` gave no brim at all (the choice is still in the 3D Editor's properties). The purge piece's size stays a list of three. Acceleration, flow, temperatures and cooling belong to the filament's tested profile. "Strong" is slice 6.
+- **Left out:** *small ears*, since Bambu Studio makes only ears that somebody placed by hand: `brim_ears` gave no brim at all (the choice is still in the 3D Editor's properties). The purge piece's size stays a list of three. Acceleration, flow, temperatures and cooling belong to the filament's tested profile. What "Strong" does is said under the next heading.
 
 **Where it is kept.** Brim, seam, smoothing and support of a design have a place in its parts and stay there, with Undo. The others have none: they are kept in this browser for each design and each split model (the last 200), and so are "My settings" (50, by name, with the profile they were made on). So they do not go along with a design that is opened on another computer. That needs one optional field, such as `printing.changes` (`{ all: Record<key, string>, parts: Record<id, Record<key, string>> }`, the shape of `OwnChanges`), and with it the next schema.
 
 Code: `printopt/src/ownChanges.ts` puts the changes on any plan, so the page, the layers and the saved file cannot differ; limits in `ownPrintDefaults`; the rows in `print/SettingRows.tsx` and `SettingGroups.tsx`, the same for designs and figures.
+
+## How the parts lie (slice 6)
+
+One choice for all parts of a split figure. None is chosen at first, and then the parts lie, and the files are, as before. Cookie parts are not asked: the standard says how they lie.
+
+- **What shows** comes from the cuts, never from colour: a face with `source` -1 was made by a cut and is hidden, and so is what the figure stands on. Skin that faces steeply down is seen only from below and counts a third.
+- **Best looking:** fewest marks and wide layer lines (skin flatter than 25°) on what shows, then least support. A dome takes the better of its brace and 45°, when that gains 3 cm² or more. Any other part leans when a support of our own holds it and it is clearly better: 1.5 cm² (a thumbnail) and two fifths less of what spoils the look, with 5 mm² for each gram of support and half a square millimetre for each millimetre of height against it, and no more marks where people look. Less than that is hard to see beside the rest, and a support has to be broken off for it.
+- **The support for leaning** (`holdLeaning` in `packages/mesh/src/shellWay.ts`) is the one of the tilted shell, made finer for small parts: thin walls on feet with one empty layer below the part, and small necks into hidden faces. Every tip that would start in the air gets something under it. Hidden faces that are too steep for that get the brace of the shell beside them. Hidden faces are tried first; then also the underside that the figure stands on, and the page says so.
+- **Parts that belong together** are found by their shape, as mirror images side by side, and lie mirrored; if the support of one cannot be made, both lie as for Simple.
+- **Nothing that is likely to fall over is chosen:** each way is judged layer by layer with its support, and else the part lies as for Simple.
+- **First about, then exactly:** all three choices are worked out with a rough support, a few parts at once and the largest first; the exact support is made for the chosen one only.
+- **Simple:** flat and firm on the plate, with little support. The usual way where that is firm already.
+- **Strong:** layers along the pull at the narrowest places, found by cutting the part in slices in many directions. A part that sits in a seat has none. The page never gives a load.
+- **For Simple and Strong** a dome gets its brace only when it would fall over without.
+- **By hand:** one part can be laid otherwise; the choice for all then leaves it alone until it is given back. What is chosen for a part in 3D Splitter counts as by hand too.
+
+**Computed:** the space below overhangs, marks, wide lines, height, narrow sections and the angle of the layers there. **Rules of thumb:** grams of support (fitted to five slices with tree support), what a mark counts against a wide line, when a place counts as narrow. Nothing has been printed.
+
+**Open:** a large body whose hidden faces are few or look sideways stays as for Simple, because nothing we build holds it leaning. Hours are not given, only the height. How well the support breaks off is not known.
 
 ## Look at these (slice 4, 2026-12-23)
 

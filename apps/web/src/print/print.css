@@ -142,3 +142,8 @@
 .layers-run progress { display: block; width: 100%; height: 8px; accent-color: var(--accent); }
 .layers-run .btn { justify-self: center; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; }
 .layers-run .btn .lucide { width: var(--icon-sm); height: var(--icon-sm); }
+/* A part laid by hand: its note belongs to its row, so the line comes below both. */
+.print-by-hand > div { border-bottom: 1px solid var(--border); }
+.print-by-hand .print-row { border-bottom: 0; }
+.print-by-hand .print-back { padding-bottom: 8px; font-size: var(--fs-sm); }
+.print-cost { margin: 0; padding: 2px 0 6px; font-size: var(--fs-sm); line-height: 1.45; }
