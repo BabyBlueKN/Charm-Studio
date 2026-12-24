@@ -27,6 +27,7 @@ const act = (fn: () => void) => () => {
 
 /** `fold`: a cookie set's part, whose placement is folded away by default. */
 /** `plain`: Cookie Cutter's panel, in its everyday words (Turn, Measured size). */
+/** `plain`: the panel of the Cookie Cutter, with everyday words and two decimals; the position itself keeps all of them. */
 export function PlacementSections({ n, result, locked, fold, plain = false }: { n: SceneNode; result: NodeResult | undefined; locked: boolean; fold: boolean; plain?: boolean }) {
   const L = useLengths();
   const kernelStatus = useApp((s) => s.kernelStatus);
@@ -46,13 +47,13 @@ export function PlacementSections({ n, result, locked, fold, plain = false }: { 
   const size = result?.bounds ? aabb.size(result.bounds) : null;
   return (
     <>
-      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={fold ? 'part-position' : 'Position'} defaultOpen={!fold} hint={fold ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
+      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : plain ? `, ${L.unit}` : ''}`} id={fold ? 'part-position' : 'Position'} defaultOpen={!fold} hint={fold ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
         <div className="xyz axes in-row">
           {[0, 1, 2].map((a) => (
-            <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
+            <NumberField key={a} label={'XYZ'[a]!} value={plain ? Math.round(t.position[a]! * 100) / 100 : t.position[a]!} hideUnit={plain} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
         </div>
-        {!n.parentId && <MoveBy disabled={locked} />}
+        {!n.parentId && <MoveBy disabled={locked} plain={plain} />}
       </Section>
       <Section kind="turn" title={plain ? 'Turn' : 'Rotation'} id={fold ? 'part-rotation' : 'Rotation'} defaultOpen={!fold}>
         <div className="xyz axes">
@@ -95,7 +96,7 @@ export function PlacementSections({ n, result, locked, fold, plain = false }: { 
 }
 
 /** Type how far to move the selected parts (W-39). Each Move is one undo step; the distances stay for the next one. */
-function MoveBy({ disabled }: { disabled: boolean }) {
+function MoveBy({ disabled, plain }: { disabled: boolean; plain: boolean }) {
   const [d, setD] = useState<Vec3>([0, 0, 0]);
   const L = useLengths();
   return (
@@ -103,7 +104,7 @@ function MoveBy({ disabled }: { disabled: boolean }) {
       <span className="hint">Move by</span>
       <div className="xyz axes in-row">
         {[0, 1, 2].map((a) => (
-          <NumberField key={a} label={'XYZ'[a]!} value={d[a]!} disabled={disabled} testId={`move-by-${'xyz'[a]}`} step={1}
+          <NumberField key={a} label={'XYZ'[a]!} value={d[a]!} hideUnit={plain} disabled={disabled} testId={`move-by-${'xyz'[a]}`} step={1}
             onCommit={(v) => setD((old) => { const next: Vec3 = [...old]; next[a] = v; return next; })} />
         ))}
       </div>

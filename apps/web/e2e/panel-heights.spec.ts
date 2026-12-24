@@ -2,6 +2,8 @@
  * No panel grows back (W-69, "as little scrolling as possible"): the height of what is in each panel at 1440 x 900, and a limit a
  * tenth above what was measured on 2026-12-23 with normal and with wide letters. A new setting goes into a card that is folded, a new
  * explanation behind "?"; only when neither will do does the number here change, and the pull request says why.
+ * The part panel of the Cookie Cutter is measured twice (owner, 2026-12-24: "I should still be able to scroll to see additional
+ * settings"): the everyday settings on top, which must stay in view, and all of it, where the rarer ones follow open.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -13,17 +15,19 @@ test.setTimeout(240_000);
 
 /** Height of the content, px. */
 const MEASURED = {
-  'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: saving': 447,
+  'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: stamp, all': 1958, 'cookie: cutter, all': 1593, 'cookie: saving': 447,
   'print: a cookie': 496, 'editor: a box': 790, 'settings: look': 513,
   'splitter: prepare': 163, 'splitter: cut': 357, 'splitter: a joint': 707, 'splitter: print': 184,
 };
 const id = (page: Page, t: string) => page.getByTestId(t);
 /** The height of all that is in the box, also where it is lower than the box. */
-async function within(page: Page, what: keyof typeof MEASURED, box: string) {
-  const height = () => page.locator(box).first().evaluate((e) => {
+async function within(page: Page, what: keyof typeof MEASURED, box: string, everyday = false) {
+  const height = () => page.locator(box).first().evaluate((e, everyday) => {
+    const rare = everyday && e.querySelector('[data-testid="section-simple-stamp"], [data-testid="part-all-settings"]');
+    if (rare) return Math.round(rare.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop);
     const top = e.getBoundingClientRect().top - e.scrollTop, bottoms = [...e.querySelectorAll('*')].filter((c) => c.checkVisibility() && !c.closest('[popover], .sr-only')).map((c) => c.getBoundingClientRect().bottom - top);
     return Math.round(e.scrollHeight > e.clientHeight ? e.scrollHeight : Math.max(...bottoms));
-  });
+  }, everyday);
   let last = -1;
   await expect.poll(async () => { const h = await height(), same = h === last; last = h; return same; }, { intervals: [500] }).toBe(true);
   if (process.env.HEIGHTS) console.log(what, last);
@@ -50,9 +54,11 @@ test('Cookie Cutter, saving, Print and Settings', async ({ page }) => {
   await expect(id(page, 'flow-export')).toContainText('Next step', { timeout: 60_000 });
   await choose(page, 'stamp');
   await expect(id(page, 'piece-smooth')).toHaveValue(/\d/, { timeout: 60_000 });
-  await within(page, 'cookie: stamp', '.props');
+  await within(page, 'cookie: stamp', '.props', true);
+  await within(page, 'cookie: stamp, all', '.props');
   await choose(page, 'cutter');
-  await within(page, 'cookie: cutter', '.props');
+  await within(page, 'cookie: cutter', '.props', true);
+  await within(page, 'cookie: cutter, all', '.props');
   await choose(page, null);
   await within(page, 'cookie: nothing chosen', '.props');
   await id(page, 'flow-export').click();
@@ -72,7 +78,7 @@ test('words, and a box in the 3D Editor', async ({ page }) => {
   await id(page, 'text-apply').click();
   await expect(id(page, 'words-content')).toHaveValue('Mia', { timeout: 30_000 });
   await choose(page, 'stamp');
-  await within(page, 'cookie: words', '.props');
+  await within(page, 'cookie: words', '.props', true);
   await id(page, 'tab-editor').click();
   await page.evaluate(() => (window as unknown as { __charmStudio: Hook }).__charmStudio.actions.addPrimitive('box'));
   await choose(page, 'primitive');
