@@ -1518,6 +1518,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(inks.userOwns).toEqual([]);
     expect(await ask('splitter_advice', { filaments: [{ colour: '#ff0000', name: 'Red', have: false, shop: 'http://shop.example' }] })).toMatchObject({ ok: false });
     await ask('splitter_advice', { filaments: [{ colour: '#c03020', name: 'PLA Matte Red', have: false, shop: 'https://shop.example/red', price: '20 a roll', note: '<b>In stock</b>' }, { colour: '#208040', name: 'PLA Green', have: true }], notes: ['Look at the seam.'] });
+    // A cut moves on to its joint; the folded card says that a list has come.
+    await expect(page.getByTestId('section-model-assistant')).toContainText('Filament list');
+    await side(page, 'cut', 'model-assistant');
     const advice = page.getByTestId('link-advice');
     await expect(advice).toContainText('To buy: PLA Matte Red');
     await expect(advice).toContainText('<b>In stock</b>'); // words, never markup

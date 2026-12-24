@@ -28,7 +28,7 @@ export function AssistantSection() {
   const on = link !== 'off', list = advice?.of === me ? advice : null, missing = list?.filaments.filter((f) => !f.have) ?? [];
   const copy = (text: string, what: string): void => void navigator.clipboard.writeText(text).then(() => toast(`Copied ${what}.`, 'info'), () => toast('Copying did not work.', 'warning'));
   return (
-    <Section kind="more" icon={Bot} title="Let Claude do it" id="model-assistant" one="cut" defaultOpen={false} hint={on ? 'On' : 'Off'} help="Claude or Codex can look for parts to split off, repair spots, and check your filaments and the shops. Every step can be undone. Saving and buying stay with you.">
+    <Section kind="more" icon={Bot} title="Let Claude do it" id="model-assistant" one="cut" defaultOpen={false} hint={list ? 'Filament list' : on ? 'On' : 'Off'} help="Claude or Codex can look for parts to split off, repair spots, and check your filaments and the shops. Every step can be undone. Saving and buying stay with you.">
       <label className="check"><input type="checkbox" checked={on} data-testid="link-on" onChange={(e) => { if (e.target.checked) void linkUp(); else unlink(); }} /> Let Claude or Codex work on it</label>
       {!on && why && WHY[why] && <p className="hint" role="status" data-testid="link-why">{WHY[why]}</p>}
       {!on && why && why !== 'another window' && (
