@@ -12,8 +12,8 @@
  * brush, a tuft of hair. A shape whose new lines would not match the picture stays as it was traced as well.
  */
 import { contourDefaults } from '@charm-studio/defaults';
-import { countHoles, difference, FillRule, intersection, offset, opening, regionArea, ringArea, ringsToRegions, totalArea, touching, union } from './clip';
-import { fairOpen, fairRing, type FairOptions } from './fair';
+import { bounds, countHoles, difference, FillRule, intersection, offset, opening, regionArea, ringArea, ringsToRegions, totalArea, touching, union } from './clip';
+import { EdgeIndex, fairOpen, fairRing, type FairOptions } from './fair';
 import { linesAndAreas } from './lines';
 import { direction, disc, endOf, evenOut, middlesOf, quads, STEP, type Course, type Edges } from './middle';
 import { pointInRing } from './stamp';
@@ -142,6 +142,39 @@ export function strokeArea(s: Stroke, sag: number = contourDefaults.fair.sagMm /
 }
 const ccw = (r: Ring): Ring => (ringArea(r) < 0 ? [...r].reverse() : r);
 
+/**
+ * Bits of one line, where the picture is too faint in between: two ends that face each other become one line.
+ * Not the stitches of a dashed line: one of the two is much longer than the space between them.
+ */
+function joinBits(list: Stroke[], o: FairOptions): void {
+  const r = contourDefaults.redraw, turn = (r.bitsTurnDeg * Math.PI) / 180;
+  const tip = (s: Stroke, first: boolean) => { const e = first ? 0 : s.p.length - 1; let k = e; const q = s.p[e]!; while (dist(s.p[k]!, q) < 8 * o.grainMm && s.p[k + (first ? 1 : -1)]) k += first ? 1 : -1; const l = dist(q, s.p[k]!) || 1; return { q, d: [(q[0] - s.p[k]![0]) / l, (q[1] - s.p[k]![1]) / l] as Vec2 }; };
+  for (let again = true; again; ) {
+    again = false;
+    let best: { s: Stroke; t: Stroke; a: boolean; b: boolean; l: number } | undefined;
+    for (const s of list) for (const t of list) for (const a of [true, false]) for (const b of [true, false]) {
+      if (s === t || s.closed || t.closed || !s.free[a ? 0 : 1] || !t.free[b ? 0 : 1] || 2 * Math.abs(s.usual - t.usual) > 1.5 * r.kindGrains * o.grainMm) continue;
+      const u = tip(s, a), v = tip(t, b), l = dist(u.q, v.q), w: Vec2 = [(v.q[0] - u.q[0]) / (l || 1), (v.q[1] - u.q[1]) / (l || 1)];
+      if (l >= (best?.l ?? Infinity) || l > r.bitsWidths * (s.usual + t.usual) || lengthOf(s) < 4 * l || lengthOf(t) < l) continue;
+      const p = Math.asin(Math.max(-1, Math.min(1, u.d[0] * w[1] - u.d[1] * w[0]))), z = Math.asin(Math.max(-1, Math.min(1, -(w[0] * v.d[1] - w[1] * v.d[0]))));
+      if (u.d[0] * w[0] + u.d[1] * w[1] <= 0 || v.d[0] * w[0] + v.d[1] * w[1] >= 0) continue;
+      // Straight on, or round in one even curve.
+      if (Math.max(Math.abs(p), Math.abs(z)) > turn && !(p * z > 0 && Math.abs(p) + Math.abs(z) < 4 * turn && Math.abs(p - z) < turn)) continue;
+      const side = (p: Vec2) => w[0] * (p[1] - u.q[1]) - w[1] * (p[0] - u.q[0]), on = (p: Vec2) => w[0] * (p[0] - u.q[0]) + w[1] * (p[1] - u.q[1]);
+      if (list.some((x) => x !== s && x !== t && x.p.some((q, i) => { const n = x.p[i + 1] ?? (x.closed ? x.p[0]! : q), y = side(q), z = side(n); if (y > 0 === z > 0) return false; const m = on(q) + ((on(n) - on(q)) * y) / (y - z); return m > 0 && m < l; }))) continue;
+      best = { s, t, a, b, l };
+    }
+    if (!best) break;
+    const { s, t, a, b, l } = best, u = tip(s, a), v = tip(t, b), half = (s.usual + t.usual) / 2, n = Math.max(2, Math.ceil(l / (4 * o.grainMm)));
+    // A curve that leaves the one as it ended and arrives as the other begins.
+    const way = Array.from({ length: n - 1 }, (_, i): Vec2 => { const x = (i + 1) / n, h0 = 2 * x ** 3 - 3 * x ** 2 + 1, h1 = x ** 3 - 2 * x ** 2 + x, h2 = 3 * x ** 2 - 2 * x ** 3, h3 = x ** 3 - x ** 2; return [h0 * u.q[0] + h1 * l * u.d[0] + h2 * v.q[0] - h3 * l * v.d[0], h0 * u.q[1] + h1 * l * u.d[1] + h2 * v.q[1] - h3 * l * v.d[1]]; });
+    const p = fairOpen([...(a ? [...s.p].reverse() : s.p), ...way, ...(b ? t.p : [...t.p].reverse())], o);
+    list.splice(list.indexOf(s), 1, { p, half: p.map(() => half), closed: false, sharp: [], free: [s.free[a ? 1 : 0], t.free[b ? 1 : 0]], usual: half, even: true });
+    list.splice(list.indexOf(t), 1);
+    again = true;
+  }
+}
+
 /** A line that ends a few pixels before another one belongs to it: it goes on up to its middle. */
 function joinEnds(list: Stroke[], lines: readonly Region[], grain: number): void {
   for (const s of list) for (const first of [true, false]) {
@@ -167,6 +200,75 @@ function joinEnds(list: Stroke[], lines: readonly Region[], grain: number): void
 
 export interface Drawing { strokes: Stroke[]; areas: Region[] }
 
+const lengthOf = (s: Stroke) => s.p.reduce((l, q, i) => l + (i ? dist(q, s.p[i - 1]!) : 0), 0);
+
+/** Lines that are equally thick, within what the pixels of the picture can tell, are one kind: a kind has one thickness. */
+function evenKinds(strokes: readonly Stroke[], grain: number): void {
+  const list = strokes.map((s) => ({ s, l: lengthOf(s) })).sort((a, b) => a.s.usual - b.s.usual), span = contourDefaults.redraw.kindGrains * grain;
+  for (let i = 0; i < list.length; ) {
+    let j = i, sum = 0, all = 0;
+    for (; j < list.length && 2 * (list[j]!.s.usual - list[i]!.s.usual) <= span; j++) { sum += list[j]!.s.usual * list[j]!.l; all += list[j]!.l; }
+    const usual = all ? sum / all : list[i]!.s.usual;
+    for (; i < j; i++) { const { s } = list[i]!, k = usual / s.usual; s.half = s.half.map((h) => h * k); s.usual = usual; }
+  }
+}
+
+/** The centre of the area a shape covers. */
+function centreOf(g: Region): Vec2 {
+  let x = 0, y = 0, all = 0;
+  for (const r of [g.outer, ...g.holes]) r.forEach((a, i) => { const b = r[(i + 1) % r.length]!, w = a[0] * b[1] - b[0] * a[1]; x += (a[0] + b[0]) * w; y += (a[1] + b[1]) * w; all += 3 * w; });
+  return [x / all, y / all];
+}
+
+/** Points along a closed line, at most `every` apart. */
+const railPoints = (r: Ring, every: number): Vec2[] => r.flatMap((a, i) => { const b = r[(i + 1) % r.length]!, n = Math.max(1, Math.ceil(dist(a, b) / every)); return Array.from({ length: n }, (_, k): Vec2 => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
+
+/**
+ * A small detail that comes back in the drawing (the cross of a button, a snap) is the same one every time: all are
+ * drawn like the clearest of them. Returns the shapes that were drawn like another one. `body`: the shapes of the picture; a detail is a whole shape made of lines.
+ */
+function alike(d: Drawing, body: readonly Region[], grain: number): Set<Region> {
+  const r = contourDefaults.redraw, off = r.alikeGrains * grain;
+  const small = body.map((g) => {
+    const b = bounds([g])!, c = centreOf(g), size: Vec2 = [b.max[0] - b.min[0], b.max[1] - b.min[1]];
+    return { g, c, size, strokes: Math.max(...size) > r.detailGrains * grain ? [] : d.strokes.filter((s) => s.p.every((q) => q[0] >= b.min[0] - grain && q[0] <= b.max[0] + grain && q[1] >= b.min[1] - grain && q[1] <= b.max[1] + grain) && s.p.some((q, i) => within([g], q) || (i > 0 && within([g], [(q[0] + s.p[i - 1]![0]) / 2, (q[1] + s.p[i - 1]![1]) / 2])))), area: Math.max(...size) > r.detailGrains * grain ? undefined : d.areas.find((x) => within([g], x.outer[0]!) || touching([x], [g], 1e-6).length > 0) };
+  }).filter((x) => x.strokes.length || x.area);
+  const turned = (q: Vec2, x: Vec2, y: Vec2, by: number): Vec2 => { const u = q[0] - x[0], v = q[1] - x[1], c = Math.cos(by), z = Math.sin(by); return [y[0] + u * c - v * z, y[1] + u * z + v * c]; };
+  const far = (a: typeof small[number], b: typeof small[number], by = 0) => {
+    if (a.g.holes.length !== b.g.holes.length || Math.abs(a.size[0] - b.size[0]) > 3 * off || Math.abs(a.size[1] - b.size[1]) > 3 * off) return Infinity;
+    // A blot of the picture on one of them does not count: most of the edge has to be the same, and none of it far off.
+    const one = (x: typeof a, y: typeof a, by: number) => {
+      const e = new EdgeIndex([y.g.outer, ...y.g.holes], 0.5);
+      const all = [x.g.outer, ...x.g.holes].flatMap((r) => railPoints(r, grain)).map((q) => e.nearest(turned(q, x.c, y.c, by))?.d ?? Infinity).sort((p, q) => p - q);
+      return Math.max(all[Math.floor(0.85 * all.length)]!, all[all.length - 1]! / 2.5);
+    };
+    return Math.max(one(a, b, by), one(b, a, -by));
+  };
+  // The same detail may sit a little turned (a button is sewn on by hand); only what is not the same as it stands is tried.
+  const turns = new Map<typeof small[number], number>(), TURN = Math.PI / 36;
+  const left = new Set(small), other = new Set<Region>(), kinOf = new Map(small.map((x) => [x, small.filter((y) => y === x || far(x, y) <= off)]));
+  // The most typical one first.
+  for (const x of [...small].sort((p, q) => kinOf.get(q)!.length - kinOf.get(p)!.length)) {
+    if (!left.has(x)) continue;
+    const kin = kinOf.get(x)!.filter((y) => left.has(y));
+    if (kin.length > 2 && !x.area) for (const y of left) if (!kin.includes(y) && !y.area && far(x, y, 0) < 4 * off) {
+      const by = Array.from({ length: 12 }, (_, i) => (i % 2 ? 1 : -1) * ((i >> 1) + 1) * TURN).map((t) => ({ t, f: far(x, y, t) })).sort((p, q) => p.f - q.f)[0]!;
+      if (by.f <= off) { kin.push(y); turns.set(y, by.t); }
+    }
+    kin.forEach((y) => left.delete(y));
+    // Only lines can be drawn like others; the pattern is the one of the fewest lines (a blot adds some), then the one truest to the picture.
+    const lines = kin.filter((y) => !y.area), unlike = (y: typeof x) => { const ink = ringsToRegions(y.strokes.flatMap((s) => strokeArea(s)), FillRule.NonZero); return (totalArea(difference(ink, [y.g])) + totalArea(difference([y.g], ink))) / regionArea(y.g); };
+    if (kin.length < 2 || !lines.length) continue;
+    const from = lines.map((y) => ({ y, bad: unlike(y) })).sort((p, q) => p.y.strokes.length - q.y.strokes.length || p.bad - q.bad)[0]!.y;
+    for (const y of kin) if (y !== from) {
+      other.add(y.g);
+      d.strokes = d.strokes.filter((s) => !y.strokes.includes(s)).concat(from.strokes.map((s) => ({ ...s, half: [...s.half], p: s.p.map((q) => turned(q, from.c, y.c, (turns.get(y) ?? 0) - (turns.get(from) ?? 0))) })));
+      if (y.area) d.areas = d.areas.filter((g) => g !== y.area);
+    }
+  }
+  return other;
+}
+
 /** The lines and the filled areas of a picture; null when it has no lines, or only thick ones. */
 export function drawingOf(a: Region[], o: FairOptions): Drawing | null {
   const found = linesAndAreas(a);
@@ -178,15 +280,22 @@ export function drawingOf(a: Region[], o: FairOptions): Drawing | null {
   // A pointed tuft on the edge of a line is a short line of its own, down to its tip.
   const points = tufts.filter((t) => 4 * Math.max(...t.half) > o.grainMm).map((t): Stroke => ({ ...t, closed: false, sharp: [], free: [true, true], usual: Math.max(...t.half), even: false }));
   joinEnds(lines, a, o.grainMm);
-  return { strokes: [...lines, ...points], areas: found.areas };
+  joinBits(lines, q);
+  const d: Drawing = { strokes: [...lines, ...points], areas: found.areas };
+  const other = alike(d, a, o.grainMm);
+  evenKinds(d.strokes, o.grainMm);
+  // What the lines leave out of a shape comes back when it is more than a fillet between two lines.
+  const r = contourDefaults.redraw, off = r.offGrains * o.grainMm, ink = drawnFrom(d), own = a.filter((g) => !other.has(g));
+  const gone = opening(difference(own, offset(ink, off, 0.01)), 0.3 * o.grainMm, 0.01).filter((x) => regionArea(x) > r.missedGrains * o.grainMm ** 2);
+  if (gone.length) d.areas = union(d.areas, intersection(own, offset(gone, 2 * off, 0.01)));
+  return d;
 }
 
 export const drawnFrom = (d: Drawing): Region[] => union(d.strokes.length ? ringsToRegions(d.strokes.flatMap((s) => strokeArea(s)), FillRule.NonZero) : [], d.areas);
 
 /**
- * The picture with its lines drawn anew. What the lines leave out of a shape comes back when it is more
- * than a fillet between two lines, or when it holds the shape together. A shape that is still another one
- * than in the picture stays as it was traced (`kept`).
+ * The picture with its lines drawn anew. A shape that is another one than in the picture afterwards stays
+ * as it was traced (`kept`).
  */
 export function redrawn(a: Region[], o: FairOptions): { regions: Region[]; kept: Region[] } {
   const d = drawingOf(a, o);
@@ -194,8 +303,6 @@ export function redrawn(a: Region[], o: FairOptions): { regions: Region[]; kept:
   const r = contourDefaults.redraw, g = o.grainMm, off = r.offGrains * g, ink = drawnFrom(d), regions: Region[] = [], kept: Region[] = [];
   for (const was of a) {
     let now = touching(ink, [was], 1e-4);
-    const gone = opening(difference([was], offset(now, off, 0.01)), 0.3 * g, 0.01).filter((x) => regionArea(x) > r.missedGrains * g * g);
-    if (gone.length) now = union(now, intersection([was], offset(gone, 2 * off, 0.01)));
     if (now.length > 1) now = union(now, difference([was], now).filter((x) => touching(now, offset([x], 0.002, 0.01), 1e-9).length > 1).flatMap((x) => offset([x], 0.002, 0.01)));
     // Crumbs and pinholes beside what comes back.
     const crumb = 9 * g * g;
