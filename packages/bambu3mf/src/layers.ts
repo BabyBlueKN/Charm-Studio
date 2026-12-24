@@ -125,6 +125,9 @@ function longer<T extends Float32Array | Uint8Array | Uint16Array>(a: T): T {
   return b;
 }
 
+/** The head going from one place to another, for measuring (tools/bambu/even-check.ts). `kind`: what it draws, by `LINE_KINDS`; -1 when it draws nothing. A curve is one, as if it were straight. */
+export interface Move { layer: number; kind: number; part: number; x0: number; y0: number; x1: number; y1: number; mm: number; /** mm/s. */ speed: number }
+
 /** Give it the file with `push`, in pieces of any size, then ask for `end`. */
 export class LayerReader {
   private rest: Uint8Array = new Uint8Array(0);
@@ -165,8 +168,8 @@ export class LayerReader {
   private readonly word = new Float64Array(7);
   private has = 0;
 
-  /** `pieces`: where purge pieces stand. The file does not say it: there they are parts like any other. */
-  constructor(private readonly limits: LayerLimits = LAYER_LIMITS, private readonly pieces: readonly PlateArea[] = []) {}
+  /** `pieces`: where purge pieces stand. The file does not say it: there they are parts like any other. `seen`: told of every move that is not part of a change. */
+  constructor(private readonly limits: LayerLimits = LAYER_LIMITS, private readonly pieces: readonly PlateArea[] = [], private readonly seen?: (m: Move) => void) {}
 
   push(bytes: Uint8Array): void {
     let data = bytes, from = 0;
@@ -348,6 +351,7 @@ export class LayerReader {
         if (this.last) this.last.mm += e;
       }
     }
+    if (this.seen && layer && !this.ended && !this.changing && mm > 0) this.seen({ layer: this.found.length - 1, kind: e > 0 ? this.kind : -1, part: this.part, x0: this.x, y0: this.y, x1: x, y1: y, mm, speed: this.speed });
     if (layer && !this.ended && e > 0 && mm > 0 && !this.changing) {
       const own = this.kind;
       if (this.pieces.length && !NOT_PIECE.has(own) && this.pieces.some((q) => inArea(q, this.x, this.y) && inArea(q, x, y))) this.kind = PIECE;

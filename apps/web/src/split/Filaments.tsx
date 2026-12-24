@@ -8,6 +8,7 @@ import { changeOwned, useOwned, withRolls } from '../printing/ownedFilaments';
 import { FINISHES, nearness, spoolName, spoolsToPrint, toBuy, type Finish, type InkPlan } from '../printing/spools';
 import { toast } from '../state/app';
 import { closePages, openPage } from '../state/pages';
+import { useLists } from '../state/sharedLists';
 import { dialogFocus } from '../ui/dialogFocus';
 import { FilamentPicker } from '../ui/FilamentPicker';
 import { MyFilamentTools, Rolls } from '../ui/MyFilaments';
@@ -137,7 +138,7 @@ export function FilamentSection() {
 
 /** The spools the user owns. */
 export function SpoolsPage() {
-  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useOwned((o) => o.list);
+  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useOwned((o) => o.list), shared = useLists((l) => l.offered);
   const others = owned.some((o) => o.productId.startsWith('v:'));
   useEffect(() => { if (open && others) void loadVendorCatalog(); }, [open, others]);
   useEffect(() => {
@@ -180,7 +181,7 @@ export function SpoolsPage() {
                 })}
               </ul>
               <MyFilamentTools />
-              <p className="hint">Kept in this browser on this computer.</p>
+              {!shared && <p className="hint">Kept in this browser on this computer.</p>}
             </fieldset>
             <FilamentPicker cat={cat} own to="your filaments" onAdd={(slot) => (slot.productId && slot.colourName !== 'Unspecified' ? set({ productId: slot.productId, colour: slot.colourName }, owned.find((o) => o.productId === slot.productId && o.colour === slot.colourName)?.rolls ?? 1) : (toast('Choose a colour.', 'warning'), false))} />
           </div>

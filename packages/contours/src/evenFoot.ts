@@ -30,10 +30,8 @@ const HIDDEN_TURN = Math.PI / 4;
 
 /**
  * Outline of two discs and what lies between them. `turn`: the most one piece of their arcs turns.
- * `bends`: how far the edge turns outwards at a and at b. Only that much of the discs, to the right
- * of a → b, can come to lie on the outline of the band; the rest is drawn in fewer pieces.
  */
-function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number, bends?: readonly [number, number]): Ring {
+function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number): Ring {
   const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
   const arc = (c: Vec2, r: number, from: number, to: number): Ring => {
     const n = Math.max(1, Math.ceil((to - from) / Math.min(turn, 2 * Math.acos(Math.max(0, 1 - SAG / r)))));
@@ -42,17 +40,68 @@ function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number, bends?:
       return [c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)];
     });
   };
-  const partly = (c: Vec2, r: number, from: number, to: number, seen: number, first: boolean): Ring => {
-    const w = Math.min(to - from, Math.max(0, seen) + HIDDEN_TURN / 2), m = first ? from + w : to - w;
-    const rest = (f: number, t: number) => { const n = Math.ceil((t - f) / HIDDEN_TURN - 1e-9); return Array.from({ length: Math.max(0, n - 1) }, (_, i): Vec2 => { const u = f + ((t - f) * (i + 1)) / n; return [c[0] + r * Math.cos(u), c[1] + r * Math.sin(u)]; }); };
-    const end: Vec2 = first ? [c[0] + r * Math.cos(to), c[1] + r * Math.sin(to)] : [c[0] + r * Math.cos(from), c[1] + r * Math.sin(from)];
-    if (to - m < 1e-9 || m - from < 1e-9) return arc(c, r, from, to);
-    return first ? [...arc(c, r, from, m), ...rest(m, to), end] : [end, ...rest(from, m), ...arc(c, r, m, to)];
-  };
   if (d <= Math.abs(ra - rb) + 1e-9) return arc(ra > rb ? a : b, Math.max(ra, rb), 0, 2 * Math.PI).slice(1);
   const t = Math.atan2(dy, dx), f = Math.acos((ra - rb) / d);
-  if (bends) return [...partly(a, ra, t + f, t + 2 * Math.PI - f, bends[0], false), ...partly(b, rb, t - f, t + f, bends[1], true)];
   return [...arc(a, ra, t + f, t + 2 * Math.PI - f), ...arc(b, rb, t - f, t + f)];
+}
+
+/**
+ * The band along a line with a width at each point, as one outline that crosses itself: what the capsules
+ * of all its pieces cover together, without joining them first. It is made of the strip along each side of
+ * each piece and the wedge between two strips where the line bends away from them, and goes back to
+ * the line where it bends towards them, so nothing in it counts less than nothing.
+ * `closed`: the last point is joined to the first. `bends`: how far the edge turns outwards at the two ends of an open
+ * line. Only that much of the round there can come to lie on the outline; the rest, and the left side, is drawn in fewer pieces.
+ */
+export function sweptBand(at: Vec2[], r: number[], turn: number, closed: boolean, bends: readonly [number, number]): Ring {
+  const n = closed ? at.length : at.length - 1, to = (i: number) => at[(i + 1) % at.length]!, wide = (i: number) => r[i % r.length]!;
+  const dir: number[] = [], open: number[] = [], out: Ring = [];
+  for (let i = 0; i < n; i++) {
+    const a = at[i]!, b = to(i), dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+    dir.push(d > 0 ? Math.atan2(dy, dx) : dir[i - 1] ?? 0);
+    // Seen from the direction of the piece, where the straight line touches the disc at each end.
+    open.push(Math.acos(Math.max(-1, Math.min(1, (wide(i) - wide(i + 1)) / Math.max(d, 1e-12)))));
+  }
+  const put = (c: Vec2, by: number, t: number) => { out.push([c[0] + by * Math.cos(t), c[1] + by * Math.sin(t)]); };
+  const wedge = (c: Vec2, by: number, from: number, angle: number, most: number) => {
+    const k = Math.ceil(angle / Math.min(most, 2 * Math.acos(Math.max(0, 1 - SAG / Math.max(by, 1e-9)))) - 1e-9);
+    for (let i = 1; i < k; i++) put(c, by, from + (angle * i) / k);
+  };
+  const bend = (i: number, j: number) => { const t = dir[j]! - dir[i]!; return t > Math.PI ? t - 2 * Math.PI : t <= -Math.PI ? t + 2 * Math.PI : t; };
+  // Along the right side, where the outside is.
+  for (let i = 0; i < n; i++) {
+    const right = dir[i]! - open[i]!;
+    put(at[i]!, wide(i), right);
+    put(to(i), wide(i + 1), right);
+    if (i === n - 1 && !closed) break;
+    const j = (i + 1) % n, angle = bend(i, j) + open[i]! - open[j]!;
+    if (angle > 0) wedge(to(i), wide(i + 1), right, angle, turn);
+    else out.push(to(i));
+  }
+  const last = n - 1;
+  if (closed) { put(at[0]!, wide(0), dir[0]! - open[0]!); out.push(at[0]!); } else {
+    const seen = Math.min(2 * open[last]!, Math.max(0, bends[1]) + HIDDEN_TURN / 2), from = dir[last]! - open[last]!;
+    wedge(to(last), wide(last + 1), from, seen, turn);
+    put(to(last), wide(last + 1), from + seen);
+    wedge(to(last), wide(last + 1), from + seen, 2 * open[last]! - seen, HIDDEN_TURN);
+  }
+  // Back along the left side, inside the artwork.
+  for (let i = last; i >= 0; i--) {
+    const left = dir[i]! + open[i]!;
+    put(to(i), wide(i + 1), left);
+    put(at[i]!, wide(i), left);
+    if (!i && !closed) break;
+    const j = (i + n - 1) % n, angle = -bend(j, i) + open[j]! - open[i]!;
+    if (angle > 0) wedge(at[i]!, wide(i), left, angle, HIDDEN_TURN);
+    else out.push(at[i]!);
+  }
+  if (closed) { put(at[0]!, wide(0), dir[last]! + open[last]!); out.push(at[0]!); } else {
+    const all = 2 * Math.PI - 2 * open[0]!, seen = Math.min(all, Math.max(0, bends[0]) + HIDDEN_TURN / 2), from = dir[0]! + open[0]!;
+    wedge(at[0]!, wide(0), from, all - seen, HIDDEN_TURN);
+    put(at[0]!, wide(0), from + all - seen);
+    wedge(at[0]!, wide(0), from + all - seen, seen, turn);
+  }
+  return out;
 }
 
 /** An outline is straight, not a curve in short pieces, from this length on (mm). */
@@ -115,6 +164,17 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
     while (start < n && full(start)) start++;
     if (start === n) { lines.push([...loop.map((p) => p.at), loop[0]!.at]); return; }
     let line: Ring = [];
+    if (bends) {
+      const at = (i: number) => loop[i % n]!.at, w = (i: number) => q[i % n]!, count = (from: number, is: boolean) => { let k = from; while (k < start + n && full(k) === is) k++; return k; };
+      if (count(start, false) === start + n) { rings.push(sweptBand(loop.map((p) => p.at), q, turn, true, [0, 0])); return; }
+      for (let i = start; i < start + n; ) {
+        const narrow = !full(i), to = count(i, !narrow), run = Array.from({ length: to - i + 1 }, (_, k) => i + k);
+        if (narrow) rings.push(sweptBand(run.map(at), run.map(w), turn, false, [bends[k]![i % n]!, bends[k]![to % n]!]));
+        else lines.push(run.map(at));
+        i = to;
+      }
+      return;
+    }
     for (let i = start; i < start + n; i++) {
       const a = loop[i % n]!.at, b = loop[(i + 1) % n]!.at;
       if (full(i)) {
@@ -123,14 +183,14 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
         continue;
       }
       if (line.length) { lines.push(line); line = []; }
-      const c = capsule(a, q[i % n]!, b, q[(i + 1) % n]!, turn, bends && [bends[k]![i % n]!, bends[k]![(i + 1) % n]!]);
+      const c = capsule(a, q[i % n]!, b, q[(i + 1) % n]!, turn);
       rings.push(ringArea(c) < 0 ? c.reverse() : c);
     }
     if (line.length) lines.push(line);
   });
   // Neighbours first, a few at a time: joining them all at once takes many times longer.
   let bands: Region[] = rings.map((outer) => ({ outer, holes: [] }));
-  for (const many of [12, 12]) {
+  for (const many of bends ? [] : [12, 12]) {
     if (bands.length <= many) break;
     const next: Region[] = [];
     for (let i = 0; i < bands.length; i += many) next.push(...union(bands.slice(i, i + many), []));
@@ -163,7 +223,7 @@ function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3
   let at = outer.length;
   for (const h of inner) { holes.push(at); at += h.length; }
   const turn = (a: P3, b: P3, c: P3) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  const stride = 2 ** 26, whole = 3 * (pts.length + 2 * inner.length - 2);
+  const whole = 3 * (pts.length + 2 * inner.length - 2);
   const cut = (flat: number[]) => { const t = earcut(flat, holes, 2); putBack(t, pts, [0, ...holes, pts.length]); return t; };
   let tri = cut(pts.flatMap(([x, y]) => [x, y]));
   // Where points of both outlines are on one straight line it leaves one out; seen from another side it finds them all.
@@ -172,17 +232,23 @@ function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3
   if (tri.length !== whole) return null;
   // Two points of one outline: with a foot that fits the room (`fitted`) its points are not all at one height.
   const one = (a: number, b: number) => a < outer.length === b < outer.length;
-  const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1), key = (i: number) => stride * tri[i]! + tri[next(i)]!;
+  const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1);
   const far = (a: P3, b: P3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
-  const edges = new Map<number, number>(), todo: number[] = [];
+  // The other side of every edge, -1 at the rim; found by the edges that leave each point.
+  const twin = new Int32Array(tri.length).fill(-1), leaving = new Int32Array(pts.length).fill(-1), after = new Int32Array(tri.length), todo: number[] = [];
+  const from = (a: number, b: number) => { let i = leaving[a]!; while (i >= 0 && tri[next(i)] !== b) i = after[i]!; return i; };
   for (let i = 0; i < tri.length; i++) {
-    if (edges.has(key(i))) return null;
-    edges.set(key(i), i);
+    const a = tri[i]!, b = tri[next(i)]!, j = from(b, a);
+    if (from(a, b) >= 0) return null;
+    after[i] = leaving[a]!;
+    leaving[a] = i;
+    if (j >= 0) { twin[i] = j; twin[j] = i; }
     todo.push(i);
   }
+  const pair = (i: number, j: number) => { twin[i] = j; if (j >= 0) twin[j] = i; };
   for (let budget = tri.length * 60; todo.length && budget > 0; budget--) {
-    const i = todo.pop()!, a = tri[i]!, b = tri[next(i)]!, j = edges.get(b * stride + a);
-    if (j === undefined) continue;
+    const i = todo.pop()!, a = tri[i]!, b = tri[next(i)]!, j = twin[i]!;
+    if (j < 0) continue;
     const c = tri[next(next(i))]!, d = tri[next(next(j))]!, A = pts[a]!, B = pts[b]!, C = pts[c]!, D = pts[d]!;
     const flat = one(a, b), level = one(c, d);
     // Seen so, there may be a triangle of no height on such a line. No body can be cut that has one.
@@ -192,18 +258,18 @@ function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3
     }
     const low = again ? Math.max(least, 1e-10) : 1e-10;
     if (turn(C, D, B) <= low || turn(D, C, A) <= low) continue;
-    const changed = [i, next(i), next(next(i)), j, next(j), next(next(j))];
-    for (const k of changed) edges.delete(key(k));
-    tri[i] = c; tri[changed[1]!] = d; tri[changed[2]!] = b;
-    tri[j] = d; tri[changed[4]!] = c; tri[changed[5]!] = a;
-    for (const k of changed) { edges.set(key(k), k); todo.push(k); }
+    const i1 = next(i), i2 = next(i1), j1 = next(j), j2 = next(j1), bc = twin[i1]!, ca = twin[i2]!, ad = twin[j1]!, db = twin[j2]!;
+    tri[i] = c; tri[i1] = d; tri[i2] = b;
+    tri[j] = d; tri[j1] = c; tri[j2] = a;
+    pair(i1, db); pair(i2, bc); pair(j1, ca); pair(j2, ad);
+    todo.push(i, i1, i2, j, j1, j2);
   }
   if (again) for (let i = 0; i < tri.length; i += 3) if (turn(pts[tri[i]!]!, pts[tri[i + 1]!]!, pts[tri[i + 2]!]!) <= least) return null;
   const out: P3[][] = [], used = new Uint8Array(again ? tri.length : 0);
   // The two triangles of a straight piece of wall are one face.
   if (again) for (let i = 0; i < tri.length; i++) {
-    const j = edges.get(tri[next(i)]! * stride + tri[i]!), t = i - (i % 3);
-    if (j === undefined || used[t] || used[j - (j % 3)]) continue;
+    const j = twin[i]!, t = i - (i % 3);
+    if (j < 0 || used[t] || used[j - (j % 3)]) continue;
     const A = pts[tri[i]!]!, B = pts[tri[next(i)]!]!, C = pts[tri[next(next(i))]!]!, D = pts[tri[next(next(j))]!]!;
     if (far(B, C) < LONG * LONG && far(C, A) < LONG * LONG) continue;
     const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]] as const, v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]] as const;
