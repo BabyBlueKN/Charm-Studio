@@ -1,20 +1,21 @@
 /**
- * My filaments and My shapes, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
- * browser first, as always; when the server on the owner's computer offers it, they are joined with the two files there: what is new
+ * My filaments, My shapes and the fit tests, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
+ * browser first, as always; when the server on the owner's computer offers it, they are joined with the files there: what is new
  * comes, and only what was changed here goes. The rule is in joinLists.ts. Nothing waits for it, and without it all works as before.
  */
 import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
+import { fitsOutside, takeFits } from '../printing/fitResults';
 import { ownedOutside, takeOwned } from '../printing/ownedFilaments';
 import { toast } from './app';
-import { isShapeId, newerRolls, readRoll, readRolls, rollsFile, type Rolls } from './joinLists';
+import { fitsFile, isShapeId, newerFits, newerRolls, readFits, readRoll, readRolls, rollsFile, type Fits, type Rolls } from './joinLists';
 import { shapeMarks, shapesOutside, shapeText, takeShapes } from './shapeLibrary';
 import { ask, Told } from './sharedAsk';
 
-export type ListKind = 'filaments' | 'shapes';
+export type ListKind = 'filaments' | 'shapes' | 'fits';
 /** The folder gave no answer; its file cannot be read; it has no room. */
 export type Trouble = 'away' | 'broken' | 'full';
-export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null }>(() => ({ offered: false, filaments: null, shapes: null }));
+export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null; fits: Trouble | null }>(() => ({ offered: false, filaments: null, shapes: null, fits: null }));
 
 /** After the last change (ms), and between two tries (ms). */
 const SOON = 2000, AGAIN = 60_000;
@@ -35,6 +36,19 @@ export async function matchFilaments(): Promise<void> {
     const mine = newerRolls(takeOwned(there), there).filter((r) => readRoll(r, !r.rolls));
     if (!mine.length) return;
     there = rollsOf(await ask('/filaments', rollsFile(mine)));
+  }
+}
+
+export async function matchFits(): Promise<void> {
+  const fitsOf = (answer: unknown): Fits => { const fits = readFits(answer); if (!fits) throw new Error('not a list'); return fits; };
+  let answer: unknown;
+  // A server from before there were fit tests: they stay on this device, and nothing is wrong.
+  try { answer = await ask('/fits'); } catch (e) { if (e instanceof Told && e.code === 404) return; throw e; }
+  let there = fitsOf(answer);
+  for (let i = 0; i < ROUNDS; i++) {
+    const mine = newerFits(takeFits(there), there);
+    if (!mine.length) return;
+    there = fitsOf(await ask('/fits', fitsFile(mine)));
   }
 }
 
@@ -79,7 +93,7 @@ export async function matchShapes(): Promise<void> {
   }
 }
 
-const match: Record<ListKind, () => Promise<void>> = { filaments: matchFilaments, shapes: matchShapes };
+const match: Record<ListKind, () => Promise<void>> = { filaments: matchFilaments, shapes: matchShapes, fits: matchFits };
 const running = new Map<ListKind, Promise<void>>(), once = new Set<ListKind>(), timers = new Map<ListKind, ReturnType<typeof setTimeout>>();
 function inAWhile(kind: ListKind, ms: number): void {
   clearTimeout(timers.get(kind));
@@ -119,13 +133,14 @@ export function shareLists(signal: AbortSignal): void {
   useLists.setState({ offered: true });
   ownedOutside.changed = () => inAWhile('filaments', SOON);
   shapesOutside.changed = () => inAWhile('shapes', SOON);
-  const now = () => { void matchLists('filaments'); void matchLists('shapes'); };
+  fitsOutside.changed = () => inAWhile('fits', SOON);
+  const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); };
   window.addEventListener('online', now, { signal });
   // Also when it is hidden: a phone stops the page soon after.
   document.addEventListener('visibilitychange', now, { signal });
   signal.addEventListener('abort', () => {
     timers.forEach((t) => clearTimeout(t));
-    ownedOutside.changed = shapesOutside.changed = () => undefined;
+    ownedOutside.changed = shapesOutside.changed = fitsOutside.changed = () => undefined;
   });
   now();
 }
