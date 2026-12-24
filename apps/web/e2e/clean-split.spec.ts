@@ -187,7 +187,7 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   await expect(line).toHaveText(dome);
 
   // Another day: made again from what was kept, the same parts and the same connector.
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   await expect(page.getByTestId('kept-model')).toContainText('2 parts');
@@ -249,7 +249,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await shot(page, 'inlay');
   await fits(page);
   // Another day: made again from what was kept, the same two parts.
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('kept-model').click();
@@ -306,7 +306,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   // Smooth seams between the colours were on, as they are for a new split. Another day: made again from what was kept, with the
   // same seam, so the same parts.
   const volumes = (await saved(page)).map(stlVolume).sort((a, b) => a - b), connector = await line.innerText();
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
   await page.reload();
   await page.getByTestId('tab-splitter').click();
   const kept = page.getByRole('button', { name: 'Open patch' });
@@ -371,7 +371,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
     return files.map(stlVolume).sort((a, b) => a - b);
   };
   const again = async () => {
-    await page.waitForTimeout(500);
+    await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByTestId('kept-model').click();

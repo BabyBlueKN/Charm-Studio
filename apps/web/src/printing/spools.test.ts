@@ -33,6 +33,13 @@ describe('spools at hand', () => {
     expect(to).toEqual([1, 2, 2]);
     expect(spools).toEqual([plan[0]!.buy[0]!.spool, plan[1]!.buy[0]!.spool]);
   });
+  it('takes the filament that was chosen, and keeps the nearest at home in view when that one is missing', () => {
+    const have = of('Bambu PLA Matte', 2), want = of('Bambu PLA Basic', 1), as = (s: typeof have) => ({ productId: s.productId, colour: s.colour });
+    expect(planInks([want.hex], [have], cat, null, { [want.hex]: as(have) })[0]).toMatchObject({ has: true, buy: [], own: { spool: { colour: have.colour } }, chosen: true });
+    const missing = planInks([have.hex], [have], cat, null, { [have.hex]: as(want) })[0]!;
+    expect(missing).toMatchObject({ has: false, own: { spool: { colour: have.colour } }, buy: [{ spool: { colour: want.colour } }], chosen: true });
+    expect(spoolsToPrint([missing], []).spools[0]).toMatchObject(as(want));
+  });
   it('leaves out a spool that the catalogue does not know', () => {
     expect(planInks(['#ff0000'], [{ productId: 'gone', colour: 'Red' }], cat, null)[0]!.own).toBeNull();
   });

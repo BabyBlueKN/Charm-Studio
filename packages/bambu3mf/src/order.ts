@@ -33,7 +33,11 @@ export interface Ordered {
   plates: number[][];
   /** Plates printed one part after another, and the plastic in their purge pieces. */
   turns: { plates: number; pieces: number; purgeMm3: number };
+  /** Where each part lies, in the order the parts were given. Only with `layoutOnly`. */
+  places?: PartPlace[];
 }
+/** `by`: how far a part is moved from where it was given, with the middle of its own plate at 0, 0. */
+export interface PartPlace { plate: number; by: [number, number, number] }
 
 type Area = { x0: number; y0: number; x1: number; y1: number };
 /** The largest straight area beside the places the printer keeps clear, with a margin. */
@@ -98,6 +102,14 @@ export interface LayOutInput {
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
   | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns'] };
+
+/** Where the parts were laid, told from the points that go into the file. */
+export function placesOf(parts: readonly OrderPart[], boxes: readonly PartFootprint[], laid: Extract<LaidOut, { ok: true }>, geometry: PlateGeometry): PartPlace[] {
+  return parts.map((p, i) => {
+    const { id } = boxes[i]!, plate = laid.plateOf.get(id)!, to = laid.meshes.get(id)!.positions, by = [0, 1, 2].map((k) => (p.positions.length ? to[k]! - p.positions[k]! : 0));
+    return { plate, by: [by[0]! - plate * geometry.pitchMm, by[1]!, by[2]!] };
+  });
+}
 
 /** The parts of one colour by colour, then those with several, which share plates or (`alone`) have one each. */
 export function layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone }: LayOutInput): LaidOut {
@@ -225,5 +237,5 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
     ...inp, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
     project: { ...project, rootIds: inTurn ? order : ids, printing: { ...project.printing, plates: platesNamed(plates, slots) } },
   });
-  return r.ok ? { ...r, plates, turns: info } : r;
+  return r.ok ? { ...r, plates, turns: info, ...(inp.layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : r;
 }

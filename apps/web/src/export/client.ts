@@ -1,6 +1,7 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
 import type { BambuExportResult, FigureInput, FigureResult } from '@charm-studio/bambu3mf';
+import type { FigureLook } from './shownPart';
 import type { BuildResult, ExportJob, ExportWorkerApi } from './worker';
 
 let api: Comlink.Remote<ExportWorkerApi> | null = null;
@@ -24,6 +25,11 @@ export function handlesInWorker(project: ExportJob['project'], catalog: ExportJo
 
 export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {
   return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
+}
+
+/** As `figureInWorker`, but only to look at the plates. */
+export function figureLookInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureLook> {
+  return exportWorker().figureLook(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 
 export function fineStampsInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes']): Promise<BambuExportResult> {

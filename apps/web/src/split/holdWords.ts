@@ -1,5 +1,6 @@
 /** What holds a part while it prints, in plain words for the print section and the assembly sheet. Estimates: nothing here has been printed. */
 import type { Shows, Steady, Tilted } from './holding';
+import type { DomeWay } from './recipe';
 import { cm2, HARDLY_MM2 } from './layWords';
 
 /** Filament as it is said on screen. */
@@ -17,6 +18,8 @@ export interface WayOption { kind: DomeKind; name: string; hint: string }
 interface Known { tilt?: Tilted; brace?: Tilted }
 /** Standing with a brace is better than tilted when less of what shows is level or marked. */
 export const braceBetter = ({ tilt, brace }: Known): boolean => !!brace?.worth && (!tilt?.worth || brace.shows.levelMm2 + brace.shows.marksMm2 < tilt.shows.levelMm2 + tilt.shows.marksMm2);
+/** The way a part gets when it is to have our own support: the better one, or 'best' while standing with a brace has not been tried yet. */
+export const ownWay = (known: Known): DomeWay => (known.brace ? (braceBetter(known) ? 'brace' : !!known.tilt?.worth) : known.tilt?.dome ? 'best' : false);
 /** The ways to print a dome, the better one first and never more than two, but always the one that is chosen. None when only the usual way is left. */
 export function domeKinds(known: Known, chosen: DomeKind): DomeKind[] {
   const made = (['brace', 'tilt'] as const).filter((k) => known[k]?.worth);
