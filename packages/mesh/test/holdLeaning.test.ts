@@ -66,6 +66,17 @@ describe('a support of our own for a part that leans', () => {
       expect(rough.grams / made.grams).toBeLessThan(1.4);
     }, 60_000);
   });
+  it('puts something under every tip that would start in the air, such as the corner of a square peg', () => {
+    const peg = (x: number, y: number, turn: number): Manifold => engine.Manifold.cube([7, 7, 6], true).rotate([0, 0, turn]).translate([x, y, -2]);
+    // Leaning this little the whole cut face needs walls, and their lines run past the pegs.
+    const part = partOf(engine.Manifold.sphere(1, 96).scale([24, 32, 26]).trimByPlane([0, 0, 1], 0).add(peg(3, 15, 60)).add(peg(-6, -10, 75)).refineToLength(4), (_x, _y, z) => z < 0.01), { laid, made } = hold(part, leaning(28)), { positions: p, indices: x } = laid;
+    const lowest = new Uint8Array(p.length / 3).fill(1), support = solidOf(made!.support);
+    for (let i = 0; i < x.length; i++) for (const o of [1, 2]) if (p[3 * x[i - (i % 3) + ((i + o) % 3)]! + 2]! <= p[3 * x[i]! + 2]!) lowest[x[i]!] = 0;
+    const tips = [...lowest.keys()].filter((i) => lowest[i] && p[3 * i + 2]! > 1);
+    expect(tips.length).toBeGreaterThanOrEqual(2);
+    // Less than two layers below it.
+    for (const i of tips) expect(support.intersect(engine.Manifold.cylinder(0.4, 0.45).translate([p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]! - 0.4])).isEmpty(), `nothing under ${p.subarray(3 * i, 3 * i + 3)}`).toBe(false);
+  }, 60_000);
   it('gets finer with a small part, which has no room for the walls of a shell', () => {
     const part = lens(8, 5);
     expect(hold(part, leaning(45)).made).not.toBeNull();

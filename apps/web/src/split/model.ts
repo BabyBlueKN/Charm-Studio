@@ -2046,7 +2046,7 @@ const twinOf = (s: ModelState, key: string): string | undefined => { const two =
 /** What is to be worked out, in this order: first the ways chosen for domes, then whether the other parts stand, then what other ways a dome has. With `chosen` only what these parts are saved with. */
 function* holdJobs(s: ModelState, chosen?: readonly string[]): Generator<HoldJob> {
   if (!mayLay(s) || !waysNow(s) || !s.now.cuts.length || (chosen && !s.lay.on)) return;
-  const has = holdsNow(s), keys = s.now.parts.map((p) => p.key).filter((k) => !chosen || chosen.includes(k));
+  const has = holdsNow(s), keys = s.now.parts.map((p) => p.key).filter((k) => !chosen || chosen.includes(k)), sizeOf = (key: string): number => s.now.parts.find((p) => p.key === key)!.shape.indices.length;
   /** How a part lies for each purpose, with its mirror image. What a dome has of its own is asked first, as another support has to be better than that. */
   const purposes = (key: string): HoldJob => {
     const twin = twinOf(s, key), both = twin === undefined ? [key] : [key, twin], raw = both.find((k) => !has[k]?.tilt), half = both.find((k) => has[k]?.tilt?.dome && !has[k]?.brace);
@@ -2065,10 +2065,10 @@ function* holdJobs(s: ModelState, chosen?: readonly string[]): Generator<HoldJob
     if (!tiltNow(s, key) && (what === 'stays' || what === 'turned') && !has[key]?.[what]) yield { key, what };
   }
   if (chosen) return;
+  // What each purpose costs is only asked on the Print page. The largest part first, as it takes longest: with it last the others wait for nothing.
+  if (s.comparing) for (const key of [...keys].sort((a, b) => sizeOf(b) - sizeOf(a))) if (has[key]?.goals === undefined) yield purposes(key);
   for (const key of keys) if (!has[key]?.tilt) yield { key, what: 'tilt' };
   for (const key of keys) if (has[key]?.tilt?.dome && !has[key]!.brace) yield { key, what: 'brace' };
-  // What each purpose costs is only asked on the Print page.
-  if (s.comparing) for (const key of keys) if (has[key]?.goals === undefined) yield purposes(key);
 }
 /** The first of these that is about no part that is being worked on. */
 function nextHold(s: ModelState, chosen?: readonly string[], taken: readonly string[] = []): HoldJob | null {

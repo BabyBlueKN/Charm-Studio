@@ -105,6 +105,8 @@ export const RAD = Math.PI / 180, CELL = 0.4;
 const COARSE = 0.8;
 /** Gaps lower than this print by themselves, mm. */
 const LOW_MM = 0.4;
+/** Up to this area one layer higher a single column is a tip by itself, mm2. */
+const TIP_NEXT_MM2 = 20;
 /** Walls are made of posts this far apart, mm. */
 const POST_MM = 0.5;
 /** Holes in a patch shorter than this along a wall do not interrupt it, mm. */
@@ -235,6 +237,31 @@ function needs(u: Under, faces: Faces, g: Growth, holdDeg: number): Uint8Array {
   return need;
 }
 
+/** Small things that start in the air, such as the tip of a peg: where the lowest spot of each is. One column that is part of a wide layer 0.4 mm higher is only the ragged edge of that layer. */
+function tips(u: Under, g: Growth): { x: number; y: number }[] {
+  const above: number[][] = g.regions.map(() => []), out: { x: number; y: number }[] = [];
+  g.regions.forEach((r, i) => r.from.forEach((f) => above[f]!.push(i)));
+  g.regions.forEach((r, i) => {
+    if (!r.layer || r.from.length) return;
+    let now = i, most = r.areaMm2;
+    for (let k = 0; k < 3 && above[now]!.length; k++) most = Math.max(most, g.regions[(now = above[now]![0]!)]!.areaMm2);
+    const next = above[i]!.length ? g.regions[above[i]![0]!]!.areaMm2 : 0;
+    if (most < 1 || (r.areaMm2 < 0.3 && next > TIP_NEXT_MM2)) return;
+    let low = LOW_MM, best = -1;
+    const c = u.over(r.x, r.y), z = (r.layer + 0.5) * g.stepMm, far = Math.ceil(1.2 / u.cell);
+    if (c < 0) return;
+    for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) {
+      const X = (c % u.wide) + dx, Y = Math.floor(c / u.wide) + dy, q = Y * u.wide + X;
+      if (X < 0 || Y < 0 || X >= u.wide || Y >= u.deep || Math.hypot(dx, dy) > far || Math.abs(u.low[q]! - z) > 0.6 || u.low[q]! <= LOW_MM) continue;
+      if (best < 0 || u.low[q]! < low) { best = q; low = u.low[q]!; }
+    }
+    if (best < 0) return;
+    const [x, y] = u.at(best);
+    if (!out.some((q) => Math.hypot(q.x - x, q.y - y) < 1.5)) out.push({ x, y });
+  });
+  return out;
+}
+
 /** The lines that walls run along; `need` is cleared where a patch is too small to be held. Patch by patch: up the slope under a hidden one, along the crest of the bead under a finished one. */
 export function wallsUnder(u: Under, faces: Faces, hidden: Uint8Array, need: Uint8Array, s: ShellWaySizes): Wall[] {
   const seen = new Uint8Array(need.length), out: Wall[] = [];
@@ -342,7 +369,12 @@ interface Leaning {
 function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uint8Array | null, stand: StandSizes, sizes: ShellWaySizes, props: PropSizes, leaning: Leaning | null = null): ShellSupport | null {
   // Trying a way, the layers of the part are looked at in columns twice as wide.
   const columns = leaning?.rough ? { ...stand, cellMm: 2 * stand.cellMm, cells: stand.cells / 2 } : stand;
-  const faces = facesOf(part), u = new Under(part, faces, CELL), need = needs(u, faces, growthOf(part, columns), sizes.holdDeg), walls = wallsUnder(u, faces, hidden, need, sizes);
+  const faces = facesOf(part), u = new Under(part, faces, CELL), growth = growthOf(part, columns), need = needs(u, faces, growth, sizes.holdDeg), walls = wallsUnder(u, faces, hidden, need, sizes);
+  // The lines of the walls run through the middle of what they hold, and can miss the tip that starts first: then it gets a short one of its own.
+  if (leaning && !leaning.rough) for (const { x, y } of tips(u, growth)) {
+    if (walls.some((w) => w.line.some((q) => Math.hypot(q.x - x, q.y - y) < sizes.crestMm / 2 + 0.1))) continue;
+    walls.push({ skin: !hidden[u.tri[u.over(x, y)]!], line: [-3, -2, -1, 0, 1, 2, 3].map((o) => ({ x: x + o * POST_MM, y })) });
+  }
   const { layerMm, gapLayers, sideGapMm, clearMm, padMm, intoMm } = props, gap = gapLayers * layerMm, tree = new TriTree(part.positions, part.indices);
   const good = (x: number, y: number): { at: Vec3; normal: Vec3 } | null => {
     const c = u.over(x, y), t = c < 0 ? -1 : u.tri[c]!;

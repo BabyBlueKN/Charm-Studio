@@ -77,7 +77,10 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const way = (page: Page, of: 'looks' | 'simple' | 'strong') => id(page, `print-way-${of}`);
 const chosen = (page: Page) => page.getByTestId('print-way').locator('[aria-checked=true]');
-const known = (page: Page) => expect(id(page, 'print-ways-note')).toContainText('not tested in print', { timeout: 200_000 });
+const COST = / g support(, .*)?, \d+ mm high$/;
+const known = (page: Page) => expect(id(page, 'print-ways-note')).toHaveText(COST, { timeout: 200_000 });
+/** The explanations, behind the question mark. */
+const help = async (page: Page): Promise<string> => { await id(page, 'print-ways-help').click(); const text = await id(page, 'help-text').innerText(); await page.keyboard.press('Escape'); await expect(id(page, 'help-text')).toHaveCount(0); return text; };
 const toPrint = async (page: Page) => { await id(page, 'tab-print').click(); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
 
 test('nothing changes before a choice; then all parts, one by hand, undo, keep and reopen', async ({ page }) => {
@@ -88,15 +91,23 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   const before = await file(page, 'print-save');
   await known(page);
   await expect(chosen(page)).toHaveCount(0);
-  await expect(id(page, 'print-ways-note')).toContainText('None is chosen');
-  for (const of of ['looks', 'simple', 'strong'] as const) await expect(way(page, of)).toContainText(/ g support, .* \d+ mm high\./);
-  await expect(way(page, 'strong')).not.toContainText(/\bkg\b|newton/i);
+  await expect(id(page, 'print-ways-note')).toContainText('None chosen');
+  // Three names in one row, the cost of the chosen one in one line, and the rest behind "?".
+  const rows = await Promise.all((['looks', 'simple', 'strong'] as const).map(async (of) => (await way(page, of).boundingBox())!.y));
+  expect(new Set(rows).size).toBe(1);
+  expect((await id(page, 'print-ways-note').boundingBox())!.height).toBeLessThan(50);
+  const text = await help(page);
+  for (const name of ['Best looking', 'Simple', 'Strong']) expect(text).toMatch(new RegExp(`${name}: .* g support.* mm high\\.`));
+  expect(text).toContain('Nothing was tested in print yet');
+  expect(text).not.toMatch(/\bkg\b|newton/i);
   await laid(page);
   same(await file(page, 'print-save'), before);
 
   await way(page, 'looks').click();
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
   await laid(page);
+  await known(page);
+  await expect(id(page, 'print-ways-falls')).toHaveCount(0);
   const looks = await file(page, 'print-save');
   expect(timeless(looks.bytes).equals(timeless(before.bytes))).toBe(false);
   // One step back is as it was, to the byte.
@@ -112,7 +123,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   const row = id(page, 'print-part-way').first(), pick = row.getByTestId('print-part-way-choice');
   await expect(pick).toHaveValue('all');
   await pick.selectOption('simple');
-  await expect(row).toContainText('Chosen by hand');
+  await expect(row.getByTestId('print-part-back')).toBeVisible();
   await expect(id(page, 'print-by-hand').locator('summary')).toContainText('1 chosen by hand');
   await way(page, 'strong').click();
   await expect(pick).toHaveValue('simple');
@@ -152,9 +163,14 @@ for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a sm
   await way(page, 'looks').focus();
   await page.keyboard.press('Enter');
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
   await expect(way(page, 'simple')).toBeFocused();
   await expect(way(page, 'simple')).toHaveAttribute('aria-checked', 'true');
+  await id(page, 'print-ways-help').focus();
+  await page.keyboard.press('Enter');
+  await expect(id(page, 'help-text')).toContainText('Best looking');
+  await shot(page, `ways-help-${theme}`, `Print tab: what the three ways are, behind the question mark (1024 x 640, ${theme})`);
+  await page.keyboard.press('Escape');
   await id(page, 'print-by-hand').locator('summary').focus();
   await page.keyboard.press('Enter');
   await id(page, 'print-part-way-choice').first().selectOption('strong');
