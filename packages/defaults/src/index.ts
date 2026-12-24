@@ -530,6 +530,8 @@ export const splitterDefaults = {
     volumeMm3: 45, sizes: { normal: 45, medium: 25, small: 12 }, deepMm: 15, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, flatDeg: 35, shells: { top: 5, bottom: 3 }, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
+    /** What the piece is until somebody chooses: 'block', 'pot' or 'stand'. Change it here only. */
+    firstShape: 'block' as 'block' | 'pot' | 'stand',
     /** What a purge piece can be instead of a block (slice 9, packages/bambu3mf/src/pieceShape.ts). NOT TESTED in print. */
     shapes: {
       stripMm: 1.3, footFrom: 4,

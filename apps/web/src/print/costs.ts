@@ -72,5 +72,11 @@ export function postNote(one: PrintCost | undefined, than: PrintCost | undefined
   const { seconds, grams } = printEstimateDefaults.post;
   return !one || !than || 'problem' in one || 'problem' in than ? null : `${aboutTime(seconds * (one.seconds - than.seconds))}, ${aboutGrams(grams * (one.grams - than.grams)).replace('≈ ', '')}`;
 }
+/** What one choice takes more than another in time and filament, both worked out here: "≈ 5 min, 3 g more". Null while that is not known. */
+export function moreNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
+  if (!one || !than || 'problem' in one || 'problem' in than) return null;
+  const s = one.seconds - than.seconds, g = one.grams - than.grams, list = [...(s >= 150 ? [aboutTime(s)] : []), ...(g >= 0.5 ? [aboutGrams(g)] : [])];
+  return list.length ? `≈ ${list.map((t) => t.replace('≈ ', '')).join(', ')} more` : 'hardly any more';
+}
 /** On a card: "≈ 3 h 40 min, 210 g". */
 export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);

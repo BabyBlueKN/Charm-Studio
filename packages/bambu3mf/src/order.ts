@@ -46,7 +46,7 @@ export interface Ordered {
   /** The filaments of each plate, counted from 1. */
   plates: number[][];
   /** Plates printed one part after another, and the plastic in their purge pieces. */
-  turns: { plates: number; pieces: number; purgeMm3: number };
+  turns: { plates: number; pieces: number; purgeMm3: number; /** How many of the pieces are something useful, when there are some. */ shaped?: number };
   /** Where the purge pieces and the posts stand, each on its plate, which is counted from 0. */
   pieces: PieceArea[];
   /** Where each part lies, in the order the parts were given. Only with `layoutOnly`. */
@@ -284,7 +284,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + inPiece(q), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3 }, pieces: stand, blocks, posts };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts };
 }
 /** Several volumes as one, with the filament of each triangle. */
 function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) => number): { positions: Float32Array; indices: Uint32Array; paint: Uint8Array } {
