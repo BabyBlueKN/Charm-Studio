@@ -83,6 +83,12 @@ const hit = (a: B, b: B) => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.mi
 const box = (b: B) => rect(b.min[0], b.min[1], b.max[0], b.max[1]);
 
 /**
+ * Where a detail may not grow because of the others: within `d` of them, but not on its own far
+ * side. A line lying in between keeps the space as it is, however much it grows away from them.
+ */
+const keptFrom = (others: Region[], own: Region[], d: number, tol = 0.002) => touching(difference(searchOffset(others, d, tol), own), others, 1e-9);
+
+/**
  * One growth step from every seed (a thin part, or a whole detail for uniform growth). Seeds are
  * grouped by the detail they belong to, and each group is worked in the union of small windows
  * around its seeds (one pass per detail, not per seed: a script word is one detail with dozens of
@@ -90,7 +96,7 @@ const box = (b: B) => rect(b.min[0], b.min[1], b.max[0], b.max[1]);
  * - within (gap + step) of any other detail, so even if both grow this step they stay `gap` apart;
  * - into its own narrow spaces (counters, notches) narrower than gap + 2·step.
  */
-function growStep(r: Region[], seeds: Region[], step: number, gap: number): Region[] {
+function growStep(r: Region[], seeds: Region[], step: number, gap: number, farSide = false): Region[] {
   const rb = r.map(bb);
   const groups = new Map<number, Region[]>();
   for (const seed of seeds) {
@@ -119,7 +125,7 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
     // of this local copy cannot create false narrow spaces inside the windows).
     const ownLocal = intersection([r[own]!], union(zbs.map((zb) => box(pad(zb, gap + 1))), []));
     const selfNarrow = intersection(difference(searchOffset(searchOffset(ownLocal, gap / 2 + step, FIND_TOL), -gap / 2 - step, FIND_TOL), offset(ownLocal, SEAM)), zone);
-    const keepOut = union(near.length ? searchOffset(near, gap + step, 0.002) : [], selfNarrow);
+    const keepOut = union(!near.length ? [] : farSide ? keptFrom(near, ownLocal, gap + step) : searchOffset(near, gap + step, 0.002), selfNarrow);
     g = intersection(g, zone);
     if (keepOut.length) g = difference(g, keepOut);
     // Only growth still attached to its own detail counts; a piece cut off by the protected
@@ -141,7 +147,7 @@ function thinNear(r: Region[], w: number, prev: Region[], step: number, gap: num
 }
 
 /** Grow repeatedly by `step` from `seedsOf(R)`, never merging details, until there is nothing left to grow or no progress. */
-function growLoop(a: Region[], step: number, gap: number, maxIter: number, seedsOf: (r: Region[], prev: Region[] | null) => Region[], orig: Region[] = a): { r: Region[]; iterations: number; blocked: boolean; pockets: number } {
+function growLoop(a: Region[], step: number, gap: number, maxIter: number, seedsOf: (r: Region[], prev: Region[] | null) => Region[], orig: Region[] = a, farSide = false): { r: Region[]; iterations: number; blocked: boolean; pockets: number } {
   let r = a;
   let k = 0;
   let pockets = 0;
@@ -151,7 +157,7 @@ function growLoop(a: Region[], step: number, gap: number, maxIter: number, seeds
     const seeds = seedsOf(r, prev);
     if (seeds.length === 0) break;
     prev = seeds;
-    const growth = growStep(r, seeds, step, gap);
+    const growth = growStep(r, seeds, step, gap, farSide);
     if (growth.length === 0) {
       blocked = true;
       break;
@@ -187,7 +193,7 @@ function growLoop(a: Region[], step: number, gap: number, maxIter: number, seeds
  * spacing rules: growth of one detail stays `gap` away from every other detail, and growth that
  * would leave a space narrower than `gap` that the drawing did not have is cut back there.
  */
-function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], before: Region[], thinOf = thinParts): { r: Region[]; grew: boolean; pockets: number } {
+function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], before: Region[], thinOf = thinParts, farSide = false): { r: Region[]; grew: boolean; pockets: number } {
   const thin = thinOf(r, w, FIND_TOL);
   if (!thin.length) return { r, grew: false, pockets: 0 };
   const d = contourDefaults;
@@ -221,7 +227,8 @@ function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], b
         continue;
       }
       const win = [box(pad(zb, gap + 0.1))];
-      const gi = difference(own[i]!, searchOffset(intersection(others, win), gap, FIND_TOL));
+      const by = intersection(others, win);
+      const gi = difference(own[i]!, farSide ? keptFrom(by, intersection([r[i]!], win), gap, FIND_TOL) : searchOffset(by, gap, FIND_TOL));
       pieces.push(...touching(gi, [r[i]!], 1e-9));
     }
     g = pieces;
@@ -604,7 +611,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   if (w > 0 && (o.centreLine ?? true)) {
     // Spaces are searched 2·FIND_TOL wider than the minimum, so one just under it is not missed by
     // the coarser search arcs; the drawing's own spaces are taken at the same width.
-    const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : [], thinOf);
+    const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : [], thinOf, !!o.fair);
     r = res.r;
     if (res.grew) iterations++;
     o.onCentreLine?.(r);
@@ -612,7 +619,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
   if (w > 0) {
     const maxIter = Math.ceil(w / (2 * step)) + 4;
-    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm, thinOf) : thinOf(x, w, FIND_TOL)), a);
+    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm, thinOf) : thinOf(x, w, FIND_TOL)), a, !!o.fair);
     r = res.r;
     iterations += res.iterations;
     pockets += res.pockets;
@@ -650,7 +657,8 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
         const cand = r.filter((_, i) => hit(rbs[i]!, gb));
         // One detail around the gap (bounding boxes settle most cases without clipping): fill it.
         const owners = cand.length <= 1 ? cand.length : touching(cand, offset([g], 0.01), 1e-9).length;
-        (owners === 1 ? fill : cut).push(g);
+        // A counter of the drawing that growth made too narrow gets its space back instead.
+        (owners === 1 && !(o.fair && closesHole(a, g)) ? fill : cut).push(g);
       }
       if (fill.length) r = union(r, offset(fill, 0.001));
       if (cut.length) r = touching(union(difference(r, offset(cut, o.minGapMm / 2 + step)), a), a, 1e-9);
