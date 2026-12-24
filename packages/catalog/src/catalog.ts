@@ -213,11 +213,11 @@ export function slotFor(product: FilamentProduct, colour: FilamentColour | null)
     vendor: product.vendor,
     name: product.name,
     type: product.type,
-    productId: product.id,
+    productId: product.own ? product.own.like : product.id,
     colourName: colour?.name ?? 'Unspecified',
     colourCode: colour?.code || null,
     hex: colour?.hex[0] ?? '#CCCCCC',
-    custom: null,
+    custom: product.own?.custom ?? null,
     extruder: 'auto',
   };
 }

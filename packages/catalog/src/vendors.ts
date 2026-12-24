@@ -182,7 +182,7 @@ export function mergeVendors(cat: BambuCatalog, v: VendorData): BambuCatalog {
 /** The catalogue with only the filaments a project uses: what the export worker needs. */
 export function catalogFor(cat: BambuCatalog, productIds: Iterable<string | null>): BambuCatalog {
   const used = new Set(productIds);
-  return { ...cat, filaments: cat.filaments.filter((f) => !f.vendorData || used.has(f.id)) };
+  return { ...cat, filaments: cat.filaments.filter((f) => !f.own && (!f.vendorData || used.has(f.id))) };
 }
 
 /**

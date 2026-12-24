@@ -3,7 +3,7 @@
  * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
-import { colourByCode, filamentById, genericFilamentFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { FilePlatePlan, PrintPlan } from '@charm-studio/printopt';
@@ -146,7 +146,10 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   overrides.filament_vendor = [slot.vendor];
   overrides.filament_type = [slot.type];
   overrides.filament_density = [String(c.densityGcm3)];
-  overrides[FLOW] = [String(c.maxVolumetricSpeedMm3S)];
+  // A flow that was taken from the general settings (a filament of the Inventory, W-71) is the general one of this nozzle: a fine one passes much less. One that someone wrote down counts as it is.
+  const base = resolvePreset(presets, 'filament', presetName), here = genericPresetFor(cat, slot.type, machinePreset)?.maxVolumetricSpeedMm3S;
+  const general = cat.bases.some((b) => b.family.startsWith('Generic ') && b.type === slot.type && b.presets.some((p) => p.maxVolumetricSpeedMm3S === c.maxVolumetricSpeedMm3S));
+  overrides[FLOW] = [String(general && here ? Math.min(c.maxVolumetricSpeedMm3S, here) : c.maxVolumetricSpeedMm3S)];
   overrides.nozzle_temperature_range_low = [String(c.nozzleTempC.min)];
   overrides.nozzle_temperature_range_high = [String(c.nozzleTempC.max)];
   overrides.nozzle_temperature = [String(mid)];
@@ -157,7 +160,7 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   }
   issues.push({ severity: 'info', message: `${slot.vendor} ${slot.name} (custom) is exported as "${presetName}" with its own temperatures (${mid} °C nozzle, ${c.bedTempC} °C bed), density and flow.` });
   return {
-    input: { preset: resolvePreset(presets, 'filament', presetName), presetName, filamentId: '', colour, extruder, overrides },
+    input: { preset: base, presetName, filamentId: '', colour, extruder, overrides },
     use: { name: label, preset: presetName, extruder: slot.extruder, custom: true, settings: `Uses Bambu Studio's general ${slot.type} settings with your own temperatures and flow.` },
   };
 }

@@ -34,6 +34,7 @@
 - **Why Cut waits is beside the button.** What is in the way of a cut stood under the sliders, out of sight in a small window. Now it stands right above the button. The line for a connector without room is shorter: "A peg has no room here. Choose another connector, or None."
 - **The best way up is found after all** when it was asked for while connectors were being placed that then found no room. Nothing began the search afterwards, and the line said "Looking for the best way up for it…" for ever.
 - A model closed while a peg chosen by hand is still checked leaves nothing behind in the tool.
+- Draw dots: a click on a dot that was just let go chooses it, also on a slow computer; before, a second dot could land on top of it.
 
 ## Test results
 
@@ -83,4 +84,4 @@ Measured again after the merge, on the cut parts, on two private figures of 150 
 - **The search for the best way up:** a new test asks for it while connectors are placed that then find no room. Before the fix nothing was worked out in 120 s; with it the test passes, and the 12 tests there were pass too.
 - New test: a model closed while a peg chosen by hand is still checked, at once and when the peg is shown. It passed before the change beside it as well, in this test without separate workers.
 - Seen and left: from below, the grid of the plate is drawn over the model.
-
+- Draw dots, a click right after a drag: failed once on GitHub (`model-split.spec.ts`). Repeated in `dots.test.ts` with the search for the place held back: without the fix there are six dots, with it five and the moved one is chosen.

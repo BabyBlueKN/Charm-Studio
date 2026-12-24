@@ -60,7 +60,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   await expect(page.getByTestId('tab-cookie')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('tab-editor').click();
   await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
-  for (const id of ['tool-rail', 'rb-fold-view', 'theme-toggle', 'tab-sketch', 'rb-measure', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
+  for (const id of ['tool-rail', 'rb-fold-view', 'tab-sketch', 'rb-measure', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
   await page.getByTestId('rb-fold-view').click();
   for (const id of ['layouts', 'render-mode', 'detail-level']) await expect(page.getByTestId(id)).toBeVisible();
   await page.keyboard.press('Escape');

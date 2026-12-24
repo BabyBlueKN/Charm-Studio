@@ -17,7 +17,7 @@ import {
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
-import { FilamentSection, SpoolsPage } from './Filaments';
+import { FilamentSection } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
 import { ReadySection, useReadyShape } from './ReadySection';
@@ -78,7 +78,6 @@ export function ModelSplit() {
         )}
       </aside>
       {tool && <ToolPanel />}
-      <SpoolsPage />
     </section>
   );
 }

@@ -687,6 +687,8 @@ function changeDots(next: DotLoop, chosen: number | null, step = true, line = tr
   if (line) redrawSeam();
 }
 const CLOSED = 'The loop is closed. Drag a dot to move it, click the line to add a dot, or right-click a dot to take it away.';
+/** Two dots nearer than this are one. */
+const SAME_PLACE_MM = 0.3;
 /** A click on a part while drawing dots: a dot where it meets the skin. */
 async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   const d = get().dots, me = session;
@@ -696,6 +698,9 @@ async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   const at = await ask((a) => a.seamDot(part, from, way, d.groove));
   const now = get().dots;
   if (me !== session || !now || !at || (now.part && now.part !== part) || now.closed) return;
+  // The click was for a dot that was still on its way there when it was made: that one is meant, not another on top of it.
+  const there = now.points.findIndex((p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < SAME_PLACE_MM);
+  if (there >= 0) return chooseDot(there);
   changeDots(added(loopOf(now), part, at), null);
 }
 export const undoDot = (): void => void editDots(dropDot);

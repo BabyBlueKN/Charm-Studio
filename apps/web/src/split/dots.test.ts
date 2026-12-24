@@ -58,6 +58,19 @@ describe('Draw dots, with a worker that takes its time', () => {
     expect(useModel.getState().dots).toBeNull();
   });
 
+  it('a click where a dot was just let go chooses that dot, also while its place is still being found', async () => {
+    const open = hold();
+    dragTo(1, 9, true);
+    chooseDot(null);
+    add(9);
+    open();
+    await dotsDone();
+    expect([xs(), useModel.getState().dotEdit?.chosen, past()]).toEqual([[1, 9, 3, 4, 5], 1, 6]);
+    add(9.5);
+    await dotsDone();
+    expect(xs()).toEqual([1, 9, 3, 4, 5, 9.5]);
+  });
+
   it('Backspace twice on one chosen dot takes away that one only', async () => {
     const open = hold();
     add(6);
