@@ -9,7 +9,7 @@ import { Cookie, Search, X } from 'lucide-react';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { cutterDefaults, cutterRevision, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
-import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
+import { commands, defaultCutterSettings, outlinesMark, stampSettingsForMount } from '@charm-studio/document';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -200,7 +200,7 @@ export function CookieStudio() {
         name: label,
         ...(pick.kind !== 'library'
           ? {
-            artwork: { ...trial!.artwork, source: null },
+            artwork: { ...trial!.artwork, source: null, ...(pick.kind === 'drawn' && drawn ? { drawing: { sketch: drawn.sketch, made: outlinesMark(trial!.artwork) } } : {}) },
             backing: { shape: 'auto' as const },
             stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
           }
@@ -315,7 +315,7 @@ export function CookieStudio() {
   const ofDrawing = pick.kind === 'drawn' && (
     <div className="drawn-notes">
       <PlainNotes notes={notes} details={[]} testId="drawn-notes" />
-      <p className="hint" data-testid="drawn-kept">Once the cookie cutter is made, you cannot go back to this drawing. <button type="button" className="link-btn" data-testid="drawn-change" onClick={() => { close(); changeDrawnCookie(); }}>Change the drawing</button></p>
+      <button type="button" className="link-btn" data-testid="drawn-change" title="You can also change it after the cookie cutter is made" onClick={() => { close(); changeDrawnCookie(); }}>Change the drawing</button>
     </div>
   );
 

@@ -6,6 +6,7 @@
 import { isBalancedMount, fixedHandleSpec, flatHandle, handleSizes, hasHandleSizes, isHandleSize, isFixedHandle, isTwistLock, twistLockSpec, twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { validateDesign, type CookieDesign } from './design';
+import type { CookieDrawing } from './remembers';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
 
 export type StampMode = 'deboss' | 'emboss';
@@ -26,6 +27,8 @@ export interface StampArtwork {
   design?: CookieDesign;
   /** Schema 14: height of each detail region (mm), aligned with `detail`. Absent: all use settings.detailMm. */
   detailHeights?: number[];
+  /** Schema 29: the drawing a drawn cookie was made from, to change it later. Nothing is built from it. */
+  drawing?: CookieDrawing;
 }
 
 export interface RecessSettings {

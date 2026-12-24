@@ -39,6 +39,7 @@ import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPi
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
+import { forgetLost } from './remembers';
 import type { FilamentSlot, PrinterSetup } from './printing';
 import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
@@ -244,6 +245,7 @@ function setNodes(p: Project, opts: CookieSetOptions, used: Set<string>): { stam
     silhouette: copyRegions(opts.artwork.silhouette),
     source: opts.artwork.source ? { ...opts.artwork.source } : null,
     text: opts.artwork.text ? structuredClone(opts.artwork.text) : null,
+    ...(opts.artwork.drawing ? { drawing: structuredClone(opts.artwork.drawing) } : {}),
   };
   const err = validateStampArtwork(artwork);
   if (err) throw new Error(err);
@@ -533,10 +535,10 @@ export const commands = {
    * Replace a stamp's artwork with other outlines (another picture) in one undo step. The stamp
    * keeps its identity, position and settings, so its cutter (which follows the stamp's outline)
    * and every size the user set stay. The old editable design, per-piece heights and text belong
-   * to the old artwork and go with it. Throws and changes nothing when the artwork is invalid or
+   * to the old artwork and go with it, as does the drawing of a drawn cookie unless `next` has one. Throws and changes nothing when the artwork is invalid or
    * the stamp is locked.
    */
-  replaceStampArtwork(store: DocumentStore, id: NodeId, next: Pick<StampArtwork, 'detail' | 'silhouette' | 'source'>): void {
+  replaceStampArtwork(store: DocumentStore, id: NodeId, next: Pick<StampArtwork, 'detail' | 'silhouette' | 'source' | 'detailHeights' | 'drawing'>, label?: string): void {
     const n = store.project.nodes[id];
     if (n?.kind !== 'stamp') throw new Error('Not a stamp');
     assertWhole(store.project, id);
@@ -547,10 +549,12 @@ export const commands = {
       silhouette: copyRegions(next.silhouette),
       source: next.source ? { ...next.source } : null,
       text: null,
+      ...(next.detailHeights ? { detailHeights: [...next.detailHeights] } : {}),
+      ...(next.drawing ? { drawing: structuredClone(next.drawing) } : {}),
     };
     const err = validateStampArtwork(artwork);
     if (err) throw new Error(err);
-    store.transact(`Replace artwork of ${n.name}`, (draft) => {
+    store.transact(label ?? `Replace artwork of ${n.name}`, (draft) => {
       const stamp = draft.nodes[id];
       if (stamp?.kind === 'stamp') stamp.artwork = artwork;
     });
@@ -900,6 +904,7 @@ export const commands = {
       if (err) return [{ code: 'geometry', message: err }];
     }
     const next = design ? structuredClone(design) : undefined;
+    if (next) forgetLost(next);
     store.transact(opts.label ?? (design ? `Edit ${n.name} artwork` : `Remove ${n.name} design`), (d) => {
       const dn = d.nodes[id];
       if (dn?.kind !== 'stamp') return;

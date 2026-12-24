@@ -214,7 +214,7 @@ export function newDesign(name: string): void {
 }
 
 /** The cookie that was made here last: Undo stops there, not at an empty design. */
-let begun: { epoch: number; mark: object | undefined; saved: boolean } | null = null;
+let begun: { epoch: number; mark: object | undefined; /** It stays, changed or not. */ saved: boolean } | null = null;
 const isBegun = () => begun?.epoch === docStore.loadEpoch;
 export const canUndo = (): boolean => docStore.canUndo() && !(isBegun() && docStore.stepsSince(begun!.mark) === 0);
 /** Nobody changed or saved it: only looked at. With the shared folder on it is on the computer too, where someone may count on it. */
@@ -222,8 +222,11 @@ export const onlyLookedAt = (): boolean => isBegun() && !useShared.getState().of
 /** A file was made of it, so it stays. */
 export const wasSaved = (): void => { if (isBegun()) begun!.saved = true; };
 
-/** A design with this cookie in it. It takes the place of one that was only looked at, so trying shapes does not fill My designs. */
-export function makeCookie(name: string, { artwork, settings }: Draft): string {
+/**
+ * A design with this cookie in it. It takes the place of one that was only looked at, so trying shapes does not fill My designs.
+ * `own`: a picture or a name of the person's own. That cannot be picked again with one tap, so it is always kept, without a question.
+ */
+export function makeCookie(name: string, { artwork, settings }: Draft, own = false): string {
   if (onlyLookedAt()) {
     const kept = keptState();
     loadEmpty();
@@ -231,25 +234,23 @@ export function makeCookie(name: string, { artwork, settings }: Draft): string {
     nameIt(name);
   } else newDesign(name);
   const { stampId } = commands.addCookieSet(docStore, { name, artwork, backing: { shape: settings.backing.shape }, ...setPartDefaults });
-  begun = { epoch: docStore.loadEpoch, mark: docStore.historyMark(), saved: false };
+  begun = { epoch: docStore.loadEpoch, mark: docStore.historyMark(), saved: own };
   return stampId;
 }
 
-let changes = 0;
-/** The cookie of the open design gets another drawing. Its cutter follows, and its parts keep their colours. */
-export function changeCookie(id: string, { artwork: a, changed = {}, textNotes = [] }: Draft): void {
-  const coalesceKey = `phone-size-${++changes}`;
+/** The cookie of the open design gets another drawing, as one step to undo. Its cutter follows, and its parts keep their colours. */
+export const changeCookie = (id: string, { artwork: a, changed = {}, textNotes = [] }: Draft): void => docStore.oneStep(() => {
   if (a.design) {
-    const [issue] = commands.setStampDesign(docStore, id, a.design, { coalesceKey, generated: { detail: a.detail, silhouette: a.silhouette, detailHeights: a.detailHeights ?? [] } });
+    const [issue] = commands.setStampDesign(docStore, id, a.design, { generated: { detail: a.detail, silhouette: a.silhouette, detailHeights: a.detailHeights ?? [] } });
     if (issue) throw new Error(issue.message);
-  } else if (a.text) commands.setText(docStore, id, { text: a.text, regions: a.detail, notes: textNotes }, coalesceKey);
+  } else if (a.text) commands.setText(docStore, id, { text: a.text, regions: a.detail, notes: textNotes });
   else commands.replaceStampArtwork(docStore, id, { detail: a.detail, silhouette: a.silhouette, source: a.source });
-  if (Object.keys(changed).length) commands.setStampSettings(docStore, id, changed, coalesceKey);
-}
+  if (Object.keys(changed).length) commands.setStampSettings(docStore, id, changed);
+});
 
 /** Put a drawing in the design and keep in mind what it was made from. */
 export function commit(want: Want, draft: Draft, n: StampNode | null): void {
-  const id = n?.id ?? makeCookie(want.from.name, draft), was = n && madeFrom(n);
+  const id = n?.id ?? makeCookie(want.from.name, draft, want.from.own || !want.from.picture), was = n && madeFrom(n);
   if (n) changeCookie(n.id, draft);
   const now = docStore.project.nodes[id];
   if (now?.kind !== 'stamp') return;

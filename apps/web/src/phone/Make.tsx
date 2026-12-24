@@ -11,6 +11,7 @@ import { docStore, toast, useApp } from '../state/app';
 import { addArtwork, artworkCentre, movePieces, removePieces, scalePieces } from '../state/artwork';
 import { applyLook, builtins, readLooks } from '../state/presets';
 import { HandleSize, HandleThumb, sizeNote } from '../ui/HandleChoice';
+import { HelpMark } from '../ui/HelpMark';
 import { HANDLE_OWN, handleNote, HANDLES_WHERE, holeNote } from '../ui/handleWords';
 import type { EditTool } from '../ui/importEdits';
 import { LockChoices } from '../ui/LockChoices';
@@ -53,7 +54,7 @@ const [min, max] = studioDefaults.shapeLongestRangeMm;
 export function SizeTab({ work }: { work: Work }) {
   const { mm } = work, set = (v: number) => work.ask({ mm: v });
   return <>
-    <div className="phone-cards" role="group" aria-label="Cookie size">
+    <div className="phone-cards phone-sizes" role="group" aria-label="Cookie size">
       {COOKIE_SIZES.map((s) => <button key={s.id} type="button" aria-pressed={near(mm, s.mm)} disabled={mm === null} onClick={() => set(s.mm)}>
         <svg viewBox="-20 -20 40 40" aria-hidden><circle r={s.mm / 4.4} /></svg>{s.label}<small>{s.mm} mm</small>
       </button>)}
@@ -81,7 +82,7 @@ export function StyleTab({ n }: Of) {
     <div className="phone-cards" role="group" aria-labelledby="phone-looks" data-testid="phone-looks">
       {looks.map((l) => <button key={l.name} type="button" aria-pressed={depth.min === depth.max && depth.max === l.depth} onClick={() => act(() => applyLook(docStore, n.id, l))}>
         <svg viewBox="-20 -20 40 40" aria-hidden>{l.name === 'Words' ? <text y={8} textAnchor="middle">Aa</text> : <path d="M0 12C-8 6-13 1-12-5C-11-11-3-12 0-6C3-12 11-11 12-5C13 1 8 6 0 12Z" strokeWidth={(l.width ?? 1) * 2.4} />}</svg>
-        {l.name.replace(/ \(.*\)$/, '')}<small>{l.depth} mm</small>
+        {l.name.replace(/ \(.*\)$/, '').replace(' and simple', '')}<small>{l.depth} mm</small>
       </button>)}
     </div>
     <StampType n={n} locked={false} />
@@ -95,19 +96,20 @@ export function StyleTab({ n }: Of) {
 }
 
 type Made = 'both' | 'cutter' | 'stamp';
+/** As on the computer: with a cutter alone, the stamp stays hidden, because the cutter follows it. Hidden parts are never in a file. One step to undo. */
+export const makeOnly = (n: StampNode, what: Made): string | undefined => docStore.oneStep(() => {
+  const { cutterIds, handleIds } = setPartsOf(docStore.project, n.id), shown = what !== 'cutter', cutter = what !== 'stamp';
+  if (n.visible !== shown) commands.setVisible(docStore, [n.id, ...handleIds], shown);
+  return cutterIds.length > 0 !== cutter ? changeSetParts(n, { cutter }) : undefined;
+});
 export function PartsTab({ n }: Of) {
-  const project = useApp((s) => s.project), value = partsValue(project, n), { handleIds } = setPartsOf(project, n.id);
+  const project = useApp((s) => s.project), value = partsValue(project, n);
   const change = (want: Parameters<typeof changeSetParts>[1]) => act(() => changeSetParts(n, want));
   const now: Made = !value.cutter ? 'stamp' : n.visible ? 'both' : 'cutter', type: HandleTypeId = !value.hole ? 'flat' : value.lock ? 'twist' : 'pin';
-  // As on the computer: with a cutter alone, the stamp stays hidden, because the cutter follows it. Hidden parts are never in a file.
-  const make = (what: Made) => act(() => {
-    if (n.visible !== (what !== 'cutter')) commands.setVisible(docStore, [n.id, ...handleIds], what !== 'cutter');
-    if (value.cutter !== (what !== 'stamp')) return changeSetParts(n, { cutter: what !== 'stamp' });
-  });
   const note = type === 'pin' ? null : sizeNote(value.sizeMm), standard = n.settings.standard;
   return <>
     <div className="phone-cards" role="group" aria-label="What to make">
-      {([['both', 'Cutter and stamp'], ['cutter', 'Only a cutter'], ['stamp', 'Only a stamp']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={id === now} onClick={() => make(id)}>
+      {([['both', 'Cutter and stamp'], ['cutter', 'Only a cutter'], ['stamp', 'Only a stamp']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={id === now} onClick={() => act(() => makeOnly(n, id))}>
         <svg viewBox="-20 -20 40 40" aria-hidden>{id !== 'stamp' && <circle className="pc-cutter" r={16} />}{id !== 'cutter' && <circle className="pc-stamp" r={id === 'both' ? 11 : 14} />}</svg>{name}
       </button>)}
     </div>
@@ -116,7 +118,6 @@ export function PartsTab({ n }: Of) {
       <div className="phone-cards" role="radiogroup" aria-labelledby="phone-handle">
         {handleTypes.map((h) => <button key={h.id} type="button" role="radio" aria-checked={h.id === type} onClick={() => { if (h.id !== type) change(h.hole ? { hole: true, lock: h.id === 'twist' } : { hole: false }); }}><HandleThumb type={h.id} />{h.name.replace(/ handle$/, '')}</button>)}
       </div>
-      <label className="check"><input type="checkbox" checked={value.hole} data-testid="phone-with-hole" onChange={(e) => change({ hole: e.target.checked })} />Hole for the handle</label>
       {type !== 'pin' && <HandleSize value={value.sizeMm} testId="phone-handle-size" onChange={(sizeMm) => change({ sizeMm })} />}
       {note && <p>{note}</p>}
       <label className="check"><input type="checkbox" checked={value.handle} data-testid="phone-with-handle" onChange={(e) => change({ handle: e.target.checked })} />Make a handle too</label>
@@ -178,9 +179,9 @@ export function WordsTab({ n, words, chosen, choose }: Of & { words: readonly Wo
         onCommit={(v) => { if (!scalePieces(n.id, w.ids, v / across, [(w.box.min[0] + w.box.max[0]) / 2, (w.box.min[1] + w.box.max[1]) / 2])) return 'This size does not fit.'; }} />
       <div className="phone-move" role="group" aria-label={`Move “${w.name}”`}>
         {([['Left', ArrowLeft, -1, 0], ['Up', ArrowUp, 0, 1], ['Down', ArrowDown, 0, -1], ['Right', ArrowRight, 1, 0]] as const).map(([name, Icon, x, y]) => <button key={name} type="button" aria-label={`${name} 1 mm`} onClick={() => movePieces(n.id, w.ids, x, y)}><Icon aria-hidden /></button>)}
-        <button type="button" onClick={() => { removePieces(n.id, w.ids); choose(null); }}><Trash2 aria-hidden />Remove</button>
+        <button type="button" className="phone-remove" onClick={() => { removePieces(n.id, w.ids); choose(null); }}><Trash2 aria-hidden />Remove</button>
       </div>
-    </> : <p>A name, a date or “Thank you”. You can move it afterwards.</p>}
+    </> : <p>You can move it on the cookie afterwards.</p>}
   </>;
 }
 
@@ -189,7 +190,7 @@ export function PictureTab({ work, tool, setTool, hint }: { work: Work; tool: Ed
   const set = (change: Partial<NonNullable<Work['reading']>>) => reading && work.ask({ reading: { ...reading, ...change } });
   const other = <FileButton accept={PICTURES} testId="phone-other-picture" onFile={(f) => work.ask({ from: fromPicture(f) })}><ImageIcon aria-hidden />Use another picture</FileButton>;
   if (!reading || !made?.traced) return <>
-    <p>The picture itself is not kept in the design, only its lines. Choose it again to change how it is read. Size, style and parts stay.</p>
+    <p className="phone-line">Choose the picture again to change it <HelpMark name="Why again?">The design keeps only the lines of the picture, not the picture itself. Size, style and parts stay as they are.</HelpMark></p>
     {other}
   </>;
   const pick = (t: EditTool) => setTool(tool === t ? null : t);

@@ -1,6 +1,7 @@
 /** Claude or Codex working on the model: turning it on, what it may see, what it did, and its list of filaments. */
 import { Bot, Copy, ExternalLink } from 'lucide-react';
 import { toast } from '../state/app';
+import { HelpMark } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { linkUp, modelNow, unlink, useLink } from './link';
 import { useModel } from './model';
@@ -27,9 +28,8 @@ export function AssistantSection() {
   const on = link !== 'off', list = advice?.of === me ? advice : null, missing = list?.filaments.filter((f) => !f.have) ?? [];
   const copy = (text: string, what: string): void => void navigator.clipboard.writeText(text).then(() => toast(`Copied ${what}.`, 'info'), () => toast('Copying did not work.', 'warning'));
   return (
-    <Section kind="more" icon={Bot} title="Let Claude do it" id="model-assistant">
-      <label className="check"><input type="checkbox" checked={on} data-testid="link-on" onChange={(e) => { if (e.target.checked) void linkUp(); else unlink(); }} /> Let Claude or Codex work on this model</label>
-      {!on && !why && <p className="hint">It can look for parts to split off, repair spots, and check your filaments and the shops. Every step can be undone. Saving and buying stay with you.</p>}
+    <Section kind="more" icon={Bot} title="Let Claude do it" id="model-assistant" one="cut" defaultOpen={false} hint={list ? 'Filament list' : on ? 'On' : 'Off'} help="Claude or Codex can look for parts to split off, repair spots, and check your filaments and the shops. Every step can be undone. Saving and buying stay with you.">
+      <label className="check"><input type="checkbox" checked={on} data-testid="link-on" onChange={(e) => { if (e.target.checked) void linkUp(); else unlink(); }} /> Let Claude or Codex work on it</label>
       {!on && why && WHY[why] && <p className="hint" role="status" data-testid="link-why">{WHY[why]}</p>}
       {!on && why && why !== 'another window' && (
         <p className="hint" data-testid="link-how">{why === 'no companion' && 'The link is not running here. '}Start Charm Studio with <code>npm run mcp</code> in its folder. It opens ready to use, and says how to add it to Claude or Codex once. Models and filaments of this window are not in that one: open the file there again.</p>
@@ -38,7 +38,7 @@ export function AssistantSection() {
         <>
           <p className="hint" role="status" data-testid="link-state">{link === 'away' ? 'The link stopped answering. Trying again…' : 'Connected. Sizes, colours, names of parts and your list of filaments can be read.'}</p>
           <label className="check"><input type="checkbox" checked={picturesOf === me} data-testid="link-pictures" onChange={(e) => useLink.setState({ picturesOf: e.target.checked ? me : null })} /> It may see pictures of this model</label>
-          <p className="hint">It needs them to find hair, arms or eyes. They go to the company of the assistant you use, and only while this is on.</p>
+          <p className="hint">Pictures go to the company of your assistant. <HelpMark name="Why does it need pictures?">It needs them to find hair, arms or eyes. They are sent only while this is on.</HelpMark></p>
           <button type="button" className="btn btn-main" data-testid="link-ask" onClick={() => copy(ASK, 'the request. Paste it into Claude or Codex')}><Copy aria-hidden /> Copy what to ask</button>
         </>
       )}

@@ -148,8 +148,8 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
           <option value="">All materials</option>
           {materials.map((m) => <option key={m}>{m}</option>)}
         </select>
+        <FinishFilter products={source} value={finish} change={(v) => change(() => setFinish(v))} />
       </div>
-      <FinishFilter products={source} value={finish} change={(v) => change(() => setFinish(v))} />
       {recents.length > 0 && !mine && !finish && !text && (
         <div className="filament-recent" data-testid="filament-recent">
           <span className="hint">Used recently</span>
@@ -161,6 +161,8 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
           ))}
         </div>
       )}
+      <div className="filament-two">
+      <div>
       <div className="filament-list" role="radiogroup" aria-label="Filaments" data-testid="filament-list">
         {rows.map((f) => (
           <label key={f.id} className={`filament-row${f === product ? ' on' : ''}`} data-testid="filament-row">
@@ -181,7 +183,9 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
           <input type="checkbox" checked={showAll} onChange={(e) => change(() => setShowAll(e.target.checked))} data-testid="filament-show-all" /> Also show {without} without settings for {machine.name}
         </label>
       )}
+      </div>
       {product && <Detail key={product.id} cat={cat} p={product} printer={printer} machine={machine} search={text} onPick={pick} />}
+      </div>
       <p className="filament-added" role="status" data-testid="filament-added">{added}</p>
       <p className="hint filament-credit">
         Filament data from <a href="https://github.com/SimplyPrint/open-filament-database" target="_blank" rel="noreferrer">Open Filament Database</a>, Bambu Studio, OrcaSlicer and Polymaker.

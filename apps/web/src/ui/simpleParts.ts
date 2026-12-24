@@ -74,7 +74,6 @@ export function changedSettings(n: SceneNode, len: (mm: number) => string = (mm)
     if (s.backingMm !== d.backingMm) out.push(`stamp thickness ${len(s.backingMm)}`);
     if (s.mirror !== d.mirror) out.push('picture not flipped');
     if (s.backing.shape !== d.backing.shape) out.push(`stamp shape ${BACKING_SHAPE_NAMES[s.backing.shape].toLowerCase()}`);
-    if (s.draftDeg !== d.draftDeg) out.push(`side slope ${fmt(s.draftDeg)}°`);
     if (s.filletAuto !== d.filletAuto || s.filletMm !== d.filletMm) out.push('rounding around the picture');
     if (s.backingClearanceMm !== d.backingClearanceMm) out.push(`stamp edge ${len(s.backingClearanceMm)}`);
     if (s.minFaceWallMm !== d.minFaceWallMm || s.minRemainingMm !== d.minRemainingMm) out.push('thinnest walls allowed');

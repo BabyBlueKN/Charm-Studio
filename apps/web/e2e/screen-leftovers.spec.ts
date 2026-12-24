@@ -152,7 +152,8 @@ for (const theme of ['light', 'dark'] as const) {
     // A locked piece stays, and the others come to it.
     const row = (i: number) => page.getByTestId(`tree-piece-${i}`);
     await row(1).click();
-    await row(1).getByRole('button', { name: 'Lock' }).click();
+    await page.getByTestId('tree-piece-menu-1').click();
+    await page.getByTestId('menu-lock').click();
     await row(0).click({ modifiers: ['Shift'] });
     await row(2).click({ modifiers: ['Shift'] });
     await expect(page.getByTestId('arrange-pieces')).toContainText('Locked pieces stay');

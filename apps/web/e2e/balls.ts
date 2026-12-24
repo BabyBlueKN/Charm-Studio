@@ -1,5 +1,6 @@
 /** A painted figure for the tests of the Print page. */
 import { expect, type Locator, type Page } from '@playwright/test';
+import { side } from './side';
 
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 /** Blue, red and green. */
@@ -28,10 +29,12 @@ function balls([body, top, side]: readonly [string, string, string]): string {
 export async function split(page: Page, colours: readonly [string, string, string] = PLAIN) {
   await id(page, 'tab-splitter').click();
   await id(page, 'model-input').setInputFiles({ name: 'balls.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(balls(colours)) });
+  await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await id(page, 'model-height').fill('40');
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);

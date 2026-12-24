@@ -6,6 +6,7 @@ import { validateProfile } from './profile';
 import { fitCoupon, fitTestSteps, isLockPart, stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION, hasFixedPrintPart, rootOf } from './project';
+import { keepSoundMemories, withMemories } from './remembers';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validateFilePart, validatePrintingSettings, type PrintingSettings } from './printing';
 import { brimFixed, fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
@@ -25,12 +26,20 @@ export interface ProjectFile {
   project: Project;
 }
 
+/**
+ * Schema 29 only added two things that a design may remember. A design with neither is written as 28,
+ * which it also is, so an app from before can still open it.
+ */
+const WITHOUT_MEMORIES = 28;
+
 export function serializeProject(project: Project, appVersion = '0.1.0'): string {
+  const { project: now, any } = withMemories(project);
+  const schemaVersion = !any && project.schemaVersion === CURRENT_SCHEMA_VERSION ? WITHOUT_MEMORIES : project.schemaVersion;
   const file: ProjectFile = {
     format: FILE_FORMAT,
-    schemaVersion: project.schemaVersion,
+    schemaVersion,
     app: { name: 'Charm Studio', version: appVersion },
-    project,
+    project: { ...now, schemaVersion },
   };
   return JSON.stringify(file, null, 2);
 }
@@ -208,6 +217,8 @@ export const migrations: Record<number, Migration> = {
   26: (raw) => ({ ...raw, schemaVersion: 27 }),
   // More of an opened 3MF: painting, helper shapes, what happens at a height, plates (W-26e). Older projects have none.
   27: (raw) => ({ ...raw, schemaVersion: 28 }),
+  // The drawing of a drawn cookie (`artwork.drawing`, W-63) and what Ungroup took apart (`design.ungrouped`, W-68). Older projects remember neither.
+  28: (raw) => ({ ...raw, schemaVersion: 29 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -395,5 +406,7 @@ export function parseProject(text: string): Project {
     version += 1;
     raw.schemaVersion = version;
   }
-  return validateProject(raw);
+  const project = validateProject(raw);
+  keepSoundMemories(project);
+  return project;
 }

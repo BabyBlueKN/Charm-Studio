@@ -322,7 +322,6 @@ test('Save for printing carries the picked filament, with print settings and as 
 test('Printing: small ears and the seam on a cutter are saved with print settings', async ({ page }) => {
   await goat(page);
   await select(page, 'cutter');
-  await page.getByTestId('section-all-print').click();
   await page.getByTestId('print-brim').selectOption('ears');
   await page.getByTestId('print-seam').selectOption('back');
   await page.getByTestId('print-ironing').selectOption('topmost');

@@ -11,7 +11,8 @@ import * as A from '../state/actions';
 import { docStore, toast, useApp } from '../state/app';
 import { partPicture } from './PartPicture';
 
-export function PartHead({ n, locked }: { n: SceneNode; locked: boolean }) {
+/** `small`: only its size, under the list that has its name. */
+export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: boolean; small?: boolean }) {
   const L = useLengths();
   const result = useApp((s) => s.resultsProject === s.project ? s.results.get(n.id) : undefined);
   const size = result?.bounds && !result.error ? aabb.size(result.bounds) : null;
@@ -23,11 +24,14 @@ export function PartHead({ n, locked }: { n: SceneNode; locked: boolean }) {
   const nodes = useApp((s) => s.project.nodes);
   const picture = partPicture(n, nodes, 44);
   const group = n.parentId ? nodes[n.parentId] : undefined;
+  const up = group && <button type="button" className="link-btn part-up" title="Choose the group this is in" data-testid="part-group" onClick={() => A.setSelection([group.id])}><CornerLeftUp size={13} aria-hidden /> In {group.name}</button>;
+  // The list right above has its name and its picture.
+  if (small) return <div className="part-line" role="group" aria-label="Size of the part" aria-description={help}>{up}<p data-testid={n.kind === 'stamp' ? 'stamp-info' : 'part-size'}>{size ? L.size(size, 2) : '\u00a0'}</p></div>;
   return (
     <header className="part-head">
       {picture && <div className="part-frame">{picture}</div>}
       <div className="part-title">
-        <h2 title={help} aria-description={help}>
+        <h2 aria-description={help}>
           <input className="name-input" aria-label="Name" title="Click to change the name" defaultValue={n.name} key={n.name} disabled={locked} data-testid="part-name"
             onBlur={(e) => {
               try {
@@ -46,7 +50,7 @@ export function PartHead({ n, locked }: { n: SceneNode; locked: boolean }) {
           {locked && <span className="tag">locked</span>}
         </h2>
         {size ? <p data-testid={n.kind === 'stamp' ? 'stamp-info' : 'part-size'}>{L.size(size, 2)}</p> : <p aria-hidden="true">&nbsp;</p>}
-        {group && <button type="button" className="link-btn part-up" title="Choose the group this is in" data-testid="part-group" onClick={() => A.setSelection([group.id])}><CornerLeftUp size={13} aria-hidden /> In {group.name}</button>}
+        {up}
       </div>
     </header>
   );

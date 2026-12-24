@@ -31,7 +31,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
       if (!job) return;
       let look: FigureLook, own = 0;
       try {
-        const r = await partsToPrint(job);
+        const r = await partsToPrint(job, () => gone);
         if (!r || gone) return;
         own = r.list.filter((l) => l.held || l.brimMm).length;
         look = await figureLookInWorker({ title: '', catalog, printerId: job.printerId, filaments: job.filaments, parts: r.parts, ...orderOf(job) });

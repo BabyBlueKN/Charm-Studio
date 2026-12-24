@@ -1,5 +1,6 @@
 /** Phase 8: sketches with constraints, extrude/revolve, loft, feature history and exact measurement. */
 import { expect, test, type Page } from '@playwright/test';
+import { openCard } from './open';
 import { readFile } from 'node:fs/promises';
 import { openRules, openSketch, ribbonTool } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
@@ -284,6 +285,7 @@ test('loft and revolve from the dialog; exact measurement between objects and fa
     w.__charmStudio.useApp.setState({ selection: p.rootIds });
   });
   await results(page);
+  await openCard(page, 'Exact measurement');
   await page.getByTestId('measure-objects').click();
   // The loft's widest point is x = 15 at its base; the tube's outer radius 10 at x = 40.
   await expect(page.getByTestId('measure-gap')).toContainText('25 mm');

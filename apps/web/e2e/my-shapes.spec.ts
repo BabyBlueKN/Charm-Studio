@@ -136,7 +136,7 @@ test('a shape is renamed, deleted and brought back by keyboard, and another wind
   await expect(tiles(page)).toHaveText(['Kid', 'Goat']);
   await expect(page.getByRole('button', { name: 'More for Kid' })).toBeFocused();
   await expect(tiles(other)).toHaveText(['Kid', 'Goat']);
-  await page.getByRole('button', { name: 'More for Goat' }).click();
+  await page.getByTestId('mine-list').getByRole('button', { name: 'More for Goat' }).click();
   await page.getByTestId('mine-delete').click();
   await expect(tiles(page)).toHaveText(['Kid']);
   await expect(tiles(other)).toHaveText(['Kid']);

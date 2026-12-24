@@ -3,6 +3,7 @@
  * every set. Any mix of designs and sizes, each in a number or as many as fit. They are made as a design
  * of their own; the open one stays in My designs.
  */
+import { HelpMark } from './HelpMark';
 import { LocksStart } from './LocksStart';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -108,8 +109,7 @@ function Handles() {
   return (
     <>
         <header>
-          <h1 id="handles-title">Which handles would you like to print?</h1>
-          <p>Mix designs and sizes on one plate. Each stamp needs its own handle, because the handle is glued.</p>
+          <h1><span id="handles-title">Which handles would you like to print?</span> <HelpMark name="How many handles do I need?">Each stamp needs its own handle, because the handle is glued. You can mix designs and sizes on one plate.</HelpMark></h1>
         </header>
         <div className="handles-cols">
           <div>
