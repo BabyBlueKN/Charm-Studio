@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openSketch } from './ribbon';
+import { setTheme } from './theme';
 
 const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 
@@ -64,9 +65,9 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
   });
   expect(await ink()).toBeGreaterThan(150);
   // Changing the theme repaints it with the other theme's ink.
-  await page.getByTestId('theme-toggle').click();
+  await setTheme(page, 'light');
   await expect.poll(ink).toBeLessThan(90);
-  await page.getByTestId('theme-toggle').click();
+  await setTheme(page, 'dark');
   await expect.poll(ink).toBeGreaterThan(150);
   await page.keyboard.press('Escape');
 
