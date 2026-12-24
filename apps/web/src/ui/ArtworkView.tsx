@@ -441,9 +441,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         const hit = pointPaths(target).map((path, ring) => ({ ...nearestOnPath(path, at), ring }))
           .sort((a, b) => a.distance - b.distance)[0]!;
         if (hit.distance * view.s <= reach) {
-          if (hit.pos.t === 0 || hit.pos.t === 1) {
-            const path = pointPaths(target)[hit.ring]!;
-            const id = path.ids[(hit.pos.seg + hit.pos.t) % path.ids.length]!;
+          const path = pointPaths(target)[hit.ring]!;
+          // Two pixels beside a point still mean that point: a new one there would be on top of it.
+          const end = [hit.pos.seg, (hit.pos.seg + 1) % path.points.length].map((i) => ({ i, d: Math.hypot(path.points[i]![0] - hit.point[0], path.points[i]![1] - hit.point[1]) })).sort((a, b) => a.d - b.d)[0]!;
+          if (end.d * view.s <= 2) {
+            const id = path.ids[end.i]!;
             setPointPick({ piece: target.id, ids: [id], pinned: [id, ...anchors] });
             return;
           }
