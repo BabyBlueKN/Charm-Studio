@@ -459,8 +459,12 @@ function settled(pieces: Region[][], shape: Region, usual: number): Region[] {
       if (most > 0) own[on.indexOf(most)]!.push(...intersection(near, body));
     }
   }
-  const plain = onOutline(shape);
-  return own.map((rs) => { const g = (rs.length > 1 ? union(rs, []) : rs).sort((p, q) => regionArea(q) - regionArea(p))[0]!; return { outer: plain(g.outer), holes: g.holes.map(plain) }; });
+  const plain = onOutline(shape), largest = (rs: Region[]) => rs.sort((p, q) => regionArea(q) - regionArea(p))[0]!, edge = offset(body, ON_EDGE, 0.002);
+  return own.map((rs) => {
+    const g = largest(rs.length > 1 ? union(rs, []) : rs), made = { outer: plain(g.outer), holes: g.holes.map(plain) };
+    // A straight step across a hollow of the outline would stick out of the drawing.
+    return difference([made], edge).some((x) => regionArea(x) > 1e-6) ? largest(intersection([made], body)) : made;
+  });
 }
 
 /** A long thin strip along the wall of a neighbour belongs to that wall: moved away with this piece it would leave a dent there and a hair here. */
