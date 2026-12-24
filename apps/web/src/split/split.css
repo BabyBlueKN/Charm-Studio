@@ -293,3 +293,5 @@
 .model-side .magnet-sizes button { min-height: 36px; padding: 2px; font-size: var(--fs-sm); }
 .model-side .magnet-sizes small { font-size: var(--fs-xs); }
 .more-options > summary::before { display: inline-grid; place-items: center; height: 14px; line-height: 1; }
+/* The main button of a step stays 34 px high for the mouse; the fingers' size is above. */
+@media (pointer: fine) { .model-side .btn.btn-primary.btn-main { min-height: 34px; } }
