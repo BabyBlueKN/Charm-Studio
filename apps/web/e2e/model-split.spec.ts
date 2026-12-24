@@ -214,7 +214,7 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   await page.getByTestId('apart').fill('0');
   await shot(page, 'cut');
   // A click on a part chooses it; beside the model chooses nothing.
-  await page.mouse.click(...at(0.05, 0.1));
+  await page.mouse.click(...at(0.05, 0.8));
   await expect(page.getByTestId('model-parts').locator('.on')).toHaveCount(0);
   await page.mouse.click(...at(0.42, 0.28));
   await expect(page.getByTestId('model-parts').locator('.on')).toHaveCount(1);
@@ -396,11 +396,11 @@ test('a file that cannot be opened leaves the open model as it is', async ({ pag
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // The keys turn the picture.
-  const view = page.getByTestId('parts-view').locator('canvas'), was = await view.screenshot();
+  const view = page.getByTestId('parts-view').locator('canvas'), was = await view.screenshot(bare);
   await view.focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(100);
-  expect((await view.screenshot()).equals(was)).toBe(false);
+  expect((await view.screenshot(bare)).equals(was)).toBe(false);
 });
 
 test('cuts that cannot be made again stay stored, until the size is changed', async ({ page }) => {
@@ -2588,14 +2588,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('save-sheet').scrollIntoViewIfNeeded();
     await shot(page, `sheet-button-${theme}`);
     await fits(page);
-    const before = await look(), seen = await canvas.screenshot();
+    const before = await look(), seen = await canvas.screenshot(bare);
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('save-sheet').click()]);
     expect(file.suggestedFilename()).toBe('balls assembly sheet.html');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     for (const x of await page.locator('.toasts button').all()) await x.click({ timeout: 2000 }).catch(() => undefined);
     await expect(page.locator('.toasts button')).toHaveCount(0);
     expect(await look()).toEqual(before);
-    expect((await canvas.screenshot()).equals(seen)).toBe(true);
+    expect((await canvas.screenshot(bare)).equals(seen)).toBe(true);
 
     const path = info.outputPath('sheet.html');
     await file.saveAs(path);

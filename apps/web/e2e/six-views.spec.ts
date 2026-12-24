@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { side } from './side';
 import { openToy } from './toy';
 
 const errors: string[] = [];
@@ -81,6 +82,9 @@ test('six sides by click and by key, beside everything else at every size', asyn
   await expect(id(page, 'tool-name')).toBeVisible({ timeout: 60_000 });
   await id(page, 'tool-finish').click();
 
+  // The panel comes back at the step the tools belong to.
+  await expect(id(page, 'side-cut')).toHaveAttribute('aria-selected', 'true');
+
   // Two parts: the whole bar is there. 1152 and 819 are what 125 % leaves of 1440 and 1024.
   await expect(id(page, 'by-part')).toBeVisible();
   for (const [width, height] of [[1440, 900], [1152, 720], [1024, 768], [819, 614], [768, 1024]] as const) {
@@ -93,6 +97,14 @@ test('six sides by click and by key, beside everything else at every size', asyn
     await id(page, 'side-cut').click();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/six-views-${process.env.FONT ? `${process.env.FONT}-` : ''}${width}.png` });
   }
+  // While a line is drawn across it with the pointer, the tools are not in its way.
+  await expect(id(page, 'split-rail')).toBeVisible();
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-divide').click();
+  await expect(id(page, 'divide-hint')).toBeVisible();
+  await expect(id(page, 'split-rail')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'split-rail')).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).include('.model-view').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 });

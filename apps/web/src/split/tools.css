@@ -1,4 +1,5 @@
 /* The splitting tools of the 3D Splitter (CX-56): their buttons beside the model, and the open one over the whole window. */
+.tool-rail-3d[hidden] { display: none; }
 .tool-rail-3d { position: absolute; left: var(--sp-3); top: var(--sp-3); z-index: 3; display: grid; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }
 .tool-choice { position: relative; }
 .tool-choice > button { display: grid; align-content: center; justify-items: center; gap: 4px; width: max(84px, 6.4em); min-height: 60px; padding: 6px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }

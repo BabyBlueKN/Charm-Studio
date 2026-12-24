@@ -32,6 +32,8 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
 /** The four tools beside the model. `most`: how many parts Split it for me may make. */
 export function SplitToolRail({ most }: { most: number }) {
   const ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate), id = useId();
+  // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
+  const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
   const model = useModel((s) => s.id), looked = useRef<string | null>(null);
   useEffect(() => {
@@ -41,7 +43,7 @@ export function SplitToolRail({ most }: { most: number }) {
   }, [ready, model]);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id)); };
   return (
-    <div className="tool-rail-3d" role="group" aria-label="Ways to split" data-testid="tool-rail">
+    <div className="tool-rail-3d" role="group" aria-label="Ways to split" data-testid="split-rail" hidden={away}>
       {RAIL.map(({ of, name, about, icon: Icon }) => (
         <div className="tool-choice" key={of}>
           <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>

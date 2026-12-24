@@ -48,6 +48,8 @@ export function ModelSplit() {
   const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse'));
   // Another model starts at the first step.
   useEffect(() => { if (opening) goToStep('ready'); }, [opening]);
+  // A splitting tool belongs to the step Cut: the panel is there when it comes back.
+  useEffect(() => { if (tool) goToStep('cut'); }, [tool]);
   return (
     <section className={`model-split${tool}`} aria-label={`3D model ${name}`} data-testid="model-split">
       {tool && <ToolTop />}
