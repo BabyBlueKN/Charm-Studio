@@ -11,7 +11,8 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import { readyDesk } from './readyDesk';
 import type { Found } from './readyJob';
-import type { Steady, Tilted } from './holding';
+import type { GoalLaid, Goals, Steady, Tilted } from './holding';
+import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
@@ -23,7 +24,7 @@ import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
-import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
+import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -48,7 +49,7 @@ export interface PaintedPart { name: string; filament: number; paint?: Uint8Arra
 /** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
 export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
-export type Held = 'tilt' | 'brace' | 'turned' | 'stays';
+export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
@@ -154,18 +155,34 @@ async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>)
     worker.terminate();
   }
 }
-/** The worker that makes supports of our own, kept while there are parts to look at; and what it made, by the shape of the part. */
-let holder: { api: Comlink.Remote<PegWorkerApi>; stopped: Promise<null>; end(): void } | null = null;
+/** The workers that make supports of our own, kept while there are parts to look at: as many as are asked for at once. And what they made, by the shape of the part. */
+interface Holder { api: Comlink.Remote<PegWorkerApi>; stopped: Promise<null>; busy: boolean; end(): void }
+let holders: Holder[] = [];
 const heldOf = new WeakMap<TriMesh, Partial<Record<Held, Mesh>>>();
-function holderNow(): NonNullable<typeof holder> {
-  if (holder) return holder;
+const keepHeld = (mesh: Mesh, made: Partial<Record<Held, Mesh>>): void => { heldOf.set(mesh, { ...heldOf.get(mesh), ...made }); };
+function holderNow(): Holder {
+  const idle = holders.find((h) => !h.busy);
+  if (idle) return idle;
   const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'holding' });
   let stop!: () => void, fails!: (e: Error) => void;
-  const stopped = new Promise<null>((resolve, reject) => { stop = () => resolve(null); fails = reject; }), mine = { api: Comlink.wrap<PegWorkerApi>(worker), stopped, end: (): void => { worker.terminate(); if (holder === mine) holder = null; stop(); } };
+  const stopped = new Promise<null>((resolve, reject) => { stop = () => resolve(null); fails = reject; }), mine: Holder = { api: Comlink.wrap<PegWorkerApi>(worker), stopped, busy: false, end: () => { worker.terminate(); holders = holders.filter((h) => h !== mine); stop(); } };
   stopped.catch(() => undefined);
   worker.onerror = () => { fails(new Error('A support could not be worked out, perhaps because that needs more memory than this browser gives.')); mine.end(); };
-  return (holder = mine);
+  holders.push(mine);
+  return mine;
 }
+/** Null when it was stopped. */
+async function holding<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>): Promise<T | null> {
+  const mine = holderNow();
+  mine.busy = true;
+  try {
+    return await Promise.race([work(mine.api), mine.stopped]);
+  } finally {
+    mine.busy = false;
+  }
+}
+/** The part as it was cut, when it was finished since. */
+const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
 /** A part as it is saved: as it lies, with what holds it. */
 function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
@@ -1540,24 +1557,43 @@ const api = {
   },
   /** A dome tilted, with its own support, or why that is not worth it (CX-58). Takes seconds, beside this worker. `usual`: what points down else. Null when it was stopped. */
   async tilt(key: string, finished: boolean, usual: Vec3): Promise<Tilted | null> {
-    const mesh = shapeOf(key, finished), plain = part(key), { api, stopped } = holderNow(), r = await Promise.race([api.tilt(mesh, plain === mesh ? null : plain, usual), stopped]);
-    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), tilt: r.mesh });
+    const mesh = shapeOf(key, finished), r = await holding((h) => h.tilt(mesh, plainOf(key, mesh), usual));
+    if (r?.mesh) keepHeld(mesh, { tilt: r.mesh });
     return r && r.data;
   },
   /** The same dome standing on its edge, held by a brace. As `tilt`. */
   async brace(key: string, finished: boolean, usual: Vec3): Promise<Tilted | null> {
-    const mesh = shapeOf(key, finished), plain = part(key), { api, stopped } = holderNow(), r = await Promise.race([api.brace(mesh, plain === mesh ? null : plain, usual), stopped]);
-    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), brace: r.mesh });
+    const mesh = shapeOf(key, finished), r = await holding((h) => h.brace(mesh, plainOf(key, mesh), usual));
+    if (r?.mesh) keepHeld(mesh, { brace: r.mesh });
     return r && r.data;
   },
   /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). As `tilt`. */
   async steady(key: string, finished: boolean, stays: boolean): Promise<Steady | null> {
-    const mesh = shapeOf(key, finished), plain = part(key), [way] = api.ways([key], finished), { api: jobs, stopped } = holderNow(), r = await Promise.race([jobs.steady(mesh, plain === mesh ? null : plain, stays ? way!.stands : way!.turned, !stays), stopped]);
-    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), [stays ? 'stays' : 'turned']: r.mesh });
+    const mesh = shapeOf(key, finished), [way] = api.ways([key], finished), r = await holding((h) => h.steady(mesh, plainOf(key, mesh), stays ? way!.stands : way!.turned, !stays));
+    if (r?.mesh) keepHeld(mesh, { [stays ? 'stays' : 'turned']: r.mesh });
     return r && r.data;
   },
+  /** Parts that are each other's mirror image, side by side, such as two eyes or two legs: they are to be laid alike. Not one above the other, as of these people see other sides. */
+  twins(keys: string[], finished: boolean): [string, string][] {
+    return pairsOf(keys.map((k) => shapeOf(k, finished))).map(([a, b]) => [keys[a]!, keys[b]!]);
+  },
+  /** How a part, or two that belong together, lie to look best, to be simple and to be strong. `dome`: what its brace or tilt costs. `tableMm`: the lowest place of the whole figure. As `tilt`. */
+  async goals(list: { key: string; now: Steady | null; dome: GoalCost | null }[], finished: boolean, tableMm: number): Promise<Goals[] | null> {
+    const meshes = list.map(({ key }) => shapeOf(key, finished)), ways = api.ways(list.map(({ key }) => key), finished), mirror = meshes.length > 1 ? mirrored(meshes[0]!, meshes[1]!) : null;
+    const r = await holding((h) => h.goals(list.map(({ key, now, dome }, i) => ({ part: meshes[i]!, plain: plainOf(key, meshes[i]!), usual: { down: ways[i]!.best.down, lay: ways[i]!.turned }, now: now && { what: now.what, grams: now.grams, ...(now.down && { down: now.down }) }, dome })), mirror, tableMm));
+    r?.forEach(({ meshes: made }, i) => keepHeld(meshes[i]!, made));
+    return r && r.map(({ data }) => data);
+  },
+  /** The support of a part that leans for a purpose. 'none': it cannot be made after all; null: it was stopped. */
+  async lean(key: string, finished: boolean, goal: Goal, laid: GoalLaid, tableMm: number): Promise<GoalLaid | 'none' | null> {
+    const mesh = shapeOf(key, finished);
+    let none = false;
+    const r = await holding(async (h) => { const got = await h.lean(mesh, plainOf(key, mesh), laid, tableMm); none = !got; return got; });
+    if (r) keepHeld(mesh, { [goal]: r.mesh });
+    return r ? r.data : none ? 'none' : null;
+  },
   /** Stops working out what holds the parts, and gives the memory back. */
-  noHolding(): void { holder?.end(); },
+  noHolding(): void { for (const h of [...holders]) h.end(); },
   /**
    * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each colour that `inks` gives for `most`,
    * counted from 1. Faces made by a cut get the part's own.

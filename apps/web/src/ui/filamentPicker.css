@@ -74,3 +74,9 @@
 .swatch[data-finish="Matte"]::after { background: color-mix(in srgb, var(--text-2) 12%, transparent); }
 /* Beside its colours a row needs its name more than the small samples. */
 @media (min-width: 861px) and (max-width: 1240px) { .printing-grid .filament-dots { display: none; } .printing-grid .filament-row { grid-template-columns: minmax(0, 1fr) auto; } }
+/* My filaments and My shapes: the same on the phone and the computer. */
+.shared-line { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; }
+.shared-line.off { color: var(--warn-text); }
+.shared-line > .help { flex: none; }
+.phone .shared-line { min-height: 1.75rem; font-size: 0.875rem; }
+.add-panel .shared-line { font-size: var(--fs-xs); }

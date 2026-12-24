@@ -13,28 +13,31 @@ const BRIMS: [PartBrim | '', string][] = [['', 'As the slicer decides'], ['none'
 const IRONINGS: [PartIroning | '', string][] = [['', 'As the slicer decides'], ['off', 'No'], ['topmost', 'Only the very top'], ['top', 'Every flat top']];
 const SEAMS: [PartSeam | '', string][] = [['', 'As the slicer decides'], ['back', 'At the back'], ['nearest', 'At the nearest corner'], ['random', 'Scattered']];
 
-export function PrintExtras({ node, disabled }: { node: SceneNode; disabled?: boolean }) {
+export const PRINT_EXTRAS_HELP = "Small ears help thin, tall parts stay down and snap off after printing. Smoothing the top makes it shiny and flat but takes longer. Saved with print settings, not with Shapes only.";
+
+/** `short`: the panel of the Cookie Cutter, one line for each, with the explanation behind the "?" of the section. */
+export function PrintExtras({ node, disabled, short = false }: { node: SceneNode; disabled?: boolean; short?: boolean }) {
   const set = (extras: Parameters<typeof commands.setPrintExtras>[2]) => attempt(() => commands.setPrintExtras(docStore, node.id, extras));
   return (
-    <div className="print-extras" data-testid="print-extras">
+    <div className={`print-extras${short ? ' short' : ''}`} data-testid="print-extras">
       {!brimFixed(node.kind) && (
-        <label>Help it stick to the plate
+        <label><span>{short ? 'Stick to the plate' : 'Help it stick to the plate'}</span>
           <select value={node.brim ?? ''} disabled={disabled} data-testid="print-brim" onChange={(e) => set({ brim: (e.target.value || null) as PartBrim | null })}>
             {BRIMS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         </label>
       )}
-      <label>Where each layer starts
+      <label><span>{short ? 'Layer start' : 'Where each layer starts'}</span>
         <select value={node.seam ?? ''} disabled={disabled} data-testid="print-seam" onChange={(e) => set({ seam: (e.target.value || null) as PartSeam | null })}>
           {SEAMS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
       </label>
-      <label>Smooth the top
+      <label><span>Smooth the top</span>
         <select value={node.ironing ?? ''} disabled={disabled} data-testid="print-ironing" onChange={(e) => set({ ironing: (e.target.value || null) as PartIroning | null })}>
           {IRONINGS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
       </label>
-      <p className="hint">Small ears help thin, tall parts stay down and snap off after printing. Smoothing the top makes it shiny and flat but takes longer. Saved with print settings, not with Shapes only.</p>
+      {!short && <p className="hint">{PRINT_EXTRAS_HELP}</p>}
     </div>
   );
 }

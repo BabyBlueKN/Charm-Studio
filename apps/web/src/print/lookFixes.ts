@@ -6,7 +6,7 @@ import { requiresGeometryOnly, runPrinting } from '../printing/printing';
 import type { ShownPlate } from '../printing/shownLayers';
 import { setInks, useInks } from '../split/inkChoice';
 import { ownWay } from '../split/holdWords';
-import { holdsNow, partNamed, setLay, setProps, setTilt, standsNow, tiltNow, useModel } from '../split/model';
+import { chooseHold, holdsNow, noSupportNow, partNamed, standsNow, tiltNow, useModel } from '../split/model';
 import { chooseOrder, useOrder } from '../split/plates';
 import { docStore, useApp } from '../state/app';
 import { setSupportOfAll, supportOf } from './designChoices';
@@ -19,7 +19,7 @@ const AIR = new Set<LookRow['kind']>(['air', 'sags', 'floating', 'leans-out', 'u
 
 /** `subject`: of the layers, "model …" or "design …". */
 export function useLookFixes(subject: string): Find {
-  const model = useModel(), noSupport = useInks((s) => s.noSupport), splitOrder = useOrder((s) => s.order), project = useApp((s) => s.project), order = usePrintOrder((s) => s.order);
+  const model = useModel(), noSupport = noSupportNow(useInks((s) => s.noSupport), model.lay), splitOrder = useOrder((s) => s.order), project = useApp((s) => s.project), order = usePrintOrder((s) => s.order);
   const apart = (plate: ShownPlate, run: () => void): LookFix | null => {
     const saved = savedApart(plate);
     return saved.grams >= lookDefaults.saveGrams ? { label: `One on each plate: saves ${aboutWords(saved).replace(/ and .*/, '')}`, run } : null;
@@ -30,13 +30,13 @@ export function useLookFixes(subject: string): Find {
     const part = model.now.parts.find((p) => partNamed(model, p) === row.fault?.part?.name);
     if (!part) return null;
     if (STAND.has(row.kind)) {
-      const h = model.lay.props ? null : standsNow(model, part.key), label = h && { turn: 'Turn it so that it stands', brim: 'Add a brim', prop: 'Hold it with props', nothing: null, none: null }[h.what];
-      return label ? { label, run: () => { if (!useModel.getState().lay.on) setLay(true); setProps(true); } } : null;
+      const h = model.lay.props ? null : standsNow(model, part.key), label = h && { turn: 'Turn it so that it stands', brim: 'Add a brim', prop: 'Hold it with props', own: null, nothing: null, none: null }[h.what];
+      return label ? { label, run: () => chooseHold({ on: true, props: true }) } : null;
     }
     if (row.kind === 'skin') {
       const known = holdsNow(model)[part.key], way = !tiltNow(model, part.key) && known ? ownWay(known) : false, made = way === 'brace' ? known?.brace : way === true ? known?.tilt : undefined;
       // Only where it was worked out that ours marks less.
-      return way && made?.worth && made.shows.marksMm2 < 0.9 * made.usual.marksMm2 ? { label: 'Use our own support', run: () => { if (!useModel.getState().lay.on) setLay(true); setTilt(part.key, way); } } : null;
+      return way && made?.worth && made.shows.marksMm2 < 0.9 * made.usual.marksMm2 ? { label: 'Use our own support', run: () => chooseHold({ on: true, tilt: { [part.key]: way } }) } : null;
     }
     return null;
   };

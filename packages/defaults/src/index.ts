@@ -1306,6 +1306,29 @@ export const braceDefaults = {
 } as const;
 
 /**
+ * What is different when any part leans on a support like that of `shellWayDefaults` (W-65, `holdLeaning` in packages/mesh/src/shellWay.ts). A part smaller than `wholeMm` gets
+ * smaller and closer walls, down to `leastShare` of their size: an eye 20 mm wide has room for three necks then. `leftMm2`: specks too small for a wall may stay without one, all together. Lead defaults, chosen on two real figures. NOTHING HERE HAS BEEN PRINTED.
+ */
+export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm: 4, wallMm: 6, nearMm: 0.03, tipMm2: 1.5, leftMm2: 8, anchors: 8, ribShare: 0.15, ribMm: [3, 12] as readonly [number, number] } as const;
+
+/**
+ * How the parts should lie: best looking, simple or strong (W-65, packages/mesh/src/goalWay.ts, where each number is explained). Lead defaults,
+ * chosen on two real figures by looking at them: NOTHING HERE HAS BEEN PRINTED.
+ * - `flatDeg`: as in `shellWayDefaults`.
+ * - `supportGrams`: fitted to tree support in Bambu Studio (A1, 0.2 mm Standard, PLA Basic) of eight parts, its round lines counted too: 14.7, 8.6, 1.0, 0.9, 0.7, 0.7, 0.2 and 0.1 g where this gives 14.1, 8.3, 1.1, 1.0, 0.6, 1.2, 0.2 and 0.2.
+ * - `domeMm2`: what a dome has to gain by a support of our own, in skin that shows: a shell does, an eye does not.
+ * - `leanShare`, `leanMm2`: a lean has to take at least 1.5 cm2 (about a thumbnail) and two fifths off what spoils the look. Less than that is hard to see beside the rest,
+ *   and a support has to be broken off for it.
+ * - `roughDeg`: with layers of 0.2 mm and lines of 0.42 mm half of a line lies on nothing from there on (from 59 degrees on a slicer puts support there).
+ * - `acrossShare`: Prusament data sheets give PLA about half the strength between layers that it has along them.
+ */
+export const goalWayDefaults = {
+  roughDeg: 45, roughTimes: 0.5, mmMm2: 0.5, leanShare: 0.4, leanMm2: 150, leanMarksMm2: 10, leans: 5, leanEnough: 0.85, leanHeld: 0.25, leanBeside: 0.4,
+  flatDeg: 25, supportGrams: 0.0075, markTimes: 2, gramMm2: 5, leastShare: 0.2, leastMm2: 40, underTimes: 0.33, underMm: 4, underDeg: 45,
+  acrossShare: 0.5, weakFrom: 8, outTimes: 1.25, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 16, domeMm2: 300, tries: 6, apartDeg: 12,
+} as const;
+
+/**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
  * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
  * numbers, and the room has to be found for each filament with the test piece.

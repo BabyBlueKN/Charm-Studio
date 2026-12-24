@@ -35,7 +35,7 @@ Plates on the left, the plate in the middle, choices on the right, one main butt
 
 | | What it does | What it costs |
 |---|---|---|
-| **Best looking** | Marks and wide layer steps go where nobody looks; a dome is tilted and gets its own support | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
+| **Best looking** | Marks and wide layer steps go where nobody looks: a rounded part leans on a support of its own, a dome is tilted or gets its brace | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
 | **Simple** | Least support, flat and firm on the plate | Layer steps where they fall |
 | **Strong** | Layers run along the pull; more walls and thinner layers where it is narrow | Asks where it is held and pulled. More filament. Never a number of kilograms |
 
@@ -99,7 +99,7 @@ Start-up code and other code for the printer goes on as it is: the slicer copies
 
 **Not covered:** the limit on memory counts the slicer itself, not a program that it would start. The slicer is a large program that reads a file from elsewhere: wrong numbers are kept from it as far as we know them, but a mistake of its own cannot be ruled out. A program on the owner's computer can write the sign-in itself, as with the folder for designs; it could also start Bambu Studio itself.
 
-**On a phone:** the same page through the host, with the layers drawn from outside lines only. Not tried on a phone. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
+**On a phone:** the last step of a cookie (`apps/web/src/phone/SaveStep.tsx`) asks the host for the same things with the same code: `useDesignPrint` says what is printed, `useLayersView` draws it. One finger on the slider or on the picture goes through the layers, two turn and zoom, and a list opens from below without covering the picture. All lines are drawn, up to 3 million; above that the page says that it is too much. The layers are dropped as soon as anything changes and when the step is left. Tried in emulated phones, not on a real one. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
 
 ## Slices
 
@@ -112,12 +112,31 @@ About a day each, each useful alone.
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes. **Built 2026-12-23** (`apps/web/src/print/layers.ts` and `LayersPanel.tsx`, drawn by `packages/render/src/layersView.ts`; tests `e2e/print-layers.spec.ts`). The host still has to switch slicing on | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me. **Built 2026-12-23**: see "Look at these" below; tests `printing/lookFor.test.ts`, `print/looks.test.ts`, `e2e/print-look.spec.ts` | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |
-| **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
+| **6** | Best looking, Simple, Strong for all parts at once, with what each costs. **Built 2026-12-23** (`packages/mesh/src/goalWay.ts`, `apps/web/src/split/goals.ts`, `apps/web/src/print/PartWays.tsx`; test `e2e/print-ways.spec.ts`), see [How the parts lie](#how-the-parts-lie-slice-6) | 1 |
 | **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
 | **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
 | **9** | A purge piece of use | a printed block |
 
 **Done means:** a new user gets from parts to layers without help; at most about seven choices in view; the old ways give the same file as before, byte for byte; by keyboard, both themes, 1024 × 768; layers there within 15 s for a cookie set.
+
+## How the parts lie (slice 6)
+
+One choice for all parts of a split figure. None is chosen at first, and then the parts lie, and the files are, as before. Cookie parts are not asked: the standard says how they lie.
+
+- **What shows** comes from the cuts, never from colour: a face with `source` -1 was made by a cut and is hidden, and so is what the figure stands on. Skin that faces steeply down is seen only from below and counts a third.
+- **Best looking:** fewest marks and wide layer lines (skin flatter than 25°) on what shows, then least support. A dome takes the better of its brace and 45°, when that gains 3 cm² or more. Any other part leans when a support of our own holds it and it is clearly better: 1.5 cm² (a thumbnail) and two fifths less of what spoils the look, with 5 mm² for each gram of support and half a square millimetre for each millimetre of height against it, and no more marks where people look. Less than that is hard to see beside the rest, and a support has to be broken off for it.
+- **The support for leaning** (`holdLeaning` in `packages/mesh/src/shellWay.ts`) is the one of the tilted shell, made finer for small parts: thin walls on feet with one empty layer below the part, and small necks into hidden faces. Every tip that would start in the air gets something under it. Hidden faces that are too steep for that get the brace of the shell beside them. Hidden faces are tried first; then also the underside that the figure stands on, and the page says so.
+- **Parts that belong together** are found by their shape, as mirror images side by side, and lie mirrored; if the support of one cannot be made, both lie as for Simple.
+- **Nothing that is likely to fall over is chosen:** each way is judged layer by layer with its support, and else the part lies as for Simple.
+- **First about, then exactly:** all three choices are worked out with a rough support, a few parts at once and the largest first; the exact support is made for the chosen one only.
+- **Simple:** flat and firm on the plate, with little support. The usual way where that is firm already.
+- **Strong:** layers along the pull at the narrowest places, found by cutting the part in slices in many directions. A part that sits in a seat has none. The page never gives a load.
+- **For Simple and Strong** a dome gets its brace only when it would fall over without.
+- **By hand:** one part can be laid otherwise; the choice for all then leaves it alone until it is given back. What is chosen for a part in 3D Splitter counts as by hand too.
+
+**Computed:** the space below overhangs, marks, wide lines, height, narrow sections and the angle of the layers there. **Rules of thumb:** grams of support (fitted to five slices with tree support), what a mark counts against a wide line, when a place counts as narrow. Nothing has been printed.
+
+**Open:** a large body whose hidden faces are few or look sideways stays as for Simple, because nothing we build holds it leaning. Hours are not given, only the height. How well the support breaks off is not known.
 
 ## Look at these (slice 4, 2026-12-23)
 

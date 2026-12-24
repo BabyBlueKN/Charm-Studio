@@ -78,8 +78,8 @@ export function useCanUngroup(d: CookieDesign | null, ids: readonly string[]): C
   }, [d, key, now]);
   return now;
 }
-export function useCanUngroupPicture(n: StampNode): CanUngroup {
-  const d = pictureOf(n);
+export function useCanUngroupPicture(n: StampNode | null): CanUngroup {
+  const d = n && pictureOf(n);
   return useCanUngroup(d, d ? allOf(d) : []);
 }
 export const canUngroupPicture = (n: StampNode): CanUngroup => { const d = pictureOf(n); return canUngroup(d, d ? allOf(d) : []); };

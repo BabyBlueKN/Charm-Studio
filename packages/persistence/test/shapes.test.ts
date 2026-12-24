@@ -21,7 +21,7 @@ describe('my shapes', () => {
     expect(await s.text(goat!.id)).toBeNull();
     expect(await s.remove(goat!.id)).toBeNull();
     expect(await s.rename(goat!.id, 'x')).toBeNull();
-    expect(await s.add([gone])).toEqual([{ ...goat, name: 'Kid' }]);
+    expect(await s.add([gone])).toEqual([{ ...goat, name: 'Kid', at: gone.at }]);
     expect(await s.text(goat!.id)).toBe('drawing of Goat');
   });
 

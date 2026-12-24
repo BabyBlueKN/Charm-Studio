@@ -9,11 +9,13 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planShort, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
 import { braceNotes, domeOptions, gramsOf, standsWords, tiltNotes } from './holdWords';
+import type { WayUp } from '@charm-studio/mesh';
+import { GOAL_NAMES } from './goals';
 import { layVerdict, layWords, touchWords } from './layWords';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
@@ -144,8 +146,8 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
 
 /** How a dome is printed (CX-58): standing with a brace, tilted with its own support, or the usual way. Nothing for a part that is no dome. */
 function TiltChoice({ of, name }: { of: string; name: string }) {
-  const s = useModel(), { busy, holding } = s, has = holdsNow(s)[of], way = s.lay.tilt?.[of], used = tiltNow(s, of), t = way === 'brace' ? has?.brace : has?.tilt;
-  if (!t || way === 'best') return way ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding === of && <span className="spinner" aria-hidden />} Looking for the best way up for it… This can take a minute, and you can go on meanwhile.</small> : null;
+  const s = useModel(), { busy, holding } = s, has = holdsNow(s)[of], way = !goalOf(s, of) && s.lay.tilt?.[of], used = tiltNow(s, of), t = way === 'brace' ? has?.brace : has?.tilt;
+  if (!t || way === 'best') return way ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding.includes(of) && <span className="spinner" aria-hidden />} Looking for the best way up for it… This can take a minute, and you can go on meanwhile.</small> : null;
   if (way && t.problem) return <><small className="warn" role="alert" data-testid="tilt-problem">{way === 'brace' ? 'Its brace' : 'Its own support'} could not be worked out: {t.problem}</small><button type="button" className="btn" disabled={!!busy} data-testid="tilt-drop" onClick={() => setTilt(of, false)}>Print it the usual way</button></>;
   // Offered when all its ways are known, so that none changes under the hand.
   if (!way && t.dome && !has?.brace) return null;
@@ -172,14 +174,14 @@ export function PrintSection() {
   const plate = plateOf(catalog, printer), ways = waysNow(s), list = ways ? now.parts.flatMap((p) => {
     const w = ways.parts[p.key];
     if (!w) return [];
-    const stays = lay.stay.includes(p.key), turns = w.best.down !== w.now.down && w.best.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-6), tilt = tiltNow(s, p.key), steady = steadyNow(s, p.key), stands = standsNow(s, p.key), size = layOf(s, p.key)!.size;
-    const used = tilt ? { supportMm3: ((tilt.grams ?? 0) / GRAMS_PER_CM3) * 1000, touchedMm2: (tilt.hiddenMm2 ?? 0) + tilt.shows.marksMm2, skinTouchedMm2: tilt.shows.marksMm2, shutInMm3: 0 } : steady?.way ?? (turns && !stays ? w.best : w.now), turned = steady?.what === 'turn' || steady?.what === 'brim' || steady?.what === 'prop' ? steady.way! : w.best;
+    const goal = goalOf(s, p.key), laid = laidNow(s, p.key), stays = !goal && lay.stay.includes(p.key), turns = w.best.down !== w.now.down && w.best.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-6), tilt = tiltNow(s, p.key), steady = steadyNow(s, p.key), stands = standsNow(s, p.key), size = layOf(s, p.key)!.size;
+    const used: Pick<WayUp, 'supportMm3' | 'touchedMm2' | 'skinTouchedMm2' | 'shutInMm3'> = tilt ? { supportMm3: ((tilt.grams ?? 0) / GRAMS_PER_CM3) * 1000, touchedMm2: (tilt.hiddenMm2 ?? 0) + tilt.shows.marksMm2, skinTouchedMm2: tilt.shows.marksMm2, shutInMm3: 0 } : laid?.what === 'own' ? { supportMm3: (laid.grams / GRAMS_PER_CM3) * 1000, touchedMm2: laid.cost.marksMm2, skinTouchedMm2: laid.cost.marksMm2, shutInMm3: 0 } : steady?.way ?? laid?.lies.way ?? (turns && !stays ? w.best : w.now), turned = laid ? used : steady?.what === 'turn' || steady?.what === 'brim' || steady?.what === 'prop' ? steady.way! : w.best;
     // Turned so that it stands counts as turned too, and what was left as it stands can be turned again.
-    const moved = !!steady && steady.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-3);
-    return [{ key: p.key, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns: turns || moved || stays, tilt, stands, own: !!supportNow(s, p.key), used, before: w.now, after: stays ? w.best : turned, size, fits: fitsHow(size, plate) !== null }];
+    const moved = [steady?.down, laid?.lies.down].some((d) => d?.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-3));
+    return [{ key: p.key, goal, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns: turns || moved || stays, tilt, stands, own: !!supportNow(s, p.key), used, before: w.now, after: stays ? w.best : turned, size, fits: fitsHow(size, plate) !== null }];
   }) : [];
   const all = (of: 'before' | 'used') => list.reduce((n, p) => ({ supportMm3: n.supportMm3 + p[of].supportMm3, touchedMm2: n.touchedMm2 + p[of].touchedMm2, skinTouchedMm2: n.skinTouchedMm2 + p[of].skinTouchedMm2 }), { supportMm3: 0, touchedMm2: 0, skinTouchedMm2: 0 }), big = list.filter((p) => !p.fits);
-  const needy = list.filter((p) => p.stands && p.stands.lay), propsMade = list.filter((p) => p.own && !p.tilt), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
+  const needy = list.filter((p) => p.stands?.lay && p.stands.what !== 'own'), propsMade = list.filter((p) => p.own && !p.tilt && p.stands?.what !== 'own'), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
   return (
     <Section kind="shape" icon={Layers} title="On the plate" id="model-print" one="save" defaultOpen={false} hint={lay.on ? 'Turned the best way up' : 'As they are'} help={helpLines(`Turning looks at every way ${now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.`, `The support is an estimate: it counts the space under surfaces that lean over more than ${splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.`)}>
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the best way up</label>
@@ -202,12 +204,13 @@ export function PrintSection() {
                   <li key={p.key} data-testid="lay-part">
                     <div>
                       <strong>{p.name}</strong>
+                      {p.goal && <small data-testid="lay-goal">Laid for “{GOAL_NAMES[p.goal]}”, as chosen in Print. What you choose here goes before that.</small>}
                       <small>{p.tilt ? `${p.tilt.kind === 'brace' ? 'Standing up, with a brace' : `Tilted ${shellWayDefaults.tiltDeg}°, with its own support`}: ${gramsOf(p.tilt.grams ?? 0)} of filament to break off and throw away.` : layWords(p.before, p.after, p.turns, p.stays)}</small>
                       {!p.tilt && touchWords(p.used) && <small data-testid="lay-marks">{touchWords(p.used)}</small>}
                       <small>{L.size(p.size, 0)}{p.fits ? '' : ', too big'}</small>
                       {p.used.shutInMm3 > SHUT_IN_MM3 && <small className="warn">This way its hollow inside needs support that cannot be taken out.</small>}
-                      {now.cuts.length > 0 && !p.tilt && !lay.tilt?.[p.key] && !p.stands && <small role="status" data-testid="stands-wait">{s.holding === p.key && <span className="spinner" aria-hidden />} Checking whether it stands while it prints…</small>}
-                      {p.stands && (p.stands.problem ? <small className="warn" data-testid="stands">Whether it stands while it prints could not be worked out: {p.stands.problem}</small> : <small className={p.stands.what === 'none' || (!lay.props && p.stands.what !== 'nothing') ? 'warn' : undefined} data-testid="stands">{standsWords(p.stands, !!lay.props, L.len)}</small>)}
+                      {now.cuts.length > 0 && !p.tilt && !lay.tilt?.[p.key] && !p.stands && <small role="status" data-testid="stands-wait">{s.holding.includes(p.key) && <span className="spinner" aria-hidden />} Checking whether it stands while it prints…</small>}
+                      {p.stands && (p.stands.problem ? <small className="warn" data-testid="stands">Whether it stands while it prints could not be worked out: {p.stands.problem}</small> : <small className={p.stands.what === 'none' || (!lay.props && p.stands.what !== 'nothing' && p.stands.what !== 'own') ? 'warn' : undefined} data-testid="stands">{standsWords(p.stands, !!lay.props, L.len)}</small>)}
                       <TiltChoice of={p.key} name={p.name} />
                     </div>
                     {p.turns && !p.tilt && <button type="button" className="btn" disabled={!!busy} aria-label={p.stays ? `Turn ${p.name}` : `Leave ${p.name} as it stands`} data-testid="lay-turn" onClick={() => setStay(p.key, !p.stays)}>{p.stays ? 'Turn it' : 'Leave it'}</button>}
