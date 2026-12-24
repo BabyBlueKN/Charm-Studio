@@ -44,7 +44,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
   showMenu(x, y, n.name, [
     { heading: many ? `${ids.length} parts` : n.name },
     stamp && { label: 'Edit the picture', icon: PenLine, testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
-    ...(stamp ? lineEntries(stamp, opts.pieces) : []),
+    ...(stamp?.id === id ? lineEntries(stamp, opts.pieces) : []),
     stamp && { label: 'More sizes…', hint: 'Small, medium or large of this cookie', icon: Ruler, testId: 'menu-sizes', run: on(() => openPage('sizes', stamp.id)) },
     stamp && { label: 'Save as my shape…', hint: 'Keep this cookie, to add it to any design', icon: BookmarkPlus, why: savedCookieProblem(p, stamp.id) ?? false, testId: 'menu-save-shape', run: on(() => openSaveShape(stamp.id)) },
     stamp && 'separator',

@@ -16,7 +16,7 @@
 
 ### 2026-12-23 - Ungroup and Group for the lines of a picture (W-68)
 
-- Two sample drawings at 65 mm, in the app: 48 and 42 pieces. The volume of the raised stamp changes by less than 0.00001 % on both, that of the engraved stamp of the first by less than 0.00001 %.
+- Two sample drawings at 65 mm, in the app: 48 and 42 pieces. The volume of the raised stamp changes by less than 0.00001 % on both, and so does that of the engraved stamp.
 - At six other sizes, measured on the walls only: the first drawing within 0.006 %. The second within 0.08 %; a few corners of 0.01 mm are lost there. That is more than the 0.01 % aimed at.
 - Finding the lines takes about 0.5 to 0.6 seconds for the first drawing (up to 1 second the first time) and 0.3 to 0.5 seconds for the second, in a worker, on a computer that also did other work. The aim of 0.5 seconds for the first is not met every time. It is done when the piece is chosen, before the button is pressed.
 - From the press to the new pieces: about 0.3 to 0.5 seconds, in which the page stands still for up to 0.4 seconds. The 3D stamp follows about 3 seconds later.
