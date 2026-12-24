@@ -18,7 +18,7 @@ import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
 import { designColours, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, printWith, setSupportOfAll, supportOf } from './designChoices';
-import { Cards, ColourRow, Fact, Group, Pick } from './parts';
+import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage, type Sliced } from './PrintTab';
 import { shortSpool } from './words';
 import { useDesignPlates } from './useDesignPlates';
@@ -56,8 +56,9 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
     if (files) setSaved({ project: useApp.getState().project, quality, order, files });
   };
   const inTurn = order !== 'layers' && order !== 'plates';
-  /** Rows with the same filament: that it is missing is said once, and the nearest is for all of them. */
-  const alike = (c: DesignColour): DesignColour[] => colours.filter((q) => q.now?.productId === c.now?.productId && q.now?.colour === c.now?.colour);
+  /** One row for each filament, with all that is printed with it. */
+  const rows = [...colours.reduce((m, c) => { const k = c.now ? `${c.now.productId} ${c.now.name} ${c.now.colour}` : c.key; return m.set(k, [...(m.get(k) ?? []), c]); }, new Map<string, DesignColour[]>())];
+  const row = (c: DesignColour, in_: boolean) => <ColourRow key={c.key} line={in_ ? { ...c, have: null } : c} open={open === c.key} disabled={exporting} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(s) => pick(c.on, s.productId, s.colour)} />;
   const pick = (on: DesignColour['on'], productId: string, colour: string): void => {
     const f = catalog?.filaments.find((q) => q.id === productId), k = f?.colours.find((q) => q.name === colour);
     try {
@@ -91,9 +92,15 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         <Group title="Colours" testId="print-colours">
           <MineSwitch />
           <ul className="print-colour-list">
-            {colours.map((c) => (
-              <ColourRow key={c.key} line={alike(c).at(-1) === c ? c : { ...c, have: null }} open={open === c.key} disabled={exporting} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(s) => pick(c.on, s.productId, s.colour)} onNear={(s) => pick(alike(c).flatMap((q) => q.on), s.productId, s.colour)} />
-            ))}
+            {rows.map(([k, all]) => {
+              if (all.length < 2) return row(all[0]!, false);
+              const where = all.map((c) => c.where), hexes = [...new Set(all.flatMap((c) => c.hex ?? []))];
+              return (
+                <ColourGroup key={k} line={{ ...all[0]!, where: `${where.slice(0, -1).join(', ')} and ${where.at(-1)!.replace(/^(Stamp|Cookie|Handle|Lock)/, (w) => w.toLowerCase())}`, ...(hexes.length > 1 && { dots: hexes }) }} says={`${all.length} ${hexes.length ? 'colours' : 'kinds of part'}`} open={open === k} disabled={exporting} onOpen={() => setOpen(open === k ? null : k)} onPick={(s) => pick(all.flatMap((q) => q.on), s.productId, s.colour)}>
+                  {all.map((c) => row(c, true))}
+                </ColourGroup>
+              );
+            })}
           </ul>
         </Group>
       )}

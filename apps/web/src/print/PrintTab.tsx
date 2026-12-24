@@ -13,6 +13,7 @@ import { SpoolsPage } from '../split/Filaments';
 import { goToTab } from '../ui/AppTabs';
 import { Problem } from '../ui/Problem';
 import type { Made } from '../printing/madeFiles';
+import type { ShownPlate } from '../printing/shownLayers';
 import { DesignPrint } from './DesignPrint';
 import { forgetLayers, lookForSlicer, openLayers, sameOf, showLayers, stopLayers, timeWords, useLayers, gramWords, type LayersSource } from './layers';
 import { LayersFacts, LayersStage, type ColourBy } from './LayersPanel';
@@ -61,7 +62,7 @@ export interface Saving {
   save: (made: Made | null) => void;
 }
 /** What the layers would be of; or `none`: why this has no layers, in words. */
-export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean }) | { none: string };
+export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode }) | { none: string };
 /** The three columns. `stage`: what is said over the plate, such as that it is being worked out. */
 export function PrintPage({ name, shown, stage, saving, sliced, children }: { name: string; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind');
@@ -103,7 +104,7 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
           </div>
         )}
         <div className="print-choices" hidden={looking}>{children}</div>
-        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} own={sliced.own === true} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
+        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} own={sliced.own === true} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
           {there === false && <p data-testid="layers-elsewhere">To see the layers, open Charm Studio on the computer that has Bambu Studio.</p>}

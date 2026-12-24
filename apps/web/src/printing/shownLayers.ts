@@ -19,6 +19,16 @@ export const LARGE_PLATE = 2_500_000;
 
 /** Grams that end in the bin, by the slicer's total. `flushed`: out of the nozzle at changes of filament. */
 export interface Thrown { flushed: number; tower: number; piece: number; support: number; brim: number }
+/** What is needed to work out what fewer filaments would save (`print/fewer.ts`). Grams by the slicer's total. */
+export interface Changing {
+  /** The filaments of each layer, in the order they begin. */
+  order: number[][];
+  /** Flushed at a change from one filament to another, on average. */
+  flushes: { from: number; to: number; count: number; grams: number }[];
+  /** For one change; and for all lines of the tower and the purge pieces. */
+  changeSeconds: number;
+  binSeconds: number;
+}
 export interface ShownLayer { /** Top of the layer above the plate, mm. */ z: number; /** Its lines, up to but without `to`. */ from: number; to: number }
 export interface ShownPlate {
   layers: ShownLayer[];
@@ -37,6 +47,7 @@ export interface ShownPlate {
   slicerLayers: number;
   changes: number;
   thrown: Thrown;
+  changing: Changing;
   /** Parts are printed one after another: the height starts again with each. */
   inTurn: boolean;
   /** Names of kinds of line that are not known here. */
@@ -89,6 +100,7 @@ export function showPlate(p: SlicedPlate, large = LARGE_PLATE): ShownPlate {
     filaments: p.filaments.flatMap(({ type, colour, grams }, at) => (grams > 0 ? [{ at, type, colour, grams: scale * grams }] : [])),
     seconds: p.seconds, grams: p.slicerGrams || ours, slicerLayers: p.slicerLayers, changes: p.layers.reduce((s, l) => s + l.changes, 0),
     thrown: { flushed: scale * p.layers.reduce((s, l) => s + l.flushedGrams, 0), tower: of('tower'), piece: of('piece'), support: of('support'), brim: of('brim') },
+    changing: { order: p.layers.map((l) => l.order), flushes: p.flushes.map((f) => ({ ...f, grams: scale * f.grams })), changeSeconds: p.changeSeconds, binSeconds: p.kindSeconds.reduce((s, v, k) => (LINE_KINDS[k] === 'tower' || LINE_KINDS[k] === 'piece' ? s + v : s), 0) },
     inTurn: p.layers.some((l, k) => k > 0 && l.z < p.layers[k - 1]!.z - 0.001), unknown: p.unknown,
   };
 }

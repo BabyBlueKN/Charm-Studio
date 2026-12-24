@@ -30,14 +30,27 @@ interface InkChoice {
   painted: boolean | null;
   /** No support at all, also none from Bambu Studio. */
   noSupport: boolean;
+  /** Filaments that were put together at once, and what was chosen before, as long as nothing else is chosen since. */
+  joined: { words: string; was: Pick<InkChoice, 'chosen' | 'left' | 'joined'>; chosen: InkChoice['chosen']; left: InkChoice['left'] } | null;
   /** `inks`: null for a file without colours. */
   found: { of: object; most: number; inks: Ink[] | null; failed?: string } | null;
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
-const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, found: null, said: null };
+const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, joined: null, found: null, said: null };
 export const useInks = create<InkChoice>(() => START);
 export const setInks = (change: Partial<InkChoice>): void => useInks.setState(change);
+/** Prints these colours of the model with one filament. One step to undo. */
+export function joinInks(hexes: readonly string[], spool: OwnedSpool, words: string): void {
+  const { chosen: before, left: out, joined } = useInks.getState(), chosen = { ...before, ...Object.fromEntries(hexes.map((h) => [h, { productId: spool.productId, colour: spool.colour }])) }, left = out.filter((h) => !hexes.includes(h));
+  setInks({ chosen, left, joined: { words, was: { chosen: before, left: out, joined }, chosen, left } });
+}
+/** What can be undone now. */
+export const joinedNow = ({ joined, chosen, left }: InkChoice): InkChoice['joined'] => (joined && joined.chosen === chosen && joined.left === left ? joined : null);
+export function undoJoin(): void {
+  const j = joinedNow(useInks.getState());
+  if (j) setInks(j.was);
+}
 // Another model has other colours.
 useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') useInks.setState(START); });
 

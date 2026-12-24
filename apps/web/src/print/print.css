@@ -43,6 +43,15 @@
 .print-colour i { flex: none; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .print-colour .print-row > .btn { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; max-width: 64%; height: auto; min-height: 32px; padding: 4px 8px; font-size: var(--fs-sm); line-height: 1.25; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .print-colour .btn > .lucide { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.print-dots { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.print-colour .print-dots i { width: 12px; height: 12px; }
+.print-shades { padding: 4px 0 6px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.print-shades > .print-colour-list { margin: 4px 0 0; padding-left: var(--sp-3); border-left: 2px solid var(--border); }
+.print-fewer { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.print-fewer .print-dots { align-items: center; gap: 5px; margin: 0; }
+.print-fewer i { width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.print-fewer p { margin: 0; }
+.print-fewer .btn { justify-self: start; height: auto; min-height: 32px; white-space: normal; }
 .print-missing { padding: 6px 0; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; overflow-wrap: anywhere; }
 .print-missing strong { color: var(--warn-text); }
 .print-pick { padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
@@ -84,7 +93,7 @@
 .layers-bar input[type='range'] { height: 32px; }
 .layers-hint { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
 
-.layers-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5em, 100%), 1fr)); gap: var(--sp-2); margin: 0; }
+.layers-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(40%, min(7.5em, 100%)), 1fr)); gap: var(--sp-2); margin: 0; }
 .layers-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--bg); }
 .layers-facts dt { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.35; overflow-wrap: anywhere; }
 .layers-facts dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; }

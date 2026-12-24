@@ -38,6 +38,8 @@ export interface SlicedLayer {
   flushedGrams: number;
   /** Changes of filament in it. */
   changes: number;
+  /** The filaments that print something in it, in the order they begin. */
+  order: number[];
 }
 export interface SlicedPlate {
   layers: SlicedLayer[];
@@ -56,6 +58,12 @@ export interface SlicedPlate {
   filaments: { type: string; colour: string; gramsPerCm3: number; /** Of all layers; what the printer pushes out while it gets ready is not in it, nor in the slicer's own total. */ grams: number }[];
   /** Plastic in the lines of each kind, by `LINE_KINDS`: without what is flushed. */
   kindGrams: number[];
+  /** What was flushed at the changes from one filament to another, on average for each pair that there is. */
+  flushes: { from: number; to: number; count: number; grams: number }[];
+  /** How long a change takes: cutting, loading and flushing, without what is then printed on the tower or the purge piece. */
+  changeSeconds: number;
+  /** Time for the lines of each kind, by `LINE_KINDS`, by length and speed. */
+  kindSeconds: number[];
   /** As the slicer says, with getting ready; and up to the first layer. */
   seconds: number;
   readySeconds: number;
@@ -89,7 +97,7 @@ const LARGEST = 1e9;
 /** Unknown kinds of line that are named; the time left that is believed, minutes. */
 const MOST_UNKNOWN = 50, LONGEST_PRINT = 1e6;
 /** What is kept of the settings and totals in the file. */
-const KEPT = new Set(['filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number']);
+const KEPT = new Set(['filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time']);
 
 const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(?<!\\d)(\\d{1,7})${u}`).exec(t)?.[1] ?? 0) * f, 0);
 const numbers = (t: string): number[] => t.split(/[,;]/).map((v) => Number.parseFloat(v)).filter((v) => Math.abs(v) <= LARGEST);
@@ -115,11 +123,16 @@ export class LayerReader {
   private widthOf = new Uint16Array(1 << 16);
   private heightOf = new Uint16Array(1 << 16);
   private n = 0;
-  private readonly found: { z: number; height: number; from: number; to: number; at: number; e: Float64Array; flushed: Float64Array; changes: number }[] = [];
+  private readonly found: { z: number; height: number; from: number; to: number; at: number; e: Float64Array; flushed: Float64Array; changes: number; order: number[] }[] = [];
   private readonly parts = new Map<number, number>([[0, 0]]);
   private readonly unknown = new Set<string>();
   /** Length of filament in the lines, for each filament and kind. */
   private readonly drawn = new Float64Array(MOST_FILAMENTS * LINE_KINDS.length);
+  private readonly timed = new Float64Array(LINE_KINDS.length);
+  /** The change that goes on, or was the last; and all of them, by from and to. */
+  private last: { count: number; mm: number } | null = null;
+  private readonly pairs = new Map<number, { count: number; mm: number }>();
+  private changeClock = 0;
   /** Time by length and speed so far, s, and what the slicer said was left at that moment. */
   private clock = 0;
   private readonly said: [clock: number, left: number][] = [];
@@ -206,7 +219,7 @@ export class LayerReader {
       if (l && Math.abs(z) <= LARGEST) l.z = z;
     } else if (t.startsWith('; CHANGE_LAYER')) {
       if (this.found.length >= this.limits.layers) throw new LayersError('too-large', 'This print has too many layers to show.');
-      this.found.push({ z: 0, height: 0, from: this.n, to: this.n, at: this.clock, e: new Float64Array(MOST_FILAMENTS), flushed: new Float64Array(MOST_FILAMENTS), changes: 0 });
+      this.found.push({ z: 0, height: 0, from: this.n, to: this.n, at: this.clock, e: new Float64Array(MOST_FILAMENTS), flushed: new Float64Array(MOST_FILAMENTS), changes: 0, order: [] });
     } else if (t.startsWith('; start printing object')) {
       this.marked = true;
       this.part = this.partFrom(t);
@@ -216,7 +229,7 @@ export class LayerReader {
     else if (t.startsWith('; CP_TOOLCHANGE_WIPE')) { this.kind = TOWER; this.changing = false; }
     else if (t.startsWith('; FLUSH_START')) this.flushing = true;
     else if (t.startsWith('; FLUSH_END')) this.flushing = false;
-    else if (t.startsWith('; MACHINE_END_GCODE_START')) { this.ended = true; this.found.push({ z: 0, height: 0, from: this.n, to: this.n, at: this.clock, e: new Float64Array(MOST_FILAMENTS), flushed: new Float64Array(MOST_FILAMENTS), changes: 0 }); }
+    else if (t.startsWith('; MACHINE_END_GCODE_START')) { this.ended = true; this.found.push({ z: 0, height: 0, from: this.n, to: this.n, at: this.clock, e: new Float64Array(MOST_FILAMENTS), flushed: new Float64Array(MOST_FILAMENTS), changes: 0, order: [] }); }
   }
   /** In thousandths of a mm. */
   private small(t: string): number {
@@ -236,7 +249,13 @@ export class LayerReader {
     for (; i < to && b[i]! >= 48 && b[i]! <= 57; i++) v = v * 10 + b[i]! - 48;
     // Numbers above are not filaments: T1000 and T255 are for the printer itself.
     if (i === from + 1 || v >= MOST_FILAMENTS) return;
-    if (v !== this.filament && this.found.length && !this.ended) this.found.at(-1)!.changes++;
+    if (v !== this.filament && this.found.length && !this.ended) {
+      this.found.at(-1)!.changes++;
+      const key = this.filament * MOST_FILAMENTS + v, had = this.pairs.get(key) ?? { count: 0, mm: 0 };
+      had.count++;
+      this.pairs.set(key, had);
+      this.last = had;
+    }
     if (v !== this.filament) this.changing = true;
     this.filament = v;
   }
@@ -304,16 +323,23 @@ export class LayerReader {
       while (turn <= 1e-9) turn += 2 * Math.PI;
       mm = r * turn;
     }
-    if (this.speed > 0) this.clock += Math.max(mm, Math.abs(z - this.z), mm || z !== this.z ? 0 : Math.abs(e)) / this.speed;
+    const took = this.speed > 0 ? Math.max(mm, Math.abs(z - this.z), mm || z !== this.z ? 0 : Math.abs(e)) / this.speed : 0;
+    this.clock += took;
     const layer = this.found.at(-1);
+    if (this.changing && this.last && layer && !this.ended) this.changeClock += took;
     if (e && layer && !this.ended && (!this.changing || this.flushing)) {
       layer.e[this.filament]! += e;
-      if (this.flushing) layer.flushed[this.filament]! += e;
+      if (this.flushing) {
+        layer.flushed[this.filament]! += e;
+        if (this.last) this.last.mm += e;
+      }
     }
     if (layer && !this.ended && e > 0 && mm > 0 && !this.changing) {
       const own = this.kind;
       if (this.pieces.length && !NOT_PIECE.has(own) && this.pieces.some((q) => inArea(q, this.x, this.y) && inArea(q, x, y))) this.kind = PIECE;
       this.drawn[this.filament * LINE_KINDS.length + this.kind]! += e;
+      this.timed[this.kind]! += took;
+      if (layer.order.at(-1) !== this.filament && !layer.order.includes(this.filament)) layer.order.push(this.filament);
       if (r > 0) {
         const step = r > this.limits.curveMm ? 2 * Math.acos(1 - this.limits.curveMm / r) : Math.PI / 2, k = Math.max(1, Math.min(720, Math.ceil(turn / step)));
         let px = this.x, py = this.y;
@@ -365,12 +391,15 @@ export class LayerReader {
     for (let i = 0; i < n; i++) if (this.filamentOf[i]! >= count) count = this.filamentOf[i]! + 1;
     const heavy = (f: number) => within(densities[f] ?? densities[0], 0.01, 30, 1.24), perMm = Array.from({ length: count }, (_, f) => ((Math.PI * (within(wide[f] ?? wide[0], 0.5, 5, 1.75) / 2) ** 2) / 1000) * heavy(f));
     const gramsOf = (e: Float64Array): number[] => perMm.map((g, f) => Math.max(0, e[f]! * g));
-    const layers = found.slice(0, last).map((l, k): SlicedLayer => ({ z: l.z, heightMm: l.height, from: l.from, to: l.to, seconds: Math.max(0, time(found[k + 1]?.at ?? this.clock) - time(l.at)), grams: gramsOf(l.e), flushedGrams: gramsOf(l.flushed).reduce((s, g) => s + g, 0), changes: l.changes }));
+    const layers = found.slice(0, last).map((l, k): SlicedLayer => ({ z: l.z, heightMm: l.height, from: l.from, to: l.to, seconds: Math.max(0, time(found[k + 1]?.at ?? this.clock) - time(l.at)), grams: gramsOf(l.e), flushedGrams: gramsOf(l.flushed).reduce((s, g) => s + g, 0), changes: l.changes, order: l.order }));
+    const pairs = [...this.pairs], changes = pairs.reduce((s, [, p]) => s + p.count, 0), loading = within(numbers(has('machine_load_filament_time'))[0], 0, 600, 0) + within(numbers(has('machine_unload_filament_time'))[0], 0, 600, 0);
     const hex = (c: string | undefined): string => (/^#[0-9a-f]{6}/i.exec(c?.trim() ?? '')?.[0] ?? '#808080').toUpperCase();
     return {
       layers, count: n, xy: this.xy.slice(0, 4 * n), kind: this.kindOf.slice(0, n), filament: this.filamentOf.slice(0, n), part: this.partOf.slice(0, n), width: this.widthOf.slice(0, n), height: this.heightOf.slice(0, n),
       parts: [...this.parts.keys()], filaments: perMm.map((_, f) => ({ type: (types[f] ?? '').trim().slice(0, 40), colour: hex(colours[f]), gramsPerCm3: heavy(f), grams: layers.reduce((s, l) => s + l.grams[f]!, 0) })),
       kindGrams: LINE_KINDS.map((_, k) => perMm.reduce((g, one, f) => g + one * this.drawn[f * LINE_KINDS.length + k]!, 0)),
+      flushes: pairs.map(([key, p]) => { const from = Math.floor(key / MOST_FILAMENTS), to = key % MOST_FILAMENTS; return { from, to, count: p.count, grams: (p.mm * (perMm[to] ?? 0)) / p.count }; }),
+      changeSeconds: changes ? loading + this.changeClock / changes : 0, kindSeconds: [...this.timed],
       seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: numbers(has('total layer number'))[0] ?? 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60),
     };
   }

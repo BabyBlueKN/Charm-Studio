@@ -1,5 +1,5 @@
 /** The layers of a plate (W-65): in the middle the lines up to a layer, with the slider below them, and on the right what they cost and mean. */
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { LayersView } from '@charm-studio/render';
 import { LINE_GROUPS, type LineGroup, type ShownPlate } from '../printing/shownLayers';
 import { useShownTheme } from '../ui/theme';
@@ -69,7 +69,7 @@ export function LayersStage({ plate, name, widthMm, depthMm, by, old }: { plate:
 }
 
 /** `names`: of the filaments, by colour, as they were chosen on the page. */
-export function LayersFacts({ plate, printer, by, onBy, names, own }: { plate: ShownPlate; printer: string | null; by: ColourBy; onBy: (by: ColourBy) => void; names: ReadonlyMap<string, string>; own: boolean }) {
+export function LayersFacts({ plate, printer, by, onBy, names, own, note }: { plate: ShownPlate; printer: string | null; by: ColourBy; onBy: (by: ColourBy) => void; names: ReadonlyMap<string, string>; own: boolean; /** What could be done about it. */ note?: ReactNode }) {
   const thrown = thrownList(plate.thrown), bin = thrown.reduce((s, l) => s + l.grams, 0);
   return (
     <>
@@ -83,6 +83,7 @@ export function LayersFacts({ plate, printer, by, onBy, names, own }: { plate: S
         {thrown.length > 0 && <div data-testid="layers-bin"><h3>Thrown away</h3>{thrown.map((l) => <Fact key={l.what} label={l.what[0]!.toUpperCase() + l.what.slice(1)}>{gramWords(l.grams)}</Fact>)}</div>}
         <p className="print-hint">Time and filament are Bambu Studio’s own figures. How much of it is thrown away is worked out here.{own && ' Support made by Charm Studio counts as part of the model here.'}</p>
       </section>
+      {note}
       <section className="print-group" aria-labelledby="layers-legend">
         <h2 id="layers-legend">What you see</h2>
         <div className="segmented" role="radiogroup" aria-label="Colour by" data-testid="layers-by">

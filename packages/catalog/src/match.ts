@@ -25,6 +25,9 @@ export function labDistance([l1, a1, b1]: Lab, [l2, a2, b2]: Lab): number {
 }
 export const colourDistance = (a: string, b: string): number => labDistance(labOf(a), labOf(b));
 
+/** How much colour there is in it: 0 for black, grey and white, above 8 it is no longer called grey. */
+export const chromaOf = (hex: string): number => { const [, a, b] = labOf(hex); return Math.hypot(a, b); };
+
 const spoolOf = (p: FilamentProduct, c: FilamentProduct['colours'][number]): Spool => ({ productId: p.id, vendor: p.vendor, product: p.name, type: p.type, finish: p.finish, colour: c.name, code: c.code, hex: c.hex[0]!.slice(0, 7) });
 /** All colours of these filaments that are one plain colour. Support material and see-through spools are left out. */
 export const plainSpools = (products: readonly FilamentProduct[]): Spool[] =>

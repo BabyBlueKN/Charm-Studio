@@ -4,7 +4,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import { sampleCode, type Sample } from '../src/printing/layersSample';
+import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
 
 type Lit = { measure(): { geometries: number; lines: number; ms: number; share: number } };
@@ -170,6 +172,68 @@ test('parts one after another: the slider follows the print, not the height; tex
   await expect(id(page, 'layer-height')).toHaveText('4.0 mm above the plate');
   await id(page, 'layer-slider').press('ArrowRight');
   await expect(id(page, 'layer-height')).toHaveText('0.2 mm above the plate');
+});
+
+test('one row for each filament; where most is thrown away, alike shades can be printed as one, and that can be undone', async ({ page }) => {
+  test.setTimeout(400_000);
+  const h = await host(page), filaments = (b: Buffer): number => (JSON.parse(strFromU8(unzipSync(b)['Metadata/project_settings.config']!)) as { filament_colour: string[] }).filament_colour.length;
+  h.sample = { layers: 40, flush: 80, grams: [30, 30] };
+  await page.goto('/');
+  // Orange, a red brown and amber.
+  await split(page, ['0.93 0.42 0.1', '0.72 0.3 0.12', '0.95 0.6 0.2']);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').selectOption('N2S');
+  await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
+  await id(page, 'print-painted').selectOption('painted');
+  await id(page, 'print-support').selectOption('none');
+  const row = page.locator('[data-testid=print-colours] > .print-colour-list > li');
+  await expect(row).toHaveCount(3);
+  await layers(page);
+  expect(filaments(h.sent[0]!)).toBe(3);
+  await expect(id(page, 'layers-fewer').locator('p')).toHaveText(/^Print .+ in .+ too: saves about \d+ g and \d+ (minutes|hours)\.$/);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await shot(page, 'fewer-1440');
+
+  await id(page, 'layers-join').click();
+  await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'true');
+  await expect(id(page, 'layers-side').getByTestId('print-joined')).toContainText('now printed in');
+  // Undone, the layers are those of the choices again.
+  await id(page, 'layers-side').getByTestId('print-join-undo').click();
+  await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'false');
+  await expect(id(page, 'print-joined')).toHaveCount(0);
+  await id(page, 'layers-join').click();
+  await layers(page);
+  await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'false');
+  expect(filaments(h.sent[1]!)).toBe(2);
+
+  await id(page, 'view-choices').click();
+  await expect(row).toHaveCount(2);
+  const group = row.filter({ has: id(page, 'print-shades') });
+  await expect(group.locator('.print-dots i')).toHaveCount(2);
+  await id(page, 'print-shades').click();
+  await expect(group.getByTestId('print-colour')).toHaveCount(2);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  for (const what of ['choices', 'layers']) {
+    await id(page, `view-${what}`).click();
+    await settle(page);
+    expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), what).toEqual([]);
+  }
+  const font = await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await textSize(page, 2);
+  for (const what of ['layers', 'choices']) {
+    await id(page, `view-${what}`).click();
+    await settle(page);
+    expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), `${what}, 200 %`).toEqual([]);
+    await shot(page, `fewer-large-${what}`);
+  }
+  await textSize(page, 1);
+  await font.evaluate((e) => (e as Element).remove());
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  // One shade can still be left out, or get its own.
+  await group.getByTestId('print-colour').last().getByTestId('print-filament').click();
+  await group.getByTestId('print-leave').check();
+  await expect(group.getByTestId('print-colour').last()).toContainText('takes the nearest');
+  await id(page, 'print-leave').uncheck();
 });
 
 for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in small windows, with large letters and a wide font, ${theme}`, async ({ page }) => {
