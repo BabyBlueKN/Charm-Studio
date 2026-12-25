@@ -21,6 +21,8 @@ export interface ManyColourSizes {
   mostOnHead: number;
   /** ...or less than this of the lower part, as hair does. */
   mostBelow: number;
+  /** ...which is then hair, and covers less than this share of the skin: a figure lying on its back has its one body colour not below either. */
+  mostHair: number;
   /** This much of the height from the top counts as the head, and as much from the ground as the lower part. */
   headShare: number;
   /** Two colours are one in light and shade when their hues are within this, degrees, and their lightness is within `shadeLight` of each other... */
@@ -95,7 +97,7 @@ export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonl
 }
 
 /** Whether a figure has several large colours, a dress, hair and skin, and not one body colour that its head and its lower part both have. `paint`: without shades. */
-export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uint8Array, sizes: Pick<ManyColourSizes, 'largeShare' | 'leastLarge' | 'mostOnHead' | 'mostBelow' | 'headShare'>): boolean {
+export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uint8Array, sizes: Pick<ManyColourSizes, 'largeShare' | 'leastLarge' | 'mostOnHead' | 'mostBelow' | 'mostHair' | 'headShare'>): boolean {
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
   const third = sizes.headShare * (hi - lo), sum = new Map<number, number>(), up = new Map<number, number>(), down = new Map<number, number>();
@@ -110,7 +112,7 @@ export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uin
     if (z < lo + third) { down.set(c, (down.get(c) ?? 0) + a); low += a; }
   }
   const [main, ...rest] = [...sum].sort((a, b) => b[1] - a[1]);
-  return !!main && rest.filter(([, a]) => a >= sizes.largeShare * all).length >= sizes.leastLarge && ((up.get(main[0]) ?? 0) < sizes.mostOnHead * top || (down.get(main[0]) ?? 0) < sizes.mostBelow * low);
+  return !!main && rest.filter(([, a]) => a >= sizes.largeShare * all).length >= sizes.leastLarge && ((up.get(main[0]) ?? 0) < sizes.mostOnHead * top || (main[1] < sizes.mostHair * all && (down.get(main[0]) ?? 0) < sizes.mostBelow * low));
 }
 
 /** How much of a groove each side of each triangle lies in, 0 to 1: how fast the evened skin bends inward across it. */

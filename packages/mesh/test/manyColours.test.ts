@@ -70,6 +70,8 @@ it('leaves a figure of one body colour, or of one that its head and legs have, t
   // A body with a belly and a shell; the same with a hat; a dress with a face and hair above it; hair that is the largest colour over a skirt.
   expect(box((z, y) => (Math.abs(z) < 25 ? (y < -12 ? 1 : y > 12 ? 2 : 0) : 0))).toBe(false);
   expect(box((z, y) => (z > 60 ? 3 : Math.abs(z) < 25 && y < -12 ? 1 : 0))).toBe(false);
+  // One body colour, lying on its back: two others below, none of it.
+  expect(box((z) => (z < -45 ? 1 : z < -25 ? 2 : 0))).toBe(false);
   expect(box((z, y) => (z < 25 ? 0 : y < 0 ? 1 : 2))).toBe(true);
   expect(box((z, y) => (z < -15 ? 1 : y < -10 ? 2 : 0))).toBe(true);
 });
