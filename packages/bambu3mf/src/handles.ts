@@ -81,5 +81,5 @@ export function buildHandlesProject({ project, catalog, presets, meshes, plateOf
     ...project, nodes, rootIds: ids,
     printing: { ...project.printing, printer: setup, filaments: [filament], plates: Array.from({ length: plateCount }, (_, k) => ({ id: `handles-${k + 1}`, name: plateCount > 1 ? `Handles ${k + 1}` : 'Handles' })) },
   };
-  return buildBambuProject({ project: job, catalog, presets, plan, geometry, plateOf: plates, meshes: placedMeshes });
+  return buildBambuProject({ project: job, catalog, presets, plan, geometry, plateOf: plates, meshes: placedMeshes, estimate: true });
 }

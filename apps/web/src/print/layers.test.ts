@@ -31,6 +31,14 @@ describe('showLayers', () => {
     expect(kept!.made).toBe(file);
     expect(file.told).not.toHaveBeenCalled();
   });
+  it('weighs each filament for the Inventory: the slicer takes the place of the estimate, of all plates of the file', async () => {
+    const of = { productId: null, vendor: 'Example', name: 'PLA', colourName: 'Blue', hex: '#1F79E5' }, uses = plate.filaments.map(() => ({ of, grams: 999 })), one = (at: number) => plate.filaments.reduce((n, f) => (f.at === at ? n + f.grams : n), 0);
+    await showLayers(source({ make: () => Promise.resolve(made({ file: 'x.3mf', bytes, job: { subject: 'a', name: 'A', about: true, uses } })) }), tools(2));
+    const job = useLayers.getState().kept!.made.files[0]!.job!;
+    expect(job.about).toBe(false);
+    expect(one(0)).toBeGreaterThan(0);
+    expect(job.uses.map((u) => u.grams)).toEqual(uses.map((_, i) => expect.closeTo(2 * one(i), 6)));
+  });
   it('slices stamps and cutters apart one after the other', async () => {
     const t = tools(1);
     await showLayers(source({ make: () => Promise.resolve(made({ file: 's.3mf', bytes, side: 'stamps' }, { file: 'c.3mf', bytes, side: 'cutters' })), plates: [{ key: 's', plate: 1, side: 'stamps' }, { key: 'c', plate: 1, side: 'cutters' }] }), t);

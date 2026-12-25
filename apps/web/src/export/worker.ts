@@ -74,7 +74,7 @@ const api = {
   /** The parts of a figure as a Bambu Studio project with a filament for every colour. */
   async figure(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
-    const r = buildFigureProject({ ...job, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
+    const r = buildFigureProject({ ...job, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
   },
   /**
