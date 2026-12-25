@@ -469,16 +469,18 @@ export const splitterDefaults = {
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, half the width of a line from a 0.4 mm nozzle. The line has teeth of that size
    * only, so it is laid less stiff (`evenMm`) and no further off than `mostMm`: the tip of an iris stays where the picture has it.
+   * `thin` (thinBits.ts): bits narrower than one printed line (`lineMm`) or smaller than `dotMm2`, in a colour further than `unlike` from the
+   * picture there, take the colour round them; colours less than `same` apart are one (both of 441). NOT TESTED on prints.
    */
-  alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25 },
+  alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 } },
+  /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
+  fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1 },
   /**
    * Heal colours (packages/mesh/src/heal.ts, where each number is explained; CX-66; owner, 2026-12-24: "similar to healing or patch tool in
    * Photoshop"). Yellow patches of a few mm with a smudge round them on brown hair, on a figure of 150 mm, set the first sizes. The brush is
    * `brushMm` wide to begin with, between the ends of `brushRangeMm`. A stroke keeps at most `strokeMost` points, and `undoMost` of the
    * marks made last can be taken back one by one: each keeps the whole model. Chosen on two figures, NOT TESTED on prints.
    */
-  /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
-  fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1 },
   heal: { reachMm: 16, mostReachMm: 64, mostMm2: 300, smudgeMm: 3, rimMm: 0.2, roundMm: 3, differs: 6, mostDiffers: 14, leastShare: 0.12, goneShare: 0.0002, holeMm2: 1.5, brushMm: 4, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, strokeMost: 300, undoMost: 30 },
   /** A planned part follows the colour line of a model made ready no further than this from the edge it was planned with, mm (`carryChoice`): as far as `colourLines` may lay a line. */
   carriedMm: 0.6,
