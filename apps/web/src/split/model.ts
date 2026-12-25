@@ -1682,7 +1682,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     }
     if (!r.part) throw new Unchanged(r.done.left ? 'This could not be done to this model without harm, so nothing was changed.' : 'There was nothing to change.');
     // Named only where it did something: a version from before refuses a step with it.
-    const jobs = r.done.through || r.done.left?.includes('through') ? step.ready.jobs : step.ready.jobs.filter((j) => j !== 'through');
+    const jobs = step.ready.jobs.filter((j) => (j !== 'through' || r.done.through || r.done.left?.includes('through')) && (j !== 'picture' || r.done.picture));
     stored = { ...step, ready: { ...step.ready, jobs, done: r.done } };
     made = [partOf(r.part, old.way, old.number)];
     health = r.health;

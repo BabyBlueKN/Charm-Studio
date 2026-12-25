@@ -98,6 +98,15 @@ describe('the version of the step', () => {
     const old = step({ repair: { holes: 0, doubled: 0, turned: 0, joined: 1 } }, { sizes: before });
     expect(read(old)!.cuts).toEqual([old]);
   });
+  it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {
+    const { picture: _p, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), jobs = ['picture', 'colours'], now = step({ picture: { triangles: 70 }, colours }, { jobs });
+    expect(read(old)!.cuts).toEqual([old]);
+    expect(read(now)!.cuts).toEqual([now]);
+    for (const bad of [step({ picture: { triangles: 70 }, colours }, { jobs, sizes: older }), step({ picture: { triangles: 70 } }, { jobs }), step({ picture: { triangles: -1 }, colours }, { jobs }), step({ colours }, { jobs, sizes: { ...readySizes(), picture: { stepMm: 0.2 } } })]) expect(read(bad)).toBeNull();
+    // It is a part of the colours, never a line of its own.
+    expect(readyReport([now])).toEqual({ done: ['2 colour lines made even', '1 speck of colour cleaned away'], not: 'Not needed: repairs, loose bits, smoothing and simplifying.', left: null });
+    expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).not.toContain('undefined');
+  });
   it('a new one names the job, with its settings and counts', () => {
     const jobs = ['repair', 'through', 'smooth'], now = step({ through: with3 }, { jobs });
     expect(read(now)!.cuts).toEqual([now]);

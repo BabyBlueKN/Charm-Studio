@@ -28,7 +28,7 @@ import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
-import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
+import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -214,6 +214,8 @@ let triangleColours: Promise<Uint8Array | null> | null = null;
 let mixedTriangles: Uint8Array | null = null;
 /** Of each of those the colour on it that is furthest from its own (`triangleColours`): what it shows a line of beside a seam. */
 let strayColours: Uint8Array | null = null;
+/** The picture of the model that is open, read, once its colours were asked for: the colours are fixed along it. */
+let readPicture: { width: number; height: number; data: Uint8ClampedArray } | null = null;
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
@@ -301,7 +303,7 @@ function localColours(mesh: Mesh, rgb: Uint8Array): Uint8Array {
 /** The colours of the model as it was opened, for the jobs that make it ready. `lost`: it has some, and they could not be read. */
 async function paintOf(): Promise<{ paint: ReadyPaint | null; lost: boolean }> {
   const rgb = await (triangleColours ??= coloursByTriangle());
-  return { paint: rgb && !missing ? { rgb, mixed: mixedTriangles } : null, lost: missing || (!!look && !rgb) };
+  return { paint: rgb && !missing ? { rgb, mixed: mixedTriangles, ...(readPicture && look && 'uv' in look && placed && { picture: { ...readPicture, uv: look.uv, on: { positions: placed.positions, indices: placed.indices } } }) } : null, lost: missing || (!!look && !rgb) };
 }
 /** Models whose colours were fixed: a plan goes by the colours as they came (`liesUpon`). */
 const fixed = new WeakSet<Mesh>();
@@ -357,6 +359,7 @@ async function coloursByTriangle(): Promise<Uint8Array | null> {
   onlyPicture = null;
   if (!image) return null;
   const { width: w, height: h, data } = image;
+  readPicture = { width: w, height: h, data };
   // The middle, and halfway from there to each corner.
   const at = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]] as const;
   for (let t = 0; t < n; t++) {
@@ -697,7 +700,7 @@ const api = {
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
-    triangleColours = objects = mixedTriangles = strayColours = null;
+    triangleColours = objects = mixedTriangles = strayColours = readPicture = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -1257,7 +1260,7 @@ const api = {
     const engine = await ready(), shown = part(key), mesh = planned.get(shown) ?? shown, rgb = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     let on: Int32Array | null = null;
-    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, Uint8Array.from((on ??= liesOn(shown, mesh)), (t) => chosen[t] ?? 0)));
+    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, carryChoice(mesh, chosen, shown, (on ??= liesOn(shown, mesh)), splitterDefaults.carriedMm)));
     const D = splitterDefaults, n = mesh.indices.length / 3;
     let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
     const lies = placed && fixed.has(mesh) ? liesUpon(mesh, placed) : mesh.source;
