@@ -1,5 +1,9 @@
 ## Changelog
 
+### 2026-12-25 - Number boxes: what is typed right after another number is taken
+
+- A number box showed the old number for about a millisecond after a new one was given, and was then drawn again. What was typed just then was added behind the old number (300, then 100, gave 300100, which was refused), so a figure could be opened at the size before. The box is now drawn once.
+
 ### 2026-12-25 - Touch up colours: what an independent review found
 
 - **Bambu Studio project: each colour keeps its own filament** when another colour was touched up everywhere. Before, every colour after the one that was gone got its neighbour's filament, or the project could not be saved.
@@ -15,6 +19,10 @@
 - What it takes for a stripe: an area about as large as the clicked one, that meets its neighbour along a good part of its edge, and that is painted in the two colours or a mix of them. So a cuff, the chest, lace, hair and the dress beside a sleeve stay as they are (`packages/mesh/src/stripes.ts`, sizes in `splitterDefaults.fill.stripes`).
 
 ## Test results
+
+### 2026-12-25 - Number boxes: what is typed right after another number is taken
+
+- `mesh-size.spec.ts`, the figure of 1.9 m, failed on GitHub and here, on main as well: 3 of 6 times. The order of events in the browser showed why. After the change: 20 of 20 with that order looked at, and the whole file 4 times over without a failure (12 of 12).
 
 ### 2026-12-25 - Touch up colours: what an independent review found
 
