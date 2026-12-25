@@ -179,8 +179,8 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     // A band over the hair, from one side of the head to the other.
     const hair = names.indexOf('Hair');
     if (hair >= 0) for (let i = 1; i < parts.length; i++) if (free(i) && parts[i]!.kind !== 'small' && facts[i]!.left > 0.25 * (f.left - f.right) && facts[i]!.right < -0.25 * (f.left - f.right) && (parts[i]!.beside.get(hair) ?? 0) > 0.6 * line(i) && facts[i]!.top < facts[hair]!.top + 0.05 * tall) { names[i] = 'Hair band'; break; }
-    // What the arms or the sleeves come out of, above what stands on the ground.
-    const top = facts.map((_, i) => i).filter((i) => free(i) && parts[i]!.kind !== 'small' && Math.abs(facts[i]!.x) < 0.04 * tall && facts[i]!.top < f.z && (parts[i]!.beside.get(0) ?? 0) > 0 && facts[i]!.z > facts[0]!.z && [...arms, ...sleeves].some((a) => parts[i]!.beside.has(a))).sort((a, b) => facts[b]!.area - facts[a]!.area)[0];
+    // What the arms or the sleeves come out of, above what stands on the ground; a flower held before it lies further in front.
+    const top = facts.map((_, i) => i).filter((i) => free(i) && parts[i]!.kind !== 'small' && Math.abs(facts[i]!.x) < 0.04 * tall && facts[i]!.y < 0.095 * tall && facts[i]!.top < f.z && (parts[i]!.beside.get(0) ?? 0) > 0 && facts[i]!.z > facts[0]!.z && [...arms, ...sleeves].some((a) => parts[i]!.beside.has(a))).sort((a, b) => facts[b]!.area - facts[a]!.area)[0];
     if (top !== undefined) names[top] = 'Bodice';
     // A layer round the body, below that.
     const wide = facts[0]!.left - facts[0]!.right;
