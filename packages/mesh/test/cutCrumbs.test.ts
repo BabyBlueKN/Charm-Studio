@@ -15,5 +15,7 @@ it('leaves out what came loose inside and what is too small to print, and keeps 
   // The body; an inside corner; a piece with skin of the figure; a tiny piece with skin; an inside piece too large to be left out.
   expect(crumbs(cube(40, 12), cube(6, 0), cube(6, 6), cube(3, 12), cube(12, 0))).toEqual([false, true, false, true, false]);
   // What was chosen stays, however small; so does the largest of the rest.
-  expect(crumbs(cube(3, 0, true), cube(3.5, 0))).toEqual([false, false]);
+  expect(crumbs(cube(1, 0, true), cube(3.5, 0))).toEqual([false, false]);
+  // Of several chosen pieces, the claws of a foot, only a speck is left out.
+  expect(crumbs(cube(5, 12, true), cube(3, 12, true), cube(1, 12, true), cube(40, 12))).toEqual([false, false, true, false]);
 });

@@ -163,6 +163,21 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts).toHaveLength(7);
     expect(toast.mock.calls.at(-1)![0]).toContain('Hat');
   });
+  it('cuts a sleeve off the body also when the bare arm on it came off before, and leaves the arm its name (CX-67)', async () => {
+    open();
+    const cutOff: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+    workerForTest({
+      // The arm, in many small triangles, looks like all of the sleeve; most of the skin of the sleeve is on the body.
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async (object: string, key: string) => object === 'Sleeve' && key === '0.1', home: async () => '0.2',
+      rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string) => { cutOff.push(key); return { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }; },
+    } as never);
+    const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;
+    useModel.setState({ plan: { ...now().plan!, items: ['Arm', 'Sleeve'].map(one) } });
+    await cutPlan();
+    expect(cutOff).toEqual(['0', '0.2']);
+    expect(now().names).toEqual({ '0.1': 'Arm', '0.2.1': 'Sleeve', '0.2.2': 'Body' });
+  });
   it('draws the plan again with what then comes off', async () => {
     const { drawn } = open();
     setPlanItem(0, { shellSeam: 'rim' });

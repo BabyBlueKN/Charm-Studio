@@ -1650,6 +1650,17 @@ const api = {
     for (let t = 0; t < on.length; t++) if (mesh.source[t]! >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (on[t]) mine += a; }
     return mine >= splitterDefaults.manyColours.allShare * all;
   },
+  /** Which of these parts has the most skin of what `object` chose: a small part in fine triangles can have more of them than a large one. */
+  home(object: string, keys: string[]): string | null {
+    let best: string | null = null, most = 0;
+    for (const key of keys) {
+      const mesh = part(key), on = unpackChoice(mesh, object);
+      let area = 0;
+      for (let t = 0; t < on.length; t++) if (on[t] && mesh.source[t]! >= 0) area += triangleArea(mesh.positions, mesh.indices, t);
+      if (area > most) [best, most] = [key, area];
+    }
+    return best;
+  },
   /** Which of these parts has most of what `object` chose, or null when none has any of it. */
   locate(object: string, keys: string[]): string | null {
     let best: string | null = null, most = 0;

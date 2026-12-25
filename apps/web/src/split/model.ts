@@ -2955,9 +2955,10 @@ export async function cutPlan(most?: number): Promise<void> {
           continue;
         }
         // Anywhere on the planned part or what came of it: an ear on a head cut off before, the yellow under a tail.
-        const among = get().now.parts.map((p) => p.key).filter(ours), at = await ask((a) => a.locate(item.object, among));
+        const among = get().now.parts.map((p) => p.key).filter(ours), found = await ask((a) => a.locate(item.object, among));
         if (me !== session) return;
-        if (!at) throw new Error('It is no longer there.');
+        if (!found) throw new Error('It is no longer there.');
+        let at = found;
         if (item.band) {
           // Off the part it goes round, once that has come off itself: the cut goes through all that lies behind the line.
           const round = items.find((i) => !i.band && i.object === item.band!.round), named = get().names[at];
@@ -3019,10 +3020,15 @@ export async function cutPlan(most?: number): Promise<void> {
         }
         // Come loose already by a cut beside it: there is nothing left to cut.
         if (get().now.parts.length > 1 && (await ask((a) => a.isAll(item.object, at)))) {
+          // Not where only a small thing that lies on it has come off, as a bare arm in its sleeve: then most of its skin is elsewhere.
+          const home = await ask((a) => a.home(item.object, among));
           if (me !== session) return;
-          if (item.name) renamePart(at, item.name);
-          made.push(at);
-          continue;
+          if (!home || home === at) {
+            if (item.name) renamePart(at, item.name);
+            made.push(at);
+            continue;
+          }
+          at = home;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
         const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? (item.suggested === 'seat' ? 'auto' : 'plug') : item.connector;

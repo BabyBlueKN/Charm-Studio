@@ -9,16 +9,19 @@ export interface CutCrumbSizes {
   insideMm3: number;
   /** Any piece no longer than this, mm, is left out: too small to be printed and put in its place. */
   longMm: number;
+  /** The same for a piece of what was chosen, beside a larger one: less, as the claws of a foot are chosen together and small. */
+  chosenMm: number;
 }
 
-/** Which parts of a cut are left out as crumbs. Never what was chosen, nor the largest of the rest. Triangles with source -1 are faces of cuts. */
+/** Which parts of a cut are left out as crumbs. Never the largest of what was chosen, nor of the rest. Triangles with source -1 are faces of cuts. */
 export function cutCrumbs(parts: readonly { mesh: TriMesh & { source: Int32Array }; volumeMm3: number; chosen: boolean }[], sizes: CutCrumbSizes): boolean[] {
-  const rest = parts.filter((p) => !p.chosen), body = rest.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), rest[0]!);
+  const most = (chosen: boolean) => { const all = parts.filter((p) => p.chosen === chosen); return all.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), all[0]!); }, piece = most(true), body = most(false);
   return parts.map((p) => {
-    if (p.chosen || p === body) return false;
+    if (p === piece || p === body) return false;
     const { positions: q, indices: x, source } = p.mesh, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const v of x) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[3 * v + k]!); hi[k] = Math.max(hi[k]!, q[3 * v + k]!); }
-    if (Math.max(...hi.map((v, k) => v - lo[k]!)) <= sizes.longMm) return true;
+    if (Math.max(...hi.map((v, k) => v - lo[k]!)) <= (p.chosen ? sizes.chosenMm : sizes.longMm)) return true;
+    if (p.chosen) return false;
     let skin = 0, all = 0;
     for (let t = 0; t < source.length; t++) { const a = triangleArea(q, x, t); all += a; if (source[t]! >= 0) skin += a; }
     return p.volumeMm3 <= sizes.insideMm3 && skin <= sizes.skinShare * all;
