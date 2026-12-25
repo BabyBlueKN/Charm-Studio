@@ -34,11 +34,15 @@ for (const theme of ['light','dark']) test('open shapes in '+theme, async ({page
   await input.waitFor({state:'attached'});
   await page.getByTestId('open').click();
   await page.getByTestId('designs-open-input').setInputFiles({ name:'mm.stl', mimeType:'model/stl', buffer:Buffer.from(stl(30)) });
-  await expect(page.getByText(/guessed millimetres/)).toBeVisible();
+  await expect(page.getByTestId('shape-height')).toHaveValue('30');
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-15,-15,0,15,15,30]]);
   await pick('inch.stl',Buffer.from(stl(2)));
-  await expect(page.getByText(/guessed inches/)).toBeVisible();
+  // 2 of something: the usual height, as in the 3D Splitter, until the person says what it is.
+  await expect(page.getByTestId('shape-height')).toHaveValue('150');
+  await expect(page.getByTestId('shape-in-file')).toHaveText('In the file: 2, no unit');
+  await page.getByRole('button',{name:'in',exact:true}).click();
+  await expect(page.getByTestId('shape-height')).toHaveValue('50.8');
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-25.4,-25.4,0,25.4,25.4,50.8]]);
   await page.evaluate(text => {

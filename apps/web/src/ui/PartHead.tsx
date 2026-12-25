@@ -32,7 +32,7 @@ export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: b
       {picture && <div className="part-frame">{picture}</div>}
       <div className="part-title">
         <h2 aria-description={help}>
-          <input className="name-input" aria-label="Name" title="Click to change the name" defaultValue={n.name} key={n.name} disabled={locked} data-testid="part-name"
+          <input className="name-input" aria-label="Name" title={`${n.name}\nClick to change the name`} defaultValue={n.name} key={n.name} disabled={locked} data-testid="part-name"
             onBlur={(e) => {
               try {
                 commands.rename(docStore, n.id, e.target.value);
@@ -46,7 +46,7 @@ export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: b
               e.stopPropagation();
               if (e.key === 'Enter') e.currentTarget.blur();
             }} />
-          {suffix && <span>{suffix}</span>}{mode && <span>({mode})</span>}
+          {suffix && <span className="part-kind">{suffix}</span>}{mode && <span>({mode})</span>}
           {locked && <span className="tag">locked</span>}
         </h2>
         {size ? <p data-testid={n.kind === 'stamp' ? 'stamp-info' : 'part-size'}>{L.size(size, 2)}</p> : <p aria-hidden="true">&nbsp;</p>}
