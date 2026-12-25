@@ -212,6 +212,8 @@ export interface PlanState {
   part: string;
   items: PlanItem[];
   shown: PlanShown;
+  /** The same with the part lit up whose row is pointed at. */
+  lit?: PlanShown;
   /** A part of the plan being changed by clicks. */
   edit: { index: number; ops: PlanOp[]; steps: number; objects: string[] } | null;
   /** Some part is too big for the printer: straight cuts are made after these. */
@@ -2606,6 +2608,8 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
 
 /** The words for why a planned part pays. */
 /** What choosing it saves, or why it is left out, in a few words: the whole of it is in `planWhy`. */
+/** Not worth it on its own, and nothing else to say about it: these stand under one line of the list. */
+export const savesLittle = (i: PlanItemData & Pick<PlanItem, 'drawn'>): boolean => !i.drawn && !i.chosen && !i.limited && !i.band && i.why !== 'same';
 export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
   if (i.drawn) return 'Along the line you changed';
   if (i.why === 'same') return 'Same colour as the body';
@@ -2750,10 +2754,31 @@ async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
     const shown = await ask((a) => a.planShow(plan.part, shownObjects(plan), edit));
     const now = get().plan;
     if (me !== session || mine !== showing || !now || now.part !== plan.part || (edit ? now.edit?.index !== edit.index : !!now.edit)) return;
-    set({ finding: null, plan: { ...now, shown, ...(edit && { edit: { index: edit.index, ops: shown.ops ?? edit.ops, steps: shown.steps ?? 0, objects: shown.objects ?? shownObjects(now) } }) } });
+    const { lit: _, ...rest } = now;
+    set({ finding: null, plan: { ...rest, shown, ...(edit && { edit: { index: edit.index, ops: shown.ops ?? edit.ops, steps: shown.steps ?? 0, objects: shown.objects ?? shownObjects(now) } }) } });
   } catch (e) {
     if (me === session && mine === showing) set({ finding: null, problem: words(e) });
   }
+}
+/** Lights up on the model the part of the plan whose row is pointed at, ticked or not; null: none is. A short wait, so that going over the list is free. */
+let lighting = 0;
+export function lightPlanItem(index: number | null): void {
+  clearTimeout(lighting);
+  const plan = get().plan;
+  if (!plan) return;
+  if (index === null) { if (plan.lit) { const { lit: _, ...rest } = plan; set({ plan: rest }); } return; }
+  const item = plan.items[index], me = session;
+  if (!item?.object || plan.edit) return;
+  lighting = window.setTimeout(async () => {
+    const p = get().plan, mine = lighting;
+    if (!p || p.edit || get().busy) return;
+    // One that is not ticked comes last, so that the others keep their colours.
+    const objects = shownObjects(p), list = objects[index] ? objects : [...objects, item.object];
+    try {
+      const lit = await ask((a) => a.planLit(p.part, list, objects[index] ? index : list.length - 1)), now = get().plan;
+      if (me === session && mine === lighting && now && now.items === p.items && !now.edit) set({ plan: { ...now, lit } });
+    } catch { /* the plan stays as it is shown */ }
+  }, splitterDefaults.lightAfterMs);
 }
 /** Changes by clicks wait for the one before, so that each adds to what the last one made. */
 function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typeof showPlan>[0] | null, mine = editNo): Promise<void> {
@@ -2982,6 +3007,13 @@ export async function cutPlan(most?: number): Promise<void> {
             made.push(limb);
             hold(item, limb, was);
           }
+          continue;
+        }
+        // Come loose already by a cut beside it: there is nothing left to cut.
+        if (get().now.parts.length > 1 && (await ask((a) => a.isAll(item.object, at)))) {
+          if (me !== session) return;
+          if (item.name) renamePart(at, item.name);
+          made.push(at);
           continue;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.

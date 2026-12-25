@@ -255,8 +255,8 @@ function View() {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [!!dots]); // eslint-disable-line react-hooks/exhaustive-deps
-  const planShown = plan && { ...plan.shown, picks: [] };
-  useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, plan?.shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const planNow = plan && (plan.lit ?? plan.shown), planShown = planNow && { ...planNow, picks: [] };
+  useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, planNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another size or way up: show all of it again.
   useEffect(() => {
     const p = useModel.getState().now.parts[0];

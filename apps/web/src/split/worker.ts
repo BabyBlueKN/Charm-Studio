@@ -27,11 +27,11 @@ import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, wi
 import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
-import { CLEANUP, closedParts, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { CLEANUP, closedParts, crumbsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
-import { colourCandidates, colourParts, findLimbs, severalColours, withoutShades, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { colourCandidates, figureParts, findLimbs, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { asSaved, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -686,7 +686,8 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
   if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
   const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-  const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
+  let c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
+  if (c && clean && crumbsIn(clean.cleanup) && !Array.isArray(object)) { const crumb = cutCrumbs(c.parts, splitterDefaults.cutCrumbs); c = { ...c, parts: c.parts.filter((_, i) => !crumb[i]) }; }
   const done = c?.parts ?? r.parts, from = straight ? line! : Array.isArray(object) ? null : { mesh: whole, on: unpackChoice(whole, object) }, own = fix ? await ownSides(done.map((p) => p.mesh), fix, from && { ...from, rest: done.map((p) => !p.chosen) }) : null;
   const made = handOn(key, own ? done.map((p, i) => ({ ...p, mesh: own.list[i]! })) : done, c);
   // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
@@ -1281,11 +1282,10 @@ const api = {
     let many: ColourPart[] | null = null;
     if (paint && rgb && placed) {
       const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most, D.manyColours.paletteOne), beside = neighboursOf(mesh.indices, mesh.positions.length / 3);
-      const fine = withoutShades(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), D.manyColours, own, beside);
-      if (severalColours(mesh, fine, D.manyColours)) {
-        many = colourParts(mesh, fine, D.manyColours, beside);
-        paint = fine;
-        for (const q of many) for (const t of q.fringe) paint[t] = q.colour;
+      const fine = figureParts(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), own, D.manyColours, beside);
+      if (fine) {
+        many = fine.parts;
+        paint = fine.paint;
         colours = c.map((q) => q.rgb);
         // Without the body, the largest. What lies on a part goes with it unless it comes off by itself, as an eye on a face.
         many.forEach((q, i) => {
@@ -1507,7 +1507,9 @@ const api = {
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
     const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
     // The ones that pay, at most as many as allowed: limbs first, then the eyes and the mouth, then the ones that save most, a mirrored pair both or neither.
-    const taken = withinRoom(ideas, Math.max(0, most - 1), (i) => /(^| )eye$|^Mouth$/.test(i.name) || ((!!many || (!!one && one.body >= 0)) && i.why === 'natural'));
+    const face = (i: PartIdea): boolean => /(^| )eye$|^Mouth$/.test(i.name) || ((!!many || (!!one && one.body >= 0)) && i.why === 'natural');
+    // Of the things on a figure of several colours the largest first: with few parts allowed, hair and a dress before a flower.
+    const bySize = ideas.map((i) => (many ? { ...i, gainMm3: areaOf(i.triangles) } : i)), room = withinRoom(bySize, Math.max(0, most - 1), face), taken = new Set(ideas.filter((_, k) => room.has(bySize[k]!)));
     const order = new Map(ideas.map((i, k) => [i, k]));
     const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     // How many main colours the body has once the parts of the plan are off, with what else stays on it.
@@ -1544,6 +1546,8 @@ const api = {
     });
     return { ...planShape(shown, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },
+  /** The planned parts with one of them lit up, the others faint: what a person points at in the list. */
+  planLit: (key: string, objects: string[], lit: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),
   /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
   async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
     const mesh = part(key);
@@ -1609,6 +1613,13 @@ const api = {
     const loop = lineOf(key, cut);
     if (!loop) throw new Error('This cut has no line to put dots on.');
     return placeDots(seamSkinOf(key, false), loop, splitterDefaults.placeDots, { ...SEAM_SIZES, ...splitterDefaults.seam });
+  },
+  /** Whether a part is all there is of what `object` chose: it came loose by a cut beside it, as arms do from between two sleeves. */
+  isAll(object: string, key: string): boolean {
+    const mesh = part(key), on = unpackChoice(mesh, object);
+    let mine = 0, all = 0;
+    for (let t = 0; t < on.length; t++) if (mesh.source[t]! >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (on[t]) mine += a; }
+    return mine >= splitterDefaults.manyColours.allShare * all;
   },
   /** Which of these parts has most of what `object` chose, or null when none has any of it. */
   locate(object: string, keys: string[]): string | null {

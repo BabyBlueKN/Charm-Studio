@@ -40,10 +40,15 @@ export interface ManyColourSizes {
   leastMm2: number;
   /** ...and when at least this share of its edge lies in a groove, as that of a flower laid on... */
   grooveShare: number;
-  /** ...or two colours cover this share of it each, as those of an eye: a wrong spot has one. */
+  /** The body is the largest part that reaches down into this share of the height, with at least this share of the skin of the largest of all. */
+  bodyLow: number;
+  bodyShare: number;
+  /** ...or two colours cover this share of it each, as those of an eye: a wrong spot has one (see `grooveShare`). */
   secondShare: number;
   /** A small plain piece goes with a patterned thing that has its colour and this much of its edge. */
   cuffShare: number;
+  /** A part with at least this share of its skin in a planned part is that part, come loose already. */
+  allShare: number;
   /** Borders are evened over this, mm. */
   evenMm: number;
   /** The skin bends inward this much per mm in a groove: from the first on it counts, from the second on fully. */
@@ -121,7 +126,8 @@ export function groovesOf({ positions: p, indices: x }: TriMesh, near: Int32Arra
   for (let t = 0; t < n; t++) for (let j = 0; j < 3; j++) {
     const o = near[3 * t + j]!;
     if (o < 0) continue;
-    const d = [0, 1, 2].map((k) => mid[3 * o + k]! - mid[3 * t + k]!), l = Math.hypot(...d) || 1, rise = d.reduce((s, v, k) => s + v * (normal[3 * t + k]! - normal[3 * o + k]!), 0) / l;
+    const dx = mid[3 * o]! - mid[3 * t]!, dy = mid[3 * o + 1]! - mid[3 * t + 1]!, dz = mid[3 * o + 2]! - mid[3 * t + 2]!, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    const rise = (dx * (normal[3 * t]! - normal[3 * o]!) + dy * (normal[3 * t + 1]! - normal[3 * o + 1]!) + dz * (normal[3 * t + 2]! - normal[3 * o + 2]!)) / l;
     if (rise <= 0) continue;
     // Bent inward: the neighbour rises on the side the skin looks to. Per mm, not over less than half a mm.
     const turn = rise / Math.max(0.5, l / mmScale);
@@ -297,4 +303,28 @@ function evenLabels({ indices: x }: TriMesh, label: Int32Array, area: Float64Arr
     for (const i of list) if (v[i]! > best[i]!) { best[i] = v[i]!; take[i] = l; }
   }
   todo.forEach((t, i) => { label[t] = take[i]!; });
+}
+
+/** The parts with the one all others come off first: the largest that goes down to near the ground, a skirt or a coat; long hair can be larger than that. */
+export function bodyFirst(mesh: TriMesh, parts: readonly ColourPart[], { bodyShare, bodyLow }: Pick<ManyColourSizes, 'bodyShare' | 'bodyLow'>): ColourPart[] {
+  const { positions: p, indices: x } = mesh;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
+  const at = parts.findIndex((q) => q.areaMm2 >= bodyShare * parts[0]!.areaMm2 && q.triangles.some((v, t) => v && p[3 * x[3 * t]! + 2]! < lo + bodyLow * (hi - lo)));
+  if (at <= 0) return [...parts];
+  // Neighbours are told by their place in the list.
+  const order = [at, ...parts.map((_, i) => i).filter((i) => i !== at)], to = new Map(order.map((o, i) => [o, i]));
+  return order.map((o) => ({ ...parts[o]!, beside: new Map([...parts[o]!.beside].map(([k, l]) => [to.get(k) ?? k, l])) }));
+}
+
+/**
+ * The parts of a figure of several large colours, the body first, with the colours they are told by (`paint`, a place in `colours` or 255 for
+ * none); null for a figure of one body colour. `palette`: the place of the colour of each triangle, `own`: that colour itself.
+ */
+export function figureParts(mesh: TriMesh, palette: Uint8Array, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): { parts: ColourPart[]; paint: Uint8Array } | null {
+  const paint = withoutShades(mesh, palette, colours, sizes, own, near);
+  if (!severalColours(mesh, paint, sizes)) return null;
+  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near), sizes);
+  for (const q of parts) for (const t of q.fringe) paint[t] = q.colour;
+  return { parts, paint };
 }

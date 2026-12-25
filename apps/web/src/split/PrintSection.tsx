@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, movedWords, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
+import { cancelPlanEdit, movedWords, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
@@ -77,6 +77,8 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
   const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
   const usual = useModel((m) => m.pegs.gapMm);
+  // What is not worth it on its own stands under one line, opened when one of it is taken (CX-67).
+  const folded = items.flatMap((i, k) => (savesLittle(i) ? [k] : [])), fold = folded.length > 1, [rest, setRest] = useState(false), showAll = rest || folded.some((k) => items[k]!.on);
   let shade = 0;
   const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));
   if (edit) {
@@ -94,42 +96,45 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       </>
     );
   }
+  const row = (item: PlanState['items'][number], i: number) => (
+    <li key={i} data-testid="plan-item" onPointerEnter={() => lightPlanItem(i)} onPointerLeave={() => lightPlanItem(null)} onFocus={() => lightPlanItem(i)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) lightPlanItem(null); }}>
+      <label className="plan-take">
+        <input type="checkbox" checked={item.on} disabled={blocked} aria-label={`Cut off ${item.name || `part ${i + 1}`}`} onChange={(e) => setPlanItem(i, { on: e.target.checked })} />
+        <span className="swatch" style={{ background: tints[i] }} aria-hidden />
+      </label>
+      <span className="plan-what">
+        {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
+        {planShort(item) && <small>{planShort(item)}</small>}
+      </span>
+      <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
+      <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : JOIN_NAMES[planJoin(item, all)]}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : JOIN_NAMES[planJoin(item, all)]} <ChevronDown aria-hidden /></button>
+      <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
+      {open === i && item.on && !item.band && (
+        <div className="plan-joint" data-testid="plan-joint">
+          <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
+          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' && <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={blocked} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />}
+          {seamOf(item) && (
+            <details className="more-options">
+              <summary data-testid="plan-more">More options</summary>
+              <div role="radiogroup" aria-label={`Where the seam of ${item.name || `part ${i + 1}`} lies`} className="seam-choice" data-testid="plan-seam">
+                {seamOptions(item).map((o) => (
+                  <label key={o.seam} className={`strategy ${seamOf(item) === o.seam ? 'on' : ''}`}><input type="radio" name={`plan-seam-${i}`} checked={seamOf(item) === o.seam} disabled={blocked} data-testid={`plan-seam-${o.seam}`} onChange={() => setPlanItem(i, { shellSeam: o.seam })} />
+                    <span><strong>{o.name}</strong><span className="hint block">{seamHint(o)}</span></span></label>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+    </li>
+  );
   return (
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}</p>
       <ul className="choice-list plan-list" data-testid="plan-list">
-        {items.map((item, i) => (
-          <li key={i} data-testid="plan-item">
-            <label className="plan-take">
-              <input type="checkbox" checked={item.on} disabled={blocked} aria-label={`Cut off ${item.name || `part ${i + 1}`}`} onChange={(e) => setPlanItem(i, { on: e.target.checked })} />
-              <span className="swatch" style={{ background: tints[i] }} aria-hidden />
-            </label>
-            <span className="plan-what">
-              {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
-              {planShort(item) && <small>{planShort(item)}</small>}
-            </span>
-            <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
-            <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : JOIN_NAMES[planJoin(item, all)]}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : JOIN_NAMES[planJoin(item, all)]} <ChevronDown aria-hidden /></button>
-            <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
-            {open === i && item.on && !item.band && (
-              <div className="plan-joint" data-testid="plan-joint">
-                <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
-                {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' && <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={blocked} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />}
-                {seamOf(item) && (
-                  <details className="more-options">
-                    <summary data-testid="plan-more">More options</summary>
-                    <div role="radiogroup" aria-label={`Where the seam of ${item.name || `part ${i + 1}`} lies`} className="seam-choice" data-testid="plan-seam">
-                      {seamOptions(item).map((o) => (
-                        <label key={o.seam} className={`strategy ${seamOf(item) === o.seam ? 'on' : ''}`}><input type="radio" name={`plan-seam-${i}`} checked={seamOf(item) === o.seam} disabled={blocked} data-testid={`plan-seam-${o.seam}`} onChange={() => setPlanItem(i, { shellSeam: o.seam })} />
-                          <span><strong>{o.name}</strong><span className="hint block">{seamHint(o)}</span></span></label>
-                      ))}
-                    </div>
-                  </details>
-                )}
-              </div>
-            )}
-          </li>
-        ))}
+        {items.map((item, i) => (fold && folded.includes(i) ? null : row(item, i)))}
+        {fold && <li className="plan-rest"><button type="button" className="btn" aria-expanded={showAll} disabled={folded.some((k) => items[k]!.on)} data-testid="plan-rest" onClick={() => setRest(!rest)}><ChevronDown aria-hidden /> {folded.length} {folded.every((k) => items[k]!.kind === 'colour') ? 'small ones' : 'more, worth little'}</button><HelpMark name="Why are these apart?">Taking them off saves little: each costs a seam and a part to glue. They stay in one piece with what they lie on, in their own colour. Tick any you want off all the same.</HelpMark></li>}
+        {fold && showAll && folded.map((i) => row(items[i]!, i))}
       </ul>
       {items.some(plugged) && (
         <details className="more-options">

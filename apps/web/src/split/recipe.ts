@@ -46,7 +46,7 @@ export const seamsOf = (step: CutStep): number => ('seams' in step ? (step.seams
 export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'band'] as const).some((k) => k in step) || ('object' in step && !Array.isArray(step.object) && (step.cleanup ?? 0) >= END_CLEANUP) ? step : { ...step, seams: CLEANUP });
 
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 14;
+export const CLEANUP = 15;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */

@@ -1,6 +1,7 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { choiceShape, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { choiceShape, figureParts, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { frontFromEyes, nameParts } from './figure';
 
 /** What lights up, in the part's own place. */
 export interface PickShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
@@ -22,16 +23,25 @@ export interface PickShown {
 const D = splitterDefaults;
 export const pickSizes = (): PickSizes => ({ ...D.pick, mostColours: D.filaments.most, limbs: D.limbs, limbEdge: { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, loop: D.edgeCut });
 
+/** The areas of a figure of several large colours, hair, face, sleeves and dress, with their names as in the plan of Split it for me; null for any other. */
+function namedParts(mesh: TriMesh, rgb: Uint8Array): { triangles: Uint8Array; name: string | null }[] | null {
+  const { of, colours } = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), palette = withoutSpecks(mesh, mesh.source ? of.map((c, t) => (mesh.source![t] === -1 ? 255 : c)) : of, D.project.leastPatchMm2), list = colours.map((c) => c.rgb);
+  const found = figureParts(mesh, palette, list, (t) => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!], D.manyColours);
+  if (!found) return null;
+  const total = found.parts.reduce((s, q) => s + q.areaMm2, 0), front = frontFromEyes(mesh, found.parts.slice(1), total) ?? [0, -1, 0];
+  return nameParts(mesh, found.parts, list, { front }).map((name, i) => ({ triangles: found.parts[i]!.triangles, name: name || 'Body' }));
+}
+
 export class PickJob {
   readonly model: PickModel;
   private readonly near: Int32Array;
   private readonly on: Uint8Array;
   constructor(private readonly mesh: TriMesh, colours: Uint8Array | null) {
-    this.model = pickModel(mesh, pickSizes(), { colours });
+    this.model = pickModel(mesh, pickSizes(), { colours, parts: colours && namedParts(mesh, colours) });
     this.near = this.model.inner?.tree.neighbours ?? neighboursOf(mesh.indices, mesh.positions.length / 3);
     this.on = new Uint8Array(mesh.indices.length / 3);
   }
-  /** What was found that has a name, the arms and legs first; of two with the same name both, told apart by a number. */
+  /** What was found that has a name, the arms and legs first and what has only a colour and a place last; of two with the same name both, told apart by a number. */
   names(): PickName[] {
     const list: PickName[] = [];
     this.model.things.forEach((g) => {
@@ -41,7 +51,7 @@ export class PickJob {
       const own = g.triangles.find((t) => thingAt(this.model, t) === this.model.things.indexOf(g));
       if (own !== undefined) list.push({ name: same ? `${g.name} ${same + 1}` : g.name, triangle: own });
     });
-    return list.sort((a, b) => a.name.localeCompare(b.name));
+    return list.sort((a, b) => Number(a.name.includes(',')) - Number(b.name.includes(',')) || a.name.localeCompare(b.name));
   }
   /** The triangle under a click, and the place on it. */
   touch(from: Vec3, way: Vec3): PickTouch | null {

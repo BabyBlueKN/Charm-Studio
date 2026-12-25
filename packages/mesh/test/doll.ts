@@ -30,7 +30,7 @@ function noise(p: Vec3, size: number, seed: number): number {
 }
 
 /** `edgeMm`: how fine it is. `raggedMm`: how far a colour runs over its border; `patches`: how many spots of a wrong colour. */
-export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true } = {}): Doll {
+export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false } = {}): Doll {
   const L = LOOKS[look], shapes: { part: DollPart; f: Inside; lo: Vec3; hi: Vec3 }[] = [], H = L.head, hz = L.headZ, w = L.waistZ, top = w + 2.1 * L.bodice;
   const ball = (c: Vec3, r: Vec3): Inside => { const least = Math.min(...r); return (p) => least * (1 - Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])); };
   const rod = (a: Vec3, b: Vec3, r: number, r2 = r): Inside => { const d = [0, 1, 2].map((k) => b[k]! - a[k]!), l = d.reduce((q, v) => q + v * v, 0); return (p) => { const t = Math.max(0, Math.min(1, d.reduce((q, v, k) => q + v * (p[k]! - a[k]!), 0) / l)); return r + t * (r2 - r) - Math.hypot(...p.map((v, k) => v - a[k]! - t * d[k]!)); }; };
@@ -72,6 +72,8 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
     }
     for (const [part, t] of [['braid flower', 0.35], ['low flower', 0.8]] as const) { const p = way(t), c: Vec3 = [p[0] + 1, p[1] - L.braid * 0.85, p[2]]; add(part, petals(c, [0.1, -1, 0], L.braid * 0.42), ...near_(c, L.braid * 0.7)); }
   }
+  // Small things that change colour only in layers where others do so already.
+  if (buttons) for (const k of [0.3, 0.55, 0.8]) { const c: Vec3 = [0, -(L.waist + (L.bodice - L.waist) * k) * 0.8 - 0.6, w + k * (top - w)]; add('flower', ball(c, [2.6, 2, 2.6]), ...near_(c, 2.6)); }
   const box = { min: [0, 1, 2].map((k) => (k === 2 ? 0 : Math.min(...shapes.map((q) => q.lo[k]!)) - 1.137 - 0.071 * k)) as Vec3, max: [0, 1, 2].map((k) => Math.max(...shapes.map((q) => q.hi[k]!)) + 1) as Vec3 };
   /** The shape a place lies deepest in, or nearest to. */
   const deepest = (p: Vec3): { part: DollPart; f: number } => {

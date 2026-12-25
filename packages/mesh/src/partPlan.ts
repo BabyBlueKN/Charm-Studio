@@ -11,7 +11,7 @@ import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 import { bestWayUp } from './wayUp';
-import { seamsOf, suggestCut, type PlateBox, type SplitSizes } from './autoSplit';
+import { fitsStanding, seamsOf, suggestCut, type PlateBox, type SplitSizes } from './autoSplit';
 
 export interface PlanSizes extends SplitSizes {
   /** How much more support counts that rests on the finished surface than on a face that will be hidden. */
@@ -574,7 +574,8 @@ function edgeOf({ positions: p, indices: x, source }: Local, mask: Uint8Array, f
  * better (only with `straightToo`): its seam would look unnatural.
  */
 export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: PlanSizes, paint: Uint8Array | null, candidates: readonly PartCandidate[], rgb?: Uint8Array | null): { ideas: PartIdea[]; fits: boolean } {
-  const straight = suggestCut(engine, part, plate, sizes, rgb);
+  // One that fits as it stands needs no straight cut to be looked for: that is worked out from all of the model, and takes long.
+  const straight = !sizes.straightToo && fitsStanding(part.positions, plate) ? { fits: true, idea: null } : suggestCut(engine, part, plate, sizes, rgb);
   if (!straight.fits) {
     const i = straight.idea;
     return { fits: false, ideas: !i ? [] : [{ kind: 'plane', name: '', chosen: true, why: 'size', plane: i.plane, beforeMm3: i.beforeMm3, afterMm3: i.afterMm3, gainMm3: Infinity, supportBeforeMm3: i.beforeMm3, supportAfterMm3: i.afterMm3, changesBefore: 0, changesAfter: 0 }] };
@@ -630,6 +631,9 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
     }
     interface Total { cost: number; support: number; changes: number }
     const memo = new Map<string, Total>();
+    // Worked out once: how what is left prints is the same whatever comes off by its colour alone, and the changes of a piece are the
+    // same whatever comes off elsewhere.
+    const judged = new Map<string, { cost: number; support: number; down: Vec3 }[]>(), changed = new Map<string, number>(), over = pieces.map((a, i) => pieces.map((b, j) => j < i && a.c.triangles.some((v, t) => v && b.c.triangles[t])));
     /** All of printing the part with these cut off. A triangle in two of them goes with the first. */
     let tries = 0;
     const total = (take: readonly number[]): Total => {
@@ -651,11 +655,12 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
           for (const t of sl.toMain) if (owner[t]! < 0 && main >= 0) colours[t] = main;
         }
       }
-      const rests = withSolids((own) => {
+      const rooms = [...some.filter((k) => pieces[k]!.room), ...(cut ? ['cut'] : [])].join(','), rests = judged.get(rooms) ?? withSolids((own) => {
         let r = coarse;
         for (const k of some) if (pieces[k]!.room) r = own(r.subtract(pieces[k]!.room!));
         return cut ? r.splitByPlane(cut.plane.normal, cut.at).map(own).map(judge) : [judge(r)];
       });
+      judged.set(rooms, rests);
       let cost = sizes.partMm3 * take.length + (cut ? cut.line : 0), support = 0, changes = 0;
       rests.forEach((r, i) => {
         cost += r.cost;
@@ -663,7 +668,8 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
         changes += change((t) => owner[t]! < 0 && (!cut || side[t] === 1 - i), r.down, colours);
       });
       for (const k of some) {
-        const q = pieces[k]!, ch = change((t) => owner[t] === k, q.down, colours);
+        const q = pieces[k]!, same = `${k}:${some.filter((j) => over[k]![j]).join(',')}`, ch = (colours === paint ? changed.get(same) : undefined) ?? change((t) => owner[t] === k, q.down, colours);
+        if (colours === paint) changed.set(same, ch);
         cost += q.cost + q.line;
         support += q.support;
         changes += ch;

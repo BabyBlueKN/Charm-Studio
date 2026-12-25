@@ -68,6 +68,8 @@ export const splitterDefaults = {
   apartAfterCut: 0.25,
   /** Colour over what is chosen to be split off: one that figures seldom have. */
   choiceColour: '#8b2cf5',
+  /** Pointing at a row of the plan this long lights its part up on the model, ms. */
+  lightAfterMs: 120,
   /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
@@ -274,7 +276,9 @@ export const splitterDefaults = {
    * A figure of several large colours, a doll with hair, skin and a dress (packages/mesh/src/manyColours.ts, where each number is
    * explained; lengths for a figure of 150 mm). Chosen on two made-up dolls, NOT TESTED on prints.
    */
-  manyColours: { paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, headShare: 0.33, shadeDeg: 9, shadeLight: 20, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, secondShare: 0.15, cuffShare: 0.25, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
+  /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-67). */
+  cutCrumbs: { skinShare: 0.15, insideMm3: 400, longMm: 4 },
+  manyColours: { paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, headShare: 0.33, shadeDeg: 9, shadeLight: 20, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyShare: 0.25, secondShare: 0.15, cuffShare: 0.25, allShare: 0.97, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.

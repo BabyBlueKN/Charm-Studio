@@ -145,9 +145,10 @@ export const clearness = (areaMm2: number, cost: number, unit: number): number =
 /**
  * Works out what can be chosen on a model: some seconds on a large one, so once, away from the screen. `mesh` has to be connected
  * (`connect`); triangles with source -1 are faces that a cut left. `colours`: red, green, blue from 0 to 255 for each triangle. What is
- * known already can be handed in: the region tree of the same mesh and colours, its limbs, the way the figure faces.
+ * known already can be handed in: the region tree of the same mesh and colours, its limbs, the way the figure faces. `parts`: the areas of a
+ * figure of several large colours (`figureParts`): each is a thing, the dress too, and nothing else is, so that a click on hair takes the hair.
  */
-export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Uint8Array | null; tree?: RegionTree; limbs?: readonly Limb[]; front?: Vec3 } = {}): PickModel {
+export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Uint8Array | null; tree?: RegionTree; limbs?: readonly Limb[]; front?: Vec3; parts?: readonly { triangles: Uint8Array; name: string | null }[] | null } = {}): PickModel {
   if (!isModel(mesh)) return { things: [], reason: 'bad-mesh', inner: null };
   const { positions: p, indices: x } = mesh, n = x.length / 3, made = mesh.source?.includes(-1) ? Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)) : null;
   // A face that a cut left has a colour like no other.
@@ -157,6 +158,13 @@ export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Ui
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3]!, p[i]!); high[i % 3] = Math.max(high[i % 3]!, p[i]!); }
   const unit = USUAL_MM / Math.max(...high.map((v, k) => v - low[k]!)), net = netOf(mesh, tree, unit, sizes.overMm);
   const m: PickInner = { mesh, sizes, tree, unit, net, made, skinMm2: net.areaMm2.reduce((a, b) => a + b, 0), things: [], raw: [], at: new Int32Array(n).fill(-1) };
+  if (known.parts?.length) {
+    const found = known.parts.map(({ triangles, name }) => ({ raw: listed(triangles), name })).filter((q) => q.raw.length).map(({ raw, name }) => ({ raw, thing: { ...pickedOf(m, raw), kind: 'area' as const, name } })).sort((a, b) => a.thing.areaMm2 - b.thing.areaMm2);
+    m.raw = found.map((q) => q.raw);
+    m.things = found.map((q) => q.thing);
+    for (let i = found.length - 1; i >= 0; i--) for (const t of found[i]!.raw) m.at[t] = i;
+    return { things: m.things, reason: null, inner: m };
+  }
   const paint = given ? paletteOf(mesh, rgb!, sizes.mostColours).of : null;
   made?.forEach((v, t) => { if (v && paint) paint[t] = 255; });
   const areas = paint ? colourThings(m, paint) : [], floor = low[2]!, tall = high[2]! - floor, front = known.front ?? frontFromEyes(m, areas, floor, tall);

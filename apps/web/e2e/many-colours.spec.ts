@@ -1,0 +1,109 @@
+/** Split it for me on a figure of several large colours (CX-67): each thing is a part with its name, the small rest stands under one line, and pointing at a row lights its part up. The doll is made here. SHOTS=<folder> saves pictures. */
+import AxeBuilder from './axe';
+import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
+import { loadEngine } from '@charm-studio/mesh';
+import { makeDoll } from '../../../packages/mesh/test/doll';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
+test.setTimeout(500_000);
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/many-colours-${name}.png` }); };
+const id = (page: Page, i: string) => page.getByTestId(i);
+
+/** The tall doll as an OBJ, y up, each triangle with corners of its own colour. */
+async function doll(): Promise<Buffer> {
+  const { mesh: { positions: p, indices: x }, rgb } = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, buttons: true }), v: string[] = [], f: string[] = [];
+  x.forEach((c, i) => {
+    v.push(`v ${p[3 * c]!.toFixed(4)} ${p[3 * c + 2]!.toFixed(4)} ${(-p[3 * c + 1]!).toFixed(4)} ${[0, 1, 2].map((k) => (rgb[3 * Math.floor(i / 3) + k]! / 255).toFixed(4)).join(' ')}`);
+    if (i % 3 === 2) f.push(`f ${i - 1} ${i} ${i + 1}`);
+  });
+  return Buffer.from([...v, ...f].join('\n'));
+}
+async function open(page: Page): Promise<void> {
+  await page.goto('/');
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+}
+const names = (page: Page) => page.locator('[data-testid="plan-item"] .plan-name').evaluateAll((l) => l.map((e) => (e as HTMLInputElement).value));
+
+test('plans hair, face, arms and sleeves by name, folds the small ones, lights up the row pointed at, and cuts', async ({ page }) => {
+  await open(page);
+  await side(page, 'cut', 'model-auto');
+  await id(page, 'auto-plan').click();
+  await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  const list = await names(page);
+  for (const n of ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
+  expect(new Set(list).size).toBe(list.length);
+  expect(list.join()).not.toMatch(/Area|Shell/);
+  await expect(id(page, 'plan-list')).not.toContainText('Saves little');
+  // The small ones under one line, by mouse and by key.
+  const rest = id(page, 'plan-rest');
+  await expect(rest).toHaveText(/^\s*\d+ small ones$/);
+  await rest.focus();
+  await page.keyboard.press('Enter');
+  await expect(rest).toHaveAttribute('aria-expanded', 'true');
+  const all = await names(page);
+  expect(all.length).toBe(list.length + Number((await rest.innerText()).match(/\d+/)![0]));
+  expect(new Set(all).size).toBe(all.length);
+  // Nothing is cut off, at any width, with wide letters, in both themes.
+  const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [768, 1024, 1152, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await rest.scrollIntoViewIfNeeded();
+      expect(await rest.evaluate((e) => [e.scrollWidth - e.clientWidth, e.getBoundingClientRect().height < 48]), `${width}`).toEqual([0, true]);
+      if (width === 1024) await shot(page, `list-${colorScheme}`);
+    }
+    expect((await new AxeBuilder({ page }).include('[data-testid="plan-list"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await letters.evaluate((e) => (e as HTMLElement).remove());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await rest.click();
+  // Pointing at a row changes the picture of the model, and leaving it brings the plan back.
+  const view = id(page, 'parts-view'), seen = async (): Promise<string> => (await view.screenshot()).toString('base64');
+  await page.mouse.move(5, 5);
+  await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(700);
+  const plain = await seen(), hair = id(page, 'plan-item').nth(list.indexOf('Hair'));
+  await hair.hover();
+  await expect.poll(seen, { timeout: 15_000 }).not.toBe(plain);
+  await shot(page, 'hair-lit');
+  await page.mouse.move(5, 5);
+  await expect.poll(seen, { timeout: 15_000 }).toBe(plain);
+  // Cut: every part by its name, and no crumb among them.
+  await id(page, 'plan-cut').click();
+  await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  const parts = await id(page, 'model-part').allInnerTexts();
+  await shot(page, 'cut');
+  for (const n of ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve']) expect(parts.join('\n')).toContain(n);
+  for (const p of parts) expect(Math.max(...p.match(/([\d.]+) × ([\d.]+) × ([\d.]+)/)!.slice(1).map(Number)), p).toBeGreaterThan(4);
+});
+
+test('Click a part takes the area that is clicked: the dress itself too', async ({ page }) => {
+  await open(page);
+  await id(page, 'side-cut').click();
+  await id(page, 'tool-click').click();
+  const named = id(page, 'tool-named');
+  await expect(named).toBeVisible({ timeout: 100_000 });
+  const listed = await named.locator('option').allInnerTexts();
+  for (const n of ['Left sleeve', 'Hair', 'Body']) expect(listed).toContain(n);
+  const box = (await id(page, 'parts-view').boundingBox())!;
+  // The dress, low in the middle.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
+  await expect(id(page, 'tool-chosen')).toContainText('Body', { timeout: 30_000 });
+  await shot(page, 'click-dress');
+});
