@@ -471,6 +471,13 @@ export const splitterDefaults = {
    * only, so it is laid less stiff (`evenMm`) and no further off than `mostMm`: the tip of an iris stays where the picture has it.
    */
   alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25 },
+  /**
+   * Heal colours (packages/mesh/src/heal.ts, where each number is explained; CX-66; owner, 2026-12-24: "similar to healing or patch tool in
+   * Photoshop"). Yellow patches of a few mm with a smudge round them on brown hair, on a figure of 150 mm, set the first sizes. The brush is
+   * `brushMm` wide to begin with, between the ends of `brushRangeMm`. A stroke keeps at most `strokeMost` points, and `undoMost` of the
+   * marks made last can be taken back one by one: each keeps the whole model. Chosen on two figures, NOT TESTED on prints.
+   */
+  heal: { reachMm: 16, mostReachMm: 64, mostMm2: 300, smudgeMm: 3, roundMm: 3, differs: 6, mostDiffers: 14, leastShare: 0.12, holeMm2: 1.5, brushMm: 4, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, strokeMost: 300, undoMost: 30 },
   /** A planned part follows the colour line of a model made ready no further than this from the edge it was planned with, mm (`carryChoice`): as far as `colourLines` may lay a line. */
   carriedMm: 0.6,
   /**

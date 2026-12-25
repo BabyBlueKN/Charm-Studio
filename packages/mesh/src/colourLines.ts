@@ -140,7 +140,7 @@ function painting(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: 
 }
 
 /** The filament colour, by its place in `group`, that a colour is nearest to, as `paletteOf` measures it: lightness counts half. */
-function nearestOf(colours: readonly (readonly [number, number, number])[], group: readonly number[]): (r: number, g: number, b: number) => number {
+export function nearestOf(colours: readonly (readonly [number, number, number])[], group: readonly number[]): (r: number, g: number, b: number) => number {
   const lab = labOf(Uint8Array.from(colours.flat())), known = new Map<number, number>();
   return (r, g, b) => {
     const key = (r << 16) | (g << 8) | b;
@@ -154,7 +154,7 @@ function nearestOf(colours: readonly (readonly [number, number, number])[], grou
 }
 
 /** Colours that are light and shade of one, as one: the smaller joins the nearest larger one of the same hue. Greys have no hue, and never join a colour. */
-function shadeGroups(colours: readonly (readonly [number, number, number])[], { shadeDeg, shadeLight }: ColourLineSizes): { group: number[]; rgb: Vec3[] } {
+export function shadeGroups(colours: readonly (readonly [number, number, number])[], { shadeDeg, shadeLight }: ColourLineSizes): { group: number[]; rgb: Vec3[] } {
   const lab = labOf(Uint8Array.from(colours.flat())), heads: number[] = [], group: number[] = [];
   colours.forEach((_, c) => {
     const strong = (i: number): number => Math.hypot(lab[3 * i + 1]!, lab[3 * i + 2]!), one = (h: number): boolean => {
@@ -175,7 +175,7 @@ const sideOf = ({ positions: p, indices: x }: Local, t: number, k: number): numb
 };
 
 /** Joined triangles of one value, for the values asked for. */
-function groupsOf(of: Uint8Array, near: Int32Array, want: (value: number) => boolean): number[][] {
+export function groupsOf(of: Uint8Array, near: Int32Array, want: (value: number) => boolean): number[][] {
   const seen = new Uint8Array(of.length), out: number[][] = [];
   for (let s = 0; s < of.length; s++) {
     if (seen[s] || !want(of[s]!)) continue;
@@ -316,10 +316,9 @@ function toothed(line: readonly Vec3[], closed: boolean, { toothDeg, toothMm, mo
   return (180 / Math.PI) * (sum / count) > toothDeg;
 }
 
-/** The skin within so many mm of some points, as a surface of its own. `from`: its triangles in the whole, `points`: its points there. */
-interface Piece { mesh: Local; paint: Uint8Array; from: number[]; points: number[] }
-function pieceOf({ positions: p, indices: x, source }: Local, paint: Uint8Array, seeds: number[], reach: number): Piece {
-  const n = paint.length, points = p.length / 3, inside = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), first = new Int32Array(points + 1), todo = seeds.slice();
+/** How far each point is from the nearest of some, along the sides of the triangles, mm; endless from `reach` on. */
+export function spread({ positions: p, indices: x }: TriMesh, seeds: readonly number[], reach: number): Float64Array {
+  const points = p.length / 3, at = new Float64Array(points).fill(Infinity), first = new Int32Array(points + 1), todo = seeds.slice();
   for (const v of todo) at[v] = 0;
   for (const v of x) first[v + 1]!++;
   for (let v = 0; v < points; v++) first[v + 1]! += first[v]!;
@@ -327,17 +326,19 @@ function pieceOf({ positions: p, indices: x, source }: Local, paint: Uint8Array,
   x.forEach((v, i) => { around[fill[v]!++] = Math.floor(i / 3); });
   for (let i = 0; i < todo.length; i++) {
     const v = todo[i]!;
-    for (let j = first[v]!; j < first[v + 1]!; j++) {
-      const t = around[j]!;
-      inside[t] = 1;
-      for (let k = 0; k < 3; k++) {
-        const o = x[3 * t + k]!, d = at[v]! + Math.hypot(p[3 * v]! - p[3 * o]!, p[3 * v + 1]! - p[3 * o + 1]!, p[3 * v + 2]! - p[3 * o + 2]!);
-        if (d < at[o]! && d <= reach) { at[o] = d; todo.push(o); }
-      }
+    for (let j = first[v]!; j < first[v + 1]!; j++) for (let k = 0; k < 3; k++) {
+      const o = x[3 * around[j]! + k]!, d = at[v]! + Math.hypot(p[3 * v]! - p[3 * o]!, p[3 * v + 1]! - p[3 * o + 1]!, p[3 * v + 2]! - p[3 * o + 2]!);
+      if (d < at[o]! && d <= reach) { at[o] = d; todo.push(o); }
     }
   }
-  const from: number[] = [], to = new Int32Array(points).fill(-1), old: number[] = [];
-  for (let t = 0; t < n; t++) if (inside[t]) from.push(t);
+  return at;
+}
+
+/** The skin within so many mm of some points, as a surface of its own. `from`: its triangles in the whole, `points`: its points there. */
+export interface Piece { mesh: Local; paint: Uint8Array; from: number[]; points: number[] }
+export function pieceOf(mesh: Local, paint: Uint8Array, seeds: readonly number[], reach: number): Piece {
+  const { positions: p, indices: x, source } = mesh, n = paint.length, at = spread(mesh, seeds, reach), from: number[] = [], to = new Int32Array(at.length).fill(-1), old: number[] = [];
+  for (let t = 0; t < n; t++) if (at[x[3 * t]!]! < Infinity || at[x[3 * t + 1]!]! < Infinity || at[x[3 * t + 2]!]! < Infinity) from.push(t);
   const indices = new Uint32Array(3 * from.length);
   from.forEach((t, i) => { for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; if (to[v]! < 0) { to[v] = old.length; old.push(v); } indices[3 * i + k] = to[v]!; } });
   const positions = new Float32Array(3 * old.length);
@@ -346,7 +347,7 @@ function pieceOf({ positions: p, indices: x, source }: Local, paint: Uint8Array,
 }
 
 /** The whole with a piece of it divided. The piece keeps its first points, and its border: `evenPair` sees to that. */
-function putBack({ positions: p, indices: x, source }: Local, paint: Uint8Array, was: Piece, piece: Local, colours: Uint8Array): { mesh: Local; paint: Uint8Array } {
+export function putBack({ positions: p, indices: x, source }: Local, paint: Uint8Array, was: Piece, piece: Local, colours: Uint8Array): { mesh: Local; paint: Uint8Array } {
   const old = was.points.length, points = p.length / 3, positions = new Float32Array(p.length + piece.positions.length - 3 * old), total = paint.length - was.from.length + colours.length;
   positions.set(p);
   positions.set(piece.positions.subarray(3 * old), p.length);
@@ -365,7 +366,7 @@ function putBack({ positions: p, indices: x, source }: Local, paint: Uint8Array,
 }
 
 /** Step 3 for one pair of colours, one line after the other, so that one that cannot be laid does not keep the others. `at`: a point on each. */
-function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes: ColourLineSizes, along?: AlongSizes): { mesh: Local; paint: Uint8Array; at: Vec3[] } | null {
+function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes: ColourLineSizes, along?: AlongSizes, want?: (points: readonly Vec3[]) => boolean): { mesh: Local; paint: Uint8Array; at: Vec3[] } | null {
   const around = 2 * sizes.mostMm + 3.5, around0 = pieceOf(whole, colours, borderPoints(whole, colours, neighboursOf(whole.indices, whole.positions.length / 3), (u, v) => (u === a && v === b) || (u === b && v === a)), 2 * around);
   let { mesh, paint } = around0;
   const at: Vec3[] = [], done = new Set<string>(), nameOf = (q: Vec3): string => q.join();
@@ -374,7 +375,7 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
     for (const line of edgesOf(view, on, neighboursOf(mesh.indices, mesh.positions.length / 3))) {
       const points = line.corners.map(corner);
       // Each line once: one that was laid, or could not be, has its points among those that are done.
-      if (2 * points.filter((q) => done.has(nameOf(q))).length > points.length || !toBeLaid(points, line.closed, sizes, along)) continue;
+      if (2 * points.filter((q) => done.has(nameOf(q))).length > points.length || (want && !want(points)) || !toBeLaid(points, line.closed, sizes, along)) continue;
       for (const q of points) done.add(nameOf(q));
       // Teeth are as large as the triangles: on a coarse surface the line may go further, and is stiffer.
       const side = usualSide(points), fine = !!along && side <= along.stepMm, mostMm = fine ? along.mostMm : Math.min(2 * sizes.mostMm, Math.max(sizes.mostMm, 0.75 * side)), evenMm = fine ? along.evenMm : Math.max(sizes.evenMm, 1.5 * Math.min(side, 2 * sizes.mostMm));
@@ -400,7 +401,19 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
     return false;
   }
 }
-const openSides = ({ indices, positions }: Local): number => neighboursOf(indices, positions.length / 3).reduce((sum, o) => sum + (o < 0 ? 1 : 0), 0);
+/**
+ * The lines between colours made even near some places only (heal.ts): those `want` says yes to, by their points. `paint`: the colour of each
+ * triangle, 255 for none. The mesh that comes back has the `source` of the one that came in.
+ */
+export function evenLines(mesh: Local, paint: Uint8Array, sizes: ColourLineSizes, along: AlongSizes | undefined, want: (points: readonly Vec3[]) => boolean): { mesh: Local; paint: Uint8Array; lines: number } {
+  let lines = 0;
+  for (const { a, b } of pairsOf(mesh, paint)) {
+    const made = evenPair(mesh, paint, a, b, sizes, along, want);
+    if (made) { ({ mesh, paint } = made); lines += made.at.length; }
+  }
+  return { mesh, paint, lines };
+}
+export const openSides = ({ indices, positions }: Local): number => neighboursOf(indices, positions.length / 3).reduce((sum, o) => sum + (o < 0 ? 1 : 0), 0);
 
 /** Whether a patch of one of the two colours gets smaller or larger by more than `most` of it, or one of more than a crumb comes or goes. */
 function shrinks(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair: readonly number[], most: number): boolean {
