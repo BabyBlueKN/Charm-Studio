@@ -98,7 +98,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('auto-plan')).toBeEnabled();
     await expect(page.getByTestId('ready-first')).toHaveCount(0);
     // Before and after, on the model.
-    const view = page.getByTestId('parts-view'), now = await view.screenshot(bare);
+    const view = page.getByTestId('parts-view');
+    // The picture to compare with is one that stands still: a slow computer still draws here.
+    let now = await view.screenshot(bare);
+    await expect.poll(async () => { const was = now; now = await view.screenshot(bare); return now.equals(was); }, { intervals: [500] }).toBe(true);
     await side(page, 'ready', 'model-ready');
     await page.getByTestId('ready-before').click();
     await expect(page.getByTestId('ready-before')).toHaveAttribute('aria-pressed', 'true');

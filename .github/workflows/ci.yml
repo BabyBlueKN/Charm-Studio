@@ -54,6 +54,13 @@ jobs:
         working-directory: apps/web
         env:
           PW_CHANNEL: chrome
+      - name: Keep what the page showed when a test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-build
+          path: apps/web/test-results
+          retention-days: 7
       - name: Hand the production build on
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
@@ -107,7 +114,7 @@ jobs:
         run: npx playwright install --with-deps chrome
         working-directory: apps/web
       - name: Browser tests (development server)
-        run: npx playwright test ${{ matrix.tests == 'splitter' && '"e2e/(model|clean)-split" --fully-parallel' || '"e2e/(?!(model|clean)-split)"' }} --trace off --shard=${{ matrix.part }}
+        run: npx playwright test ${{ matrix.tests == 'splitter' && '"e2e/((model|clean)-split|quick-reopen)" --fully-parallel' || '"e2e/(?!(model|clean)-split|quick-reopen)"' }} --trace off --shard=${{ matrix.part }}
         working-directory: apps/web
         env:
           PW_CHANNEL: chrome

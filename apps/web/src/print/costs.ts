@@ -44,7 +44,7 @@ export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonl
   useEffect(() => {
     if (!kept || !of || !sameOf(of, kept.of)) return;
     const plates = [...kept.plates.values()], sum = (f: (p: (typeof plates)[number]) => number): number => plates.reduce((n, p) => n + f(p), 0);
-    put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false });
+    put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false, uses: kept.made.files.flatMap((f) => f.job?.uses ?? []) });
   }, [kept, now, stays]); // eslint-disable-line react-hooks/exhaustive-deps
   return known;
 }
@@ -60,7 +60,8 @@ export function aboutGrams(grams: number): string {
   return `≈ ${Math.max(1, Math.round(grams / to) * to)} g`;
 }
 export const costTime = (c: { seconds: number; about: boolean }): string => (c.about ? aboutTime(c.seconds) : timeWords(c.seconds));
-export const costGrams = (c: { grams: number; about: boolean }): string => (c.about ? aboutGrams(c.grams) : gramWords(c.grams));
+/** `far`: it is known to take more than what was worked out, so the figure is only the least. */
+export const costGrams = (c: { grams: number; about: boolean; far?: true }): string => (c.far ? aboutGrams(c.grams).replace('≈', 'over') : c.about ? aboutGrams(c.grams) : gramWords(c.grams));
 /** What one choice takes more than another, both worked out here: "≈ 50 min more". Null while that is not known. `times`: how much more it was in sliced files. */
 export function moreTime(one: PrintCost | undefined, than: PrintCost | undefined, times = 1): string | null {
   if (!one || !than || 'problem' in one || 'problem' in than) return null;
@@ -71,6 +72,12 @@ export function moreTime(one: PrintCost | undefined, than: PrintCost | undefined
 export function postNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
   const { seconds, grams } = printEstimateDefaults.post;
   return !one || !than || 'problem' in one || 'problem' in than ? null : `${aboutTime(seconds * (one.seconds - than.seconds))}, ${aboutGrams(grams * (one.grams - than.grams)).replace('≈ ', '')}`;
+}
+/** What one choice takes more than another in time and filament, both worked out here: "≈ 5 min, 3 g more". Null while that is not known. */
+export function moreNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
+  if (!one || !than || 'problem' in one || 'problem' in than) return null;
+  const s = one.seconds - than.seconds, g = one.grams - than.grams, list = [...(s >= 150 ? [aboutTime(s)] : []), ...(g >= 0.5 ? [aboutGrams(g)] : [])];
+  return list.length ? `≈ ${list.map((t) => t.replace('≈ ', '')).join(', ')} more` : 'hardly any more';
 }
 /** On a card: "≈ 3 h 40 min, 210 g". */
 export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);

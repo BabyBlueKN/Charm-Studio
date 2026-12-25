@@ -33,6 +33,12 @@ export function Swatch({ p, c }: { p: FilamentProduct; c: FilamentColour }) {
   return <span aria-hidden className="swatch" data-finish={finishLabel(p, c)} style={{ background: paint(c) }} />;
 }
 
+/** Under the name of a colour: its hex code, and the finish when it is a special one. */
+export function colourLine(p: FilamentProduct, c: FilamentColour) {
+  const finish = colourDescription(p, c);
+  return [c.hex.join(' '), finish !== 'Basic' && finish].filter(Boolean).join(' · ');
+}
+
 export function colourDescription(p: FilamentProduct, c: FilamentColour) {
   return finishLabel(p, c) + (c.kind === 'gradient' ? ' · Gradient' : c.kind === 'multicolour' ? ' · Side by side' : '');
 }

@@ -35,6 +35,7 @@ import {
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
+import { scaledPositions } from './mesh';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
@@ -1006,6 +1007,17 @@ export const commands = {
       store.transact(`Resize ${n.name}`, (d) => {
         const dn = d.nodes[id];
         if (dn?.kind === 'imported') dn.scale = scale;
+      });
+      return;
+    }
+    if (n?.kind === 'mesh') {
+      assertEditable(store.project, [id]);
+      const f = factors.map((v) => Math.abs(v)) as Vec3;
+      if (f.every((v) => v === 1)) return;
+      const positions = scaledPositions(n, f);
+      store.transact(`Resize ${n.name}`, (d) => {
+        const dn = d.nodes[id];
+        if (dn?.kind === 'mesh') dn.positions = positions;
       });
       return;
     }

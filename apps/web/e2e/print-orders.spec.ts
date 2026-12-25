@@ -49,6 +49,25 @@ async function whole(page: Page, what: string) {
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), what).toEqual([]);
 }
 
+test('with two nozzles, three filaments one part after another are said to take far more', async ({ page }) => {
+  test.setTimeout(300_000);
+  await start(page);
+  await id(page, 'print-printer').first().selectOption('N6');
+  await laid(page);
+  await known(page);
+  await expect(id(page, 'print-order-normal')).toContainText('over', { timeout: 90_000 });
+  await expect(id(page, 'print-order-layers')).toContainText('≈');
+  await expect(id(page, 'print-order-layers')).not.toContainText('over');
+  await expect(id(page, 'need-warning')).toHaveCount(0);
+  await id(page, 'print-order-normal').click();
+  await laid(page);
+  await expect(id(page, 'need-warning')).toContainText('“All together” takes far less.');
+  await shot(page, 'far-too-low', 'X2D, one part after another');
+  await whole(page, 'the warning');
+  await id(page, 'print-order-layers').click();
+  await expect(id(page, 'need-warning')).toHaveCount(0, { timeout: 60_000 });
+});
+
 test('each print order says what it takes, and the purge piece stands on the plate, can be moved and taken away', async ({ page }) => {
   test.setTimeout(400_000);
   await start(page);

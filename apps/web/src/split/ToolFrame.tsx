@@ -14,6 +14,7 @@ import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
+import { TestGap } from './TestGap';
 import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
 import { toolCut } from './joinView';
 import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, followGrooves, partNamed, planParts, renamePart, togglePlace, useModel, WAYS } from './model';
@@ -209,6 +210,7 @@ function PlugSliders({ shape, disabled }: { shape: PlugShape; disabled: boolean 
           </div>
         );
       })}
+      <TestGap kind="taper" value={shape.gapMm} usual={PLUG.gapMm} disabled={disabled} onChoose={(v) => changeJoin({ shape: { ...shape, gapMm: v ?? PLUG.gapMm } })} />
     </div>
   );
 }

@@ -30,13 +30,13 @@ import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modeling
 import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, withOwnChanges, type OwnChanges, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PrintOrder } from '@charm-studio/bambu3mf';
+import type { BambuExportSummary, ExportIssue, FilamentNeed, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import type { ExportJob } from '../export/worker';
-import { figuresOf, type PrintCost } from '../export/shownPart';
+import { allCosts, figuresOf, type PrintCost } from '../export/shownPart';
 import type { Order } from '../split/plates';
 import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
@@ -48,6 +48,7 @@ import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
+import { designName } from '../state/designs';
 import { designSubject, fixedIds, ownOf } from './ownPrint';
 import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
 
@@ -63,8 +64,6 @@ export interface PrintingUiState {
   activePlate: number;
   /** Bambu Studio export dialog open. */
   exportOpen: boolean;
-  /** The page with the spools the user owns is open. */
-  spoolsOpen: boolean;
   /** An export is being built. */
   exporting: boolean;
   /** Print settings in saved cookie files, and their quality (owner, 2026-12-19). */
@@ -82,7 +81,6 @@ export const usePrinting = create<PrintingUiState>(() => ({
   dialog: null,
   activePlate: 0,
   exportOpen: false,
-  spoolsOpen: false,
   exporting: false,
   exportQuality: savedQuality(),
   lastExport: null,
@@ -103,6 +101,8 @@ export const savesShapesOnly = (p: Project, q: ExportQuality = usePrinting.getSt
 export const library = new PrintingLibrary(undefined, splitResults);
 
 let loading: Promise<BambuCatalog | null> | null = null;
+/** As it is in the app: with the filaments of one's own that it does not know (inventory/stock.ts). */
+const inUse = (c: BambuCatalog | null): BambuCatalog | null => c && usePrinting.getState().catalog;
 /** Load the bundled catalog (once). */
 export function loadCatalog(): Promise<BambuCatalog | null> {
   loading ??= import('@charm-studio/catalog/bambu')
@@ -116,7 +116,7 @@ export function loadCatalog(): Promise<BambuCatalog | null> {
       usePrinting.setState({ catalogError: e instanceof Error ? e.message : String(e) });
       return null;
     });
-  return loading;
+  return loading.then(inUse);
 }
 
 let loadingVendors: Promise<BambuCatalog | null> | null = null;
@@ -137,7 +137,7 @@ export function loadVendorCatalog(): Promise<BambuCatalog | null> {
       return null;
     }
   })();
-  return loadingVendors;
+  return loadingVendors.then(inUse);
 }
 
 const usesVendors = (p: Project) => p.printing.filaments.some((f) => isVendorId(f.productId));
@@ -376,6 +376,9 @@ const onlyLocks = (p: Project): boolean => p.rootIds.length > 0 && p.rootIds.eve
 /** Handles and locks alone stand closer together, as the Handles page placed them; everything else keeps the normal space. */
 const gapFor = (p: Project): number => (savesHandles(p) || onlyLocks(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
 
+/** What a saved file takes, for the Inventory. */
+const jobFor = (p: Project, { needs }: { needs?: readonly FilamentNeed[] | undefined }): Pick<MadeFile, 'job'> => (needs?.length ? { job: { subject: designSubject(p), name: designName(p), about: true, uses: needs } } : {});
+
 /** Stamps and cutters apart: a file for each (and one for handles). Everything is made before anything is saved, so there is never half a set. */
 async function makeApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<Made | null> {
   const shapesOnly = savesShapesOnly(p);
@@ -401,9 +404,9 @@ async function makeApart(p: Project, results: Map<NodeId, NodeResult>, cat: Bamb
       const rep = exportReport(v, results, true, cat);
       if (!cat || !rep.ready || !rep.plan?.ok) throw new Error(rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.');
       const check = checkProject(v, results, cat);
-      const r = await buildInWorker({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
+      const r = await buildInWorker({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes, estimate: true });
       if (!r.ok) throw new Error(r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.');
-      made.push({ file: safeFileName(name + quality, '.3mf'), bytes: r.bytes, side });
+      made.push({ file: safeFileName(name + quality, '.3mf'), bytes: r.bytes, side, ...jobFor(p, r) });
     }
     if (!made.length) throw new Error('There are no parts to save.');
     return { files: made, told: () => {
@@ -433,7 +436,7 @@ async function makeGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: B
         return null;
       }
       const file = safeFileName(fileNameFor(p), '.3mf');
-      return { files: [{ file, bytes: r.bytes }], told: say(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`) };
+      return { files: [{ file, bytes: r.bytes, ...jobFor(p, r) }], told: say(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`) };
     }
     const bytes = await geometryInWorker(p, own, list);
     const file = safeFileName(fileNameFor(p) + '-GeometryOnly', '.zip');
@@ -491,9 +494,28 @@ async function exportJob(p: Project, results: Map<NodeId, NodeResult>, cat: Bamb
 }
 
 /** About what a design takes in a print order. Null when that cannot be told now. */
-export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order): Promise<PrintCost | null> {
+export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order, shape?: PieceShape): Promise<PrintCost | null> {
   const plan = planFor(p, results, cat, undefined, order);
-  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order))), layoutOnly: true, estimate: true })) : null;
+  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order, shape))), layoutOnly: true, estimate: true })) : null;
+}
+
+/** About what a design takes that has no print order to choose: cookie sets, handles and opened files. Null when that cannot be told, and for shapes without print settings. */
+export async function costNow(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog): Promise<PrintCost | null> {
+  if (savesHandles(p)) {
+    const meshes = await kernel.exportMeshes(p, printedParts(p, results).map((q) => q.id));
+    return figuresOf(await handlesInWorker(p, catalogFor(cat, [handlePrintDefaults.filament.productId]), meshes.map((m) => [m.id, m] as [string, PartMesh]), [...checkProject(p, results, cat).plateOf]));
+  }
+  if (savesShapesOnly(p)) return null;
+  if (!p.printing.apart) return orderCost(p, results, cat, 'layers');
+  const list: PrintCost[] = [];
+  for (const side of sidesOf(p)) {
+    const v = onSide(p, side), parts = printedParts(v, results), plan = parts.length ? planFor(v, results, cat) : null;
+    if (!parts.length) continue;
+    if (!plan?.ok) return null;
+    const meshes = (await kernel.exportMeshes(p, parts.map((q) => q.id))).map((m) => [m.id, m] as [string, PartMesh]), check = checkProject(v, results, cat);
+    list.push(figuresOf(await buildInWorker({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), plan: plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes, layoutOnly: true, estimate: true })));
+  }
+  return list.length ? allCosts(list) : null;
 }
 
 /** Where the parts of a design are laid when it is saved in its print order: the place of each on a plate, or why it cannot be saved like that. */
@@ -535,7 +557,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
   const order = orderFor(p), chosen = usePrintOrder.getState().order;
   usePrinting.setState({ exporting: true });
   try {
-    const r = await buildInWorker(await exportJob(p, results, cat, rep.plan.plan, order));
+    const r = await buildInWorker({ ...(await exportJob(p, results, cat, rep.plan.plan, order)), estimate: true });
     if (!r.ok) {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;
@@ -543,7 +565,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
     const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality, !isUnchanged(ownOf(designSubject(p)))) : ''), '.3mf');
     // The bytes are kept with the file only.
     const { summary, issues, plates, turns, pieces } = r;
-    return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }) }], told: () => {
+    return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }), ...jobFor(p, r) }], told: () => {
       usePrinting.setState({ lastExport: { file, summary, issues } });
       usePrintOrder.setState({ said: plates && turns ? { project: p, order: chosen, text: orderSaid({ plates, turns }) } : null });
       toast(`Saved ${file} for Bambu Studio with ${plural(summary.objects, 'part')} on ${plural(summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');

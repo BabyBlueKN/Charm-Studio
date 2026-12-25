@@ -1,16 +1,17 @@
 /**
- * The tools of the 3D Editor, down the left side (owner, 2026-12-16; before that a ribbon, W-20a):
- * named, coloured groups that fold. Which groups show, and their order, come from `state/ribbon.ts`.
- * Only tools that exist are here; a hidden group is one button at the end. What changes only the view
- * is one button in the top bar.
+ * The tools of the 3D Editor, down the left side. One slim column (owner, 2026-12-24): what is used most is a button of
+ * its own, the other groups are a button that shows their tools beside it, and pointing at a button shows its name.
+ * With "Show names" they are the wider, named groups that fold (owner, 2026-12-16). Which groups show, and their order,
+ * come from `state/ribbon.ts`; a hidden group is one button at the end. Only tools that exist are here. What changes
+ * only the view is one button in the top bar.
  */
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, ChevronRight, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Move, PenTool, Plus, Rotate3d, Ruler, Scaling, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Trash, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
-  ArrowUpFromDot,
+  ArrowUpFromDot, ChevronsLeft, ChevronsRight, FolderOpen,
 } from 'lucide-react';
 import { WayUpPanel, openWayUp } from './WayUpPanel';
-import { hasFixedPrintPart, isEffectivelyLocked, topLevelSelection, type PrimitiveKind } from '@charm-studio/document';
+import { hasFixedPrintPart, isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import type { RenderMode } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
@@ -27,6 +28,7 @@ import { LayoutMenu } from './LayoutMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { lineUpEntries, lookEntries, mirrorEntries, spaceEntries } from './partMenus';
 import { useGizmo } from './Toolbar';
+import { BASICS, useOpenProject } from './Welcome';
 
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string; icon: typeof Gauge }[] = [
   { mode: 'performance', label: 'Fast', hint: 'For slow computers: simple light, coarser curves', icon: Gauge },
@@ -42,18 +44,17 @@ const BEVEL = <Sign><path d="M4 20V10l6-6h10" /><path d="M20 4v16H4" strokeOpaci
 const HOLLOW = <Sign><path d="M4 4v16h16V4" /><path d="M8 4v12h8V4" /><path d="M4 4h4M16 4h4" /></Sign>;
 const ROW = <Sign><rect x="2" y="9" width="5" height="6" rx="1" /><rect x="9.5" y="9" width="5" height="6" rx="1" /><rect x="17" y="9" width="5" height="6" rx="1" /></Sign>;
 
-function Tool({ icon, word, title, why, onClick, on, testId }: { icon: React.ReactNode; word: string; title: string; /** Why it cannot be used now; nothing when it can. */ why?: string | false; onClick: (e: React.MouseEvent) => void; on?: boolean; testId: string }) {
+function Tool({ icon, word, title, why, onClick, on, testId, keys, className = '' }: { icon: React.ReactNode; word: string; title: string; /** Why it cannot be used now; nothing when it can. */ why?: string | false; onClick: (e: React.MouseEvent) => void; on?: boolean; testId: string; /** Its key, beside the name in the slim column. */ keys?: string; className?: string }) {
   return (
-    <button type="button" className={`rb-btn${on ? ' on' : ''}`} title={why ? `${title}. ${why}` : title} aria-pressed={on} disabled={!!why} data-testid={testId} onClick={onClick}>
-      {icon}<span>{word}</span>
+    <button type="button" className={`rb-btn${className}${on ? ' on' : ''}`} title={why ? `${title}. ${why}` : title} aria-pressed={on} disabled={!!why} data-testid={testId} onClick={onClick}>
+      {icon}<span data-keys={keys}>{word}</span>
     </button>
   );
 }
 
-const SHAPES: { kind: PrimitiveKind; word: string }[] = [{ kind: 'box', word: 'Box' }, { kind: 'cylinder', word: 'Cylinder' }, { kind: 'sphere', word: 'Ball' }, { kind: 'cone', word: 'Cone' }];
 /** The tools of one group. `done` closes the popover when the group is folded. */
 function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }) {
-  const { tip } = useKeyLabels();
+  const { tip, key } = useKeyLabels();
   const editable = useApp((s) => s.selection.filter((i) => s.project.nodes[i] && !isEffectivelyLocked(s.project, i)).length);
   const one = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
@@ -75,7 +76,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
     case 'shapes':
       return (
         <>
-          {SHAPES.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Pick up a ${s.word.toLowerCase()}, then click where it should go`} testId={`rb-${s.kind}`} onClick={(e) => { clickToCarry(e, solidItem(s.kind), () => void A.addPrimitive(s.kind)); done(); }} />)}
+          {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Pick up a ${s.word.toLowerCase()}, then click where it should go`} testId={`rb-${s.kind}`} onClick={(e) => { clickToCarry(e, solidItem(s.kind), () => void A.addPrimitive(s.kind)); done(); }} />)}
           <Tool icon={<Type />} word="Text" title="Add text: 3D letters or a text stamp" testId="rb-text" onClick={run(() => openPage('text'))} />
           <Tool icon={<PenTool />} word="Sketch" title="Draw a flat shape with exact sizes, then turn it into 3D" testId="tab-sketch" onClick={run(() => goToTab('sketch'))} />
         </>
@@ -118,7 +119,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
         </>
       );
     case 'measure':
-      return <Tool icon={<Ruler />} word="Distance" title={tip('Measure: click two faces for the exact distance and angle', 'measure')} on={tool === 'measure'} testId="rb-measure" onClick={run(A.toggleMeasure)} />;
+      return <Tool icon={<Ruler />} word="Distance" title={tip('Measure: click two faces for the exact distance and angle', 'measure')} keys={key('measure')} on={tool === 'measure'} testId="rb-measure" onClick={run(A.toggleMeasure)} />;
     case 'view': {
       const mode = RENDER_MODES.find((m) => m.mode === renderMode)!;
       return (
@@ -149,29 +150,76 @@ export function ViewTools() {
 
 /** Move, turn, resize, delete: always first, whatever is hidden. */
 function ChangeTools() {
-  const { tip } = useKeyLabels();
+  const { tip, key } = useKeyLabels();
   const { canEdit, mode, noResize, use } = useGizmo();
   return (
     <section className="rb-group rg-change" aria-label="Change">
       <div className="rb-tools">
-        <Tool icon={<Move />} word="Move" title={tip('Move', 'move')} on={mode === 'translate'} testId="tool-move" onClick={() => use('translate')} />
-        <Tool icon={<Rotate3d />} word="Rotate" title={tip('Rotate', 'rotate')} on={mode === 'rotate'} testId="tool-turn" onClick={() => use('rotate')} />
-        <Tool icon={<Scaling />} word="Resize" title={tip('Resize', 'resize')} why={noResize && 'Select a single unlocked shape. Groups cannot be resized yet; the size of an opened part is in the panel on the right'} on={mode === 'scale'} testId="tool-resize" onClick={() => use('scale')} />
-        <Tool icon={<Trash />} word="Delete" title={tip('Delete', 'delete')} why={!canEdit && 'Select an object first'} testId="delete" onClick={A.deleteSelection} />
+        <Tool icon={<Move />} word="Move" title={tip('Move', 'move')} keys={key('move')} on={mode === 'translate'} testId="tool-move" onClick={() => use('translate')} />
+        <Tool icon={<Rotate3d />} word="Rotate" title={tip('Rotate', 'rotate')} keys={key('rotate')} on={mode === 'rotate'} testId="tool-turn" onClick={() => use('rotate')} />
+        <Tool icon={<Scaling />} word="Resize" title={tip('Resize', 'resize')} keys={key('resize')} why={noResize && 'Select a single unlocked shape. Groups cannot be resized yet; the size of an opened part is in the panel on the right'} on={mode === 'scale'} testId="tool-resize" onClick={() => use('scale')} />
+        <Tool icon={<Trash />} word="Delete" title={tip('Delete', 'delete')} keys={key('delete')} why={!canEdit && 'Select an object first'} testId="delete" onClick={A.deleteSelection} />
       </div>
     </section>
   );
 }
 
-export function ToolPanel() {
-  const { order, hidden, folded } = useRibbon();
+/** Something new, or a 3D file from this computer: always at the top. */
+function StartTools() {
   const addOpen = useWorkspace((s) => s.addOpen);
+  const [input, openFile] = useOpenProject('rail-open-input');
+  return (
+    <div className="tp-start">
+      <button type="button" className={`btn tp-add${addOpen ? ' on' : ''}`} aria-expanded={addOpen} title="Add a shape, a cookie or stamp artwork" data-testid="add-panel-open" onClick={() => (addOpen ? closeAddPanel() : openAddPanel())}><Plus aria-hidden /> Add</button>
+      <button type="button" className="btn tp-add" title="Open a 3D file from this computer: STL, OBJ, GLB, 3MF or STEP" data-testid="rail-open" onClick={openFile}><FolderOpen aria-hidden /> Open</button>
+      {input}
+    </div>
+  );
+}
+
+function NamesButton({ on }: { on: boolean }) {
+  return <Tool className=" tp-names" icon={on ? <ChevronsLeft /> : <ChevronsRight />} word={on ? 'Hide names' : 'Show names'} title={on ? 'Make the tools one slim column' : 'Show a name beside every tool'} testId="rb-names" onClick={() => setRibbon({ names: !on })} />;
+}
+
+/** Tools that change a part, so without one none of them can be used. */
+const NEEDS_PART: readonly RibbonGroup[] = ['combine', 'copies', 'edges'];
+
+/** A group as one button; its tools, with their names, come up beside it. */
+function GroupButton({ id }: { id: RibbonGroup }) {
+  const none = useApp((s) => !s.selection.some((i) => s.project.nodes[i]));
+  const inUse = useApp((s) => id === 'arrange' && (s.tool === 'placeOnFace' || s.tool === 'workplane'));
+  return (
+    <Unfold className={`rb-btn has-flyout${inUse ? ' on' : ''}`} side="right" title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={<>{ICONS[id]}<span>{labelOf(id)}</span></>}>
+      {(close) => (
+        <div className={`rb-pop rg-${id}`}>
+          <p className="rb-pop-head">{labelOf(id)}{none && NEEDS_PART.includes(id) && <small>Click a part first</small>}</p>
+          <div className="rb-pop-tools"><GroupTools id={id} done={close} /></div>
+        </div>
+      )}
+    </Unfold>
+  );
+}
+
+/** Shapes and Measure are used at once, so they are not behind a button. */
+const AT_ONCE: readonly RibbonGroup[] = ['shapes', 'measure'];
+
+function SlimTools({ order, hidden }: { order: RibbonGroup[]; hidden: RibbonGroup[] }) {
+  return (
+    <>
+      {order.filter((id) => !hidden.includes(id)).map((id) => (
+        <section key={id} className={`rb-group rg-${id}`} aria-label={labelOf(id)} data-testid={`rb-group-${id}`}>
+          {AT_ONCE.includes(id) ? <GroupTools id={id} done={() => undefined} /> : <GroupButton id={id} />}
+        </section>
+      ))}
+      {hidden.length > 0 && <section className="rb-group rb-rest" aria-label="More tools">{hidden.map((id) => <GroupButton key={id} id={id} />)}</section>}
+    </>
+  );
+}
+
+function NamedTools({ order, hidden, folded }: { order: RibbonGroup[]; hidden: RibbonGroup[]; folded: RibbonGroup[] }) {
   const fold = (id: RibbonGroup) => setRibbon({ folded: folded.includes(id) ? folded.filter((g) => g !== id) : [...folded, id] });
   return (
-    <nav className="tool-rail tool-panel" aria-label="3D tools" data-testid="tool-rail">
-      <button type="button" className={`btn tp-add${addOpen ? ' on' : ''}`} aria-expanded={addOpen} title="Add a shape, a cookie or stamp artwork" data-testid="add-panel-open" onClick={() => (addOpen ? closeAddPanel() : openAddPanel())}><Plus aria-hidden /> Add</button>
-      <WayUpPanel />
-      <ChangeTools />
+    <>
       {order.filter((id) => !hidden.includes(id)).map((id) => {
         const open = !folded.includes(id);
         return (
@@ -190,6 +238,19 @@ export function ToolPanel() {
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+export function ToolPanel() {
+  const { order, hidden, folded, names } = useRibbon();
+  return (
+    <nav className={`tool-rail ${names ? 'tool-panel' : 'tool-slim'}`} aria-label="3D tools" data-testid="tool-rail">
+      <StartTools />
+      <WayUpPanel />
+      <ChangeTools />
+      {names ? <NamedTools order={order} hidden={hidden} folded={folded} /> : <SlimTools order={order} hidden={hidden} />}
+      <NamesButton on={names} />
     </nav>
   );
 }

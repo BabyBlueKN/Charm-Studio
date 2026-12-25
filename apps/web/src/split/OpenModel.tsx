@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, FolderOpen, Trash2 } from 'lucide-react';
 import type { ModelCard } from '@charm-studio/persistence';
 import { toast } from '../state/app';
+import { MODEL_ACCEPT } from '../state/fileKinds';
 import { closedWhileWorking, closeModel, modelLibrary, openKeptModel, openModelFile, showModel, useLibraryVersion, useModel } from './model';
 import './split.css';
 
@@ -17,7 +18,7 @@ export function OpenModel() {
     <div className="open-model">
       <button type="button" className="btn btn-primary btn-main" onClick={() => input.current?.click()} data-testid="model-open"><FolderOpen aria-hidden /> Open a 3D model</button>
       <p>A GLB, OBJ or STL file. You can also drop it here. It stays on this computer.</p>
-      <input ref={input} type="file" accept=".glb,.obj,.stl" hidden data-testid="model-input" onChange={(e) => {
+      <input ref={input} type="file" accept={MODEL_ACCEPT} hidden data-testid="model-input" onChange={(e) => {
         const f = e.target.files?.[0];
         if (f) void openModelFile(f);
         e.target.value = '';

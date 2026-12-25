@@ -8,12 +8,13 @@ import { docStore, useApp } from '../state/app';
 import { flowIssues } from '../state/flow';
 import { useThinLines } from '../state/thinLines';
 import { modelInView, useModel } from '../split/model';
-import { useAppTab } from '../state/uiMode';
+import { isBeside, useAppTab } from '../state/uiMode';
 import { shownStep, toStored, useLengths } from '../state/units';
 import { problemWords } from './FlowBar';
 import { SnapSettings } from './SnapSettings';
 import { piecesBounds } from '../state/design';
 import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
+import { useShownView } from '../state/shownView';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
 /** Everything the status bar says to someone who is not technical. */
@@ -73,7 +74,7 @@ function SimpleStatus({ print }: { print: boolean }) {
 export function StatusBar() {
   // The Sketch start page places nothing, so the grid and drop settings wait for the 3D Editor.
   const tab = useAppTab(), model = useModel(modelInView);
-  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus print={tab === 'print'} />;
+  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus print={isBeside(tab)} />;
 }
 
 const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
@@ -93,7 +94,7 @@ function FullStatus() {
   const errors = [...results.values()].filter((r) => r.error);
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
-  const view = useWorkspace((s) => s.view);
+  const view = useShownView();
   const cursor = useWorkspace((s) => s.cursorMm);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const stamp = useApp((s) => activeStamp(s.project, s.selection));

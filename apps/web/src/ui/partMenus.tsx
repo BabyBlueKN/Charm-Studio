@@ -6,7 +6,7 @@
 import { goToTab } from './AppTabs';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownLeft,
-  ArrowLeft, ArrowRight, ArrowUp, Camera, Focus, Image, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
+  ArrowLeft, ArrowRight, ArrowUp, Camera, Cookie, Focus, FolderOpen, Image, PenTool, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
   PencilRuler,
 } from 'lucide-react';
 import { commands, PALETTE, type AlignMode, type Axis, type NodeId } from '@charm-studio/document';
@@ -16,10 +16,11 @@ import { keyLabel } from '../state/keyBindings';
 
 import { recentColours } from './colour';
 import type { MenuEntries, MenuEntry, MenuItem } from './ContextMenu';
-import { MirrorIcon } from './icons';
+import { MirrorIcon, PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
 import { GO_ON, isWaiting } from '../state/drawings';
-import { STARTS } from './Welcome';
+import { openPage } from '../state/pages';
+import { BASICS, STARTS } from './Welcome';
 
 type Icon = MenuItem['icon'];
 const MODES: AlignMode[] = ['min', 'center', 'max'];
@@ -79,11 +80,23 @@ export const lookEntries = (): MenuEntries => [
 ];
 
 const START_ICONS = { shape: Shapes, draw: PencilRuler, picture: Image, photo: Camera, name: Type } as const;
-/** The Create menu: the same starts in every tab, then what goes into the open project. */
+/** The Create menu of the Cookie Cutter: the starts of its welcome screen, then what goes into the open project. */
 export const createEntries = (): MenuEntries => [
   { heading: 'Make a cookie cutter' },
   ...STARTS.map((s) => ({ label: s.id === 'draw' && isWaiting('cookie') ? GO_ON : s.title, hint: s.text, icon: START_ICONS[s.id], testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
   'separator',
   { label: 'Handles', hint: 'Many at once, to glue to your stamps', icon: StampIcon, testId: 'create-handles', run: () => goToTab('handles') },
   { label: 'Add to this project', hint: 'Another shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
+];
+
+/** The Create menu of the 3D Editor: 3D first, and one way to a cookie cutter at the end. */
+export const solidEntries = (openFile: () => void): MenuEntries => [
+  { label: 'Open a 3D file', hint: 'STL, OBJ, GLB, 3MF or STEP', icon: FolderOpen, testId: 'create-open', run: openFile },
+  'separator',
+  ...BASICS.map((s) => ({ label: s.word, icon: () => <PrimitiveIcon kind={s.kind} size={18} />, testId: `create-${s.kind}`, run: () => void A.addPrimitive(s.kind) })),
+  { label: 'More shapes', hint: 'Also artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
+  { label: 'Text', icon: Type, testId: 'add-text', run: () => openPage('text') },
+  { label: 'Sketch', hint: 'Draw a flat shape, then make it 3D', icon: PenTool, testId: 'create-sketch', run: () => goToTab('sketch') },
+  'separator',
+  { label: 'Cookie cutter', hint: 'From a shape, a picture or a name', icon: Cookie, testId: 'open-studio', run: () => openPage('studio') },
 ];

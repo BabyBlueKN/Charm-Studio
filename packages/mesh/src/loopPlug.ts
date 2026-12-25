@@ -22,7 +22,7 @@ import earcut from 'earcut';
 import type { Manifold } from 'manifold-3d';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
-import { checkCut, type GateReport } from './gates';
+import { checkCut, refusal, type GateReport } from './gates';
 import { thinnest } from './limbs';
 import { outlines } from './outline';
 import { neighboursOf } from './regions';
@@ -1392,7 +1392,7 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
       const others = bodies.filter((b) => b !== home).map((b) => b.part);
       let body = read(rest, originalId), roomMm3 = 0, last: [Manifold, Manifold] = [taken, rest];
       const gates = checkCut(model, [piece, concat([body, ...others])], null, false), refused = (failed: readonly string[]): Stop => stop('cut-failed', `The cut did not pass its checks (${failed.join(', ')}). Draw the loop a little differently and try again.`);
-      if (!gates.passed) throw refused(gates.failed);
+      if (!gates.passed) throw stop('cut-failed', refusal(model, [piece, concat([body, ...others])], gates, 'Draw the loop a little differently and try again.').message);
       if (foot && shape && inner && innerH) {
         // The plug, on the one: from a hair inside it to its end. And its hole, in the other: wider and deeper, from well under the face.
         const s = shape.s, n = foot.B.length, pp: number[] = [], pt: number[] = [], spot = new Map<number, number>();

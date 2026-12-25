@@ -17,3 +17,43 @@ export function triangles(node: Pick<MeshNode, 'positions' | 'indices'>) {
       !positions.every(Number.isFinite) || indices.some(i => i >= positions.length / 3)) throw Error('Invalid mesh');
   return { positions, indices };
 }
+
+/** Sizes an opened mesh can have, mm. Beyond them its 24 bit coordinates or a printer make no sense of it. */
+export const MESH_SIDE_MM = { min: 0.01, max: 10_000 } as const;
+
+const sides = new WeakMap<object, readonly [number, number, number]>();
+/** How big a mesh is along its own directions, mm. Read once for each state of the part, so it is never the size from before a change. */
+export function meshSize(node: MeshNode): readonly [number, number, number] {
+  let size = sides.get(node);
+  if (!size) {
+    const p = new Float32Array(unpack(node.positions)), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length; i++) {
+      const d = i % 3, v = p[i]!;
+      if (v < min[d]!) min[d] = v;
+      if (v > max[d]!) max[d] = v;
+    }
+    size = [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!];
+    sides.set(node, size);
+  }
+  return size;
+}
+
+/**
+ * The points of a mesh made larger or smaller about its own origin, for each of its directions. The triangles and their
+ * colours keep their order. The size is in the points themselves: there is no scale beside them that a reader could miss.
+ */
+export function scaledPositions(node: Pick<MeshNode, 'positions' | 'indices'>, factors: readonly [number, number, number]): string {
+  const { positions } = triangles(node), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  if (!factors.every((f) => Number.isFinite(f) && f > 0)) throw new Error('Type a size above 0.');
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i < out.length; i++) {
+    const d = i % 3, v = Math.fround(positions[i]! * factors[d]!);
+    out[i] = v;
+    if (v < min[d]!) min[d] = v;
+    if (v > max[d]!) max[d] = v;
+  }
+  const size = max.map((v, d) => v - min[d]!), long = Math.max(...size);
+  if (!(long <= MESH_SIDE_MM.max)) throw new Error(`A part can be ${MESH_SIDE_MM.max / 1000} m long at most.`);
+  if (long < MESH_SIDE_MM.min || size.some((s, d) => s === 0 && positions.some((v, i) => i % 3 === d && v !== positions[d]))) throw new Error('This is too small for the part.');
+  return packed(out);
+}

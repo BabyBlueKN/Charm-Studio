@@ -12,16 +12,17 @@ import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
-import { LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, uncutSteps, type JoinKind } from './recipe';
-import { FilamentSection, SpoolsPage } from './Filaments';
+import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, uncutSteps, type JoinKind } from './recipe';
+import { FilamentSection } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
 import { ReadySection, useReadyShape } from './ReadySection';
-import { useReady } from './ready';
+import { lookNow, useReady } from './ready';
+import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection } from './CheckPartsSection';
@@ -80,7 +81,6 @@ export function ModelSplit() {
         )}
       </aside>
       {tool && <ToolPanel />}
-      <SpoolsPage />
     </section>
   );
 }
@@ -322,10 +322,12 @@ const FAULTS: Record<Health['issues'][number]['kind'], string> = {
 };
 
 function Problem() {
-  const problem = useModel((s) => s.problem), health = useModel((s) => s.health), look = useReady((r) => r.look);
+  const s = useModel(), { problem, health, busy } = s, look = useReady((r) => r.look), now = useReady((r) => lookNow(s, r));
+  // A cut refused because of a fault that the app can repair: the repair, right there. Once the model is cut, it cannot be any more.
+  const through = !!problem?.includes(THROUGH_ITSELF), jobs = through && now ? readyToDo(now, s.now.cuts).filter((j) => j === 'repair' || j === 'through') : [];
   return (
     <>
-      {problem && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> {problem}</p>}
+      {problem && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> <span>{problem}{!through ? null : !uncut(s) ? ' A model is repaired before it is cut: undo the cuts first.' : now?.stays && !jobs.length ? ' It cannot be repaired here without harm.' : jobs.length > 0 && <> <button type="button" className="btn" disabled={!!busy} data-testid="problem-repair" onClick={() => void readyModel(jobs, false)}>Repair it</button></>}</span></p>}
       {health && !health.ready && (
         <div className="model-warning" role="alert" data-testid="model-faults">
           <TriangleAlert aria-hidden />

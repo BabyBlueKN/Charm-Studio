@@ -24,7 +24,7 @@ describe('visual system', () => {
     const all = tokensCss + structure + components;
     const known = defined(all);
     // Set from React: panel widths and the split position.
-    const inline = ['--left-w', '--right-w', '--split', '--pw', '--over', '--hint-over'];
+    const inline = ['--left-w', '--right-w', '--split', '--list-h', '--over', '--hint-over'];
     const used = [...new Set([...all.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]!))];
     expect(used.filter((t) => !known.has(t) && !inline.includes(t))).toEqual([]);
   });

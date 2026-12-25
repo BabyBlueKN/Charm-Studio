@@ -6,10 +6,13 @@
  * basis for cutters and contoured backings.
  */
 import { contourDefaults } from '@charm-studio/defaults';
-import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union, SCALE } from './clip';
+import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, totalArea, union, SCALE } from './clip';
+import { insideBorder } from './border';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
 import { fairRings, type FairOptions } from './fair';
+import { faintLines } from './faint';
+import { redrawn, type Drawing } from './redraw';
 import { settleOutline, trimFringe } from './settle';
 import { cornerAnalysis, simplifyRing } from './smooth';
 import { importSvg } from './svg';
@@ -33,6 +36,10 @@ export interface ContourOptions {
   size: SizeSpec;
   /** Raster only: areas removed or added after detection, in source pixels, applied in order. */
   edits?: readonly AreaEdit[];
+  /** Raster only: look for the border of a sticker (border.ts) and leave it out; `keep`: only say that there is one. Without it nobody looks. */
+  stickerBorder?: 'leave-out' | 'keep';
+  /** Raster only: draw thin lines anew, as with a pen (redraw.ts), instead of as their pixels were traced. */
+  redraw?: boolean;
 }
 
 export function defaultContourOptions(): ContourOptions {
@@ -69,6 +76,10 @@ export interface Artwork {
   /** Raster only: background mode and ink threshold actually used. */
   background?: Exclude<BackgroundMode, 'auto'>;
   threshold?: number;
+  /** Raster only: the picture has the border of a sticker, and whether it is in `detail`. */
+  stickerBorder?: 'left-out' | 'kept';
+  /** The lines `detail` was drawn from (`redraw`), to draw them thicker; only while a picture is worked on. */
+  drawing?: Drawing;
   stats: { regions: number; holes: number; points: number; silhouetteRegions: number };
   validation: ValidationReport;
   issues: Issue[];
@@ -98,7 +109,9 @@ export function removeNoise(rs: Region[], minArea: number): { regions: Region[];
 function repair(rs: Region[]): { regions: Region[]; report: ValidationReport; repaired: boolean } {
   const report = validateRegions(rs);
   if (report.touchings === 0 && report.valid) return { regions: rs, report, repaired: false };
-  const fixed = opening(normalize(rs), 0.0005);
+  let fixed = opening(normalize(rs), 0.0005);
+  // Many rings that nearly touch: the engine can give a hole to the wrong shape. The rings are right, so they are sorted anew.
+  if (Math.abs(totalArea(fixed) - totalArea(rs)) > 0.01 * totalArea(rs)) fixed = ringsToRegions(fixed.flatMap((g) => [g.outer, ...g.holes]));
   const r2 = validateRegions(fixed);
   if (r2.issues.length <= report.issues.length) return { regions: fixed, report: r2, repaired: true };
   return { regions: rs, report, repaired: false };
@@ -135,6 +148,10 @@ function finish(source: 'png' | 'svg', detail: Region[], silhouette: Region[], s
   // The centring shift happened in millimetres at the first scale: carry it back to pixels.
   const po = extra.pixelOrigin;
   if (po) extra = { ...extra, pixelOrigin: [po[0] + ex.cx / scale[0], po[1] - ex.cy / scale[1]] };
+  if (extra.drawing) {
+    const at = (p: Vec2): Vec2 => [(p[0] - ex.cx) * ex.kx, (p[1] - ex.cy) * ex.ky], k = Math.sqrt(ex.kx * ex.ky);
+    extra = { ...extra, drawing: scaledDrawing(extra.drawing, at, k) };
+  }
   scale = [scale[0] * ex.kx, scale[1] * ex.ky];
   const b = bounds(s.regions) ?? bounds(d.regions);
   if (d.regions.length === 0 && !issues.some((i) => i.code === 'empty')) issues.push({ severity: 'error', code: 'empty', message: 'No artwork remained after background and noise removal.' });
@@ -223,9 +240,10 @@ export function tracePixels(img: Raster, o: ContourOptions) {
   if (img.width * img.height > limit) throw new Error(`The image has ${(img.width * img.height / 1e6).toFixed(1)} megapixels; the limit is ${limit / 1e6}. Reduce its resolution first.`);
   const f = computeFields(img, o);
   if (o.edits?.length) applyAreaEdits(f, o.edits);
-  const detail = marchingSquares(f.detail, f.width, f.height, f.detailIso);
+  const detail = marchingSquares(o.redraw ? faintLines(f) : f.detail, f.width, f.height, f.detailIso);
   const silhouette = f.singleColour ? detail : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
-  return { detail, silhouette, singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold };
+  const inner = o.stickerBorder ? insideBorder(detail) : null, out = !!inner && o.stickerBorder === 'leave-out';
+  return { ...(out ? inner : { detail, silhouette }), singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold, stickerBorder: inner ? (out ? 'left-out' as const : 'kept' as const) : undefined };
 }
 
 export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions): Artwork {
@@ -248,19 +266,29 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
   if (!b) return finish('png', [], [], [1, 1], [...issues.filter((i) => i.code !== 'empty'), { severity: 'error', code: 'empty', message: 'No artwork was found in the image.' }], o);
   // Pixels are square: 1 px = 1 unit before sizing.
   const t = sizeTransform(b, o.size, [1, 1]);
-  const toMm = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, -(p[1] - t.cy) * t.sy];
   const fair = fairOptions(Math.sqrt(Math.abs(t.sx * t.sy)), o);
-  const plain = (r: Ring) => simplifyRing(r, o.simplifyMm, r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2 * Math.sqrt(Math.abs(t.sx * t.sy))).anchors : []);
-  const finalize = (raw: Ring[]) => {
-    const rings = raw.map((r) => r.map(toMm));
+  /** The traced edges, `k` times as large as asked for. */
+  const finalizeAt = (raw: Ring[], k: number, fair: FairOptions | null) => {
+    const sx = t.sx * k, sy = t.sy * k, plain = (r: Ring) => simplifyRing(r, o.simplifyMm, r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2 * Math.sqrt(Math.abs(sx * sy))).anchors : []);
+    const rings = raw.map((r) => r.map((p): Vec2 => [(p[0] - t.cx) * sx, -(p[1] - t.cy) * sy]));
     return ringsToRegions(fair ? fairRings(rings, fair, plain) : rings.map(plain));
   };
-  const detail = finalize(rawDet);
+  const finalize = (raw: Ring[]) => finalizeAt(raw, 1, fair);
+  // Lines are drawn anew at one size, whatever size is asked for: some limits are in millimetres, and the same picture has to give the same lines.
+  const anewAt = () => {
+    const k = contourDefaults.redraw.sizeMm / Math.max((b.max[0] - b.min[0]) * t.sx, (b.max[1] - b.min[1]) * t.sy), fine = fairOptions(fair!.grainMm * k, o)!, r = redrawn(finalizeAt(rawDet, k, fine), fine);
+    const at = (p: Vec2): Vec2 => [p[0] / k, p[1] / k];
+    return r.drawing && { regions: mapRegions(r.regions, at), drawing: scaledDrawing(r.drawing, at, 1 / k) };
+  };
+  const anew = o.redraw && fair ? anewAt() : null, detail = anew?.regions ?? finalize(rawDet);
   const silAll = f.singleColour ? detail : finalize(fair ? trimFringe(ringsToRegions(rawSil), 1).map((g) => g.outer) : rawSil);
   let silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
   if (fair && !f.singleColour) silhouette = settleOutline(silhouette, detail, contourDefaults.fair.settleGrains * fair.grainMm, fair);
-  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, pixelOrigin: [t.cx, t.cy] });
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, stickerBorder: f.stickerBorder, pixelOrigin: [t.cx, t.cy], ...(anew ? { drawing: anew.drawing } : {}) });
 }
+
+/** Lines at another size. */
+const scaledDrawing = (d: Drawing, at: (p: Vec2) => Vec2, k: number): Drawing => ({ strokes: d.strokes.map((x) => ({ ...x, p: x.p.map(at), half: x.half.map((h) => h * k), usual: x.usual * k })), areas: mapRegions(d.areas, at) });
 
 /** Import SVG text. */
 export function importSvgArtwork(text: string, o: ContourOptions): Artwork {

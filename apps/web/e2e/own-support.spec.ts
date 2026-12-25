@@ -82,7 +82,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
     await idle(page);
     const part = (name: string) => page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText(name, { exact: true }) });
-    const dome = part('Shell'), own = dome.getByTestId('tilt-brace'), usual = dome.getByTestId('tilt-usual');
+    const dome = part('Shell'), own = dome.getByTestId('tilt-brace'), tilted = dome.getByTestId('tilt-own');
     // The shell of a plan gets the better of its two ways. It is worked out while everything else goes on, and says so.
     await side(page, 'save', 'model-print');
     await expect(dome.getByTestId('tilt-wait')).toContainText('Looking for the best way up for it…');
@@ -117,9 +117,11 @@ for (const theme of ['light', 'dark'] as const) {
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
     // The other way, and back with Undo.
     await side(page, 'save', 'model-print');
-    await usual.check();
-    await expect(dome.getByTestId('tilt-notes')).toHaveCount(0);
-    expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell.stl');
+    // Of the ways a dome can lie the two best are offered: for this shell, cut clean, the brace and the tilt. The body lies the usual way, without a support of ours.
+    await tilted.check();
+    await expect(dome.getByTestId('tilt-notes')).toContainText('break its support off downward');
+    await expect(part('Body').getByTestId('tilt-notes')).toHaveCount(0);
+    expect(Object.keys(await saved(page, 'save-parts')).sort()).toEqual(expect.arrayContaining(['Body.stl', 'Shell (own support).stl']));
     await page.getByTestId('undo').click();
     await expect(own).toBeChecked();
     // In the project the slicer's supports are off for the part with the brace only.

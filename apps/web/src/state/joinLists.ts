@@ -1,11 +1,12 @@
 /**
- * How My filaments and My shapes of the phone and the computer become the same (W-27, docs/design/PHONE_AND_COMPUTER.md). Used by the
+ * How My shapes and the fit tests of the phone and the computer become the same (W-27; the filaments: inventory/table.ts, docs/design/PHONE_AND_COMPUTER.md). Used by the
  * app and by the folder on the computer (tools/designFolder.ts), so both read and join in one way. Pure.
  *
- * The rule, for each roll (one product in one colour) and each shape on its own: the later change counts, and a removal is a change
- * like any other, kept with its time. At the same time: there wins over removed, more rolls over fewer. So it does not matter in
+ * The rule, for each shape and each fit test on its own: the later change counts, and a removal is a change
+ * like any other, kept with its time. At the same time: there wins over removed. So it does not matter in
  * which order the changes arrive, or how often. What was on a list before times were noted counts as the earliest of all.
  */
+import { splitterDefaults } from '@charm-studio/defaults';
 import { freeName, later, SHAPE_NAME_MAX, TIME_MAX, type NewShape } from '@charm-studio/persistence';
 import { OWNED_FILE_FORMAT, OWNED_MAX, ROLLS_MAX } from '../printing/ownedLimits';
 import { readShape, SHAPES_FILE_FORMAT, SHAPES_FILE_VERSION } from './shapesFile';
@@ -21,25 +22,25 @@ function latest<T extends { at: number }>(all: T[], name: (g: T) => string): T[]
   return all.length <= REMOVED_MAX ? all : all.sort((a, b) => b.at - a.at || (name(a) < name(b) ? -1 : 1)).slice(0, REMOVED_MAX);
 }
 
-// ---------------------------------------------------------------- filaments
+// ---------------------------------------------------------------- filaments, as they were kept until 2026-12-24: only read, once
 
 /** One product in one colour. `rolls` 0: removed. */
 export interface Roll { productId: string; colour: string; rolls: number; at: number }
 export type Rolls = ReadonlyMap<string, Roll>;
 
 /** Neither name can hold a line break. */
-export const rollKey = (r: Pick<Roll, 'productId' | 'colour'>): string => `${r.productId}\n${r.colour}`;
+const rollKey = (r: Pick<Roll, 'productId' | 'colour'>): string => `${r.productId}\n${r.colour}`;
 const beats = (a: Roll, b: Roll | undefined): boolean => !b || a.at > b.at || (a.at === b.at && a.rolls > b.rolls);
 
 /** Only the fields a roll has; null for anything else. */
-export function readRoll(v: unknown, removed = false): Roll | null {
+function readRoll(v: unknown, removed = false): Roll | null {
   const r = fields(v), rolls = removed ? 0 : r?.rolls;
   if (!r || !isWord(r.productId, 200) || !isWord(r.colour, 200) || !isTime(r.at)) return null;
   if (!removed && !(Number.isInteger(rolls) && (rolls as number) >= 1 && (rolls as number) <= ROLLS_MAX)) return null;
   return { productId: r.productId, colour: r.colour, rolls: rolls as number, at: r.at };
 }
 
-export function joinRolls(...lists: Iterable<Roll>[]): Rolls {
+function joinRolls(...lists: Iterable<Roll>[]): Rolls {
   const all = new Map<string, Roll>();
   for (const list of lists) for (const r of list) if (beats(r, all.get(rollKey(r)))) all.set(rollKey(r), r);
   const gone = [...all.values()].filter((r) => !r.rolls), kept = new Set(latest(gone, rollKey));
@@ -47,21 +48,65 @@ export function joinRolls(...lists: Iterable<Roll>[]): Rolls {
   return all;
 }
 
-/** What of `mine` the other list does not have yet. */
-export const newerRolls = (mine: Rolls, there: Rolls): Roll[] => [...mine.values()].filter((r) => beats(r, there.get(rollKey(r))));
-
-/** A normal file of filaments, which "Open a list" reads too, with the times and what was removed. */
-export const rollsFile = (rolls: Iterable<Roll>): object => {
-  const all = [...rolls];
-  return { format: OWNED_FILE_FORMAT, version: 1, filaments: all.filter((r) => r.rolls), removed: all.filter((r) => !r.rolls).map(({ productId, colour, at }) => ({ productId, colour, at })) };
-};
-
 /** Null when anything in it is not as it should be: a list that is only half understood would lose the rest when it is written again. */
 export function readRolls(v: unknown): Rolls | null {
   const f = fields(v);
   if (f?.format !== OWNED_FILE_FORMAT || f.version !== 1 || !Array.isArray(f.filaments) || !Array.isArray(f.removed) || f.filaments.length > OWNED_MAX || f.removed.length > REMOVED_MAX) return null;
   const all = [...f.filaments.map((r) => readRoll(r)), ...f.removed.map((r) => readRoll(r, true))];
   return all.includes(null) ? null : joinRolls(all as Roll[]);
+}
+
+// ---------------------------------------------------------------- fit tests
+
+/** The three connectors of the fit test piece (packages/mesh/src/fitPiece.ts). */
+export type FitKind = 'peg' | 'pin' | 'taper';
+/** The room on each side that fitted, mm; a connector that was not tried is missing. */
+export type FitGaps = Readonly<Partial<Record<FitKind, number>>>;
+/** What fitted on one printer with one nozzle and one filament (a product, in any colour). Without a gap: removed. */
+export interface Fit { printerId: string; nozzleMm: number; productId: string; gaps: FitGaps; at: number }
+export type Fits = ReadonlyMap<string, Fit>;
+export const FITS_FILE_FORMAT = 'charm-studio-fit-tests', FITS_MAX = 500, FIT_KIND_LIST: readonly FitKind[] = ['peg', 'pin', 'taper'];
+/** What can be typed for a connector, as its slider has it. */
+export const fitRange = (kind: FitKind): readonly [number, number] => (kind === 'taper' ? splitterDefaults.pegs.hand.taper.gapMm : splitterDefaults.pegs.gapRangeMm);
+
+/** None of the three can hold a line break. */
+export const fitKey = (f: Pick<Fit, 'printerId' | 'nozzleMm' | 'productId'>): string => `${f.printerId}\n${f.nozzleMm}\n${f.productId}`;
+const wordOf = (g: FitGaps): string => FIT_KIND_LIST.map((k) => g[k]?.toFixed(3) ?? '').join();
+export const isEmptyFit = (f: Pick<Fit, 'gaps'>): boolean => FIT_KIND_LIST.every((k) => f.gaps[k] === undefined);
+const wins = (a: Fit, b: Fit | undefined): boolean => !b || a.at > b.at || (a.at === b.at && wordOf(a.gaps) > wordOf(b.gaps));
+
+export function readFit(v: unknown, removed = false): Fit | null {
+  const f = fields(v), g = removed ? {} : fields(f?.gaps);
+  if (!f || !g || !isWord(f.printerId, 60) || !isWord(f.productId, 200) || typeof f.nozzleMm !== 'number' || !(f.nozzleMm > 0 && f.nozzleMm < 2) || !isTime(f.at)) return null;
+  const gaps: Partial<Record<FitKind, number>> = {};
+  for (const k of FIT_KIND_LIST) {
+    const v = g[k], [least, most] = fitRange(k);
+    if (v === undefined) continue;
+    if (typeof v !== 'number' || !(v >= least && v <= most)) return null;
+    gaps[k] = v;
+  }
+  const fit = { printerId: f.printerId, nozzleMm: f.nozzleMm, productId: f.productId, gaps, at: f.at };
+  return isEmptyFit(fit) === removed ? fit : null;
+}
+export function joinFits(...lists: Iterable<Fit>[]): Fits {
+  const all = new Map<string, Fit>();
+  for (const list of lists) for (const f of list) if (wins(f, all.get(fitKey(f)))) all.set(fitKey(f), f);
+  const gone = [...all.values()].filter(isEmptyFit), kept = new Set(latest(gone, fitKey));
+  for (const f of gone) if (!kept.has(f)) all.delete(fitKey(f));
+  return all;
+}
+/** What of `mine` the other list does not have yet. */
+export const newerFits = (mine: Fits, there: Fits): Fit[] => [...mine.values()].filter((f) => wins(f, there.get(fitKey(f))));
+export const fitsFile = (fits: Iterable<Fit>): object => {
+  const all = [...fits];
+  return { format: FITS_FILE_FORMAT, version: 1, tests: all.filter((f) => !isEmptyFit(f)), removed: all.filter(isEmptyFit).map(({ printerId, nozzleMm, productId, at }) => ({ printerId, nozzleMm, productId, at })) };
+};
+/** Null when anything in it is not as it should be, as for the filaments. */
+export function readFits(v: unknown): Fits | null {
+  const f = fields(v);
+  if (f?.format !== FITS_FILE_FORMAT || f.version !== 1 || !Array.isArray(f.tests) || !Array.isArray(f.removed) || f.tests.length > FITS_MAX || f.removed.length > REMOVED_MAX) return null;
+  const all = [...f.tests.map((t) => readFit(t)), ...f.removed.map((t) => readFit(t, true))];
+  return all.includes(null) ? null : joinFits(all as Fit[]);
 }
 
 // ---------------------------------------------------------------- shapes

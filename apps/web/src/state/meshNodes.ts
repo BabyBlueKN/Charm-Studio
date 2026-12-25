@@ -24,7 +24,7 @@ export function bounds(shapes: readonly Shape[]) {
   }
   const width = Math.max(...hi.map((v,i) => v-lo[i]!));
   if (!Number.isFinite(width) || width <= 0) throw Error('This file has no measurable shape.');
-  return { width, origin: [(hi[0]!+lo[0]!)/2, (hi[1]!+lo[1]!)/2, lo[2]!] };
+  return { width, size: hi.map((v, i) => v - lo[i]!) as [number, number, number], origin: [(hi[0]!+lo[0]!)/2, (hi[1]!+lo[1]!)/2, lo[2]!] };
 }
 
 /** Adds a part for every shape. `original`: the same shapes before any repair. */
