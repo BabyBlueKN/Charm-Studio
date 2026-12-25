@@ -17,7 +17,7 @@ import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
 import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
 import { toolCut } from './joinView';
-import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, followGrooves, partNamed, planParts, renamePart, togglePlace, useModel, WAYS } from './model';
+import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
@@ -151,12 +151,12 @@ function ChooseClick() {
   );
 }
 function ChooseDraw() {
-  const n = useModel((m) => m.dots?.points.length ?? 0), groove = useModel((m) => !!m.dots?.groove), busy = useModel((m) => !!m.busy);
+  const n = useModel((m) => m.dots?.points.length ?? 0), snap = useModel((m) => !!m.dots?.snap || !!m.dots?.groove), busy = useModel((m) => !!m.busy);
   return (
     <>
-      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Follow grooves on, the line settles into a groove near it.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
+      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or colour edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
       <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
-      <label className="check"><input type="checkbox" checked={groove} disabled={busy} data-testid="tool-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves</label>
+      <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="tool-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges</label>
     </>
   );
 }

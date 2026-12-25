@@ -15,7 +15,7 @@ On 2026-12-22, in the editor itself, on its own example model (a reindeer) of 10
 | Looking from all sides | Six buttons with a picture of the model from that side | Turn the model by hand, "Show all" |
 | Click a part | One click takes an antler or the tail to its joint. More clicks add; "Exclude" clicks take away | One click takes a region; Smaller and Larger step through the regions round it |
 | A leg that runs into the body in one colour | **Fails**: one click takes the whole body, and with the body excluded only a sliver of the leg is left | The limb finder is made for this (`limbs.ts`), but only Split it for me and Split at joints use it |
-| Draw around a part | Click dots, close with Enter or on the first dot; the line smooths itself; the far side shows faintly through the model | The same, and it follows grooves, takes and gives back single dots, and undoes each step |
+| Draw around a part | Click dots, close with Enter or on the first dot; the line smooths itself; the far side shows faintly through the model | The same, and with Snap to edges it goes to grooves and colour borders and is made tidy when it closes, takes and gives back single dots, and undoes each step |
 | Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See inside on |
 | Changing the line | Drag it, with an influence radius; a small one leaves a spike | Drag dots; the line stays smooth |
 | Before the cut | The cut face is drawn in green through the model; flat, or a plug with height, taper, size and gap | A sentence says whether the loop is flat. The cut face and the connector are seen after the cut only |

@@ -3,7 +3,7 @@ import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'rea
 import { Check, CircleDot, Redo2, Scissors, Trash2, Undo2 } from 'lucide-react';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
-import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, followGrooves, keepPlanLine, redoDots, stopDots, undoDot, undoDots, useModel } from './model';
+import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, keepPlanLine, redoDots, snapToEdges, stopDots, undoDot, undoDots, useModel } from './model';
 
 /**
  * Drawing a seam dot by dot, as in a drawing program: the line follows the skin, and grooves when asked, and is made smooth. The dots can be
@@ -26,7 +26,7 @@ export function DotsPanel() {
   // Opened from a row far down the plan, this may lie outside what is shown of the side.
   useEffect(() => { if (d.plan) panel.current?.scrollIntoView({ block: 'nearest' }); }, [d.plan]);
   const key = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
+    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'checkbox')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;
@@ -36,7 +36,7 @@ export function DotsPanel() {
   return (
     <div className="dots-panel" data-testid="dots-panel" ref={panel} onKeyDown={key}>
       <p className="hint" data-testid="dots-hint">{hint} <HelpMark name="How do the dots work?">Put them where the part should come off: each dot is joined to the last along the surface. Enter closes the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away. While See inside is on, a dot on the far side moves to the side facing you when you drag it.</HelpMark></p>
-      <label className="check"><input type="checkbox" checked={d.groove} disabled={busy} data-testid="dots-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves <HelpMark what="Follow grooves">The line snaps into a groove or hem near the dots, so the seam hides there.</HelpMark></label>
+      <label className="check"><input type="checkbox" checked={!!d.snap || d.groove} disabled={busy} data-testid="dots-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges <HelpMark what="Snap to edges">The line jumps to the groove or colour edge beside it, so a few rough dots are enough. When the loop closes, it is smoothed and small slips are taken out. Undo gives your own line back.</HelpMark></label>
       {seam?.closed && <p className="hint" data-testid="dots-flat">{seam.flat ? `Flat: it lies within ${L.len(seam.unevenMm, 1)} of one plane, so it is cut straight across. ${L.len(seam.lengthMm, 0)} around.` : `It bends ${L.len(seam.unevenMm, 1)} away from flat, so it is cut along the line itself, with a flat face behind it for the piece to stand on. ${L.len(seam.lengthMm, 0)} around.`}</p>}
       {n > 0 && (
         <div className="dots-list" role="group" aria-label="The dots, in order. Choose one, then press Delete to take it away." data-testid="dots-list">
