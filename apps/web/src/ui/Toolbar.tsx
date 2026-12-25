@@ -24,6 +24,7 @@ import { closeAddPanel, openAddPanel } from './Library';
 import { createEntries, solidEntries } from './partMenus';
 import { ViewTools } from './ToolPanel';
 import { useSystemDark } from './theme';
+import { hasHandlesToResize } from '../state/partSnap';
 import { fitClass, useFit } from './useFit';
 import { useOpenProject, useWelcome } from './Welcome';
 
@@ -235,7 +236,7 @@ export function useGizmo() {
   const canEdit = useApp((s) => s.selection.some((id) => s.project.nodes[id] && !isEffectivelyLocked(s.project, id)));
   const resizable = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
-    return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive' && !isEffectivelyLocked(s.project, roots[0]!);
+    return roots.length === 1 && hasHandlesToResize(s.project.nodes[roots[0]!]) && !isEffectivelyLocked(s.project, roots[0]!);
   });
   // The 3D view shows the Move arrows when Resize does not apply; the buttons say so too.
   const mode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;

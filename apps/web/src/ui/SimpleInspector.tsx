@@ -39,6 +39,7 @@ import { SaveShapeButton } from './MyShapes';
 import { PartHead } from './PartHead';
 import { PictureLooks } from './PictureLooks';
 import { ImportedSize } from './ImportedSize';
+import { MeshSize } from './MeshSize';
 import { Section } from './Section';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { Taper } from './Taper';
@@ -422,6 +423,7 @@ function SetRows({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
 /* ---------------------------------------------------------------- everything else */
 
 function OtherPart({ n }: { n: SceneNode }) {
+  const L = useLengths();
   const locked = useApp((s) => isEffectivelyLocked(s.project, n.id));
   const result = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id) : undefined));
   return (
@@ -430,11 +432,12 @@ function OtherPart({ n }: { n: SceneNode }) {
       {locked && <Locked n={n} />}
       <Issues result={result} only="problems" />
       {n.kind === 'text' && <Section kind="picture" title="Text" id="simple-words"><TextFields n={n} locked={locked} /></Section>}
-      <Section kind="size" title="Size" id="simple-size">
+      <Section kind="size" title={n.kind === 'mesh' ? `Size, ${L.unit}` : 'Size'} id="simple-size">
         {n.kind === 'primitive' && primitiveDefs[n.primitive].params.map((d) => (
           <NumberField key={d.key} label={d.label} value={n.params[d.key]!} unit={d.unit} min={d.min} max={d.max} step={d.unit === 'count' ? 1 : 0.5} integer={d.integer} slider={sliderEnds(d.min, d.max, n.params[d.key]!)} disabled={locked} testId={`param-${d.key}`}
             onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))} />
         ))}
+        {n.kind === 'mesh' && <MeshSize n={n} locked={locked} />}
         {n.kind === 'imported' && <ImportedSize n={n} result={result} locked={locked} />}
         {n.kind === 'profile' && (() => {
           const [w, d] = profileSize(n.regions, n.height);

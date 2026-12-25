@@ -3,9 +3,10 @@
  * `snapping.ts`, and the lines and measures that show it. Everything is collected once when a drag
  * begins; while it lasts only boxes are compared, never meshes.
  */
+import { create } from 'zustand';
 import { mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { printingDefaults, workspaceDefaults } from '@charm-studio/defaults';
-import { primitiveDefs, transformToMatrix, type NodeId, type Project } from '@charm-studio/document';
+import { meshSize, primitiveDefs, transformToMatrix, type NodeId, type Project, type SceneNode } from '@charm-studio/document';
 import type { GizmoDrag, GizmoSnap } from '@charm-studio/render';
 import { geometryFor, usePrinting } from '../printing/printing';
 import { docStore, onShownSide, useApp, viewportRef } from './app';
@@ -22,6 +23,15 @@ interface Part extends PartBox {
   id: NodeId;
   /** Its own directions in the world. */
   frame: readonly Vec3[];
+}
+/** Whether the three sides of an opened model change together: with the handles and beside its size. On again each time the app starts. */
+export const useLinkedSides = create<{ on: boolean }>(() => ({ on: true }));
+/** What the Resize handles work on: basic shapes, and models opened as triangles. */
+export const hasHandlesToResize = (n: SceneNode | undefined): boolean => n?.kind === 'primitive' || n?.kind === 'mesh';
+/** How big it is along its own directions, before any turn. */
+function ownSize(n: SceneNode): Vec3 | null {
+  if (n.kind === 'primitive') return primitiveDefs[n.primitive].size(n.params);
+  return n.kind === 'mesh' ? [...meshSize(n)] : null;
 }
 interface Drag extends PartScene {
   boxes: Part[];
@@ -188,15 +198,16 @@ function turnMatrix([x, y, z]: Vec3, deg: number): number[] {
 function sizeAlong(p: Project, b: Part, way: Vec3): number | null {
   const n = p.nodes[b.id]!, c = b.frame.findIndex((f) => Math.abs(vec3.dot(f, way)) > SAME_WAY);
   if (c < 0) return null;
-  if (n.kind === 'primitive' && !n.features?.length) return primitiveDefs[n.primitive].size(n.params)[c as Axis];
+  const own = n.features?.length ? null : ownSize(n);
+  if (own) return own[c as Axis];
   const w = WORLD.findIndex((f) => Math.abs(vec3.dot(f, way)) > SAME_WAY);
   return w < 0 || !b.frame.every((f) => WORLD.some((q) => Math.abs(vec3.dot(f, q)) > SAME_WAY)) ? null : b.max[w as Axis] - b.min[w as Axis];
 }
 
 function sized(d: Drag, g: GizmoDrag): GizmoSnap | null {
-  const p = docStore.project, n = p.nodes[d.first.id];
-  if (n?.kind !== 'primitive') return null;
-  const { snap } = useWorkspace.getState(), s = p.settings, own = primitiveDefs[n.primitive].size(n.params), centre = middleOf(d.first);
+  const p = docStore.project, n = p.nodes[d.first.id], own = n && ownSize(n);
+  if (!n || !own) return null;
+  const { snap } = useWorkspace.getState(), s = p.settings, centre = middleOf(d.first);
   const near = snap.edges ? nearestBoxes(d.boxes, d.box, workspaceDefaults.snapNearestParts) : [];
   const held: (number | null)[] = [null, null, null];
   const each = ([0, 1, 2] as const).filter((a) => g.axes[a] && own[a] > 0).map((a) => {
@@ -209,8 +220,10 @@ function sized(d: Drag, g: GizmoDrag): GizmoSnap | null {
     return { a, way, raw, size: r.size, by: r.same === null ? null : same[r.same]!.b };
   });
   d.held = held;
-  // The middle handle keeps the proportions: one direction lands, the others follow.
-  if (each.length === 3) {
+  // The middle handle keeps the proportions, and an opened model does with every handle unless that is
+  // switched off beside its size: one direction lands, the others follow.
+  const linked = n.kind === 'mesh' && useLinkedSides.getState().on;
+  if (each.length === 3 || linked && each.length > 1) {
     const pull = (e: (typeof each)[number]) => Math.abs(e.size / e.raw - 1);
     const lead = each.filter((e) => e.by).sort((x, y) => pull(x) - pull(y))[0] ?? each.reduce((x, y) => (own[y.a] > own[x.a] ? y : x));
     for (const e of each) {
@@ -221,11 +234,12 @@ function sized(d: Drag, g: GizmoDrag): GizmoSnap | null {
   }
   const scale: Vec3 = [1, 1, 1], gaps: GizmoSnap['gaps'][number][] = [];
   for (const e of each) scale[e.a] = e.size / own[e.a];
+  if (linked && each[0]) scale.fill(scale[each[0].a]);
   const measure = (c: Vec3, way: Vec3, size: number) => gaps.push({ from: vec3.sub(c, vec3.scale(way, size / 2)), to: vec3.add(c, vec3.scale(way, size / 2)), text: label(size) });
   for (const e of each) {
     if (each.length > 1 && !e.by) continue;
     // Where the middle of the part is at its new size.
-    const c = each.reduce((q, x) => vec3.add(q, vec3.scale(x.way, vec3.dot(vec3.sub(centre, n.transform.position), x.way) * (scale[x.a] - 1))), centre);
+    const c = d.first.frame.reduce<Vec3>((q, way, a) => vec3.add(q, vec3.scale(way, vec3.dot(vec3.sub(centre, n.transform.position), way) * (scale[a as Axis] - 1))), centre);
     measure(c, e.way, e.size);
     if (e.by) measure(middleOf(e.by), e.way, e.size);
   }
