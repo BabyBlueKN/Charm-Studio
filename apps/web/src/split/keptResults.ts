@@ -28,7 +28,7 @@ export interface Desk {
   /** As the check leaves it. */
   setHealth(mesh: Mesh, health: MeshHealth): void;
   fixed: WeakSet<Mesh>;
-  planned: WeakMap<Mesh, Mesh>;
+  planned: { get(mesh: Mesh): Mesh | undefined; set(mesh: Mesh, before: Mesh): unknown };
   held: WeakMap<TriMesh, Partial<Record<Held, Mesh>>>;
   ways: WeakMap<TriMesh, PartWay>;
   /** False when the colours of the model could not be read: what is made then is not what it should be. */

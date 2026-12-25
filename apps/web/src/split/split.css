@@ -317,3 +317,6 @@
 .touch-colour.on { border-color: var(--accent); }
 .touch-colour:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
+.touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.touch-area small { color: var(--text-2); font-size: 12px; }
+.touch-area input { flex: 1; min-width: 60px; }

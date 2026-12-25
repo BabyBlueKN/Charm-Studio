@@ -1,7 +1,7 @@
 /** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { HealMark, HealSizes } from '@charm-studio/mesh';
+import type { FillSizes, HealMark, HealSizes } from '@charm-studio/mesh';
 import { PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import type { Opened } from './worker';
@@ -239,10 +239,12 @@ export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) 
  * Colours of the whole model touched up by hand (CX-66): what was clicked and brushed, in the order it was done, each on what the ones before
  * it left. One step for all that was done in a row; each can still be undone by itself.
  */
-export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: HealSizes } }
-export const touchSizes = (): HealSizes => {
-  const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2 } = splitterDefaults.heal;
-  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most };
+export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: TouchSizes } }
+/** `fill`: of a click that fills an area between grooves (CX-67). */
+export type TouchSizes = HealSizes & { fill: FillSizes };
+export const touchSizes = (): TouchSizes => {
+  const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2 } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm } = splitterDefaults.fill;
+  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm } };
 };
 export type CutStep = (TouchStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**
@@ -406,7 +408,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     const u = c.touch, { strokeMost } = splitterDefaults.heal;
     return !!u && typeof u === 'object' && Array.isArray(u.marks) && u.marks.length > 0 && u.marks.length <= TOUCH_MOST && alike(u.sizes, touchSizes()) && u.marks.every((m) => !!m && typeof m === 'object' && Array.isArray(m.lines) && m.lines.length > 0
       && m.lines.every((l) => Array.isArray(l) && l.length > 0 && l.every(vec)) && m.lines.reduce((n, l) => n + l.length, 0) <= 10 * strokeMost
-      && (m.radiusMm === undefined ? m.lines.length === 1 && m.lines[0]!.length === 1 && m.eye === undefined : num(m.radiusMm, 0.01, 100) && vec(m.eye)) && (m.to === undefined || whole(m.to, 0, 1e9)));
+      && (m.radiusMm === undefined ? m.lines.length === 1 && m.lines[0]!.length === 1 && m.eye === undefined : num(m.radiusMm, 0.01, 100) && vec(m.eye) && m.fill === undefined) && (m.fill === undefined || num(m.fill, 0.001, 5)) && (m.to === undefined || whole(m.to, 0, 1e9)));
   };
   // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.
   const sizes = (z: DivideSizes | undefined): boolean => z === undefined || (!!z && typeof z === 'object' && !Array.isArray(z) && DIVIDE_SIZE_KEYS.every((k) => {

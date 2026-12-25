@@ -1,0 +1,78 @@
+/**
+ * One area between grooves filled with one clean colour (CX-67): a stripe of a sleeve, a plate of a shell, whatever was painted on it. The
+ * area is found by the shape (plates.ts); its edge is laid even as Fix colours does. The shape does not change.
+ */
+import { choiceShape } from './choice';
+import { evenLines, openSides, pieceOf, putBack, spread, type ColourLineSizes } from './colourLines';
+import type { Local } from './cut';
+import { nearestTo, type HealFailed, type HealFound, type HealMark, type HealPaint, type Healed } from './heal';
+import { plateAt, type PlateSizes, type Plates } from './plates';
+import { triangleArea } from './topology';
+import { likeOf, madeLike } from './types';
+
+export interface FillSizes extends PlateSizes {
+  /** Skin this narrow between the area and one that was filled before goes with it, mm. */
+  betweenMm: number;
+  /** Its edge is laid as stiff as this, and moves up to so far, mm. Always, also where its teeth are larger than Fix colours takes for teeth. */
+  evenMm: number;
+  mostMm: number;
+}
+const model = (s: number): number => Math.max(s, likeOf(s));
+
+/** The area a click would fill, without changing anything. */
+export function fillFind(mesh: Local, mark: HealMark, plates: Plates, sizes: FillSizes): HealFound | HealFailed {
+  const at = mark.lines[0]?.[0] ? nearestTo(mesh, mark.lines[0][0]) : -1;
+  if (at < 0) return { ok: false, why: 'missed' };
+  const { on, near } = plateAt(mesh, plates, at, sizes);
+  let mm2 = 0;
+  for (let t = 0; t < on.length; t++) if (on[t]) mm2 += triangleArea(mesh.positions, mesh.indices, t);
+  return { ok: true, shape: choiceShape(mesh, near, on), mm2 };
+}
+
+/** Fills it: with the colour `to`, or with the one that most of it has already. `plates`: of this surface, or of the one it was before any colour was changed. */
+export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes): Healed | HealFailed {
+  const at = mark.lines[0]?.[0] ? nearestTo(mesh, mark.lines[0][0]) : -1;
+  if (at < 0) return { ok: false, why: 'missed' };
+  const { positions: p, indices: x, source } = mesh, { on } = plateAt(mesh, plates, at, sizes), kindOf = (t: number): number => { const s = model(source[t]!); return s < 0 ? 255 : paint.kind(paint.rgb[3 * s]!, paint.rgb[3 * s + 1]!, paint.rgb[3 * s + 2]!); };
+  let to = mark.to;
+  if (to === undefined) {
+    const by = new Map<number, number>();
+    on.forEach((v, t) => { const k = v ? kindOf(t) : 255; if (k !== 255) by.set(k, (by.get(k) ?? 0) + triangleArea(p, x, t)); });
+    const most = [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    if (!most) return { ok: false, why: 'missed' };
+    to = paint.colours[most[0]]!.triangle;
+  }
+  const n = on.length, self = new Int32Array(n), seeds = between(mesh, (t) => on[t]!, 1, 0);
+  for (let t = 0; t < n; t++) self[t] = t;
+  // Filled before: its edge would only be laid once more, a hair further.
+  const like = madeLike(to), rim = seeds.length && source[at] === like ? spread(mesh, seeds, sizes.mostMm) : null;
+  if (source[at] === like && !on.some((v, t) => v && source[t] !== like && !(rim && [0, 1, 2].some((k) => rim[x[3 * t + k]!]! < Infinity)))) return { ok: false, why: 'same' };
+  let last: Local = { ...mesh, source: self }, inside: Uint8Array = on;
+  if (seeds.length) {
+    const some = pieceOf(last, on, seeds, 2 * lines.mostMm + 3.5), even = evenLines(some.mesh, some.paint, lines, { stepMm: Infinity, evenMm: sizes.evenMm, mostMm: sizes.mostMm }, () => true);
+    // Only when the skin beside it still meets it as it did.
+    if (even.lines && openSides(even.mesh) === openSides(some.mesh)) ({ mesh: last, paint: inside } = putBack(last, on, some, even.mesh, even.paint));
+    inside = joined(last, inside, (t) => source[last.source[t]!]! < -1, sizes.betweenMm);
+  }
+  let mm2 = 0;
+  const out = new Int32Array(last.source.length);
+  for (let t = 0; t < out.length; t++) { const was = source[last.source[t]!]!; out[t] = inside[t] ? like : was; if (inside[t] && was !== like) mm2 += triangleArea(last.positions, last.indices, t); }
+  return mm2 > 0 ? { ok: true, mesh: { ...last, source: out }, mm2 } : { ok: false, why: 'same' };
+}
+
+/** The points where triangles of these two kinds meet. */
+function between({ indices: x, positions: p }: Local, kind: (t: number) => number, a: number, b: number): number[] {
+  const at = new Uint8Array(p.length / 3), out: number[] = [];
+  for (let i = 0; i < x.length; i++) { const k = kind((i - (i % 3)) / 3); at[x[i]!]! |= k === a ? 1 : k === b ? 2 : 0; }
+  for (let v = 0; v < at.length; v++) if (at[v] === 3) out.push(v);
+  return out;
+}
+/** The area with the slivers between it and skin that had its colour changed before: two edges in the same groove are never quite the same line. */
+function joined(mesh: Local, inside: Uint8Array, changed: (t: number) => boolean, mm: number): Uint8Array {
+  const { indices: x } = mesh, is = new Uint8Array(inside.length);
+  let any = false;
+  for (let t = 0; t < is.length; t++) if (inside[t]) is[t] = 1; else if (changed(t)) { is[t] = 2; any = true; }
+  if (!any) return inside;
+  const a = spread(mesh, between(mesh, (t) => is[t]!, 1, 0), mm), b = spread(mesh, between(mesh, (t) => is[t]!, 2, 0), mm);
+  return inside.map((v, t) => (v || (!is[t] && [0, 1, 2].every((k) => a[x[3 * t + k]!]! + b[x[3 * t + k]!]! <= mm)) ? 1 : 0));
+}

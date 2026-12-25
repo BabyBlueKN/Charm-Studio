@@ -477,6 +477,8 @@ export const splitterDefaults = {
    * `brushMm` wide to begin with, between the ends of `brushRangeMm`. A stroke keeps at most `strokeMost` points, and `undoMost` of the
    * marks made last can be taken back one by one: each keeps the whole model. Chosen on two figures, NOT TESTED on prints.
    */
+  /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
+  fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1 },
   heal: { reachMm: 16, mostReachMm: 64, mostMm2: 300, smudgeMm: 3, rimMm: 0.2, roundMm: 3, differs: 6, mostDiffers: 14, leastShare: 0.12, goneShare: 0.0002, holeMm2: 1.5, brushMm: 4, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, strokeMost: 300, undoMost: 30 },
   /** A planned part follows the colour line of a model made ready no further than this from the edge it was planned with, mm (`carryChoice`): as far as `colourLines` may lay a line. */
   carriedMm: 0.6,

@@ -30,7 +30,8 @@ import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbL
 import { CLEANUP, closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
-import { heal, healFind, healPaint, TriTree, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy } from '@charm-studio/mesh';
+import { fill, fillFind, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates } from '@charm-studio/mesh';
+import type { TouchSizes } from './recipe';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { asSaved, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
@@ -312,7 +313,15 @@ const fixed = new WeakSet<Mesh>();
  * What a model made ready was before its colours were fixed and it was made lighter. A plan of the parts is made on that and carried over: both
  * leave the shape, but each line and limb is found by the triangles, and with others the same figure came apart otherwise (CX-62).
  */
-const planned = new WeakMap<Mesh, Mesh>();
+const planned = (() => {
+  const known = new WeakMap<Mesh, Mesh | (() => Mesh)>();
+  return {
+    get(mesh: Mesh): Mesh | undefined { const is = known.get(mesh), made = typeof is === 'function' ? is() : is; if (made) known.set(mesh, made); return made; },
+    /** `later`: worked out when a plan asks for it. */
+    set: (mesh: Mesh, later: Mesh | (() => Mesh)): void => void known.set(mesh, later),
+    has: (mesh: Mesh): boolean => known.has(mesh),
+  };
+})();
 /** The colours of the model that is open, as touching them up by hand needs them. */
 let touchPaint: Promise<HealPaint | null> | null = null;
 const paintToTouch = (sizes: HealSizes): Promise<HealPaint | null> => (touchPaint ??= paintOf().then(({ paint }) => paint && placed && healPaint(placed, paint, sizes)));
@@ -323,6 +332,24 @@ function touchTree(mesh: Mesh): TriTree {
   let tree = touchTrees.get(from);
   if (!tree) touchTrees.set(from, (tree = new TriTree(from.positions, from.indices)));
   return tree;
+}
+/** The grooves of the model, and the areas between them for each depth that was asked for: worked out once, on the shape as it was before any colour was changed. */
+const grooves = new WeakMap<Mesh, { all: Grooves; by: Map<number, Plates> }>();
+function platesFor(mesh: Mesh, leastMm: number, sizes: TouchSizes): Plates {
+  const from = touchedFrom.get(mesh) ?? mesh;
+  let known = grooves.get(from);
+  if (!known) grooves.set(from, (known = { all: groovesOf(from, sizes.fill), by: new Map() }));
+  let plates = known.by.get(leastMm);
+  if (!plates) known.by.set(leastMm, (plates = platesOf(known.all, leastMm, sizes.fill)));
+  return plates;
+}
+/** One mark on a model. */
+function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): { mesh: Mesh; why?: HealWhy } {
+  const r = m.fill === undefined ? heal(mesh, paint, m, sizes) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes), sizes.fill, sizes.lines);
+  if (!r.ok) return { mesh, why: r.why };
+  const made = r.mesh as Mesh;
+  touchedFrom.set(made, touchedFrom.get(mesh) ?? mesh);
+  return { mesh: made };
 }
 /** Where a ray meets a part from outside, to a thousandth of a millimetre: it is stored with the step. */
 function touches(tree: TriTree, from: Vec3, way: Vec3): Vec3 | null {
@@ -1029,33 +1056,29 @@ const api = {
     }
     return lines.length ? { lines, ...(radiusMm !== null && { radiusMm, eye: eye.map((v) => Math.round(1000 * v) / 1000) as Vec3 }), ...(to !== null && { to }) } : null;
   },
+  /** Gets ready to fill areas between grooves this deep: some seconds the first time. */
+  touchGrooves: (key: string, leastMm: number, sizes: TouchSizes): void => void platesFor(part(key), leastMm, sizes),
   /** What a click would take. */
-  async touchFind(key: string, mark: HealMark, sizes: HealSizes): Promise<HealFound['shape'] | null> {
-    const mesh = part(key), paint = await paintToTouch(sizes), r = paint && healFind(mesh, paint, mark, sizes);
+  async touchFind(key: string, mark: HealMark, sizes: TouchSizes): Promise<HealFound['shape'] | null> {
+    const mesh = part(key), paint = await paintToTouch(sizes), r = mark.fill !== undefined ? fillFind(mesh, mark, platesFor(mesh, mark.fill, sizes), sizes.fill) : paint && healFind(mesh, paint, mark, sizes);
     return r?.ok ? r.shape : null;
   },
   /**
    * Gives places of the whole model another colour, one mark after the other. `key`: the part before the first of them. `on`: the part as all but
    * the last left it. The result is called by how many marks there are. No part when the last one changes nothing.
    */
-  async touch(key: string, marks: HealMark[], sizes: HealSizes, on?: string): Promise<{ part: PartData | null; why?: HealWhy }> {
+  async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string): Promise<{ part: PartData | null; why?: HealWhy }> {
     const from = part(key), start = on === undefined ? from : part(on), paint = await paintToTouch(sizes);
     if (!paint) throw new Error('The colours of this model could not be read, so nothing was changed.');
     if (from.source.includes(-1)) throw new Error('Only the colours of the whole model can be touched up, before it is cut.');
     const all = on === undefined ? marks : marks.slice(-1);
-    let mesh = start, why: HealWhy | undefined, under = planned.get(start);
-    for (const m of all) {
-      const r = heal(mesh, paint, m, sizes);
-      why = r.ok ? undefined : r.why;
-      if (r.ok) mesh = r.mesh as Mesh;
-    }
+    let mesh = start, why: HealWhy | undefined;
+    for (const m of all) ({ mesh, why } = { why: undefined, ...touchUp(mesh, paint, m, sizes) });
     if (why || mesh === start) return { part: null, why: why ?? 'same' };
     // A plan of the parts is made on the model as it was before it was made ready: that gets the same colours.
-    if (under) {
-      for (const m of all) { const r = heal(under, paint, m, sizes); if (r.ok) under = r.mesh as Mesh; }
-      planned.set(mesh, under);
+    if (planned.has(start)) {
+      planned.set(mesh, () => all.reduce((under, m) => touchUp(under, paint, m, sizes).mesh, planned.get(start)!));
     } else if (fixed.has(start)) fixed.add(mesh);
-    touchedFrom.set(mesh, touchedFrom.get(start) ?? start);
     const health = checked.get(start), name = `${key}.${marks.length}`;
     if (health) checked.set(mesh, { ...health, triangles: mesh.source.length });
     parts.set(name, mesh);

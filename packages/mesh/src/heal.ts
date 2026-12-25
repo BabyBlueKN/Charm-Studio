@@ -43,9 +43,10 @@ export interface HealSizes {
 /**
  * One click or one stroke, in the model's own place. `lines`: a click is one point; a stroke has one line for each stretch of it on the model.
  * `radiusMm` and `eye`, of a stroke: how wide, and from where it was drawn, as it takes only what is seen from there. `to`: a triangle of the
- * model as it was opened whose colour it gives; missing: the colour round it.
+ * model as it was opened whose colour it gives; missing: the colour round it. `fill`: a click that fills the area between grooves at least so
+ * deep, mm (fill.ts); without `to` it takes the colour that most of it has.
  */
-export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number }
+export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number }
 /** The colours of a model: red, green and blue of each triangle as it was opened, those with several, its picture, and its filament colours. */
 export interface HealPaint { rgb: Uint8Array; mixed: Uint8Array | null; picture?: PaintedPicture; kind: (r: number, g: number, b: number) => number; colours: HealColour[] }
 /** `triangle`: one that has this colour all over. */
@@ -101,7 +102,7 @@ function offLine(q: Vec3, line: readonly Vec3[]): number {
   return best;
 }
 /** The triangle nearest to a point that lies on the skin. Without a search tree: it is asked for once or a few times. */
-function nearestTo(mesh: TriMesh, q: Vec3): number {
+export function nearestTo(mesh: TriMesh, q: Vec3): number {
   const { positions: p, indices: x } = mesh;
   let best = Infinity, is = -1;
   for (let t = 0; t < x.length / 3; t++) {

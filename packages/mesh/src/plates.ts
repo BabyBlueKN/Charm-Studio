@@ -1,0 +1,239 @@
+/**
+ * The areas of a model between its grooves (CX-67; owner, 2026-12-24, of a striped sleeve: "make each stripe more clear"): the stripes of a
+ * puffed sleeve, the folds of a skirt, the plates of a shell. Only the shape counts, never the colours, as those are what is wrong.
+ *
+ *  1. A groove is where a point lies deeper than the skin round it once that is smoothed, by more than so many hundredths of a mm.
+ *  2. Every point is some way from the nearest groove. An area is a place where that is much, and two such places are two areas when one has to
+ *     go through a narrow neck from one to the other: so a groove that fades out does not join what lies on both sides of it.
+ *  3. From their middles all areas grow at once, slowly through grooves, until they meet. Where a groove has faded out they meet halfway, which
+ *     is along the line it was following.
+ *
+ * The regions of `regionTree` were tried first: on a sleeve of 12 stripes whose grooves fade out they joined neighbours through the ends.
+ */
+import { SmallestCut } from './minCut';
+import { neighboursOf } from './regions';
+import type { TriMesh } from './types';
+
+export interface PlateSizes {
+  /** Grooves are looked for as wide as this, mm, against the skin this much wider. */
+  grooveMm: number;
+  aroundMm: number;
+  /** A neck this narrow, as a share of the narrower area, divides two areas. */
+  neck: number;
+  /** The middle of an area: further from the grooves than this share of its half width. */
+  middle: number;
+  /** Growing through a groove costs so many times its width more. */
+  through: number;
+  /** The edge moves up to so far to the bottom of its groove, mm. */
+  edgeMm: number;
+}
+export interface Plates {
+  /** The area each point of the surface is in. */
+  of: Int32Array;
+  /** How deep each point lies in a groove, mm. */
+  deep: Float32Array;
+}
+
+/** The points beside each point: those of point v are `to` from `first[v]` on. A pair is there once for each triangle it is a side of. */
+interface Skin { first: Int32Array; to: Int32Array; long: Float32Array; /** The mean of the squares of those. */ square: Float32Array; normal: Float32Array; points: number }
+function skinOf({ positions: p, indices: x }: TriMesh): Skin {
+  const points = p.length / 3, first = new Int32Array(points + 1), normal = new Float32Array(3 * points);
+  for (const v of x) first[v + 1]! += 2;
+  for (let v = 0; v < points; v++) first[v + 1]! += first[v]!;
+  const at = first.slice(), to = new Int32Array(2 * x.length), long = new Float32Array(to.length), square = new Float32Array(points);
+  for (let i = 0; i < x.length; i += 3) {
+    const a = x[i]!, b = x[i + 1]!, c = x[i + 2]!;
+    to[at[a]!++] = b; to[at[a]!++] = c; to[at[b]!++] = a; to[at[b]!++] = c; to[at[c]!++] = a; to[at[c]!++] = b;
+    const ux = p[3 * b]! - p[3 * a]!, uy = p[3 * b + 1]! - p[3 * a + 1]!, uz = p[3 * b + 2]! - p[3 * a + 2]!, vx = p[3 * c]! - p[3 * a]!, vy = p[3 * c + 1]! - p[3 * a + 1]!, vz = p[3 * c + 2]! - p[3 * a + 2]!;
+    for (const v of [a, b, c]) { normal[3 * v]! += uy * vz - uz * vy; normal[3 * v + 1]! += uz * vx - ux * vz; normal[3 * v + 2]! += ux * vy - uy * vx; }
+  }
+  for (let v = 0; v < points; v++) {
+    let sum = 0;
+    for (let i = first[v]!; i < first[v + 1]!; i++) { const o = to[i]!, d = Math.hypot(p[3 * v]! - p[3 * o]!, p[3 * v + 1]! - p[3 * o + 1]!, p[3 * v + 2]! - p[3 * o + 2]!); long[i] = d; sum += d * d; }
+    square[v] = sum / Math.max(1, first[v + 1]! - first[v]!);
+    const l = Math.hypot(normal[3 * v]!, normal[3 * v + 1]!, normal[3 * v + 2]!) || 1;
+    for (let k = 0; k < 3; k++) normal[3 * v + k]! /= l;
+  }
+  return { first, to, long, square, normal, points };
+}
+
+/** Values of the points smoothed over so many mm of skin, as heat spreads; `dim` values for each point. */
+function smoothed({ first, to, square, points }: Skin, values: Float32Array<ArrayBufferLike>, dim: number, mm: number): Float32Array<ArrayBufferLike> {
+  const usual = Float32Array.from(square).sort()[points >> 1]! || 1, time = (mm * mm) / 2, rounds = Math.max(4, Math.min(60, Math.ceil(time / (0.2 * usual)))), step = (4 * time) / rounds;
+  let now = values, next: Float32Array<ArrayBufferLike> = new Float32Array(values.length);
+  for (let i = 0; i < rounds; i++) {
+    for (let v = 0; v < points; v++) {
+      const from = first[v]!, end = first[v + 1]!, part = Math.min(0.8, step / Math.max(1e-9, square[v]!));
+      for (let d = 0; d < dim; d++) {
+        let sum = 0;
+        for (let j = from; j < end; j++) sum += now[dim * to[j]! + d]!;
+        const was = now[dim * v + d]!;
+        next[dim * v + d] = end > from ? was + part * (sum / (end - from) - was) : was;
+      }
+    }
+    const free = i ? now : new Float32Array(values.length);
+    now = next;
+    next = free;
+  }
+  return now;
+}
+
+/** How deep each point of a surface lies in a groove, mm; below 0 on a ridge. Some seconds on a million triangles, so once for each shape. */
+export interface Grooves { skin: Skin; deep: Float32Array }
+export function groovesOf(mesh: TriMesh, { grooveMm, aroundMm }: Pick<PlateSizes, 'grooveMm' | 'aroundMm'>): Grooves {
+  const skin = skinOf(mesh), p = mesh.positions, even = smoothed(skin, p, 3, grooveMm), h = new Float32Array(skin.points);
+  for (let v = 0; v < skin.points; v++) for (let k = 0; k < 3; k++) h[v]! += (even[3 * v + k]! - p[3 * v + k]!) * skin.normal[3 * v + k]!;
+  // A round body bends away everywhere: a groove is what is deeper than its surroundings.
+  const round = smoothed(skin, h, 1, aroundMm);
+  return { skin, deep: h.map((v, i) => v - round[i]!) };
+}
+
+/** The areas between grooves at least `leastMm` deep. */
+export function platesOf({ skin: { first, to, long, points }, deep }: Grooves, leastMm: number, { neck, middle, through }: Pick<PlateSizes, 'neck' | 'middle' | 'through'>): Plates {
+  const off = new Float64Array(points).fill(Infinity), queue = new Queue();
+  for (let v = 0; v < points; v++) if (deep[v]! > leastMm) { off[v] = 0; queue.add(0, v); }
+  while (queue.size) {
+    const { key, v } = queue.take();
+    if (key > off[v]!) continue;
+    for (let i = first[v]!; i < first[v + 1]!; i++) { const o = to[i]!, d = key + long[i]!; if (d < off[o]!) { off[o] = d; queue.add(d, o); } }
+  }
+  // A body without any groove is one area.
+  for (let v = 0; v < points; v++) if (off[v] === Infinity) off[v] = 1000;
+  // From the furthest point down: each top begins an area; two that meet are one when the way between them is wide.
+  const order = Uint32Array.from({ length: points }, (_, i) => i).sort((a, b) => off[b]! - off[a]! || a - b), area = new Int32Array(points).fill(-1), up: number[] = [], top: number[] = [];
+  const root = (a: number): number => { while (up[a] !== a) a = up[a] = up[up[a]!]!; return a; };
+  for (const v of order) {
+    if (!off[v]) break;
+    let best = -1;
+    const near = new Set<number>();
+    for (let i = first[v]!; i < first[v + 1]!; i++) { const a = area[to[i]!]!; if (a >= 0) near.add(root(a)); }
+    for (const a of near) if (best < 0 || top[a]! > top[best]! || (top[a] === top[best] && a < best)) best = a;
+    if (best < 0) { area[v] = up.length; up.push(up.length); top.push(off[v]!); continue; }
+    area[v] = best;
+    for (const a of near) if (a !== best && off[v]! >= neck * top[a]!) up[a] = best;
+  }
+  // All grow from their middles, a wide one from further within, so that each is at its own grooves at the same time.
+  const of = new Int32Array(points).fill(-1), at = new Float64Array(points).fill(Infinity), widest = top.reduce((m, v) => Math.max(m, v), 0);
+  for (let v = 0; v < points; v++) if (area[v]! >= 0) { const a = root(area[v]!); if (off[v]! > middle * top[a]!) { of[v] = a; at[v] = (1 - middle) * (widest - top[a]!); queue.add(at[v]!, v); } }
+  while (queue.size) {
+    const { key, v } = queue.take();
+    if (key > at[v]!) continue;
+    for (let i = first[v]!; i < first[v + 1]!; i++) {
+      const o = to[i]!, d = key + long[i]! * (1 + through * Math.min(1, Math.max(0, (deep[v]! + deep[o]!) / 2 / leastMm)));
+      if (d < at[o]!) { at[o] = d; of[o] = of[v]!; queue.add(d, o); }
+    }
+  }
+  return { of, deep };
+}
+
+/**
+ * The triangles of the area that a triangle is in, with its edge in the bottom of the groove: the cheapest line near where the areas met.
+ * `mesh` can be the surface of `plates` with triangles divided since: its first points are those of that one, in their order.
+ */
+export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, { edgeMm }: Pick<PlateSizes, 'edgeMm'>): { on: Uint8Array; near: Int32Array } {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, points = p.length / 3, near = beside(mesh), area = new Int32Array(points).fill(-1), low = new Float32Array(points);
+  area.set(of);
+  low.set(deep);
+  // Points that came since: as those beside them.
+  if (points > of.length) for (let left = 1, round = 0; left && round < 50; round++) {
+    const next = new Map<number, number>();
+    left = 0;
+    for (let i = 0; i < x.length; i++) if (area[x[i]!]! < 0) { const t = i - (i % 3); left++; for (let k = 0; k < 3; k++) { const v = x[t + k]!; if (area[v]! >= 0 && !next.has(x[i]!)) next.set(x[i]!, v); } }
+    for (const [v, from] of next) { area[v] = area[from]!; low[v] = low[from]!; }
+  }
+  const labelOf = (t: number): number => { const a = area[x[3 * t]!]!, b = area[x[3 * t + 1]!]!, c = area[x[3 * t + 2]!]!; return b === c ? b : a; }, want = labelOf(triangle), on = new Uint8Array(n);
+  for (let t = 0; t < n; t++) if (labelOf(t) === want) on[t] = 1;
+  on[triangle] = 1;
+  // The skin near its edge, and how far each triangle there is from it.
+  const middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, across = (t: number, o: number): number => Math.hypot(middle(t, 0) - middle(o, 0), middle(t, 1) - middle(o, 1), middle(t, 2) - middle(o, 2));
+  const far = new Map<number, number>(), queue = new Queue();
+  for (let t = 0; t < n; t++) if (on[t]) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !on[o]) for (const q of [t, o]) if (!far.has(q)) { far.set(q, 0); queue.add(0, q); } }
+  while (queue.size) {
+    const { key, v: t } = queue.take();
+    if (key > far.get(t)!) continue;
+    for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o < 0 || on[o] !== on[t]) continue; const d = key + across(t, o); if (d <= edgeMm && d < (far.get(o) ?? Infinity)) { far.set(o, d); queue.add(d, o); } }
+  }
+  const list = [...far.keys()].sort((a, b) => a - b), place = new Map(list.map((t, i) => [t, i])), cut = new SmallestCut(list.length, Math.ceil(1.5 * list.length));
+  list.forEach((t, i) => {
+    let held = false, mean = 0;
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0) continue;
+      const j = place.get(o), d = across(t, o);
+      mean += d / 3;
+      if (j === undefined) held = true;
+      else if (o > t) {
+        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, cost = Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!) * (0.05 + Math.exp(-(low[a]! + low[b]!) / 2 / GROOVE_MM));
+        cut.join(i, j, cost, cost);
+      }
+    }
+    // It costs a little to move, more the further it goes.
+    const tie = held ? 1e6 : 0.02 * mean * mean * (far.get(t)! / edgeMm) ** 2;
+    if (on[t]) cut.tie(i, tie, 0); else cut.tie(i, 0, tie);
+  });
+  const inside = cut.run();
+  list.forEach((t, i) => { on[t] = inside[i]!; });
+  return { on: whole(on, near, triangle, mesh), near };
+}
+/** The last surface asked for: what lights up under the pointer is mostly on the same one, and so is the click after it. */
+let last: { of: Uint32Array; near: Int32Array } | null = null;
+function beside({ positions, indices }: TriMesh): Int32Array {
+  if (last?.of !== indices) last = { of: indices, near: neighboursOf(indices, positions.length / 3) };
+  return last.near;
+}
+/** An edge in a groove as deep as this costs about a third, mm. */
+const GROOVE_MM = 0.04;
+/** Only what hangs together with a triangle, and what lies as an island in it. */
+function whole(on: Uint8Array, near: Int32Array, triangle: number, { positions: p, indices: x }: TriMesh): Uint8Array {
+  const n = on.length, out = new Uint8Array(n), list = [triangle], seen = new Uint8Array(n);
+  on[triangle] = 1;
+  out[triangle] = 1;
+  let mine = 0;
+  const areaOf = (t: number): number => { const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!); return Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2; };
+  for (const t of list) { mine += areaOf(t); for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && on[o] && !out[o]) { out[o] = 1; list.push(o); } } }
+  for (const start of list) for (let k = 0; k < 3; k++) {
+    const first = near[3 * start + k]!;
+    if (first < 0 || out[first] || seen[first]) continue;
+    const hole = [first];
+    let sum = 0, open = false;
+    seen[first] = 1;
+    for (const t of hole) { sum += areaOf(t); if (sum > ISLAND * mine) open = true; if (open) break; for (let j = 0; j < 3; j++) { const o = near[3 * t + j]!; if (o >= 0 && !out[o] && !seen[o]) { seen[o] = 1; hole.push(o); } } }
+    if (!open) for (const t of hole) out[t] = 1;
+  }
+  return out;
+}
+/** An island up to this share of the area goes with it. */
+const ISLAND = 0.02;
+
+/** The smallest key first; of the same keys the lower number, so that every run gives the same. */
+class Queue {
+  private keys: number[] = [];
+  private items: number[] = [];
+  get size(): number { return this.keys.length; }
+  private before(key: number, v: number, i: number): boolean { return key < this.keys[i]! || (key === this.keys[i] && v < this.items[i]!); }
+  add(key: number, v: number): void {
+    let i = this.keys.length;
+    this.keys.push(key);
+    this.items.push(v);
+    while (i) { const up = (i - 1) >> 1; if (!this.before(key, v, up)) break; this.keys[i] = this.keys[up]!; this.items[i] = this.items[up]!; i = up; }
+    this.keys[i] = key;
+    this.items[i] = v;
+  }
+  take(): { key: number; v: number } {
+    const first = { key: this.keys[0]!, v: this.items[0]! }, key = this.keys.pop()!, v = this.items.pop()!, n = this.keys.length;
+    if (!n) return first;
+    let i = 0;
+    for (;;) {
+      let down = 2 * i + 1;
+      if (down >= n) break;
+      if (down + 1 < n && this.before(this.keys[down + 1]!, this.items[down + 1]!, down)) down++;
+      if (this.before(key, v, down)) break;
+      this.keys[i] = this.keys[down]!;
+      this.items[i] = this.items[down]!;
+      i = down;
+    }
+    this.keys[i] = key;
+    this.items[i] = v;
+    return first;
+  }
+}

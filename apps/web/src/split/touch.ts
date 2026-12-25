@@ -10,12 +10,17 @@ import type { LitShape } from '@charm-studio/render';
 import { askModel, clearWork, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
 import { touchSizes } from './recipe';
 
-export type TouchWay = 'click' | 'brush';
+/** `fill`: a click fills the area between grooves (CX-67). */
+export type TouchWay = 'click' | 'brush' | 'fill';
 interface TouchState {
   open: boolean;
   way: TouchWay;
   /** How wide the brush is, mm. */
   brushMm: number;
+  /** Which of the depths a groove has to have: the larger, the larger the areas. */
+  size: number;
+  /** Looking for the grooves, some seconds the first time. */
+  looking: boolean;
   colours: { hex: string; triangle: number }[] | null;
   /** The chosen colour, by its triangle; null: the one round the place. */
   to: number | null;
@@ -26,7 +31,7 @@ interface TouchState {
   done: number;
   problem: string | null;
 }
-const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, colours: null, to: null, hover: null, waiting: 0, done: 0, problem: null };
+const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, hover: null, waiting: 0, done: 0, problem: null };
 export const useTouch = create<TouchState>(() => CLOSED);
 const { getState: get, setState: set } = useTouch;
 
@@ -44,7 +49,8 @@ export function openTouch(): void {
   if (get().open || s.busy || !canTouch(s)) return;
   clearWork({ onPlate: false });
   const mine = ++turn;
-  set({ ...CLOSED, way: get().way, brushMm: get().brushMm, open: true });
+  set({ ...CLOSED, way: get().way, brushMm: get().brushMm, size: get().size, open: true });
+  look();
   askModel((a) => a.touchColours(s.now.parts[0]!.key, touchSizes())).then((colours) => {
     if (mine !== turn) return;
     if (colours) set({ colours }); else set({ problem: 'The colours of this model could not be read.' });
@@ -54,19 +60,28 @@ export function closeTouch(): boolean {
   if (!get().open) return false;
   turn++;
   under = null;
-  set({ open: false, hover: null, waiting: 0, problem: null });
+  set({ open: false, hover: null, waiting: 0, problem: null, looking: false });
   return true;
 }
 endTouch.now = closeTouch;
-export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'to'>>): void {
+export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'to' | 'size'>>): void {
   under = null;
   set({ ...change, hover: null, problem: null });
+  if (change.way || change.size !== undefined) look();
+}
+const deep = (): number => splitterDefaults.fill.depthsMm[get().size]!;
+/** Gets the grooves ready, so that the first area lights up at once. */
+function look(): void {
+  if (get().way !== 'fill') return set({ looking: false });
+  const mine = turn, { size } = get(), done = (): void => { if (mine === turn && size === get().size && get().way === 'fill') set({ looking: false }); };
+  set({ looking: true });
+  askModel((a) => a.touchGrooves(useModel.getState().now.parts[0]!.key, deep(), touchSizes())).then(done, done);
 }
 
 /** One place after the other, in the order they were clicked. */
 let line: Promise<void> = Promise.resolve();
 function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
-  const mine = turn, { to } = get();
+  const mine = turn, { to } = get(), fill = get().way === 'fill' ? { fill: deep() } : null;
   under = null;
   set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
   line = line.then(async () => {
@@ -75,10 +90,10 @@ function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
       const part = useModel.getState().now.parts[0]!.key, mark = await askModel((a) => a.touchMark(part, eye, ways, radiusMm, to));
       if (mine !== turn) return;
       if (!mark) throw new NotTouched('missed');
-      await touchModel(mark);
+      await touchModel({ ...mark, ...fill });
       if (mine === turn) set((t) => ({ done: t.done + 1 }));
     } catch (e) {
-      if (mine === turn && e instanceof NotTouched) set({ problem: WHY[e.why] });
+      if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? 'It has this colour already.' : WHY[e.why] });
     } finally {
       if (mine === turn) set((t) => ({ waiting: Math.max(0, t.waiting - 1) }));
     }
@@ -97,7 +112,7 @@ export const touchStroke = (eye: Vec3, ways: Vec3[]): void => { if (get().open) 
 let under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;
 export function touchHover(part: string, from: Vec3, way: Vec3): boolean {
   if (!get().open) return false;
-  under = part && get().way === 'click' ? { part, from, way } : null;
+  under = part && get().way !== 'brush' ? { part, from, way } : null;
   if (!under) { if (get().hover) set({ hover: null }); } else if (!lighting) void light();
   return true;
 }
@@ -105,7 +120,7 @@ async function light(): Promise<void> {
   lighting = true;
   try {
     while (under && !get().waiting) {
-      const at = under, mine = turn, now = useModel.getState().now, mark = await askModel((a) => a.touchMark(at.part, at.from, [at.way], null, null)), shape = mark && under === at ? await askModel((a) => a.touchFind(at.part, mark, touchSizes())) : null;
+      const at = under, mine = turn, more = get().way === 'fill' ? { fill: deep() } : null, now = useModel.getState().now, mark = await askModel((a) => a.touchMark(at.part, at.from, [at.way], null, null)), shape = mark && under === at ? await askModel((a) => a.touchFind(at.part, { ...mark, ...more }, touchSizes())) : null;
       if (mine !== turn || now !== useModel.getState().now) return;
       if (under !== at) continue;
       set({ hover: shape && { part: at.part, shape } });
