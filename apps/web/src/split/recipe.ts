@@ -410,7 +410,7 @@ export function readRecipe(raw: unknown): Recipe | null {
       && whole(d.before, 4, 1e9) && whole(d.after, 4, d.before) && num(d.movedMm, 0, l.moveMm);
   };
   // The sizes for a surface that passes through itself, and those for colours along a picture, came later: a step without that job may lack them, as those from before do.
-  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, ...rest } = readySizes(), later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && later('through', through!) && later('picture', picture!); };
+  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, ...rest } = readySizes(), { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
   const ready = (c: ReadyStep): boolean => {
     const y = c.ready, d = y?.done, n = (v: unknown): boolean => whole(v, 0, 1e9);
     if (!y || typeof y !== 'object' || !Array.isArray(y.jobs) || !y.jobs.length || new Set(y.jobs).size !== y.jobs.length || !y.jobs.every((j) => READY_JOBS.includes(j)) || !readyAlike(y)) return false;

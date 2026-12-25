@@ -309,7 +309,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
         laid = !!c && take('colours', c.mesh);
       }
       if (c && laid) {
-        edged = c.edged;
+        if (sizes.picture?.edged) edged = c.edged;
         done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
         if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
       }

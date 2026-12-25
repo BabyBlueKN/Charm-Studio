@@ -12,9 +12,10 @@
 ### 2026-12-25 - Parts come straight off, with square pegs; eyes take their lashes along (CX-68, cleanup 16)
 
 - **A natural part is cut so that it comes straight off** (`packages/mesh/src/pull.ts`, `cutPull`): the way out is looked for among many, the face of the cut has no overhang along it, and square pegs along the same way stand on the rest. The owner had found it "concerning that only 25 parts out of 76 has a connector". Where a part has no such way it is cut along its own edge as before.
-- **What would catch on the way out goes with the part**, and a small piece that would hang on nothing goes along too. What would cut the part in two is left where it is.
+- **What would catch on the way out goes with the part**, and a small piece that would hang on nothing goes along too. What would cut the part in two is left where it is. All that lies behind something in the way is taken out in one sweep, so that nothing catches between two tried distances either.
 - **The order is found while cutting**: a part on which others still hang waits; one that links two large ones, a face between the hair and the body, waits until each of the others was tried. Only then is it cut as before.
 - **An eye comes off with all of its lashes and its rim** (`wholeMark.ts`, `InlaySizes.whole`): "i can still see some eye lashes remaining on the face" (owner). Its edge was evened as that of a limb, which cut the tips off. Now what has its colour goes with it, it is cut along all that is seen of it from in front, and the plug behind it has the shape of the eye without the lashes. The light of the skin on a lash is shown in the colour of the lash, and specks left on the face in that of the skin.
+- Known limit: an eye's edge, or that of another small part of one colour, can take a little of a neighbour of the same colour that almost touches it.
 - Splits saved before keep the cleanup they were made with and come out as they were.
 - The browser tests share eight machines instead of seven: the splitter's own have grown.
 

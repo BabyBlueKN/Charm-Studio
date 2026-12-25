@@ -1,0 +1,49 @@
+/** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
+import { beforeAll, expect, it, vi } from 'vitest';
+import { loadEngine, MeshError } from '@charm-studio/mesh';
+import { paintedFigure } from '../../../../packages/mesh/test/figure';
+import { cleanAsk, planTries, readRecipe, type ObjectStep } from './recipe';
+import type { ModelWorkerApi } from './worker';
+import { readFileSync } from 'node:fs';
+
+let api!: ModelWorkerApi;
+const calls: { on: Uint8Array; along: boolean }[] = [];
+/** Why the next cuts cannot be made. */
+let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
+vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+vi.mock('@charm-studio/mesh', async (load) => ({
+  ...(await load<typeof import('@charm-studio/mesh')>()),
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, _s: unknown, _o: unknown, along: boolean) => { calls.push({ on, along }); throw new MeshError(why, 'not here'); },
+}));
+await import('./worker');
+
+const kept = readRecipe(JSON.parse(readFileSync(new URL('./fixtures/planned-no-cleanup.json', import.meta.url), 'utf8')))!, strip = kept.cuts[0] as ObjectStep;
+const ask = planTries(strip.part, strip.object as string, 'auto', 0.15)[0]!;
+const cut = (mayWait: boolean) => api.cutOut(ask.part, ask.object, null, undefined, cleanAsk(ask), false, undefined, 0, mayWait);
+beforeAll(async () => {
+  const bytes = new TextEncoder().encode(paintedFigure(await loadEngine(), 2, 'limbs')).buffer as ArrayBuffer, o = await api.open('figure.obj', bytes);
+  api.settle(kept.tallMm / o.size[1]!, kept.turns);
+  await api.check();
+}, 120_000);
+
+it('every line that something came loose along gets its try with small pieces going along', async () => {
+  calls.length = 0;
+  why = 'falls-apart';
+  await cut(false);
+  const first = calls.filter((c) => !c.along), second = calls.filter((c) => c.along);
+  // The even line and the one along the triangles.
+  expect(first).toHaveLength(2);
+  expect(second.map((c) => c.on)).toEqual(first.map((c) => c.on));
+}, 120_000);
+
+it('has no such try where nothing came loose, nor while it may still wait', async () => {
+  calls.length = 0;
+  why = 'cut-failed';
+  await cut(false);
+  expect(calls.map((c) => c.along)).toEqual([false, false]);
+  calls.length = 0;
+  why = 'falls-apart';
+  await expect(cut(true)).rejects.toThrow();
+  expect(calls.map((c) => c.along)).toEqual([false, false]);
+}, 120_000);

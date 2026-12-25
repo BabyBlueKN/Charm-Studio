@@ -74,7 +74,7 @@ const MOST_ROUNDS = 200;
 const far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 
 /** How the picture is followed: triangles divided down to `stepMm`, and a line in them laid as stiff as `evenMm` and no further off than `mostMm`, as it is no coarser than that. */
-export interface AlongSizes { stepMm: number; evenMm: number; mostMm: number; /** Bits of colour that are left out as too thin to print (thinBits.ts); a step from before that has none. */ thin?: ThinSizes }
+export interface AlongSizes { stepMm: number; evenMm: number; mostMm: number; /** Bits of colour that are left out as too thin to print (thinBits.ts); a step from before that has none. */ thin?: ThinSizes; /** 1: simplified afterwards, only an edge between two colours keeps its triangles. A step from before 2026-12-25 has none: it keeps those of light and shade too, and comes out as it was. */ edged?: number }
 export interface Along { picture: PaintedPicture; sizes: AlongSizes }
 
 /**

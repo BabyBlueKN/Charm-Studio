@@ -723,8 +723,8 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       return { from, parts, way: cut.way, clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null } };
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
-      waits ||= loose[i] = e.code === 'falls-apart';
-      held ||= e.code === 'held';
+      if (e.code === 'falls-apart') waits = loose[i] = true;
+      if (e.code === 'held') held = true;
     }
   }
   if ((waits || held) && mayWait) throw new Error(waits ? WAITS : HELD);
