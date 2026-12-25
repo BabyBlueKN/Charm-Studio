@@ -7,7 +7,7 @@
 - **A hem is one part**, also when one end was read as a pattern and the other as plain, or when a narrow fold of the skirt parts it (`foldMm`).
 - **A stain or a shadow in a fold is no part** (`stainApart`, `stainDeg`, `stainOther`): a small area on one thing in nearly its colour, or in its colour but darker.
 - **The white of an eye stays with the eye** (`whiteApart` and what follows it). Among few colours it counted as skin, so one of two eyes was not found on one figure. Only what is white or grey is taken, and only on something of one even colour.
-- A lump of up to 2,000 mm3 that a cut leaves hidden inside a figure is no part of its own (was 1,000).
+- **No hidden lump is left over when the last thing is taken off a piece** (`leftShare`): the hair of a head whose face, eyes and band came off before left a lump of the inside that nobody asked for. Something with skin on it stays a part.
 
 ## Test results
 
