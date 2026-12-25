@@ -172,7 +172,7 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     const limbs = facts.map((_, i) => i).filter((i) => /( arm|Arms| sleeve)$/.test(names[i]!));
     for (let i = 1; i < parts.length; i++) {
       const q = facts[i]!;
-      if (!free(i) || parts[i]!.kind === 'small' || !limbs.some((k) => parts[i]!.beside.has(k) && q.z < facts[k]!.z) || q.y <= 0 || q.top > f.low || names.some((n) => n === 'Arms')) continue;
+      if (!free(i) || parts[i]!.kind === 'small' || !limbs.some((k) => parts[i]!.beside.has(k) && q.z < facts[k]!.z) || q.y <= 0 || q.top > f.z || names.some((n) => n === 'Arms')) continue;
       if (Math.abs(q.x) > 0.03 * tall) names[i] = `${side(i)} glove`;
       else if (q.left > 0.04 * tall && q.right < -0.04 * tall && q.area < 0.5 * facts[0]!.area) names[i] = 'Gloves';
     }
