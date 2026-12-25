@@ -12,4 +12,5 @@
 - `fill.test.ts`: made-up sleeves of 10, 12 and 14 stripes, painted wrongly: after one click under 3.5 % of the stripes has the wrong colour, with the two colours chosen and with those it finds itself; the shape has no fault. `touch.spec.ts`: the switch and the second row of colours at four window sizes.
 - Private figure of 829,518 triangles (not in the repository): one click on each of its two sleeves gives clean purple and light pink stripes in front, outside and behind; cuffs, chest and lace unchanged. 5 to 8 s for each click.
 - **Tried and not taken: copying colours from the owner's reference picture.** The picture can be laid over the front of the model (outlines agree to 99.3 % after moving it locally), but its light and shade are colours too: shine became white and shade under the chin and the cuffs brown. It also shows 27 % of the skin only, and not the backs of the sleeves, where the wrong colours are. It may still serve to say which colour a whole area has.
+- Typecheck, lint and build pass. Unit tests: 3,745 passed, 13 skipped. `touch.spec.ts`: 11 of 11 passed.
 - Not tested: other figures with stripes. NOT printed.
