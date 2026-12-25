@@ -2,12 +2,14 @@
 
 ### 2026-12-24 - Fix colours follows the picture of a model, not its triangles (CX-62)
 
-- **Eyes, claws and teeth stay as they are painted.** A picture is much finer than the triangles under it, and Fix colours gave each triangle one colour: a round iris got corners up to 0.8 mm off, the white of an eye grey splinters, a sole shards of the colour beside it. Now triangles are divided along the picture where it shows several filament colours, down to 0.2 mm, and the line is laid through those. "Do it all for me" does the same.
+- **Eyes, claws and teeth stay as they are painted.** A picture is much finer than the triangles under it, and Fix colours gave each triangle one colour: a round iris got corners up to 0.8 mm off, the white of an eye grey splinters, a sole shards of the colour beside it. Now triangles are divided along the picture where it shows several filament colours, down to 0.3 mm, and the line is laid through those. "Do it all for me" does the same.
 - **Soft edges in a picture lend no colour.** The mean of two colours is not spread over the skin beside a line any more.
 - **No bits too thin to print.** What is narrower than one printed line (0.42 mm) or smaller than a speck, in a colour that is neither that of the picture there nor that round it, takes the colour round it; beside a soft edge it shows the picture again. A sole keeps its own shade up to its edge instead of getting the pale of a claw, and a line in a sharp corner no longer jumps over a whole triangle.
 - **The step is not refused for its own splinters.** Taking out thin triangles beside a new line could make the surface cross itself in a narrow crease, and then all colours were left as they were; they stay in such a place now.
 - **A line past two claws is made even too.** Whether a line may be moved is judged by the skin that changes colour, not by how many patches there are.
 - **The split follows the fixed line.** A part planned on a model made ready is cut along its colour line as it is now, at most 0.6 mm from the planned edge, so no notch is left where the two differ.
+- **Quicker, with fewer triangles left.** The searches in this step give the same result in about half the time. Pieces of 0.3 mm instead of 0.2 keep an iris as round; a triangle with only light and shade of one filament on it is joined with others when the model is simplified. A soft blush can get a more jagged edge by that, as shown on the screen.
+- **Never all or nothing.** When the lines along the picture do not come out sound, they are laid along the triangles as before, instead of leaving all colours as they were.
 - **Saved models come out as they did.** The new way is a job of its own in the step (`picture`), with its sizes; a step without it is made as before. An older version refuses a step that has it.
 - Models without a picture (colours on their triangles) are fixed as before.
 - Known limit: a stripe or dot narrower than the triangles, in a colour that no triangle has all over it anywhere on the model, is still lost.
