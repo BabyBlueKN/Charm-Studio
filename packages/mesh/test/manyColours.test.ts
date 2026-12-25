@@ -1,7 +1,7 @@
 /** Areas of a figure of several large colours, on made-up dolls whose true parts are known. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { bodyFirst, colourCandidates, colourParts, figureParts, leftLoose, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
+import { bodyFirst, colourCandidates, colourParts, figureParts, heldOrder, leftLoose, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from './doll';
 
 let engine: Engine;
@@ -155,5 +155,10 @@ describe('what belongs together, and what would fall off', () => {
     // While the bun stays on, or the hair, the band has something to hold it, or takes the bun along: that is no part of its own.
     expect(leftLoose(s.near, s.area, of(0), [of(3)], [of(2), of(1)], 20)).toEqual([]);
     expect(leftLoose(s.near, s.area, of(0), [of(1), of(3)], [of(4), of(2)], 1000)).toEqual([]);
+    // The band comes off after the bun it holds; all else stays in the order it was given, and so does everything when only small bits would drop.
+    const order = heldOrder(s.near, s.area, of(0), [of(2), of(3), of(1)], 20);
+    expect(order.indexOf(0)).toBeGreaterThan(order.indexOf(1));
+    expect(order.slice().sort()).toEqual([0, 1, 2]);
+    expect(heldOrder(s.near, s.area, of(0), [of(2), of(3), of(1)], 1e6)).toEqual([0, 1, 2]);
   });
 });

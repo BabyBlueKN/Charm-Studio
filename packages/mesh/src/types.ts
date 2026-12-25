@@ -58,7 +58,7 @@ export interface MeshHealth {
   issues: MeshIssue[];
 }
 
-export type MeshErrorCode = 'bad-file' | 'not-closed' | 'misses-model' | 'still-joined' | 'bad-pick' | 'too-deep' | 'level' | 'cut-failed';
+export type MeshErrorCode = 'bad-file' | 'not-closed' | 'misses-model' | 'still-joined' | 'bad-pick' | 'too-deep' | 'level' | 'cut-failed' | 'falls-apart' | 'held';
 
 export class MeshError extends Error {
   constructor(

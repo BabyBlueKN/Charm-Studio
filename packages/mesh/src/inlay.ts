@@ -50,6 +50,21 @@ export interface InlaySizes {
   mostAstray?: number;
   /** How much of what was chosen may stay on the body, where that is more than `mostAstray`: a thing cut along another way than it faces leaves what is hidden along that way. */
   mostLeft?: number;
+  /** Cut along all that is seen of it from in front, its thin ends as well, and not along its own edge (cleanup 16, an eye with its lashes): see `silhouette`. */
+  whole?: SilhouetteSizes;
+}
+export interface SilhouetteSizes {
+  /** So much is added all round, and notches up to twice `closeMm` wide are filled: a wall of skin so thin between two lashes does not print, mm. */
+  addMm: number;
+  closeMm: number;
+  /** Points along the outline are this far apart, mm. */
+  stepMm: number;
+  /** What is narrower than twice this, a lash, has no part in the shape of the plug behind it, mm. */
+  openMm: number;
+  /** `mostAstray` for it: the skin between two lashes and the strip all round go along. */
+  mostAstray: number;
+  /** The width of the plug tried after all of `PlugSizes.shares`: an eye with lashes on a narrow side has no room for those. */
+  lastShare: number;
 }
 /** A plug behind what is cut out (cleanup 6). */
 export interface PlugSizes {
@@ -146,7 +161,58 @@ const SKIN_STEP_MM = 0.1, SLOPE_SHARE = 0.8;
 const SKIN_ROUNDS = 12;
 /** The way an outline runs is taken this far to both sides for a plug, mm. */
 const KINK_MM = 2;
+/** A plug lies at least so far inside its outline, square to it, mm. */
+const LEAST_SQUARE = 0.15;
+/** The outline of a thing with lashes is made calmer where it lies this near to that of the thing without them, mm, in so many rounds. */
+const CALM_MM = 0.15, CALM_ROUNDS = 10;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The place on a closed line nearest to `q`: how far along, counted in its points. */
+function alongLine(line: readonly (readonly number[])[], q: readonly number[]): number {
+  let best = 0, least = Infinity;
+  line.forEach((a, i) => {
+    const b = line[(i + 1) % line.length]!, dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, f = Math.max(0, Math.min(1, ((q[0]! - a[0]!) * dx + (q[1]! - a[1]!) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(q[0]! - a[0]! - f * dx, q[1]! - a[1]! - f * dy);
+    if (d < least) [least, best] = [d, i + f];
+  });
+  return best;
+}
+/** Places round a closed line of `count` points, one after the other: none goes back behind the one before it. */
+function onward(spots: readonly number[], count: number): number[] {
+  let last = spots[0]!;
+  const end = last + count;
+  return spots.map((s) => (last = Math.min(end, last + Math.max(0, ((((s - last) % count) + count * 1.5) % count) - count / 2))));
+}
+/** A closed line in `count` even steps. */
+function evenly(line: readonly (readonly [number, number])[], count: number): [number, number][] {
+  const long = line.map((a, i) => { const b = line[(i + 1) % line.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]); }), all = long.reduce((a, b) => a + b, 0);
+  let k = 0, done = 0;
+  return Array.from({ length: count }, (_, i) => {
+    const want = (i * all) / count;
+    while (k < line.length - 1 && done + long[k]! < want) done += long[k++]!;
+    const a = line[k]!, b = line[(k + 1) % line.length]!, f = long[k]! ? (want - done) / long[k]! : 0;
+    return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
+  });
+}
+/** The largest outline of a section. */
+function largest(section: CrossSection): [number, number][] {
+  const size = (l: readonly (readonly number[])[]): number => l.reduce((s, q, i) => { const o = l[(i + 1) % l.length]!; return s + q[0]! * o[1]! - o[0]! * q[1]!; }, 0);
+  return (section.toPolygons() as [number, number][][]).sort((a, b) => size(b) - size(a))[0] ?? [];
+}
+/**
+ * What is seen of the triangles, given flat, from in front. The edge of an eye runs up the side of a lash and down the other, under its
+ * overhang: cut along that, smoothed, the tips stayed on the face. `body`: the same without what is narrow, the lashes.
+ */
+function silhouette(engine: Engine, triangles: [number, number][][], sizes: SilhouetteSizes): { edge: [number, number][]; body: [number, number][] } {
+  const made: CrossSection[] = [], keep = (s: CrossSection): CrossSection => { made.push(s); return s; };
+  try {
+    const seen = keep(new engine.CrossSection(triangles)), wide = keep(keep(seen.offset(sizes.addMm + sizes.closeMm, 'Round')).offset(-sizes.closeMm, 'Round')), edge = largest(wide);
+    if (edge.length < 3) return { edge: [], body: [] };
+    const whole = keep(new engine.CrossSection([edge])), body = largest(keep(keep(whole.offset(-sizes.openMm, 'Round')).offset(sizes.openMm, 'Round')));
+    return { edge, body };
+  } finally {
+    for (const s of made) s.delete();
+  }
+}
 
 /** The longest edge of what is chosen, as corners of the model in order. Null when it has none. */
 export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): Vec3[] | null {
@@ -205,8 +271,21 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     [low, top] = [Math.min(low, h), Math.max(top, h)];
   }
   // The outline seen along the way out: across, across, and how high the skin lies there. Evenly spaced, its teeth smoothed away.
-  const flat = raw.map((q): Vec3 => [dot(q, u), dot(q, v), dot(q, w)]), lengths = flat.map((q, i) => { const o = flat[(i + 1) % flat.length]!; return Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]); });
-  const long = lengths.reduce((a, b) => a + b, 0), count = Math.max(12, Math.round(long / sizes.stepMm));
+  const entire = sizes.whole && !along ? silhouette(engine, [...mine.keys()].filter((t) => mine[t]).map((t) => {
+    const c = [0, 1, 2].map((k): Vec3 => { const i = 3 * x[3 * t + k]!; return [p[i]!, p[i + 1]!, p[i + 2]!]; }), l = c.map((q): [number, number] => [dot(q, u), dot(q, v)]);
+    return (l[1]![0] - l[0]![0]) * (l[2]![1] - l[0]![1]) < (l[2]![0] - l[0]![0]) * (l[1]![1] - l[0]![1]) ? l.reverse() : l;
+  }), sizes.whole) : null, stepMm = entire ? sizes.whole!.stepMm : sizes.stepMm;
+  if (entire && entire.body.length < 3) throw new MeshError('bad-pick', 'What was chosen is too narrow to be cut straight back.');
+  let front: TriTree | null = null;
+  /** How low the skin that faces out lies there: under a lash that hangs over, the skin of the face. */
+  const skinAt = ([a, b]: readonly [number, number]): number => {
+    let least = Infinity;
+    (front ??= new TriTree(p, x)).ray([a * u[0] + b * v[0] + (top + 1) * w[0], a * u[1] + b * v[1] + (top + 1) * w[1], a * u[2] + b * v[2] + (top + 1) * w[2]], [-w[0], -w[1], -w[2]], (_, mm) => { least = Math.min(least, top + 1 - mm); }, top - low + 1.5);
+    return least;
+  };
+  const evenEdge = entire && evenly(entire.edge, Math.max(12, Math.round(entire.edge.reduce((s, q, i) => { const o = entire.edge[(i + 1) % entire.edge.length]!; return s + Math.hypot(o[0] - q[0], o[1] - q[1]); }, 0) / stepMm)));
+  const flat = evenEdge ? evenEdge.map((q): Vec3 => { const h = skinAt(q); return [q[0], q[1], Number.isFinite(h) ? h : low]; }) : raw.map((q): Vec3 => [dot(q, u), dot(q, v), dot(q, w)]), lengths = flat.map((q, i) => { const o = flat[(i + 1) % flat.length]!; return Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]); });
+  const long = lengths.reduce((a, b) => a + b, 0), count = Math.max(12, Math.round(long / stepMm));
   let ring: Vec3[] = [];
   for (let i = 0, k = 0, done = 0; i < count; i++) {
     const want = (i * long) / count;
@@ -214,7 +293,12 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     const a = flat[k]!, b = flat[(k + 1) % flat.length]!, f = lengths[k]! ? (want - done) / lengths[k]! : 0;
     ring.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])]);
   }
-  for (let round = 0; round < 2; round++) ring = ring.map((q, i) => { const a = ring[(i + count - 1) % count]!, b = ring[(i + 1) % count]!; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, (a[2] + 2 * q[2] + b[2]) / 4]; });
+  for (let round = 0; round < (entire ? 1 : 2); round++) ring = ring.map((q, i) => { const a = ring[(i + count - 1) % count]!, b = ring[(i + 1) % count]!; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, (a[2] + 2 * q[2] + b[2]) / 4]; });
+  // Along the thing itself, away from its lashes, the line is made calmer: it follows the edge of a picture, triangle by triangle.
+  if (entire) {
+    const calm = ring.map((q) => { const s = alongLine(entire.body, q), a = entire.body[Math.floor(s) % entire.body.length]!, b = entire.body[(Math.floor(s) + 1) % entire.body.length]!, f = s - Math.floor(s); return Math.hypot(q[0] - a[0] - f * (b[0] - a[0]), q[1] - a[1] - f * (b[1] - a[1])) < CALM_MM; });
+    for (let round = 0; round < CALM_ROUNDS; round++) ring = ring.map((q, i) => { if (!calm[i]) return q; const a = ring[(i + count - 1) % count]!, b = ring[(i + 1) % count]!; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, (a[2] + 2 * q[2] + b[2]) / 4]; });
+  }
   let turn = 0;
   ring.forEach((q, i) => { const o = ring[(i + 1) % count]!; turn += q[0] * o[1] - o[0] * q[1]; });
   if (turn < 0) ring.reverse();
@@ -268,7 +352,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         if (!taken.length || !has(taken[0]!.mesh)) return null;
         // It has to be what was chosen, and no more: a narrow plug goes deep, and its shape can come out through skin beside it, the jaw
         // over a mouth, or stop short of what stands up from it, the claws of a sole.
-        if (sizes.mostAstray !== undefined) {
+        const mostAstray = entire ? sizes.whole!.mostAstray : sizes.mostAstray;
+        if (mostAstray !== undefined) {
           const q = taken[0]!.mesh;
           let kept = 0, others = 0;
           for (let t = 0; t < q.source.length; t++) {
@@ -276,7 +361,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
             if (mine[q.source[t]!]) kept += triangleArea(q.positions, q.indices, t);
             else others += triangleArea(q.positions, q.indices, t);
           }
-          if (others > sizes.mostAstray * all || all - kept > (sizes.mostLeft ?? sizes.mostAstray) * all) {
+          if (others > mostAstray * all || all - kept > (sizes.mostLeft ?? sizes.mostAstray ?? mostAstray) * all) {
             last = new MeshError('cut-failed', 'Cut straight back, it would take skin with it that was not chosen, or leave some of what was chosen on the body.');
             return null;
           }
@@ -309,12 +394,12 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           return null;
         }
         const rooms = roomBeside().filter((m): m is Manifold => !!m), room = rooms.length ? own(engine.Manifold.union(rooms)) : null;
-        const holed = room ? own(rest[0]!.solid.subtract(room)).decompose().map(own).filter((q) => !seen || (real(q) && q.volume() > CRUMB_MM3)).sort((a, b) => b.volume() - a.volume()) : [];
-        if (room && holed.length !== 1 && seen) {
+        const holed = room ? own(rest[0]!.solid.subtract(room)).decompose().map(own).filter((q) => !(seen || entire) || (real(q) && q.volume() > CRUMB_MM3)).sort((a, b) => b.volume() - a.volume()) : [];
+        if (room && holed.length !== 1 && (seen || entire)) {
           last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
           return null;
         }
-        const body = room ? (seen ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh;
+        const body = room ? (seen || entire ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh;
         if (room && !checkMesh(engine, body).ready) {
           last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
           return null;
@@ -338,21 +423,28 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         throw last;
       }
       // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.
-      const wide = Math.max(1, Math.round(KINK_MM / sizes.stepMm)), inward = ring.map((_, i): [number, number] => {
+      const wide = Math.max(1, Math.round(KINK_MM / stepMm)), inward = ring.map((_, i): [number, number] => {
         const a = ring[(i + count - wide) % count]!, b = ring[(i + wide) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
         return [-dy / l, dx / l];
       });
       // First with a plug behind it: narrower ones before wider ones, longer ones before shorter ones; and all with enough left between skin and slope before any without.
       const thick = plug?.skinMm ? [plug.skinMm, 0] : [0];
-      for (const [skinMm, share] of thick.flatMap((mm) => (plug?.shares ?? []).map((q) => [mm, q] as const))) {
-        const neck = rounded(ring, share, plug!.waves), by = neck.map((q, i) => Math.hypot(q[0] - ring[i]![0], q[1] - ring[i]![1])), way = neck.map((q, i): [number, number] => [(q[0] - ring[i]![0]) / (by[i]! || 1), (q[1] - ring[i]![1]) / (by[i]! || 1)]);
+      // Behind a thing with lashes the plug has the shape of the thing without them; each point goes to the place of the plug behind the nearest one.
+      const bodyLine = entire && evenly(entire.body, count), spots = bodyLine && onward(ring.map((q) => alongLine(bodyLine, q)), count);
+      const neckOf = (share: number): [number, number][] => {
+        if (!bodyLine) return rounded(ring, share, plug!.waves);
+        const line = rounded(bodyLine.map((q): Vec3 => [q[0], q[1], 0]), share, plug!.waves);
+        return spots!.map((s) => { const i = Math.floor(s) % count, a = line[i]!, b = line[(i + 1) % count]!, f = s - Math.floor(s); return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]; });
+      };
+      for (const [skinMm, share] of thick.flatMap((mm) => (plug ? [...plug.shares, ...(entire ? [sizes.whole!.lastShare] : [])] : []).map((q) => [mm, q] as const))) {
+        const neck = neckOf(share), by = neck.map((q, i) => Math.hypot(q[0] - ring[i]![0], q[1] - ring[i]![1])), way = neck.map((q, i): [number, number] => [(q[0] - ring[i]![0]) / (by[i]! || 1), (q[1] - ring[i]![1]) / (by[i]! || 1)]);
         // How far in it goes square to the outline: a plug that does not lie well inside it is none.
-        const square = neck.map((q, i) => (q[0] - ring[i]![0]) * inward[i]![0] + (q[1] - ring[i]![1]) * inward[i]![1]);
+        const square = neck.map((q, i) => (q[0] - ring[i]![0]) * inward[i]![0] + (q[1] - ring[i]![1]) * inward[i]![1]).map((d) => (entire ? Math.max(d, LEAST_SQUARE) : d));
         const round = new engine.CrossSection([neck]), well = outline.offset(-0.2, 'Round'), wider = round.offset(gap, 'Round'), thin = round.offset(-plug!.leastMm / 2, 'Round');
         sections.push(round, well, wider, thin);
         const outside = round.subtract(well);
         sections.push(outside);
-        if (Math.min(...square) < 0.15 || outside.area() > 1e-3 || thin.isEmpty() || round.numContour() !== 1) continue;
+        if (Math.min(...square) < LEAST_SQUARE || outside.area() > 1e-3 || thin.isEmpty() || round.numContour() !== 1) continue;
         // Where the slope begins at each point, just under the strip where the two touch; and where it ends, all round at one height: 45 degrees or steeper.
         const start = ring.map((q) => q[2] - sizes.ledgeMm), necked = (at: readonly number[]): number => Math.min(low - plug!.faceMm, ...at.map((h, i) => h - by[i]!));
         let from = start, neckAt = necked(from);

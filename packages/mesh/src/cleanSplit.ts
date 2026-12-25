@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 15;
+export const CLEANUP = 16;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -110,6 +110,12 @@ export const evenIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEA
  * A cut without a cleanup keeps this number as its `seams`.
  */
 export const tidyIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 13;
+/**
+ * Cleanup 16 (2026-12-25): a natural part is cut so that it comes straight off, with square pegs along that way (`cutPull`), where it has
+ * such a way. Before, its hidden face curled round what it lay against, and most parts of a figure had no connector or did not go on.
+ * Nothing in this file changes with it; the app does it.
+ */
+export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 16;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

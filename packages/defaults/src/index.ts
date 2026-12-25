@@ -500,6 +500,22 @@ export const splitterDefaults = {
    * by less than `leastDiffers` (of 441) have no slivers; one belongs to the other side from `share` of the way there on, when it lies
    * within `offLine` of the way between the two. One with more than `hangs` of its border against a patch that stays belongs to that. Chosen on two figures.
    */
+  /**
+   * A natural part that comes straight off (packages/mesh/src/pull.ts, where each number is explained; owner, 2026-12-25: "only 25 parts out
+   * of 76 has a connector"). Tried on six real figures of 0.5 to 1.1 million triangles. NOT TESTED in print: the room between the
+   * faces and round the pegs is that of the other connectors or less, and no part has been put together yet.
+   */
+  pull: {
+    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
+    widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20,
+  },
+  /**
+   * Something small on skin of one even colour, an eye with its lashes, taken whole (packages/mesh/src/wholeMark.ts, where each number is
+   * explained; cleanup 16; owner, 2026-12-25: "i can still see some eye lashes remaining on the face"). `line`: its edge is evened far less than
+   * that of a limb, by less than the margin, so that the tips of the lashes stay on it. `outline`: what is seen of it from in front, which its plug is
+   * cut along (`SilhouetteSizes` in inlay.ts). Tried on the eyes of six figures. NOT TESTED in print.
+   */
+  wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
   /**
    * The lines where two colours meet inside a part (packages/mesh/src/colourLines.ts, where each number is explained; CX-61; owner,

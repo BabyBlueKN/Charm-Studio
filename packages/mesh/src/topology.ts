@@ -2,6 +2,43 @@
 import type { TriMesh } from './types';
 
 /** Joins vertices with bit-identical coordinates and drops triangles that collapse. Moves nothing. */
+/** So far a point is moved where a surface touches itself, mm: far more than rounding, far less than a printer shows. */
+const APART_MM = 2e-3;
+/**
+ * A solid whose surface touches itself along an edge is closed by its numbers, and no longer once it is saved: a file keeps only where
+ * points are, so there four triangles share an edge. The points that lie at one place there are moved a hair apart, each toward the
+ * triangles it belongs to. The same mesh when there is nothing to do or it does not help.
+ */
+export function unpinched<M extends TriMesh>(mesh: M): M {
+  let now = mesh;
+  for (let round = 0; round < 4; round++) {
+    const { positions: p, indices: x } = now, at = new Map<string, number[]>(), name = (v: number): string => `${p[3 * v]! + 0},${p[3 * v + 1]! + 0},${p[3 * v + 2]! + 0}`, place = new Int32Array(p.length / 3);
+    for (let v = 0; v < place.length; v++) { const key = name(v), list = at.get(key); if (list) { list.push(v); place[v] = place[list[0]!]!; } else { at.set(key, [v]); place[v] = v; } }
+    const uses = new Map<number, number>(), bad = new Set<number>(), n = place.length;
+    for (let i = 0; i < x.length; i++) {
+      const a = place[x[i]!]!, b = place[x[i % 3 === 2 ? i - 2 : i + 1]!]!;
+      if (a === b) { bad.add(a); continue; }
+      const key = Math.min(a, b) * n + Math.max(a, b), many = (uses.get(key) ?? 0) + 1;
+      uses.set(key, many);
+      if (many > 2) bad.add(a).add(b);
+    }
+    if (!bad.size) return now;
+    // Toward the middle of the triangles around it; two that belong to the same triangles go different ways by being moved differently far.
+    const move = new Map<number, [number, number, number]>();
+    for (const list of at.values()) if (list.length > 1 && bad.has(place[list[0]!]!)) for (const v of list) move.set(v, [0, 0, 0]);
+    if (!move.size) return mesh;
+    for (let t = 0; t < x.length; t += 3) for (let k = 0; k < 3; k++) {
+      const m = move.get(x[t + k]!);
+      if (m) for (let c = 0; c < 3; c++) m[c]! += p[3 * x[t]! + c]! + p[3 * x[t + 1]! + c]! + p[3 * x[t + 2]! + c]! - 3 * p[3 * x[t + k]! + c]!;
+    }
+    const positions = Float32Array.from(p);
+    let i = 0;
+    for (const [v, m] of move) { const l = Math.hypot(...m) || 1, by = (APART_MM * (1 + (i++ % 3) / 2)) / l; for (let c = 0; c < 3; c++) positions[3 * v + c]! += by * m[c]!; }
+    now = { ...now, positions };
+  }
+  return now;
+}
+
 export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
   const { positions: p, indices } = mesh;
   const n = p.length / 3;

@@ -461,6 +461,40 @@ export function leftLoose(near: Int32Array, area: ArrayLike<number>, body: Uint8
 }
 
 /**
+ * The order in which areas come off so that nothing hangs loose on the way: a band round a bun waits until the bun is off, a choker until
+ * the head is. Otherwise as they were given. Where every one left would let something fall, the first goes all the same.
+ */
+export function heldOrder(near: Int32Array, area: ArrayLike<number>, body: Uint8Array, list: readonly Uint8Array[], leastMm2: number): number[] {
+  const n = body.length, off = new Uint8Array(n), left = list.map((_, i) => i), out: number[] = [];
+  /** Whether something of some size would hang on nothing once this one is off as well. */
+  const drops = (q: Uint8Array): boolean => {
+    const seen = new Uint8Array(n), sums: number[] = [], bodies: number[] = [];
+    for (let s = 0; s < n; s++) {
+      if (off[s] || q[s] || seen[s]) continue;
+      const stack = [s];
+      let sum = 0, its = 0;
+      seen[s] = 1;
+      while (stack.length) {
+        const t = stack.pop()!;
+        sum += area[t]!;
+        if (body[t]) its += area[t]!;
+        for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !off[o] && !q[o] && !seen[o]) { seen[o] = 1; stack.push(o); } }
+      }
+      sums.push(sum);
+      bodies.push(its);
+    }
+    const main = bodies.indexOf(Math.max(...bodies));
+    return sums.some((a, i) => i !== main && a >= leastMm2);
+  };
+  while (left.length) {
+    const k = left.length > 1 ? Math.max(0, left.findIndex((i) => !drops(list[i]!))) : 0, [i] = left.splice(k, 1);
+    list[i!]!.forEach((v, t) => { if (v) off[t] = 1; });
+    out.push(i!);
+  }
+  return out;
+}
+
+/**
  * The parts of a figure of several large colours, the body first, with the colours they are told by (`paint`, a place in `colours` or 255 for
  * none); null for a figure of one body colour. `palette`: the place of the colour of each triangle, `own`: that colour itself.
  */

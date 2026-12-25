@@ -19,7 +19,7 @@ import { figureInWorker } from '../export/client';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
-import { cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
+import { HELD, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
@@ -1603,6 +1603,8 @@ async function make(...a: Parameters<typeof makeStep>): Promise<PlaceData[] | nu
 let smoothMovedMm = 0;
 /** Said after a step that is meant to change the shape: by how much at most. Nothing under a hundredth of a mm. */
 export const movedWords = (mm: number): string => (mm >= 0.01 ? `, and the surface moved by up to ${mm.toFixed(2)} mm there` : '');
+/** While a plan is cut and there is more to cut after this one: a part on which something else still hangs is not cut yet (`WAITS`). */
+let mayWait: MayWait = false;
 async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
@@ -1619,7 +1621,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm, cleanup: 1 } : cleanAsk(step);
     const r = await ask((a) => ('divide' in step
       ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes, fix)
-      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage), fix)));
+      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(mayWait ? [mayWait] : []))));
     seams = r.seams;
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
@@ -2935,15 +2937,24 @@ export async function cutPlan(most?: number): Promise<void> {
     over.push(name);
     return true;
   };
+  // One that has to wait goes behind the others, before the cut through what is left; and once more when something else came off since.
+  // One that has something in front of it waits as long as another could still go with what hangs on it: that one may be what is in front.
+  // One on which something large hangs, a face between the hair and the body, is cut as before only once each of the others was tried as well:
+  // with the hair off, the face comes straight off too.
+  const queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>();
+  const later = (item: PlanItem, n: number): void => {
+    const end = queue.findIndex((i, k) => k > n && i.kind === 'plane');
+    queue.splice(end < 0 ? queue.length : end, 0, item);
+  };
   try {
-    for (const [n, item] of items.entries()) {
+    for (const [n, item] of queue.entries()) {
       const name = item.name || 'a part';
       if (!goesOn()) break;
       if (counted() >= limit) {
         over.push(name);
         continue;
       }
-      set({ busy: `Cutting off ${name} (${n + 1} of ${items.length})…` });
+      set({ busy: `Cutting off ${name} (${n + 1} of ${queue.length})…` });
       try {
         if (item.kind === 'plane') {
           // Last: what is left of the planned part, cut through where the plan put the cut.
@@ -2965,6 +2976,10 @@ export async function cutPlan(most?: number): Promise<void> {
         if (item.band) {
           // Off the part it goes round, once that has come off itself: the cut goes through all that lies behind the line.
           const round = items.find((i) => !i.band && i.object === item.band!.round), named = get().names[at];
+          if (round && queue.includes(round, n + 1)) {
+            later(item, n);
+            continue;
+          }
           if (!made.some((m) => at === m || at.startsWith(`${m}.`))) throw new Error('What it goes round was not cut off.');
           const was = new Set(get().now.parts.map((p) => p.key));
           await make({ part: at, band: { points: item.band.loop, way: item.band.way } }, 0);
@@ -3036,10 +3051,18 @@ export async function cutPlan(most?: number): Promise<void> {
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
         const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? (item.suggested === 'seat' ? 'auto' : 'plug') : item.connector;
         const tries = planTries(at, item.object, kind, item.tune?.taper?.gapMm ?? gapMm, plan.plug, item.stand, item.end);
-        let last: unknown = null, cut = false;
+        let last: unknown = null, cut = false, waits = false;
+        const hung = hangs.delete(item), behind = queue.slice(n + 1), again = hung && waited.get(item) === cuts;
+        if (again && alone.get(item) === cuts && behind.some((i) => hangs.has(i) && alone.get(i) !== cuts)) {
+          hangs.add(item);
+          later(item, n);
+          continue;
+        }
         for (const step of tries) {
           try {
-            await make(step, 0);
+            mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along'));
+            if (mayWait === 'along') alone.set(item, cuts);
+            await make(step, 0).finally(() => { mayWait = false; });
             if (me !== session) return;
             done(at, true);
             cut = true;
@@ -3048,7 +3071,17 @@ export async function cutPlan(most?: number): Promise<void> {
             if (me !== session) return;
             if (stops(e)) throw e;
             last = e;
+            if (e instanceof Error && (e.message.includes(WAITS) || e.message.includes(HELD))) {
+              waits = true;
+              if (e.message.includes(WAITS)) hangs.add(item);
+              break;
+            }
           }
+        }
+        if (waits) {
+          waited.set(item, cuts);
+          later(item, n);
+          continue;
         }
         if (!cut) throw last ?? new Error('It could not be cut.');
         if (tooMany(name)) continue;
@@ -3061,6 +3094,8 @@ export async function cutPlan(most?: number): Promise<void> {
         const named = get().names[at];
         if (named && rest && !get().names[rest.key]) renamePart(rest.key, named);
         made.push(...fresh.filter((p) => p !== rest).map((p) => p.key));
+        // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
+        if (item.connector !== 'none' && fresh.some((p) => p !== rest && p.clean && !p.clean.connectors.length)) pegged = true;
       } catch (e) {
         if (me !== session) return;
         if (stops(e)) throw e;

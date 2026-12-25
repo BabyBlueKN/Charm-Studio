@@ -9,6 +9,15 @@
 - **The white of an eye stays with the eye** (`whiteApart` and what follows it). Among few colours it counted as skin, so one of two eyes was not found on one figure. Only what is white or grey is taken, and only on something of one even colour.
 - **No hidden lump is left over when the last thing is taken off a piece** (`leftShare`): the hair of a head whose face, eyes and band came off before left a lump of the inside that nobody asked for. Something with skin on it stays a part.
 
+### 2026-12-25 - Parts come straight off, with square pegs; eyes take their lashes along (CX-67, cleanup 16)
+
+- **A natural part is cut so that it comes straight off** (`packages/mesh/src/pull.ts`, `cutPull`): the way out is looked for among many, the face of the cut has no overhang along it, and square pegs along the same way stand on the rest. The owner had found it "concerning that only 25 parts out of 76 has a connector". Where a part has no such way it is cut along its own edge as before.
+- **What would catch on the way out goes with the part**, and a small piece that would hang on nothing goes along too. What would cut the part in two is left where it is.
+- **The order is found while cutting**: a part on which others still hang waits; one that links two large ones, a face between the hair and the body, waits until each of the others was tried. Only then is it cut as before.
+- **An eye comes off with all of its lashes and its rim** (`wholeMark.ts`, `InlaySizes.whole`): "i can still see some eye lashes remaining on the face" (owner). Its edge was evened as that of a limb, which cut the tips off. Now what has its colour goes with it, it is cut along all that is seen of it from in front, and the plug behind it has the shape of the eye without the lashes. The light of the skin on a lash is shown in the colour of the lash, and specks left on the face in that of the skin.
+- Splits saved before keep the cleanup they were made with and come out as they were.
+- The browser tests share eight machines instead of seven: the splitter's own have grown.
+
 ## Test results
 
 ### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-67)

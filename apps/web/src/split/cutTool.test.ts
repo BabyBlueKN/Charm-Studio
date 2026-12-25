@@ -114,7 +114,7 @@ describe('Click a part', () => {
     expect(Object.keys(made)).toHaveLength(2);
     await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
     const kept = run.kept as object, sizes = splitterDefaults.loopPlug as { endGapMm: number; wallMm: number; mostPoints: number };
-    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 15, outline: { on: 'body', shape: { heightMm: 5 } } }] });
+    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 16, outline: { on: 'body', shape: { heightMm: 5 } } }] });
     const was = { ...sizes };
     try {
       Object.assign(sizes, { endGapMm: 1, wallMm: 2, mostPoints: 100 });

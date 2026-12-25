@@ -1,3 +1,4 @@
+import { HELD, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => vi.fn());
@@ -177,6 +178,54 @@ describe('where the seam of a shell lies (CX-42)', () => {
     await cutPlan();
     expect(cutOff).toEqual(['0', '0.2']);
     expect(now().names).toEqual({ '0.1': 'Arm', '0.2.1': 'Sleeve', '0.2.2': 'Body' });
+  });
+  it('gives pegs to parts that got no connector with their cut, but not where none was chosen or each has its own (CX-67)', async () => {
+    const pegsAfter = async (connectors: unknown[], connector: PlanItem['connector'] = 'auto'): Promise<boolean> => {
+      open();
+      const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen, ...(chosen && { clean: { filled: true, connectors, why: connectors.length ? null : 'no-room', supportMm3: null } }) });
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }),
+      } as never);
+      useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', connector, plane: undefined, edge: undefined } as PlanItem] } });
+      await cutPlan();
+      expect(Object.values(now().names)).toContain('Hair');
+      return now().pegs.on;
+    };
+    expect([await pegsAfter([]), await pegsAfter([{ kind: 'bars' }]), await pegsAfter([], 'none')]).toEqual([true, false, false]);
+  });
+  it('cuts a part on which another still hangs after that one, and as before when nothing else is left to come off (CX-67)', async () => {
+    const run = async (hangsOn: Record<string, string>, held: readonly string[] = [], names = ['Band', 'Bun', 'Hair'], large: readonly string[] = []): Promise<string[]> => {
+      open();
+      const asked: string[] = [], off = new Set<string>(), sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        cutOut: async (key: string, object: string, ...more: unknown[]) => {
+          const along = more[6] === 'along', mayWait = more[6] === true || (along && large.includes(object));
+          asked.push(`${object}${along ? ' along' : mayWait ? '' : ' at last'}`);
+          if (mayWait && hangsOn[object] && !off.has(hangsOn[object]!)) throw new Error(held.includes(object) ? HELD : WAITS);
+          off.add(object);
+          return { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false };
+        },
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: names.map((name) => ({ ...head, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem) } });
+      await cutPlan();
+      expect(Object.values(now().names).sort()).toEqual([...names, 'Body'].sort());
+      return asked;
+    };
+    expect(await run({ Band: 'Bun' })).toEqual(['Band', 'Bun', 'Hair', 'Band at last']);
+    // A face between the hair and the body: something large hangs on it. It is not cut as before while the hair can still come off.
+    expect(await run({ Face: 'Hair', Hair: 'Face' }, [], ['Face', 'Hair', 'Eye'], ['Face'])).toEqual(['Face', 'Hair', 'Eye', 'Face', 'Hair', 'Face along', 'Hair along', 'Face at last']);
+    // Where each has something large on it, the first is cut as before, so that it ends.
+    expect(await run({ Face: 'Hair', Hair: 'Face' }, [], ['Face', 'Hair'], ['Face', 'Hair'])).toEqual(['Face', 'Hair', 'Face along', 'Hair along', 'Face at last', 'Hair at last']);
+    // Two that wait: the first is asked again once the other parts are off, not over and over.
+    expect(await run({ Band: 'Bun', Bun: 'Hair' })).toEqual(['Band', 'Bun', 'Hair', 'Band', 'Bun', 'Band at last']);
+    // Two that wait for each other: the one that is left last is cut as before, and then the other comes off.
+    expect(await run({ Band: 'Bun', Bun: 'Band' })).toEqual(['Band', 'Bun', 'Hair', 'Band', 'Bun', 'Band along', 'Bun at last']);
+    // One with something in front of it is not forced while another could still go with what hangs on it: that one goes first.
+    expect(await run({ Band: 'Hair', Hair: 'Hair' }, ['Band'], ['Band', 'Hair'])).toEqual(['Band', 'Hair', 'Band', 'Hair along', 'Band at last']);
+    // Two that are both held: the first is cut as before, so that it ends.
+    expect(await run({ Band: 'Hair', Hair: 'Band' }, ['Band', 'Hair'], ['Band', 'Hair'])).toEqual(['Band', 'Hair', 'Band at last', 'Hair at last']);
   });
   it('draws the plan again with what then comes off', async () => {
     const { drawn } = open();
