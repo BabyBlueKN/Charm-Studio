@@ -3,19 +3,19 @@ import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, MeshError } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
-import { cleanAsk, planTries, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
+import { cleanAsk, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, _s: unknown, _o: unknown, along: boolean) => { calls.push({ on, along }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -32,10 +32,16 @@ it('every line that something came loose along gets its try with small pieces go
   calls.length = 0;
   why = 'falls-apart';
   await cut(false);
-  const first = calls.filter((c) => !c.along), second = calls.filter((c) => c.along);
+  const first = calls.filter((c) => !c.along), second = calls.filter((c) => c.along && !c.own), last = calls.filter((c) => c.own);
   // The even line and the one along the triangles.
   expect(first).toHaveLength(2);
   expect(second.map((c) => c.on)).toEqual(first.map((c) => c.on));
+  // And last with what is large becoming a part of its own; not while it may still wait for others.
+  expect(last.map((c) => c.on)).toEqual(first.map((c) => c.on));
+  expect(calls.slice(4).every((c) => c.own)).toBe(true);
+  calls.length = 0;
+  await expect(cut('along')).rejects.toThrow();
+  expect(calls.map((c) => [c.along, c.own])).toEqual([[false, false], [false, false], [true, false], [true, false]]);
 }, 120_000);
 
 it('has no such try where nothing came loose, nor while it may still wait', async () => {
@@ -57,7 +63,12 @@ it('leaves on something tiny that is held from all around, when it is only to sa
     (pull as { stayMm2: number }).stayMm2 = 1e6;
     await expect(cut('last')).rejects.toThrow(STAYS);
     expect(await parts(false)).toBeGreaterThan(1); // asked for by hand, or when a split is opened again
+    // Nor when it could not be cut so; and before that it waits until all else is off.
     why = 'cut-failed';
+    await expect(cut('last')).rejects.toThrow(STAYS);
+    await expect(cut(true)).rejects.toThrow(HELD);
+    // Something that hangs on it is another matter.
+    why = 'falls-apart';
     expect(await parts('last')).toBeGreaterThan(1);
   } finally {
     (pull as { stayMm2: number }).stayMm2 = usual;

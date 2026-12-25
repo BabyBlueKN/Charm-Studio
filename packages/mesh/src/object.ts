@@ -321,7 +321,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
         crumbs.push(q);
         continue;
       }
-      throw new MeshError('falls-apart', 'Cut so, the rest would fall apart.');
+      if (!pull.sizes.own || q.volume < pull.sizes.ownMm3) throw new MeshError('falls-apart', 'Cut so, the rest would fall apart.');
     }
     if (q === object || q === base) kept.push(q);
     // What is left of another body lies where it lay, beside the rest. What came loose from its body is a part of its own.

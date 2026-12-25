@@ -34,7 +34,7 @@ import { fill, fillFind, fillTurns, groovesOf, heal, healFind, healPaint, plates
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
-import { asSaved, marginColoured, wholeMark, cutPull, pullsIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -710,14 +710,20 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
  * something tiny that has no such way.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { pull, cutCrumbs: crumbs } = splitterDefaults;
+  const { pull, unseen, cutCrumbs: crumbs } = splitterDefaults;
+  const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
-  for (const along of mayWait === true ? [false] : [false, true]) for (const [i, from] of tries.entries()) {
-    if (along && !loose[i]) continue;
+  // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
+  // 3: held between two sides of the rest, with the skin that nobody sees.
+  for (const how of mayWait === true ? [0] : mayWait === 'along' ? [0, 1, 3] : [0, 1, 2, 3]) for (const [i, line] of tries.entries()) {
+    const along = how > 0;
+    if (how === 3 ? waits || !held || tiny || i > 0 : along && !loose[i]) continue;
+    const wide = how === 3 ? withUnseen(line.mesh, line.on, unseen) : null, from = wide ? { mesh: line.mesh, on: wide } : line;
+    if (how === 3 && !wide) continue;
     try {
-      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm }, onStage, along, failed[i]), closed = closedParts(whole, cut.parts);
+      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(how === 2 && { own: true }) }, onStage, along, how === 3 ? undefined : failed[i]), closed = closedParts(whole, cut.parts);
       if (!closed) continue;
       const crumb = cutCrumbs(closed, crumbs), parts = closed.filter((_, i) => !crumb[i]), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
@@ -729,9 +735,8 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     }
   }
   if (mayWait === 'last') {
-    const { mesh: { positions, indices }, on } = tries.at(-1)!;
-    if (held && !waits && on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2) throw new Error(STAYS);
-  } else if ((waits || held) && mayWait) throw new Error(waits ? WAITS : HELD);
+    if (tiny && !waits) throw new Error(STAYS);
+  } else if ((waits || held || tiny) && mayWait) throw new Error(waits ? WAITS : HELD);
   return null;
 }
 /** The line of a planned cut: the edge it follows, or round the place its plane goes through. */

@@ -78,6 +78,10 @@ export interface PullSizes {
   /** The grid on which it is seen whether the rest stays in one piece: so many steps along the longest side of the model; pieces smaller than this do not count, mm3. */
   wholeCells: number;
   looseMm3: number;
+  /** What comes loose and is as large as this, mm3, may become a part of its own, such as a head and body that hung on the skirt by the hair only. Tried last (`own`). */
+  ownMm3: number;
+  /** Whether that is allowed. */
+  own?: boolean;
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */
   stayMm2: number;
 }
@@ -434,7 +438,8 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     pieces.push(piece);
   }
   const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > sizes.takeShare * part);
-  if (!loose.length) return false;
+  const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
+  if (!bad.length) return false;
   // Which piece a triangle that shows lies on: the one just under it.
   const { positions: p, indices: x } = mesh;
   for (let t = 0; t < on.length; t++) {
@@ -448,7 +453,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     }
   }
   // Counted in little squares, a slanting face is about half as large again as it is.
-  return loose.some((q) => q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
+  return bad.some((q) => q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
 function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
   const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), sheet = sheetOf(grid, sizes, swells), { n: [X, Y, Z], step } = grid, pegs = pegsOn(grid, sheet, sizes);
