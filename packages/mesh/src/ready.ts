@@ -296,10 +296,20 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       if (places || levels) done.smooth = { places, levels };
     }
     before = now;
+    let edged: Uint8Array | undefined;
     if (wants('colours') && paint) {
       onStage?.('colours');
-      const along = alongOf(paint, sizes, wants('picture')), n = now.source.length, c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
-      if (c && take('colours', c.mesh)) {
+      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by);
+      let along = alongOf(paint, sizes, wants('picture')), c = lay(along), laid = !!c && take('colours', c.mesh);
+      if (c && !laid && along) {
+        // Not sound along the picture: along the sides of the triangles then, rather than not at all.
+        left.splice(left.indexOf('colours'), 1);
+        along = null;
+        c = lay(null);
+        laid = !!c && take('colours', c.mesh);
+      }
+      if (c && laid) {
+        edged = c.edged;
         done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
         if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
       }
@@ -307,7 +317,8 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     if (wants('simplify') && (again || now.source.length >= sizes.simplifyFrom || jobs.length === 1)) {
       const model = (s: number): number => Math.max(s, likeOf(s)), rgb = paint && new Uint8Array(3 * now.source.length);
       if (rgb) now.source.forEach((s, t) => rgb.set(paint.rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t));
-      const r = lighten(engine, now, rgb && { rgb, keep: Uint8Array.from(now.source, (s) => (s >= 0 && paint!.mixed?.[s] ? 1 : 0)) }, { ...sizes.simplify, ...(again?.simplify && { again: again.simplify }) }, health, (pass, stage) => onStage?.('simplify', pass, stage));
+      // Light and shade of one filament need no triangle of their own once the lines are laid: thousands stayed for that alone.
+      const r = lighten(engine, now, rgb && { rgb, keep: Uint8Array.from(now.source, (s) => (s >= 0 && paint!.mixed?.[s] && (!edged || edged[s]) ? 1 : 0)) }, { ...sizes.simplify, ...(again?.simplify && { again: again.simplify }) }, health, (pass, stage) => onStage?.('simplify', pass, stage));
       if (again && !r.mesh) return { mesh: null, done, health, other: true };
       if (r.mesh) {
         now = r.mesh;

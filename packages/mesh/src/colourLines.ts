@@ -22,6 +22,7 @@ import { edgesOf, evenSeam, type EvenSeamSizes } from './smoothSeam';
 import { withoutSplinters } from './splinters';
 import { thinBits, type ThinSizes } from './thinBits';
 import { triangleArea } from './topology';
+import { TriTree } from './tree';
 import { likeOf, madeLike, type TriMesh, type Vec3 } from './types';
 
 export interface ColourLineSizes extends EvenSeamSizes {
@@ -59,6 +60,8 @@ export interface ColourLines {
   repaintedMm2: number;
   /** A point on each place that was changed, for showing them. */
   places: Vec3[];
+  /** Along a picture: 1 for each triangle of the original that it shows an edge between two filament colours on. The others with several colours have light and shade only. */
+  edged?: Uint8Array;
 }
 
 const NONE = 255;
@@ -101,7 +104,14 @@ export function colourLines(opened: Local, rgb: Uint8Array, mixed: Uint8Array | 
   const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes, fine && { piece: fine, rgb, mixed: mixed!, thin: along?.sizes.thin });
   if (!lines && !specks && repaintedMm2 < sizes.dotMm2) return null;
   const made: Local = { positions: now.positions, indices: now.indices, source };
-  return { mesh: lines ? (along?.sizes.thin ? cleared(made, opened.positions, sizes.splinterMm) : withoutSplinters(made, opened.positions, sizes.splinterMm)) : made, lines, specks, repaintedMm2, places };
+  return { mesh: lines ? (along?.sizes.thin ? cleared(made, opened.positions, sizes.splinterMm) : withoutSplinters(made, opened.positions, sizes.splinterMm)) : made, lines, specks, repaintedMm2, places, ...(fine && { edged: edgedOf(mesh, fine, mixed!.length) }) };
+}
+
+/** 1 for each triangle of the original that the picture shows an edge between two filament colours on. */
+function edgedOf(mesh: Local, piece: Uint8Array, count: number): Uint8Array {
+  const out = new Uint8Array(count);
+  mesh.source.forEach((s, t) => { if (s >= 0 && piece[t]) out[s] = 1; });
+  return out;
 }
 
 /** So near to a place where the surface came to cross itself splinters stay, mm; and how often that is looked for. */
@@ -404,7 +414,7 @@ function putBack({ positions: p, indices: x, source }: Local, paint: Uint8Array,
 /** Step 3 for one pair of colours, one line after the other, so that one that cannot be laid does not keep the others. `at`: a point on each. */
 function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes: ColourLineSizes, along?: AlongSizes): { mesh: Local; paint: Uint8Array; at: Vec3[] } | null {
   const around = 2 * sizes.mostMm + 3.5, around0 = pieceOf(whole, colours, borderPoints(whole, colours, neighboursOf(whole.indices, whole.positions.length / 3), (u, v) => (u === a && v === b) || (u === b && v === a)), 2 * around);
-  let { mesh, paint } = around0;
+  let { mesh, paint } = around0, nearSide = 0;
   const at: Vec3[] = [], done = new Set<string>(), nameOf = (q: Vec3): string => q.join();
   for (let round = 0; round < MOST_ROUNDS; round++) {
     const before = mesh, view: Local = { ...mesh, source: Int32Array.from(paint, (c) => (c === a || c === b ? 0 : -1)) }, on = Uint8Array.from(paint, (c) => (c === a ? 1 : 0)), corner = (v: number): Vec3 => [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
@@ -424,10 +434,12 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
 
   /** Whether a point is further than this from each side of a line. */
   function farFrom(q: Vec3, line: readonly number[], closed: boolean, mm: number): boolean {
-    const at = (v: number, k: number): number => mesh.positions[3 * v + k]!;
-    for (let i = 0; i < line.length - (closed ? 0 : 1); i++) {
-      const a = line[i]!, b = line[(i + 1) % line.length]!, u = [0, 1, 2].map((k) => at(b, k) - at(a, k)), v = q.map((c, k) => c - at(a, k)), l = u[0]! ** 2 + u[1]! ** 2 + u[2]! ** 2, f = Math.max(0, Math.min(1, (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (l || 1)));
-      if (Math.hypot(...v.map((c, k) => c - f * u[k]!)) <= mm) return false;
+    const p = mesh.positions, sides = line.length - (closed ? 0 : 1);
+    // From where the last one was near: the next lies beside it.
+    for (let n = 0; n < sides; n++) {
+      const i = (nearSide + n) % sides, a = 3 * line[i]!, b = 3 * line[(i + 1) % line.length]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = q[0] - p[a]!, vy = q[1] - p[a + 1]!, vz = q[2] - p[a + 2]!;
+      const f = Math.max(0, Math.min(1, (ux * vx + uy * vy + uz * vz) / (ux * ux + uy * uy + uz * uz || 1))), x = vx - f * ux, y = vy - f * uy, z = vz - f * uz;
+      if (x * x + y * y + z * z <= mm * mm) { nearSide = i; return false; }
     }
     return true;
   }
@@ -575,10 +587,20 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
   if (by && best.size) {
     const good = new Map<number, number[]>();
     for (let s = 0; s < first.length; s++) { const b = best.get(first[s]!); if (b !== undefined && !blend[s] && unlike(s, first[s]!) <= unlike(b, first[s]!) + sizes.shadeMost) (good.get(first[s]!) ?? good.set(first[s]!, []).get(first[s]!)!).push(s); }
-    for (const patch of groupsOf(Uint8Array.from(paint, (c, t) => (isDirty[t] && lends[t]! < 0 ? c : NONE)), near, (c) => c !== NONE)) {
-      const m = middleOf(now, patch[0]!);
+    // By a tree of their middles: there can be thousands of such patches, and hundreds of thousands to lend.
+    const trees = new Map<number, TriTree>(), nearestGood = (c: number, m: Vec3): number => {
+      const list = good.get(c);
+      if (!list) return -1;
+      const tree = trees.get(c) ?? new TriTree(Float32Array.from(list.flatMap((s) => middleOf(mesh, s))), Uint32Array.from({ length: 3 * list.length }, (_, i) => Math.floor(i / 3)));
+      trees.set(c, tree);
+      // Two may be as near: the first of them.
+      const r = tree.nearest(...m) * (1 + 1e-6) + 1e-5;
       let nearest = -1, least = Infinity;
-      for (const s of good.get(paint[patch[0]!]!) ?? []) { const d = far(m, middleOf(mesh, s)); if (d < least) [nearest, least] = [s, d]; }
+      tree.query(m[0] - r, m[1] - r, m[2] - r, m[0] + r, m[1] + r, m[2] + r, (i) => { const s = list[i]!, d = far(m, middleOf(mesh, s)); if (d < least || (d === least && s < nearest)) [nearest, least] = [s, d]; });
+      return nearest;
+    };
+    for (const patch of groupsOf(Uint8Array.from(paint, (c, t) => (isDirty[t] && lends[t]! < 0 ? c : NONE)), near, (c) => c !== NONE)) {
+      const nearest = nearestGood(paint[patch[0]!]!, middleOf(now, patch[0]!));
       if (nearest >= 0) for (const t of patch) lends[t] = nearest;
     }
   }
