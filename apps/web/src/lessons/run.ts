@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
-import { followGrooves, leaveModel, modelInView, modelLibrary, openKeptModel, openModelFile, showModel, useModel } from '../split/model';
+import { leaveModel, modelInView, modelLibrary, openKeptModel, openModelFile, showModel, snapToEdges, useModel } from '../split/model';
 import { readRecipe } from '../split/recipe';
 import * as A from '../state/actions';
 import { docStore, toast, useApp } from '../state/app';
@@ -155,7 +155,7 @@ async function openModel(): Promise<boolean> {
 function putLine(): void {
   const part = useModel.getState().now.parts[0]!;
   useModel.setState({ selected: part.key, dots: { part: part.key, points: neckDots(part) as Vec3[], closed: true, groove: false, seam: null } });
-  followGrooves(false); // works the line out
+  snapToEdges(false); // works the line out
 }
 
 async function prepare(lesson: Lesson): Promise<Place | null> {

@@ -69,10 +69,12 @@ export interface SeamSkin {
   beyond: Int32Array;
   has: Int32Array;
   tree: TriTree;
+  /** For each triangle, the triangle of the part it is. */
+  source: Int32Array;
 }
 
 export function seamSkin(mesh: TriMesh, sizes: SeamSizes = SEAM_SIZES): SeamSkin {
-  const { positions: p, indices: x } = connect(mesh), count = p.length / 3, tris = x.length / 3;
+  const { positions: p, indices: x, source } = connect(mesh), count = p.length / 3, tris = x.length / 3;
   const normal = new Float64Array(3 * tris), mid = new Float64Array(3 * tris);
   for (let t = 0; t < tris; t++) {
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
@@ -107,7 +109,7 @@ export function seamSkin(mesh: TriMesh, sizes: SeamSizes = SEAM_SIZES): SeamSkin
     const f = 1 - sizes.groove * pull;
     cost[a]!.push(f); cost[b]!.push(f);
   }
-  return { positions: p, indices: x, next, cost, deep, beyond, has, tree: new TriTree(p, x) };
+  return { positions: p, indices: x, next, cost, deep, beyond, has, tree: new TriTree(p, x), source };
 }
 
 /** A dot near a groove moves into it: the corner within `mm` that lies deepest in one, the nearest of those. */
