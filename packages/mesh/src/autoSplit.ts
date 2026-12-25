@@ -49,6 +49,9 @@ function tooBig([x, y, z]: Vec3, p: PlateBox): number {
   return Math.max(z / p.heightMm, Math.min(Math.max(x / p.widthMm, y / p.depthMm), Math.max(y / p.widthMm, x / p.depthMm)));
 }
 
+/** Whether a part fits the plate as it stands, with a hair to spare. */
+export const fitsStanding = (positions: Float32Array, plate: PlateBox): boolean => tooBig(layDown(positions, [0, 0, -1]).size, plate) <= 0.999;
+
 /** Null when no cut helps enough. `fits`: whether the part fits the plate as it is. */
 export function suggestCut(engine: Engine, part: TriMesh & { source: Int32Array }, plate: PlateBox, sizes: SplitSizes, colours?: Uint8Array | null): { idea: SplitIdea | null; fits: boolean } {
   const seam = seamsOf(part, colours ?? null, sizes);

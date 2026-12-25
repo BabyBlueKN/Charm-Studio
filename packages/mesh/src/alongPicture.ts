@@ -49,7 +49,7 @@ function besideAnEdge({ positions, indices: x, source }: Local, rgb: Uint8Array,
 
 /** The longest side of a triangle: its place in the list of corners, and how long it is. */
 export function longestSide(p: ArrayLike<number>, x: ArrayLike<number>, t: number): { at: number; mm: number } {
-  const [u, v, w] = [0, 1, 2].map((k) => { const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); }) as Vec3;
+  const side = (i: number, j: number): number => { const a = 3 * x[i]!, b = 3 * x[j]!; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); }, i = 3 * t, u = side(i, i + 1), v = side(i + 1, i + 2), w = side(i + 2, i);
   return u >= v && u >= w ? { at: 3 * t, mm: u } : v >= w ? { at: 3 * t + 1, mm: v } : { at: 3 * t + 2, mm: w };
 }
 /**

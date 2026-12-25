@@ -409,6 +409,24 @@ describe('The line of a planned cut, changed by dots (CX-45b)', () => {
     expect(now().plan).toBe(p);
   });
 
+  it('opens also when the plan is drawn anew or its row lights up while the dots are on their way, not when a part of it is changed', async () => {
+    const shown = { rows: 1 } as never, meanwhile = async (change: (p: PlanState) => PlanState) => {
+      stopDots();
+      await open(plan());
+      stopDots();
+      const opening = editPlanLine(1);
+      useModel.setState((s) => ({ plan: change(s.plan!) }));
+      await opening;
+      await tick();
+    };
+    await meanwhile((p) => ({ ...p, shown, lit: shown }));
+    expect([xs(), now().plan, now().finding]).toEqual([[1, 2, 3, 4], null, null]);
+    stopDots();
+    expect([now().plan?.shown, now().plan && 'lit' in now().plan!]).toEqual([shown, false]);
+    await meanwhile((p) => ({ ...p, items: p.items.map((i) => ({ ...i })) }));
+    expect([now().dots, now().plan?.items.length, now().finding]).toEqual([null, 2, null]);
+  });
+
   it('keeps a changed line flat while it is flat, the part coming off to the same side, and its dots for the next time', async () => {
     await open(plan());
     dragTo(0, 9, true);

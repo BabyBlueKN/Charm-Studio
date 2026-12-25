@@ -1,0 +1,461 @@
+/**
+ * A cut that a part can be pulled straight off (cleanup 16). Cut by which skin is nearer (`cutObject` without this), the hidden face of a
+ * natural part curls round what it lies against: hair round a face, a skirt round legs. Then no peg points a way the part can go, and
+ * the part does not go on at all.
+ *
+ * So first a way out is looked for (`pullWay`): the one along which least of the skin is on the wrong side, when everything of the part
+ * is to lie further out than everything of the rest. Then, seen along that way, the hidden face is one sheet with one height at every
+ * place (`sheetOf`): under all skin of the part, over all skin of the rest, and between them as flat as a film held by the seam. What
+ * lies above a sheet comes straight off what lies below it. Last a square peg goes where both have solid material behind the sheet
+ * (`pegsOn`).
+ */
+import { triangleArea } from './topology';
+import type { TriMesh, Vec3 } from './types';
+
+export interface PullSizes {
+  /** So many ways all round are tried, on this many triangles at most and in columns this wide, mm; then the best few on this many. */
+  ways: number;
+  roughTriangles: number;
+  roughMm: number;
+  best: number;
+  /** Two of those lean at least this much apart, degrees. */
+  apartDeg: number;
+  fineTriangles: number;
+  fineMm: number;
+  /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
+  mostWrong: number;
+  /** Leaning away from the way the part faces counts as this share of its skin on the wrong side, for a quarter turn. */
+  lean: number;
+  /** How thick the part and the rest are kept behind the sheet away from the seam, mm, and how steeply that is reached (rise over run). */
+  wallMm: number;
+  rise: number;
+  /** Room between the two hidden faces, on the side of the rest, mm; none at the seam, all of it this far inside, mm. */
+  gapMm: number;
+  gapInMm: number;
+  /** Square pegs, widest first, mm; room round them and at their end; how long at least and at most; material left around and behind the hole. */
+  widthsMm: readonly number[];
+  pegGapMm: number;
+  endGapMm: number;
+  leastDeepMm: number;
+  mostDeepMm: number;
+  behindMm: number;
+  /** A peg goes at least this share of its width into the part. */
+  leastShare: number;
+  /** How far a peg goes on into the rest below the sheet, mm; at least half of that. */
+  rootMm: number;
+  /** A second peg when the two can be this many times their width apart. */
+  apart: number;
+  /** A part that touches the rest in several places, such as a face and a hand, gets a peg in each that is at least so large, mm2, and in so many at most. */
+  touchMm2: number;
+  touches: number;
+  /** The skin decides only this near the seam, mm, and a step of the sheet more: elsewhere the cut is the sheet, along which nothing catches. */
+  bandMm: number;
+  /** What has something of the rest so little in front of it on its way out, mm, would catch on it: it stays with the rest. */
+  slideMm: readonly number[];
+  /** What of the finished part would still run into the rest after coming out so far, mm, stays with the rest: pieces from `catchLeastMm3`, and only while all of them, counted at each of these places, are no more than `catchShare` of the part. */
+  catchMm: readonly number[];
+  catchLeastMm3: number;
+  /** Where the cut does not pass its checks so, the same distances times this are tried. */
+  catchAgain: number;
+  catchShare: number;
+  /** Hidden faces of cuts before count so much beside skin when the way out is looked for. */
+  hiddenShare: number;
+  /** A peg this wide or wider is as good as any, mm; and to have one makes up for this share of the skin on the wrong side. */
+  goodPegMm: number;
+  pegWorth: number;
+  /** The grid a part is looked at on: so many steps along its longest side. */
+  cells: number;
+  /** The same for the sheet it is cut along in the end. */
+  fineCells: number;
+  /** So many ways are tried in all, when the rest would fall apart along the first. A loose piece of the rest with less skin than this share of its surface goes with the part. */
+  tries: number;
+  looseSkin: number;
+  /** A piece of the rest that hangs on nothing but the part may go along with it, up to so much of the part, where nothing else is left to do. */
+  takeShare: number;
+  /** Where the rest would fall apart along a flat sheet, such as a head whose neck is cut through behind the face: the sheet swells into the part like a ball of this radius, mm, and leaves the part at least so thick, mm. */
+  swellMm: number;
+  shellMm: number;
+  /** The grid on which it is seen whether the rest stays in one piece: so many steps along the longest side of the model; pieces smaller than this do not count, mm3. */
+  wholeCells: number;
+  looseMm3: number;
+}
+export interface PullPeg { /** Its middle, across the way, and how far it is turned. */ at: [number, number]; deg: number; widthMm: number; /** From where to where it goes, along the way: from inside the rest to its end in the part. */ from: number; to: number; /** How far of that is in the part. */ deepMm: number }
+
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+/** The two ways across for a way out: across, across and out turn to the right. */
+export const frameOf = (way: Vec3): [Vec3, Vec3, Vec3] => { const w = unit(way), u = unit(cross(w, Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])); return [u, cross(w, u), w]; };
+
+export interface PullWay { way: Vec3; /** Skin of either that would lie on the wrong side, mm2, and the skin of the part. */ wrongMm2: number; areaMm2: number; /** That, with what leaning away from the way it faces counts for. */ cost: number }
+
+/** The ways out that leave least of the skin on the wrong side, best first, leaning apart; none when that is too much along every way. */
+export function pullWays(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null): PullWay[] {
+  const { positions: p, indices: x } = mesh, n = on.length, centre = new Float32Array(3 * n), area = new Float32Array(n), sum: Vec3 = [0, 0, 0];
+  let all = 0;
+  for (let t = 0; t < n; t++) {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+    for (let k = 0; k < 3; k++) centre[3 * t + k] = (p[a + k]! + p[b + k]! + p[c + k]!) / 3;
+    area[t] = triangleArea(p, x, t) * (seen && !seen[t] ? sizes.hiddenShare : 1);
+    if (!on[t]) continue;
+    all += area[t]!;
+    const e: Vec3 = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], f: Vec3 = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!], m = cross(e, f);
+    for (let k = 0; k < 3; k++) sum[k]! += m[k]! / 2;
+  }
+  if (!all) return [];
+  const face = Math.hypot(...sum) > 0.02 * all ? unit(sum) : null;
+  // The skin in columns along a way: in each, the part gets what is above one height, and that is where least is on the wrong side.
+  const wrong = (way: Vec3, most: number, cell: number): number => {
+    const step = Math.max(1, Math.ceil(n / most)), [u, v, w] = frameOf(way), many = Math.ceil(n / step), column = new Float64Array(many), height = new Float32Array(many), order = new Uint32Array(many);
+    for (let i = 0; i < many; i++) {
+      const t = i * step, X = centre[3 * t]!, Y = centre[3 * t + 1]!, Z = centre[3 * t + 2]!;
+      column[i] = Math.floor((X * u[0] + Y * u[1] + Z * u[2]) / cell) * 65536 + Math.floor((X * v[0] + Y * v[1] + Z * v[2]) / cell);
+      height[i] = X * w[0] + Y * w[1] + Z * w[2];
+      order[i] = i;
+    }
+    const has = new Set<number>();
+    for (let i = 0; i < many; i++) if (on[i * step]) has.add(column[i]!);
+    const some = order.filter((i) => has.has(column[i]!)).sort((a, b) => column[a]! - column[b]! || height[a]! - height[b]! || a - b);
+    let bad = 0;
+    for (let s = 0; s < some.length;) {
+      let e = s, above = 0, below = 0;
+      for (; e < some.length && column[some[e]!] === column[some[s]!]; e++) if (!on[some[e]! * step]) above += area[some[e]! * step]!;
+      let least = above;
+      for (; s < e; s++) {
+        const t = some[s]! * step;
+        if (on[t]) below += area[t]!;
+        else above -= area[t]!;
+        least = Math.min(least, below + above);
+      }
+      bad += least;
+    }
+    return bad * step;
+  };
+  const lean = (way: Vec3): number => (face ? sizes.lean * all * Math.acos(Math.max(-1, Math.min(1, dot(face, way)))) / (Math.PI / 2) : 0);
+  const ways: Vec3[] = face ? [face] : [];
+  for (let i = 0; i < sizes.ways; i++) {
+    const z = 1 - (2 * i + 1) / sizes.ways, r = Math.sqrt(1 - z * z), turn = i * Math.PI * (3 - Math.sqrt(5));
+    ways.push([r * Math.cos(turn), r * Math.sin(turn), z]);
+  }
+  const rank = (list: Vec3[], most: number, cell: number): { way: Vec3; wrongMm2: number; cost: number }[] => list.map((way) => { const wrongMm2 = wrong(way, most, cell); return { way, wrongMm2, cost: wrongMm2 + lean(way) }; }).sort((a, b) => a.cost - b.cost);
+  const apart = Math.cos((sizes.apartDeg * Math.PI) / 180), first: Vec3[] = [];
+  for (const { way } of rank(ways, sizes.roughTriangles, sizes.roughMm)) if (first.length < sizes.best && first.every((o) => dot(o, way) < apart)) first.push(way);
+  const [one, ...others] = rank(first, sizes.fineTriangles, sizes.fineMm);
+  // The best is leaned a little each way as well.
+  const [u, v, w] = frameOf(one!.way), leaned = rank([[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].map(([a, b]) => unit([0, 1, 2].map((k) => w[k]! + a! * u[k]! + b! * v[k]!) as Vec3)), sizes.fineTriangles, sizes.fineMm)[0]!;
+  return [leaned.cost < one!.cost ? leaned : one!, ...others].filter((r) => r.wrongMm2 <= sizes.mostWrong * all).map((r) => ({ ...r, areaMm2: all }));
+}
+
+/** A grid with the way out along its third axis: `n` points each way, `step` apart. `solid`: inside the model. `skin`: what lies between a point and the next one up: seen from below in the lower two bits, from above in the upper two: 1 skin of the part, 2 of the rest. `rim`: how high the seam goes over a place, in steps; NaN where it does not, or at more than one height. */
+export interface Columns { n: Vec3; step: number; solid: Uint8Array; skin: Uint8Array; rim: Float32Array }
+/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. */
+export function sheetOf({ n, step, skin, rim }: Columns, sizes: PullSizes, swells = false): Float32Array {
+  const X = n[0], many = X * n[1], FAR = 1e6, low = new Float32Array(many).fill(-FAR), high = new Float32Array(many).fill(FAR), seen = new Uint8Array(many), under = new Uint8Array(many), events: number[] = [];
+  for (let c = 0; c < many; c++) {
+    events.length = 0;
+    for (let k = 0; k < n[2] - 1; k++) {
+      const s = skin[k * many + c]!;
+      if (!s) continue;
+      const first = s & 3, last = s >> 2;
+      if (first === last) events.push(first === 1 ? k + 0.5 : -k - 0.5);
+      else events.push(first === 1 ? k + 0.25 : -k - 0.25, last === 1 ? k + 0.75 : -k - 0.75);
+    }
+    if (!events.length) continue;
+    // Above the height all is to be of the part. Skin of the part is written as its height, of the rest as less than nothing.
+    let bad = 0;
+    for (const e of events) if (e < 0) bad++;
+    let least = bad, at = 0, ties = 1;
+    events.forEach((e, i) => {
+      bad += e > 0 ? 1 : -1;
+      if (bad < least) [least, at, ties] = [bad, i + 1, 1];
+      else if (bad === least) ties++;
+    });
+    // Two heights as good as each other: the places around decide.
+    if (ties > 1) continue;
+    seen[c] = 1;
+    if (at) low[c] = Math.abs(events[at - 1]!);
+    if (at < events.length) high[c] = Math.abs(events[at]!);
+    if (at === events.length && events.some((e) => e > 0)) under[c] = 1;
+  }
+  // Beside a place where the part lies under something of the rest it gives way as well, by one step: the grid knows an edge no better than that, and would leave a strip that catches.
+  for (let c = 0; c < many; c++) {
+    if (under[c] || !seen[c] || high[c]! > FAR / 2) continue;
+    const h = c % X;
+    let up = -FAR;
+    for (const o of [h ? c - 1 : -1, h < X - 1 ? c + 1 : -1, c - X, c + X]) if (o >= 0 && o < many && under[o]) up = Math.max(up, low[o]!);
+    if (up > high[c]!) [low[c], high[c]] = [up, FAR];
+  }
+  // How far each place is from the seam: from where the part goes on beside the rest at one height.
+  const away = new Float32Array(many).fill(FAR);
+  rim.forEach((h, c) => { if (h === h) away[c] = 0; });
+  for (let c = 0; c < many; c++) for (const s of [1, X]) {
+    const o = c + s;
+    if (o >= many || (s === 1 && o % X === 0) || !seen[c] || !seen[o]) continue;
+    if (Math.max(low[c]!, low[o]!) > Math.min(high[c]!, high[o]!) - 1.5) away[c] = away[o] = 0;
+  }
+  for (const [start, end, by] of [[0, many, 1], [many - 1, -1, -1]] as const) for (let c = start; c !== end; c += by) {
+    const h = c % X, j = (c - h) / X, take = (dh: number, dj: number, d: number): void => { if (h + dh >= 0 && h + dh < X && j + dj >= 0 && j + dj < n[1]) away[c] = Math.min(away[c]!, away[(j + dj) * X + h + dh]! + d); };
+    take(-by, 0, 1);
+    take(0, -by, 1);
+    take(-by, -by, Math.SQRT2);
+    take(by, -by, Math.SQRT2);
+  }
+  const least = new Float32Array(many), most = new Float32Array(many), sheet = new Float32Array(many);
+  let sum = 0, count = 0;
+  for (let c = 0; c < many; c++) {
+    const wall = Math.min(sizes.wallMm / step, sizes.rise * away[c]!), room = high[c]! - low[c]!, keep = Math.min(wall, room / 2), shell = swells ? Math.min(sizes.shellMm / step, sizes.rise * away[c]!, room / 2) : keep;
+    least[c] = low[c]! + keep;
+    most[c] = high[c]! - shell;
+    // Along the seam the sheet lies on the seam: a wall straight up has no skin over any place to hold it by.
+    if (rim[c]! === rim[c]!) least[c] = most[c] = Math.min(high[c]!, Math.max(low[c]!, rim[c]!));
+    if (low[c]! > -FAR / 2 || rim[c]! === rim[c]!) { sum += least[c]!; count++; }
+    if (high[c]! < FAR / 2 || rim[c]! === rim[c]!) { sum += most[c]!; count++; }
+  }
+  const middle = count ? sum / count : n[2] / 2;
+  for (let c = 0; c < many; c++) sheet[c] = Math.min(most[c]!, Math.max(least[c]!, middle));
+  const swell = swells ? step / (2 * sizes.swellMm) : 0;
+  for (let round = 0, change = 1; round < 3000 && change > 1e-3; round++) {
+    change = 0;
+    for (let c = 0; c < many; c++) {
+      const h = c % X, l = h ? c - 1 : c + 1, r = h < X - 1 ? c + 1 : c - 1, d = c >= X ? c - X : c + X, u = c < many - X ? c + X : c - X;
+      const to = Math.min(most[c]!, Math.max(least[c]!, sheet[c]! + 1.9 * ((sheet[l]! + sheet[r]! + sheet[d]! + sheet[u]!) / 4 + (high[c]! < FAR / 2 ? swell : 0) - sheet[c]!)));
+      change = Math.max(change, Math.abs(to - sheet[c]!));
+      sheet[c] = to;
+    }
+  }
+  return sheet;
+}
+
+/**
+ * Where square pegs go through the sheet: with solid material of the part round and behind their holes, and of the rest under them. The
+ * widest that fits anywhere, turned as it fits, as near the middle of the hidden face as it goes; and a second one of that size when
+ * it finds room far enough from the first. Where the two touch in several places apart, each of some size gets one of its own. The widest
+ * comes first. Places are counted in steps, sizes in mm.
+ */
+export function pegsOn({ n, step, solid, skin }: Columns, sheet: Float32Array, sizes: PullSizes): PullPeg[] {
+  const X = n[0], many = X * n[1], top = new Float32Array(many), bottom = new Float32Array(many), touch = new Int32Array(many).fill(-1), places: { cells: number; mid: [number, number] }[] = [];
+  for (let c = 0; c < many; c++) {
+    const k = Math.round(sheet[c]!);
+    top[c] = bottom[c] = NaN;
+    if (k < 0 || k >= n[2] || !solid[k * many + c]) continue;
+    let up = k, down = k;
+    while (up + 1 < n[2] && solid[(up + 1) * many + c] && !skin[up * many + c]) up++;
+    while (down > 0 && solid[(down - 1) * many + c] && !skin[(down - 1) * many + c]) down--;
+    top[c] = up;
+    bottom[c] = down;
+  }
+  for (let s = 0; s < many; s++) {
+    if (touch[s]! >= 0 || Number.isNaN(top[s]!)) continue;
+    const stack = [s], name = places.length, sum = [0, 0, 0];
+    touch[s] = name;
+    while (stack.length) {
+      const c = stack.pop()!, h = c % X;
+      sum[0]! += h;
+      sum[1]! += (c - h) / X;
+      sum[2]!++;
+      for (const o of [h ? c - 1 : -1, h < X - 1 ? c + 1 : -1, c - X, c + X]) if (o >= 0 && o < many && touch[o]! < 0 && !Number.isNaN(top[o]!)) { touch[o] = name; stack.push(o); }
+    }
+    places.push({ cells: sum[2]!, mid: [sum[0]! / sum[2]!, sum[1]! / sum[2]!] });
+  }
+  const found = (width: number, clear: PullPeg | null, place: number): PullPeg | null => {
+    const { mid } = places[place]!;
+    const half = width / 2 / step, wall = (sizes.pegGapMm + sizes.behindMm) / step, reach = Math.ceil(half * Math.SQRT2 + wall);
+    let best: PullPeg | null = null, near = Infinity;
+    for (const deg of clear ? [clear.deg] : TURNS) {
+      // What of the grid the peg and the wall round its hole cover, turned: first the peg, then the wall.
+      const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180), inside: number[] = [], beside: number[] = [];
+      for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) {
+        const u = Math.max(0, Math.abs(c * a + s * b) - half), v = Math.max(0, Math.abs(c * b - s * a) - half), off = Math.hypot(u, v);
+        if (off <= 0.7) inside.push(b * X + a);
+        else if (off <= wall) beside.push(b * X + a);
+      }
+      for (let j = reach; j < n[1] - reach; j++) for (let h = reach; h < X - reach; h++) {
+        const at = j * X + h, far = clear ? -Math.hypot(h - clear.at[0], j - clear.at[1]) : Math.hypot(h - mid[0], j - mid[1]);
+        if (far >= near || touch[at] !== place || (clear && -far * step < sizes.apart * width)) continue;
+        let hi = -Infinity, lo = Infinity, ends = Infinity, starts = -Infinity;
+        const fits = (list: number[], peg: boolean): boolean => {
+          for (const by of list) {
+            const o = at + by, up = top[o]!;
+            if (Number.isNaN(up)) return false;
+            if (up < ends) ends = up;
+            if (bottom[o]! > starts) starts = bottom[o]!;
+            if (peg) { hi = Math.max(hi, sheet[o]!); lo = Math.min(lo, sheet[o]!); }
+          }
+          return true;
+        };
+        if (!fits(inside, true) || !fits(beside, false)) continue;
+        const deep = Math.min(sizes.mostDeepMm, Math.max(sizes.leastDeepMm, width), (ends - hi - 0.5) * step - sizes.endGapMm - sizes.behindMm), root = Math.min(sizes.rootMm, (lo - starts - 0.5) * step);
+        if (deep < Math.max(sizes.leastDeepMm, sizes.leastShare * width) || root < sizes.rootMm / 2) continue;
+        near = far;
+        best = { at: [h, j], deg, widthMm: width, from: lo - root / step, to: hi + deep / step, deepMm: deep };
+      }
+    }
+    return best;
+  };
+  const order = places.map((_, i) => i).sort((a, b) => places[b]!.cells - places[a]!.cells).filter((i, k) => !k || (k < sizes.touches && places[i]!.cells * step ** 2 >= sizes.touchMm2)), first: { peg: PullPeg; place: number }[] = [];
+  for (const place of order) for (const width of sizes.widthsMm) {
+    const peg = found(width, null, place);
+    if (!peg) continue;
+    first.push({ peg, place });
+    break;
+  }
+  const [main, ...others] = first.sort((a, b) => b.peg.widthMm - a.peg.widthMm);
+  if (!main) return [];
+  // Two of the same size far apart: then nothing turns.
+  const two = found(main.peg.widthMm, main.peg, main.place);
+  return [main.peg, ...(two ? [two] : []), ...others.map((o) => o.peg)];
+}
+/** A square peg is tried turned by so much, degrees. */
+const TURNS = [0, 45, 22.5, 67.5];
+
+/** The seam: the edges of the part's skin, each as its two points. */
+export function seamOf({ positions: p, indices: x }: TriMesh, on: Uint8Array): number[] {
+  const met = new Map<number, number>(), many = p.length / 3;
+  on.forEach((yes, t) => { if (yes) for (let k = 0; k < 3; k++) { const a = x[3 * t + k]!, b = x[3 * t + (k + 1) % 3]!, key = Math.min(a, b) * many + Math.max(a, b); met.set(key, (met.get(key) ?? 0) + 1); } });
+  return [...met].flatMap(([key, times]) => (times === 1 ? [Math.floor(key / many), key % many] : []));
+}
+/** Points beside the part that its grid has as well, in steps. */
+const BESIDE = 6;
+/** The part, turned so that the way out is up, on a grid: along every upright line, which skin it goes through. The whole model counts, not only what lies near. `belowMm`: so much of the rest under the part is on it at least, for a peg to stand in. */
+function columnsOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], most: number, belowMm: number, whole = false): { grid: Columns; from: Vec3 } {
+  const q = new Float32Array(p.length), lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) q[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
+  on.forEach((yes, t) => { if (yes || whole) for (let i = 0; i < 9; i++) { const k = i % 3, a = q[3 * x[3 * t + Math.floor(i / 3)]! + k]!; lo[k] = Math.min(lo[k]!, a); hi[k] = Math.max(hi[k]!, a); } });
+  // A little aside, so that a line hardly ever runs along an edge.
+  const size = Math.max(...hi.map((a, k) => a - lo[k]!)), step = Math.max(0.12, size / most), from = lo.map((a, k) => a - (Math.max(BESIDE, k === 2 ? Math.ceil(belowMm / step) + 1 : 0) + 0.37) * step) as Vec3, n = hi.map((a, k) => Math.ceil((a - from[k]!) / step) + BESIDE + 1) as Vec3, many = n[0] * n[1];
+  const lines: number[][] = Array.from({ length: many }, () => []);
+  for (let t = 0; t < x.length; t += 3) {
+    const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!, ax = (q[a]! - from[0]) / step, ay = (q[a + 1]! - from[1]) / step, bx = (q[b]! - q[a]!) / step, by = (q[b + 1]! - q[a + 1]!) / step, cx = (q[c]! - q[a]!) / step, cy = (q[c + 1]! - q[a + 1]!) / step, d = bx * cy - by * cx;
+    if (!d) continue;
+    const i0 = Math.max(0, Math.ceil(ax + Math.min(0, bx, cx))), i1 = Math.min(n[0] - 1, ax + Math.max(0, bx, cx)), j0 = Math.max(0, Math.ceil(ay + Math.min(0, by, cy))), j1 = Math.min(n[1] - 1, ay + Math.max(0, by, cy));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const g = ((i - ax) * cy - (j - ay) * cx) / d, h = (bx * (j - ay) - by * (i - ax)) / d;
+      // An edge belongs to both its triangles, so that no line slips through between them: what is then met twice is counted once below.
+      if (g < -1e-6 || h < -1e-6 || g + h > 1 + 1e-6) continue;
+      // Whether the line goes in or out there, and which skin it is, go along in the last digits: the height is kept to a thousandth of a step.
+      lines[j * n[0] + i]!.push(Math.round(1000 * ((q[a + 2]! + g * (q[b + 2]! - q[a + 2]!) + h * (q[c + 2]! - q[a + 2]!) - from[2]) / step)) * 4 + (d > 0 ? 2 : 0) + (on[t / 3] ? 1 : 0));
+    }
+  }
+  const solid = new Uint8Array(many * n[2]), skin = new Uint8Array(many * n[2]);
+  lines.forEach((l, c) => {
+    l.sort((a, b) => a - b);
+    const twice = (e: number, i: number): boolean => { for (let o = i - 1; o >= 0 && Math.floor(e / 4) - Math.floor(l[o]! / 4) <= 2; o--) if ((l[o]! & 2) === (e & 2)) return true; return false; };
+    const met = l.filter((e, i) => !twice(e, i)), z = met.map((e) => Math.floor(e / 4) / 1000);
+    // Inside from where it goes in until it has come out as often.
+    met.reduce((deep, e, i) => {
+      const now = deep + (e & 2 ? -1 : 1);
+      if (now > 0 && i + 1 < met.length) for (let k = Math.max(0, Math.ceil(z[i]!)); k <= z[i + 1]! && k < n[2]; k++) solid[k * many + c] = 1;
+      return Math.max(0, now);
+    }, 0);
+    met.forEach((e, i) => {
+      // What lies above the grid stands in the way as well, such as a lock of hair further out than the face it hangs before: it counts at the top.
+      const k = Math.min(n[2] - 2, Math.floor(z[i]!)), s = e & 1 ? 1 : 2, o = k * many + c;
+      if (k >= 0) skin[o] = (skin[o]! & 3 || s) | (s << 2);
+    });
+  });
+  const rim = new Float32Array(many).fill(NaN), low = new Float32Array(many).fill(Infinity), high = new Float32Array(many).fill(-Infinity), seam = whole ? [] : seamOf({ positions: p, indices: x }, on);
+  for (let e = 0; e < seam.length; e += 2) {
+    const a = 3 * seam[e]!, b = 3 * seam[e + 1]!, parts = Math.max(1, Math.ceil((2 * Math.hypot(q[b]! - q[a]!, q[b + 1]! - q[a + 1]!)) / step));
+    for (let s = 0; s <= parts; s++) {
+      const [i, j, h] = [0, 1, 2].map((k) => (q[a + k]! + (s / parts) * (q[b + k]! - q[a + k]!) - from[k]!) / step) as Vec3, c = Math.round(j) * n[0] + Math.round(i);
+      low[c] = Math.min(low[c]!, h);
+      high[c] = Math.max(high[c]!, h);
+    }
+  }
+  for (let c = 0; c < many; c++) if (high[c]! - low[c]! <= 2) rim[c] = (low[c]! + high[c]!) / 2;
+  return { grid: { n, step, solid, skin, rim }, from };
+}
+
+/** How a part comes straight off: the way, the sheet it is cut along and its pegs, all in mm in the turned model (`frame`: across, across, out). */
+export interface PullPlan {
+  frame: [Vec3, Vec3, Vec3]; pegs: PullPeg[]; wrongMm2: number;
+  /** The part lies in here, with a little room. */
+  box: [Vec3, Vec3];
+  /** The sheet is exact to about this, mm. */
+  sheetMm: number;
+  /** How far a place lies above the sheet, square to it, mm. */
+  above(a: number, b: number, c: number): number;
+  /** Whether a place lies in the model, to half a step of the grid. */
+  inside(a: number, b: number, c: number): boolean;
+}
+/** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. */
+export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null): ((along: boolean) => PullPlan | null)[] {
+  const list: { score: number; make: (swells: boolean) => PullPlan }[] = [];
+  for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, seen)) {
+    const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, peg = pegsOn(rough, sheetOf(rough, sizes), sizes)[0];
+    list.push({ score: cost / areaMm2 - sizes.pegWorth * Math.min(1, (peg?.widthMm ?? 0) / sizes.goodPegMm), make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
+  }
+  // First what leaves the rest in one piece: flat, and else swollen. Then the same ways as they are, for the cut itself to tell.
+  const best = list.sort((a, b) => a.score - b.score).slice(0, sizes.tries), once = <T,>(make: () => T): (() => T) => { let made: T | undefined; return () => (made ??= make()); };
+  return best.map((l) => {
+    const flat = once(() => l.make(false)), swollen = once(() => l.make(true)), whole = once(() => wholeOf(mesh, on, flat().frame, sizes)), holds = (plan: PullPlan, along: boolean): boolean => !fallsApart(mesh, on, whole(), plan, sizes, seen, along);
+    return (along) => (holds(flat(), along) ? flat() : holds(swollen(), along) ? swollen() : null);
+  });
+}
+/** The whole model on a grid turned so that the way out is up. `joined`: for a point and one of the three ways (0, 1, 2), whether the next point that way is in the model as well with no skin between: two that only touch, such as hair on a back, are not joined. */
+interface Whole { n: Vec3; step: number; from: Vec3; solid: Uint8Array; joined: Uint8Array }
+function wholeOf(mesh: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], sizes: PullSizes): Whole {
+  // The same grid seen along each of its axes: the points lie at the same places.
+  const [up, across, over] = [[u, v, w], [v, w, u], [w, u, v]].map((f) => columnsOf(mesh, on, f as [Vec3, Vec3, Vec3], sizes.wholeCells, 0, true)) as [ReturnType<typeof columnsOf>, ReturnType<typeof columnsOf>, ReturnType<typeof columnsOf>];
+  const { grid: { n, step, solid }, from } = up, [X, Y, Z] = n, joined = new Uint8Array(solid.length);
+  for (let k = 0, i = 0; k < Z; k++) for (let j = 0; j < Y; j++) for (let h = 0; h < X; h++, i++) {
+    if (!solid[i]) continue;
+    if (h < X - 1 && solid[i + 1] && !across.grid.skin[h * Y * Z + k * Y + j]) joined[i]! |= 1;
+    if (j < Y - 1 && solid[i + X] && !over.grid.skin[j * Z * X + h * Z + k]) joined[i]! |= 2;
+    if (k < Z - 1 && solid[i + X * Y] && !up.grid.skin[i]) joined[i]! |= 4;
+  }
+  return { n, step, from, solid, joined };
+}
+/** Whether a cut along the sheet would leave a piece of the rest by itself that shows skin. `along`: a small one may go with the part. */
+function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joined }: Whole, plan: PullPlan, sizes: PullSizes, seen: Uint8Array | null, along: boolean): boolean {
+  const X = n[0], many = X * n[1], cells = many * n[2], of = new Int32Array(cells), [lo, hi] = plan.box;
+  // 1: of the part, 2: of the rest and not looked at yet.
+  for (let i = 0; i < cells; i++) {
+    if (!solid[i]) continue;
+    const a = from[0] + (i % X) * step, b = from[1] + (Math.floor(i / X) % n[1]) * step, c = from[2] + Math.floor(i / many) * step;
+    of[i] = a > lo[0] && a < hi[0] && b > lo[1] && b < hi[1] && c < hi[2] && plan.above(a, b, c) > 0 ? 1 : 2;
+  }
+  const pieces: { cells: number; faces: number; skinMm2: number }[] = [], stack: number[] = [];
+  for (let s = 0; s < cells; s++) {
+    if (of[s] !== 2) continue;
+    const piece = { cells: 0, faces: 0, skinMm2: 0 }, name = 3 + pieces.length;
+    of[s] = name;
+    stack.push(s);
+    while (stack.length) {
+      const i = stack.pop()!;
+      piece.cells++;
+      for (const [axis, d] of [1, X, many].entries()) for (const o of [i + d, i - d]) {
+        if (o < 0 || o >= cells || !(joined[Math.min(i, o)]! & (1 << axis)) || of[o] === 1) piece.faces++;
+        else if (of[o] === 2) { of[o] = name; stack.push(o); }
+      }
+    }
+    pieces.push(piece);
+  }
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > sizes.takeShare * part);
+  if (!loose.length) return false;
+  // Which piece a triangle that shows lies on: the one just under it.
+  const { positions: p, indices: x } = mesh;
+  for (let t = 0; t < on.length; t++) {
+    if (seen && !seen[t]) continue;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, e: Vec3 = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], f: Vec3 = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!], m = unit(cross(e, f));
+    for (const deep of [0.6, 1.2]) {
+      const q = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3 - deep * step * m[k]!) as Vec3, [i, j, k] = plan.frame.map((w, d) => Math.round((dot(q, w) - from[d]!) / step)) as Vec3, name = of[k * many + j * X + i];
+      if (!name) continue;
+      if (name >= 3) pieces[name - 3]!.skinMm2 += triangleArea(p, x, t);
+      break;
+    }
+  }
+  // Counted in little squares, a slanting face is about half as large again as it is.
+  return loose.some((q) => q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
+}
+function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), sheet = sheetOf(grid, sizes, swells), { n: [X, Y, Z], step } = grid, pegs = pegsOn(grid, sheet, sizes);
+  const above = (a: number, b: number, c: number): number => {
+    const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
+    const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);
+    return (c - from[2] - step * ((1 - t) * ((1 - s) * p + s * q) + t * ((1 - s) * r + s * z))) / Math.sqrt(1 + du * du + dv * dv);
+  };
+  const inside = (a: number, b: number, c: number): boolean => { const i = Math.round((a - from[0]) / step), j = Math.round((b - from[1]) / step), k = Math.round((c - from[2]) / step); return i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z && grid.solid[(k * Y + j) * X + i] === 1; };
+  const mm = (q: PullPeg): PullPeg => ({ ...q, at: [from[0] + q.at[0] * step, from[1] + q.at[1] * step], from: from[2] + q.from * step, to: from[2] + q.to * step });
+  return { frame, wrongMm2, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
+}

@@ -5,12 +5,13 @@
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { around, concat, prepare, read, type Local, type Own, type Piece } from './cut';
-import { roundingOf } from './bodies';
+import { findBodies, roundingOf } from './bodies';
 import { wayOut } from './choice';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal, type GateReport } from './gates';
+import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
 import { neighboursOf } from './regions';
-import { connect, edges, triangleArea, volume } from './topology';
+import { connect, edges, triangleArea, unpinched, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -66,10 +67,155 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
   throw last!;
 }
 
+export interface PullCut extends ObjectCut {
+  /** The way the part comes off, and the pegs it goes on: they stand on the rest. */
+  way: Vec3;
+  pegs: PullPeg[];
+  /** Skin that lies on the wrong side of the way, mm2. */
+  wrongMm2: number;
+}
+/**
+ * What is chosen cut so that it comes straight off the rest (`pull.ts`), with square pegs that stand on the rest. Throws where it has no
+ * such way (`held`), or where the cut does not pass the same checks as `cutObject`. `along`: a small piece of the rest that would hang on
+ * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
+ * without that, for a reason that it would not change. The second time only the others are tried.
+ */
+export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>): PullCut {
+  const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
+  if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
+  onStage('shaping', 1);
+  const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
+  if (seen) withHidden(model, mine, seen);
+  const plans = planPulls(model, mine, sizes, seen);
+  if (!plans.length) throw new MeshError('held', 'What you chose cannot be pulled straight off.');
+  let last: MeshError | undefined, apart = false;
+  const tried = failed ?? new Set<number>();
+  for (const takes of along ? (failed ? [true] : [false, true]) : [false]) for (const [i, plan] of plans.entries()) {
+    if (tried.has(i)) continue;
+    onStage('shaping', i + 1);
+    const pull = plan(takes);
+    if (!pull) {
+      apart = true;
+      continue;
+    }
+    // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
+    for (const free of [1, sizes.catchAgain, 0]) try {
+      return withSolids((own) => {
+        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes });
+        // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
+        const r = cut(false), rest = cut(true).parts.filter((p) => !p.chosen);
+        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs };
+      });
+    } catch (e) {
+      if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
+      last = e;
+      // What comes loose does so with or without what would catch.
+      if (e.code === 'falls-apart') {
+        apart = true;
+        tried.delete(i);
+        break;
+      }
+      // Tried once more with pieces that go along only where one would have come loose.
+      tried.add(i);
+    }
+  }
+  // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
+  throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
+}
+type Pull = PullPlan & { sizes: PullSizes; free: number; takes: boolean };
+/** Shells smaller than this that are inside out or have no thickness are rounding of the cut, mm2 of surface. With one of them in it the part could not be cut again. */
+const STRAY_MM2 = 1;
+function withoutStrays(mesh: Local): Local {
+  const model = connect(mesh), e = edges(model.indices), { insideOut, flat } = findBodies(model, e), area = new Map([...insideOut, ...flat].map((s) => [s, 0]));
+  if (!area.size) return mesh;
+  e.shell.forEach((s, t) => { if (area.has(s)) area.set(s, area.get(s)! + triangleArea(model.positions, model.indices, t)); });
+  const stays: number[] = [];
+  e.shell.forEach((s, t) => { if ((area.get(s) ?? Infinity) >= STRAY_MM2) stays.push(t); });
+  if (stays.length === e.shell.length) return mesh;
+  const less = connect({ positions: model.positions, indices: Uint32Array.from(stays.flatMap((t) => [model.indices[3 * t]!, model.indices[3 * t + 1]!, model.indices[3 * t + 2]!])), source: Int32Array.from(stays, (t) => model.source[t]!) });
+  // One that hangs on the rest by a point or an edge may have held the surface closed: then all stays as it is.
+  const after = edges(less.indices);
+  return after.open.length || after.nonManifold.length || after.flipped.length ? mesh : less;
+}
+/**
+ * What of the part would still catch on something of the rest on its way out, beside the seam, where the skin and not the sheet decides:
+ * it stays with the rest, behind what it catches on. Nothing when that is much of the part: then it is held for another reason.
+ */
+function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest }: { cutter: Manifold; rest: Manifold }, way: Vec3, { catchMm, catchLeastMm3, catchShare }: PullSizes): Manifold | null {
+  // What is only needed here is freed here, and the large ones at once: on a large figure the library has no room to keep them.
+  return withSolids((mine) => {
+    const part = mine(whole.intersect(cutter)), left = mine(whole.subtract(rest)), moved = (m: Manifold, by: number): Manifold => m.translate([by * way[0], by * way[1], by * way[2]]);
+    const pieces = (m: Manifold): Manifold[] => m.decompose().filter((q) => (q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
+    // What stands in the way, where it stands.
+    const before = catchMm.flatMap((s) => withSolids((now) => pieces(now(cutter.intersect(now(moved(left, -s)))))).map((q) => mine(moved(q, s))));
+    if (!before.length) return null;
+    // Everything behind that, as far back as the part goes: each piece by simple shapes, drawn out backwards. Its front lies a little inside what stands there, on no skin of the model.
+    const { min, max } = part.boundingBox(), long = Math.hypot(...max.map((v, k) => v - min[k]!)), stands = mine(engine.Manifold.union(before)).decompose().map(mine);
+    const behind = mine(engine.Manifold.union(stands.flatMap((q) => simple(mine, q, SWEPT_HALVINGS)).map((h) => mine(engine.Manifold.hull([mine(moved(h, FRONT_MM)), mine(moved(h, -long))])))));
+    // Taken out of the cutter, not out of the part: a face of it on the skin of the model would be taken for that skin.
+    const found = withSolids((now) => pieces(now(cutter.intersect(behind))));
+    // What would cut the part in two, at a thin neck, stays on it: looked for by halves.
+    const most = SEVERED_SHARE * part.volume(), large = (m: Manifold): number => withSolids((now) => m.decompose().map(now).filter((q) => q.volume() > most).length), whole1 = large(part), off: Manifold[] = [];
+    let rests = part;
+    const take = (bits: Manifold[]): void => {
+      const next = withSolids((now) => rests.subtract(now(engine.Manifold.union(bits))));
+      if (large(next) <= whole1) {
+        if (rests !== part) rests.delete();
+        rests = next;
+        off.push(...bits);
+        return;
+      }
+      next.delete();
+      if (bits.length > 1) for (const half of [bits.slice(0, bits.length >> 1), bits.slice(bits.length >> 1)]) take(half);
+    };
+    if (found.length) take(found);
+    if (rests !== part) rests.delete();
+    if (!off.length) return null;
+    // A new solid of its own: its faces came from the model, moved, and are no skin of it any more.
+    const all = own(mine(engine.Manifold.union(off)).asOriginal()), sum = mine(part.intersect(all)).volume();
+    return sum > 0 && sum <= catchShare * part.volume() ? all : null;
+  });
+}
+/** So far the front of what is taken off lies inside what stands in the way, mm. */
+const FRONT_MM = 0.05;
+/** A piece in simple shapes without a dent, which fill what they go round by at least `SWEPT_FULL`, or as near to that as so many halvings come. */
+const SWEPT_FULL = 0.7, SWEPT_HALVINGS = 5;
+function simple(own: Own, q: Manifold, halvings: number): Manifold[] {
+  const hull = own(q.hull()), { min, max } = q.boundingBox();
+  if (!halvings || hull.volume() < CRUMB_MM3 || q.volume() >= SWEPT_FULL * hull.volume()) return [hull];
+  const long = [0, 1, 2].reduce((a, k) => (max[k]! - min[k]! > max[a]! - min[a]! ? k : a), 0), across: Vec3 = [Number(long === 0), Number(long === 1), Number(long === 2)];
+  return q.splitByPlane(across, (min[long]! + max[long]!) / 2).map(own).flatMap((h) => (h.volume() > 0 ? simple(own, h, halvings - 1) : []));
+}
+/** Pieces of the rest that would hang on nothing more, small beside the part: they are cut off with it. */
+function looseOf(own: Own, whole: Manifold, { cutter, rest }: { cutter: Manifold; rest: Manifold }, { looseMm3, takeShare }: PullSizes): Manifold[] {
+  const most = takeShare * own(whole.intersect(cutter)).volume(), pieces = own(whole.subtract(rest)).decompose().map(own).sort((a, b) => b.volume() - a.volume());
+  return pieces.slice(1).filter((q) => q.volume() >= looseMm3 && q.volume() <= most);
+}
+/** A simple shape round a piece, a little larger than it, so that no face of it lies on the skin of the model. One that is bent or branched is halved until each half fills its shape. */
+function blocksRound(own: Own, q: Manifold, halvings = 5): Manifold[] {
+  const hull = own(q.hull()), { min, max } = q.boundingBox(), middle = min.map((v, k) => (v + max[k]!) / 2) as Vec3;
+  if (hull.volume() <= ALONG_FULL * q.volume() || hull.volume() < CRUMB_MM3) return [own(own(own(own(hull.translate(middle.map((v) => -v) as Vec3)).scale(1.04)).translate(middle)).asOriginal())];
+  if (!halvings) return [];
+  const long = [0, 1, 2].reduce((a, k) => (max[k]! - min[k]! > max[a]! - min[a]! ? k : a), 0), across: Vec3 = [Number(long === 0), Number(long === 1), Number(long === 2)];
+  return q.splitByPlane(across, middle[long]!).map(own).flatMap((h) => (h.volume() > 0 ? blocksRound(own, h, halvings - 1) : []));
+}
+/** Hidden faces of cuts before go with the skin beside them: the floor of an eye's hole with the face, the inside of a head with the hair round it. Each triangle with the nearest skin, counted in triangles. */
+function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uint8Array): void {
+  if (!seen.includes(0)) return;
+  const near = neighboursOf(indices, positions.length / 3), known = seen.slice();
+  let ring: number[] = [];
+  known.forEach((yes, t) => { if (yes && [0, 1, 2].some((k) => near[3 * t + k]! >= 0 && !known[near[3 * t + k]!])) ring.push(t); });
+  while (ring.length) {
+    const next: number[] = [];
+    for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !known[o]) { known[o] = 1; mine[o] = mine[t]!; next.push(o); } }
+    ring = next;
+  }
+}
+
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
 /** What cuts each body, worked out once. */
 /** `stepped`: triangles of the model around which the seam kept its steps, though a smooth one was asked for. */
-type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[] }>;
+type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold }>;
 
 /** Straight back from every object that the cutter takes off a body. */
 function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, { depthMm, gapMm }: Deeper): Shaft[] {
@@ -119,8 +265,10 @@ function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, o
   }
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean): ObjectCut {
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null): ObjectCut {
   const skin = skinOf(model, mine, hollow);
+  // Hidden faces of cuts before have no colour, so it does not matter on which side they end.
+  if (pull && source) model.source.forEach((s, t) => { if (source[s] !== -1 || !skin.sure[t]) return; skin.sure[t] = 0; skin.areaMm2[skin.island[t]!]! -= triangleArea(model.positions, model.indices, t); });
   const { originalId, bodies } = prepare(engine, model, own), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
     pieces.push({ offset: 0, ...(solid ? { solid } : {}), body, side: taken ? 'above' : 'below', mesh, volume: volume(mesh), places: [] });
@@ -133,11 +281,21 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
     let shape = shapes.get(body);
     if (!shape) {
       // The cutter is made of the skin without hollows: its triangles, as the model numbers them.
+      const stepped: number[] = [];
+      if (pull) {
+        const alone = pulled(engine, own, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, pull), loose = pull.takes ? looseOf(own, whole, alone, pull.sizes) : [], blocks = loose.flatMap((q) => blocksRound(own, q));
+        const made = blocks.length ? { cutter: own(engine.Manifold.union([alone.cutter, ...blocks])), rest: own(engine.Manifold.union([alone.rest, ...blocks])) } : alone, off = pull.free ? caught(engine, own, whole, made, pull.frame[2], { ...pull.sizes, catchMm: pull.sizes.catchMm.map((mm) => mm * pull.free) }) : null;
+        shapes.set(body, shape = { cutter: off ? own(made.cutter.subtract(off)) : made.cutter, rest: off ? own(made.rest.subtract(off)) : made.rest, shafts: [], stepped, along: loose.flatMap((q) => [...read(q, originalId).source].filter((s) => s >= 0)) });
+      }
+    }
+    if (!shape) {
       const outer = part.source.filter((t) => !hollow[t]), stepped: number[] = [];
       const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); })));
       shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
     }
-    const cutter = shape.shafts.length ? own(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : shape.cutter;
+    // Their skin is on another part than its colour says, which is what was asked for.
+    for (const s of shape.along ?? []) skin.sure[s] = 0;
+    const cutter = shape.shafts.length ? own(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : room && shape.rest ? shape.rest : shape.cutter;
     onStage('cutting');
     const [taken, left] = whole.split(cutter).map((s) => own(s).decompose().map(own)) as [Manifold[], Manifold[]];
     if (!taken.some((s) => s.volume() > 0)) throw new MeshError('cut-failed', 'What was chosen is too thin to cut off.');
@@ -154,11 +312,21 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
   type Found = (typeof found)[number];
   const crumb = Math.min(CRUMB_MM3, 0.02 * object.volume), into = new Map<Found, Found>(), kept: Found[] = [], crumbs: Found[] = [], seen = new Set<number>([base.body]);
   for (const q of found) {
-    const own = holds(skin, mine, q.mesh, q.side === 'above');
+    // Pulled straight off, a piece of the rest that hangs on nothing goes with the part, which comes off the same with it. One with skin that shows is no such piece: then the cut goes through the rest.
+    const fits = pull && q.side === 'below' && q !== base ? q.volume >= pull.sizes.looseMm3 && shows(q.mesh, (s) => !source || source[model.source[s]!] !== -1) > pull.sizes.looseSkin * areaOf(q.mesh) : holds(skin, mine, q.mesh, q.side === 'above');
+    if (pull && fits && q.side === 'below' && q !== base && q.body === base.body) {
+      if (pull.takes && q.volume <= pull.sizes.takeShare * object.volume) {
+        // Its skin is on another part than its colour says, which is what was asked for.
+        for (const s of q.mesh.source) if (s >= 0) skin.sure[s] = 0;
+        crumbs.push(q);
+        continue;
+      }
+      throw new MeshError('falls-apart', 'Cut so, the rest would fall apart.');
+    }
     if (q === object || q === base) kept.push(q);
     // What is left of another body lies where it lay, beside the rest. What came loose from its body is a part of its own.
     else if (q.side === 'below' && !seen.has(q.body)) into.set(q, base);
-    else if (own && (q.side === 'above' || q.volume >= crumb)) kept.push(q);
+    else if (fits && (q.side === 'above' || q.volume >= crumb)) kept.push(q);
     else crumbs.push(q);
     if (q.side === 'below') seen.add(q.body);
   }
@@ -185,6 +353,12 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
       else into.set(q, q.side === 'above' ? object : base);
     }
   }
+  // A loose piece of the rest that goes with the part: the rest, which is cut after it, is cut without it. There it may hang on by a thread, and would be in both.
+  if (pull && !room) for (const [body, shape] of shapes) {
+    const along = [...into].flatMap(([q, to]) => (q.body === body && q.side === 'below' && to.side === 'above' && q.solid && q.volume >= pull.sizes.catchLeastMm3 ? [q.solid] : []));
+    const blocks = along.flatMap((q) => blocksRound(own, q));
+    if (blocks.length && shape.rest) shape.rest = own(engine.Manifold.union([shape.rest, ...blocks]));
+  }
   // Each is joined to something larger, so this ends at a part that is kept.
   for (const q of into.keys()) {
     let to = into.get(q)!;
@@ -193,9 +367,11 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
   }
   const done = kept.map((q): { mesh: Local; chosen: boolean } => {
     // Crumbs only lie against their part; anything that could be seen is made one with it.
-    const fused = q.joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > 0.05);
+    const fused = q.joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > (pull ? 0 : 0.05));
     const body = fused.length ? read(own(engine.Manifold.union([q.solid!, ...fused.map((o) => o.solid!)])), originalId) : q.mesh;
-    return { mesh: concat([body, ...q.hollows, ...q.joined.flatMap((o) => [...(fused.includes(o) ? [] : [o.mesh]), ...o.hollows])]), chosen: q.side === 'above' };
+    const mesh = concat([body, ...q.hollows, ...q.joined.flatMap((o) => [...(fused.includes(o) ? [] : [o.mesh]), ...o.hollows])]);
+    // Pulled straight off, flakes without thickness go before the checks: what they take of the skin the checks still count.
+    return { mesh: pull ? withoutStrays(mesh) : mesh, chosen: q.side === 'above' };
   });
   onStage('checking');
   const gates = checkCut(model, done.map((d) => d.mesh), null, false);
@@ -227,6 +403,12 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
 
 /** Less than this, or than a fiftieth of the object, is not a part of its own unless it was chosen, mm3. */
 const CRUMB_MM3 = 1;
+
+/** What comes loose of a part when something is taken off it, and is more than this share of it, was held by what was taken off. */
+const SEVERED_SHARE = 0.002;
+
+/** A block round a loose piece holds at most so many times what the piece does. */
+const ALONG_FULL = 3;
 
 /** Which triangles are walls of a closed hollow inside the model. */
 function hollowOf({ positions: p, indices: x }: TriMesh): Uint8Array {
@@ -286,6 +468,8 @@ function skinOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array, hollow?
   return { sure, island, islands, areaMm2 };
 }
 
+/** How much of a piece is skin of the model that shows, mm2: hidden faces of cuts before are no such skin. */
+const shows = (mesh: Local, seen: (s: number) => boolean): number => mesh.source.reduce((sum, s, t) => (s >= 0 && seen(s) ? sum + triangleArea(mesh.positions, mesh.indices, t) : sum), 0);
 /** Whether a piece has a real share, a quarter, of something that belongs on its side. Splinters of it do not. Of the rest any skin will do. */
 function holds({ sure, island, areaMm2 }: Skin, mine: Uint8Array, mesh: Local, chosen: boolean): boolean {
   const own = new Map<number, number>();
@@ -381,7 +565,64 @@ const areaOf = ({ positions, indices }: TriMesh): number => {
 
 /** A solid that holds the inside of the object and nothing else of the model. */
 /** `kept`: hears, of a smooth seam, the triangles of `part` around which it keeps its steps: null for all of them. */
-function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void): Manifold {
+/** What cuts a body so that the part comes straight off, along the third way of the frame: for the part, with the holes for its pegs, and for the rest, with room and the pegs left standing. */
+function pulled(engine: Engine, own: Own, part: TriMesh, on: Uint8Array, shift: number, pull: Pull): { cutter: Manifold; rest: Manifold } {
+  const { frame: [u, v, w], sizes, pegs } = pull, p = part.positions, turned = new Float32Array(p.length), lies: number[] = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1];
+  for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) turned[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
+  const [tight, wide] = [0, sizes.gapMm].map((roomMm) => own(cutterFor(engine, { positions: turned, indices: part.indices }, on, shift, false, undefined, { ...pull, roomMm }))) as [Manifold, Manifold];
+  const block = ({ at, deg, widthMm }: PullPeg, more: number, from: number, to: number): Manifold => own(own(own(engine.Manifold.cube([widthMm + 2 * more, widthMm + 2 * more, to - from], true)).rotate([0, 0, deg])).translate([at[0], at[1], (from + to) / 2]));
+  const joined = (list: Manifold[]): Manifold => (list.length > 1 ? own(engine.Manifold.union(list)) : list[0]!), back = (m: Manifold): Manifold => own(m.transform(lies as Parameters<Manifold['transform']>[0]));
+  if (!pegs.length) return { cutter: back(tight), rest: back(wide) };
+  return {
+    cutter: back(own(tight.subtract(joined(pegs.map((q) => block(q, sizes.pegGapMm, q.from, q.to + sizes.endGapMm)))))),
+    rest: back(own(wide.subtract(joined(pegs.map((q) => block(q, 0, q.from, q.to)))))),
+  };
+}
+
+/** Whether skin of the rest lies over a place, `above` mm or more further up the third axis, however far: a lock of hair in front of a face. */
+function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above: number): (v: Vec3) => boolean {
+  const cells = new Map<number, number[]>(), place = (i: number, j: number): number => (i + 32768) * 65536 + j + 32768;
+  for (let t = 0; t < on.length; t++) {
+    if (on[t]) continue;
+    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as Vec3;
+    for (let i = Math.floor(Math.min(p[a]!, p[b]!, p[c]!)); i <= Math.max(p[a]!, p[b]!, p[c]!); i++) for (let j = Math.floor(Math.min(p[a + 1]!, p[b + 1]!, p[c + 1]!)); j <= Math.max(p[a + 1]!, p[b + 1]!, p[c + 1]!); j++) {
+      const at = place(i, j), list = cells.get(at);
+      if (list) list.push(t);
+      else cells.set(at, [t]);
+    }
+  }
+  return ([u, v, w]) => (cells.get(place(Math.floor(u), Math.floor(v))) ?? []).some((t) => {
+    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as Vec3, bx = p[b]! - p[a]!, by = p[b + 1]! - p[a + 1]!, cx = p[c]! - p[a]!, cy = p[c + 1]! - p[a + 1]!, d = bx * cy - by * cx;
+    if (!d) return false;
+    const g = ((u - p[a]!) * cy - (v - p[a + 1]!) * cx) / d, h = (bx * (v - p[a + 1]!) - by * (u - p[a]!)) / d;
+    return g >= 0 && h >= 0 && g + h <= 1 && p[a + 2]! + g * (p[b + 2]! - p[a + 2]!) + h * (p[c + 2]! - p[a + 2]!) >= w + above;
+  });
+}
+
+/** How far a place is from the seam, as a share of `reach`, mm: 1 for all that is further. */
+function seamNear(part: TriMesh, on: Uint8Array, reach: number): (v: Vec3) => number {
+  const { positions: p } = part, seam = seamOf(part, on), cells = new Map<string, number[]>(), name = (v: readonly number[]): string => v.map((a) => Math.floor(a / reach)).join();
+  for (let e = 0; e < seam.length; e += 2) {
+    const a = 3 * seam[e]!, b = 3 * seam[e + 1]!, long = Math.hypot(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!), parts = Math.max(1, Math.ceil((4 * long) / reach));
+    for (let s = 0; s < parts; s++) {
+      const q = [0, 1, 2].map((k) => p[a + k]! + (s / parts) * (p[b + k]! - p[a + k]!)), at = name(q), list = cells.get(at);
+      if (list) list.push(...q);
+      else cells.set(at, q);
+    }
+  }
+  return (v) => {
+    const [i, j, k] = v.map((a) => Math.floor(a / reach)) as Vec3;
+    let near = reach * reach;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (let c = k - 1; c <= k + 1; c++) {
+      const list = cells.get(`${a},${b},${c}`);
+      if (list) for (let o = 0; o < list.length; o += 3) near = Math.min(near, (list[o]! - v[0]) ** 2 + (list[o + 1]! - v[1]) ** 2 + (list[o + 2]! - v[2]) ** 2);
+    }
+    return Math.sqrt(near) / reach;
+  };
+}
+
+/** `pull`: the way out is the third axis, and the inside is cut along one sheet across it (`sheetOf`), `roomMm` lower away from the seam. */
+function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void, pull?: Pull & { roomMm: number }): Manifold {
   const { positions: p, indices: x } = part, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   on.forEach((yes, t) => {
     if (yes) for (let i = 0; i < 9; i++) {
@@ -438,7 +679,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
     around6[6 * q + 2 * axis] = on ? cells + on - 1 : i + s;
     around6[6 * q + 2 * axis + 1] = back ? cells + back - 1 : i - s;
   }));
-  for (let round = 0, change = 1; round < 600 && change > 1e-3; round++) {
+  if (pull) {
+    for (const i of soft) field[i] = Math.max(-cap, Math.min(cap, pull.above(from[0] + (i % X) * step, from[1] + (Math.floor(i / X) % n[1]) * step, from[2] + Math.floor(i / Y) * step)));
+  } else for (let round = 0, change = 1; round < 600 && change > 1e-3; round++) {
     change = 0;
     for (let q = 0, o = 0; q < soft.length; q++, o += 6) {
       const i = soft[q]!, by = 1.85 * ((field[around6[o]!]! + field[around6[o + 1]!]! + field[around6[o + 2]!]! + field[around6[o + 3]!]! + field[around6[o + 4]!]! + field[around6[o + 5]!]!) / 6 - field[i]!);
@@ -447,7 +690,8 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
     }
   }
 
-  const at = (v: Vec3): number => {
+  const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null;
+  const plain = (v: Vec3): number => {
     const a = (v[0] - from[0]) / step, b = (v[1] - from[1]) / step, c = (v[2] - from[2]) / step, h = Math.floor(a), j = Math.floor(b), k = Math.floor(c);
     if (h < 0 || j < 0 || k < 0 || h + 1 >= X || j + 1 >= n[1] || k + 1 >= n[2]) return -1;
     const i = k * Y + j * X + h, u = a - h, w = b - j, s = c - k;
@@ -460,7 +704,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       split ||= torn[o] === 1;
     }
     if (!some) return -1;
-    if (all) return sum;
+    if (all) return sum + (pull?.roomMm ?? 0);
     if (split) {
       // Skin runs between the points around this one: only those on the same side of it count.
       let total = 0;
@@ -474,12 +718,35 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       }
       if (total) sum /= total;
     }
-    if (Math.abs(sum) > 2.5 * step && !split) return sum;
+    if (Math.abs(sum) > 2.5 * step && !split) return sum + (pull?.roomMm ?? 0);
     // Close to the skin the exact value counts, and it goes over into the film smoothly. Behind a crease a whole wedge of points is as near to
     // the one side as to the other: there the film decides.
+    if (pull) {
+      // The sheet is held by the seam: the skin decides only beside the seam, and there not where it hangs over what has to come out past it.
+      const off = beside!(v);
+      if (off >= 1) return sum + pull.roomMm;
+      const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
+      const close = (b - a) * (1 - t) + sum * t + (pull.roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
+      return close * (1 - w) + (sum + pull.roomMm) * w;
+    }
     const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
     return value * (1 - blend) + sum * blend;
   };
+  /** Pulled straight off, nothing is of the part that has something of the rest right in front of it on its way out: a neckline that goes on down behind the edge of a dress ends at that edge. */
+  const hung = pull ? hangsOver(part, on, Math.max(...pull.sizes.slideMm)) : null;
+  // Of the rest there is as much less beside such a place as there is room between the two.
+  const over = (v: Vec3, room: number): boolean => hung!(v) && (!room || [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => hung!([v[0] + a!, v[1] + b!, v[2]])));
+  const at = pull ? (v: Vec3): number => {
+    let value = plain(v);
+    if (value <= 0 || value > cap / 2) return value;
+    if (over(v, pull.roomMm)) return -0.5 * step;
+    for (const s of pull.sizes.slideMm) {
+      if (!pull.inside(v[0], v[1], v[2] + s)) continue;
+      value = Math.min(value, plain([v[0], v[1], v[2] + s]));
+      if (value <= 0) break;
+    }
+    return value;
+  } : plain;
   const around = room - 2 * step, edge = Math.max(Math.min(0.6, Math.max(0.1, 0.8 * step)), most(1.2e7, around));
   // The cutting library breaks down on some boxes that are short along x: so the longest side lies there while it works.
   const low = lo.map((v) => v - around), high = hi.map((v) => v + around), long = high.map((v, k) => v - low[k]!), X1 = long.indexOf(Math.max(...long)), Y1 = (X1 + 1) % 3, Z1 = (X1 + 2) % 3, u: Vec3 = [0, 0, 0];

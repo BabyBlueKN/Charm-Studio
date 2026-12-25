@@ -78,6 +78,18 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(volume(now.mesh)).toBeCloseTo(volume(ball), 1);
   });
 
+  it('tells an edge between two colours from light and shade of one, which needs no triangle of its own', () => {
+    const p = painted((c) => (off(c) < 5 ? BLACK : c[2] > -0.6 ? ORANGE : [180, 88, 30])), { edged } = colourLines(ball, p.rgb, p.mixed, MOST, D, { picture: p.picture, sizes: A })!;
+    let beside = 0, shade = 0;
+    p.mixed.forEach((m, t) => {
+      if (!m) return;
+      const d = off(middle(ball, t));
+      if (Math.abs(d - 5) < 1) beside += edged![t]!;
+      if (d > 12) { shade++; expect(edged![t]).toBe(0); }
+    });
+    expect(beside).toBeGreaterThan(5);
+    expect(shade).toBeGreaterThan(5);
+  });
   it('takes splinters out beside its lines, but not where they are to stay', () => {
     const raw = colourLines(ball, p.rgb, p.mixed, MOST, { ...D, splinterMm: 0 }, along)!.mesh, count = (m: Local, half: boolean): number => m.source.reduce((s, _, t) => s + (middle(m, t)[2] > R * SPOT[2] === half ? 1 : 0), 0);
     const all = withoutSplinters(raw, ball.positions, D.splinterMm), some = withoutSplinters(raw, ball.positions, D.splinterMm, (_x, _y, z) => z > R * SPOT[2] - 1);

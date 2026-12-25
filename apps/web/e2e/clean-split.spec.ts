@@ -156,6 +156,12 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   await expect(page.getByTestId('choice')).toHaveCount(1);
   // On by default, in place of "Cut deeper".
   await expect(page.getByTestId('clean-on')).toBeChecked();
+  // The app picks the connector until one is chosen, and again when asked to.
+  await expect(page.getByTestId('clean-connector-picked')).toBeVisible();
+  await page.getByTestId('clean-connector-peg').click();
+  await page.getByTestId('clean-connector-auto').click();
+  await expect(page.getByTestId('clean-connector-peg')).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('clean-connector-taper').click();
   await expect(page.getByTestId('clean-connector-taper')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('choice-deep')).toHaveCount(0);
   await shot(page, 'choice');
@@ -232,7 +238,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await page.getByTestId('model-choose').click();
   await clickOn(page, ([r, g, b]) => r < 70 && g < 70 && b < 70 && Math.abs(r - b) < 25);
   await expect(page.getByTestId('choice')).toHaveCount(1);
-  await expect(page.getByTestId('clean-connector-taper')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('clean-connector-picked')).toBeVisible();
   const t0 = Date.now();
   await page.getByTestId('split-off').click();
   await expect(parts).toHaveCount(2);
@@ -245,9 +251,18 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   for (const f of files) expect(closed(f)).toBe(true);
   // It narrows to a plug about 70 % as wide (CX-43): less than straight back 3 mm with all of its outline, which was over 200 mm3, and
   // well over the seat that follows the skin, which had under 100.
+  // From cleanup 16 (CX-68) cut along all that is seen of it, with its plug 4.1 mm deep in place of 3.2: 252 mm3 in the worker, 176 before.
   console.log(`inlay volumes: ${volumes.map((v) => v.toFixed(0)).join(' + ')} mm3`);
   expect(volumes[0]!).toBeGreaterThan(140);
-  expect(volumes[0]!).toBeLessThan(200);
+  expect(volumes[0]!).toBeLessThan(270);
+  // Straight back with all of its outline the back would be as large as the face; the plug is about 70 % as wide, half the area.
+  const share = await page.evaluate(async () => {
+    const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { now: { parts: { clean?: { connectors: { share: number }[] } }[] } } } };
+    return useModel.getState().now.parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.share);
+  });
+  expect(share).toHaveLength(1);
+  expect(share[0]!).toBeGreaterThan(0.35);
+  expect(share[0]!).toBeLessThan(0.6);
   // The two together are the ball less the room beside the inlay.
   const ball = (4 / 3) * Math.PI * 25 ** 3;
   expect(volumes[0]! + volumes[1]!).toBeLessThan(ball);

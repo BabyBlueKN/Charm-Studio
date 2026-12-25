@@ -47,6 +47,23 @@ const sides = (page: Page) => page.evaluate(async () => {
 });
 const paint = (page: Page) => page.evaluate(() => { const p = window.__charmStudio.docStore.project; return p.nodes[p.rootIds[0]!]?.paint?.of; });
 
+test('a number typed in a box never shows the old one again when the box is left, so the next digits typed do not join it', async ({ page }) => {
+  await pick(page, 'figure.glb', glb([1.2, 2, 1.6]));
+  const height = page.getByTestId('shape-height');
+  await expect(height).toHaveValue('150');
+  await height.evaluate((el: HTMLInputElement) => el.addEventListener('blur', () => {
+    let left = 4;
+    const look = () => { el.dataset.seen = `${el.dataset.seen ?? ''} ${el.value}`; if (--left) requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  }));
+  for (const typed of ['300', '100', '240']) {
+    await height.fill(typed);
+    await height.press('Tab');
+    await expect.poll(() => height.getAttribute('data-seen')).toBe(` ${typed}`.repeat(4));
+    await height.evaluate((el: HTMLInputElement) => { delete el.dataset.seen; });
+  }
+});
+
 test('a figure of 1.9 m gets the usual height, or the one that is typed; its size changes in one step back, and colours, saving and export follow', async ({ page }, info) => {
   const long = 'A figure with a very long name that does not fit in the heading.glb';
   await pick(page, long, glb([1.2, 2, 1.6]));

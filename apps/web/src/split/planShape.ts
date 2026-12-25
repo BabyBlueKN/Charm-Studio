@@ -29,9 +29,10 @@ function maskOf(mesh: Mesh, object: string): Uint8Array {
 
 /**
  * The planned parts as triangles of their own, each with its tint. `only`: the part being changed; the others are faint, and only its
- * edge is drawn. A triangle in two parts of the plan goes with the one that is cut first; blank ones are not in the plan.
+ * edge is drawn. A triangle in two parts of the plan goes with the one that is cut first; blank ones are not in the plan. `whole`: all
+ * of that one part is seen, also what lies in a part that is cut before it.
  */
-export function planShape(mesh: Mesh, objects: readonly string[], tints: readonly [number, number, number][] = PLAN_TINTS, only?: number): PlanShown {
+export function planShape(mesh: Mesh, objects: readonly string[], tints: readonly [number, number, number][] = PLAN_TINTS, only?: number, whole = false): PlanShown {
   const x = mesh.indices, p = mesh.positions, beside = near(mesh), count = x.length / 3, owner = new Int32Array(count).fill(-1), tint: number[][] = [];
   const masks: (Uint8Array | null)[] = [];
   let shade = 0, shown = 0;
@@ -43,6 +44,7 @@ export function planShape(mesh: Mesh, objects: readonly string[], tints: readonl
     masks[i] = on;
     for (let t = 0; t < count; t++) if (on[t] && owner[t]! < 0) { owner[t] = i; shown++; }
   });
+  if (whole && only !== undefined) masks[only]?.forEach((v, t) => { if (v) { if (owner[t]! < 0) shown++; owner[t] = only; } });
   const positions = new Float32Array(9 * shown), colour = new Float32Array(9 * shown), edge: number[] = [], mine = only === undefined ? null : masks[only];
   let at = 0;
   for (let t = 0; t < count; t++) {

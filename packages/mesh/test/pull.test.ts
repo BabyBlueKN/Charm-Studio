@@ -1,0 +1,155 @@
+/**
+ * Natural parts that come straight off (cleanup 16), on shapes made here: hair that goes round a head and is held by nothing when it is cut
+ * by which skin is nearer, a cap on a ball, and what has no way out at all.
+ */
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleArea, type Engine, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { planPulls } from '../src/pull';
+import { unpinched } from '../src/topology';
+import { sphere } from './shapes';
+
+const sizes = { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm };
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+const middle = (m: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0)) as Vec3;
+const pick = (m: TriMesh, yes: (c: Vec3) => boolean): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(yes(middle(m, t))));
+/** What the part shares with the rest, pulled out along its way by each of some lengths, mm3: the most. */
+function inTheWay(cut: PullCut): number {
+  const [part, rest] = [cut.parts.find((p) => p.chosen)!, cut.parts.find((p) => !p.chosen)!].map((p) => solidOf(p.mesh)) as [Manifold, Manifold];
+  return Math.max(...[0, 0.3, 1, 1.7, 2.6, 4, 5.8, 7, 8.4, 9.6, 12, 20, 40].map((s) => part.translate([s * cut.way[0], s * cut.way[1], s * cut.way[2]]).intersect(rest).volume()));
+}
+/** Skin that came to the other side than was chosen, as a share of what was chosen. */
+function astray(m: TriMesh, on: Uint8Array, cut: PullCut): number {
+  let wrong = 0, all = 0;
+  on.forEach((v, t) => { if (v) all += triangleArea(m.positions, m.indices, t); });
+  for (const { mesh, chosen } of cut.parts) mesh.source.forEach((s, t) => { if (s >= 0 && !!on[s] !== chosen) wrong += triangleArea(mesh.positions, mesh.indices, t); });
+  return wrong / all;
+}
+const codeOf = (run: () => unknown): string => { try { run(); } catch (e) { return (e as MeshError).code; } return 'cut'; };
+const sound = (cut: PullCut): void => { for (const p of cut.parts) expect([checkMesh(engine, p.mesh).ready, sealed(p.mesh)]).toEqual([true, true]); };
+/** A head of radius 20 on a neck, as one skin of small triangles. */
+const head = (): TriMesh => { const { Manifold: M } = engine, q = M.union([M.sphere(20, 96), M.cylinder(26, 9, 9, 48).translate([0, 0, -40])]).refineToLength(1.2).getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
+
+describe('a part that comes straight off', () => {
+  it('hair round a head: comes off whole, with a peg along its way, and leaves the face alone', () => {
+    const m = head(), hair = pick(m, ([x, y, z]) => Math.hypot(x, y, z) > 19.5 && z > -14 && !(y < -6 && Math.abs(x) < 12 && z < 10)), cut = cutPull(engine, m, hair, sizes);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    sound(cut);
+    expect(cut.pegs.length).toBeGreaterThan(0);
+    expect(cut.pegs[0]!.widthMm).toBeGreaterThanOrEqual(6);
+    expect(inTheWay(cut)).toBeLessThan(0.5);
+    expect(astray(m, hair, cut)).toBeLessThan(0.05);
+  });
+
+  it('past a thin shelf: nothing catches on it at any distance, also not on what was left standing for it', () => {
+    // A block on a slab, in a pocket: a shelf thinner than the steps it is looked at in hangs over its edge, and walls all round keep it from going aside.
+    const { Manifold: M } = engine, box = (x: number, y: number, z: number, at: Vec3): Manifold => M.cube([x, y, z], true).translate(at), q = M.union([box(50, 40, 10, [0, 0, -5]), box(20, 20, 12, [0, 0, 6]), ...[1, -1].flatMap((s) => [box(6, 32, 24, [17 * s, 0, 12]), box(40, 6, 24, [0, 17 * s, 12])]), box(8, 4, 0.8, [12.5, 0, 14])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const cut = cutPull(engine, m, pick(m, ([x, y, z]) => z > 0.05 && z < 12.1 && Math.abs(x) < 10.05 && Math.abs(y) < 10.05), sizes);
+    sound(cut);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+  it('a cap on a ball gets a peg that stands on the ball, shorter than its hole and with room round it', () => {
+    const m = sphere(20, 60), cap = pick(m, (c) => c[2] > 8), cut = cutPull(engine, m, cap, sizes), [part, rest] = cut.parts, [peg] = cut.pegs;
+    sound(cut);
+    expect(cut.way[2]).toBeGreaterThan(0.95);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+    // The two and the room between them are the ball: nothing else is lost.
+    const all = solidOf(m).volume(), missing = all - part!.volumeMm3 - rest!.volumeMm3, w = peg!.widthMm + 2 * sizes.pegGapMm, room = cut.pegs.length * (w ** 2 * (peg!.deepMm + sizes.endGapMm) - peg!.widthMm ** 2 * peg!.deepMm);
+    expect(missing).toBeGreaterThan(0.5 * room);
+    expect(missing).toBeLessThan(1.5 * room + sizes.gapMm * Math.PI * 20 ** 2);
+  });
+
+  it('a small foot under a leg gets a peg as well: there is something for it to stand in, however fine it is looked at', () => {
+    const { Manifold: M } = engine, q = M.union([M.cylinder(20, 4, 4, 48), M.cube([10, 14, 5], true).translate([0, 2, 0])]).refineToLength(0.8).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const foot = pick(m, (c) => c[2] < 2.4), cut = cutPull(engine, m, foot, sizes);
+    sound(cut);
+    expect(cut.pegs[0]?.widthMm ?? 0).toBeGreaterThanOrEqual(3);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+
+  it('a part that stands on the rest in two places gets a peg in each', () => {
+    const { Manifold: M } = engine, box = (x: number, y: number, z: number, at: Vec3): Manifold => M.cube([x, y, z], true).translate(at), q = M.union([box(40, 12, 8, [0, 0, -4]), box(8, 8, 10, [-12, 0, 4.5]), box(8, 8, 10, [12, 0, 4.5]), box(32, 8, 5, [0, 0, 11])]).refineToLength(1).getMesh();
+    const m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), cut = cutPull(engine, m, pick(m, (c) => c[2] > 0.4), sizes);
+    sound(cut);
+    expect(cut.pegs.length).toBe(2);
+    // One under each leg: 24 mm apart.
+    expect(Math.hypot(cut.pegs[0]!.at[0] - cut.pegs[1]!.at[0], cut.pegs[0]!.at[1] - cut.pegs[1]!.at[1])).toBeGreaterThan(20);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+
+  it('the hole of an eye that came off before keeps its floor: it goes with the face round it, not with what lies behind', () => {
+    const m = sphere(20, 70), eye = cutPull(engine, m, pick(m, (c) => c[2] > 19.2), sizes), [off, head] = eye.parts, deep = solidOf(off!.mesh);
+    const face = Uint8Array.from(head!.mesh.source, (s, t) => Number(s >= 0 && middle(head!.mesh, t)[2] > 14)), cut = cutPull(engine, head!.mesh, face, sizes);
+    sound(cut);
+    // The rest keeps clear of the eye: there is some of the face between.
+    expect(solidOf(cut.parts.find((p) => !p.chosen)!.mesh).minGap(deep, 3)).toBeGreaterThan(0.5);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+
+  it('skin with something further out hanging before it, and air between, stays with the rest', () => {
+    // A face plate on a block, and two locks of the block that go round the edges of the plate and hang 4 to 6 mm before it: it cannot go aside, and walls close the other two sides.
+    const { Manifold: M } = engine, box = (x: number, y: number, z: number, at: Vec3): Manifold => M.cube([x, y, z], true).translate(at), q = M.union([box(40, 30, 20, [0, 0, -10]), box(24, 20, 4, [0, 0, 2]), ...[1, -1].flatMap((s) => [box(4, 20, 12, [18 * s, 0, 4]), box(9, 20, 2, [15.5 * s, 0, 9]), box(40, 4, 6, [0, 12 * s, 3])])]).refineToLength(1).getMesh();
+    const m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), cut = cutPull(engine, m, pick(m, (c) => c[2] > 3.9 && c[2] < 4.2 && Math.abs(c[0]) < 12.2 && Math.abs(c[1]) < 9.9), sizes);
+    sound(cut);
+    expect(cut.way[2]).toBeGreaterThan(0.9);
+    // The locks begin 11 mm from the middle: nothing of the plate that comes off reaches under them.
+    const [mine] = cut.parts, most = mine!.mesh.positions.reduce((a, v, i) => (i % 3 ? a : Math.max(a, Math.abs(v))), 0);
+    expect(most).toBeLessThan(11.4);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+
+  it('comes out the same every time', () => {
+    const m = sphere(20, 40), cap = pick(m, (c) => c[2] > 8), [a, b] = [cutPull(engine, m, cap, sizes), cutPull(engine, m, cap, sizes)];
+    expect(b.way).toEqual(a.way);
+    a.parts.forEach((p, i) => expect(Buffer.from(p.mesh.positions.buffer).equals(Buffer.from(b.parts[i]!.mesh.positions.buffer))).toBe(true));
+  });
+
+  it('a belt all round would cut the rest in two and is refused', () => {
+    const m = sphere(20, 60), belt = pick(m, (c) => Math.abs(c[2]) < 8);
+    expect(planPulls(m, belt, sizes).map((plan) => plan(false))).toEqual([null, null, null]);
+    // Halves are no small pieces: they do not go along either.
+    for (const along of [false, true]) expect(codeOf(() => cutPull(engine, m, belt, sizes, undefined, along))).toBe('falls-apart');
+  });
+
+  it('a piece of the rest that hangs on nothing but the part: refused, and taken along only when that is asked for', () => {
+    // A plate on a post, and a knob under its edge that touches the post nowhere.
+    const { Manifold: M } = engine, box = (x: number, y: number, z: number, at: Vec3): Manifold => M.cube([x, y, z], true).translate(at), q = M.union([box(12, 12, 20, [0, 0, -10]), box(40, 30, 6, [0, 0, 3]), box(5, 5, 6, [15, 0, -2.5])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const knob = pick(m, (c) => c[2] < -0.1 && c[0] > 10), cap = pick(m, (c) => c[2] > -0.1);
+    expect(codeOf(() => cutPull(engine, m, cap, sizes))).toBe('falls-apart');
+    const cut = cutPull(engine, m, cap, sizes, undefined, true);
+    sound(cut);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    // All of the knob is on the part, and only that came along.
+    const [mine, rest] = cut.parts.map((p) => p.mesh.source), has = (s: Int32Array): number => s.reduce((sum, i) => sum + Number(i >= 0 && knob[i] === 1), 0);
+    expect(has(mine!)).toBeGreaterThan(0);
+    expect(has(rest!)).toBe(0);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+
+  it('skin that looks every way at once has no way out, and says so', () => {
+    const m = sphere(20, 60), some = pick(m, (c) => c.reduce((s, v) => s + Math.floor(v / 5), 0) % 2 !== 0);
+    for (const along of [false, true]) expect(codeOf(() => cutPull(engine, m, some, sizes, undefined, along))).toBe('held');
+  });
+
+  it('nothing or everything chosen is refused', () => {
+    const m = sphere(20, 20);
+    for (const v of [0, 1]) expect(() => cutPull(engine, m, new Uint8Array(m.indices.length / 3).fill(v), sizes)).toThrow(MeshError);
+  });
+});
+
+describe('a surface that touches itself along an edge', () => {
+  it('is closed once its points are a hair apart, and a sound one is left alone', () => {
+    const { Manifold: M } = engine, box = M.cube([4, 4, 4]).getMesh(), one = Float32Array.from(box.vertProperties), two = one.map((v, i) => (i % 3 === 2 ? v : v + 4));
+    // Two boxes that share the points of one upright edge.
+    const both: TriMesh = { positions: Float32Array.from([...one, ...two]), indices: Uint32Array.from([...box.triVerts, ...Array.from(box.triVerts, (i) => i + one.length / 3)]) };
+    expect(sealed(both)).toBe(false);
+    const made = unpinched(both);
+    expect(sealed(made)).toBe(true);
+    expect(Math.max(...made.positions.map((v, i) => Math.abs(v - both.positions[i]!)))).toBeLessThan(0.005);
+    const ball = sphere(5, 12);
+    expect(unpinched(ball)).toBe(ball);
+  });
+});

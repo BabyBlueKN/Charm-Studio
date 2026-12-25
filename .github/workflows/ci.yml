@@ -86,7 +86,7 @@ jobs:
           path: dist
           retention-days: 90
 
-  # The browser tests take an hour and three quarters on one machine, so seven share them. A file goes to one machine as a whole, and the
+  # The browser tests take an hour and three quarters on one machine, so eight share them. A file goes to one machine as a whole, and the
   # splitter's alone takes 24 minutes, so its tests are shared out one by one (`--fully-parallel`; still one at a time on each machine).
   # A slow machine can take half as long again, and the limit is 45 minutes. The two patterns together match every test file.
   browser:
@@ -98,11 +98,12 @@ jobs:
         include:
           - { tests: splitter, part: 1/2 }
           - { tests: splitter, part: 2/2 }
-          - { tests: app, part: 1/5 }
-          - { tests: app, part: 2/5 }
-          - { tests: app, part: 3/5 }
-          - { tests: app, part: 4/5 }
-          - { tests: app, part: 5/5 }
+          - { tests: app, part: 1/6 }
+          - { tests: app, part: 2/6 }
+          - { tests: app, part: 3/6 }
+          - { tests: app, part: 4/6 }
+          - { tests: app, part: 5/6 }
+          - { tests: app, part: 6/6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

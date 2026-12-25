@@ -15,6 +15,13 @@ function sheet(n: number) {
 }
 
 describe('the plan as it is shown', () => {
+  it('shows the whole of a part that is pointed at, also what an earlier part has', () => {
+    const mesh = sheet(4), count = mesh.indices.length / 3, half = (n: number): string => packChoice(mesh, Uint8Array.from({ length: count }, (_, t) => Number(t < n)));
+    const objects = [half(8), half(16)], red = PLAN_TINTS[1]!.map((v) => (v / 255) ** 2.2), own = (q: { tint: Float32Array }): number => { let n = 0; for (let i = 0; i < q.tint.length; i += 9) if (red.every((v, k) => Math.abs(v - q.tint[i + k]!) < 1e-4)) n++; return n; };
+    expect(own(planShape(mesh, objects, PLAN_TINTS, 1))).toBe(8);
+    expect(own(planShape(mesh, objects, PLAN_TINTS, 1, true))).toBe(16);
+  });
+
   it('shows the plan of a model of 400 000 triangles in well under a second a click, with the edge of the part being changed', () => {
     const n = 448, mesh = sheet(n), count = mesh.indices.length / 3;
     expect(count).toBe(401408);
