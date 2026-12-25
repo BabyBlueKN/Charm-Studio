@@ -1,5 +1,17 @@
 # Session handoff
 
+**Session 2026-12-24, day and evening (Claude, lead), many-coloured figures, and the move to another computer**
+
+- The owner moves to another computer: the old one overheats and its disk is wiped. Everything that was not in this repository is in the owner's own private backup, with a guide for the next lead session (`FOR CLAUDE - set up the new computer.md`). No agents are running. Branches that only the backup holds: `claude/inventory-pictures`, `claude/less-waste`, `claude/no-marks` (held), `claude/clean-object-outline`, `claude/custom-supports`, `claude/w14-props`. [O]
+- Merged, all nine checks green on the exact commit: 300 (Inventory with a counter), 302 (3D Editor), 303 at `4e99a025` (cleaner cuts, white rim of a shell, stronger pegs, fit test piece; holds 301). The hosted app served it. [V]
+- Owner: until Saturday 2026-12-26, 19:00 Pacific, only faults and the 3D Splitter; every splitter change is tested on the owner's six figures of many colours, the two older figures are left out for now; no new agents on the old computer. [O]
+- **Next, in this order.** 1: `claude/many-colours` (CX-67, draft PR 304, tip `88026bba`): natural parts with names on all six figures. Its "build" check fails in `model-split.spec.ts`, "The line of a planned cut opens as dots" (CX-45b): a button stays switched off. Open too: one figure ends with 12 loose pieces beside its planned parts (26 in all, limit 16); a ragged hem; names after colours for shoes; cutting takes 8 to 20 minutes, most of it in `cleanSplit`. [V]
+- 2: `claude/ready-on-figures` (CX-62, tip `8556b349`): colour lines that follow the picture, now 0.9 to 1.8 times as long as the step before and about as light. PR 304 holds an earlier state of it (`b9e334af`): join the tip. Plan and cut have not been run in the browser on this tip. The way back to lines along the triangles, taken when the lines along the picture are not sound, has no test. [V]
+- 3: `claude/colour-spots` (CX-66, CX-67, tip `b9a7fe9c`): Touch up colours with Patch, Brush, Stripe and Find wrong patches. Conflicts with the tip of `claude/ready-on-figures`; the full unit run was not finished, one test of time in `colourSeam.test.ts` failed on the hot computer and was not repeated. It misses some real faults. [V]
+- CLEANUP is 15 on `claude/many-colours`: look for a clash when joining. After the three are joined, compare the two older figures again when the owner wants them back, then slice the parts. [V]
+- Browser tests: `side()` in `e2e/side.ts` used to give up without a word when the page was busy for 2 seconds. A shell cut clean is offered its two best ways, which need not include the usual one. [V]
+- Nothing was printed in this session. [P]
+
 **Session 2026-12-24, night and morning (Claude, lead), printing, clean seams and lists on both devices**
 
 - Merged, all nine checks green on the exact commit: 266 to 282, last 282 at `c7621e3a`. Among them: 276 (W-27, printing from the phone), 277 (W-65 slice 6, Best looking, Simple, Strong), 278 (W-27, My filaments and My shapes on phone and computer), 279 (W-64, clean feet of stamp lines), 280 (W-65 slice 5, all settings on the Print page), 281 (CX-60, clean seams, cleanup 13 and peg layout 7), 282 (W-65 slice 7, what each order costs and the purge piece). [V]

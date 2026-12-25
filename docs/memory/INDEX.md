@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-24** at main `c7621e3a` (what each print order costs, and the purge piece).
+Compact entry point to project memory. Last sync: **2026-12-24** at main `4e99a025` (cleaner cuts, pegs, fit test; move to another computer).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)
