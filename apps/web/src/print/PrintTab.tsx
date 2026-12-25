@@ -27,6 +27,8 @@ import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
 import { SplitPrint } from './SplitPrint';
 import { allWords, plateWords } from './words';
+import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
+import { WaitingHere } from '../inventory/SavedPrints';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
@@ -67,7 +69,7 @@ export interface Saving {
 export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix }) | { none: string };
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
-export function PrintPage({ name, on, shown, stage, saving, sliced, purge, children }: { name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
+export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
@@ -126,7 +128,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, child
               ) : <p className="print-hint">There are no layers for this plate.</p>}
             </div>
           )}
-          {children}
+          <NeedsOf of={needs}>{children}</NeedsOf>
         </div>
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
@@ -136,6 +138,8 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, child
               {there && sliced.none && <span data-testid="layers-none">No layers <HelpMark name="Why are there no layers?">{sliced.none}</HelpMark></span>}
               {!fresh && before}</div>
           )}
+          {!saving.said && <NeedWarning needs={needs} />}
+          <WaitingHere subject={subject} />
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <div className="print-buttons">
             {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}

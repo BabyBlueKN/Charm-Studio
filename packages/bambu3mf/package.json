@@ -17,6 +17,7 @@
     ".": "./src/index.ts",
     "./version": "./src/version.ts",
     "./layers": "./src/layers.ts",
+    "./needs": "./src/needs.ts",
     "./fine-stamp-rules": "./src/fineStampRules.ts"
   }
 }

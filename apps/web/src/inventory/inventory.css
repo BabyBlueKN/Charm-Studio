@@ -17,6 +17,47 @@
 .inventory .shared-line.off { color: var(--warn-text); }
 .stock-add { min-height: 44px; margin-left: auto; padding-inline: var(--sp-4); font-size: var(--fs-md); }
 
+.stock-low { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
+.stock-low.some { color: var(--text); }
+.stock-low > .lucide { flex: none; width: var(--icon-md); height: var(--icon-md); margin-right: calc(-1 * var(--sp-1)); color: var(--warn-text); }
+.stock-low > label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
+.stock-low .text-input { width: 4.5em; padding: 0 6px; text-align: right; }
+.stock-marks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.stock-marks > code { font-size: inherit; }
+.stock-marks > b { color: var(--warn-text); font-weight: 600; }
+
+/* Saved prints that wait: in the Inventory, on Print and after saving. */
+.waiting { margin-bottom: var(--sp-3); font-size: var(--fs-sm); }
+.waiting p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: 0; }
+.waiting p > span { color: var(--text-2); }
+.waiting ul { margin: 0; padding: 0; list-style: none; }
+.wait-one { padding: 4px 0; border-top: 1px solid var(--border); }
+.wait-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-3); }
+.wait-what { flex: 1 1 9em; display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.wait-what > strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.waiting.here .wait-what > strong { white-space: normal; }
+.wait-what > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-xs); }
+.wait-dots { display: inline-flex; gap: 2px; }
+.wait-dots > i, .need-list i { display: inline-block; flex: none; width: 12px; height: 12px; border: 1px solid var(--swatch-line); border-radius: 50%; }
+.waiting .wait-line > .btn { flex: none; min-height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.wait-part { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); padding-top: 4px; }
+.wait-part > label { flex: 1 1 14em; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); }
+.wait-part input { flex: 1 1 6em; min-width: 0; height: 32px; }
+.wait-part output { min-width: 3em; font-variant-numeric: tabular-nums; }
+.waiting.here:not(:has(ul, .link-btn)) { display: none; }
+.print-foot .waiting p { max-height: none; padding: 0; color: var(--text); }
+
+/* Under a filament: what a print needs of it. */
+.need-line { margin: 0; padding: 4px 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; overflow-wrap: anywhere; }
+.need-line strong { color: var(--warn-text); font-weight: 600; }
+.need-line .link-btn { font-size: inherit; }
+.need-list { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.need-list > li { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.need-list i { margin-top: 4px; }
+.finish-actions > .problem { margin: 0 auto 0 0; }
+.finish-actions:has(> .problem) > .hint { display: none; }
+.need-list b { font-size: var(--fs-sm); font-weight: 600; }
+
 .stock-top, .stock-line { display: grid; grid-template-columns: 28px minmax(0, 1.4fr) minmax(0, 1fr) 124px 104px 32px; align-items: center; gap: 0 var(--sp-3); }
 .stock-top { padding: 0 var(--sp-3) 4px; color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
 .stock-top > :first-child { grid-column: 1 / 3; }

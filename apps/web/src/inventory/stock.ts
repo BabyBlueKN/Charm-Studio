@@ -103,6 +103,8 @@ export function setRow(key: string, item: Filament): { key: string; kept: boolea
   });
   return { key: to, kept };
 }
+/** Several at once; rows that are gone by now stay gone. */
+export const setRows = (to: ReadonlyMap<string, Filament>): boolean => !to.size || change((all) => new Map([...items(all)].map(([k, i]) => [k, to.get(k) ?? i])));
 export const removeRow = (key: string): boolean => change((all) => { const next = items(all); next.delete(key); return next; });
 /** The list as it was before, to take back what was just done. */
 export function takeBack(): () => boolean {

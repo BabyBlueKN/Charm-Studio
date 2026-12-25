@@ -2,6 +2,7 @@
 import { HelpMark } from '../ui/HelpMark';
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { NeedLine } from '../inventory/NeedLine';
 import { FilamentChoice } from '../ui/FilamentChoice';
 import { shortSpool } from './words';
 import type { Spool } from '@charm-studio/catalog';
@@ -62,7 +63,7 @@ export interface ColourLine {
   near: { spool: Spool; words: string } | null;
 }
 /** One row for each colour: what it is on, and its filament, which opens the list to choose another. */
-export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPick, below, children }: { line: ColourLine; open: boolean; disabled?: boolean; onOpen: () => void; onPick: (s: { productId: string; colour: string }) => void; /** The nearest one at home is taken. */ onNear?: (s: { productId: string; colour: string }) => void; /** Under the row, always. */ below?: ReactNode; children?: ReactNode }) {
+export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPick, below, children, inOne }: { line: ColourLine; /** One of several that share a filament, which is said over them. */ inOne?: boolean; open: boolean; disabled?: boolean; onOpen: () => void; onPick: (s: { productId: string; colour: string }) => void; /** The nearest one at home is taken. */ onNear?: (s: { productId: string; colour: string }) => void; /** Under the row, always. */ below?: ReactNode; children?: ReactNode }) {
   const { now, have, near } = line, id = useId();
   return (
     <li className="print-colour" data-testid="print-colour">
@@ -77,6 +78,7 @@ export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPic
           <strong>Not at home.</strong>{near && <> Nearest: {shortSpool(near.spool.product, near.spool.colour)}, {near.words}. <button type="button" className="link-btn" disabled={disabled} data-testid="print-use-near" onClick={() => onNear({ productId: near.spool.productId, colour: near.spool.colour })}>Use it</button></>}
         </p>
       )}
+      {!inOne && <NeedLine now={now} disabled={disabled} onPick={onNear} />}
       {open && (
         <div className="print-pick inspector" id={id}>
           {children}
