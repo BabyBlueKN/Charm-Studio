@@ -13,5 +13,6 @@
 ### 2026-12-25 - Draw around it snaps to edges and tidies the line
 
 - New: `packages/mesh/src/snapLine.test.ts` (10 tests, made-up sheets with folds and painted borders), four tests in `dots.test.ts`, one browser test in `cut-tools.spec.ts`.
+- Unit tests: 3,709 of 3,723 passed, 13 skipped, 1 ran out of time on the busy computer (`cutter.test.ts`, not touched here) and passed by itself. Browser tests that draw (cut-tools, small-windows, lessons, model-split): all passed, one of them after it was told to turn Snap to edges off, as it checks single dots.
 - Private figure of 829,518 triangles (not in the repository), in the app and in Node: rough loops of 6 to 12 dots round the face, an eye, an iris, a stripe and a collar lie on the edge meant; closing takes 0.1 to 0.8 s, and the first line 3 s more while the edges of the part are looked up.
 - Known: where an edge lies further than 3 mm from the dots, the line stays where it was drawn. Not tested: a finger on a touch screen, and other figures. NOT printed.
