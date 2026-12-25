@@ -2748,6 +2748,8 @@ export function planJoin(i: PlanItem, all?: PegChoice['all']): JoinKind {
   if (c === 'auto') return !flatCut(i) ? (i.suggested === 'seat' ? 'taper' : 'peg') : isShell(i) ? 'pin' : (all ?? 'peg');
   return c === 'plug' || c === 'bars' || c === 'seat' ? 'taper' : c;
 }
+/** Whether it is known before the cut: a natural part gets a peg the way it comes off where there is room, else a taper or none. */
+export const joinKnown = (i: PlanItem): boolean => i.connector !== 'auto' || flatCut(i) || i.suggested === 'seat';
 /** The part that gets the pins or the taper of a planned cut: a shell its own, else the body, so that the smaller part lies flat to print. */
 export const ownPins = isShell;
 /** The cut of a part of the plan has a line that can be changed by dots: a limb or a shell that is in the plan. */
@@ -2885,7 +2887,7 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const taken = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
   const all = get().pegs.all, next = { ...item, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
   // Another connector gets the gap that was asked for that kind.
-  if (plan.gaps && planJoin(next, all) !== planJoin(item, all)) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps);
+  if (plan.gaps && (change.connector !== undefined || planJoin(next, all) !== planJoin(item, all))) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps);
   set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? next : taken !== null && !it.band && it.object === taken ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
 }
@@ -3129,8 +3131,8 @@ export async function cutPlan(most?: number): Promise<void> {
           at = home;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
-        const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? (item.suggested === 'seat' ? 'auto' : 'plug') : item.connector;
-        const tries = planTries(at, item.object, kind, item.tune?.taper?.gapMm ?? gapMm, plan.plug, item.stand, item.end);
+        const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? 'plug' : item.connector;
+        const tries = planTries(at, item.object, kind, (planJoin(item, all) === 'taper' ? item.tune?.taper?.gapMm : item.tune?.gapMm) ?? gapMm, plan.plug, item.stand, item.end);
         let last: unknown = null, cut = false, waits = false;
         const hung = hangs.delete(item), behind = queue.slice(n + 1), again = hung && waited.get(item) === cuts;
         if (again && alone.get(item) === cuts && behind.some((i) => hangs.has(i) && alone.get(i) !== cuts)) {
@@ -3175,7 +3177,7 @@ export async function cutPlan(most?: number): Promise<void> {
         if (named && rest && !get().names[rest.key]) renamePart(rest.key, named);
         made.push(...fresh.filter((p) => p !== rest).map((p) => p.key));
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
-        if (item.connector !== 'none' && fresh.some((p) => p !== rest && p.clean && !p.clean.connectors.length)) pegged = true;
+        if ((item.connector === 'auto' || item.connector === 'peg') && fresh.some((p) => p !== rest && p.clean && !p.clean.connectors.length)) pegged = true;
       } catch (e) {
         if (me !== session) return;
         if (stops(e)) throw e;

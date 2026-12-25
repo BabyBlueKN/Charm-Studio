@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, movedWords, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
+import { cancelPlanEdit, movedWords, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
@@ -107,12 +107,14 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         {planShort(item) && <small>{planShort(item)}</small>}
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
-      <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : JOIN_NAMES[planJoin(item, all)]}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : JOIN_NAMES[planJoin(item, all)]} <ChevronDown aria-hidden /></button>
+      <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
       <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
       {open === i && item.on && !item.band && (
         <div className="plan-joint" data-testid="plan-joint">
-          <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
-          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' && <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={blocked} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />}
+          <ConnectorPictures value={joinKnown(item) ? planJoin(item, all) : null} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
+          {!flatCut(item) && (item.connector !== 'auto' ? <button type="button" className="link-btn" disabled={blocked} data-testid="plan-kind-auto" onClick={() => setPlanItem(i, { connector: 'auto', tune: {} })}>Pick it for me</button> : !joinKnown(item) && <p className="hint" data-testid="plan-kind-picked">Picked for you, or choose one.</p>)}
+          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={blocked} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
+            : planJoin(item, all) === 'peg' && <TestGap kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={blocked} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
           {seamOf(item) && (
             <details className="more-options">
               <summary data-testid="plan-more">More options</summary>

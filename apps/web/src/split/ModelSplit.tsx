@@ -436,7 +436,7 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
   );
 }
 
-/** What the cut itself makes for each connector: a taper where that prints best, else what the part has room for. Pins are made after it. */
+/** What the cut itself makes for each connector chosen; with none chosen it picks one. Pins are made after it. */
 const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', none: 'none' } as const;
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);

@@ -6,7 +6,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutPlan, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -197,21 +197,41 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(planJoin({ ...item, suggested: 'seat' })).toBe('taper');
     expect(planJoin({ ...item, suggested: 'plug' })).toBe('peg');
     expect(planJoin({ ...item, suggested: 'plug', connector: 'taper' })).toBe('taper');
+    // What Automatic gives a natural part is known once it is cut.
+    expect([joinKnown({ ...item, suggested: 'seat' }), joinKnown({ ...item, suggested: 'plug' }), joinKnown({ ...item, suggested: 'plug', connector: 'taper' })]).toEqual([true, false, true]);
   });
   it('gives pegs to parts that got no connector with their cut, but not where none was chosen or each has its own (CX-68)', async () => {
-    const pegsAfter = async (connectors: unknown[], connector: PlanItem['connector'] = 'auto'): Promise<boolean> => {
+    const asked: { kind: string; gapMm: number; plug?: unknown }[] = [];
+    const pegsAfter = async (connectors: unknown[], connector: PlanItem['connector'] = 'auto', more: Partial<PlanItem> = {}): Promise<boolean> => {
       open();
       const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen, ...(chosen && { clean: { filled: true, connectors, why: connectors.length ? null : 'no-room', supportMm3: null } }) });
       workerForTest({
         planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
-        cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }),
+        cutOut: async (key: string, _: string, __: null, ___: undefined, clean: typeof asked[number]) => (asked.push(clean), { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }),
       } as never);
-      useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', connector, plane: undefined, edge: undefined } as PlanItem] } });
+      useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', connector, plane: undefined, edge: undefined, ...more } as PlanItem] } });
       await cutPlan();
       expect(Object.values(now().names)).toContain('Hair');
       return now().pegs.on;
     };
     expect([await pegsAfter([]), await pegsAfter([{ kind: 'bars' }]), await pegsAfter([], 'none')]).toEqual([true, false, false]);
+    expect([await pegsAfter([], 'peg'), await pegsAfter([], 'taper')]).toEqual([true, false]);
+    // Each is cut with the gap of its own kind, and a taper asked for is asked for as one, also behind an eye.
+    const gaps = { gapMm: 0.18, taper: { gapMm: 0.25 } };
+    asked.length = 0;
+    for (const [connector, suggested] of [['auto', 'plug'], ['peg', 'plug'], ['taper', 'plug'], ['auto', 'seat'], ['taper', 'seat']] as const) await pegsAfter([{ kind: 'seat' }], connector, { suggested, tune: gaps });
+    expect(asked.map((c) => [c.kind, c.gapMm])).toEqual([['auto', 0.18], ['peg', 0.18], ['plug', 0.25], ['auto', 0.25], ['plug', 0.25]]);
+  });
+  it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
+    open();
+    useModel.setState({ plan: { ...now().plan!, items: [{ ...head, connector: 'auto', suggested: 'plug', plane: undefined, edge: undefined } as PlanItem] } });
+    setPlanGaps({ peg: 0.18, taper: 0.25 });
+    const tune = () => now().plan!.items[0]!.tune;
+    expect(tune()).toEqual({ gapMm: 0.18 });
+    setPlanItem(0, { connector: 'peg', tune: {} });
+    expect(tune()).toEqual({ gapMm: 0.18 });
+    setPlanItem(0, { connector: 'taper', tune: {} });
+    expect(tune()).toEqual({ taper: { gapMm: 0.25 } });
   });
   it('cuts a part on which another still hangs after that one, and as before when nothing else is left to come off (CX-68)', async () => {
     const run = async (hangsOn: Record<string, string>, held: readonly string[] = [], names = ['Band', 'Bun', 'Hair'], large: readonly string[] = []): Promise<string[]> => {

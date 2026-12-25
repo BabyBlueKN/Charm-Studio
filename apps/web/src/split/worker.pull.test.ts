@@ -57,4 +57,9 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
   const { parts } = await cut(false, 'plug');
   expect(calls).toHaveLength(0);
   expect(parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.kind)).not.toContain('peg');
+  // An eye gets its tapered back when a taper is asked for, as it does by itself.
+  const eye = kept.cuts[2] as ObjectStep, step = planTries(eye.part, eye.object as string, 'plug', 0.15)[0]!;
+  const made = await api.cutOut(ask.part, step.object, null, undefined, cleanAsk(step), false);
+  expect(made.parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.kind)).toEqual(['seat']);
+  expect(calls).toHaveLength(0);
 }, 120_000);

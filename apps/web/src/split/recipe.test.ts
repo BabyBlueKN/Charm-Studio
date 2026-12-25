@@ -510,7 +510,7 @@ it('opens a model that Split it for me kept without a cleanup, and makes its cut
 it('cuts a planned part with the cleanup of now, so that an eye gets its tapered back', () => {
   const filled = (kind: string) => ({ part: '0', object: 'BQo=', fill: true, connector: { kind, gapMm: 0.15 }, cleanup: CLEANUP });
   const bare = { part: '0', object: 'BQo=' };
-  expect(planTries('0', 'BQo=', 'seat', 0.15)).toEqual([filled('auto'), filled('none'), bare]);
+  expect(planTries('0', 'BQo=', 'seat', 0.15)).toEqual([filled('plug'), filled('none'), bare]);
   expect(planTries('0', 'BQo=', 'plug', 0.15)).toEqual([filled('plug'), filled('none'), bare]);
   expect(planTries('0', 'BQo=', 'none', 0.15)).toEqual([filled('none'), bare]);
   for (const step of planTries('0', 'BQo=', 'auto', 0.15)) expect(readRecipe({ version: 2, tallMm: 100, turns: 0, cuts: [step], names: {}, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT } })).not.toBeNull();
@@ -531,11 +531,13 @@ it('keeps a new split with cleanup 16, and reads one kept with 4, 5, 6, 8, 9 or 
   expect(ended.map((s) => s.end)).toEqual([end, end, undefined]);
   expect(cleanAsk(readRecipe({ ...r, cuts: [ended[0]!] })!.cuts[0] as ObjectStep)?.end).toEqual(end);
   for (const bad of [{ cleanup: 11 }, { end: { normal: [0, 2, 0], point: [0, 0, 0] } }, { end: { normal: [0, 1, 0] } }]) expect(readRecipe({ ...r, cuts: [{ ...ended[0]!, ...bad }] }), JSON.stringify(bad)).toBeNull();
-  // A plug chosen by hand goes with the automatic connector only, and is read back.
+  // A plug chosen by hand goes with the automatic connector, from cleanup 16 with a taper asked for as well, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
   expect(planTries('0', 'BQo=', 'peg', 0.15, plug).some((s) => s.plug)).toBe(false);
-  const read = (c: object) => readRecipe({ ...r, cuts: [c] });
+  const read = (c: object) => readRecipe({ ...r, cuts: [c] }), taper = planTries('0', 'BQo=', 'plug', 0.15, plug)[0]!;
+  expect(cleanAsk(read(taper)!.cuts[0] as ObjectStep)).toMatchObject({ kind: 'plug', plug });
+  expect(read({ ...taper, cleanup: 15 })).toBeNull();
   expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.plug).toEqual(plug);
   for (const bad of [{ cleanup: 5 }, { plug: { share: 0.3, deepMm: 2 } }, { plug: { share: 0.6, deepMm: 9 } }, { plug: { share: '1' } }, { plug: null }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
 });

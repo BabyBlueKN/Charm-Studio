@@ -255,6 +255,14 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   console.log(`inlay volumes: ${volumes.map((v) => v.toFixed(0)).join(' + ')} mm3`);
   expect(volumes[0]!).toBeGreaterThan(140);
   expect(volumes[0]!).toBeLessThan(270);
+  // Straight back with all of its outline the back would be as large as the face; the plug is about 70 % as wide, half the area.
+  const share = await page.evaluate(async () => {
+    const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { now: { parts: { clean?: { connectors: { share: number }[] } }[] } } } };
+    return useModel.getState().now.parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.share);
+  });
+  expect(share).toHaveLength(1);
+  expect(share[0]!).toBeGreaterThan(0.35);
+  expect(share[0]!).toBeLessThan(0.6);
   // The two together are the ball less the room beside the inlay.
   const ball = (4 / 3) * Math.PI * 25 ** 3;
   expect(volumes[0]! + volumes[1]!).toBeLessThan(ball);
