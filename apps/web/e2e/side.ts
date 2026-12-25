@@ -12,5 +12,8 @@ export async function side(page: Page, step: 'ready' | 'cut' | 'join' | 'save', 
   // On a slow computer the step shows seconds after the click, its cards with it; some cards a moment later.
   await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
   if (top) await top.waitFor({ timeout: 2000 }).catch(() => undefined);
-  if (top && (await top.count()) && (await top.getAttribute('aria-expanded')) === 'false') await top.click();
+  if (top && (await top.count()) && (await top.getAttribute('aria-expanded')) === 'false') {
+    await top.click();
+    await expect(top).toHaveAttribute('aria-expanded', 'true');
+  }
 }

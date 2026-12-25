@@ -1109,7 +1109,18 @@ const api = {
    */
   async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = 0): Promise<SeamCutData> {
     // A new cut of the splitting tools was tried just before (`cutTry`): it is not worked out twice.
-    const engine = await ready(), r = (fix === CLEANUP && !rim && !foot && !footStop && loopTried(part(key), points, way)) || cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, rim ? { ...splitterDefaults.edgeCut.groove, ...(cleanIn(fix) && splitterDefaults.edgeCut.clean) } : null, foot, footStop);
+    const engine = await ready(), along = (groove: Parameters<typeof cutAlongLoop>[6]) => cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, groove, foot, footStop);
+    // Some shells have no room for the clean cut through the groove: then the cut that was made before it, not none.
+    const alongLoop: typeof along = (groove) => {
+      if (!rim || !cleanIn(fix)) return along(groove);
+      try {
+        return along(groove);
+      } catch (e) {
+        if (isFatal(e) || !(e instanceof MeshError)) throw e;
+        return along({ ...splitterDefaults.edgeCut.groove });
+      }
+    };
+    const r = (fix === CLEANUP && !rim && !foot && !footStop && loopTried(part(key), points, way)) || alongLoop(rim ? { ...splitterDefaults.edgeCut.groove, ...(cleanIn(fix) && splitterDefaults.edgeCut.clean) } : null);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
