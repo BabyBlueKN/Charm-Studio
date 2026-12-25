@@ -73,7 +73,7 @@ New splits only: a split kept before is made again as it was. Numbers from the t
 | --- | --- | --- |
 | Spike of the body beside the left arm, second figure | the body reaches 48.1 mm to that side | 42.4 mm: gone |
 | Skin of that body with its other side nearer than 0.05 / 0.1 mm | 86 / 106 mm2 | 23 / 38 mm2 |
-| "Thin edge" on that body, in the check before printing | 4 places (7.0, 4.1, 3.4, 2.2 mm2) | 2 places (1.6 and 1.5 mm2) |
+| "Thin edge" on that body, in the check before printing | 4 places (7.0, 4.1, 3.4, 2.2 mm2) | none: the last two (1.6 and 1.5 mm2) are taken off after the cut (`flakes.ts`, 0.24 mm3; ragged bits under 1 mm stay) |
 | How far the seam of the shell lies from its line at most | 7.6 mm | 1.65 mm |
 | Eyes of the first figure: "Thin edge", and slits right through the rim | one on each eye (4.9 and 7.1 mm2), 4 slits each | none, none |
 | Eyes of the second figure: slits through the rim | 8 and 2 | none |
@@ -86,6 +86,19 @@ Why they were made, and what is done now:
 What is left: a spur of 1.6 mm2 beside the right arm, a sharp corner of 1.5 mm2 where the shell and the head meet (out of sight), short teeth under 0.3 mm along the lower edge of the shell's seat, and a fin of about 0.1 mm at the top of one eye of the second figure, where the seam itself lies on the side of a groove.
 
 Two other ways were tried on 2026-12-24 and taken back: a tool made of the flake's own skin (hundreds of bits, and the cut fails its checks), and the body cut once more 0.1 mm lower (more thin places than before).
+
+### Pegs on thin ends, and pins that make way (peg layout 8, CX-65)
+
+New splits only. Two real figures at 150 mm. Nothing here was printed.
+
+| Peg | Before | After | Why |
+| --- | --- | --- | --- |
+| Tail to its tip, first figure, on a neck of 75 mm2 | 3 x 5 mm | 4.5 x 5 mm | The peg was a third of the narrow way and looked for with a round room. Now the largest square that leaves 1.2 mm of wall round its hole (`snugPeg.ts`, sizes in `splitterDefaults.pegs.post.small.snug`). |
+| Tail to the shell, second figure in 11 parts | 6.5 x 4.9 mm | 6.5 x 6.5 mm | A round pin on the other side of the shell's wall was placed first and took the room. The pin now sits 13 mm higher; both pins are 6 x 6 mm as before, 48 mm apart instead of 61. |
+| Tail to the shell, second figure in 12 parts | 4.5 x 4.5 mm | the same | There is less room: the face is 347 mm2, not 521, as the ring takes the rest. |
+| Left arm, second figure | 7.5 mm | the same | It was 8 mm while flakes counted as part of the face. The right arm is as wide and always had 7.5 mm. |
+
+Moving the cut of the neck by -1 to +1.25 mm or tilting it by up to 15 degrees gives at most 5.25 mm, and leaves a collar of the tip's colour on the tail, so the cut stays on the line between the colours.
 
 ## The limits (error budget)
 
