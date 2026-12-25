@@ -63,6 +63,8 @@ export interface ManyColourSizes {
   whiteMost: number;
   /** Of two small things of one colour, neither more than so many times as large as the other: when one is a part, so is the other. */
   twinTimes: number;
+  /** ...if it has at least this share of the groove that one by itself needs. */
+  twinGroove: number;
   /** A small plain piece goes with a patterned thing that has its colour and this much of its edge. */
   cuffShare: number;
   /** A part with at least this share of its skin in a planned part is that part, come loose already. */
@@ -259,7 +261,7 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], under = new Map<number, number>();
       if (lab && !patterned && l0 > 0.9 * outer) for (const t of list[on]!.ts) under.set(paint[t]!, (under.get(paint[t]!) ?? 0) + area[t]!);
       const its0 = [...under].sort((a, b) => b[1] - a[1])[0]?.[0], stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (apart(c, its0) < sizes.stainApart ? 0 : v), 0) < sizes.stainOther * sum;
-      const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= 0.5 * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
+      const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= sizes.twinGroove * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
       if (own && !cuff) things.push({ colour: main, mm2: sum });
       decide.push((twin) => {
       if (twin && !(like() && !own && !cuff)) return false;

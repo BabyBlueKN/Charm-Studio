@@ -3,7 +3,7 @@
 ### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-67)
 
 - **What would fall off comes off as a part.** The band between hair and a bun was left out of the plan, so it lay loose once both were off. An area that nothing holds after the ticked parts are off is now ticked too (`leftLoose`).
-- **Flowers of one colour and size come off all of them, or none** (`twinTimes`). Before, two of four flowers in a braid stayed on it, as their groove is shallow on one side.
+- **Flowers of one colour and size come off all of them, or none** (`twinTimes`, `twinGroove`), and so do two shoes or two earrings. Before, two of four flowers in a braid stayed on it, as their groove is shallow on one side.
 - **A hem is one part**, also when one end was read as a pattern and the other as plain, or when a narrow fold of the skirt parts it (`foldMm`).
 - **A stain in a fold of the hair is no part** (`stainApart`, `stainOther`): a small area on one thing in nearly its colour.
 - **The white of an eye stays with the eye** (`whiteApart` and what follows it). Among few colours it counted as skin, so one of two eyes was not found on one figure. Only what is white or grey is taken, and only on something of one even colour.
