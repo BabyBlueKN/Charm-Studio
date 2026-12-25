@@ -1,12 +1,12 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter, on models made here. SHOTS=<folder> saves pictures. */
 import { readFileSync } from 'node:fs';
-import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 import { bare } from './bare';
+import { pictureBall } from './pictureBall';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -282,38 +282,6 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   await expect(undo).toBeDisabled();
   await expect(page.getByTestId('model-faults')).toBeVisible();
 });
-
-/** A ball of large triangles with a round black spot, a white one in it, and orange around them: all of it only in its picture. */
-function pictureBall(): Buffer {
-  const W = 1024, H = 512, { positions: p, indices: x } = sphere(20, 24), rows = Buffer.alloc((3 * W + 1) * H), n = x.length, pos = new Float32Array(3 * n), uv = new Float32Array(2 * n);
-  const off = (a: number, b: number): number => 20 * Math.acos(Math.min(1, Math.cos(b) * Math.cos(a - Math.PI)));
-  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const d = off((2 * Math.PI * (c + 0.5)) / W, Math.PI * ((r + 0.5) / H - 0.5)); rows.set(d < 4 ? [245, 245, 245] : d < 9 ? [15, 15, 18] : [220, 110, 40], r * (3 * W + 1) + 1 + 3 * c); }
-  for (let t = 0; t < n; t += 3) {
-    const q = [0, 1, 2].map((k) => [...p.subarray(3 * x[t + k]!, 3 * x[t + k]! + 3)] as [number, number, number]), mid = Math.atan2(q[0]![1] + q[1]![1] + q[2]![1], q[0]![0] + q[1]![0] + q[2]![0]);
-    q.forEach(([a, b, c], k) => {
-      const turn = Math.hypot(a, b) < 1e-6 ? mid : Math.atan2(b, a), near = turn + 2 * Math.PI * Math.round((mid - turn) / (2 * Math.PI));
-      pos.set([a, c, -b], 3 * (t + k));
-      uv.set([near / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, c / 20))) / Math.PI], 2 * (t + k));
-    });
-  }
-  const chunk = (type: string, data: Uint8Array): Buffer => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(W, 0);
-  head.writeUInt32BE(H, 4);
-  head.set([8, 2, 0, 0, 0], 8);
-  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
-  const pad = (b: Buffer, by: number): Buffer => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, by)]), at = [0, pos.byteLength, pos.byteLength + uv.byteLength], bin = pad(Buffer.concat([Buffer.from(pos.buffer), Buffer.from(uv.buffer), png]), 0);
-  const text = pad(Buffer.from(JSON.stringify({
-    asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] }],
-    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }], textures: [{ source: 0 }], images: [{ bufferView: 2, mimeType: 'image/png' }], buffers: [{ byteLength: bin.length }],
-    bufferViews: [pos.byteLength, uv.byteLength, png.length].map((byteLength, i) => ({ buffer: 0, byteOffset: at[i], byteLength })),
-    accessors: [{ bufferView: 0, componentType: 5126, count: n, type: 'VEC3' }, { bufferView: 1, componentType: 5126, count: n, type: 'VEC2' }],
-  })), 32), top = Buffer.alloc(20), mid = Buffer.alloc(8);
-  [0x46546c67, 2, 28 + text.length + bin.length, text.length, 0x4e4f534a].forEach((v, i) => top.writeUInt32LE(v, 4 * i));
-  mid.writeUInt32LE(bin.length, 0);
-  mid.writeUInt32LE(0x004e4942, 4);
-  return Buffer.concat([top, text, mid, bin]);
-}
 
 test('Fix colours on a model painted by a picture: round spots stay round, undone, done again and kept', async ({ page }) => {
   await start(page, 'light');

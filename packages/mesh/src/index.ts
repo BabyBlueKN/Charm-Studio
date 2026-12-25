@@ -71,4 +71,5 @@ export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
+export { TriTree } from './tree';
 export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';

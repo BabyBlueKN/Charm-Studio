@@ -64,6 +64,8 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   lighten: { from: ([k]) => [k as string], again: ([k, l], r) => [k, { ...without(l, 'done'), done: r.done }], first: ([, l]) => !(l as { done?: unknown }).done },
   makeReady: { from: ([k]) => [k as string], again: ([k, l], r) => [k, readyAs(l, r.done)], first: ([, l]) => !(l as { done?: unknown }).done, whole: (r) => !!r.part, said: ([, l], kept) => ({ ...kept, done: (l as { done: unknown }).done }) },
   smooth: { from: ([k]) => [k as string] },
+  // The part it goes on from only saves time.
+  touch: { from: ([k]) => [k as string], again: ([k, marks, sizes]) => [k, marks, sizes], whole: (r) => !!r.part },
   seamCut: { from: ([k]) => [k as string] },
   loopCut: { from: ([k]) => [k as string] },
   bandCut: { from: ([k]) => [k as string] },
@@ -157,7 +159,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
 
   for (const [what, { from, again, whole, first, said }] of Object.entries(STEPS)) out[what] = async (...a) => {
     const keys = from(a), before = keys.map((k) => desk.parts.get(k)), ids = before.map((m) => m && names.get(m));
-    const asked = what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : a, key = nameOf(what, ids, asked);
+    const asked = what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : what === 'touch' ? a.slice(0, 3) : a, key = nameOf(what, ids, asked);
     const kept = key && !first?.(a) ? ((await library.get(key)) as KeptStep | null) : null;
     if (kept && kept.meshes.every(({ mesh }) => closedMesh(mesh)) && keys.every((k, i) => desk.parts.get(k) === before[i])) {
       const [origin] = before as Mesh[];

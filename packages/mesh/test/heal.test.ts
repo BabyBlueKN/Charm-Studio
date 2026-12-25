@@ -9,7 +9,7 @@ type Rgb = [number, number, number];
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
-const D = splitterDefaults, H = D.heal, SIZES: HealSizes = { reachMm: H.reachMm, mostReachMm: H.mostReachMm, mostMm2: H.mostMm2, smudgeMm: H.smudgeMm, roundMm: H.roundMm, differs: H.differs, mostDiffers: H.mostDiffers, leastShare: H.leastShare, holeMm2: H.holeMm2, lines: D.colourLines, picture: D.alongPicture, mostColours: D.filaments.most };
+const D = splitterDefaults, H = D.heal, SIZES: HealSizes = { reachMm: H.reachMm, mostReachMm: H.mostReachMm, mostMm2: H.mostMm2, smudgeMm: H.smudgeMm, rimMm: H.rimMm, roundMm: H.roundMm, differs: H.differs, mostDiffers: H.mostDiffers, leastShare: H.leastShare, holeMm2: H.holeMm2, lines: D.colourLines, picture: D.alongPicture, mostColours: D.filaments.most };
 const BROWN: Rgb = [92, 45, 32], YELLOW: Rgb = [245, 205, 90], PINK: Rgb = [235, 190, 180], W = 2048, R = 20;
 const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
 const mix = (a: Rgb, b: Rgb, s: number): Rgb => a.map((v, k) => Math.round(v + s * (b[k]! - v))) as Rgb;
@@ -31,7 +31,7 @@ function painted(mesh: Local, at: (c: Vec3, mid: Vec3) => [number, number], back
   return { mesh, colour, paint: healPaint(on, { rgb, mixed, picture: { width: W, height: h, data, uv, on } }, SIZES) };
 }
 const ball = connect(sphere(R, 40));
-const onBall = (colour: (c: Vec3) => Rgb): Painted => painted(ball, (c, mid) => { const a = Math.atan2(mid[1], mid[0]), turn = Math.hypot(c[0], c[1]) < 1e-6 ? a : Math.atan2(c[1], c[0]); return [(turn + 2 * Math.PI * Math.round((a - turn) / (2 * Math.PI))) / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, c[2] / R))) / Math.PI]; }, (u, v) => { const a = 2 * Math.PI * u, b = Math.PI * (v - 0.5); return [R * Math.cos(b) * Math.cos(a), R * Math.cos(b) * Math.sin(a), R * Math.sin(b)]; }, colour);
+const onBall = (colour: (c: Vec3) => Rgb, mesh: Local = ball): Painted => painted(mesh, (c, mid) => { const a = Math.atan2(mid[1], mid[0]), turn = Math.hypot(c[0], c[1]) < 1e-6 ? a : Math.atan2(c[1], c[0]); return [(turn + 2 * Math.PI * Math.round((a - turn) / (2 * Math.PI))) / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, c[2] / R))) / Math.PI]; }, (u, v) => { const a = 2 * Math.PI * u, b = Math.PI * (v - 0.5); return [R * Math.cos(b) * Math.cos(a), R * Math.cos(b) * Math.sin(a), R * Math.sin(b)]; }, colour);
 const from = (c: Vec3, q: Vec3): number => R * Math.acos(Math.min(1, (c[0] * q[0] + c[1] * q[1] + c[2] * q[2]) / (Math.hypot(...c) * Math.hypot(...q))));
 /** What a triangle is seen in: on its own place the picture there, else the colour it is lent. */
 const seenAt = ({ colour, paint }: Painted, m: Local, t: number): Rgb => { const s = m.source[t]!; return s >= 0 ? colour(middle(m, t)) : [...paint.rgb.subarray(3 * likeOf(s), 3 * likeOf(s) + 3)] as Rgb; };
@@ -79,6 +79,22 @@ describe('a patch of a wrong colour with a smudge round it', () => {
     const q = onBall((c) => (c[2] < -8 ? PINK : smudged(c))), pink = q.paint.colours.find((c) => differ(c.rgb.map(Math.round) as Rgb, PINK) < 12)!, now = done(q, { ...click(SPOT), to: pink.triangle });
     sound(ball, now);
     expect(areaOf(now, (t) => from(middle(now, t), SPOT) < 2.3 && differ(seenAt(q, now, t), PINK) > 12)).toBe(0);
+  });
+  it('is gone after a small stroke somewhere over it, whatever the triangles', () => {
+    const coarse = onBall(smudged, connect(sphere(R, 24)));
+    for (const [turn, up, radiusMm] of [[0.03, -0.02, 1.1], [-0.04, 0.03, 1.5], [0, 0.05, 2.4]] as const) {
+      const at = [-0.03, 0, 0.03].map((s): Vec3 => [R * Math.cos(2.1 + turn + s) * Math.cos(up), R * Math.sin(2.1 + turn + s) * Math.cos(up), R * Math.sin(up)]), now = done(coarse, { lines: [at], radiusMm, eye: SPOT.map((v) => 5 * v) as Vec3 });
+      sound(coarse.mesh, now);
+      // Of 50 mm2 at most a hundredth, in shades that are almost the brown.
+      expect(areaOf(now, (t) => differ(seenAt(coarse, now, t), BROWN) > 32)).toBeLessThan(0.5);
+    }
+  });
+  it('leaves a real button beside it as it is', () => {
+    const BLUE: Rgb = [40, 80, 190], AT: Vec3 = [R * Math.cos(2.1 + 6.5 / R), R * Math.sin(2.1 + 6.5 / R), 0], q = onBall((c) => (from(c, AT) < 1.8 ? BLUE : smudged(c)));
+    const now = done(q, click(SPOT));
+    sound(ball, now);
+    expect(areaOf(now, (t) => now.source[t]! < 0 && from(middle(now, t), AT) < 1.8)).toBe(0);
+    expect(areaOf(now, (t) => from(middle(now, t), SPOT) < 4 && differ(seenAt(q, now, t), BROWN) > 24)).toBeLessThan(0.1);
   });
   it('says so when the click is on a large area', () => {
     expect(heal(ball, p.paint, click([0, 0, R]), SIZES)).toEqual({ ok: false, why: 'large' });

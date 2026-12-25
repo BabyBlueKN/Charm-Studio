@@ -1,0 +1,124 @@
+/**
+ * Touch up colours (CX-66): a wrong colour on the model is taken off by a click or with a brush. The skin takes the colour that is round it by
+ * itself; or one of the colours of the model that was chosen. The work is in packages/mesh/src/heal.ts, the steps are in `model.ts`.
+ */
+import { create } from 'zustand';
+import type { Vec3 } from '@charm-studio/core';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { HealWhy } from '@charm-studio/mesh';
+import type { LitShape } from '@charm-studio/render';
+import { askModel, clearWork, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
+import { touchSizes } from './recipe';
+
+export type TouchWay = 'click' | 'brush';
+interface TouchState {
+  open: boolean;
+  way: TouchWay;
+  /** How wide the brush is, mm. */
+  brushMm: number;
+  colours: { hex: string; triangle: number }[] | null;
+  /** The chosen colour, by its triangle; null: the one round the place. */
+  to: number | null;
+  /** What a click where the pointer is would take. */
+  hover: { part: string; shape: LitShape } | null;
+  /** Places still to be done. */
+  waiting: number;
+  done: number;
+  problem: string | null;
+}
+const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, colours: null, to: null, hover: null, waiting: 0, done: 0, problem: null };
+export const useTouch = create<TouchState>(() => CLOSED);
+const { getState: get, setState: set } = useTouch;
+
+export const WHY: Record<HealWhy, string> = {
+  large: 'This colour goes on over a larger area. Brush over just what is wrong.',
+  same: 'It has the colour around it already.',
+  missed: 'That was beside the model.',
+};
+
+/** Grows when the tool is opened or closed: answers from before are not taken. */
+let turn = 0;
+export const canTouch = (s = useModel.getState()): boolean => s.phase === 'open' && !!s.info?.coloured && !!s.health && uncut(s);
+export function openTouch(): void {
+  const s = useModel.getState();
+  if (get().open || s.busy || !canTouch(s)) return;
+  clearWork({ onPlate: false });
+  const mine = ++turn;
+  set({ ...CLOSED, way: get().way, brushMm: get().brushMm, open: true });
+  askModel((a) => a.touchColours(s.now.parts[0]!.key, touchSizes())).then((colours) => {
+    if (mine !== turn) return;
+    if (colours) set({ colours }); else set({ problem: 'The colours of this model could not be read.' });
+  }, () => { if (mine === turn) set({ problem: 'The colours of this model could not be read.' }); });
+}
+export function closeTouch(): boolean {
+  if (!get().open) return false;
+  turn++;
+  under = null;
+  set({ open: false, hover: null, waiting: 0, problem: null });
+  return true;
+}
+endTouch.now = closeTouch;
+export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'to'>>): void {
+  under = null;
+  set({ ...change, hover: null, problem: null });
+}
+
+/** One place after the other, in the order they were clicked. */
+let line: Promise<void> = Promise.resolve();
+function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
+  const mine = turn, { to } = get();
+  under = null;
+  set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
+  line = line.then(async () => {
+    if (mine !== turn) return;
+    try {
+      const part = useModel.getState().now.parts[0]!.key, mark = await askModel((a) => a.touchMark(part, eye, ways, radiusMm, to));
+      if (mine !== turn) return;
+      if (!mark) throw new NotTouched('missed');
+      await touchModel(mark);
+      if (mine === turn) set((t) => ({ done: t.done + 1 }));
+    } catch (e) {
+      if (mine === turn && e instanceof NotTouched) set({ problem: WHY[e.why] });
+    } finally {
+      if (mine === turn) set((t) => ({ waiting: Math.max(0, t.waiting - 1) }));
+    }
+  });
+}
+/** A click on the model. False: the tool is not open. */
+export function touchSpot(from: Vec3, way: Vec3): boolean {
+  const { open, way: how, brushMm } = get();
+  if (!open) return false;
+  add(from, [way], how === 'brush' ? brushMm / 2 : null);
+  return true;
+}
+export const touchStroke = (eye: Vec3, ways: Vec3[]): void => { if (get().open) add(eye, ways, get().brushMm / 2); };
+
+/** Where the pointer rests; what a click there would take is worked out one at a time, for the last place only. */
+let under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;
+export function touchHover(part: string, from: Vec3, way: Vec3): boolean {
+  if (!get().open) return false;
+  under = part && get().way === 'click' ? { part, from, way } : null;
+  if (!under) { if (get().hover) set({ hover: null }); } else if (!lighting) void light();
+  return true;
+}
+async function light(): Promise<void> {
+  lighting = true;
+  try {
+    while (under && !get().waiting) {
+      const at = under, mine = turn, now = useModel.getState().now, mark = await askModel((a) => a.touchMark(at.part, at.from, [at.way], null, null)), shape = mark && under === at ? await askModel((a) => a.touchFind(at.part, mark, touchSizes())) : null;
+      if (mine !== turn || now !== useModel.getState().now) return;
+      if (under !== at) continue;
+      set({ hover: shape && { part: at.part, shape } });
+      return;
+    }
+  } catch {
+    // Only a light: a click says what is wrong.
+  } finally {
+    lighting = false;
+  }
+}
+
+// Another tool, a cut, or another model: this one is over. While a place is being done the model changes by it.
+useModel.subscribe((s) => {
+  if (get().open && (!canTouch(s) || s.plane || s.places || s.choosing || s.plan || s.dots || s.base || s.mend || s.spots || s.dividing || s.marking || s.drawing || s.onPlate)) closeTouch();
+});

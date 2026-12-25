@@ -30,6 +30,7 @@ import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbL
 import { CLEANUP, closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { heal, healFind, healPaint, TriTree, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { asSaved, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
@@ -312,6 +313,23 @@ const fixed = new WeakSet<Mesh>();
  * leave the shape, but each line and limb is found by the triangles, and with others the same figure came apart otherwise (CX-62).
  */
 const planned = new WeakMap<Mesh, Mesh>();
+/** The colours of the model that is open, as touching them up by hand needs them. */
+let touchPaint: Promise<HealPaint | null> | null = null;
+const paintToTouch = (sizes: HealSizes): Promise<HealPaint | null> => (touchPaint ??= paintOf().then(({ paint }) => paint && placed && healPaint(placed, paint, sizes)));
+/** Colours only: the shape is that of the part it was before, so a click finds its place on the same tree. */
+const touchTrees = new WeakMap<Mesh, TriTree>(), touchedFrom = new WeakMap<Mesh, Mesh>();
+function touchTree(mesh: Mesh): TriTree {
+  const from = touchedFrom.get(mesh) ?? mesh;
+  let tree = touchTrees.get(from);
+  if (!tree) touchTrees.set(from, (tree = new TriTree(from.positions, from.indices)));
+  return tree;
+}
+/** Where a ray meets a part from outside, to a thousandth of a millimetre: it is stored with the step. */
+function touches(tree: TriTree, from: Vec3, way: Vec3): Vec3 | null {
+  let far = Infinity;
+  tree.ray(from, way, (_, d, side) => { if (side < 0 && d > 0 && d < far) far = d; });
+  return far < Infinity ? (from.map((v, k) => Math.round(1000 * (v + far * way[k]!)) / 1000) as Vec3) : null;
+}
 /** Where the check found each kind of fault, as it was opened. */
 let found = new Map<MeshIssueKind, Vec3[]>();
 interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
@@ -700,7 +718,7 @@ const api = {
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
-    triangleColours = objects = mixedTriangles = strayColours = readPicture = null;
+    triangleColours = objects = mixedTriangles = strayColours = readPicture = touchPaint = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -714,6 +732,7 @@ const api = {
     dropCutter();
     objects = null;
     parts.clear();
+    touchPaint = null;
     placed = { positions: place(file.positions, { scale, turns }), indices: file.indices };
     parts.set('0', connect(placed));
     const d = dataOf('0');
@@ -990,6 +1009,60 @@ const api = {
   },
   noReady: (): void => readyDesk.stop(),
 
+  /* Colours touched up by hand (CX-66). */
+  /** The colours to choose from, by a triangle that has each. Null when the model has none. Also gets all ready, so that the first click is quick. */
+  async touchColours(key: string, sizes: HealSizes): Promise<{ hex: string; triangle: number }[] | null> {
+    const paint = await paintToTouch(sizes);
+    touchTree(part(key));
+    return paint && paint.colours.map(({ rgb, triangle }) => ({ hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, triangle }));
+  },
+  /** A click (one way, no `radiusMm`) or a stroke, as places on the model. Null when it does not meet it. */
+  touchMark(key: string, eye: Vec3, ways: Vec3[], radiusMm: number | null, to: number | null): HealMark | null {
+    const tree = touchTree(part(key)), lines: Vec3[][] = [], apart = Math.max(2, 1.5 * (radiusMm ?? 0));
+    let last: Vec3 | null = null;
+    for (const w of ways) {
+      const p = touches(tree, eye, w);
+      // Over the edge to something further behind: another stretch.
+      if (p && last && Math.hypot(...p.map((v, k) => v - last![k]!)) <= apart) lines.at(-1)!.push(p);
+      else if (p) lines.push([p]);
+      last = p;
+    }
+    return lines.length ? { lines, ...(radiusMm !== null && { radiusMm, eye: eye.map((v) => Math.round(1000 * v) / 1000) as Vec3 }), ...(to !== null && { to }) } : null;
+  },
+  /** What a click would take. */
+  async touchFind(key: string, mark: HealMark, sizes: HealSizes): Promise<HealFound['shape'] | null> {
+    const mesh = part(key), paint = await paintToTouch(sizes), r = paint && healFind(mesh, paint, mark, sizes);
+    return r?.ok ? r.shape : null;
+  },
+  /**
+   * Gives places of the whole model another colour, one mark after the other. `key`: the part before the first of them. `on`: the part as all but
+   * the last left it. The result is called by how many marks there are. No part when the last one changes nothing.
+   */
+  async touch(key: string, marks: HealMark[], sizes: HealSizes, on?: string): Promise<{ part: PartData | null; why?: HealWhy }> {
+    const from = part(key), start = on === undefined ? from : part(on), paint = await paintToTouch(sizes);
+    if (!paint) throw new Error('The colours of this model could not be read, so nothing was changed.');
+    if (from.source.includes(-1)) throw new Error('Only the colours of the whole model can be touched up, before it is cut.');
+    const all = on === undefined ? marks : marks.slice(-1);
+    let mesh = start, why: HealWhy | undefined, under = planned.get(start);
+    for (const m of all) {
+      const r = heal(mesh, paint, m, sizes);
+      why = r.ok ? undefined : r.why;
+      if (r.ok) mesh = r.mesh as Mesh;
+    }
+    if (why || mesh === start) return { part: null, why: why ?? 'same' };
+    // A plan of the parts is made on the model as it was before it was made ready: that gets the same colours.
+    if (under) {
+      for (const m of all) { const r = heal(under, paint, m, sizes); if (r.ok) under = r.mesh as Mesh; }
+      planned.set(mesh, under);
+    } else if (fixed.has(start)) fixed.add(mesh);
+    touchedFrom.set(mesh, touchedFrom.get(start) ?? start);
+    const health = checked.get(start), name = `${key}.${marks.length}`;
+    if (health) checked.set(mesh, { ...health, triangles: mesh.source.length });
+    parts.set(name, mesh);
+    const d = dataOf(name);
+    return Comlink.transfer({ part: d }, buffersOf(d));
+  },
+
   /**
    * Check before printing (CX-49): what would go wrong with the parts as they are printed, with the holes for their pegs and their rooms
    * when `pegs`. `ways`: the ways out their cuts were planned with. `down`: how the part is printed, as it stands when missing. Changes nothing. Null when it was stopped by `noCheck`.
@@ -1024,7 +1097,9 @@ const api = {
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) return null;
     const p = paletteOf(placed, rgb, most), of = keys.map((k) => { const m = part(k); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
-    return p.colours.map((c, i) => ({ hex: `#${c.rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`, share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }));
+    return p.colours.map((c, i) => ({ hex: `#${c.rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`, share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
+      // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
+      .filter((ink) => Object.values(ink.parts).some((v) => v > splitterDefaults.heal.goneShare));
   },
 
   /** Which parts were joined, and where: also one that sits in a seat or on a plug with room cut all round it (up to the end gap). */

@@ -9,6 +9,7 @@
  */
 import { alongPicture, halved, longestSide, type PaintedPicture } from './alongPicture';
 import type { Local } from './cut';
+import { choiceShape } from './choice';
 import { evenLines, groupsOf, nearestOf, openSides, pieceOf, putBack, shadeGroups, spread, type AlongSizes, type ColourLineSizes } from './colourLines';
 import { paletteOf } from './palette';
 import { labOf, neighboursOf } from './regions';
@@ -25,6 +26,8 @@ export interface HealSizes {
   mostMm2: number;
   /** A smudge reaches so far beyond its patch, mm, and the colours round it are read so much further. */
   smudgeMm: number;
+  /** So much of the clean skin round it goes too: a picture blends its colours from one dot to the next, mm. */
+  rimMm: number;
   roundMm: number;
   /** Skin differs from the colour round the patch when it is further from it than this (CIE Lab, lightness less), or than its own spread there. */
   differs: number;
@@ -49,7 +52,7 @@ export interface HealPaint { rgb: Uint8Array; mixed: Uint8Array | null; picture?
 export interface HealColour { rgb: Vec3; triangle: number }
 /** Why nothing was done: the click is on no patch but a larger area, the skin has the colour round it already, or nothing of the model was met. */
 export type HealWhy = 'large' | 'same' | 'missed';
-export interface HealFound { ok: true; /** The skin that would change. */ shape: TriMesh; mm2: number }
+export interface HealFound { ok: true; /** The skin that would change, and its edge as pairs of points. */ shape: TriMesh & { edge: Float32Array }; mm2: number }
 export interface Healed { ok: true; mesh: Local; mm2: number }
 export interface HealFailed { ok: false; why: HealWhy }
 
@@ -64,6 +67,8 @@ const TRUST_MM = 2, OUTWARDS = 0.1, LOOSE = 0.05;
 const ON_MM = 0.02;
 /** Skin that turns more than this is folded there: the cosine of the angle. */
 const FOLD = 0.9;
+/** A stroke takes all of a patch that is up to so many times as large as what of it lies under the stroke. And a bit of a smudge, mm2. */
+const STROKE_MOST = 12, CRUMB_MM2 = 0.4;
 /** Beside a click on no patch of its own, skin this much like it counts to it. */
 const ALIKE = 9;
 
@@ -141,6 +146,20 @@ function cleanAs(lab: Float32Array, t: number, round: readonly Round[]): number 
   round.forEach((r, i) => { const d = far(lab, t, r.lab); if (d <= r.differs && d < off) { best = i; off = d; } });
   return best;
 }
+/** The triangles that share a corner with one: a bit of a smudge can hang on the rest by a corner only. */
+function aroundOf({ positions, indices: x }: TriMesh): (t: number) => number[] {
+  const first = new Int32Array(positions.length / 3 + 1);
+  for (const v of x) first[v + 1]!++;
+  for (let v = 1; v < first.length; v++) first[v]! += first[v - 1]!;
+  const at = first.slice(), of = new Int32Array(x.length);
+  x.forEach((v, i) => { of[at[v]!++] = Math.floor(i / 3); });
+  return (t) => [0, 1, 2].flatMap((k) => { const v = x[3 * t + k]!; return Array.from(of.subarray(first[v]!, first[v + 1]!)); });
+}
+/** Takes small bits along that hang on what is taken by a corner only. */
+function crumbs(mesh: TriMesh, near: Int32Array, on: Uint8Array, takes: (t: number) => boolean): void {
+  const beside = aroundOf(mesh), was = on.slice();
+  for (const g of groupsOf(Uint8Array.from(on, (_, t) => Number(takes(t))), near, (v) => v === 1)) if (g.reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0) < CRUMB_MM2 && g.some((t) => beside(t).some((o) => was[o]))) for (const t of g) on[t] = 1;
+}
 const areasOf = (m: TriMesh): Float64Array => Float64Array.from({ length: m.indices.length / 3 }, (_, t) => triangleArea(m.positions, m.indices, t));
 
 /** What a mark takes: the skin with the wrong colour. */
@@ -167,6 +186,12 @@ function lookAt(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealSizes,
   if (brush) {
     core = under(fine, near, mark, 0);
     if (!core.includes(1)) return { ok: false, why: 'missed' };
+    // A stroke that lies mostly on one patch means that patch.
+    const sum = (l: readonly number[]): number => l.reduce((s, t) => s + area[t]!, 0), stroke = sum([...core.keys()].filter((t) => core[t]));
+    if (mark.to === undefined) for (const g of groupsOf(kinds, near, () => true)) {
+      const over = sum(g.filter((t) => core[t])), all = sum(g);
+      if (over >= 0.5 * stroke && all <= Math.min(sizes.mostMm2, STROKE_MOST * over) && g.every((t) => [0, 1, 2].every((k) => near[3 * t + k]! >= 0))) for (const t of g) core[t] = 1;
+    }
   } else {
     const start = nearestTo(fine, points[0]!), flood = (same: (t: number) => boolean): Uint8Array | null | 'edge' => {
       const on = new Uint8Array(n), list = [start];
@@ -216,10 +241,12 @@ function lookAt(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealSizes,
   // The smudge: skin in another shade than what is round it, as far as it hangs on the patch.
   if (mark.to === undefined || !brush) {
     const ours = new Set(round.map((c) => c.kind)), list = [...wrong.keys()].filter((t) => wrong[t]);
+    const more = (o: number): boolean => !wrong[o] && off[o]! <= sizes.smudgeMm && ours.has(kinds[o]!) && cleanAs(lab, o, round) < 0;
     for (const t of list) for (let k = 0; k < 3; k++) {
       const o = near[3 * t + k]!;
       if (o >= 0 && !wrong[o] && off[o]! <= sizes.smudgeMm && ours.has(kinds[o]!) && cleanAs(lab, o, round) < 0) { wrong[o] = 1; list.push(o); }
     }
+    crumbs(fine, near, wrong, more);
   } else wrong.set(core);
   return { piece, base: whole, flat, fine, own, lab, kinds, from, near, core, wrong, round, off };
 }
@@ -324,14 +351,7 @@ const someOf = <T>(list: readonly T[], most: number): T[] => (list.length <= mos
 export function healFind(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealSizes): HealFound | HealFailed {
   const l = lookAt(mesh, paint, mark, sizes);
   if ('ok' in l) return l;
-  const { positions: p, indices: x } = l.fine, to = new Map<number, number>(), positions: number[] = [], indices: number[] = [];
-  let mm2 = 0;
-  l.wrong.forEach((v, t) => {
-    if (!v) return;
-    mm2 += triangleArea(p, x, t);
-    for (let k = 0; k < 3; k++) { const c = x[3 * t + k]!; if (!to.has(c)) { to.set(c, positions.length / 3); positions.push(p[3 * c]!, p[3 * c + 1]!, p[3 * c + 2]!); } indices.push(to.get(c)!); }
-  });
-  return { ok: true, shape: { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, mm2 };
+  return { ok: true, shape: choiceShape(l.fine, l.near, l.wrong), mm2: l.wrong.reduce((s, v, t) => s + (v ? triangleArea(l.fine.positions, l.fine.indices, t) : 0), 0) };
 }
 
 /** Gives the skin of one mark its new colour. The surface and its volume stay. */
@@ -351,9 +371,10 @@ export function heal(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealS
   const known = new Map<number, number>(), clean = (r: number, g: number, b: number): number => { const at = (r << 16) | (g << 8) | b; let is = known.get(at); if (is === undefined) known.set(at, (is = cleanAs(labOf(Uint8Array.of(r, g, b)), 0, round))); return is < 0 ? 100 + paint.kind(r, g, b) : is; };
   const plain = brush && chosen !== undefined, cut = paint.picture && !plain ? alongPicture(base, flat, mixed, clean, paint.picture, sizes.picture.stepMm, zone) : { mesh: base, rgb: flat, from: Int32Array.from(zone, (_, t) => t) };
   let fine = cut.mesh;
-  const own = cut.rgb, lab = labOf(own), n = fine.source.length, parent = cut.from, near = neighboursOf(fine.indices, fine.positions.length / 3);
-  const shade = Int16Array.from({ length: n }, (_, t) => cleanAs(lab, t, round)), kind = Uint8Array.from({ length: n }, (_, t) => paint.kind(own[3 * t]!, own[3 * t + 1]!, own[3 * t + 2]!));
-  const isIn = brush ? under(fine, near, mark, 0) : new Uint8Array(n);
+  let own = cut.rgb, lab = labOf(own), n = fine.source.length, near = neighboursOf(fine.indices, fine.positions.length / 3);
+  const parent = cut.from;
+  let shade = Int16Array.from({ length: n }, (_, t) => cleanAs(lab, t, round)), kind = Uint8Array.from({ length: n }, (_, t) => paint.kind(own[3 * t]!, own[3 * t + 1]!, own[3 * t + 2]!));
+  let isIn = brush ? under(fine, near, mark, 0) : new Uint8Array(n);
   if (!plain) {
     // Of a triangle on which some of a colour goes and some stays, all of it that is not clean goes.
     const list: number[] = [], core = new Uint8Array(base.source.length), wrongOne = (t: number): boolean => zone[parent[t]!]! > 0 && shade[t]! < 0 && !kept.has(key(parent[t]!, kind[t]!));
@@ -362,10 +383,29 @@ export function heal(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealS
     l.core.forEach((v, t) => { if (v) its.add(kinds[t]!); });
     for (let t = 0; t < n; t++) if (isIn[t] || (!brush && core[parent[t]!] && its.has(kind[t]!) && (wrongOne(t) || goes.has(key(parent[t]!, kind[t]!)) && !stays.has(key(parent[t]!, kind[t]!))))) { isIn[t] = 1; list.push(t); }
     for (const t of list) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !isIn[o] && wrongOne(o)) { isIn[o] = 1; list.push(o); } }
+    crumbs(fine, near, isIn, (t) => !isIn[t] && shade[t]! < 0);
     // Bits left in it.
     for (const g of groupsOf(isIn, near, (v) => v === 0)) if (g.length < n / 2 && g.every((t) => [0, 1, 2].every((k) => near[3 * t + k]! >= 0)) && g.reduce((s, t) => s + triangleArea(fine.positions, fine.indices, t), 0) < sizes.holeMm2) for (const t of g) isIn[t] = 1;
   }
   if (!isIn.includes(1)) return { ok: false, why: 'same' };
+  if (!plain) {
+    // A picture blends its colours from one dot to the next: a narrow rim of the skin round it goes too, or the patch would leave its outline.
+    const { positions: p, indices: x } = fine, edge = new Set<number>(), beside = new Uint8Array(n), f = new Float64Array(p.length / 3).fill(NaN), corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], rims: [Vec3, Vec3][] = [], rim = sizes.rimMm;
+    isIn.forEach((v, t) => { if (v) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !isIn[o]) { const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!; edge.add(a).add(b); rims.push([corner(a), corner(b)]); } } });
+    const at = spread(fine, [...edge], 2 * rim);
+    for (let t = 0; t < n; t++) if (!isIn[t] && shade[t]! >= 0 && [0, 1, 2].some((k) => at[x[3 * t + k]!]! < 2 * rim)) beside[t] = 1;
+    beside.forEach((v, t) => { if (v) for (let k = 0; k < 3; k++) { const c = x[3 * t + k]!; if (f[c] !== f[c]) { const q = corner(c), d = edge.has(c) ? rim : rim - Math.min(...rims.map((l) => offLine(q, l))); f[c] = Math.abs(d) < ON_MM ? 0 : d; } } });
+    const wider = divided(fine, f, () => 0, (t) => beside[t] === 1), of = wider.mesh.source, next = wider.mesh, was = { isIn, shade, kind, own, source: fine.source };
+    n = of.length;
+    fine = { ...next, source: of.map((t) => was.source[t]!) };
+    isIn = Uint8Array.from(of, (s, t) => (was.isIn[s] || (beside[s] && [0, 1, 2].reduce((m, k) => m + (f[next.indices[3 * t + k]!] ?? 0), 0) > 0) ? 1 : 0));
+    shade = Int16Array.from(of, (s) => was.shade[s]!);
+    kind = Uint8Array.from(of, (s) => was.kind[s]!);
+    own = Uint8Array.from({ length: 3 * n }, (_, i) => was.own[3 * of[Math.floor(i / 3)]! + (i % 3)]!);
+    lab = labOf(own);
+    near = neighboursOf(fine.indices, fine.positions.length / 3);
+  }
+  const asCut = fine;
 
   // What the skin round it can lend, the nearest first.
   const facing = [0, 0, 0] as Vec3, points = new Set<number>();
@@ -421,7 +461,7 @@ export function heal(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealS
       const some = pieceOf(mine, colour, [...seeds], 2 * sizes.lines.mostMm + 3.5), even = evenLines(some.mesh, some.paint, sizes.lines, paint.picture ? sizes.picture : undefined, (q) => q.some((c) => rim.has(nameOf(c))));
       if (even.lines) ({ mesh: last, paint: paints } = putBack(mine, colour, some, even.mesh, even.paint));
     }
-    const lent = round.map((r, i) => { const l = about.filter(({ t }) => shade[t] === i && !(cut.mesh.source[t]! >= 0 && mixed[cut.mesh.source[t]!])); return { kind: r.kind, list: someOf(l.slice(0, 4 * MOST_LENT), MOST_LENT).map(({ t }) => ({ at: middleOf(cut.mesh, t), s: model(cut.mesh.source[t]!) })) }; });
+    const lent = round.map((r, i) => { const l = about.filter(({ t }) => shade[t] === i && !(asCut.source[t]! >= 0 && mixed[asCut.source[t]!])); return { kind: r.kind, list: someOf(l.slice(0, 4 * MOST_LENT), MOST_LENT).map(({ t }) => ({ at: middleOf(asCut, t), s: model(asCut.source[t]!) })) }; });
     /** The shade the skin round a place has, nearer skin counting more, as the triangle that has it. */
     const shadeAt = (q: Vec3, of: number): number => {
       const list = lent.filter((r) => r.kind === of).flatMap((r) => r.list), sum = [0, 0, 0, 0];
@@ -432,8 +472,15 @@ export function heal(mesh: Local, paint: HealPaint, mark: HealMark, sizes: HealS
       return best;
     };
     let mm2 = 0;
+    const partly = new Set<number>();
+    if (!plain) made.forEach((v, t) => { if (v) partly.add(fine.source[t]!); });
     const source = Int32Array.from(last.source, (o, t) => {
-      if (!made[o] && paints[t] === colour[o]) return fine.source[o]!;
+      const s = fine.source[o]!;
+      if (!made[o] && paints[t] === colour[o]) {
+        // What is left of a triangle whose wrong colour went: for a list of colours and a printer it still counted as that one.
+        if (s < 0 || !partly.has(s) || shade[now[o]!]! < 0 || paint.kind(paint.rgb[3 * s]!, paint.rgb[3 * s + 1]!, paint.rgb[3 * s + 2]!) === colour[o]) return s;
+        return madeLike(shadeAt(middleOf(last, t), colour[o]!));
+      }
       mm2 += triangleArea(last.positions, last.indices, t);
       const of = paints[t]!;
       if (chosen !== undefined && of === wants && made[o]) return madeLike(chosen);
