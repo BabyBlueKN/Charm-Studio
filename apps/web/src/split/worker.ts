@@ -20,7 +20,7 @@ import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
-import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './figure';
+import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
@@ -31,7 +31,7 @@ import { CLEANUP, closedParts, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn,
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
-import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { colourCandidates, colourParts, findLimbs, severalColours, withoutShades, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { asSaved, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -1277,7 +1277,26 @@ const api = {
     const sizes = { ...D.wayUp, ...D.autoSplit, ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 };
     // The colour of each triangle as in the file, for the rim of small areas such as the silver edge of an eye.
     const own = (t: number): [number, number, number] | null => { const s = lies[t]!, f = Math.max(s, likeOf(s)); return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
-    if (paint) candidates.push(...colourCandidates(mesh, paint, sizes, own));
+    // A figure of several large colours, hair, skin and a dress, has no body colour to take the others off: each thing on it is a part.
+    let many: ColourPart[] | null = null;
+    if (paint && rgb && placed) {
+      const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most, D.manyColours.paletteOne), beside = neighboursOf(mesh.indices, mesh.positions.length / 3);
+      const fine = withoutShades(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), D.manyColours, own, beside);
+      if (severalColours(mesh, fine, D.manyColours)) {
+        many = colourParts(mesh, fine, D.manyColours, beside);
+        paint = fine;
+        for (const q of many) for (const t of q.fringe) paint[t] = q.colour;
+        colours = c.map((q) => q.rgb);
+        // Without the body, the largest. What lies on a part goes with it unless it comes off by itself, as an eye on a face.
+        many.forEach((q, i) => {
+          if (!i) return;
+          const on = q.triangles.slice(), around = [...q.beside.values()].reduce((a, b) => a + b, 0);
+          for (const [j, l] of q.beside) if (many![j]!.kind === 'small' && l > 0.9 * [...many![j]!.beside.values()].reduce((a, b) => a + b, 0) && l < 0.9 * around) many![j]!.triangles.forEach((v, t) => { if (v) on[t] = 1; });
+          candidates.push({ kind: 'colour', name: '', triangles: on, ...(q.kind !== 'small' && { own: true }) });
+        });
+      }
+    }
+    if (paint && !many) candidates.push(...colourCandidates(mesh, paint, sizes, own));
     // Which way the figure faces: from its eyes where there is a pair, else from its shape (lead review of CX-37, finding 4).
     const eyesFront = paint ? frontFromEyes(mesh, candidates.filter((c) => c.kind === 'colour'), total) : undefined;
     const limbs = findLimbs(mesh, { ...D.limbs, ...(eyesFront && { front: eyesFront }) }), skin = skinFor(mesh), flat = { ...D.flatCut, overhangDeg: D.wayUp.overhangDeg, supportShare: D.partPlan.supportShare, visibleTimes: D.partPlan.visibleTimes };
@@ -1288,7 +1307,7 @@ const api = {
     // Limbs of the colour of the body stay on it, and what has a colour of its own comes off instead (owner, 2026-12-22): eyes, a mouth,
     // a belly, the claws in front of a foot, the flame a tail ends in. Light and shade painted into the colour of the body are no colour.
     const near = paint ? neighboursOf(mesh.indices, mesh.positions.length / 3) : null, stand = new Map<Uint8Array, Stand>(), ends = new Map<Uint8Array, Plane>(), strips = new Set<Uint8Array>();
-    const one = paint ? oneBody(mesh, paint, colours, limbs, D.oneBody) : null, joints: PlanJoint[] = limbs.map((l, i) => ({ ...l, name: limbName(l.kind, l.tip, frame), stays: !!one?.stays[i] }));
+    const one = paint && !many ? oneBody(mesh, paint, colours, limbs, D.oneBody) : null, joints: PlanJoint[] = many ? [] : limbs.map((l, i) => ({ ...l, name: limbName(l.kind, l.tip, frame), stays: !!one?.stays[i] }));
     if (paint && near && one && one.body >= 0) {
       paint = one.paint;
       // The flame a tail ends in: by its colour on that limb, else by an area of several colours.
@@ -1407,7 +1426,7 @@ const api = {
     // cut along its own edge, and says so. A shell is then cut along its rim (owner, 2026-12-21: "tapered inward then flat, then
     // connect using pegs"); the plane is kept for when that cut cannot be made. The plan shows what comes off along the rim.
     const shells: Uint8Array[] = [];
-    if (paint) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
+    if (paint && !many) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
       const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
       if (!cut) continue;
       if (cut.biteMm2 > D.flatCut.shellMostBite * areaOf(c.triangles)) {
@@ -1481,13 +1500,14 @@ const api = {
     // large areas such as a shell, and last a straight cut through what is left. Limbs come off before a shell (owner, 2026-12-21): a
     // tail that comes out from under a shell is then a part of its own, and the shell's plane cuts only what is left.
     const rank = (i: { kind: string; triangles?: Uint8Array; flat?: boolean }): number => (i.kind === 'plane' ? 3 : small(i) ? 0 : i.kind === 'limb' ? 1 : strips.has(i.triangles!) ? 2.5 : 2);
-    nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
+    if (many) nameParts(mesh, many, colours, frame).forEach((name, i) => { if (i) Object.assign(candidates[i - 1]!, { name, ...(name.endsWith(' eye') && { own: true, pair: 'eyes' }) }); });
+    else nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
     const ranks = new Map(candidates.map((c) => [c, rank(c)]));
     candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
     const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
     // The ones that pay, at most as many as allowed: limbs first, then the eyes and the mouth, then the ones that save most, a mirrored pair both or neither.
-    const taken = withinRoom(ideas, Math.max(0, most - 1), (i) => /(^| )eye$|^Mouth$/.test(i.name) || (!!one && one.body >= 0 && i.why === 'natural'));
+    const taken = withinRoom(ideas, Math.max(0, most - 1), (i) => /(^| )eye$|^Mouth$/.test(i.name) || ((!!many || (!!one && one.body >= 0)) && i.why === 'natural'));
     const order = new Map(ideas.map((i, k) => [i, k]));
     const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     // How many main colours the body has once the parts of the plan are off, with what else stays on it.

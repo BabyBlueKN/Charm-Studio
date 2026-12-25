@@ -1,0 +1,300 @@
+/**
+ * The parts of a figure of several large colours, such as a doll in a gown (owner, 2026-12-24): one area for each thing a person would
+ * name. An area has one colour, or takes in what belongs to it: stripes of two colours that take turns inside one shape (a sleeve), and
+ * what lies in small pieces close together (an eye with its pupil). Skin and hair never join because they touch. Colours painted by a
+ * picture run over their borders and have wrong spots: those are closed, and a border goes to the groove when there is one near it.
+ * A figure of one body colour is planned by `colourCandidates` and `oneBody` as before; `severalColours` tells the two apart.
+ */
+import { labOf, neighboursOf } from './regions';
+import { triangleArea } from './topology';
+import type { TriMesh, Vec3 } from './types';
+
+/** Lengths are for a figure 150 mm tall and grow with it. */
+export interface ManyColourSizes {
+  /** Colours nearer than this are one (`paletteOf`): nearer than for the filaments, as tanned skin and brown hair are two things. */
+  paletteOne: number;
+  /** A colour with at least this share of the skin is a large one. */
+  largeShare: number;
+  /** So many large colours besides the largest make a figure of several colours... */
+  leastLarge: number;
+  /** ...when the largest covers less than this of the head, as a dress does... */
+  mostOnHead: number;
+  /** ...or less than this of the lower part, as hair does. */
+  mostBelow: number;
+  /** This much of the height from the top counts as the head, and as much from the ground as the lower part. */
+  headShare: number;
+  /** Two colours are one in light and shade when their hues are within this, degrees, and their lightness is within `shadeLight` of each other... */
+  shadeDeg: number;
+  shadeLight: number;
+  /** ...or runs over from one to the other: the step where they meet is less than this share of the way between them. */
+  softShare: number;
+  /** Below this strength a colour is a grey, and only its lightness counts. */
+  greyStrength: number;
+  /** Stripes and what else lies this close to a border on both sides are thin: half the width of the widest stripe, mm. */
+  thinMm: number;
+  /** Thin pieces of two colours or more that cover something wider than this many times `thinMm` all round are one patterned thing. */
+  patternTimes: number;
+  /** A piece smaller than this share of the skin is a small thing, or a wrong spot. */
+  smallShare: number;
+  /** A small thing is a part of its own only from this size, mm2 (as printed)... */
+  leastMm2: number;
+  /** ...and when at least this share of its edge lies in a groove, as that of a flower laid on... */
+  grooveShare: number;
+  /** ...or two colours cover this share of it each, as those of an eye: a wrong spot has one. */
+  secondShare: number;
+  /** A small plain piece goes with a patterned thing that has its colour and this much of its edge. */
+  cuffShare: number;
+  /** Borders are evened over this, mm. */
+  evenMm: number;
+  /** The skin bends inward this much per mm in a groove: from the first on it counts, from the second on fully. */
+  groove: readonly [number, number];
+}
+/** `large`: a thing of one colour. `pattern`: of colours that take turns. `small`: a flower, an eye. */
+export interface ColourPart { triangles: Uint8Array; kind: 'large' | 'pattern' | 'small'; areaMm2: number; /** The palette colour most of it has. */ colour: number; /** The parts it touches, by their place in the list, with the length of the line between them, mm. */ beside: ReadonlyMap<number, number>; /** Of a part of one colour: what along its edge is painted in another one, as colours run over a border. It takes the colour of the part when it is cut off. */ fringe: Uint32Array }
+
+const corner = (p: Float32Array, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
+
+/** Each colour of the palette as the largest one that it is in light or shade. 255 stays 255. `rgb`: the colour of each triangle, to see how the two meet. */
+export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonly (readonly [number, number, number])[], sizes: Pick<ManyColourSizes, 'shadeDeg' | 'shadeLight' | 'softShare' | 'greyStrength'>, rgb?: (t: number) => readonly [number, number, number] | null, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, k = colours.length, lab = labOf(Uint8Array.from(colours.flat())), area = new Float64Array(k), step = new Float64Array(k * k), long = new Float64Array(k * k);
+  const of = (i: number): Vec3 => [lab[3 * i]!, lab[3 * i + 1]!, lab[3 * i + 2]!], apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const seen = rgb ? labOf(Uint8Array.from({ length: 3 * n }, (_, i) => rgb((i / 3) | 0)?.[i % 3] ?? 0)) : null, labAt = (t: number): Vec3 => [seen![3 * t]!, seen![3 * t + 1]!, seen![3 * t + 2]!];
+  for (let t = 0; t < n; t++) {
+    const a = paint[t]!;
+    if (a === 255) continue;
+    area[a]! += triangleArea(p, x, t);
+    if (seen) for (let j = 0; j < 3; j++) {
+      const o = near[3 * t + j]!, b = o > t ? paint[o]! : 255;
+      if (b === 255 || b === a) continue;
+      const u = labAt(t), v = labAt(o), l = apart(corner(p, x[3 * t + j]!), corner(p, x[3 * t + ((j + 1) % 3)]!)), i = Math.min(a, b) * k + Math.max(a, b);
+      step[i]! += l * apart(u, v);
+      long[i]! += l;
+    }
+  }
+  const strong = (c: Vec3): number => Math.hypot(c[1], c[2]), to = colours.map((_, i) => i), order = to.slice().sort((a, b) => area[b]! - area[a]!), heads: number[] = [];
+  for (const i of order) {
+    const c = of(i), head = heads.find((h) => {
+      const d = of(h), grey = strong(c) < sizes.greyStrength || strong(d) < sizes.greyStrength;
+      if (grey ? Math.max(strong(c), strong(d)) >= 1.5 * sizes.greyStrength : Math.abs(((Math.atan2(c[2], c[1]) - Math.atan2(d[2], d[1]) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) > (sizes.shadeDeg * Math.PI) / 180) return false;
+      const e = Math.min(i, h) * k + Math.max(i, h);
+      return Math.abs(c[0] - d[0]) <= sizes.shadeLight && Math.abs(strong(c) - strong(d)) <= sizes.shadeLight || (long[e]! > 0 && step[e]! / long[e]! < sizes.softShare * apart(c, d));
+    });
+    if (head === undefined) heads.push(i);
+    else to[i] = head;
+  }
+  return Uint8Array.from(paint, (c) => (c === 255 ? 255 : to[c]!));
+}
+
+/** Whether a figure has several large colours, a dress, hair and skin, and not one body colour that its head and its lower part both have. `paint`: without shades. */
+export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uint8Array, sizes: Pick<ManyColourSizes, 'largeShare' | 'leastLarge' | 'mostOnHead' | 'mostBelow' | 'headShare'>): boolean {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
+  const third = sizes.headShare * (hi - lo), sum = new Map<number, number>(), up = new Map<number, number>(), down = new Map<number, number>();
+  let all = 0, top = 0, low = 0;
+  for (let t = 0; t < x.length / 3; t++) {
+    const c = paint[t]!;
+    if (c === 255) continue;
+    const a = triangleArea(p, x, t), z = (p[3 * x[3 * t]! + 2]! + p[3 * x[3 * t + 1]! + 2]! + p[3 * x[3 * t + 2]! + 2]!) / 3;
+    sum.set(c, (sum.get(c) ?? 0) + a);
+    all += a;
+    if (z > hi - third) { up.set(c, (up.get(c) ?? 0) + a); top += a; }
+    if (z < lo + third) { down.set(c, (down.get(c) ?? 0) + a); low += a; }
+  }
+  const [main, ...rest] = [...sum].sort((a, b) => b[1] - a[1]);
+  return !!main && rest.filter(([, a]) => a >= sizes.largeShare * all).length >= sizes.leastLarge && ((up.get(main[0]) ?? 0) < sizes.mostOnHead * top || (down.get(main[0]) ?? 0) < sizes.mostBelow * low);
+}
+
+/** How much of a groove each side of each triangle lies in, 0 to 1: how fast the evened skin bends inward across it. */
+export function groovesOf({ positions: p, indices: x }: TriMesh, near: Int32Array, [from, full]: readonly [number, number], mmScale = 1): Float32Array {
+  const n = x.length / 3, out = new Float32Array(3 * n), mid = new Float32Array(3 * n);
+  const raw = new Float32Array(3 * n), normal = new Float32Array(3 * n);
+  for (let t = 0; t < n; t++) {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, u = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], v = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
+    raw[3 * t] = u[1]! * v[2]! - u[2]! * v[1]!;
+    raw[3 * t + 1] = u[2]! * v[0]! - u[0]! * v[2]!;
+    raw[3 * t + 2] = u[0]! * v[1]! - u[1]! * v[0]!;
+    for (let k = 0; k < 3; k++) mid[3 * t + k] = (p[a + k]! + p[b + k]! + p[c + k]!) / 3;
+  }
+  // One round over the neighbours, weighted by area: the facets of a coarse place are no grooves.
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { let s = 2 * raw[3 * t + k]!; for (let j = 0; j < 3; j++) { const o = near[3 * t + j]!; if (o >= 0) s += raw[3 * o + k]!; } normal[3 * t + k] = s; }
+  for (let t = 0; t < n; t++) { const l = Math.hypot(normal[3 * t]!, normal[3 * t + 1]!, normal[3 * t + 2]!) || 1; for (let k = 0; k < 3; k++) normal[3 * t + k]! /= l; }
+  for (let t = 0; t < n; t++) for (let j = 0; j < 3; j++) {
+    const o = near[3 * t + j]!;
+    if (o < 0) continue;
+    const d = [0, 1, 2].map((k) => mid[3 * o + k]! - mid[3 * t + k]!), l = Math.hypot(...d) || 1, rise = d.reduce((s, v, k) => s + v * (normal[3 * t + k]! - normal[3 * o + k]!), 0) / l;
+    if (rise <= 0) continue;
+    // Bent inward: the neighbour rises on the side the skin looks to. Per mm, not over less than half a mm.
+    const turn = rise / Math.max(0.5, l / mmScale);
+    out[3 * t + j] = Math.min(1, Math.max(0, (turn - from) / (full - from)));
+  }
+  return out;
+}
+
+/** The parts, largest first; no triangle is in two of them. A small thing that is no part of its own is in the one around it. */
+export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): ColourPart[] {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, area = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t)), all = area.reduce((a, b) => a + b, 0), mid = new Float32Array(3 * n);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
+  const mm = Math.max(1e-6, (hi - lo) / 150), thin = sizes.thinMm * mm;
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) mid[3 * t + k] = (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  const long = (a: number, b: number): number => Math.hypot(mid[3 * a]! - mid[3 * b]!, mid[3 * a + 1]! - mid[3 * b + 1]!, mid[3 * a + 2]! - mid[3 * b + 2]!);
+  const side = (t: number, k: number): number => { const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); };
+  /** How far over the skin from `start`, out to `most`, through what `may` be gone through from one to the next. */
+  const reach = (start: readonly number[], most: number, may: (t: number, o: number) => boolean): Float32Array => {
+    const far = new Float32Array(n).fill(Infinity);
+    let todo = start.slice();
+    for (const t of todo) far[t] = 0;
+    while (todo.length) {
+      const next: number[] = [];
+      for (const t of todo) for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0 || !may(t, o)) continue;
+        const d = far[t]! + long(t, o);
+        if (d < far[o]! - 1e-5 && d <= most) { far[o] = d; next.push(o); }
+      }
+      todo = next;
+    }
+    return far;
+  };
+  /** Joined pieces of one label. */
+  const piecesOf = (label: Int32Array): { of: Int32Array; list: { label: number; ts: number[]; area: number }[] } => {
+    const of = new Int32Array(n).fill(-1), list: { label: number; ts: number[]; area: number }[] = [];
+    for (let s = 0; s < n; s++) {
+      if (of[s]! >= 0 || label[s]! < 0) continue;
+      const ts = [s], id = list.length;
+      let sum = 0;
+      of[s] = id;
+      for (let i = 0; i < ts.length; i++) {
+        const t = ts[i]!;
+        sum += area[t]!;
+        for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o]! < 0 && label[o] === label[s]) { of[o] = id; ts.push(o); } }
+      }
+      list.push({ label: label[s]!, ts, area: sum });
+    }
+    return { of, list };
+  };
+  const label = Int32Array.from(paint, (c) => (c === 255 ? -1 : c)), groove = groovesOf(mesh, near, sizes.groove, mm);
+
+  // Thin: further than its own width from any place of its colour that is wide. Stripes, the rings of an eye, and the ragged edge of anything.
+  const edge: number[] = [];
+  for (let t = 0; t < n; t++) if (label[t]! >= 0 && [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && label[o]! >= 0 && label[o] !== label[t]; })) edge.push(t);
+  const same = (t: number, o: number): boolean => label[t] === label[o], fromEdge = reach(edge, thin, same), wide: number[] = [];
+  for (let t = 0; t < n; t++) if (label[t]! >= 0 && fromEdge[t] === Infinity) wide.push(t);
+  const fromWide = reach(wide, 1.4 * thin, same), isThin = Uint8Array.from(label, (c, t) => (c >= 0 && fromWide[t] === Infinity ? 1 : 0));
+  // A patterned thing is thin all over and wide itself; a ragged edge is not.
+  const rim: number[] = [];
+  for (let t = 0; t < n; t++) if (isThin[t] && [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && !isThin[o]; })) rim.push(t);
+  const within = (t: number, o: number): boolean => isThin[t] === 1 && isThin[o] === 1, broad = sizes.patternTimes * thin, fromRim = reach(rim, broad, within), heart: number[] = [];
+  for (let t = 0; t < n; t++) if (isThin[t] && fromRim[t] === Infinity) heart.push(t);
+  // It goes on through its own colours only, to the cuff of a sleeve, and not into the ragged edge of what is beside it.
+  const hearts = piecesOf(Int32Array.from(isThin, (v) => (v ? 1 : -1))).of, inHeart = new Map<number, Map<number, number>>();
+  for (const t of heart) { const m = inHeart.get(hearts[t]!) ?? new Map<number, number>(); m.set(label[t]!, (m.get(label[t]!) ?? 0) + area[t]!); inHeart.set(hearts[t]!, m); }
+  const its = (t: number): boolean => { const m = inHeart.get(hearts[t]!); return !!m && (m.get(label[t]!) ?? 0) > 0.1 * [...m.values()].reduce((a, b) => a + b, 0); };
+  const fromHeart = reach(heart, 3 * broad, (t, o) => within(t, o) && (its(o) || fromRim[o] === Infinity)), PATTERN = 1000, zone = piecesOf(Int32Array.from(fromHeart, (d) => (d < Infinity ? 1 : -1)));
+  zone.list.forEach((z, i) => { if (new Set(z.ts.map((t) => label[t])).size > 1) for (const t of z.ts) label[t] = PATTERN + i; });
+
+  // What is small: together with small pieces it touches, a thing of its own or a spot that takes the colour around it.
+  const settle = (round: number): boolean => {
+    const { of, list } = piecesOf(label), small = list.map((q) => q.area < sizes.smallShare * all), touch = list.map(() => new Map<number, number>()), around = list.map(() => 0), deep = list.map(() => 0);
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!, a = of[t]!;
+      if (o < 0 || a < 0 || of[o]! < 0 || of[o] === a) continue;
+      const l = side(t, k);
+      touch[a]!.set(of[o]!, (touch[a]!.get(of[o]!) ?? 0) + l);
+      around[a]! += l;
+      deep[a]! += l * groove[3 * t + k]!;
+    }
+    const seen = new Set<number>(), next = label.slice();
+    list.forEach((_, i) => {
+      if (!small[i] || seen.has(i)) return;
+      const group = [i];
+      seen.add(i);
+      for (let g = 0; g < group.length; g++) for (const [o, l] of touch[group[g]!]!) if (small[o] && !seen.has(o) && l > 0.15 * Math.min(around[o]!, around[group[g]!]!)) { seen.add(o); group.push(o); }
+      const inside = new Set(group), sum = group.reduce((s, g) => s + list[g]!.area, 0);
+      let outer = 0, sunk = 0;
+      const beside = new Map<number, number>();
+      for (const g of group) for (const t of list[g]!.ts) for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0 || of[o]! < 0 || inside.has(of[o]!)) continue;
+        const l = side(t, k);
+        outer += l;
+        // The groove lies on the line or close by it: colours run over it.
+        sunk += l * Math.max(groove[3 * t + k]!, ...[t, o].flatMap((q) => [0, 1, 2].map((j) => groove[3 * q + j]!)));
+        beside.set(of[o]!, (beside.get(of[o]!) ?? 0) + l);
+      }
+      const patterned = group.some((g) => list[g]!.label >= PATTERN), by = new Map<number, number>();
+      for (const g of group) for (const t of list[g]!.ts) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!);
+      const mixed = [...by.values()].filter((a) => a >= sizes.secondShare * sum).length > 1;
+      // A plain piece in a colour of the patterned thing it lies against is of that thing: the cuff of a striped sleeve.
+      const main = [...by].sort((a, b) => b[1] - a[1])[0]![0], cuff = patterned ? undefined : [...beside].find(([q, l]) => list[q]!.label >= PATTERN && l > sizes.cuffShare * outer && list[q]!.ts.reduce((a, t) => a + (paint[t] === main ? area[t]! : 0), 0) > 0.1 * list[q]!.area);
+      if (cuff) for (const g of group) for (const t of list[g]!.ts) next[t] = list[cuff[0]]!.label;
+      else if (sum >= sizes.leastMm2 && (patterned || mixed || sunk >= sizes.grooveShare * outer)) {
+        // One label for all of it.
+        const first = group.reduce((m, g) => (list[g]!.area > list[m]!.area ? g : m), i), to = patterned || group.length > 1 ? 2 * PATTERN + i + round * PATTERN * 100 : list[first]!.label;
+        for (const g of group) for (const t of list[g]!.ts) next[t] = to;
+      } else if (beside.size) {
+        const to = [...beside].sort((a, b) => b[1] - a[1])[0]![0];
+        for (const g of group) for (const t of list[g]!.ts) next[t] = list[to]!.label;
+      }
+    });
+    const moved = next.some((v, t) => v !== label[t]);
+    label.set(next);
+    return moved;
+  };
+  settle(0);
+  evenLabels(mesh, label, area, groove, sizes.evenMm * mm, near);
+  // What is given to a spot that is itself given away goes on with it.
+  for (let round = 1; round < 5 && settle(round); round++);
+  const { list } = piecesOf(label), of = new Int32Array(n).fill(-1), kept = list.filter((q) => q.area >= sizes.leastMm2).sort((q, r) => r.area - q.area), beside = kept.map(() => new Map<number, number>());
+  kept.forEach((q, i) => { for (const t of q.ts) of[t] = i; });
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!, i = of[t]!, j = o < 0 ? -1 : of[o]!; if (i >= 0 && j >= 0 && i !== j) beside[i]!.set(j, (beside[i]!.get(j) ?? 0) + side(t, k)); }
+  return kept.map((q, i): ColourPart => {
+    const triangles = new Uint8Array(n), by = new Map<number, number>();
+    for (const t of q.ts) { triangles[t] = 1; if (paint[t] !== 255) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!); }
+    const colour = [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1, rims = q.ts.filter((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && of[o] !== i; }));
+    const close = q.label >= PATTERN ? null : reach(rims, sizes.evenMm * mm, (_, o) => of[o] === i);
+    return { triangles, kind: q.area < sizes.smallShare * all ? 'small' : q.label >= PATTERN ? 'pattern' : 'large', areaMm2: q.area, colour, beside: beside[i]!, fringe: Uint32Array.from(close ? q.ts.filter((t) => close[t]! < Infinity && paint[t] !== 255 && paint[t] !== colour) : []) };
+  });
+}
+
+/** Every border made even at once, in place: each label is blurred over the skin, hardly across a groove, and each triangle takes the one it has most of. */
+function evenLabels({ indices: x }: TriMesh, label: Int32Array, area: Float64Array, groove: Float32Array, radiusMm: number, near: Int32Array): void {
+  const n = x.length / 3, mean = area.reduce((a, b) => a + b, 0) / n, h = Math.sqrt(mean * 2.3) * 0.58, steps = Math.min(200, Math.ceil((radiusMm / h) ** 2)), wide = Math.ceil(2 * Math.sqrt(steps)) + 2;
+  const at = new Int32Array(n).fill(-1), todo: number[] = [], depth: number[] = [];
+  for (let t = 0; t < n; t++) if (label[t]! >= 0 && [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && label[o]! >= 0 && label[o] !== label[t]; })) { at[t] = todo.length; todo.push(t); depth.push(0); }
+  for (let i = 0; i < todo.length; i++) if (depth[i]! < wide) for (let k = 0; k < 3; k++) { const o = near[3 * todo[i]! + k]!; if (o >= 0 && at[o]! < 0 && label[o]! >= 0) { at[o] = todo.length; todo.push(o); depth.push(depth[i]! + 1); } }
+  const m = todo.length, best = new Float32Array(m), take = Int32Array.from(todo, (t) => label[t]!), beside = new Int32Array(3 * m), weight = new Float32Array(3 * m), total = new Float32Array(m);
+  todo.forEach((t, i) => {
+    total[i] = area[t]!;
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!, on = o >= 0 && label[o]! >= 0;
+      beside[3 * i + k] = on ? at[o]! : -2;
+      weight[3 * i + k] = on ? area[o]! * (1 - 0.98 * groove[3 * t + k]!) : 0;
+      total[i]! += weight[3 * i + k]!;
+    }
+  });
+  // Each label only where it can get to: near its own border.
+  const starts = new Map<number, number[]>(), mark = new Int32Array(m).fill(-1);
+  for (let i = 0; i < m && depth[i] === 0; i++) { const l = label[todo[i]!]!; let list = starts.get(l); if (!list) starts.set(l, (list = [])); list.push(i); }
+  let v = new Float32Array(m), w = new Float32Array(m), turn = 0;
+  for (const [l, first] of starts) {
+    const list = first.slice(), id = turn++;
+    let from = 0;
+    for (const i of list) mark[i] = id;
+    for (let d = 0; d < wide; d++) { const to = list.length; for (; from < to; from++) for (let k = 0; k < 3; k++) { const j = beside[3 * list[from]! + k]!; if (j >= 0 && mark[j] !== id) { mark[j] = id; list.push(j); } } }
+    // Beyond what is reached a label is as it was, all or nothing.
+    const still = (t: number): number => (label[t] === l ? 1 : 0), edgeOf: number[] = [];
+    for (const i of list) { v[i] = w[i] = still(todo[i]!); for (let k = 0; k < 3; k++) { const j = beside[3 * i + k]!; if (j >= 0 && mark[j] !== id) edgeOf.push(j); } }
+    for (const j of edgeOf) v[j] = w[j] = still(todo[j]!);
+    for (let s = 0; s < steps; s++) {
+      for (const i of list) {
+        let sum = area[todo[i]!]! * v[i]!;
+        for (let k = 0; k < 3; k++) { const j = beside[3 * i + k]!; if (j !== -2) sum += weight[3 * i + k]! * (j >= 0 ? v[j]! : still(todo[i]!)); }
+        w[i] = sum / total[i]!;
+      }
+      [v, w] = [w, v];
+    }
+    for (const i of list) if (v[i]! > best[i]!) { best[i] = v[i]!; take[i] = l; }
+  }
+  todo.forEach((t, i) => { label[t] = take[i]!; });
+}

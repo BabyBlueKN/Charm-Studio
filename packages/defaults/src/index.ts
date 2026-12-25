@@ -271,6 +271,11 @@ export const splitterDefaults = {
    */
   oneBody: { shadeDeg: 9, shadeShare: 0.4, trunkShare: 0.5, soleDeg: 25, soleMm: 0.8, soleShare: 0.5, leastClawMm2: 15, mostClawMm2: 600, leastLevel: 0.5, shelfMm: 0.8, neckTimes: 1.6, endShare: 0.2, endMost: 0.8, tipMm: 3, neckStepMm: 0.5 },
   /**
+   * A figure of several large colours, a doll with hair, skin and a dress (packages/mesh/src/manyColours.ts, where each number is
+   * explained; lengths for a figure of 150 mm). Chosen on two made-up dolls, NOT TESTED on prints.
+   */
+  manyColours: { paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, headShare: 0.33, shadeDeg: 9, shadeLight: 20, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, secondShare: 0.15, cuffShare: 0.25, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
+  /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.
    */

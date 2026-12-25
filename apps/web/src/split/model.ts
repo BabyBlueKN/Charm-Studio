@@ -2701,13 +2701,16 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     let part = key;
     if (triangles.length && first) {
       set({ busy: 'Making rough places smooth first…' });
-      await make({ part: key, smooth: { spots: [], triangles, keepColours: true } }, 0);
+      // A place that cannot be made smooth stays as it is: the parts are planned all the same.
+      const made = await make({ part: key, smooth: { spots: [], triangles, keepColours: true } }, 0).then(() => true, (e: unknown) => { if (me !== session || stops(e)) throw e; return false; });
       if (me !== session) return;
-      done(key, true);
-      after = get().now;
-      smoothed = rough!.triangles.length;
-      smoothedMm = smoothMovedMm;
-      part = get().now.parts[0]!.key;
+      if (made) {
+        done(key, true);
+        after = get().now;
+        smoothed = rough!.triangles.length;
+        smoothedMm = smoothMovedMm;
+        part = get().now.parts[0]!.key;
+      }
     }
     set({ busy: 'Finding the parts that print better on their own…' });
     // "Parts, at most" counts the parts this plan makes, not the parts there are already (CX-35g).
