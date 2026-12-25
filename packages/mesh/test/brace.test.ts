@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { braceDefaults, propDefaults, shellWayDefaults, standDefaults } from '../../defaults/src/index';
-import { braceFor, checkMesh, connect, hiddenSide, loadEngine, standing, turnedTo, uprightWay, volume, type Engine, type TriMesh, type Upright, type Vec3 } from '../src';
+import { braceFor, checkMesh, connect, hiddenSide, loadEngine, standing, turnedTo, uprightWay, volume, waysToHold, type Engine, type TriMesh, type Upright, type Vec3 } from '../src';
 import { hanging } from '../src/brace';
 import type { Local } from '../src/cut';
 
@@ -26,6 +26,13 @@ const shell = (pin = false): Local => {
 };
 const run = (p: Local, keepOff: Uint8Array | null = null) => uprightWay(engine, p, stand, shellWayDefaults, braceDefaults, props, keepOff);
 beforeAll(async () => { engine = await loadEngine(); part = shell(); r = run(part); }, 120_000);
+
+it('goes on to the ways up that are nearly as good when none of the best few can be held, and no further', () => {
+  const ways = [80, 81, 82, 83, 84, 88, 99, 101, 160].map((cost) => ({ cost })) as Upright['tried'];
+  expect(waysToHold(ways, { tries: 4, nearCost: 1.25 }).map((w) => w.cost)).toEqual([80, 81, 82, 83, 84, 88, 99]);
+  // The best few always, however far apart they are.
+  expect(waysToHold([80, 120, 130, 140, 150].map((cost) => ({ cost })) as Upright['tried'], { tries: 4, nearCost: 1.25 })).toHaveLength(4);
+});
 
 describe('a dome standing on its edge with a brace', () => {
   it('leans so that it carries itself, and says so', () => {

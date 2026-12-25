@@ -1440,6 +1440,8 @@ export const braceDefaults = {
     { outMm: 24, acrossMm: 30, neckEveryMm: 20 }, { outMm: 30, acrossMm: 38, neckEveryMm: 18 }, { outMm: 38, acrossMm: 48, neckEveryMm: 16 }, { outMm: 48, acrossMm: 60, neckEveryMm: 14 },
   ] as readonly { outMm: number; acrossMm: number; neckEveryMm: number }[],
   acrossHigh: 1.2, barMm: 6, toeMm: 4, gramsShare: 0.35,
+  // A made-up shell with two round pins: the best eight ways up all fail over the same pin, the ninth costs 7 % more and holds with 1.7 g.
+  tries: 4, nearCost: 1.25,
 } as const;
 
 /**
