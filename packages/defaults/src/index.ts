@@ -469,8 +469,10 @@ export const splitterDefaults = {
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, half the width of a line from a 0.4 mm nozzle. The line has teeth of that size
    * only, so it is laid less stiff (`evenMm`) and no further off than `mostMm`: the tip of an iris stays where the picture has it.
+   * `thin` (thinBits.ts): bits narrower than one printed line (`lineMm`) or smaller than `dotMm2`, in a colour further than `unlike` from the
+   * picture there, take the colour round them; colours less than `same` apart are one (both of 441). NOT TESTED on prints.
    */
-  alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25 },
+  alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 } },
   /** A planned part follows the colour line of a model made ready no further than this from the edge it was planned with, mm (`carryChoice`): as far as `colourLines` may lay a line. */
   carriedMm: 0.6,
   /**
