@@ -38,10 +38,12 @@ interface TouchState {
   hover: { part: string; shape: LitShape } | null;
   /** Places still to be done. */
   waiting: number;
+  /** Done was pressed while places were still to be done: it closes after the last of them. */
+  leaving: boolean;
   done: number;
   problem: string | null;
 }
-const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, turns: false, second: null, strays: null, strayPart: null, finding: false, shown: null, hover: null, waiting: 0, done: 0, problem: null };
+const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, turns: false, second: null, strays: null, strayPart: null, finding: false, shown: null, hover: null, waiting: 0, leaving: false, done: 0, problem: null };
 export const useTouch = create<TouchState>(() => CLOSED);
 const { getState: get, setState: set } = useTouch;
 
@@ -49,6 +51,7 @@ export const WHY: Record<HealWhy, string> = {
   large: 'This colour goes on over a larger area. Brush over just what is wrong.',
   same: 'It has the colour around it already.',
   missed: 'That was beside the model.',
+  stuck: 'The colour could not be changed here. Try the brush, or a place beside it.',
 };
 
 /** Grows when the tool is opened or closed: answers from before are not taken. */
@@ -70,10 +73,18 @@ export function closeTouch(): boolean {
   if (!get().open) return false;
   turn++;
   under = null;
-  set({ open: false, hover: null, waiting: 0, problem: null, looking: false, strays: null, finding: false, shown: null });
+  set({ open: false, hover: null, waiting: 0, leaving: false, problem: null, looking: false, strays: null, finding: false, shown: null });
   return true;
 }
-endTouch.now = closeTouch;
+/** Done, or Escape. Places that were clicked are done first: they were not taken back. Pressed once more, the rest of them is left. */
+export function leaveTouch(): boolean {
+  const { open, waiting, leaving } = get();
+  if (!open || !waiting || leaving) return closeTouch();
+  under = null;
+  set({ leaving: true, hover: null });
+  return true;
+}
+endTouch.now = leaveTouch;
 export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'to' | 'size' | 'turns' | 'second'>>): void {
   under = null;
   set({ ...change, hover: null, problem: null, shown: null });
@@ -119,6 +130,7 @@ function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
   queue((part) => askModel((a) => a.touchMark(part, eye, ways, radiusMm, to)), get().way === 'fill' ? { fill: deep(), ...(turns && { turns: second ?? (true as const) }) } : null);
 }
 function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<HealMark, 'fill' | 'turns'> | null, stray?: StrayPatch): void {
+  if (get().leaving) return;
   const mine = turn;
   under = null;
   set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
@@ -133,7 +145,12 @@ function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<He
     } catch (e) {
       if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? (fill.turns === undefined ? 'It has this colour already.' : 'They have these colours already. Choose another second colour, or fill one stripe at a time.') : WHY[e.why] });
     } finally {
-      if (mine === turn) set((t) => ({ waiting: Math.max(0, t.waiting - 1) }));
+      if (mine === turn) {
+        const { waiting, leaving, problem } = get();
+        set({ waiting: Math.max(0, waiting - 1) });
+        // What could not be done is read before it closes.
+        if (leaving && waiting <= 1) { if (problem) set({ leaving: false }); else closeTouch(); }
+      }
     }
   });
 }

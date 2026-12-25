@@ -122,6 +122,7 @@ export interface BaseData { part: PartData; addedMm3: number; removedMm3: number
 export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
 /** The face of a cut for the sliders of a connector: which ways are right and up on it, and how far it reaches. */
 export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[number, number], [number, number]] }
+const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
@@ -355,6 +356,19 @@ function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): 
   const made = r.mesh as Mesh;
   touchedFrom.set(made, touchedFrom.get(mesh) ?? mesh);
   return { mesh: made };
+}
+/**
+ * What goes with a model that was touched up, beside its triangles: the shape it was before any touch, where the grooves are looked for, and what a
+ * plan is made on. That one gets the same colours, but only when a plan asks for it: it takes as long as the touch itself.
+ */
+function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly HealMark[], sizes: TouchSizes): void {
+  touchedFrom.set(mesh, touchedFrom.get(from) ?? from);
+  if (fixed.has(from)) fixed.add(mesh);
+  if (planned.has(from)) planned.set(mesh, () => {
+    const was = planned.get(from)!, under = marks.reduce((u, m) => touchUp(u, paint, m, sizes).mesh, was);
+    if (fixed.has(was)) fixed.add(under);
+    return under;
+  });
 }
 /** From where a spot that faces `way` is seen: from there, or the least to one side that nothing stands before it. */
 function seenFrom(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
@@ -1099,10 +1113,7 @@ const api = {
     let mesh = start, why: HealWhy | undefined;
     for (const m of all) ({ mesh, why } = { why: undefined, ...touchUp(mesh, paint, m, sizes) });
     if (why || mesh === start) return { part: null, why: why ?? 'same' };
-    // A plan of the parts is made on the model as it was before it was made ready: that gets the same colours.
-    if (planned.has(start)) {
-      planned.set(mesh, () => all.reduce((under, m) => touchUp(under, paint, m, sizes).mesh, planned.get(start)!));
-    } else if (fixed.has(start)) fixed.add(mesh);
+    wasTouched(mesh, start, paint, all, sizes);
     const health = checked.get(start), name = `${key}.${marks.length}`;
     if (health) checked.set(mesh, { ...health, triangles: mesh.source.length });
     parts.set(name, mesh);
@@ -1144,7 +1155,7 @@ const api = {
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) return null;
     const p = paletteOf(placed, rgb, most), of = keys.map((k) => { const m = part(k); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
-    return p.colours.map((c, i) => ({ hex: `#${c.rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`, share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
+    return p.colours.map((c, i) => ({ hex: hexOf(c.rgb), share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
       // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
       .filter((ink) => Object.values(ink.parts).some((v) => v > splitterDefaults.heal.goneShare));
   },
@@ -1792,22 +1803,23 @@ const api = {
   /** Stops working out what holds the parts, and gives the memory back. */
   noHolding(): void { for (const h of [...holders]) h.end(); },
   /**
-   * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each colour that `inks` gives for `most`,
-   * counted from 1. Faces made by a cut get the part's own.
+   * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each of the `colours` that `inks` gives for
+   * `most`, counted from 1. Faces made by a cut get the part's own, and so does what is left of a colour that `inks` does not name any more.
    */
-  async painted(list: ToSave[], finished: boolean, most: number, to: number[], painted: boolean): Promise<PaintedPart[]> {
+  async painted(list: ToSave[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean): Promise<PaintedPart[]> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) throw new Error('This file has no colours.');
-    const { of } = paletteOf(placed, rgb, most), D = splitterDefaults.project;
+    const { of, colours: all } = paletteOf(placed, rgb, most), D = splitterDefaults.project, hexes = all.map((c) => hexOf(c.rgb)), filamentOf = hexes.map((h) => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; });
+    if (filamentOf.includes(undefined as never) || !colours.every((h) => hexes.includes(h))) throw new Error('The colours have changed. Try again.');
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
       const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;
-        const f = to[of[s]!];
-        if (!f) throw new Error('The colours have changed. Try again.');
+        const f = filamentOf[of[s]!]!;
+        if (!f) continue;
         paint[t] = f;
         area.set(f, (area.get(f) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
       }
@@ -1853,6 +1865,7 @@ Comlink.expose(resting(keptResults(api, {
   parts, dataOf, buffersOf, checked, fixed, planned, held: heldOf, ways: waysOf,
   finished: () => pegged,
   finish: (f) => { pegged = f; },
+  touched: async (mesh, from, marks, sizes) => { const paint = await paintToTouch(sizes); if (paint) wasTouched(mesh, from, paint, marks, sizes); },
   setHealth: (mesh, h) => { checked.set(mesh, h); found = new Map(h.issues.map((i) => [i.kind, i.at])); },
   coloursRead: async () => !missing && (!look || !triangleColours || !!(await triangleColours)),
 }, codeVersion), () => {

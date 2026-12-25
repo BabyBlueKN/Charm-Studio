@@ -245,8 +245,8 @@ export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: To
 /** `fill`: of a click that fills an area between grooves (CX-67). */
 export type TouchSizes = HealSizes & { fill: FillSizes };
 export const touchSizes = (): TouchSizes => {
-  const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2 } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm, stripes } = splitterDefaults.fill;
-  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
+  const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes } = splitterDefaults.fill;
+  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
 };
 export type CutStep = (TouchStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**

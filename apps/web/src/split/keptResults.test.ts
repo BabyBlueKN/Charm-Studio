@@ -6,10 +6,10 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { loadEngine, packChoice, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { loadEngine, packChoice, type HealMark, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { ResultLibrary, sumOf } from '@charm-studio/persistence';
 import type { Desk, Mesh } from './keptResults';
-import { CLEANUP, outlineSizes, PEG_LAYOUT, type CutStep } from './recipe';
+import { CLEANUP, outlineSizes, PEG_LAYOUT, touchSizes, type CutStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
@@ -39,7 +39,7 @@ await import('./pegs.worker');
 await import('./ready.worker');
 await import('./lighten.worker');
 const real = await vi.importActual<typeof import('./keptResults')>('./keptResults');
-const { closeModel, holdsNow, modelLibrary, openKeptModel, partsToPrint, quiet, redoModel, setPegs, undoModel, useModel } = await import('./model');
+const { closeModel, holdsNow, inksOfModel, modelLibrary, openKeptModel, partsToPrint, quiet, redoModel, setPegs, undoModel, useModel } = await import('./model');
 const { readySizes } = await import('./readyWords');
 const desk = run.desk as Desk, plain = run.plain as ModelWorkerApi, room = { ...splitterDefaults.kept, leaveBytes: 0, settleMs: 0 };
 /** What the worker answers with from now on: with results kept in `library`, or as it was before there were any. */
@@ -51,7 +51,7 @@ const later = (ms = 0): Promise<void> => new Promise((r) => { setTimeout(r, ms);
 const written = async (library: ResultLibrary): Promise<number> => { for (let was = -1, same = 0; ;) { await later(60); const now = (await library.list()).length; if (now === was && ++same > 6) return now; if (now !== was) same = 0; was = now; } };
 
 const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLUE: Vec3 = [20, 60, 200];
-let post: ArrayBuffer, top: string, figure: ArrayBuffer;
+let post: ArrayBuffer, top: string, figure: ArrayBuffer, sleeve: ArrayBuffer;
 /** Each triangle with its own corners and one colour, as an OBJ: a post, red above and cream below, with a blue stripe. */
 beforeAll(async () => {
   const M = (await loadEngine()).Manifold;
@@ -69,6 +69,9 @@ beforeAll(async () => {
   post = a.bytes;
   const on = Uint8Array.from(a.middles, (c) => Number(c[2] - 0.35 * c[0] > 30));
   top = packChoice({ ...a.mesh, source: Int32Array.from(on.keys()) }, on);
+  // A sleeve with twelve ribs, each painted red on one half and cream on the other.
+  const RIBS = 12, round = Array.from({ length: 192 }, (_, i): [number, number] => { const a = (2 * Math.PI * i) / 192, far = 13 + 0.9 * Math.abs(Math.sin((RIBS * a) / 2)); return [far * Math.cos(a), far * Math.sin(a)]; });
+  sleeve = obj(M.extrude([round], 24).refineToLength(1.2).getMesh(), (c) => { const at = ((Math.atan2(c[1], c[0]) / (2 * Math.PI) + 1) * RIBS) % 1; return at < 0.45 ? RED : CREAM; }).bytes;
   const box = (x: number, y: number, z: number, at: Vec3) => M.cube([x, y, z], true).translate(at);
   figure = obj(M.union([box(30, 24, 40, [0, 0, 20]), M.sphere(17, 24).translate([0, 0, 50]), box(26, 14, 14, [24, 0, 28]), box(26, 14, 14, [-24, 0, 28])]).refineToLength(9).getMesh(), (c) => (c[2] > 41 ? RED : Math.abs(c[0]) > 15.5 ? BLUE : CREAM)).bytes;
 }, 120_000);
@@ -82,6 +85,13 @@ const inside = (): unknown => [...desk.parts].sort(([a], [b]) => (a < b ? -1 : 1
 const ring = (count: number, z = 29.4): Vec3[] => Array.from({ length: count }, (_, i): Vec3 => [12 * Math.cos((2 * Math.PI * i) / count), 12 * Math.sin((2 * Math.PI * i) / count), z]);
 const flat = (z: number) => ({ normal: [0, 0, 1] as Vec3, point: [0, 0, z] as Vec3 });
 const taper = () => ({ line: ring(48), shape: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15 }, on: 'part' as const, sizes: outlineSizes() });
+/** A click on the blue stripe, to be made cream. */
+const onBlue = async (api: ModelWorkerApi, key: string): Promise<HealMark> => {
+  const colours = (await api.touchColours(key, touchSizes()))!, cream = colours.find((c) => parseInt(c.hex.slice(1, 3), 16) > 200 && parseInt(c.hex.slice(3, 5), 16) > 200)!;
+  return api.touchMark(key, [0, 60, 15], [[0, -1, 0]], null, cream.triangle)!;
+};
+/** The blue stripe is larger than a patch usually is. */
+const wideTouch = () => ({ ...touchSizes(), mostMm2: 1000 });
 type Step = (api: ModelWorkerApi, before: Record<string, never>) => Promise<unknown>;
 /** Each kind of step, as it is made for the first time, and as `makeStep` asks for it again with what came out. */
 const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorkerApi, r: never) => Promise<unknown>; first?: Step }[] = [
@@ -97,6 +107,8 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'Enhance', does: 'enhance', made: (api) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2 }, []), again: (api, r: { levels: number }) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2, levels: r.levels }, []) },
   { what: 'Make lighter', does: 'lighten', made: (api) => api.lighten('0', { moveMm: 0.02, colour: 10 } as never), again: (api, r: { done: never }) => api.lighten('0', { moveMm: 0.02, colour: 10, done: r.done } as never) },
   { what: 'Get your model ready', does: 'makeReady', made: (api) => api.makeReady('0', { jobs: ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), again: (api, r: { done: { through?: unknown } }) => api.makeReady('0', { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 }, done: r.done as never }) },
+  { what: 'colours touched up by hand', does: 'touch', made: async (api) => api.touch('0', [await onBlue(api, '0')], wideTouch()) },
+  { what: 'colours touched up on a model made ready', does: 'touch', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: async (api) => api.touch('0.1', [await onBlue(api, '0.1')], wideTouch()) },
   { what: 'smooth spots', does: 'smooth', made: (api) => api.smooth('0', [{ triangle: 40, radiusMm: 4 }], true) },
   { what: 'smooth triangles of a model made ready', does: 'smooth', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: (api) => api.smooth('0.1', [], true, undefined, [3, 4, 5, 6]) },
   { what: 'a flat base', does: 'base', made: (api) => api.base('0', { at: 3, upTo: 6 } as never) },
@@ -126,6 +138,60 @@ describe('each kind of step', () => {
     alike(back, anew);
     alike(inside(), was);
   }, 240_000);
+});
+
+describe('colours touched up, opened again from the store', () => {
+  it('goes on with the next touch as without a store: the grooves are looked for on the shape before any touch', async () => {
+    const opened = async (api: ModelWorkerApi): Promise<void> => { await api.open('sleeve.obj', sleeve.slice(0)); api.settle(1, 0); await api.check(); };
+    const rib = async (api: ModelWorkerApi, key: string, n: number, turns = false): Promise<HealMark> => {
+      const a = (2 * Math.PI * (n + 0.5)) / 12, colours = (await api.touchColours(key, touchSizes()))!;
+      return { ...api.touchMark(key, [60 * Math.cos(a), 60 * Math.sin(a), 12.3], [[-Math.cos(a), -Math.sin(a), 0]], null, colours[0]!.triangle)!, fill: 0.03, ...(turns && { turns: colours[1]!.triangle }) };
+    };
+    for (const turns of [false, true]) {
+      const last = (): unknown => { const { positions, indices, source } = desk.parts.get('0.2')!; return [positions, indices, source]; };
+      // As the list of steps is made again: both touches at once.
+      let api = workWith(null);
+      await opened(api);
+      const marks = [await rib(api, '0', 2), await rib(api, '0', 5, turns)];
+      expect((await api.touch('0', marks, touchSizes())).part).not.toBeNull();
+      const was = structuredClone(last()), library = store();
+      api = workWith(library);
+      await opened(api);
+      await api.touch('0', marks.slice(0, 1), touchSizes());
+      await written(library);
+      api = workWith(library);
+      await opened(api);
+      run.done.length = 0;
+      await api.touch('0', marks.slice(0, 1), touchSizes());
+      expect(run.done).not.toContain('touch');
+      await api.touch('0', marks, touchSizes(), '0.1');
+      expect(run.done).toContain('touch');
+      alike(structuredClone(last()), was);
+    }
+  }, 120_000);
+
+  it('gives every colour its own filament when one was touched away, and says so when the colours are others', async () => {
+    const api = workWith(null);
+    await api.open('post.obj', post.slice(0));
+    api.settle(1, 0);
+    await api.check();
+    const before = (await api.inks(['0'], 8))!.map((i) => i.hex);
+    expect(before).toHaveLength(3);
+    const { part } = await api.touch('0', [await onBlue(api, '0')], wideTouch()), inks = (await api.inks([part!.key], 8))!, left = inks.map((i) => i.hex);
+    // Whichever place the blue had in the list: the others keep their own.
+    expect(before.filter((h) => !left.includes(h))).toHaveLength(1);
+    const list = [{ key: part!.key, name: 'Post', turn: null, at: [0, 0, 0] }] as unknown as Parameters<ModelWorkerApi['painted']>[0];
+    const p = (await api.painted(list, false, 8, left.map((_, i) => i + 1), left, true))[0]!, corner = (t: number, k: number): Vec3 => { const o = 3 * p.indices[3 * t + k]!; return [p.positions[o]!, p.positions[o + 1]!, p.positions[o + 2]!]; };
+    const area = new Map<number, number>(), share = inks.map((i) => i.parts[part!.key]!);
+    p.paint!.forEach((f, t) => {
+      const [a, b, c] = [corner(t, 0), corner(t, 1), corner(t, 2)], u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!), is = f || p.filament;
+      area.set(is, (area.get(is) ?? 0) + Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2);
+    });
+    const whole = [...area.values()].reduce((x, y) => x + y);
+    expect([...area.keys()].sort()).toEqual([1, 2]);
+    share.forEach((v, i) => expect(area.get(i + 1)! / whole).toBeCloseTo(v, 2));
+    await expect(api.painted(list, false, 8, [1, 2], [left[0]!, '#123456'], true)).rejects.toThrow('The colours have changed');
+  }, 120_000);
 });
 
 /** What holds each part, by what it is for: as it goes into the files. */
@@ -214,7 +280,7 @@ const open = async (more: object = {}): Promise<void> => {
 /** All that the app has of the split, and the parts as they go into the project. */
 const everything = async (): Promise<Record<string, unknown>> => {
   const s = useModel.getState(), { now: _, ...joined } = s.joined ?? { now: null };
-  const print = await partsToPrint({ catalog: null, printerId: '', filaments: [], most: 8, to: Array.from({ length: 9 }, (_, i) => i + 1), painted: true } as never);
+  const colours = (await inksOfModel(8))!.map((i) => i.hex), print = await partsToPrint({ catalog: null, printerId: '', filaments: [], most: 8, to: colours.map((_, i) => i + 1), colours, painted: true } as never);
   return structuredClone({ steps: [...s.past, s.now].map((q) => ({ parts: q.parts, cuts: q.cuts, health: q.health })), joined, ways: s.ways?.parts, holds: holdsNow(s), names: s.names, health: s.health, links: s.links, print, inside: inside() });
 };
 const WORK = ['cut', 'cutOut', 'pegs', 'pegs make', 'pegs tilt', 'pegs steady', 'pegs brace', 'pegs goals', 'pegs lean', 'check', 'links'];

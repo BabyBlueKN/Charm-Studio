@@ -8,7 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { useModel } from './model';
 import { modelBefore, showBefore, useReady } from './ready';
 import { Either } from './ToolFrame';
-import { closeTouch, findStrays, healStrays, openTouch, setTouch, showStray, tickStray, useTouch } from './touch';
+import { findStrays, healStrays, leaveTouch, openTouch, setTouch, showStray, tickStray, useTouch } from './touch';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -20,16 +20,18 @@ export function TouchStart() {
 
 /** Patches that look out of place: named, looked at one by one, and only the ticked ones are changed. */
 function Strays() {
-  const { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0, on = strays?.filter((s) => s.on).length ?? 0;
+  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0, on = strays?.filter((s) => s.on).length ?? 0;
   const help = <HelpMark name="What are wrong patches?">Small patches of a colour that belongs to another part of the model, such as yellow on brown hair. This is a guess: a jewel or a painted detail can be named too, and a wrong patch can be missed. So nothing is chosen for you. Look at each with Show, and turn on what is wrong.</HelpMark>;
-  if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => void findStrays()}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong patches'}</button>{help}</div>;
+  // The button goes when the list comes: the keyboard goes on from what was found.
+  useEffect(() => { if (strays && looked.current && (!document.activeElement || document.activeElement === document.body)) says.current?.focus(); if (strays) looked.current = false; }, [strays]);
+  if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong patches'}</button>{help}</div>;
   return (
     <div className="strays" role="group" aria-label="Patches that look out of place" data-testid="strays">
-      <p className="hint" role="status" data-testid="stray-says">{n ? `${n} ${n === 1 ? 'patch looks' : 'patches look'} out of place` : 'No patch looks out of place.'} {help}</p>
+      <p className="hint" role="status" tabIndex={-1} ref={says} data-testid="stray-says">{n ? `${n} ${n === 1 ? 'patch looks' : 'patches look'} out of place` : 'No patch looks out of place.'} {help}</p>
       {n > 0 && <ul>{strays.map((s, i) => (
         <li key={s.at.join()}>
           <label className="check"><input type="checkbox" checked={s.on} disabled={waiting > 0} data-testid="stray-tick" onChange={(e) => tickStray(i, e.target.checked)} /> <i style={{ background: s.hex }} aria-hidden /> Patch {i + 1}</label>
-          <button type="button" className={shown?.at === s.at ? 'btn on' : 'btn'} aria-label={`Show patch ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><Eye aria-hidden /> Show</button>
+          <button type="button" className={shown?.at === s.at ? 'btn on' : 'btn'} aria-pressed={shown?.at === s.at} aria-label={`Show patch ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><Eye aria-hidden /> Show</button>
         </li>
       ))}</ul>}
       {n > 0 && <button type="button" className="btn btn-main" disabled={!on || waiting > 0} data-testid="stray-go" onClick={healStrays}><Bandage aria-hidden /> {on ? `Fix ${on} chosen` : 'Fix chosen'}</button>}
@@ -71,7 +73,7 @@ export function TouchPanel() {
       <Colours value={t.to} name={two ? 'The stripe you click' : 'New colour'} onPick={(to) => setTouch({ to })} auto={t.way === 'fill' ? <><PaintBucket aria-hidden /> Its main colour</> : <><Bandage aria-hidden /> Colour around it</>} testId="touch" />
       {two && <><span className="touch-which">The stripe beside it</span><Colours value={t.second} name="The stripe beside it" onPick={(second) => setTouch({ second })} auto={<><PaintBucket aria-hidden /> Its main colour</>} testId="touch-second" /></>}
       <p className="hint" role="status" data-testid="touch-says">
-        {t.problem ?? (t.waiting ? 'Changing the colour…' : t.looking ? 'Looking for the grooves…' : t.way === 'brush' ? 'Brush over the wrong colour.' : two ? 'Choose both colours, then click one stripe.' : t.way === 'fill' ? 'Choose a colour, then click a stripe.' : 'Click the wrong colour.')}{' '}
+        {t.problem ?? (t.waiting ? (t.leaving ? `Changing the colour, ${t.waiting} to go. Then this closes.` : 'Changing the colour…') : t.looking ? 'Looking for the grooves…' : t.way === 'brush' ? 'Brush over the wrong colour.' : two ? 'Choose both colours, then click one stripe.' : t.way === 'fill' ? 'Choose a colour, then click a stripe.' : 'Click the wrong colour.')}{' '}
         <HelpMark name="How do I use it?">{t.way === 'brush' ? 'Drag over the wrong colour. To turn the model, drag beside it, with the right mouse button, or with two fingers. By keyboard: turn it with the arrow keys and press Enter.' : t.way === 'fill' ? 'A click fills one stripe, fold or plate, up to the grooves around it, whatever is painted there. What it would fill lights up. For a sleeve with stripes all around, turn on All stripes, two colours by turns: one click then does them all. If that is too much or too little, move the slider; the brush does the rest. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.' : 'What a click takes lights up. Its smudged edge goes with it. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.'} Undo takes back one place at a time.</HelpMark>
       </p>
       {t.way === 'click' && <Strays />}
@@ -81,7 +83,7 @@ export function TouchPanel() {
           <button type="button" aria-pressed={!was} className={was ? 'btn' : 'btn on'} data-testid="touch-after" onClick={() => showBefore(false)}>After</button>
         </div>
       )}
-      <button type="button" className="btn btn-primary btn-main" data-testid="touch-done" onClick={() => { back = true; closeTouch(); }}>Done</button>
+      <button type="button" className="btn btn-primary btn-main" data-testid="touch-done" onClick={() => { back = true; leaveTouch(); }}>{t.leaving ? 'Leave the rest' : 'Done'}</button>
     </>
   );
 }

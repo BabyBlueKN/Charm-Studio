@@ -9,7 +9,7 @@ type Rgb = [number, number, number];
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
-const D = splitterDefaults, H = D.heal, SIZES: HealSizes = { reachMm: H.reachMm, mostReachMm: H.mostReachMm, mostMm2: H.mostMm2, smudgeMm: H.smudgeMm, rimMm: H.rimMm, roundMm: H.roundMm, differs: H.differs, mostDiffers: H.mostDiffers, leastShare: H.leastShare, holeMm2: H.holeMm2, lines: D.colourLines, picture: D.alongPicture, mostColours: D.filaments.most };
+const D = splitterDefaults, H = D.heal, SIZES: HealSizes = { reachMm: H.reachMm, mostReachMm: H.mostReachMm, mostMm2: H.mostMm2, smudgeMm: H.smudgeMm, rimMm: H.rimMm, roundMm: H.roundMm, differs: H.differs, mostDiffers: H.mostDiffers, leastShare: H.leastShare, holeMm2: H.holeMm2, light: H.light, alike: H.alike, strokeTimes: H.strokeTimes, crumbMm2: H.crumbMm2, foldCos: H.foldCos, lines: D.colourLines, picture: D.alongPicture, mostColours: D.filaments.most };
 const BROWN: Rgb = [92, 45, 32], YELLOW: Rgb = [245, 205, 90], PINK: Rgb = [235, 190, 180], W = 2048, R = 20;
 const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
 const mix = (a: Rgb, b: Rgb, s: number): Rgb => a.map((v, k) => Math.round(v + s * (b[k]! - v))) as Rgb;

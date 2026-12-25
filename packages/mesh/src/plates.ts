@@ -26,6 +26,10 @@ export interface PlateSizes {
   through: number;
   /** The edge moves up to so far to the bottom of its groove, mm. */
   edgeMm: number;
+  /** An edge in a groove as deep as this costs about a third, mm. */
+  lowMm: number;
+  /** An island up to this share of the area goes with it. */
+  islandShare: number;
 }
 export interface Plates {
   /** The area each point of the surface is in. */
@@ -130,7 +134,7 @@ export function platesOf({ skin: { first, to, long, points }, deep }: Grooves, l
  * The triangles of the area that a triangle is in, with its edge in the bottom of the groove: the cheapest line near where the areas met.
  * `mesh` can be the surface of `plates` with triangles divided since: its first points are those of that one, in their order.
  */
-export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, { edgeMm }: Pick<PlateSizes, 'edgeMm'>): { on: Uint8Array; near: Int32Array } {
+export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, { edgeMm, lowMm, islandShare }: Pick<PlateSizes, 'edgeMm' | 'lowMm' | 'islandShare'>): { on: Uint8Array; near: Int32Array } {
   const { positions: p, indices: x } = mesh, n = x.length / 3, points = p.length / 3, near = beside(mesh), area = new Int32Array(points).fill(-1), low = new Float32Array(points);
   area.set(of);
   low.set(deep);
@@ -163,7 +167,7 @@ export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, {
       mean += d / 3;
       if (j === undefined) held = true;
       else if (o > t) {
-        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, cost = Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!) * (0.05 + Math.exp(-(low[a]! + low[b]!) / 2 / GROOVE_MM));
+        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, cost = Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!) * (0.05 + Math.exp(-(low[a]! + low[b]!) / 2 / lowMm));
         cut.join(i, j, cost, cost);
       }
     }
@@ -173,7 +177,7 @@ export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, {
   });
   const inside = cut.run();
   list.forEach((t, i) => { on[t] = inside[i]!; });
-  return { on: whole(on, near, triangle, mesh), near };
+  return { on: whole(on, near, triangle, mesh, islandShare), near };
 }
 /** The last surface asked for: what lights up under the pointer is mostly on the same one, and so is the click after it. */
 let last: { of: Uint32Array; near: Int32Array } | null = null;
@@ -181,10 +185,8 @@ function beside({ positions, indices }: TriMesh): Int32Array {
   if (last?.of !== indices) last = { of: indices, near: neighboursOf(indices, positions.length / 3) };
   return last.near;
 }
-/** An edge in a groove as deep as this costs about a third, mm. */
-const GROOVE_MM = 0.04;
 /** Only what hangs together with a triangle, and what lies as an island in it. */
-function whole(on: Uint8Array, near: Int32Array, triangle: number, { positions: p, indices: x }: TriMesh): Uint8Array {
+function whole(on: Uint8Array, near: Int32Array, triangle: number, { positions: p, indices: x }: TriMesh, islandShare: number): Uint8Array {
   const n = on.length, out = new Uint8Array(n), list = [triangle], seen = new Uint8Array(n);
   on[triangle] = 1;
   out[triangle] = 1;
@@ -197,13 +199,11 @@ function whole(on: Uint8Array, near: Int32Array, triangle: number, { positions: 
     const hole = [first];
     let sum = 0, open = false;
     seen[first] = 1;
-    for (const t of hole) { sum += areaOf(t); if (sum > ISLAND * mine) open = true; if (open) break; for (let j = 0; j < 3; j++) { const o = near[3 * t + j]!; if (o >= 0 && !out[o] && !seen[o]) { seen[o] = 1; hole.push(o); } } }
+    for (const t of hole) { sum += areaOf(t); if (sum > islandShare * mine) open = true; if (open) break; for (let j = 0; j < 3; j++) { const o = near[3 * t + j]!; if (o >= 0 && !out[o] && !seen[o]) { seen[o] = 1; hole.push(o); } } }
     if (!open) for (const t of hole) out[t] = 1;
   }
   return out;
 }
-/** An island up to this share of the area goes with it. */
-const ISLAND = 0.02;
 
 /** The smallest key first; of the same keys the lower number, so that every run gives the same. */
 class Queue {

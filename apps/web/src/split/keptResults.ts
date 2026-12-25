@@ -8,11 +8,12 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { MeshHealth, TriMesh } from '@charm-studio/mesh';
+import type { HealMark, MeshHealth, TriMesh } from '@charm-studio/mesh';
 // Not all of that package: what else is in it does not decide how a split comes out (`splitCode.ts`).
 import { ResultLibrary, sizeOf, sumOf } from '@charm-studio/persistence/results';
 import { GOALS, type Goal } from './goals';
 import type { Goals } from './holding';
+import type { TouchSizes } from './recipe';
 import type { Held, ModelWorkerApi, PartData, PartWay, PegData } from './worker';
 
 export type Mesh = TriMesh & { source: Int32Array };
@@ -29,6 +30,8 @@ export interface Desk {
   setHealth(mesh: Mesh, health: MeshHealth): void;
   fixed: WeakSet<Mesh>;
   planned: { get(mesh: Mesh): Mesh | undefined; set(mesh: Mesh, before: Mesh): unknown };
+  /** Puts back what goes with a model whose colours were touched up (`wasTouched` in worker.ts). What a plan is made on is not kept: it is worked out when a plan asks for it. */
+  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes): Promise<void>;
   held: WeakMap<TriMesh, Partial<Record<Held, Mesh>>>;
   ways: WeakMap<TriMesh, PartWay>;
   /** False when the colours of the model could not be read: what is made then is not what it should be. */
@@ -172,6 +175,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
         if (under) desk.planned.set(mesh, under);
         if (typeof aside.under === 'object' && aside.under.fixed) desk.fixed.add(aside.under.own);
       });
+      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes);
       const pictures: Transferable[] = [];
       const answer = eachPart(kept.answer, (p) => { const d = desk.dataOf(p.key); pictures.push(...desk.buffersOf(d)); return { ...p, picture: d.picture }; }) as object;
       return Comlink.transfer(said ? said(a, answer) : answer, pictures);
@@ -181,7 +185,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
     const later = r && (!whole || whole(r)) ? nameOf(what, ids, again ? again(a, r) : asked) : null;
     if (!later) return r;
     const [origin] = before as Mesh[], meshes: KeptStep['meshes'] = [], answer = eachPart(r, (p) => {
-      const mesh = desk.parts.get(p.key)!, health = desk.checked.get(mesh), under = desk.planned.get(mesh);
+      const mesh = desk.parts.get(p.key)!, health = desk.checked.get(mesh), under = what === 'touch' ? undefined : desk.planned.get(mesh);
       names.set(mesh, `${later}/${meshes.length}`);
       meshes.push({ name: p.key, mesh: plain(mesh), aside: {
         ...(health && { health }), ...(desk.fixed.has(mesh) && { fixed: true }),
