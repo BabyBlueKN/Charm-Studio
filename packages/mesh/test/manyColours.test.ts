@@ -87,3 +87,14 @@ it('puts the skirt first as the body, also where the hair is larger, and keeps w
   const all = figureParts(d.mesh, withoutSpecks(d.mesh, paletteOf(d.mesh, d.rgb, D.filaments.most, D.manyColours.paletteOne).of, D.project.leastPatchMm2), paletteOf(d.mesh, d.rgb, D.filaments.most, D.manyColours.paletteOne).colours.map((c) => c.rgb), rgbAt(d), D.manyColours)!;
   expect(all.parts.map(most)).toEqual(first.map(most));
 });
+
+it('takes brown hair for no shade of the skin beside it, however soft the line between them, but a darker fold for one of the dress', () => {
+  // A strip of triangles that goes from one colour to the other in small steps, so that the line between the two is soft.
+  const n = 60, positions = Float32Array.from({ length: 6 * (n + 1) }, (_, i) => (i % 3 === 0 ? Math.floor(i / 6) : i % 3 === 1 ? 10 * (Math.floor(i / 3) % 2) : 0)), indices = Uint32Array.from({ length: n }, (_, i) => i).reduce<number[]>((l, i) => [...l, 2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3], []);
+  const merged = (a: [number, number, number], b: [number, number, number]): number => {
+    const at = (t: number): [number, number, number] => { const s = Math.min(1, Math.max(0, (t - 50) / 20)); return a.map((v, k) => Math.round(v + s * (b[k]! - v))) as [number, number, number]; };
+    return new Set(withoutShades({ positions, indices: Uint32Array.from(indices) }, Uint8Array.from({ length: 2 * n }, (_, t) => +(t >= 60)), [a, b], D.manyColours, at)).size;
+  };
+  expect(merged([101, 44, 23], [252, 203, 191])).toBe(2);
+  expect(merged([253, 207, 85], [168, 127, 21])).toBe(1);
+});

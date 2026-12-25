@@ -26,6 +26,8 @@ export interface ManyColourSizes {
   /** Two colours are one in light and shade when their hues are within this, degrees, and their lightness is within `shadeLight` of each other... */
   shadeDeg: number;
   shadeLight: number;
+  /** Never one in light and shade further apart than this in lightness: brown hair has the hue of skin, and a picture can blur the line between them. */
+  shadeMost: number;
   /** ...or runs over from one to the other: the step where they meet is less than this share of the way between them. */
   softShare: number;
   /** Below this strength a colour is a grey, and only its lightness counts. */
@@ -62,7 +64,7 @@ export interface ColourPart { triangles: Uint8Array; kind: 'large' | 'pattern' |
 const corner = (p: Float32Array, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 
 /** Each colour of the palette as the largest one that it is in light or shade. 255 stays 255. `rgb`: the colour of each triangle, to see how the two meet. */
-export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonly (readonly [number, number, number])[], sizes: Pick<ManyColourSizes, 'shadeDeg' | 'shadeLight' | 'softShare' | 'greyStrength'>, rgb?: (t: number) => readonly [number, number, number] | null, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
+export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonly (readonly [number, number, number])[], sizes: Pick<ManyColourSizes, 'shadeDeg' | 'shadeLight' | 'shadeMost' | 'softShare' | 'greyStrength'>, rgb?: (t: number) => readonly [number, number, number] | null, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
   const { positions: p, indices: x } = mesh, n = x.length / 3, k = colours.length, lab = labOf(Uint8Array.from(colours.flat())), area = new Float64Array(k), step = new Float64Array(k * k), long = new Float64Array(k * k);
   const of = (i: number): Vec3 => [lab[3 * i]!, lab[3 * i + 1]!, lab[3 * i + 2]!], apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const seen = rgb ? labOf(Uint8Array.from({ length: 3 * n }, (_, i) => rgb((i / 3) | 0)?.[i % 3] ?? 0)) : null, labAt = (t: number): Vec3 => [seen![3 * t]!, seen![3 * t + 1]!, seen![3 * t + 2]!];
@@ -84,7 +86,7 @@ export function withoutShades(mesh: TriMesh, paint: Uint8Array, colours: readonl
       const d = of(h), grey = strong(c) < sizes.greyStrength || strong(d) < sizes.greyStrength;
       if (grey ? Math.max(strong(c), strong(d)) >= 1.5 * sizes.greyStrength : Math.abs(((Math.atan2(c[2], c[1]) - Math.atan2(d[2], d[1]) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) > (sizes.shadeDeg * Math.PI) / 180) return false;
       const e = Math.min(i, h) * k + Math.max(i, h);
-      return Math.abs(c[0] - d[0]) <= sizes.shadeLight && Math.abs(strong(c) - strong(d)) <= sizes.shadeLight || (long[e]! > 0 && step[e]! / long[e]! < sizes.softShare * apart(c, d));
+      return Math.abs(c[0] - d[0]) <= sizes.shadeLight && Math.abs(strong(c) - strong(d)) <= sizes.shadeLight || (Math.abs(c[0] - d[0]) <= sizes.shadeMost && long[e]! > 0 && step[e]! / long[e]! < sizes.softShare * apart(c, d));
     });
     if (head === undefined) heads.push(i);
     else to[i] = head;
