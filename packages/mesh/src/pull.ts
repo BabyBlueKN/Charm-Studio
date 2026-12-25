@@ -78,6 +78,8 @@ export interface PullSizes {
   /** The grid on which it is seen whether the rest stays in one piece: so many steps along the longest side of the model; pieces smaller than this do not count, mm3. */
   wholeCells: number;
   looseMm3: number;
+  /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */
+  stayMm2: number;
 }
 export interface PullPeg { /** Its middle, across the way, and how far it is turned. */ at: [number, number]; deg: number; widthMm: number; /** From where to where it goes, along the way: from inside the rest to its end in the part. */ from: number; to: number; /** How far of that is in the part. */ deepMm: number }
 

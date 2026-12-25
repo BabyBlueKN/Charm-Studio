@@ -1,8 +1,9 @@
 /** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
 import { beforeAll, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, MeshError } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
-import { cleanAsk, planTries, readRecipe, type ObjectStep } from './recipe';
+import { cleanAsk, planTries, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
@@ -20,7 +21,7 @@ await import('./worker');
 
 const kept = readRecipe(JSON.parse(readFileSync(new URL('./fixtures/planned-no-cleanup.json', import.meta.url), 'utf8')))!, strip = kept.cuts[0] as ObjectStep;
 const ask = planTries(strip.part, strip.object as string, 'auto', 0.15)[0]!;
-const cut = (mayWait: boolean, kind?: 'peg' | 'plug') => api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, ...(kind && { kind }) }, false, undefined, 0, mayWait);
+const cut = (mayWait: MayWait, kind?: 'peg' | 'plug') => api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, ...(kind && { kind }) }, false, undefined, 0, mayWait);
 beforeAll(async () => {
   const bytes = new TextEncoder().encode(paintedFigure(await loadEngine(), 2, 'limbs')).buffer as ArrayBuffer, o = await api.open('figure.obj', bytes);
   api.settle(kept.tallMm / o.size[1]!, kept.turns);
@@ -46,6 +47,21 @@ it('has no such try where nothing came loose, nor while it may still wait', asyn
   why = 'falls-apart';
   await expect(cut(true)).rejects.toThrow();
   expect(calls.map((c) => c.along)).toEqual([false, false]);
+}, 120_000);
+
+it('leaves on something tiny that is held from all around, when it is only to save changes of filament', async () => {
+  const { pull } = splitterDefaults, usual = pull.stayMm2, parts = async (mayWait: MayWait) => (await cut(mayWait)).parts.length;
+  why = 'held';
+  expect(await parts('last')).toBeGreaterThan(1); // as large as this strip is, it is cut as before
+  try {
+    (pull as { stayMm2: number }).stayMm2 = 1e6;
+    await expect(cut('last')).rejects.toThrow(STAYS);
+    expect(await parts(false)).toBeGreaterThan(1); // asked for by hand, or when a split is opened again
+    why = 'cut-failed';
+    expect(await parts('last')).toBeGreaterThan(1);
+  } finally {
+    (pull as { stayMm2: number }).stayMm2 = usual;
+  }
 }, 120_000);
 
 it('a peg asked for comes straight off as well, a taper asked for never becomes a peg', async () => {

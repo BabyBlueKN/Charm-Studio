@@ -1,4 +1,4 @@
-import { HELD, WAITS } from './recipe';
+import { HELD, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => vi.fn());
@@ -221,6 +221,24 @@ describe('where the seam of a shell lies (CX-42)', () => {
     asked.length = 0;
     for (const [connector, suggested] of [['auto', 'plug'], ['peg', 'plug'], ['taper', 'plug'], ['auto', 'seat'], ['taper', 'seat']] as const) await pegsAfter([{ kind: 'seat' }], connector, { suggested, tune: gaps });
     expect(asked.map((c) => [c.kind, c.gapMm])).toEqual([['auto', 0.18], ['peg', 0.18], ['plug', 0.25], ['auto', 0.25], ['plug', 0.25]]);
+  });
+  it('leaves a tiny part on that nothing can free, and does not cut it another way', async () => {
+    const run = async (more: Partial<PlanItem>): Promise<unknown[]> => {
+      open();
+      const asked: unknown[] = [];
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        cutOut: async (...given: unknown[]) => { asked.push(given[8]); throw new Error(STAYS); },
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Dot', object: 'Dot', connector: 'auto', plane: undefined, edge: undefined, ...more } as PlanItem] } });
+      await cutPlan();
+      expect(now().now.parts).toHaveLength(1);
+      return asked;
+    };
+    expect(await run({ why: 'colours' })).toEqual(['last']);
+    // What is a part of its own in its own right, or has its connector chosen, is cut as before.
+    expect((await run({ why: 'natural' }))[0]).toBeUndefined();
+    expect((await run({ why: 'colours', connector: 'peg' }))[0]).toBeUndefined();
   });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();
