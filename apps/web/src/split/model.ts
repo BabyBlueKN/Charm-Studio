@@ -28,6 +28,7 @@ import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, 
 export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
+import type { FitGaps } from '../state/joinLists';
 import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
@@ -221,6 +222,8 @@ export interface PlanState {
   smoothedMm?: number;
   /** The model as that left it: taken back when the plan is dropped and nothing else changed. */
   after: Shown | null;
+  /** The gaps of a fit test (W-70b) that were asked for its connectors; missing: the usual one. */
+  gaps?: FitGaps;
   /** At most so many parts in all. */
   most: number;
   plate: PlateSize;
@@ -1707,6 +1710,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = step;
     // The piece moves out the way it comes off, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
+  } else if ('band' in step) {
+    const r = await ask((a) => a.bandCut(step.part, step.band.points, step.band.way, fix)), n = r.plane.normal;
+    if (me !== session) return null;
+    seams = r.seams;
+    stored = step;
+    // The middle moves out the way it looks, the ring stays.
+    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? old.way : (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3), ++next));
+    said = 'Cut the band off as a ring. What it was round goes through it.';
   } else if ('loop' in step) {
     const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix)), n = r.plane.normal;
     if (me !== session) return null;
@@ -2068,7 +2079,7 @@ export const layOf = (s: ModelState, key: string): Lay | null => {
   return w ? tiltNow(s, key)?.lay ?? steadyNow(s, key)?.lay ?? laidNow(s, key)?.lies.lay ?? (holdOfPart(s, key) === 'stays' ? w.stands : w.turned) : null;
 };
 /** Which way of a part is down when it is printed, when it is turned for that. */
-const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
+export const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
   const w = s.lay.on ? waysNow(s)?.parts[key] : undefined;
   return w ? { down: tiltNow(s, key)?.down ?? steadyNow(s, key)?.down ?? laidNow(s, key)?.lies.down ?? (holdOfPart(s, key) === 'stays' ? w.now : w.best).down } : {};
 };
@@ -2320,10 +2331,10 @@ export function liesOtherwise(s: ModelState, key: string, goal: Goal): boolean {
 /** The few colours of the model in view. */
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
 /** The test piece for pegs, or with `magnet` the one for its pockets. */
-export async function saveTestPiece(magnet?: Magnet, like?: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<void> {
+export async function saveTestPiece(of: { magnet: Magnet } | { like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number } }): Promise<void> {
   const me = session;
   try {
-    const f = await ask((a) => (magnet ? a.magnetTest(magnet) : a.testPiece(like)));
+    const f = await ask((a) => ('magnet' in of ? a.magnetTest(of.magnet) : a.testPiece(of.like)));
     if (me !== session) return;
     downloadBytes(f.bytes, f.name);
     toast(`Saved ${f.name}. Print it as it lies, without supports.`, 'success');
@@ -2599,6 +2610,7 @@ export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
   if (i.drawn) return 'Along the line you changed';
   if (i.why === 'same') return 'Same colour as the body';
   if (i.limited) return 'Over the most parts';
+  if (i.band) return 'Its own colour';
   if (!i.chosen) return 'Saves little';
   return i.changesSaved >= 1 ? `${Math.round(i.changesSaved)} fewer changes` : i.supportSavedMm3 >= 50 ? `${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support` : '';
 }
@@ -2606,6 +2618,7 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>)
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
+  if (i.why === 'band') return 'A band of another colour round it. As a ring of its own it prints in its one colour, and so does what it goes round, which goes through the ring. Its seam lies in the groove between the two';
   if (i.why === 'same') return `Stays on: it has the colour of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
   if (i.stand && i.stand.way[2] < 0 && i.chosen) return `One piece: the claws of this foot come off together, joined by a thin strip under the foot. It goes in from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
@@ -2651,7 +2664,7 @@ export const ownPins = isShell;
 /** The cut of a part of the plan has a line that can be changed by dots: a limb or a shell that is in the plan. */
 export const lineCan = (i: PlanItem): boolean => i.on && i.kind !== 'plane' && !!i.plane;
 /** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its plane is. */
-export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && i.on && !!i.object;
+export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && !i.band && i.on && !!i.object;
 
 /**
  * Plans the split of the model: rough places on the model as opened are made smooth first (one step, undone again if the plan is
@@ -2753,8 +2766,25 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || plan.edit) return;
   if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
-  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : it)) } });
+  // A band comes off the part it goes round: it is taken with that part, and goes when that part goes.
+  const taken = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
+  const all = get().pegs.all, next = { ...item, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
+  // Another connector gets the gap that was asked for that kind.
+  if (plan.gaps && planJoin(next, all) !== planJoin(item, all)) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps);
+  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? next : taken !== null && !it.band && it.object === taken ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
+}
+/** The numbers of a connector with the gap of a test for that kind; without one, with the usual gap. */
+function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefined): Tune {
+  const { gapMm: _, taper, ...rest } = tune ?? {}, { gapMm: __, ...shape } = taper ?? {}, gapMm = kind === 'none' ? undefined : gaps?.[kind], leans = { ...shape, ...(kind === 'taper' && gapMm !== undefined && { gapMm }) };
+  return { ...rest, ...(Object.keys(leans).length > 0 && { taper: leans }), ...(kind !== 'taper' && gapMm !== undefined && { gapMm }) };
+}
+/** All connectors of the plan get the gaps of a fit test, or the usual one again (null). Only when asked for. */
+export function setPlanGaps(gaps: FitGaps | null): void {
+  const s = get(), { plan } = s;
+  if (!plan || plan.edit || s.busy) return;
+  const { gaps: _, ...rest } = plan;
+  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => ({ ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined) })) } });
 }
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
 export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && planJoin(i) === 'taper' && i.connector !== 'plug' && i.connector !== 'bars';
@@ -2845,7 +2875,9 @@ export async function cutPlan(most?: number): Promise<void> {
     // A shell is printed standing with a brace, or tilted with its own support, whichever is better, unless chosen otherwise (owner, 2026-12-23).
     if (isShell(item)) set((n) => ({ lay: { ...n.lay, tilt: { ...n.lay.tilt, [piece]: 'best' } } }));
     if (kind !== 'none') pegged = true;
-    if (item.connector !== 'auto' || kind === 'pin') holdWith(piece, was, choiceFor(kind, ownPins(item) ? piece : undefined, item.tune));
+    const chosen = item.connector !== 'auto' || kind === 'pin';
+    // A peg that nothing but its gap was asked for stays the automatic one.
+    if (chosen || Object.keys(item.tune ?? {}).length) holdWith(piece, was, chosen || kind !== 'peg' ? choiceFor(kind, ownPins(item) ? piece : undefined, item.tune) : { ...item.tune });
   };
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   // The planned part and what comes of it, and not what is already cut off from it.
@@ -2890,6 +2922,29 @@ export async function cutPlan(most?: number): Promise<void> {
         const among = get().now.parts.map((p) => p.key).filter(ours), at = await ask((a) => a.locate(item.object, among));
         if (me !== session) return;
         if (!at) throw new Error('It is no longer there.');
+        if (item.band) {
+          // Off the part it goes round, once that has come off itself: the cut goes through all that lies behind the line.
+          const round = items.find((i) => !i.band && i.object === item.band!.round), named = get().names[at];
+          if (!made.some((m) => at === m || at.startsWith(`${m}.`))) throw new Error('What it goes round was not cut off.');
+          const was = new Set(get().now.parts.map((p) => p.key));
+          await make({ part: at, band: { points: item.band.loop, way: item.band.way } }, 0);
+          if (me !== session) return;
+          done(at, true);
+          if (tooMany(name)) continue;
+          const fresh = get().now.parts.map((p) => p.key).filter((k) => !was.has(k)), ring = await ask((a) => a.locate(item.object, fresh));
+          if (me !== session) return;
+          const middle = fresh.find((k) => k !== ring);
+          if (ring) {
+            renamePart(ring, item.name || 'Rim');
+            made.push(ring);
+          }
+          // What it went round keeps its name, its pins (they follow a part that is cut again) and its way on the plate. The ring gets
+          // no pegs or pins: it lies on the lip of what goes through it, held between that and what that is seated on.
+          if (middle && named) renamePart(middle, named);
+          if (middle && round && isShell(round)) set((n) => ({ lay: { ...n.lay, tilt: { ...n.lay.tilt, [middle]: 'best' } } }));
+          if (ring) holdJoints(Object.fromEntries(get().now.parts.map((p) => p.key).filter((k) => k !== ring).map((k) => [jointKey(ring, k), { mode: 'off' as const }])));
+          continue;
+        }
         if (item.plane) {
           const was = new Set(get().now.parts.map((p) => p.key));
           // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.
@@ -2928,7 +2983,7 @@ export async function cutPlan(most?: number): Promise<void> {
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
         const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? (item.suggested === 'seat' ? 'auto' : 'plug') : item.connector;
-        const tries = planTries(at, item.object, kind, gapMm, plan.plug, item.stand, item.end);
+        const tries = planTries(at, item.object, kind, item.tune?.taper?.gapMm ?? gapMm, plan.plug, item.stand, item.end);
         let last: unknown = null, cut = false;
         for (const step of tries) {
           try {

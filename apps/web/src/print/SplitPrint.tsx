@@ -12,6 +12,8 @@ import type { ShownPlate } from '../printing/shownLayers';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { Ink } from '../split/worker';
 import { splitJob, joinedNow, joinInks, makeSplit, paintedNow, splitSubject, undoJoin, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
+import { openFitTest } from '../split/fitTest';
+import { jointWays } from '../split/jointWays';
 import { ownWay } from '../split/holdWords';
 import { chooseHold, holdsNow, noSupportNow, orderOf, partNamed, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, useSplitPrinter, useSplitWay } from '../split/plates';
@@ -162,6 +164,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name, model = catalog && printer ? printerById(catalog, printer) : undefined;
   const products = rows.flatMap(([c]) => (c?.now?.productId && !left.includes(c.key) ? [c.now.productId] : []));
+  // Pegs and pins that stand up while they are printed, by the filament that their part has most of.
+  const mains = plan && found?.inks ? mainInks(found.inks, plan, now.parts) : null, standing = jointWays(s).flatMap((j) => { const p = j.stands && j.kind !== 'taper' ? plan?.[mains?.get(j.on) ?? -1] : undefined, id = (p?.has ? p.own : p?.buy[0])?.spool.productId; return id ? [id] : []; });
   const on: PrintsOn | null = model ? { modelId: model.id, nozzleMm: way.nozzleMm, bedType: way.bedType ?? model.bedTypes.default } : null;
   const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
   return (
@@ -186,7 +190,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
             );
           })}
         </ul>
-        <FilamentNotes catalog={catalog} products={products} on={on} />
+        <FilamentNotes catalog={catalog} products={products} on={on} standing={standing} />
         {joined && <Joined words={joined.words} />}
         {!lines.length && <p className="print-hint" role="status">Looking at the colours…</p>}
         {!orders.length && <Pick label="Colour the parts" value={painted ? 'painted' : 'plain'} options={[{ id: 'plain', name: many > 1 ? 'One for each part' : 'One for the model' }, { id: 'painted', name: 'Painted like the model' }]} disabled={fixed} testId="print-painted" onChoose={(v) => setInks({ painted: v === 'painted' })} />}
@@ -200,6 +204,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {!looking && postRows}
         {/* Room for how our own support holds (HoldTouch of claude/no-marks), which waits for a print: `support === 'own' && !!plates.own`. */}
         {printer && support !== 'none' && <SupportRows h={host} />}
+        <button type="button" className="link-btn print-fit" data-testid="print-fit" onClick={openFitTest}>Test how tight it fits</button>
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>
       {printer && <BeforePrint catalog={catalog} on={on} products={products} />}

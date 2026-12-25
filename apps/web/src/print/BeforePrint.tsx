@@ -28,19 +28,20 @@ function useFacts(names: readonly string[]): (name: string | undefined) => Filam
 const listed = (l: readonly string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)!}` : l[0]!);
 
 /** One line for each filament of the list above it that has something to say, so that ten colours of one filament do not say it ten times. */
-export function FilamentNotes({ catalog, products, on }: { catalog: BambuCatalog | null; products: readonly string[]; on: PrintsOn | null }) {
+export function FilamentNotes({ catalog, products, on, standing = [] }: { catalog: BambuCatalog | null; products: readonly string[]; on: PrintsOn | null; /** Those with a peg or a pin that is printed standing up. */ standing?: readonly string[] }) {
   const machine = catalog && on ? printerById(catalog, on.modelId)?.presets.find((p) => p.nozzleMm === on.nozzleMm)?.name : undefined, presetOf = (id: string): string | undefined => (catalog && filamentById(catalog, id)?.presets.find((p) => p.printerPresets.includes(machine ?? ''))?.name) || undefined;
   const ids = [...new Set(products)], usual = presetOf(filamentFactsDefaults.usualProduct), facts = useFacts([...ids.map(presetOf), usual].filter((n) => n !== undefined)), across = (n: string | undefined): number | null => facts(n)?.acrossKjM2 ?? null, usually = across(usual);
   if (!catalog || !on) return null;
   return ids.map((id) => {
     const note = filamentNote(catalog, id, on, across), name = filamentById(catalog, id)?.name.replace(/^Bambu /, '');
     if (!note || (note.weak === null && !note.notOn.length && !note.noProfile)) return null;
-    const says = [note.noProfile && `no profile for a ${on.nozzleMm} mm nozzle`, note.badPlate ? `not on the ${on.bedType}, choose another plate` : note.notOn.length > 0 && `not on the ${listed(note.notOn)}`, note.weak !== null && 'weak across the layers'].filter(Boolean).join('; ');
+    const says = [note.noProfile && `no profile for a ${on.nozzleMm} mm nozzle`, note.badPlate ? `not on the ${on.bedType}, choose another plate` : note.notOn.length > 0 && `not on the ${listed(note.notOn)}`, note.weak !== null && (standing.includes(id) ? 'weak across the layers, its pegs that stand up can snap' : 'weak across the layers')].filter(Boolean).join('; ');
     return (
       <p key={id} className={`print-filament-note${note.badPlate || note.noProfile ? ' bad' : ''}`} data-testid="print-filament-note">
         <span>{name}: {says}</span>
         <HelpMark name={`${name}: why does that matter?`}>{helpLines(
           note.weak !== null && `Its layers hold together less well, so thin parts that stand up break more easily. Bambu Studio's profile says ${note.weak} kJ/m² across the layers${usually ? `; PLA Basic has ${usually}` : ''}.`,
+          note.weak !== null && standing.includes(id) && 'A thicker peg, a taper or a stronger filament for that part holds better.',
           note.notOn.length > 0 && `Bambu Studio has no bed temperature for it on the ${listed(note.notOn)}: it may not hold there, or not come off again.`,
           note.noProfile && 'Bambu Studio has no settings of this filament for this printer and nozzle. Choose another filament or nozzle.',
         )}</HelpMark>

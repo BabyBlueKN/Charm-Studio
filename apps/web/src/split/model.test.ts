@@ -89,6 +89,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
         if (refused.includes(points)) throw new Error('The cut cannot follow this loop.');
         return { parts: two(key), places: [], at: null, movedMm: 0, piece: `${key}.2`, plane: flat, down: [0, 0, -1], floorMm2: 100, depthMm: 5, seamOffMm: 0 };
       },
+      bandCut: async (key: string) => { tried.push('band'); return { parts: two(key), places: [], at: null, movedMm: 0, piece: `${key}.2`, plane: flat, down: [0, 0, -1], floorMm2: 0, depthMm: 0, seamOffMm: 0 }; },
       limbPlace: async () => ({ at: { centre: [0, 0, 0], areaMm2: 1, reachMm: 1 }, of: 1 }),
       cut: async (key: string) => { tried.push('flat'); return { parts: two(key), places: [], at: null, movedMm: 0 }; },
       rough: async () => ({ places: [], triangles: [], roughMm: [] }),
@@ -125,6 +126,26 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(planWhy(item)).toBe(planWhy(head));
     expect(planWhy(item)).toMatch(/the seam in the groove where it meets the body;.+Cut flat instead if it does not come free there$/);
     expect(planWhy({ ...item, shellSeam: 'rim' })).toMatch(/the seam where the rim is widest;.+Cut in the groove instead if it does not come free there, or else flat$/);
+  });
+  it('offers the band round it as a ring of its own, not ticked, and cuts it off the shell (CX-64)', async () => {
+    const ring: Line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), 0]), band = { ...head, name: 'Shell rim', object: 'rim', why: 'band', chosen: false, on: false, suggested: 'seat', band: { loop: ring, way: [0, 0, 1], round: 'shell' } } as PlanItem;
+    const { tried } = open(), on = () => now().plan!.items.map((i) => i.on);
+    useModel.setState({ plan: { ...now().plan!, items: [item, { ...head, on: false }, band] } });
+    expect(planWhy(band)).toMatch(/^A band of another colour round it/);
+    // It comes off the shell: ticked, the shell is taken too; the shell left on, it goes as well.
+    setPlanItem(0, { on: false }); setPlanItem(2, { on: true });
+    expect(on()).toEqual([true, false, true]);
+    setPlanItem(0, { on: false });
+    expect(on()).toEqual([false, false, false]);
+    setPlanItem(2, { on: true });
+    await cutPlan();
+    expect(tried).toEqual(['groove', 'band']);
+    const steps = now().now.cuts as unknown as { part: string; band?: { points: Line; way: number[] } }[];
+    expect(steps.at(-1)).toMatchObject({ part: '0.2', band: { points: ring, way: [0, 0, 1] } });
+    // The shell keeps its name and the ring gets its own; the ring gets no pegs.
+    const names = now().names, last = now().now.parts.map((p) => p.key);
+    expect([names['0.2.1'], names['0.2.2']]).toEqual(['Shell', 'Shell rim']);
+    expect(last.filter((k) => k !== '0.2.2').every((k) => (now().pegs.joints ?? {})[[k, '0.2.2'].sort().join('|')]?.mode === 'off')).toBe(true);
   });
   it('draws the plan again with what then comes off', async () => {
     const { drawn } = open();

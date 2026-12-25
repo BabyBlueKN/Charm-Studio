@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { lookAtFilaments, matchLists, useLists, type ListKind } from '../state/sharedLists';
 import { HelpMark } from './HelpMark';
 
-const FILE = { filaments: 'Filaments.csv', shapes: 'my-shapes.json' };
+const FILE = { filaments: 'Filaments.csv', shapes: 'my-shapes.json', fits: 'my-fit-tests.json' };
 const WHY = { empty: 'It is empty.', quote: 'A quotation mark in it is never closed', head: 'Its first line has to name the columns: Brand, Product, Material, Colour and so on.', long: 'It is much longer than a list of filaments can be.' };
 
 export function SharedLine({ kind }: { kind: ListKind }) {
@@ -11,7 +11,7 @@ export function SharedLine({ kind }: { kind: ListKind }) {
   // What the other device did meanwhile is there when the list is looked at.
   useEffect(() => { if (offered && kind === 'filaments') return lookAtFilaments(); void matchLists(kind); return undefined; }, [kind, offered]);
   if (!offered) return null;
-  const here = kind === 'filaments' ? 'Your filaments' : 'Your shapes';
+  const here = { filaments: 'Your filaments', shapes: 'Your shapes', fits: 'Your fit tests' }[kind];
   return (
     <p className={`shared-line${trouble ? ' off' : ''}`} role="status" data-testid={`shared-${kind}`}>
       {!trouble ? <>On phone and computer <HelpMark name="How is it the same on both?">What you add, change or remove here is added, changed or removed on the other one too. If you change the same thing on both, the later change counts. {kind === 'filaments' ? <>The list is the file Filaments.csv in the Charm Studio folder on your computer. You can also open it there with Excel and change it.</> : 'It is kept in the Charm Studio folder on your computer.'}</HelpMark></>

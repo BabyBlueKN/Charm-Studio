@@ -6,7 +6,7 @@
  * never reads whole designs and the two can never disagree. A save names the version it replaces and is refused when the folder has
  * another one. Nothing here logs, and no answer holds a path or what went wrong inside.
  *
- * With a switch of its own it also keeps the filaments of the Inventory and My shapes, in files of fixed names. A device sends only what
+ * With a switch of its own it also keeps the filaments of the Inventory, My shapes and the fit tests, in files of fixed names. A device sends only what
  * it changed, and that is joined with the file here, one after another, so no list ever replaces another one. Filaments.csv is also
  * changed by hand (docs/design/INVENTORY.md): what is new in it since it was last read counts as changed when it was saved.
  */
@@ -19,7 +19,7 @@ import { decodeText } from '../apps/web/src/inventory/csv';
 import { FILAMENTS, type Filament } from '../apps/web/src/inventory/filaments';
 import { JOBS, type Job } from '../apps/web/src/inventory/jobs';
 import { badLines, join as joinRows, keyed, live, readSent, readTable, seenInFile, toSend, writeTable, type BadLine, type Entries, type Table, type TableFault } from '../apps/web/src/inventory/table';
-import { isShapeId, joinShapes, noShapes, readGone, readRolls, readShapes, readWholeShape, shapesFile, type GoneShape, type Shape, type Shapes } from '../apps/web/src/state/joinLists';
+import { FITS_MAX, fitsFile, isEmptyFit, isShapeId, joinFits, joinShapes, noShapes, readFits, readGone, readRolls, readShapes, readWholeShape, shapesFile, type Fits, type GoneShape, type Shape, type Shapes } from '../apps/web/src/state/joinLists';
 import { SHAPES_MAX } from '@charm-studio/persistence';
 import { dataOnly, ownerOnly, ownerSettings, Refused as RefusedWith, type OwnerOnly } from './ownerOnly';
 
@@ -32,8 +32,8 @@ export const LIMITS = {
   deleted: 30 * DAY,
   /** The first line of a file, with its picture (characters). */
   card: 400_000, picture: 300_000,
-  /** The filaments, the saved prints that wait, and My shapes, and how much of My shapes goes in one answer (bytes). */
-  filaments: 2 * 2 ** 20, prints: 2 * 2 ** 20, shapes: 32 * 2 ** 20, answer: 8 * 2 ** 20,
+  /** The filaments, the saved prints that wait, My shapes and the fit tests, and how much of My shapes goes in one answer (bytes). */
+  filaments: 2 * 2 ** 20, prints: 2 * 2 ** 20, shapes: 32 * 2 ** 20, fits: 2 ** 20, answer: 8 * 2 ** 20,
   requestsPerMinute: 300, uploadsAtOnce: 3,
 };
 export type Limits = typeof LIMITS;
@@ -41,11 +41,11 @@ export type Limits = typeof LIMITS;
 const ID = /^n_[0-9a-z]{14}$/;
 const LIVE = /^(n_[0-9a-z]{14})\.wcad$/;
 const GONE = /^(n_[0-9a-z]{14})\.(n_[0-9a-z]{14})\.(\d{13})\.wcad$/;
-const HALF = /^(n_[0-9a-z]{14}|my-shapes|saved-prints|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
+const HALF = /^(n_[0-9a-z]{14}|my-shapes|my-fit-tests|saved-prints|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
 /** The list as it was before lines were taken out of the file by hand. */
 const COPY = /^Filaments\.(\d{13})\.csv$/;
 /** The only names of the lists. `times`: when each row of the filaments last changed, and what was removed. `before`: the filaments until 2026-12-24, taken over once. `prints`: what was saved and not printed yet. */
-export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', prints: JOBS.file, shapes: 'my-shapes.json' } as const;
+export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', prints: JOBS.file, shapes: 'my-shapes.json', fits: 'my-fit-tests.json' } as const;
 
 export interface FolderCard { id: string; version: string; name: string; about: string; savedAt: string; picture: Record<string, unknown> | null }
 type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed' | 'broken' | 'open';
@@ -339,6 +339,21 @@ export class DesignFolder {
     });
   }
 
+  private tests = () => this.listed<Fits>(LISTS.fits, this.limits.fits, new Map(), readFits);
+  /** Which gap fitted on which printer, with the times. */
+  fits(): Promise<object> { return this.alone(async () => fitsFile((await this.tests()).values())); }
+  /** As `joinFilaments`. */
+  joinFits(given: unknown): Promise<object> {
+    const more = readFits(given);
+    if (!more) throw new Refused(422, 'not-a-design');
+    return this.alone(async () => {
+      const there = await this.tests(), all = joinFits(there.values(), more.values()), file = fitsFile(all.values()), text = `${JSON.stringify(file, null, 1)}\n`;
+      if ([...all.values()].filter((f) => !isEmptyFit(f)).length > FITS_MAX) throw new Refused(507, 'full');
+      if (text !== `${JSON.stringify(fitsFile(there.values()), null, 1)}\n`) await this.keep(LISTS.fits, this.limits.fits, text, all);
+      return file;
+    });
+  }
+
   private waiting = () => this.listed<Entries<Job>>(LISTS.prints, this.limits.prints, new Map(), (v) => readSent(JOBS, v));
   /** Saved prints that wait to be printed. */
   prints(): Promise<object> { return this.alone(async () => toSend(JOBS, (await this.waiting()).values())); }
@@ -463,7 +478,7 @@ export function designSettings(env: Record<string, string | undefined>): DesignS
   return { folder: set.main, login: set.login, site: set.site };
 }
 
-/** The filaments and My shapes in the folder too: a switch of its own, off unless it says "on". Throws when it says something else. */
+/** The filaments, My shapes and the fit tests in the folder too: a switch of its own, off unless it says "on". Throws when it says something else. */
 export function listsSetting(env: Record<string, string | undefined>): boolean {
   const said = env.CHARM_DESIGNS_LISTS?.trim() ?? '';
   if (said && said !== 'on') throw new Error('CHARM_DESIGNS_LISTS must be "on", or not set');
@@ -472,7 +487,7 @@ export function listsSetting(env: Record<string, string | undefined>): boolean {
 
 export interface DesignRequests {
   isOwner: OwnerOnly['isOwner'];
-  /** The filaments and My shapes are kept too. */
+  /** The filaments, My shapes and the fit tests are kept too. */
   lists: boolean;
   answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<void>;
 }
@@ -510,6 +525,8 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
     if (req.method === 'GET' && list === 'filaments') return store.filaments();
     if (req.method === 'GET' && list === 'prints') return store.prints();
     if (req.method === 'GET' && list === 'shapes') return store.shapes();
+    if (req.method === 'GET' && list === 'fits') return store.fits();
+    if (req.method === 'POST' && list === 'fits') return store.joinFits(await body(req, limits.fits));
     if (req.method === 'POST' && list === 'filaments') return store.joinFilaments(await body(req, limits.filaments * 1.5));
     if (req.method === 'POST' && list === 'prints') return store.joinPrints(await body(req, limits.prints * 1.5));
     if (req.method === 'POST' && list === 'shapes') return store.joinShapes(await body(req, limits.shapes + limits.filaments));

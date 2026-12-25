@@ -5,7 +5,7 @@
 import { findBodies, roundingOf } from './bodies';
 import { crossings } from './crossings';
 import { distance, edges, triangleArea, volume } from './topology';
-import type { TriMesh } from './types';
+import { MeshError, type TriMesh } from './types';
 
 export type Gate = 'closed' | 'volume' | 'skin' | 'cut-face' | 'side' | 'hollow' | 'thickness' | 'crossing' | 'choice';
 
@@ -119,6 +119,23 @@ export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal
   if (count) failed.push('crossing');
   return { passed: !failed.length, failed, badEdges, volumeError, skinMovedMm, skinAreaError, cutFaceOffMm, wrongSideMm, strayHollows, flatShells, levelFaces, crossings: count, deepestCrossingMm: deepest };
 }
+
+/**
+ * What to say of a cut that did not pass: that the surface of the model passes through itself there, when it does (then moving the cut a
+ * little seldom helps, and repairing does), or else which checks failed and what to try. Looked at only where the cut went: at
+ * the triangles that are not whole on one part.
+ */
+export function refusal(model: TriMesh, parts: readonly Part[], report: GateReport, advice: string): MeshError {
+  const { positions: p, indices: x } = model, left = new Float64Array(x.length / 3), times = new Uint8Array(left.length), small = roundingOf(p);
+  for (const { positions: q, indices: y, source } of parts) for (let t = 0; t < source.length; t++) if (source[t]! >= 0) { left[source[t]!]! += triangleArea(q, y, t); times[source[t]!] = Math.min(2, times[source[t]!]! + 1); }
+  const touched = (t: number): boolean => times[t] !== 1 || Math.abs(left[t]! - triangleArea(p, x, t)) > 2 * small * perimeter(p, x, t);
+  if (throughItself(model, touched)) return refusedThrough();
+  return new MeshError('cut-failed', `The cut did not pass its checks (${report.failed.join(', ')}). ${advice}`.trim());
+}
+export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
+/** Whether the surface passes through itself at one of these triangles, deeper than number rounding. */
+export const throughItself = ({ positions, indices }: TriMesh, at: (triangle: number) => boolean): boolean => { const least = 4 * roundingOf(positions); return crossings(positions, indices, at).some((c) => c.depthMm > least); };
+export const refusedThrough = (): MeshError => new MeshError('cut-failed', `${THROUGH_ITSELF} Cut somewhere else, or repair the model first.`);
 
 function perimeter(p: Float32Array, x: Uint32Array, t: number): number {
   let sum = 0;

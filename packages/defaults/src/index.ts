@@ -85,6 +85,11 @@ export const splitterDefaults = {
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
   partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  /**
+   * Flakes that the cut through the groove of a shell leaves are taken off (cleanup 14; packages/mesh/src/flakes.ts, where each number is explained), where
+   * the check above names them. `thinMm` is a little more than what it calls a flake. NOT TESTED in print.
+   */
+  flakes: { thinMm: 0.12, marginMm: 0.03, nearMm: 1.5, mostMm3: 1 },
   /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**
@@ -144,9 +149,10 @@ export const splitterDefaults = {
      * and a recessed on the fire instead of printing a separate piece of connector"). It goes where it prints best: a face that looks up on the plate
      * (within 45 degrees), then one that looks to the side, never one that looks down by more than about 20 degrees, which the part may lie on.
      * On a face to the side it stands on an edge, so that its undersides slope, if one at least 0.7 times as wide fits so. `small`: for a face with
-     * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. NOT TESTED in print, nor how strong it is.
+     * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. `snug` (peg layout 8): the widths tried there
+     * once more by the square outline of the peg, with `wallMm` round its hole and a shoulder of `footMm`, one and a half printed lines, round its foot, where there is no hole. NOT TESTED in print, nor how strong it is.
      */
-    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2 } },
+    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },
     /**
      * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
      * protrude on the top shell"). Short, with a tip that slopes at 45 degrees, so that they also print on a part that lies tilted. The
@@ -183,6 +189,21 @@ export const splitterDefaults = {
       /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
       taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
     },
+  },
+  /**
+   * The piece that shows which gap fits (W-70b, docs/design/SPLIT_SIZES.md), one for all connectors, with the gaps of `pegs.testGapsMm`. Those
+   * go from 0.05 to 0.30 mm as in test print 1 of docs/research/PRINT_PROPOSALS.md, 0.05 apart: a printer with a 0.4 mm nozzle shows about
+   * 0.05 mm at best, so finer steps could not be told apart. Whole outer sizes, so that it also serves for calipers: 60.00 long, 6.00 and 11.00
+   * high, a peg of 6.00 whose top is 16.00 above the plate. NOT TESTED in print.
+   */
+  fitTest: {
+    longMm: 60, highMm: 6, pegHighMm: 11, numbersMm: 7, rowMm: { peg: 11, pin: 10, taper: 12 },
+    peg: { widthMm: 6, lengthMm: 6 }, pin: { widthMm: 5, lengthMm: 4 }, taper: { sizeMm: [6, 8.5] as const, roundMm: 1 },
+    foot: { wideMm: 14, highMm: 10, waistMm: 1.5, markMm: 1.2 },
+    /** Lines of two widths of a 0.4 mm nozzle: the first layer spreads by up to 0.2 mm on each side (docs/research/PRINT_FAILURES.md) and leaves them open. */
+    digit: { wideMm: 2.8, tallMm: 5, lineMm: 0.8, deepMm: 0.6, apartMm: 0.6 },
+    /** What lies between two holes can be typed in steps of this, mm. */
+    stepMm: 0.01,
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
@@ -368,7 +389,9 @@ export const splitterDefaults = {
    * triangles within `bandMm`, counts it), so the cut is not closed straight above the rim: it goes on outward through the groove
    * (`groove`, packages/mesh/src/curveCut.ts), `reachMm` far, the way the skin within `bandMm` of the rim opens, evened over `evenMm`,
    * rising outward by `riseDeg` and falling by `fallDeg` at most. What is joined to both sides across the groove, the root of a tail
-   * that goes through under the rim, is cut through beside the rim: up to `farShare` of the seam may lie further than
+   * that goes through under the rim, is cut through beside the rim (`clean`, cleanup 14: the sheet turns, in steps of `stepDeg` and as
+   * steep as `riseDeg`, to where it goes through least material, and a line on the side of a groove goes on to its bottom, up to `foldMm`
+   * further in; so no flakes and threads of the rim stay on the body): up to `farShare` of the seam may lie further than
    * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
    * so is cut flat as before. A tail cut along its own edge comes off before the shell, and the rim goes straight across where
    * it sat, so nothing of it stays on the shell; only what is left of a limb cut flat goes with the rim. NOT TESTED in print.
@@ -379,7 +402,18 @@ export const splitterDefaults = {
    * in the groove; judged as a skin `skinMm` thick, the other ways looked for with `care`. The body counts as having a colour when that
    * covers `colourShare` of its skin. NOT TESTED in print.
    */
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
+  /**
+   * A band of another colour round a part, the white bead round a turtle's shell, comes off as a ring of its own (CX-64; `bandCut.ts` in
+   * packages/mesh). The middle keeps a plug that goes through the ring: from the line between the two colours the wall goes straight in
+   * for `edgeMm`, inward at 45 degrees for `lipMm`, the lip the ring lies on, and on leaning inward by `leanDeg`, so that skin of the band that curls under comes off with it. The line passes
+   * straight over the end of a groove: its points further than `offMm` from the line evened out over `straightMm` are left out. The hole of the ring is wider by `gapMm`,
+   * and the two touch only `ledgeMm` under the line. Above the line the cut goes `sheetMm` outward the way the groove opens (read within
+   * `bandMm`, evened over `evenMm`, rising by `riseDeg` at least). The plan offers it for a shell whose rim has between `leastArea` and
+   * `mostArea` of the shell's skin in another colour, with a line between the two at least `leastRound` as long as the shell's edge; not
+   * ticked to begin with. Measured on one figure of 150 mm; NOT TESTED in print.
+   */
+  bandCut: { edgeMm: 1.2, lipMm: 1.5, leanDeg: 25, straightMm: 12, offMm: 0.6, sheetMm: 3, riseDeg: 30, bandMm: 2, evenMm: 3, gapMm: 0.15, ledgeMm: 0.2, stepMm: 1, mostSteps: 480, nearMm: 1.5, farShare: 0.15, leastShare: 0.005, leastArea: 0.08, mostArea: 0.6, leastRound: 0.6 },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clean: { riseDeg: 88, clear: { stepDeg: 4, turnMm: 0.1, awayMm: 0.002, foldMm: 1 } }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
@@ -443,6 +477,8 @@ export const splitterDefaults = {
    * `leastMm` wide at least and begins `faceMm` under the lowest skin. Room as for `inlay`. NOT TESTED in print.
    */
   inlayPlug: { shares: [0.7, 0.8, 0.88] as readonly number[], deepsMm: [1.5, 1] as readonly number[], waves: 2.5, leastMm: 2, faceMm: 0.8 },
+  /** Of an eye or a mouth so much is left everywhere between its skin and the slope behind it, mm (cleanup 14, `PlugSizes.skinMm`): one printed line of a 0.4 nozzle. Its edge ran out to nothing in the groove round an eye. NOT TESTED in print. */
+  inlaySkinMm: 0.42,
   /**
    * Seams along an edge of colour (packages/mesh/src/smoothSeam.ts; cleanup 12; owner, 2026-12-23: seams made smooth and the colour beside
    * them fixed by the app itself). `evenSeam`: one line with a point every `stepMm` is laid through the teeth of the triangles, so stiff
@@ -1404,6 +1440,8 @@ export const braceDefaults = {
     { outMm: 24, acrossMm: 30, neckEveryMm: 20 }, { outMm: 30, acrossMm: 38, neckEveryMm: 18 }, { outMm: 38, acrossMm: 48, neckEveryMm: 16 }, { outMm: 48, acrossMm: 60, neckEveryMm: 14 },
   ] as readonly { outMm: number; acrossMm: number; neckEveryMm: number }[],
   acrossHigh: 1.2, barMm: 6, toeMm: 4, gramsShare: 0.35,
+  // A made-up shell with two round pins: the best eight ways up all fail over the same pin, the ninth costs 7 % more and holds with 1.7 g.
+  tries: 4, nearCost: 1.25,
 } as const;
 
 /**

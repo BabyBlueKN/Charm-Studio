@@ -19,10 +19,11 @@ import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
-import { checkCut } from './gates';
+import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
+import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface InlaySizes {
@@ -58,6 +59,12 @@ export interface PlugSizes {
   waves: number;
   /** At least so wide, mm; and the plug starts at least this far under the lowest skin, mm. */
   leastMm: number; faceMm: number;
+  /**
+   * So much of the thing is left everywhere between its skin and the slope behind it, mm (cleanup 14). The slope began just under the edge,
+   * and where the skin goes down into a groove inside the edge it ran out to nothing there, or came through. The wall goes further
+   * straight down there first, with room beside it. Missing: the slope begins just under the edge.
+   */
+  skinMm?: number;
 }
 export interface InlayCut extends ObjectCut {
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
@@ -133,6 +140,10 @@ export function rounded(ring: readonly Vec3[], share: number, waves: number): [n
   return out;
 }
 
+/** The skin inside the edge is looked at in steps of this, mm, over this share of the slope: beyond that the plug itself is under it. */
+const SKIN_STEP_MM = 0.1, SLOPE_SHARE = 0.8;
+/** Times the start of the slope is looked for again at most. */
+const SKIN_ROUNDS = 12;
 /** The way an outline runs is taken this far to both sides for a plug, mm. */
 const KINK_MM = 2;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -215,6 +226,13 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     return [-dy / l, dx / l];
   });
   const world = (a: number, b: number, h: number): Vec3 => [a * u[0] + b * v[0] + h * w[0], a * u[1] + b * v[1] + h * w[1], a * u[2] + b * v[2] + h * w[2]];
+  // How low the skin of what was chosen lies at a place, seen along the way out; far up where there is none.
+  let skins: TriTree | null = null;
+  const skinUnder = (a: number, b: number): number => {
+    let least = Infinity;
+    (skins ??= new TriTree(p, x)).ray(world(a, b, top + 1), [-w[0], -w[1], -w[2]], (t, mm) => { if (mine[t]) least = Math.min(least, top + 1 - mm); }, top - low + 2);
+    return least;
+  };
   const turned = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0];
 
   return withSolids((own) => {
@@ -287,7 +305,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         // A film can be too thin to be a body at all. It is left out, so that is no fault as long as the two parts have none.
         const thin = (m: Local): number => findBodies(m, edges(m.indices)).flat.length, onlyFilms = !!seen && gates.failed.join() === 'thickness' && !thin(exact[0]!.mesh) && !thin(exact[1]!.mesh);
         if (!gates.passed && !onlyFilms) {
-          last = new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
+          last = refusal(model, exact.map((q) => q.mesh), gates, '');
           return null;
         }
         const rooms = roomBeside().filter((m): m is Manifold => !!m), room = rooms.length ? own(engine.Manifold.union(rooms)) : null;
@@ -324,8 +342,9 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const a = ring[(i + count - wide) % count]!, b = ring[(i + wide) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
         return [-dy / l, dx / l];
       });
-      // First with a plug behind it: narrower ones before wider ones, longer ones before shorter ones.
-      for (const share of plug?.shares ?? []) {
+      // First with a plug behind it: narrower ones before wider ones, longer ones before shorter ones; and all with enough left between skin and slope before any without.
+      const thick = plug?.skinMm ? [plug.skinMm, 0] : [0];
+      for (const [skinMm, share] of thick.flatMap((mm) => (plug?.shares ?? []).map((q) => [mm, q] as const))) {
         const neck = rounded(ring, share, plug!.waves), by = neck.map((q, i) => Math.hypot(q[0] - ring[i]![0], q[1] - ring[i]![1])), way = neck.map((q, i): [number, number] => [(q[0] - ring[i]![0]) / (by[i]! || 1), (q[1] - ring[i]![1]) / (by[i]! || 1)]);
         // How far in it goes square to the outline: a plug that does not lie well inside it is none.
         const square = neck.map((q, i) => (q[0] - ring[i]![0]) * inward[i]![0] + (q[1] - ring[i]![1]) * inward[i]![1]);
@@ -335,7 +354,20 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         sections.push(outside);
         if (Math.min(...square) < 0.15 || outside.area() > 1e-3 || thin.isEmpty() || round.numContour() !== 1) continue;
         // Where the slope begins at each point, just under the strip where the two touch; and where it ends, all round at one height: 45 degrees or steeper.
-        const from = ring.map((q) => q[2] - sizes.ledgeMm), neckAt = Math.min(low - plug!.faceMm, ...from.map((h, i) => h - by[i]!));
+        const start = ring.map((q) => q[2] - sizes.ledgeMm), necked = (at: readonly number[]): number => Math.min(low - plug!.faceMm, ...at.map((h, i) => h - by[i]!));
+        let from = start, neckAt = necked(from);
+        if (skinMm) {
+          const inside = ring.map((q, i) => { const n = Math.floor((SLOPE_SHARE * by[i]!) / SKIN_STEP_MM); return Array.from({ length: n + 1 }, (_, k): [number, number] => { const d = k * SKIN_STEP_MM; return [d, skinUnder(q[0] + d * way[i]![0], q[1] + d * way[i]![1])]; }); });
+          // Lower at one point can take the end of the slope lower all round, and that the slope at the others: done when nothing moves.
+          for (let round = 0; round < SKIN_ROUNDS; round++) {
+            const to = start.map((h, i) => inside[i]!.reduce((least, [d, skin]) => { const f = d / by[i]!; return Math.min(least, (skin - skinMm * Math.hypot(1, (from[i]! - neckAt) / by[i]!) - f * neckAt) / (1 - f)); }, h));
+            // The neighbours come down with a point, so that the edge of the slope has no steps.
+            const eased = to.map((h, i) => Math.max(neckAt + by[i]! * 0.5, Math.min(h, (to[(i + count - 1) % count]! + to[(i + 1) % count]!) / 2))), moved = Math.max(...eased.map((h, i) => Math.abs(h - from[i]!)));
+            from = eased;
+            neckAt = necked(from);
+            if (moved < 0.01) break;
+          }
+        }
         for (const plugMm of plug!.deepsMm) {
           const floor = neckAt - plugMm, under = floor - end, behind = block(under - sizes.behindMm, neckAt, wider);
           if (!(own(whole.intersect(behind)).volume() >= 0.995 * behind.volume())) continue;
@@ -346,6 +378,11 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           const cut = settle(own(block(floor, top + 1).subtract(slant)), () => [
             gap > 0 ? swept((i) => { const drop = gap * Math.hypot(1, (from[i]! - neckAt) / square[i]!); return [[0, from[i]! + OUT_MM], [by[i]!, neckAt + OUT_MM], [by[i]!, neckAt - drop], [0, from[i]! - drop]]; }, way) : null,
             end > 0 ? block(under, neckAt, wider) : null,
+            // Beside the wall that goes further straight down than the strip where the two touch.
+            gap > 0 && from !== start ? swept((i) => {
+              const foot = from[i]! - gap * Math.hypot(1, (from[i]! - neckAt) / square[i]!), above = start[i]! - gap;
+              return start[i]! - from[i]! > OUT_MM ? [[OUT_MM, foot], [0, foot], [-gap, Math.min(above, foot + (gap * (from[i]! - neckAt)) / square[i]!)], [-gap, above], [0, start[i]!], [OUT_MM, start[i]!]] : [];
+            }, into) : null,
           ], floor, { depthMm: low - floor, plugMm });
           if (cut) return cut;
         }

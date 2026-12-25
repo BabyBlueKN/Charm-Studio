@@ -1,9 +1,9 @@
 /**
- * My filaments and My shapes, the same on two devices and the computer (W-27): the app's own code on several made-up devices, against
+ * My filaments, My shapes and the fit tests, the same on two devices and the computer (W-27): the app's own code on several made-up devices, against
  * the real folder in a temporary place, with changes, lost answers and time without a connection in every order. All rolls are made up.
  */
 import 'fake-indexeddb/auto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,8 +14,10 @@ import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventor
 import { removeRow, setRow, STOCK_KEY, stockNow, stockReady, useStock } from '../apps/web/src/inventory/stock';
 import { join as joined, newer, type Entry } from '../apps/web/src/inventory/table';
 import { OWNED_KEY } from '../apps/web/src/printing/ownedFilaments';
+import { fitOf, FITS_KEY, keepFit, type FitGaps } from '../apps/web/src/printing/fitResults';
+import { fitsFile, readFits } from '../apps/web/src/state/joinLists';
 import { deleteShape, refreshShapes, renameShape, saveCookieShape, saveShape, setShelf, shapeMarks, shapeText, useShapeLibrary } from '../apps/web/src/state/shapeLibrary';
-import { matchFilaments, matchShapes } from '../apps/web/src/state/sharedLists';
+import { matchFilaments, matchFits, matchShapes } from '../apps/web/src/state/sharedLists';
 import { DesignFolder, LIMITS, Refused } from './designFolder';
 
 vi.mock('../apps/web/src/state/app', () => ({ toast: () => undefined }));
@@ -60,7 +62,7 @@ beforeEach(async () => {
     asked.push(`${body ? 'POST' : 'GET'} ${path}`);
     let code = 200, said: object;
     try {
-      said = await (path === '/filaments' ? (body ? folder.joinFilaments(body) : folder.filaments()) : path === '/shapes/read' ? folder.readShapes(body!.ids) : body ? folder.joinShapes(body) : folder.shapes());
+      said = await (path === '/fits' ? (body ? folder.joinFits(body) : folder.fits()) : path === '/filaments' ? (body ? folder.joinFilaments(body) : folder.filaments()) : path === '/shapes/read' ? folder.readShapes(body!.ids) : body ? folder.joinShapes(body) : folder.shapes());
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       [code, said] = [e.code, { error: e.word }];
@@ -305,4 +307,61 @@ describe('my shapes', () => {
     expect(await names(pc)).toContain('Broken');
   });
 
+});
+
+describe('the fit tests', () => {
+  const a1 = { printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10' }, silk = { ...a1, productId: 'GFA05' }, fine = { ...a1, nozzleMm: 0.2 };
+  const keep = (what: typeof a1, gaps: FitGaps) => { clock += 1000; keepFit(what, gaps); };
+  const has = (d: Device, what: typeof a1) => { use(d); return fitOf(readFits(JSON.parse(d.box.get(FITS_KEY) ?? 'null')) ?? new Map(), what)?.gaps ?? null; };
+  const same = async (d: Device) => { use(d); await matchFits(); };
+
+  it('is on both after a change on either, the later change of one test counts, and a removal goes along', async () => {
+    const phone = device('phone'), pc = device('pc', 60_000);
+    use(phone); keep(a1, { peg: 0.18, taper: 0.2 });
+    use(pc); keep(silk, { pin: 0.25 }); keep(fine, { peg: 0.1 });
+    for (const d of [phone, pc, phone]) await same(d);
+    for (const d of [phone, pc]) expect([has(d, a1), has(d, silk), has(d, fine)]).toEqual([{ peg: 0.18, taper: 0.2 }, { pin: 0.25 }, { peg: 0.1 }]);
+    use(phone); keep(silk, {}); keep(a1, { peg: 0.2 });
+    // The answer gets lost: it is sent again, and counts once.
+    lost = 'answer';
+    await same(phone).catch(() => undefined);
+    lost = 'no';
+    for (const d of [phone, pc]) await same(d);
+    for (const d of [phone, pc]) expect([has(d, a1), has(d, silk)]).toEqual([{ peg: 0.2 }, null]);
+    asked = [];
+    await same(pc);
+    expect(asked).toEqual(['GET /fits']);
+  });
+
+  it('comes out the same on all devices, whatever the order', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const d = dice(seed), all = [device(`a${seed}`), device(`b${seed}`, 5000), device(`c${seed}`, -5000)];
+      for (let i = 0; i < 25; i++) {
+        use(d.one(all));
+        if (d.upTo(3)) keep(d.one([a1, silk, fine]), d.upTo(4) ? { [d.one(['peg', 'pin', 'taper'] as const)]: d.one([0.1, 0.18, 0.3]) } : {});
+        else { lost = d.one(['no', 'ask', 'answer'] as const); await matchFits().catch(() => undefined); lost = 'no'; }
+      }
+      for (const x of [...all, ...all]) await same(x);
+      const said = all.map((x) => JSON.stringify([a1, silk, fine].map((w) => has(x, w))));
+      expect(new Set(said).size, `seed ${seed}`).toBe(1);
+    }
+  });
+
+  it('stays on this device, without a fault, when the computer does not know fit tests yet', async () => {
+    const phone = device('phone');
+    use(phone); keep(a1, { peg: 0.18 });
+    vi.stubGlobal('fetch', async () => new Response('{"error":"not-here"}', { status: 404 }));
+    await matchFits();
+    expect(has(phone, a1)).toEqual({ peg: 0.18 });
+  });
+
+  it('refuses what is no test, whole, and never writes over a file it cannot read', async () => {
+    const good = { ...a1, gaps: { peg: 0.18 }, at: 5 }, file = (t: object) => ({ format: 'charm-studio-fit-tests', version: 1, tests: [t], removed: [] });
+    expect(readFits(file(good))?.size).toBe(1);
+    for (const bad of [{ ...good, gaps: { peg: 5 } }, { ...good, gaps: {} }, { ...good, gaps: { taper: 0.01 } }, { ...good, nozzleMm: '0.4' }, { ...good, printerId: 'a\nb' }, { ...good, at: 0.5 }]) expect(readFits(file(bad))).toBeNull();
+    await expect((async () => folder.joinFits(file({ ...good, gaps: { peg: 5 } })))()).rejects.toMatchObject({ code: 422 });
+    writeFileSync(join(root, 'Charm Studio', 'my-fit-tests.json'), '{"format":"something else"}');
+    await expect(folder.joinFits(file(good))).rejects.toMatchObject({ code: 409 });
+    expect(JSON.stringify(fitsFile(readFits(file(good))!.values()))).toContain('0.18');
+  });
 });
