@@ -1536,6 +1536,16 @@ export class PartsView {
     const far = Math.min(whole, Math.max(PLACE_SHARE * whole, 2.5 * radius)) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
     this.turnTo(to.setLength(far), center.clone().add(mark.position).add(this.places.position));
   }
+  /** Goes to a spot of a part, near enough to see it well: looks at it from `way`, the side it faces. */
+  showSpot(id: string, at: Vec3, way: Vec3, radiusMm: number): void {
+    const off = this.offsetOf(id), to = new THREE.Vector3(...way), whole = this.box().getBoundingSphere(new THREE.Sphere()).radius;
+    if (to.length() < 1e-6) to.set(0, -1, 0);
+    to.normalize();
+    // Not right from above or below, where the model has no upright.
+    if (Math.hypot(to.x, to.y) < 0.05) to.y = -0.05;
+    const far = Math.min(whole, Math.max((PLACE_SHARE * whole) / 2, 2.5 * radiusMm)) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
+    this.turnTo(to.setLength(far), new THREE.Vector3(at[0] + off[0], at[1] + off[1], at[2] + off[2]));
+  }
   /** Moves the eye round the middle to where `to` points, over a moment. With `middle` also that, and as near as `to` is long. */
   private turnTo(to: THREE.Vector3, middle?: THREE.Vector3): void {
     const { target } = this.controls, was = target.clone(), from = this.camera.position.clone().sub(target), far = from.length(), near = middle ? to.length() : far;

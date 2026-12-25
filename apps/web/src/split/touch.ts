@@ -5,13 +5,15 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { HealWhy } from '@charm-studio/mesh';
+import type { HealMark, HealWhy } from '@charm-studio/mesh';
 import type { LitShape } from '@charm-studio/render';
 import { askModel, clearWork, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
 import { touchSizes } from './recipe';
 
 /** `fill`: a click fills the area between grooves (CX-67). */
 export type TouchWay = 'click' | 'brush' | 'fill';
+/** A patch that looks out of place. `on`: ticked by the user. */
+export interface StrayPatch { at: Vec3; way: Vec3; hex: string; mm2: number; shape: LitShape; on: boolean }
 interface TouchState {
   open: boolean;
   way: TouchWay;
@@ -24,6 +26,11 @@ interface TouchState {
   colours: { hex: string; triangle: number }[] | null;
   /** The chosen colour, by its triangle; null: the one round the place. */
   to: number | null;
+  /** Patches that look out of place, once they were looked for, on this part; `shown`: the one the view went to. */
+  strays: StrayPatch[] | null;
+  strayPart: string | null;
+  finding: boolean;
+  shown: StrayPatch | null;
   /** What a click where the pointer is would take. */
   hover: { part: string; shape: LitShape } | null;
   /** Places still to be done. */
@@ -31,7 +38,7 @@ interface TouchState {
   done: number;
   problem: string | null;
 }
-const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, hover: null, waiting: 0, done: 0, problem: null };
+const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, strays: null, strayPart: null, finding: false, shown: null, hover: null, waiting: 0, done: 0, problem: null };
 export const useTouch = create<TouchState>(() => CLOSED);
 const { getState: get, setState: set } = useTouch;
 
@@ -60,13 +67,13 @@ export function closeTouch(): boolean {
   if (!get().open) return false;
   turn++;
   under = null;
-  set({ open: false, hover: null, waiting: 0, problem: null, looking: false });
+  set({ open: false, hover: null, waiting: 0, problem: null, looking: false, strays: null, finding: false, shown: null });
   return true;
 }
 endTouch.now = closeTouch;
 export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'to' | 'size'>>): void {
   under = null;
-  set({ ...change, hover: null, problem: null });
+  set({ ...change, hover: null, problem: null, shown: null });
   if (change.way || change.size !== undefined) look();
 }
 const deep = (): number => splitterDefaults.fill.depthsMm[get().size]!;
@@ -78,20 +85,48 @@ function look(): void {
   askModel((a) => a.touchGrooves(useModel.getState().now.parts[0]!.key, deep(), touchSizes())).then(done, done);
 }
 
+/** Looks for patches that seem wrong. They are only named: it cannot tell a fault from a detail for sure. */
+export async function findStrays(): Promise<void> {
+  if (get().finding || get().waiting) return;
+  const mine = turn, now = useModel.getState().now, key = now.parts[0]!.key;
+  set({ finding: true, problem: null, strays: null, shown: null });
+  try {
+    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays));
+    if (mine === turn && now === useModel.getState().now) set({ strays: found.map((f) => ({ ...f, on: false })), strayPart: key });
+  } catch {
+    if (mine === turn) set({ problem: 'The model could not be looked over for wrong patches.' });
+  } finally {
+    if (mine === turn) set({ finding: false });
+  }
+}
+export const tickStray = (i: number, on: boolean): void => set((t) => ({ strays: t.strays && t.strays.map((s, k) => (k === i ? { ...s, on } : s)) }));
+export const showStray = (i: number): void => set((t) => ({ shown: t.strays?.[i] ?? null, hover: null }));
+/** Heals the ticked ones as a click on each would, so that each is undone by itself. */
+export function healStrays(): void {
+  const picked = get().strays?.filter((s) => s.on) ?? [];
+  if (!picked.length || get().waiting) return;
+  set({ problem: null, shown: null });
+  for (const s of picked) queue(() => Promise.resolve({ lines: [[s.at]] }), null, s);
+}
+
 /** One place after the other, in the order they were clicked. */
 let line: Promise<void> = Promise.resolve();
 function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
-  const mine = turn, { to } = get(), fill = get().way === 'fill' ? { fill: deep() } : null;
+  const { to } = get();
+  queue((part) => askModel((a) => a.touchMark(part, eye, ways, radiusMm, to)), get().way === 'fill' ? { fill: deep() } : null);
+}
+function queue(markOn: (part: string) => Promise<HealMark | null>, fill: { fill: number } | null, stray?: StrayPatch): void {
+  const mine = turn;
   under = null;
   set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
   line = line.then(async () => {
     if (mine !== turn) return;
     try {
-      const part = useModel.getState().now.parts[0]!.key, mark = await askModel((a) => a.touchMark(part, eye, ways, radiusMm, to));
+      const mark = await markOn(useModel.getState().now.parts[0]!.key);
       if (mine !== turn) return;
       if (!mark) throw new NotTouched('missed');
       await touchModel({ ...mark, ...fill });
-      if (mine === turn) set((t) => ({ done: t.done + 1 }));
+      if (mine === turn) set((t) => ({ done: t.done + 1, strays: t.strays && t.strays.filter((s) => s.at !== stray?.at), strayPart: useModel.getState().now.parts[0]!.key }));
     } catch (e) {
       if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? 'It has this colour already.' : WHY[e.why] });
     } finally {
@@ -133,6 +168,8 @@ async function light(): Promise<void> {
   }
 }
 
+// Undone or done again: what was found is no longer as it was.
+useModel.subscribe((s) => { const t = get(); if (t.strays && !t.waiting && !s.busy && s.now.parts[0]?.key !== t.strayPart) set({ strays: null, shown: null }); });
 // Another tool, a cut, or another model: this one is over. While a place is being done the model changes by it.
 useModel.subscribe((s) => {
   if (get().open && (!canTouch(s) || s.plane || s.places || s.choosing || s.plan || s.dots || s.base || s.mend || s.spots || s.dividing || s.marking || s.drawing || s.onPlate)) closeTouch();

@@ -30,7 +30,7 @@ import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbL
 import { CLEANUP, closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
-import { fill, fillFind, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates } from '@charm-studio/mesh';
+import { fill, fillFind, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -350,6 +350,16 @@ function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): 
   const made = r.mesh as Mesh;
   touchedFrom.set(made, touchedFrom.get(mesh) ?? mesh);
   return { mesh: made };
+}
+/** From where a spot that faces `way` is seen: from there, or the least to one side that nothing stands before it. */
+function seenFrom(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
+  const l = Math.hypot(...way) || 1, n = way.map((v) => v / l) as Vec3, a = Math.abs(n[2]) < 0.9 ? [-n[1], n[0], 0] : [0, -n[2], n[1]], la = Math.hypot(...a), u = a.map((v) => v / la) as Vec3, w: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]], FAR = 1000;
+  for (const tilt of [0, 20, 40, 60, 75]) for (let i = 0; i < (tilt ? 12 : 1); i++) {
+    const c = Math.cos((tilt * Math.PI) / 180), s = Math.sin((tilt * Math.PI) / 180), t = (i * Math.PI) / 6, to = n.map((v, k) => c * v + s * (Math.cos(t) * u[k]! + Math.sin(t) * w[k]!)) as Vec3;
+    const hit = touches(tree, at.map((v, k) => v + FAR * to[k]!) as Vec3, to.map((v) => -v) as Vec3);
+    if (hit && Math.hypot(...hit.map((v, k) => v - at[k]!)) < 0.2) return to;
+  }
+  return n;
 }
 /** Where a ray meets a part from outside, to a thousandth of a millimetre: it is stored with the step. */
 function touches(tree: TriTree, from: Vec3, way: Vec3): Vec3 | null {
@@ -1055,6 +1065,15 @@ const api = {
       last = p;
     }
     return lines.length ? { lines, ...(radiusMm !== null && { radiusMm, eye: eye.map((v) => Math.round(1000 * v) / 1000) as Vec3 }), ...(to !== null && { to }) } : null;
+  },
+  /** Patches that look out of place (packages/mesh/src/strays.ts), with what a click on each would take; only those a click can heal. */
+  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes): Promise<{ at: Vec3; way: Vec3; hex: string; mm2: number; shape: HealFound['shape'] }[]> {
+    const mesh = part(key), paint = await paintToTouch(sizes), tree = touchTree(mesh);
+    if (!paint) return [];
+    return strayPatches(mesh, paint, by).flatMap(({ at, way, rgb, mm2 }) => {
+      const r = healFind(mesh, paint, { lines: [[at]] }, sizes);
+      return r.ok ? [{ at, way: seenFrom(tree, at, way), mm2, shape: r.shape, hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}` }] : [];
+    });
   },
   /** Gets ready to fill areas between grooves this deep: some seconds the first time. */
   touchGrooves: (key: string, leastMm: number, sizes: TouchSizes): void => void platesFor(part(key), leastMm, sizes),

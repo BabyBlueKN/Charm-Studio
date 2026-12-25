@@ -473,6 +473,8 @@ export const splitterDefaults = {
    * picture there, take the colour round them; colours less than `same` apart are one (both of 441). NOT TESTED on prints.
    */
   alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 } },
+  /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
+  strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
   /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
   fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1 },
   /**

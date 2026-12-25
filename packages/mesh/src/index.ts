@@ -73,5 +73,6 @@ export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, type Brace,
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { TriTree } from './tree';
 export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
+export { strayPatches, type Stray, type StraySizes } from './strays';
 export { fill, fillFind, type FillSizes } from './fill';
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';

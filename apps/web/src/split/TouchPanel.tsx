@@ -1,6 +1,6 @@
 /** Touch up colours (CX-66), beside the model: a click or a brush gives a place the colour around it. */
 import { useEffect, useRef, type RefObject } from 'react';
-import { Bandage, Brush, MousePointerClick, PaintBucket } from 'lucide-react';
+import { Bandage, Brush, Eye, MousePointerClick, PaintBucket, Search } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
@@ -8,7 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { useModel } from './model';
 import { modelBefore, showBefore, useReady } from './ready';
 import { Either } from './ToolFrame';
-import { closeTouch, openTouch, setTouch, useTouch } from './touch';
+import { closeTouch, findStrays, healStrays, openTouch, setTouch, showStray, tickStray, useTouch } from './touch';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -16,6 +16,25 @@ export function TouchStart() {
   const busy = useModel((s) => !!s.busy), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (back && (!document.activeElement || document.activeElement === document.body)) button.current?.focus(); back = false; }, []);
   return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="touch-start" onClick={openTouch}><Bandage aria-hidden /> Touch up colours</button><HelpMark what="Touch up colours">For a wrong colour on the model, such as a yellow patch on brown hair. Click it, and it takes the colour around it. The shape stays.</HelpMark></div>;
+}
+
+/** Patches that look out of place: named, looked at one by one, and only the ticked ones are changed. */
+function Strays() {
+  const { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0, on = strays?.filter((s) => s.on).length ?? 0;
+  const help = <HelpMark name="What are wrong patches?">Small patches of a colour that belongs to another part of the model, such as yellow on brown hair. This is a guess: a jewel or a painted detail can be named too, and a wrong patch can be missed. So nothing is chosen for you. Look at each with Show, and turn on what is wrong.</HelpMark>;
+  if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => void findStrays()}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong patches'}</button>{help}</div>;
+  return (
+    <div className="strays" role="group" aria-label="Patches that look out of place" data-testid="strays">
+      <p className="hint" role="status" data-testid="stray-says">{n ? `${n} ${n === 1 ? 'patch looks' : 'patches look'} out of place` : 'No patch looks out of place.'} {help}</p>
+      {n > 0 && <ul>{strays.map((s, i) => (
+        <li key={s.at.join()}>
+          <label className="check"><input type="checkbox" checked={s.on} disabled={waiting > 0} data-testid="stray-tick" onChange={(e) => tickStray(i, e.target.checked)} /> <i style={{ background: s.hex }} aria-hidden /> Patch {i + 1}</label>
+          <button type="button" className={shown?.at === s.at ? 'btn on' : 'btn'} aria-label={`Show patch ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><Eye aria-hidden /> Show</button>
+        </li>
+      ))}</ul>}
+      {n > 0 && <button type="button" className="btn btn-main" disabled={!on || waiting > 0} data-testid="stray-go" onClick={healStrays}><Bandage aria-hidden /> {on ? `Fix ${on} chosen` : 'Fix chosen'}</button>}
+    </div>
+  );
 }
 
 export function TouchPanel() {
@@ -45,6 +64,7 @@ export function TouchPanel() {
         {t.problem ?? (t.waiting ? 'Changing the colour…' : t.looking ? 'Looking for the grooves…' : t.way === 'brush' ? 'Brush over the wrong colour.' : t.way === 'fill' ? 'Choose a colour, then click a stripe.' : 'Click the wrong colour.')}{' '}
         <HelpMark name="How do I use it?">{t.way === 'brush' ? 'Drag over the wrong colour. To turn the model, drag beside it, with the right mouse button, or with two fingers. By keyboard: turn it with the arrow keys and press Enter.' : t.way === 'fill' ? 'A click fills one stripe, fold or plate, up to the grooves around it, whatever is painted there. What it would fill lights up. If that is too much or too little, move the slider; the brush does the rest. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.' : 'What a click takes lights up. Its smudged edge goes with it. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.'} Undo takes back one place at a time.</HelpMark>
       </p>
+      {t.way === 'click' && <Strays />}
       {before && (
         <div className="ready-both" role="group" aria-label="Before and after">
           <button type="button" aria-pressed={was} className={was ? 'btn on' : 'btn'} data-testid="touch-before" onClick={() => showBefore(true)}>Before</button>
@@ -58,7 +78,7 @@ export function TouchPanel() {
 
 /** What the tool needs of the 3D view: clicks, what lights up under the pointer, or the brush. */
 export function useTouchView(view: RefObject<PartsView | null>): void {
-  const { open, way, brushMm, hover, waiting, to, colours } = useTouch(), clicks = open && way !== 'brush', brushes = open && way === 'brush', colour = colours?.find((c) => c.triangle === to)?.hex;
+  const { open, way, brushMm, hover, waiting, to, colours, shown } = useTouch(), part = useModel((s) => s.now.parts[0]?.key), clicks = open && way !== 'brush', brushes = open && way === 'brush', colour = colours?.find((c) => c.triangle === to)?.hex;
   useEffect(() => {
     if (!clicks) return;
     const v = view.current;
@@ -66,7 +86,9 @@ export function useTouchView(view: RefObject<PartsView | null>): void {
     v?.setHovering(true);
     return () => { v?.setChoosing(false); v?.setHovering(false); v?.setLit(null, null, []); };
   }, [clicks, view]);
-  useEffect(() => { if (clicks) view.current?.setLit(hover?.part ?? null, hover?.shape ?? null, []); }, [clicks, hover, view]);
+  useEffect(() => { if (clicks) view.current?.setLit(hover?.part ?? (shown && part) ?? null, hover?.shape ?? shown?.shape ?? null, []); }, [clicks, hover, shown, part, view]);
+  const place = shown?.at;
+  useEffect(() => { const s = useTouch.getState().shown, key = useModel.getState().now.parts[0]?.key; if (place && s && key) view.current?.showSpot(key, s.at, s.way, Math.sqrt(s.mm2 / Math.PI)); }, [place, view]);
   useEffect(() => {
     if (!brushes) return;
     const v = view.current;

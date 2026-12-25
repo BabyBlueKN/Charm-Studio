@@ -27,12 +27,14 @@ const patched = (turn: number, up: number): Rgb => {
   const a = from(turn, up, front, 0.1), b = from(turn, up, front + 0.5, LINE);
   return a < 2.5 ? YELLOW : a < 3.7 ? [138, 93, 49] : b < 2.2 ? YELLOW : up < LINE ? PINK : BROWN;
 };
-async function open(page: Page, theme: 'light' | 'dark', letters = false): Promise<void> {
+/** Brown over yellow, with two yellow patches of different size on the brown, not at one height, and a blue eye that is nowhere else. */
+const spilled = (turn: number, up: number): Rgb => (up < -0.2 || from(turn, up, front, 0.5) < 2.5 || from(turn, up, front + 1.2, 1.15) < 1.6 ? YELLOW : from(turn, up, front + 0.6, 0.3) < 2.2 ? [40, 90, 200] : BROWN);
+async function open(page: Page, theme: 'light' | 'dark', letters = false, paint = patched): Promise<void> {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   if (letters) await page.addStyleTag({ content: '* { font-family: Verdana, sans-serif !important; }' });
   await page.getByTestId('tab-splitter').click();
-  await page.getByTestId('model-input').setInputFiles({ name: 'patched ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(patched) });
+  await page.getByTestId('model-input').setInputFiles({ name: 'patched ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(paint) });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('touch-start')).toBeEnabled({ timeout: 60_000 });
   for (const x of await page.locator('.toasts button').all()) await x.click();
@@ -122,6 +124,50 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   await expect.poll(() => yellow(page)).toBeLessThan(5);
   await undo.click();
   await expect.poll(() => yellow(page)).toBeGreaterThan(100);
+  await undo.click();
+  await expect(undo).toBeDisabled();
+});
+
+for (const [theme, letters] of [['light', false], ['dark', true]] as const) test(`patches that look out of place are named, shown, and only the ticked one is fixed (${theme})`, async ({ page }) => {
+  await open(page, theme, letters, spilled);
+  await page.getByTestId('touch-start').click();
+  await expect(page.getByTestId('touch-colour').first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('stray-find').click();
+  await expect(page.getByTestId('stray-says')).toContainText('2 patches look out of place', { timeout: 30_000 });
+  const ticks = page.getByTestId('stray-tick'), go = page.getByTestId('stray-go'), undo = page.getByTestId('undo'), looks = (): Promise<number[]> => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way);
+  // The app ticks nothing by itself.
+  await expect(ticks).toHaveCount(2);
+  for (const t of await ticks.all()) await expect(t).not.toBeChecked();
+  await expect(go).toBeDisabled();
+  const was = await looks();
+  await page.getByTestId('stray-show').nth(1).click();
+  await page.waitForTimeout(600);
+  expect(await looks()).not.toEqual(was);
+  await shot(page, `strays-${theme}`);
+  await page.getByTestId('stray-show').first().click();
+  await page.waitForTimeout(600);
+  await ticks.first().check();
+  await expect(go).toHaveText('Fix 1 chosen');
+  expect(await cutOff(page)).toEqual([]);
+  await fits(page);
+  await go.click();
+  await expect(page.getByTestId('stray-says')).toContainText('1 patch looks out of place', { timeout: 15_000 });
+  await quiet(page);
+  const healed = await yellow(page);
+  await expect(ticks).not.toBeChecked();
+  // Undone, what was found is out of date: it is looked for again.
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await expect.poll(() => yellow(page)).toBeGreaterThan(healed + 100);
+  await page.getByTestId('stray-find').click();
+  await expect(ticks).toHaveCount(2, { timeout: 30_000 });
+  for (let i = 0; i < 2; i++) await ticks.nth(i).check();
+  await go.click();
+  await expect(page.getByTestId('stray-says')).toContainText('No patch looks out of place', { timeout: 15_000 });
+  // Each is undone by itself.
+  await quiet(page);
+  await undo.click();
+  await expect(undo).toBeEnabled();
   await undo.click();
   await expect(undo).toBeDisabled();
 });
