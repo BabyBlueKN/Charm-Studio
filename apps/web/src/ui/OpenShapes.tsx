@@ -1,5 +1,5 @@
 import { useOwned } from '../printing/ownedFilaments';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
 import { openExactShapes, openProjectFile, openShapes } from '../state/actions';
 import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
@@ -7,6 +7,21 @@ import { isStepFile } from '@charm-studio/io';
 import { openStep, type StepFile } from '@charm-studio/kernel/browser';
 import type { Choice, Preview, Reply } from '../state/shape.worker';
 import { FileSettings, FileSettingsChoice } from './FileSettings';
+import { createProject } from '@charm-studio/document';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { Vec3 } from '@charm-studio/core';
+import { geometryFor, usePrinting } from '../printing/printing';
+import { fitsHow } from '../split/plates';
+import { useLengths, type Lengths } from '../state/units';
+import { NumberField } from './NumberField';
+
+/** The plate a new design starts with. */
+const usePlate = () => { const catalog = usePrinting((s) => s.catalog); return useMemo(() => geometryFor(createProject(), catalog), [catalog]); };
+type Plate = ReturnType<typeof usePlate>;
+/** `keep`: its line stays free while it is not needed. Without that the buttons below move away under the pointer that leaves the height, and the click is lost. */
+const TooLarge = ({ size, plate, L, keep, children }: { size: Vec3; plate: Plate; L: Lengths; keep?: boolean; children?: string }) => fitsHow(size, { name: '', ...plate })
+  ? keep ? <p className="shape-large" aria-hidden="true">{'\u00a0'}</p> : null
+  : <p className="shape-large" role="status" data-testid="shape-too-large">Larger than the plate ({L.size([plate.widthMm, plate.depthMm, plate.heightMm])}).{children}</p>;
 
 export function OpenShapes() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -123,15 +138,26 @@ export function OpenShapes() {
     show(undefined);
     worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
+  const L = useLengths(), plate = usePlate();
+  // Something without a height, such as a flat sheet, goes by its longest side.
+  const size = (preview?.size.map((v) => v * unit) ?? [0, 0, 0]) as Vec3, long = Math.max(...size), side = size[2] > 0 ? size[2] : long;
+  const own = preview && preview.size.map((v) => v * (preview.unitMm ?? 1)) as Vec3;
+  const ask = !!preview && !preview.fixed && (preview.unitMm === null || preview.guess || !fitsHow(own!, { name: '', ...plate }));
   return <>{over && <p className="shape-drop" role="status" data-testid="drop-3d">Drop your 3D file here</p>}<dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className={`shape-open${preview?.settings ? ' has-settings' : ''}`}>
     <h2 id="shape-title">Open 3D shapes</h2>
-    {exact ? <ExactPreview {...exact.file} /> : !preview ? <p role="status">Reading shapes…</p> : <>
-      <p>{preview.count} {preview.count === 1 ? 'part' : 'parts'} · Longest side {Number((preview.width*unit).toPrecision(6))} mm</p>
-      {!preview.fixed && <>
-        <p>This file has no units. We guessed {preview.unit === 1 ? 'millimetres' : preview.unit === 10 ? 'centimetres' : preview.unit === 1000 ? 'metres' : 'inches'}.</p>
+    {exact ? <ExactPreview {...exact.file} plate={plate} /> : !preview ? <p role="status">Reading shapes…</p> : <>
+      <p data-testid="shape-size">{preview.count} {preview.count === 1 ? 'part' : 'parts'} · {L.size(size, 2)}</p>
+      {ask && <div className="shape-height">
+        <NumberField label={size[2] > 0 ? 'Height' : 'Longest side'} value={Number(side.toFixed(3))} min={0.1} max={splitterDefaults.heightRangeMm[1]} step={5} testId="shape-height"
+          onCommit={(v) => choose(v / (side / unit))} />
+        <span data-testid="shape-in-file">In the file: {preview.unitMm === null ? `${Number((side / unit).toPrecision(6))}, no unit` : L.len(side / unit * preview.unitMm, 2)}</span>
+      </div>}
+      {preview.unitMm === null && <div className="shape-units">
+        <span>Read it as</span>
         <div role="group" aria-label="File units">{[[1,'mm'],[25.4,'in'],[10,'cm'],[1000,'m']].map(([scale,label]) =>
           <button key={label} className={'btn' + (scale === unit ? ' btn-primary' : '')} aria-pressed={scale === unit} onClick={() => choose(Number(scale))}>{label}</button>)}</div>
-      </>}
+      </div>}
+      <TooLarge size={size} plate={plate} L={L} keep={ask}>{ask ? undefined : ' You can make it smaller after opening, under Dimensions.'}</TooLarge>
       {preview.pending && <p>We’ll check the mesh while you work.</p>}
       {!!preview.repairs && <p>We repaired {preview.repairs} {preview.repairs === 1 ? 'part' : 'parts'}. You can keep the original instead.</p>}
       {!!preview.broken && <p>We couldn’t repair {preview.broken} {preview.broken === 1 ? 'part' : 'parts'}. The shape may not print well.</p>}
@@ -151,10 +177,12 @@ export function OpenShapes() {
 const MANY_FACES = 1000;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function ExactPreview({ parts, unit, sizeMm, faces, loose, faulty }: StepFile) {
+function ExactPreview({ parts, unit, sizeMm, faces, loose, faulty, plate }: StepFile & { plate: Plate }) {
+  const L = useLengths();
   return <>
     <p>{count(parts.length, 'part', 'parts')} · Longest side {Number(Math.max(...sizeMm).toPrecision(6))} mm</p>
     <p data-testid="step-unit">{unit === null ? 'This file does not say its units, so we took millimetres.' : unit === 'millimetres' ? 'The file is in millimetres.' : `The file is in ${unit}. We show its sizes in millimetres.`}</p>
+    <TooLarge size={sizeMm} plate={plate} L={L}>{' You can make it smaller after opening, under Size.'}</TooLarge>
     <p>These are exact shapes: you can round, cut and join them like your own.</p>
     {faces > MANY_FACES && <p>This file has a lot of detail. Showing it can take a minute; you can go on working.</p>}
     {loose > 0 && <p>{count(loose, 'loose surface is', 'loose surfaces are')} left out. Only solid parts can be opened.</p>}

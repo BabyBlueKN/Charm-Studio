@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createProject, makePrimitiveNode, packed, parseProject, serializeProject, triangles } from './index';
+import { commands, createProject, DocumentStore, makePrimitiveNode, packed, parseProject, serializeProject, triangles } from './index';
 
 test('schema 18 retains its dimensions and schema 19 validates triangle indices', () => {
   const p = createProject();
@@ -37,4 +37,34 @@ test('schema 21 preserves unpainted schema 20 meshes and validates paint referen
   paint.of = '0';
   paint.colours[0]!.filamentId = 'missing';
   expect(() => parseProject(serializeProject(p))).toThrow(/paint/);
+});
+
+test('an opened mesh gets another size: each one step back, exact, its triangles and colours as they were', () => {
+  const s = new DocumentStore(createProject());
+  const mesh = { ...makePrimitiveNode('box', 'Figure', '#abcdef'), kind: 'mesh' as const, paint: { of: '01', colours: [{ hex: '#abc123', filamentId: null }, { hex: '#000000', filamentId: null }] },
+    positions: packed(Float32Array.of(-781.1665, 0, 0, 781.1665, 0, 0, 0, 1642.377, 0, 0, 0, 1905.796)), indices: packed(Uint32Array.of(0, 2, 1, 0, 1, 3)) };
+  s.transact('open', (d) => { d.nodes[mesh.id] = mesh; d.rootIds.push(mesh.id); });
+  const now = () => s.project.nodes[mesh.id] as typeof mesh, sides = () => { const { positions: q } = triangles(now()); return [0, 1, 2].map((d) => { const v = [...q].filter((_, i) => i % 3 === d); return Math.max(...v) - Math.min(...v); }); };
+  const f = 150 / 1905.796;
+  commands.resize(s, mesh.id, [f, f, f]);
+  expect(sides()[2]).toBeCloseTo(150, 4);
+  expect(sides()[0]! / sides()[2]!).toBeCloseTo(1562.333 / 1905.796, 6);
+  // Many sizes later it is still exact.
+  for (let i = 0; i < 50; i++) for (const to of [173.37, 150]) { const g = to / sides()[2]!; commands.resize(s, mesh.id, [g, g, g]); }
+  expect(sides()[2]).toBeCloseTo(150, 3);
+  commands.resize(s, mesh.id, [1, 1, 2]);
+  expect(sides()[2]).toBeCloseTo(300, 3);
+  expect(now().paint).toEqual(mesh.paint);
+  expect(now().indices).toBe(mesh.indices);
+  const kept = sides();
+  expect(parseProject(serializeProject(s.project)).nodes[mesh.id]).toEqual(now());
+  s.undo();
+  expect(sides()[2]).toBeCloseTo(150, 3);
+  s.redo();
+  expect(sides()).toEqual(kept);
+  const before = s.project;
+  for (const bad of [[1e6, 1, 1], [1e-9, 1e-9, 1e-9], [0, 1, 1], [NaN, 1, 1]]) expect(() => commands.resize(s, mesh.id, bad as never)).toThrow();
+  expect(s.project).toBe(before);
+  commands.setLocked(s, [mesh.id], true);
+  expect(() => commands.resize(s, mesh.id, [2, 2, 2])).toThrow();
 });

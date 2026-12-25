@@ -133,7 +133,7 @@ test('a 3D model opened from a file is checked too, without the chamfer', async 
   const stl = ['solid tee', ...tris.map((t) => ['facet normal 0 0 0', 'outer loop', ...t.map((p) => 'vertex ' + p.join(' ')), 'endloop', 'endfacet'].join('\n')), 'endsolid tee'].join('\n');
   await page.getByTestId('open').click();
   await page.getByTestId('designs-open-input').setInputFiles({ name: 'tee.stl', mimeType: 'model/stl', buffer: Buffer.from(stl) });
-  await expect(page.getByText(/guessed millimetres/)).toBeVisible();
+  await expect(page.getByTestId('shape-height')).toBeVisible();
   await page.getByTestId('open-shapes').click();
   // The shapes arrive from their worker a moment later, as a design of their own, with nothing chosen.
   const roots = () => page.evaluate(() => {

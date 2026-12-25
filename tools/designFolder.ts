@@ -17,6 +17,7 @@ import { isAbsolute, join, parse, resolve } from 'node:path';
 import { parseProject, serializeProject } from '@charm-studio/document';
 import { decodeText } from '../apps/web/src/inventory/csv';
 import { FILAMENTS, type Filament } from '../apps/web/src/inventory/filaments';
+import { JOBS, type Job } from '../apps/web/src/inventory/jobs';
 import { badLines, join as joinRows, keyed, live, readSent, readTable, seenInFile, toSend, writeTable, type BadLine, type Entries, type Table, type TableFault } from '../apps/web/src/inventory/table';
 import { FITS_MAX, fitsFile, isEmptyFit, isShapeId, joinFits, joinShapes, noShapes, readFits, readGone, readRolls, readShapes, readWholeShape, shapesFile, type Fits, type GoneShape, type Shape, type Shapes } from '../apps/web/src/state/joinLists';
 import { SHAPES_MAX } from '@charm-studio/persistence';
@@ -31,8 +32,8 @@ export const LIMITS = {
   deleted: 30 * DAY,
   /** The first line of a file, with its picture (characters). */
   card: 400_000, picture: 300_000,
-  /** The filaments, My shapes and the fit tests, and how much of My shapes goes in one answer (bytes). */
-  filaments: 2 * 2 ** 20, shapes: 32 * 2 ** 20, fits: 2 ** 20, answer: 8 * 2 ** 20,
+  /** The filaments, the saved prints that wait, My shapes and the fit tests, and how much of My shapes goes in one answer (bytes). */
+  filaments: 2 * 2 ** 20, prints: 2 * 2 ** 20, shapes: 32 * 2 ** 20, fits: 2 ** 20, answer: 8 * 2 ** 20,
   requestsPerMinute: 300, uploadsAtOnce: 3,
 };
 export type Limits = typeof LIMITS;
@@ -40,11 +41,11 @@ export type Limits = typeof LIMITS;
 const ID = /^n_[0-9a-z]{14}$/;
 const LIVE = /^(n_[0-9a-z]{14})\.wcad$/;
 const GONE = /^(n_[0-9a-z]{14})\.(n_[0-9a-z]{14})\.(\d{13})\.wcad$/;
-const HALF = /^(n_[0-9a-z]{14}|my-shapes|my-fit-tests|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
+const HALF = /^(n_[0-9a-z]{14}|my-shapes|my-fit-tests|saved-prints|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
 /** The list as it was before lines were taken out of the file by hand. */
 const COPY = /^Filaments\.(\d{13})\.csv$/;
-/** The only names of the lists. `times`: when each row of the filaments last changed, and what was removed. `before`: the filaments until 2026-12-24, taken over once. */
-export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', shapes: 'my-shapes.json', fits: 'my-fit-tests.json' } as const;
+/** The only names of the lists. `times`: when each row of the filaments last changed, and what was removed. `before`: the filaments until 2026-12-24, taken over once. `prints`: what was saved and not printed yet. */
+export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', prints: JOBS.file, shapes: 'my-shapes.json', fits: 'my-fit-tests.json' } as const;
 
 export interface FolderCard { id: string; version: string; name: string; about: string; savedAt: string; picture: Record<string, unknown> | null }
 type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed' | 'broken' | 'open';
@@ -353,6 +354,22 @@ export class DesignFolder {
     });
   }
 
+  private waiting = () => this.listed<Entries<Job>>(LISTS.prints, this.limits.prints, new Map(), (v) => readSent(JOBS, v));
+  /** Saved prints that wait to be printed. */
+  prints(): Promise<object> { return this.alone(async () => toSend(JOBS, (await this.waiting()).values())); }
+  /** Join what a device has changed into them. */
+  joinPrints(given: Record<string, unknown>): Promise<object> {
+    const more = readSent(JOBS, given);
+    if (!more) throw new Refused(422, 'not-a-design');
+    return this.alone(async () => {
+      const there = await this.waiting(), all = joinRows(JOBS, there.values(), more.values());
+      if (live(all).length > JOBS.most) throw new Refused(507, 'full');
+      const text = `${JSON.stringify(toSend(JOBS, all.values()))}\n`;
+      if (text !== `${JSON.stringify(toSend(JOBS, there.values()))}\n`) await this.keep(LISTS.prints, this.limits.prints, text, all);
+      return toSend(JOBS, all.values());
+    });
+  }
+
   // Other requests are answered between two shapes.
   private drawn = () => this.listed<Shapes>(LISTS.shapes, this.limits.shapes, noShapes, (v) => readShapes(v, SHAPES_MAX, () => new Promise((go) => { setImmediate(go); })));
   private static told = ({ shapes, gone }: Shapes) => ({ shapes: [...shapes.values()].map(({ id, at, name }) => ({ id, at, name })), removed: [...gone.values()].map(({ id, at }) => ({ id, at })) });
@@ -506,10 +523,12 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
     who.check(req);
     const list = lists && path.startsWith(`${DESIGNS_PATH}/`) ? path.slice(DESIGNS_PATH.length + 1) : '';
     if (req.method === 'GET' && list === 'filaments') return store.filaments();
+    if (req.method === 'GET' && list === 'prints') return store.prints();
     if (req.method === 'GET' && list === 'shapes') return store.shapes();
     if (req.method === 'GET' && list === 'fits') return store.fits();
     if (req.method === 'POST' && list === 'fits') return store.joinFits(await body(req, limits.fits));
     if (req.method === 'POST' && list === 'filaments') return store.joinFilaments(await body(req, limits.filaments * 1.5));
+    if (req.method === 'POST' && list === 'prints') return store.joinPrints(await body(req, limits.prints * 1.5));
     if (req.method === 'POST' && list === 'shapes') return store.joinShapes(await body(req, limits.shapes + limits.filaments));
     if (req.method === 'POST' && list === 'shapes/read') return store.readShapes((await body(req, limits.filaments)).ids);
     if (req.method === 'GET') return path === DESIGNS_PATH ? store.list() : store.get(path.slice(DESIGNS_PATH.length + 1));

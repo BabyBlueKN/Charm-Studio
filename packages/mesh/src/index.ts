@@ -30,7 +30,8 @@ export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes }
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
 export { asSaved, CLEANUP, crumbsIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
-export { sideOf } from './limbs';
+export { sideOf, thinnest } from './limbs';
+export { withoutFlakes, type FlakeSizes } from './flakes';
 export { endOf, offSole, oneBody, scoredAt, shadesOf, type OneBodySizes, type Stand } from './oneBody';
 export { footAbove, limbAtColour, limbLoop, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
@@ -72,5 +73,5 @@ export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose'
 export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
-export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
+export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';

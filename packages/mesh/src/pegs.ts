@@ -8,6 +8,7 @@ import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { acrossOf, axisOf, placeFrom, roundOf, seenBefore, sideOf, SKIN_MM, type Tilt } from './jointFace';
+import { snugPlace, type SnugPlace, type SnugSizes } from './snugPeg';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -42,7 +43,7 @@ export interface PegSizes {
    * `up` (the cosine) on the plate takes it first, one that looks down by more than `down` never. On a face that looks to the side it is turned
    * onto an edge, so that its undersides slope, where one down to `turned` times as wide fits so. `small`: where there is no room for it with a wall round it in both parts.
    */
-  post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; shortMm: readonly number[]; wallMm: number } };
+  post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; shortMm: readonly number[]; wallMm: number; /** Layout 8, see `snugPeg.ts`. */ snug?: SnugSizes } };
   /** Connectors that are part of one of the two parts (layout 5). */
   pin?: PinSizes;
   taper?: TaperSizes;
@@ -99,10 +100,11 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: Pe
  * a part on its own plug or in its own seat is held by it, so it gets no loose peg to a third part that is joined to the same one: that
  * peg would go in another way than the plug, and lock both. 5 (2026-12-23, CX-57): plain pegs (`PegSizes.plain`) that are part of one of the two parts (`Post`), round pins and tapers. 6 (2026-12-23, CX-57):
  * the numbers of the sliders (`PegOverride`), and a width chosen by hand also where only a small peg has room; what nothing was chosen for is as in 5. 7 (2026-12-23): skin that was repainted,
- * simplified or repaired is skin, and not the face of a cut (`seenBefore`), for pegs and for magnets. 1: none
+ * simplified or repaired is skin, and not the face of a cut (`seenBefore`), for pegs and for magnets. 8 (2026-12-24):
+ * on a small flat face the largest square peg measured as the square it is (`snugPeg.ts`), and round pins make way for the peg of a joint beside them. 1: none
  * of these, the pegs of before.
  */
-export const PEG_LAYOUT = 7;
+export const PEG_LAYOUT = 8;
 /** Whether made skin counts as skin with this layout; see `PEG_LAYOUT`. */
 export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PEG_LAYOUT) >= 7;
 /**
@@ -144,6 +146,8 @@ function across(other: TriTree, at: Vec3, normal: Vec3, touchMm: number): number
   const q = along(at, normal, d);
   return other.nearest(q[0], q[1], q[2], d) < 0.5 * d ? d : -1;
 }
+/** As flat as this counts as one plane, for a peg in a small face (layout 8). */
+const SNUG_FLAT = 0.995;
 /** Wide enough apart, in widths, for a second peg to be worth it. */
 const APART = 2.5;
 /** Parts that touch in less than this only meet along an edge. */
@@ -152,6 +156,8 @@ const LEAST_MM2 = 3;
 const AGAINST = { share: 0.02, steep: -0.1, leaning: -0.01 };
 /** Walls beside a connector that leans, where a whole one was not there without the lean, mm: the last is two printed lines. */
 const LEAN_WALLS_MM = [1, 0.84];
+/** Pins further than this from a peg are not in its way, mm. */
+const NEAR_PINS_MM = 25;
 /** How often another place is tried when the exact check refuses one. */
 const TRIES = 6;
 /** A face that lies across from another part with room between, and looks along the joint by less than this, is a wall the piece only passes. */
@@ -366,9 +372,31 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       leans.push(() => done.set(contact, lean(contact, joint, was, over, sizesFor(over.gapMm))));
       return joint;
     };
+    /** What each joint put into the parts, so that it can be taken out again. */
+    const put = new Map<Contact, Set<unknown>>();
+    const noted = (make: () => PegJoint): { joint: PegJoint; made: Set<unknown> } => { const had = new Set<unknown>(holes.flat()), joint = make(); return { joint, made: new Set(holes.flat().filter((h) => !had.has(h))) }; };
+    /**
+     * Round pins are laid out first where theirs is the larger joint, and have room on most of it; a peg beside them has only its own small
+     * face. So where the peg comes out larger without them, or nearer to the middle, it is made first and the pins after it, if they are as large as before.
+     */
+    const makeWay = (pinned: Contact, beside: Contact): void => {
+      const pins = done.get(pinned)!.pins!, was = done.get(beside)!, post = was.posts?.[0];
+      if (!post || was.posts!.length > 1 || !beside.parts.some((i) => pinned.parts.includes(i)) || [pinned, beside].some((c) => options.joints?.(...c.parts)?.tiltDeg)) return;
+      if (!pins.some((p) => apart(p.at, post.at) < NEAR_PINS_MM)) return;
+      const kept = holes.map((h) => [...h]), order_ = [...placed], both_ = [pinned, beside];
+      parts.forEach((_, i) => { holes[i] = holes[i]!.filter((h) => !both_.some((c) => put.get(c)!.has(h))); });
+      placed.splice(0, placed.length, ...order_.filter((p) => !both_.includes(p.contact)));
+      const undo = (): void => { kept.forEach((h, i) => { holes[i] = h; }); placed.splice(0, placed.length, ...order_); };
+      const now = noted(() => jointOf(beside, true)), next = now.joint.posts?.[0], size = (p: Post): number => p.widthMm ** 2 * p.lengthMm, off = (p: Post): number => apart(p.at, was.centre);
+      if (!next || now.joint.posts!.length > 1 || !(size(next) > 1.01 * size(post) || (size(next) > 0.99 * size(post) && off(next) < off(post) - 1))) return undo();
+      const together = parts.map((_, i) => i).filter((i) => group[i] === group[pinned.parts[0]]), then = noted(() => jointOf(pinned, true)), after = then.joint.pins ?? [], whole = (l: readonly Pin[]): number => l.reduce((s, p) => s + p.widthMm ** 2 * p.lengthMm, 0);
+      if (after.length !== pins.length || whole(after) < 0.99 * whole(pins) || !comesApart(together, placed, contacts, newer)) return undo();
+      for (const [c, m] of [[beside, now], [pinned, then]] as const) { done.set(c, m.joint); put.set(c, m.made); }
+    };
     // Once all joints are made: how one leans must leave the others a way together too.
     const leans: (() => void)[] = [];
-    const done = new Map(order.map((contact): [Contact, PegJoint] => [contact, leaning(contact, (): PegJoint => {
+    /** `again`: a joint that was made already and taken out. What holds its parts otherwise was looked at then. */
+    const jointOf = (contact: Contact, again = false): PegJoint => {
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on', sizes = sizesFor(layout >= 6 ? over?.gapMm : undefined);
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
@@ -380,13 +408,14 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         return { ...joint, why: 'seated' };
       }
       // A part on its own plug, and a third part joined to the same one: they are held already, however large the face between them.
-      if (!forced && tied[a] === tied[b] && (sits.has(a) || sits.has(b))) return { ...joint, why: 'held' };
+      if (!forced && !again && tied[a] === tied[b] && (sits.has(a) || sits.has(b))) return { ...joint, why: 'held' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
-      if (!forced && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
+      if (!forced && !again && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       const kind = layout < 5 ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? 'peg';
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
-      if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
+      // One made again is looked at once all are back in (`makeWay`): with a joint out, what it held together would count as locked.
+      if (!again && !comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
       if (kind !== 'peg') {
         const made = builtIn(contact, main, kind, over?.on ?? (kind === 'pin' && carrier(a, b, main.way) ? carrier(a, b, main.way)! : volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b), over ?? {}, sizes, joint.centre);
         if (made) {
@@ -433,7 +462,26 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want, touchMm, layout >= 5 ? sizes.plain : undefined));
       // From layout 5 on a peg is part of one of the two, but beside a magnet, where the parts come apart again.
       const merge = layout >= 5 && !!sizes.post && want.shape === 'square' && !(options.held ?? []).some((h) => h.includes(a) && h.includes(b)), on = merge ? over?.on ?? carrier(a, b, main.way) : null;
-      let tight = false;
+      let tight = false, snug = false;
+      /** The parts of the joint near its face, once. */
+      let cropped: Map<number, Manifold> | null = null;
+      const cropOf = (i: number): Manifold => {
+        if (!cropped) {
+          const from = main.spots.reduce((m, s) => m.map((v, k) => Math.min(v, s.at[k]!)) as Vec3, [Infinity, Infinity, Infinity] as Vec3).map((v) => v - 15) as Vec3, to = main.spots.reduce((m, s) => m.map((v, k) => Math.max(v, s.at[k]!)) as Vec3, [-Infinity, -Infinity, -Infinity] as Vec3).map((v) => v + 15) as Vec3;
+          const block = own(own(engine.Manifold.cube([0, 1, 2].map((k) => to[k]! - from[k]!) as Vec3)).translate(from));
+          cropped = new Map([a, b].map((q) => [q, own(engine.Manifold.union(bodies(q).bodies.filter((r) => near(r.part, block)).map((r) => own(r.solid().intersect(block)))))]));
+        }
+        return cropped.get(i)!;
+      };
+      /** Of one that `snugPlace` found: its hole with the wall along its own outline, and a shoulder round its foot. */
+      const fitsSnug = (p: Peg): boolean => {
+        const { small, rootMm } = sizes.post!, into = on === a ? b : a, way = on === a ? p.way : back(p.way), gap = p.apartMm ?? 0, foot = along(p.at, way, -gap / 2), long = (p.lengthMm - gap) / 2, { gapMm: g, endGapMm: e, mouthMm: m, edge } = sizes;
+        const free = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6) && both(cropOf(i), solid) >= solid.volume() * (1 - 1e-4);
+        const bar = (wider: number, from: number, to: number): Manifold => own(prism(engine, { at: along(foot, way, (from + to) / 2), way, side: p.side, widthMm: p.widthMm, lengthMm: to - from }, wider, 0, 0, edge));
+        if (!free(on!, bar(small.snug!.footMm, -rootMm, -SKIN_MM)) || !free(into, bar(g + small.wallMm, gap + SKIN_MM, gap + long + e + small.wallMm))) return false;
+        for (const i of [a, b]) holes[i]!.push({ peg: p, solid: own(prism(engine, p, g, e, m, edge)) });
+        return true;
+      };
       if (!joint.pegs.length && merge && sizes.pin && (!want.widthMm || layout >= 6)) {
         // A small face: only the hole needs a wall round it, and what carries the peg does not.
         const { small } = sizes.post!, onto = on ?? a, room = { parts, pair: [a, b] as const, trees: tree, taken: parts.map((_, i) => (i === a || i === b ? holes[i]!.map((h) => meshOf(h.solid)) : [])), inside, gapMm: sizes.gapMm, endGapMm: sizes.endGapMm, mouthMm: sizes.mouthMm };
@@ -449,6 +497,20 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
           joint.pegs.push(peg);
         }
       }
+      // A small flat face once more by the outline of a square peg, also where the plain one is as narrow as they come. Not where it is to lean: that needs the round room.
+      const snugly = layout >= 8 && merge && on !== null && main.flat > SNUG_FLAT && !over?.tiltDeg && (!joint.pegs.length || tight || (!want.widthMm && !want.depthMm && joint.pegs.length === 1 && joint.pegs[0]!.widthMm <= (big?.leastMm ?? 0))) ? sizes.post!.small : undefined;
+      if (snugly?.snug) {
+        const snugSizes = snugly.snug, widest = snugSizes.widthsMm[0]!, least = snugSizes.widthsMm.at(-1)!;
+        const had = joint.pegs[0], first = main.spots.reduce((m, s) => (apart(s.at, main.centre) < apart(m.at, main.centre) ? s : m)).at, apartMm = Math.max(0, across(tree(b), first, main.way, touchMm)), out = on === a ? main.way : back(main.way), gap = apartMm < TOUCH_MM ? 0 : apartMm;
+        const widthsMm = (want.widthMm ? down(Math.min(want.widthMm, widest), Math.min(want.widthMm, least)) : snugSizes.widthsMm).filter((w) => !had || w > had.widthMm);
+        const was = [a, b].map((i) => [i, holes[i]!.filter((h) => h.peg === had)] as const);
+        if (had) drop(had);
+        const pegOf = (p: SnugPlace): Peg => ({ at: along(p.at, out, gap / 2), way: main.way, side: p.side, widthMm: p.widthMm, lengthMm: 2 * p.lengthMm + gap, ...(gap && { apartMm: gap }) });
+        let peg: Peg | null = null;
+        const found = widthsMm.length > 0 && snugPlace(own, { on: cropOf(on!), into: cropOf(on === a ? b : a), at: on === a ? first : along(first, main.way, gap), way: out, apartMm: gap, lengthsMm: want.depthMm ? down(want.depthMm, Math.min(LEAST_DEEP_MM, want.depthMm)) : snugly.longMm, rootMm: sizes.post!.rootMm, gapMm: sizes.gapMm, endGapMm: sizes.endGapMm, wallMm: snugly.wallMm, edge: sizes.edge }, { ...snugSizes, widthsMm }, (p) => fitsSnug((peg = pegOf(p))));
+        if (found && peg) { joint.pegs = [peg]; tight = snug = true; }
+        else for (const [i, list] of was) holes[i]!.push(...list);
+      }
       if (!joint.pegs.length) return { ...joint, why: 'no-room' };
       placed.push({ contact, way: main.way, pegs: joint.pegs });
       join(a, b);
@@ -459,7 +521,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         for (const i of [a, b]) holes[i]!.push({ peg: p, solid: own(prism(engine, p, sizes.gapMm, sizes.endGapMm, sizes.mouthMm, sizes.edge)) });
         return true;
       };
-      const fitting = (p: Peg): boolean => (tight ? fitsTight(p) : fits(p, p.apartMm ? main.way : undefined)), square = want.shape === 'square', alone = joint.pegs.length === 1, hand = layout >= 6 ? over : undefined;
+      const fitting = (p: Peg): boolean => (snug ? fitsSnug(p) : tight ? fitsTight(p) : fits(p, p.apartMm ? main.way : undefined)), square = want.shape === 'square', alone = joint.pegs.length === 1, hand = layout >= 6 ? over : undefined;
       /** Turned and moved as chosen by hand; as near as it fits. */
       const tune = (hand?.turnDeg !== undefined && square) || (hand?.at && alone) ? (peg: Peg): Peg => {
         const put = (find: () => Peg | null): void => {
@@ -497,7 +559,13 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const off = hand?.turnDeg !== undefined && turnDeg !== undefined ? Math.abs(hand.turnDeg - turnDeg - 90 * Math.round((hand.turnDeg - turnDeg) / 90)) : 0;
       const smaller: Smaller = { ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && first.lengthMm < want.depthMm - 1e-6 && { depthMm: want.depthMm }), ...missed(alone ? hand?.at : undefined, place), ...(off > 0.5 && { turnDeg: hand!.turnDeg! }) };
       return { ...joint, ...(Object.keys(smaller).length && { smaller }), ...(place && { place: { at: place, ...(turnDeg !== undefined && { turnDeg }) } }), ...(posts && { posts, pegs: [] }) };
-    })]));
+    };
+    const done = new Map(order.map((contact): [Contact, PegJoint] => {
+      const { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
+      put.set(contact, made);
+      return [contact, joint];
+    }));
+    if (layout >= 8) for (const pinned of order) if (done.get(pinned)!.pins) for (const beside of order) makeWay(pinned, beside);
     leans.forEach((f) => f());
     const joints = contacts.map((c) => done.get(c)!);
     const out = asGiven.map((p, i): Local => {

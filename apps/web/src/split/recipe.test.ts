@@ -12,6 +12,13 @@ describe('first size of a model', () => {
     expect(defaultRecipe(file([30, 40, 61.23456], 'z'))).toMatchObject({ tallMm: 61.23456, turns: 0 });
   });
   it('takes a GLB in millimetres for what it is', () => expect(defaultRecipe(file([40, 80, 30])).tallMm).toBe(80));
+  it('takes something flat by its longest side: a sign 3 mm high stays 3 mm high', () => {
+    expect(defaultRecipe(file([80, 60, 3], 'z')).tallMm).toBe(3);
+    expect(sizeSource(file([80, 60, 3], 'z')).from).toBe('file');
+    expect(sizeSource(file([0.08, 0.003, 0.06])).from).toBe('file');
+    expect(defaultRecipe(file([80, 3, 60])).tallMm).toBe(3);
+    expect(defaultRecipe(file([80, 60, 0], 'z')).tallMm).toBe(150);
+  });
   it('says so when the file does not have a usable one', () => {
     const f = file([1.2, 1.9, 1.1]);
     expect(defaultRecipe(f).tallMm).toBe(150);
@@ -568,12 +575,12 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
 });
 
 it('reads back a band cut off as a ring, and refuses one that is damaged', () => {
-  const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), good = { points, way: [0, 0, 1] }, r = (band: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', band, seams: 14 }], names: {} });
+  const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), good = { points, way: [0, 0, 1] }, r = (band: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', band, seams: 15 }], names: {} });
   expect(readRecipe(structuredClone(r(good)))).toEqual(r(good));
   for (const bad of [null, {}, { ...good, points: points.slice(0, 5) }, { ...good, points: [...points, [1, 2]] }, { ...good, way: [0, 0, 0] }, { points }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. Builds from before know no such kind, and refuse it.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', band: good, loop: { points, way: [0, 0, 1] } }] })).toBeNull();
-  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 14 });
+  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 15 });
 });
 
 it('reads back a cut along a line with its plug and its sizes, and refuses one that is damaged', () => {
@@ -585,5 +592,5 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
     { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, wallMm: 'x' } }, { ...good, sizes: { ...sizes, tiltsDeg: 5 } }, { ...good, sizes: { ...sizes, tiltsDeg: ['a'] } }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
-  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 14 });
+  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 15 });
 });

@@ -198,3 +198,28 @@ test('my shapes: added on either is on both, with its picture; removed on one is
   await expect(id(phone, 'phone-next')).toBeEnabled({ timeout: 90_000 });
   expect(errors).toEqual([]);
 });
+
+test('a print saved on the phone waits on the computer too; Printed there takes it off once, in the file as well', async ({ browser }) => {
+  const white = { productId: 'GFA10', colour: 'White', rolls: 1 }, pc = await stock(browser, false, { had: had(white) });
+  await expect.poll(filaments).toEqual(['White 1']);
+  const phone = await openDevice(browser, true, errors, { size: PHONE });
+  await id(phone, 'phone-shapes').getByRole('button', { name: 'Bunny', exact: true }).tap();
+  await expect(id(phone, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  await id(phone, 'phone-next').tap();
+  await id(phone, 'phone-save').tap();
+  await look(pc);
+  await expect(id(pc, 'waiting')).toContainText('Bunny', { timeout: 60_000 });
+  await expect(id(pc, 'stock-planned')).toBeVisible();
+  await id(pc, 'wait-printed').click();
+  const left = async () => Number(await id(pc, 'stock-left').first().inputValue());
+  await expect.poll(left).toBeLessThan(990);
+  const grams = await left();
+  expect(grams).toBeGreaterThan(950);
+  await expect.poll(() => readFileSync(csv(), 'utf8').split('\r\n')[1]!.split(',')[8]).toBe(String(grams));
+  // Nothing about it is left on the phone either.
+  await phone.reload();
+  await id(phone, 'phone-menu').tap();
+  await phone.getByRole('menuitem', { name: /Inventory/ }).tap();
+  await expect(row(phone, 'White').getByTestId('stock-left').first()).toHaveValue(String(grams), { timeout: 60_000 });
+  await expect(id(phone, 'waiting')).toHaveCount(0);
+});

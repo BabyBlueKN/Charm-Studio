@@ -6,7 +6,9 @@
 import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
 import { FILAMENTS, type Filament } from '../inventory/filaments';
+import { JOBS } from '../inventory/jobs';
 import { stockNow, stockOutside, stockReady, takeStock } from '../inventory/stock';
+import { jobsNow, jobsOutside, takeJobs } from '../inventory/waiting';
 import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type TableFault } from '../inventory/table';
 import { fitsOutside, takeFits } from '../printing/fitResults';
 import { toast } from './app';
@@ -70,6 +72,15 @@ export async function matchFits(): Promise<void> {
   }
 }
 
+/** Saved prints that wait. They come with the filaments; what goes wrong with them alone is not worth a word, for they are kept here too. */
+async function matchPrints(): Promise<void> {
+  const read = (v: unknown) => { const all = readSent(JOBS, v); if (!all) throw new Error('not a list'); return all; };
+  const there = read(await ask('/prints'));
+  takeJobs(there);
+  const mine = newer(JOBS, jobsNow(), there);
+  if (mine.length) takeJobs(read(await ask('/prints', { ...toSend(JOBS, mine) })));
+}
+
 interface There { shapes: { id: string; at: number; name: string }[]; removed: { id: string; at: number }[]; refused?: string[] }
 type Whole = Omit<ShapeCard, 'at'> & { at: number; text: string };
 /** Shapes the folder cannot read. Tried again after a reload. */
@@ -111,7 +122,7 @@ export async function matchShapes(): Promise<void> {
   }
 }
 
-const match: Record<ListKind, () => Promise<void>> = { filaments: matchFilaments, shapes: matchShapes, fits: matchFits };
+const match: Record<ListKind, () => Promise<void>> = { filaments: async () => { await matchFilaments(); await matchPrints().catch(() => undefined); }, shapes: matchShapes, fits: matchFits };
 const running = new Map<ListKind, Promise<void>>(), once = new Set<ListKind>(), timers = new Map<ListKind, ReturnType<typeof setTimeout>>();
 function inAWhile(kind: ListKind, ms: number): void {
   clearTimeout(timers.get(kind));
@@ -158,7 +169,7 @@ export function lookAtFilaments(): () => void {
 /** The server offers it (sharedDesigns.ts asks once, at the start of the app). Until `signal` ends. */
 export function shareLists(signal: AbortSignal): void {
   useLists.setState({ offered: true });
-  stockOutside.changed = () => inAWhile('filaments', SOON);
+  stockOutside.changed = jobsOutside.changed = () => inAWhile('filaments', SOON);
   shapesOutside.changed = () => inAWhile('shapes', SOON);
   fitsOutside.changed = () => inAWhile('fits', SOON);
   const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); };
@@ -174,7 +185,7 @@ export function shareLists(signal: AbortSignal): void {
   signal.addEventListener('abort', () => {
     timers.forEach((t) => clearTimeout(t));
     clearInterval(ticks);
-    stockOutside.changed = shapesOutside.changed = fitsOutside.changed = () => undefined;
+    stockOutside.changed = jobsOutside.changed = shapesOutside.changed = fitsOutside.changed = () => undefined;
   });
   now();
 }

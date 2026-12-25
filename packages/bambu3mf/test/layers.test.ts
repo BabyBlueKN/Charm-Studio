@@ -111,6 +111,13 @@ describe('reading the layers of a sliced plate', () => {
     expect(p.slicerGrams).toBeCloseTo(0.3);
   });
 
+  it('counts what a printer flushes by itself, which the file only notes (X2D)', () => {
+    const q = readLayers(bytes(CODE.replace('; FLUSH_START\nG1 E20 F500\n; FLUSH_END', ';VG1 E4 F523\n; VFLUSH_START\n;VG1 E12.5 F523\n;VG1 E7.5 F523\n;VG1 Enone F523\n; VFLUSH_END')));
+    expect(q.layers[1]!.grams).toEqual([0, expect.closeTo(20.75 * GRAM, 8)]);
+    expect(q.layers[1]!.flushedGrams).toBeCloseTo(20 * GRAM, 8);
+    expect(q.count).toBe(p.count);
+  });
+
   it('gives the plastic of a plate with one filament to that one, though no command names it', () => {
     const one = CODE.replace('T0\n', '').replace('T1\n', ''), of = (code: string) => readLayers(bytes(code)).filaments.map((f) => f.grams > 0);
     expect(of(one.replace('; EXECUTABLE_BLOCK_START', '; filament: 2\n; EXECUTABLE_BLOCK_START'))).toEqual([false, true]);

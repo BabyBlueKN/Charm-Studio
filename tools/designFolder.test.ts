@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, parseProject, serializeProject } from '@charm-studio/document';
 import { DESIGNS_PATH as AT, DesignFolder, designRequests, designSettings, LIMITS, LISTS, listsSetting, type Limits } from './designFolder';
 import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventory/filaments';
+import { jobOf, JOBS, type Job } from '../apps/web/src/inventory/jobs';
+import { readSent, toSend } from '../apps/web/src/inventory/table';
 import { readShapesFile } from '../apps/web/src/state/shapesFile';
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
@@ -594,11 +596,39 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
   });
 });
 
+describe('saved prints that wait (W-71)', () => {
+  const job = (id: string, grams: number): Job => jobOf({ id, name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: 'Example', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams }] })!;
+  const sent = (rows: [Job, number][], removed: { key: string; at: number }[] = []) => ({ ...toSend(JOBS, []), rows: rows.map(([item, at]) => ({ key: item.id, at, item })), removed }) as unknown as Record<string, unknown>;
+
+  it('are joined from two devices, each design once, and stay after a restart', async () => {
+    const f = await DesignFolder.open(folder);
+    await Promise.all([f.joinPrints(sent([[job('design a', 84), 10]])), f.joinPrints(sent([[job('design a', 90), 20], [job('design b', 12), 5]]))]);
+    await f.joinPrints(sent([], [{ key: 'design b', at: 30 }]));
+    // An earlier list takes nothing away and brings nothing back.
+    await f.joinPrints(sent([[job('design a', 84), 10], [job('design b', 12), 5]]));
+    const there = readSent(JOBS, await (await DesignFolder.open(folder)).prints())!;
+    expect([...there.values()].map((e) => [e.key, e.at, e.item?.uses[0]!.grams])).toEqual([['design a', 20, 90], ['design b', 30, undefined]]);
+    expect(files()).toEqual(['saved-prints.json']);
+  });
+
+  it('C, D and E: only what the app can read, not too many, and a broken file is never replaced', async () => {
+    const f = await DesignFolder.open(folder), good = job('design a', 84);
+    for (const bad of [{}, { ...sent([]), kind: 'filaments' }, sent([[{ ...good, id: '../a\n' } as Job, 1]]), sent([[{ ...good, uses: [{ of: { ...good.uses[0]!.of, hex: 'url(x)' }, grams: 1 }] }, 1]]), sent([[{ ...good, uses: [{ ...good.uses[0]!, grams: -1 }] }, 1]]), sent([[{ ...good, uses: [{ ...good.uses[0]!, more: 1 }] } as unknown as Job, 1]])]) {
+      expect(() => f.joinPrints(bad), JSON.stringify(bad)).toThrow('not-a-design');
+    }
+    await f.joinPrints(sent(Array.from({ length: JOBS.most }, (_, i): [Job, number] => [job(`design ${i}`, 1), 1])));
+    await expect(f.joinPrints(sent([[good, 1]]))).rejects.toEqual(word('full'));
+    writeFileSync(join(folder, LISTS.prints), '{"format":');
+    await expect(f.joinPrints(sent([[good, 1]]))).rejects.toEqual(word('broken'));
+    expect(readFileSync(join(folder, LISTS.prints), 'utf8')).toBe('{"format":');
+  });
+});
+
 describe('who may ask for my filaments and my shapes', () => {
-  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['GET', '/fits'], ['POST', '/fits']] as const;
+  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints'], ['GET', '/fits'], ['POST', '/fits']] as const;
   const all = async (s: Awaited<ReturnType<typeof serve>>, over: Record<string, string | undefined>) => {
     const codes = [];
-    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : { ids: [S1] }))).code);
+    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
     return codes;
   };
 
@@ -606,7 +636,7 @@ describe('who may ask for my filaments and my shapes', () => {
     const s = await serve({}, true, true);
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true,"lists":true}');
     expect(await all(s, {})).toEqual(paths.map(() => 200));
-    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json']);
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json', 'saved-prints.json']);
     // The designs work beside them.
     expect((await s.save()).code).toBe(200);
   });
@@ -617,14 +647,14 @@ describe('who may ask for my filaments and my shapes', () => {
       expect(await all(s, over), JSON.stringify(over)).toEqual(no);
     }
     expect((await s.ask('GET', '/__charm_status', { ...s.good, 'Tailscale-User-Login': 'other@example.com' })).body).toBe('{}');
-    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual([200, 200, 415, 415, 415, 200, 415]);
+    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual(paths.map(([method]) => (method === 'GET' ? 200 : 415)));
     for (const method of ['PUT', 'DELETE', 'PATCH']) expect((await s.ask(method, `${AT}/filaments`, s.writes)).code).toBe(405);
     expect(files()).toEqual([]);
   });
 
   it('D: too much in one go is not read to its end', async () => {
-    const s = await serve({ filaments: 1000, shapes: 1000 }, true, true), long = 'x'.repeat(5000);
-    for (const p of ['/filaments', '/shapes', '/shapes/read']) expect((await s.ask('POST', `${AT}${p}`, s.writes, JSON.stringify({ long }))).code, p).toBe(413);
+    const s = await serve({ filaments: 1000, prints: 1000, shapes: 1000 }, true, true), long = 'x'.repeat(5000);
+    for (const p of ['/filaments', '/prints', '/shapes', '/shapes/read']) expect((await s.ask('POST', `${AT}${p}`, s.writes, JSON.stringify({ long }))).code, p).toBe(413);
   });
 
   it('I and J: answers are data only, and neither they nor the log hold a path, a name or the login', async () => {
