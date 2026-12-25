@@ -20,7 +20,7 @@ await import('./worker');
 
 const kept = readRecipe(JSON.parse(readFileSync(new URL('./fixtures/planned-no-cleanup.json', import.meta.url), 'utf8')))!, strip = kept.cuts[0] as ObjectStep;
 const ask = planTries(strip.part, strip.object as string, 'auto', 0.15)[0]!;
-const cut = (mayWait: boolean) => api.cutOut(ask.part, ask.object, null, undefined, cleanAsk(ask), false, undefined, 0, mayWait);
+const cut = (mayWait: boolean, kind?: 'peg' | 'plug') => api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, ...(kind && { kind }) }, false, undefined, 0, mayWait);
 beforeAll(async () => {
   const bytes = new TextEncoder().encode(paintedFigure(await loadEngine(), 2, 'limbs')).buffer as ArrayBuffer, o = await api.open('figure.obj', bytes);
   api.settle(kept.tallMm / o.size[1]!, kept.turns);
@@ -46,4 +46,15 @@ it('has no such try where nothing came loose, nor while it may still wait', asyn
   why = 'falls-apart';
   await expect(cut(true)).rejects.toThrow();
   expect(calls.map((c) => c.along)).toEqual([false, false]);
+}, 120_000);
+
+it('a peg asked for comes straight off as well, a taper asked for never becomes a peg', async () => {
+  why = 'cut-failed';
+  calls.length = 0;
+  await cut(false, 'peg');
+  expect(calls.length).toBeGreaterThan(0);
+  calls.length = 0;
+  const { parts } = await cut(false, 'plug');
+  expect(calls).toHaveLength(0);
+  expect(parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.kind)).not.toContain('peg');
 }, 120_000);

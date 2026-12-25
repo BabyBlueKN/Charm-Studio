@@ -1020,13 +1020,15 @@ const api = {
     // Only for a split made with cleanup 3 or later: one kept before is made again as it was then.
     // From cleanup 12 along one even line through its edge. A claw has a shelf of its own under it, and no line all round.
     // The claws of a foot as one piece are cut along a line that is even by itself (`cutRow`), and have one colour from cleanup 13.
-    const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), mark = clean?.kind === 'auto' && pullsIn(clean.cleanup) && !Array.isArray(object) && !deeper && !clean.stand && !clean.end ? await wholeOf(mesh, unpackChoice(mesh, object)) : null;
+    const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), one = !!clean && !Array.isArray(object) && !deeper, straight = one && pullsIn(clean.cleanup) && !clean.stand && !clean.end;
+    // From cleanup 16 a taper asked for is that same seat on something small, and a peg asked for goes in the way the part comes off.
+    const seats = one && (clean.kind === 'auto' || (clean.kind === 'plug' && straight)), mark = seats && straight ? await wholeOf(mesh, unpackChoice(mesh, object)) : null;
     const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, mark ? { ...splitterDefaults.evenSeam, ...splitterDefaults.wholeMark.line } : undefined) : null;
-    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
+    const inlay = seats && inlaysIn(clean.cleanup) ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way.
-    const pulled = !inlay && clean?.kind === 'auto' && pullsIn(clean.cleanup) && !Array.isArray(object) && !deeper && !clean.stand && !clean.end ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, mayWait, onStage) : null, whole = inlay ?? pulled;
+    const pulled = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg') ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, mayWait, onStage) : null, whole = inlay ?? pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.
     if (pulled && !pulled.clean.connectors.length) {
       const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });

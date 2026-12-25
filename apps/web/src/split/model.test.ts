@@ -6,7 +6,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutPlan, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -191,6 +191,12 @@ describe('where the seam of a shell lies (CX-42)', () => {
     await cutPlan();
     expect(cutOff).toEqual(['0', '0.2']);
     expect(now().names).toEqual({ '0.1': 'Arm', '0.2.1': 'Sleeve', '0.2.2': 'Body' });
+  });
+  it('names the connector that Automatic gives: a taper to an eye, a peg to a natural part (CX-68)', () => {
+    const item = { ...head, connector: 'auto', plane: undefined, edge: undefined, kind: 'colour' } as PlanItem;
+    expect(planJoin({ ...item, suggested: 'seat' })).toBe('taper');
+    expect(planJoin({ ...item, suggested: 'plug' })).toBe('peg');
+    expect(planJoin({ ...item, suggested: 'plug', connector: 'taper' })).toBe('taper');
   });
   it('gives pegs to parts that got no connector with their cut, but not where none was chosen or each has its own (CX-68)', async () => {
     const pegsAfter = async (connectors: unknown[], connector: PlanItem['connector'] = 'auto'): Promise<boolean> => {

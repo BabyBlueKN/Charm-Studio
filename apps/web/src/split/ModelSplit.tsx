@@ -373,7 +373,7 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
 ];
 
 /** The switch for filling and connecting after a split, and the connector to give. */
-function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind: JoinKind; seat: boolean; blocked: boolean; onChange: (on: boolean, kind: JoinKind, seat: boolean) => void }) {
+function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; /** Null: the one that suits each object, picked by the app. */ kind: JoinKind | null; seat: boolean; blocked: boolean; onChange: (on: boolean, kind: JoinKind | null, seat: boolean) => void }) {
   const L = useLengths(), gap = useModel((s) => s.pegs.gapMm);
   return (
     <>
@@ -382,6 +382,7 @@ function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind:
       {on && (
         <>
           <ConnectorPictures value={kind} disabled={blocked} label="Connector" testId="clean-connector" onChoose={(k) => onChange(on, k, seat)} />
+          {kind ? <button type="button" className="link-btn" disabled={blocked} data-testid="clean-connector-auto" onClick={() => onChange(on, null, seat)}>Pick it for me</button> : <p className="hint" data-testid="clean-connector-picked">Picked for you, or choose one.</p>}
           <p className="hint">This fit has not been print-tested yet.</p>
           <label className="check"><input type="checkbox" checked={seat} disabled={blocked} data-testid="clean-seat" onChange={(e) => onChange(on, kind, e.target.checked)} /> Flat seat under thin parts <HelpMark what="a flat seat">Where possible, thin patches get a flat underside, so that they lie flat for printing. Not print-tested yet.</HelpMark></label>
         </>
@@ -436,11 +437,11 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
 }
 
 /** What the cut itself makes for each connector: a taper where that prints best, else what the part has room for. Pins are made after it. */
-const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'auto', none: 'none' } as const;
+const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', none: 'none' } as const;
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
-  const [clean, setClean] = useState<{ on: boolean; kind: JoinKind; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: 'taper', seat: splitterDefaults.clean.seat });
-  const cleanAsk = clean.on ? { fill: true, connector: CUT_WITH[clean.kind], seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
+  const [clean, setClean] = useState<{ on: boolean; kind: JoinKind | null; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: null, seat: splitterDefaults.clean.seat });
+  const cleanAsk = clean.on ? { fill: true, connector: clean.kind ? CUT_WITH[clean.kind] : 'auto' as const, seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
   const [smoothSeams, setSmoothSeams] = useState<boolean>(splitterDefaults.clean.smoothSeam);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -476,7 +477,7 @@ function ObjectSection({ most }: { most: number }) {
             <label className="check"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours <HelpMark what="a smooth seam">The parts meet along a smooth line where two colours touch, not along the small steps of the model’s triangles.</HelpMark></label>
           </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, clean.on ? clean.kind : undefined); }}>Make parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
@@ -503,7 +504,7 @@ function ObjectSection({ most }: { most: number }) {
               <p className="hint">{deep > 0 ? `It gets a straight block behind it, ${L.len(deep, 1)} beyond its edge, that slides into a hole in the rest with ${L.len(s.pegs.gapMm, 2)} room around it. That gap can be changed under pegs.` : 'More than 0 gives it a block that slides into the rest, instead of pegs.'}</p>
             </>
           )}
-          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(clean.on ? 0 : deep, cleanAsk, undefined, clean.on ? clean.kind : undefined); }}><Scissors aria-hidden /> Split off</button>}
+          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(clean.on ? 0 : deep, cleanAsk, undefined, (clean.on && clean.kind) || undefined); }}><Scissors aria-hidden /> Split off</button>}
           <div className="choice-end">
             {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = choice; clearChoice(); }}>Clear</button>}
             <button type="button" className="btn" disabled={blocked} ref={stop} data-testid="choose-stop" onClick={() => setPlane(null)}>Stop choosing</button>

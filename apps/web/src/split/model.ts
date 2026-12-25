@@ -2745,7 +2745,7 @@ const isShell = (i: PlanItem): boolean => i.kind === 'colour' && !!i.plane;
 /** The connector a part of the plan gets, one of the three or none: the one chosen, or the one that Automatic picks. */
 export function planJoin(i: PlanItem, all?: PegChoice['all']): JoinKind {
   const c = i.connector;
-  if (c === 'auto') return !flatCut(i) ? 'taper' : isShell(i) ? 'pin' : (all ?? 'peg');
+  if (c === 'auto') return !flatCut(i) ? (i.suggested === 'seat' ? 'taper' : 'peg') : isShell(i) ? 'pin' : (all ?? 'peg');
   return c === 'plug' || c === 'bars' || c === 'seat' ? 'taper' : c;
 }
 /** The part that gets the pins or the taper of a planned cut: a shell its own, else the body, so that the smaller part lies flat to print. */
