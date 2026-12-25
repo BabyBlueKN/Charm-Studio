@@ -60,6 +60,8 @@ export interface ColourLines {
   repaintedMm2: number;
   /** A point on each place that was changed, for showing them. */
   places: Vec3[];
+  /** Along a picture: 1 for each triangle of the original that it shows an edge between two filament colours on. The others with several colours have light and shade only. */
+  edged?: Uint8Array;
 }
 
 const NONE = 255;
@@ -102,7 +104,14 @@ export function colourLines(opened: Local, rgb: Uint8Array, mixed: Uint8Array | 
   const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes, fine && { piece: fine, rgb, mixed: mixed!, thin: along?.sizes.thin });
   if (!lines && !specks && repaintedMm2 < sizes.dotMm2) return null;
   const made: Local = { positions: now.positions, indices: now.indices, source };
-  return { mesh: lines ? (along?.sizes.thin ? cleared(made, opened.positions, sizes.splinterMm) : withoutSplinters(made, opened.positions, sizes.splinterMm)) : made, lines, specks, repaintedMm2, places };
+  return { mesh: lines ? (along?.sizes.thin ? cleared(made, opened.positions, sizes.splinterMm) : withoutSplinters(made, opened.positions, sizes.splinterMm)) : made, lines, specks, repaintedMm2, places, ...(fine && { edged: edgedOf(mesh, fine, mixed!.length) }) };
+}
+
+/** 1 for each triangle of the original that the picture shows an edge between two filament colours on. */
+function edgedOf(mesh: Local, piece: Uint8Array, count: number): Uint8Array {
+  const out = new Uint8Array(count);
+  mesh.source.forEach((s, t) => { if (s >= 0 && piece[t]) out[s] = 1; });
+  return out;
 }
 
 /** So near to a place where the surface came to cross itself splinters stay, mm; and how often that is looked for. */
