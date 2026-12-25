@@ -25,7 +25,7 @@ import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
-import { edgeMarks, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
+import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
@@ -233,10 +233,18 @@ function seamSkinOf(key: string, groove: boolean): SeamSkin {
   return skin;
 }
 /** The edges of each part a line can snap to: its grooves, and the borders of the colours it is painted in. */
-const edgesKnown = new WeakMap<Mesh, EdgeMarks>();
+const edgesKnown = new WeakMap<Mesh, Promise<EdgeMarks>>();
 async function edgesOf(key: string): Promise<{ skin: SeamSkin; marks: EdgeMarks }> {
-  const mesh = part(key), skin = seamSkinOf(key, false), known = edgesKnown.get(mesh);
-  if (known) return { skin, marks: known };
+  const mesh = part(key), skin = seamSkinOf(key, false);
+  let marks = edgesKnown.get(mesh);
+  if (!marks) {
+    edgesKnown.set(mesh, (marks = marksOf(mesh, skin)));
+    // One that failed is tried again the next time.
+    marks.catch(() => edgesKnown.delete(mesh));
+  }
+  return { skin, marks: await marks };
+}
+async function marksOf(mesh: Mesh, skin: SeamSkin): Promise<EdgeMarks> {
   const rgb = await (triangleColours ??= coloursByTriangle()), D = splitterDefaults;
   let paint: Uint8Array | null = null, lab: ArrayLike<number> = [];
   if (rgb && placed) {
@@ -244,14 +252,22 @@ async function edgesOf(key: string): Promise<{ skin: SeamSkin; marks: EdgeMarks 
     lab = labOf(Uint8Array.from(colours.flatMap((c) => c.rgb)));
     paint = withoutSpecks(skin, Uint8Array.from(skin.source, (t) => { const s = mesh.source[t]!, f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2);
   }
-  const marks = edgeMarks(skin, paint, (a, b) => Math.min(1, Math.hypot(lab[3 * a]! - lab[3 * b]!, lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!) / D.snap.differFull));
-  edgesKnown.set(mesh, marks);
-  return { skin, marks };
+  return edgeMarks(skin, paint, (a, b) => Math.min(1, Math.hypot(lab[3 * a]! - lab[3 * b]!, lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!) / D.snap.differFull));
 }
-/** The way over the skin from each dot to the next, kept while a line is worked out. */
+/** The ways over the skin of a part from one dot to the next, by where the two lie: with one more dot only one of them is new. */
+const legsKnown = new WeakMap<SeamSkin, Map<string, Vec3[]>>();
 function legsOf(skin: SeamSkin, dots: readonly Vec3[]): (i: number) => readonly Vec3[] {
-  const legs = new Map<number, Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
-  return (i) => { let leg = legs.get(i); if (!leg) legs.set(i, (leg = seamThrough(skin, [dots[i]!, dots[(i + 1) % dots.length]!], false, sizes).points)); return leg; };
+  const legs = legsKnown.get(skin) ?? new Map<string, Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
+  legsKnown.set(skin, legs);
+  return (i) => {
+    const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
+    let leg = legs.get(key);
+    if (!leg) {
+      if (legs.size >= 500) legs.clear();
+      legs.set(key, (leg = seamThrough(skin, ends, false, sizes).points));
+    }
+    return leg;
+  };
 }
 /** `at`: where the dots lie on a line that was snapped to edges, x, y, z one after the other. */
 export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number; at?: Float32Array }
@@ -1120,7 +1136,7 @@ const api = {
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[]): Promise<TidyLoop> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, dots));
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, dots));
     return { dots: placeDots(skin, s.points, D.snap.dots, { ...SEAM_SIZES, ...D.seam }).dots, onEdge: s.onEdge };
   },
   /** Where a click meets the part, moved onto an edge right beside it. */
@@ -1247,7 +1263,7 @@ const api = {
 
   /** The splitting tools (CX-56). */
   ...toolDesk({
-    part, engine: ready, loopSizes, skin: (key) => void seamSkinOf(key, false), around: (key, plane) => lineOf(key, { plane }),
+    part, engine: ready, loopSizes, skin: (key) => { seamSkinOf(key, false); void edgesOf(key).catch(() => undefined); }, around: (key, plane) => lineOf(key, { plane }),
     colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); },
     keep: async (key, list, fix) => {
       dropCutter();

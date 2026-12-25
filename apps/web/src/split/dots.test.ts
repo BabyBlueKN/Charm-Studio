@@ -319,6 +319,41 @@ describe('Draw dots, with a worker that takes its time', () => {
     expect(ys()).toEqual([0, 0, 0, 0, 0]);
   });
 
+  it('closes the loop as it was drawn when Snap to edges is turned off while it is made tidy', async () => {
+    const open = hold();
+    closeDots();
+    await tick();
+    snapToEdges(false);
+    open();
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.closed, useModel.getState().dots?.snap]).toEqual([[0, 0, 0, 0, 0], true, false]);
+  });
+
+  it('keeps the dots on the line while it is worked out for one more', async () => {
+    const open = hold();
+    add(6);
+    // The new dot waits for the worker, then the line for it does.
+    await tick();
+    open();
+    const again = hold();
+    await dotsDone();
+    await tick();
+    expect([ys(), shown()]).toEqual([[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 0]]);
+    again();
+    await tick();
+    expect(shown()).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it('opened to go on after Snap to edges was turned off and on, gives the dots back that were drawn first', async () => {
+    closeDots();
+    await dotsDone();
+    snapToEdges(false);
+    snapToEdges(true);
+    await dotsDone();
+    openDots();
+    await dotsDone();
+    expect(ys()).toEqual([0, 0, 0, 0, 0]);
+  });
   it('closes the loop as it was drawn when it cannot be made tidy', async () => {
     untidy = true;
     closeDots();

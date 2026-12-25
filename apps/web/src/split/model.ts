@@ -626,7 +626,11 @@ function seamFits(d: NonNullable<ModelState['dots']>): boolean {
 /** The dots the line shown was worked out for: which gap of it was clicked is told by these. */
 export const seamDots = (d: NonNullable<ModelState['dots']>): Vec3[] => (d.seam && seamMade.get(d.seam)?.points) ?? d.points;
 /** Where the dots are shown, x, y, z one after the other: on the line, when that was snapped to an edge beside them. */
-export const dotsAt = (d: NonNullable<ModelState['dots']>): Float32Array => (d.seam?.at && seamFits(d) ? d.seam.at : Float32Array.from(d.points.flat()));
+export const dotsAt = (d: NonNullable<ModelState['dots']>): Float32Array => {
+  const at = snaps(d) ? d.seam?.at : undefined, was = at && seamMade.get(d.seam!)?.points;
+  // While the line for one more dot is worked out, those it was shown for stay where they are on it.
+  return Float32Array.from(d.points.flatMap((p) => { const i = was ? was.indexOf(p) : -1; return i < 0 ? p : [at![3 * i]!, at![3 * i + 1]!, at![3 * i + 2]!]; }));
+};
 function redrawSeam(): void {
   if (seamWork) return void (seamAgain = true);
   const me = session;
@@ -732,13 +736,15 @@ async function tidied(next: DotLoop): Promise<void> {
   let points = next.points;
   try {
     points = (await ask((a) => a.tidyLoop(part, next.points))).dots;
-    asDrawn.set(points, next.points);
+    // Made tidy once more, after it was turned off and on: still those that were put by hand.
+    asDrawn.set(points, asDrawn.get(next.points) ?? next.points);
   } catch {
     // Nothing to tidy it by: the line stays as it was drawn.
   }
   const now = get().dots;
   if (me !== session || !now || now.points !== was.points || now.part !== was.part) return;
-  changeDots({ ...next, points }, null);
+  // Turned off while it was made tidy: closed as it was drawn.
+  changeDots({ ...next, points: now.snap ? points : next.points }, null);
 }
 /** Counts the choices of a dot by hand: a drag that is still on its way to its last place does not take one made since back. */
 let choices = 0;

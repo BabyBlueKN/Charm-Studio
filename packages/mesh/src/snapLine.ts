@@ -21,7 +21,7 @@ export interface SnapSizes {
 }
 
 /** What is the same for every line on one part: how the skin faces at each point, and which points lie between two colours. */
-export interface EdgeMarks { normal: Float32Array; /** At a border of two colours how much they differ, 0 to 1; 0 elsewhere. */ colour: Float32Array }
+export interface EdgeMarks { normal: Float32Array; /** At a border of two colours how much they differ, 0 to 1; 0 elsewhere. */ colour: Float32Array; /** What was found out about points so far (`edgeAt`): the next line on the same part begins with it. */ known: Map<number, number> }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const plus = (a: Vec3, f: number, b: Vec3): Vec3 => [a[0] + f * b[0], a[1] + f * b[1], a[2] + f * b[2]];
@@ -44,23 +44,29 @@ export function edgeMarks({ positions: p, indices: x }: Pick<SeamSkin, 'position
       else if (first[i] !== c) colour[i] = Math.max(colour[i]!, differ(first[i]!, c));
     }
   }
-  return { normal, colour };
+  return { normal, colour, known: new Map() };
 }
 
+/** By which walk each point of a skin was last met: a set made anew for every walk took most of the time on a dense model. */
+const walks = new WeakMap<SeamSkin, { met: Int32Array; walk: number }>();
 /** The points of the skin within `mm` of one of them, reached over the skin: not the other side of a gap. */
 function round(skin: SeamSkin, from: number, at: Vec3, mm: number): number[] {
-  const { positions: p, next } = skin, seen = new Set([from]), list = [from];
+  const { positions: p, next } = skin, list = [from];
+  let w = walks.get(skin);
+  if (!w) walks.set(skin, (w = { met: new Int32Array(p.length / 3), walk: 0 }));
+  const { met } = w, me = ++w.walk;
+  met[from] = me;
   for (let i = 0; i < list.length; i++) for (const o of next[list[i]!]!) {
-    if (seen.has(o) || Math.hypot(p[3 * o]! - at[0], p[3 * o + 1]! - at[1], p[3 * o + 2]! - at[2]) > mm) continue;
-    seen.add(o);
-    list.push(o);
+    if (met[o] === me) continue;
+    met[o] = me;
+    if ((p[3 * o]! - at[0]) ** 2 + (p[3 * o + 1]! - at[1]) ** 2 + (p[3 * o + 2]! - at[2]) ** 2 <= mm * mm) list.push(o);
   }
   return list;
 }
 
 /** How much of an edge a point of the skin lies on, 0 to 1; worked out where it is asked for, and kept in `known`. */
-function edgeAt(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes, known: Map<number, number>): number {
-  const had = known.get(v);
+function edgeAt(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes): number {
+  const { known } = marks, had = known.get(v);
   if (had !== undefined) return had;
   const p = skin.positions, at: Vec3 = [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], near = round(skin, v, at, sizes.hollowMm), way: Vec3 = [0, 0, 0];
   for (const o of near) for (let k = 0; k < 3; k++) way[k]! += marks.normal[3 * o + k]!;
@@ -72,7 +78,10 @@ function edgeAt(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes, k
     rise += dot(d, way) / l / far;
     n++;
   }
-  const hollow = n ? Math.max(0, Math.min(1, rise / n / sizes.hollowFull)) : 0, colour = marks.colour[v]!;
+  // Where the triangles are as large as the round looked at, too few points lie in it to tell by. There a groove is where they themselves
+  // bend inward, which on a dense model is only how rough it is.
+  const beside = skin.next[v]!, large = beside.reduce((s, o) => s + Math.hypot(p[3 * o]! - at[0], p[3 * o + 1]! - at[1], p[3 * o + 2]! - at[2]), 0) >= (beside.length * sizes.hollowMm) / 2;
+  const hollow = Math.max(n ? Math.max(0, Math.min(1, rise / n / sizes.hollowFull)) : 0, large ? skin.deep[v]! : 0), colour = marks.colour[v]!;
   // A border that lies in a groove is the best of all; a border alone counts as a clear groove does.
   const edge = Math.min(1, Math.max(hollow, 0.85 * colour) + 0.15 * Math.min(hollow, colour)), is = edge < sizes.leastEdge ? 0 : edge;
   known.set(v, is);
@@ -102,15 +111,23 @@ const MOST_WAYS = 28, WAYS_APART_MM = 0.35;
 interface Way { at: Vec3; edge: number; cost: number }
 
 /** The best of all lines past `points`, each no further away than its `reach`. */
-function besides(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], reach: readonly number[], closed: boolean, sizes: SnapSizes, known: Map<number, number>): Way[] {
-  const p = skin.positions, n = points.length;
+function besides(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], reach: readonly number[], closed: boolean, sizes: SnapSizes): Way[] {
+  const p = skin.positions, n = points.length, place = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const ways = points.map((q, i): Way[] => {
     const on = onSkin(skin, q), all: Way[] = [], here = round(skin, on.corner, on.at, reach[i]!);
+    const add = (at: Vec3, edge: number): void => void all.push({ at, edge, cost: 1 - edge + sizes.awayWeight * (apart(at, on.at) / reach[i]!) ** 2 });
     for (const v of here) {
-      const edge = edgeAt(skin, marks, v, sizes, known);
-      if (!edge) continue;
-      const at: Vec3 = [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
-      all.push({ at, edge, cost: 1 - edge + sizes.awayWeight * (apart(at, on.at) / reach[i]!) ** 2 });
+      const edge = edgeAt(skin, marks, v, sizes);
+      if (edge) add(place(v), edge);
+    }
+    // Between large triangles an edge runs on where no point of the skin is near: the place on it that is nearest.
+    for (const v of on.triangle < 0 ? here : new Set([...here, ...[0, 1, 2].map((k) => skin.indices[3 * on.triangle + k]!)])) for (const o of skin.next[v]!) {
+      const a = place(v), u = sub(place(o), a), long = Math.hypot(...u);
+      if (long <= sizes.hollowMm) continue;
+      const f = Math.max(0, Math.min(1, dot(sub(on.at, a), u) / long ** 2)), at = plus(a, f, u);
+      if (apart(at, on.at) > reach[i]!) continue;
+      const edge = Math.min(edgeAt(skin, marks, v, sizes), edgeAt(skin, marks, o, sizes));
+      if (edge) add(at, edge);
     }
     all.sort((a, b) => a.cost - b.cost);
     const kept: Way[] = [{ at: on.at, edge: 0, cost: 1 }];
@@ -193,8 +210,16 @@ const LEAST_DOTS = 6;
 /** Where two stretches of a line cross on the skin they lie so near to each other, mm. */
 const CROSS_MM = 2;
 
-/** The dots of a closed line without slips of the hand: two at one place, one far out and back again, a small loop. In the order they were put. */
-export function withoutSlips(dots: readonly Vec3[], sameMm: number): Vec3[] {
+/** The way the skin faces at a place on it. */
+export const facing = (skin: SeamSkin) => (q: Vec3): Vec3 => {
+  const { triangle: t } = onSkin(skin, q), [a, b, c] = [0, 1, 2].map((k): Vec3 => { const v = 3 * (skin.indices[3 * t + k] ?? 0); return [skin.positions[v]!, skin.positions[v + 1]!, skin.positions[v + 2]!]; }) as [Vec3, Vec3, Vec3];
+  return cross(sub(b, a), sub(c, a));
+};
+/**
+ * The dots of a closed line without slips of the hand: two at one place, one far out and back again, a small loop. In the order they were put.
+ * `faces`: the way the skin faces at a place: the front and the back of something thin lie near each other too, and a line there does not cross itself.
+ */
+export function withoutSlips(dots: readonly Vec3[], sameMm: number, faces?: (q: Vec3) => Vec3): Vec3[] {
   let now = dots.filter((q, i) => apart(q, dots[(i + 1) % dots.length]!) > sameMm);
   if (now.length < 3) return [...dots];
   const back = Math.cos((BACK_DEG * Math.PI) / 180);
@@ -209,7 +234,7 @@ export function withoutSlips(dots: readonly Vec3[], sameMm: number): Vec3[] {
     const n = now.length, long = now.map((q, i) => apart(q, now[(i + 1) % n]!)), all = long.reduce((s, l) => s + l, 0);
     search: for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1) continue;
-      if (!crosses(now[i]!, now[i + 1]!, now[j]!, now[(j + 1) % n]!)) continue;
+      if (!crosses(now[i]!, now[i + 1]!, now[j]!, now[(j + 1) % n]!, faces)) continue;
       const between = long.slice(i + 1, j).reduce((s, l) => s + l, 0) + (long[i]! + long[j]!) / 2, inside = j - i, small = Math.min(between, all - between);
       if (small > LOOP_SHARE * all) continue;
       const left = between <= all - between ? now.filter((_, k) => k <= i || k > j) : now.filter((_, k) => k > i && k <= j);
@@ -223,11 +248,13 @@ export function withoutSlips(dots: readonly Vec3[], sameMm: number): Vec3[] {
 }
 
 /** Whether two short stretches cross, seen square to both, and lie at one place there. */
-function crosses(a: Vec3, b: Vec3, c: Vec3, d: Vec3): boolean {
+function crosses(a: Vec3, b: Vec3, c: Vec3, d: Vec3, faces?: (q: Vec3) => Vec3): boolean {
   const u = sub(b, a), v = sub(d, c), w = sub(a, c), uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), uw = dot(u, w), vw = dot(v, w), det = uu * vv - uv * uv;
   if (!(det > 1e-9 * uu * vv)) return false;
   const s = (uv * vw - vv * uw) / det, t = (uu * vw - uv * uw) / det;
-  return s > 0 && s < 1 && t > 0 && t < 1 && apart(plus(a, s, u), plus(c, t, v)) <= CROSS_MM;
+  if (!(s > 0 && s < 1 && t > 0 && t < 1)) return false;
+  const p = plus(a, s, u), q = plus(c, t, v);
+  return apart(p, q) <= CROSS_MM && (!faces || dot(faces(p), faces(q)) > 0);
 }
 
 export interface Snapped {
@@ -244,7 +271,7 @@ export interface Snapped {
  * lies then goes no further than a step: it settles on the middle of the edge it found.
  */
 export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[]): Snapped {
-  const known = new Map<number, number>(), { points, reach } = sampled(dots, closed, sizes, lineOf), at: number[] = [];
+  const { points, reach } = sampled(dots, closed, sizes, lineOf), at: number[] = [];
   for (let i = 0, k = 0; i < dots.length; i++) {
     at.push(Math.min(k, points.length - 1));
     if (i < (closed ? dots.length : dots.length - 1)) {
@@ -252,14 +279,14 @@ export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]
       k += Math.max(1, Math.round(long / sizes.stepMm));
     }
   }
-  const first = besides(skin, marks, points, reach, closed, sizes, known);
+  const first = besides(skin, marks, points, reach, closed, sizes);
   // The dots of an open line are told by their places on it, so nothing is taken out of it.
   const clean = closed ? withoutHooks(first, points, sizes.stepMm) : { line: first, drawn: points };
-  const again = besides(skin, marks, clean.line.map((w) => w.at), clean.line.map(() => Math.min(sizes.nearMm, sizes.stepMm)), closed, sizes, known), line = closed ? withoutHooks(again, clean.drawn, sizes.stepMm).line : again;
+  const again = besides(skin, marks, clean.line.map((w) => w.at), clean.line.map(() => Math.min(sizes.nearMm, sizes.stepMm)), closed, sizes), line = closed ? withoutHooks(again, clean.drawn, sizes.stepMm).line : again;
   return { points: evened(skin, line, closed, sizes.rounds), at, onEdge: line.filter((w) => w.edge > 0).length / line.length };
 }
 
 /** One place moved onto the edge near it, if there is one within `mm`: the nearer the better. */
 export function snapPlace(skin: SeamSkin, marks: EdgeMarks, q: Vec3, mm: number, sizes: SnapSizes): Vec3 {
-  return besides(skin, marks, [q], [mm], false, sizes, new Map()).reduce((_, w) => w.at, q);
+  return besides(skin, marks, [q], [mm], false, sizes).reduce((_, w) => w.at, q);
 }

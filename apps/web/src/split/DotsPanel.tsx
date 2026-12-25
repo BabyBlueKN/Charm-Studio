@@ -26,7 +26,7 @@ export function DotsPanel() {
   // Opened from a row far down the plan, this may lie outside what is shown of the side.
   useEffect(() => { if (d.plan) panel.current?.scrollIntoView({ block: 'nearest' }); }, [d.plan]);
   const key = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
+    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || ((e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'checkbox')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;
