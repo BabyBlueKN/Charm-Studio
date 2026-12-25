@@ -72,7 +72,7 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
     }
     for (const [part, t] of [['braid flower', 0.35], ['low flower', 0.8]] as const) { const p = way(t), c: Vec3 = [p[0] + 1, p[1] - L.braid * 0.85, p[2]]; add(part, petals(c, [0.1, -1, 0], L.braid * 0.42), ...near_(c, L.braid * 0.7)); }
   }
-  const box = { min: [0, 1, 2].map((k) => (k === 2 ? 0 : Math.min(...shapes.map((q) => q.lo[k]!)) - 1)) as Vec3, max: [0, 1, 2].map((k) => Math.max(...shapes.map((q) => q.hi[k]!)) + 1) as Vec3 };
+  const box = { min: [0, 1, 2].map((k) => (k === 2 ? 0 : Math.min(...shapes.map((q) => q.lo[k]!)) - 1.137 - 0.071 * k)) as Vec3, max: [0, 1, 2].map((k) => Math.max(...shapes.map((q) => q.hi[k]!)) + 1) as Vec3 };
   /** The shape a place lies deepest in, or nearest to. */
   const deepest = (p: Vec3): { part: DollPart; f: number } => {
     let best = -3, part: DollPart = 'skirt';
@@ -83,9 +83,15 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
     }
     return { part, f: best };
   };
-  // All triangles much alike, as the programs that make such figures give them.
-  const g = engine.Manifold.levelSet((p) => deepest(p as Vec3).f, box, edgeMm, 0).getMesh();
-  const raw = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }), all = raw.indices.length / 3, side = neighboursOf(raw.indices, raw.positions.length / 3), of = new Int32Array(all).fill(-1), sizes: number[] = [];
+  // All triangles much alike, as the programs that make such figures give them, and none so small that rounding closes it.
+  const g = engine.Manifold.levelSet((p) => deepest(p as Vec3).f, box, edgeMm, 0).simplify(0.003).getMesh();
+  // Two places of the skin that touch in one point draw apart a little, so that they stay two when the file joins its points.
+  const spots = Float32Array.from(g.vertProperties), at = new Map<string, number>(), twice = new Set<number>();
+  for (let v = 0; v < spots.length / 3; v++) { const key = [0, 1, 2].map((k) => Math.round(spots[3 * v + k]! * 200)).join(); if (at.has(key)) { twice.add(v); twice.add(at.get(key)!); } else at.set(key, v); }
+  const pull = new Map<number, number[]>();
+  g.triVerts.forEach((v, i) => { if (!twice.has(v)) return; const q = pull.get(v) ?? [0, 0, 0, 0]; for (let j = 0; j < 3; j++) { const o = g.triVerts[i - (i % 3) + j]!; for (let k = 0; k < 3; k++) q[k]! += g.vertProperties[3 * o + k]!; q[3]!++; } pull.set(v, q); });
+  for (const [v, q] of pull) for (let k = 0; k < 3; k++) spots[3 * v + k]! += 0.15 * (q[k]! / q[3]! - spots[3 * v + k]!);
+  const raw = connect({ positions: spots, indices: Uint32Array.from(g.triVerts) }), all = raw.indices.length / 3, side = neighboursOf(raw.indices, raw.positions.length / 3), of = new Int32Array(all).fill(-1), sizes: number[] = [];
   // Only the skin outside, not that of a hollow shut in between two shapes.
   for (let t = 0; t < all; t++) if (of[t]! < 0) { const list = [t]; of[t] = sizes.length; for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) { const o = side[3 * list[i]! + k]!; if (o >= 0 && of[o]! < 0) { of[o] = sizes.length; list.push(o); } } sizes.push(list.length); }
   const skin = sizes.indexOf(Math.max(...sizes)), whole = connect({ positions: raw.positions, indices: raw.indices.filter((_, i) => of[Math.floor(i / 3)] === skin) }), mesh = { positions: whole.positions, indices: whole.indices, source: Int32Array.from({ length: whole.indices.length / 3 }, (_, i) => i) };
