@@ -898,11 +898,14 @@ export async function editPlanLine(index: number): Promise<void> {
   set({ finding: 'Putting dots on its line…', problem: null });
   try {
     const start = item.drawn ?? { points: (await ask((a) => a.planDots(plan.part, { ...(item.plane && { plane: item.plane }), ...(item.edge && { edge: { loop: seamLines(item)[0]!.loop } }) }))).dots, groove: false };
+    // The plan is drawn anew and its rows light up meanwhile: only a change to what is in it leaves the line where it was.
+    const now = get().plan;
+    if (me !== session || mine !== asked || !now || now.items !== plan.items || now.edit) return void (me === session && now && set({ finding: null }));
+    const { lit, ...unlit } = now, state = lit ? unlit : now;
     // Told apart by their arrays: each time new ones, so that no edit made before belongs to them.
-    if (me !== session || mine !== asked || get().plan !== plan) return void (me === session && get().plan && set({ finding: null }));
     const points = start.points.map((p) => [...p] as Vec3);
     drag = null;
-    set({ ...IDLE, selected: plan.part, dots: { part: plan.part, points, closed: true, groove: start.groove, seam: null, plan: { state: plan, index, now: get().now, start: { points, groove: start.groove } } } });
+    set({ ...IDLE, selected: plan.part, dots: { part: plan.part, points, closed: true, groove: start.groove, seam: null, plan: { state, index, now: get().now, start: { points, groove: start.groove } } } });
     redrawSeam();
   } catch (e) {
     if (me === session && mine === asked) set({ finding: null, problem: words(e) });
