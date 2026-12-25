@@ -507,6 +507,27 @@ export const splitterDefaults = {
    */
   colourLines: { stepMm: 0.2, evenMm: 1.4, mostMm: 0.6, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1, speckMm2: 0, leastEvenMm: 0.3, shadeDeg: 18, shadeLight: 35, shadeMost: 25, dotMm2: 0.5, thinMm: 0.25, blendMm: 1, offLine: 40, clean: 0.12, blurMm: 1.2, toothDeg: 14, toothMm: 0.05, leastMm: 2, lostShare: 0.15, splinterMm: 0.03 },
   /**
+   * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
+   * several filament colours on are divided down to `stepMm`, half the width of a line from a 0.4 mm nozzle. The line has teeth of that size
+   * only, so it is laid less stiff (`evenMm`) and no further off than `mostMm`: the tip of an iris stays where the picture has it.
+   * `thin` (thinBits.ts): bits narrower than one printed line (`lineMm`) or smaller than `dotMm2`, in a colour further than `unlike` from the
+   * picture there, take the colour round them; colours less than `same` apart are one (both of 441). NOT TESTED on prints.
+   */
+  alongPicture: { stepMm: 0.2, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 } },
+  /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
+  strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
+  /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
+  fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, lowMm: 0.04, islandShare: 0.02, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1, /** All stripes of a ring by turns (CX-69, `stripes.ts`): chosen on the two sleeves of one figure. */ stripes: { alike: 6, shares: 0.34, painted: 1, ours: 0.7, offBy: 32, most: 24 } },
+  /**
+   * Heal colours (packages/mesh/src/heal.ts, where each number is explained; CX-66; owner, 2026-12-24: "similar to healing or patch tool in
+   * Photoshop"). Yellow patches of a few mm with a smudge round them on brown hair, on a figure of 150 mm, set the first sizes. The brush is
+   * `brushMm` wide to begin with, between the ends of `brushRangeMm`. A stroke keeps at most `strokeMost` points, and `undoMost` of the
+   * marks made last can be taken back one by one: each keeps the whole model. Chosen on two figures, NOT TESTED on prints.
+   */
+  heal: { reachMm: 16, mostReachMm: 64, mostMm2: 300, smudgeMm: 3, rimMm: 0.2, roundMm: 3, differs: 6, mostDiffers: 14, leastShare: 0.12, goneShare: 0.0002, holeMm2: 1.5, light: 0.6, alike: 9, strokeTimes: 12, crumbMm2: 0.4, foldCos: 0.9, brushMm: 4, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, strokeMost: 300, undoMost: 30 },
+  /** A planned part follows the colour line of a model made ready no further than this from the edge it was planned with, mm (`carryChoice`): as far as `colourLines` may lay a line. */
+  carriedMm: 0.6,
+  /**
    * Get your model ready (packages/mesh/src/ready.ts, mend.ts and loose.ts; CX-62). `mend.gapMm`: open edges this near to each other
    * were one. `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with
    * up to `hollowShare` of its body a leftover. `through` (through.ts): skin turned inside out up to `curlMm` long or `curlThickMm` thick is a

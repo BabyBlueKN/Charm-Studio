@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { shownLimit, shownStep, toShown, toStored } from '../state/units';
 import { useWorkspace } from '../state/workspace';
 import { evaluateExpression, fmt } from './expr';
@@ -52,7 +52,8 @@ export function NumberField({ label, description, value: stored, decimals, unit 
   /** True only while the user has typed something not yet committed. */
   const draftDirty = useRef(false);
 
-  useEffect(() => {
+  // Before the page is drawn, not after: drawn later, the box shows the old number for a moment, and what is typed just then is added behind it.
+  useLayoutEffect(() => {
     if (!focused.current) setText(display);
     // Changed by Undo while the field has the focus, and nothing was typed in it.
     else if (!draftDirty.current) setText(exactText(value));

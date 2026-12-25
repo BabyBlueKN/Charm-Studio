@@ -6,6 +6,7 @@ import { side } from './side';
 import { sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 import { bare } from './bare';
+import { pictureBall } from './pictureBall';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -283,4 +284,42 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   await expect(report).toHaveCount(0);
   await expect(undo).toBeDisabled();
   await expect(page.getByTestId('model-faults')).toBeVisible();
+});
+
+test('Fix colours on a model painted by a picture: round spots stay round, undone, done again and kept', async ({ page }) => {
+  await start(page, 'light');
+  await open(page, 'picture ball.glb', pictureBall());
+  await side(page, 'ready', 'model-ready');
+  const report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy'), view = page.getByTestId('parts-view');
+  await expect(page.getByTestId('ready-colours')).toContainText('2 uneven lines', { timeout: 60_000 });
+  await page.getByTestId('view-left').click();
+  await page.waitForTimeout(600);
+  /** Dots around the spots that changed clearly, as a share of the dark ones. */
+  const box = (await view.boundingBox())!, picture = () => page.screenshot({ ...bare, clip: { x: box.x + box.width / 2 - 80, y: 280, width: 160, height: 160 } }), changed = (a: Buffer, b: Buffer): Promise<number> => page.evaluate(async (urls) => {
+    const [p, q] = await Promise.all(urls.map(async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d')!; c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; })) as [Uint8ClampedArray, Uint8ClampedArray];
+    let dark = 0, other = 0;
+    for (let i = 0; i < p.length; i += 4) { if (p[i]! < 60 && p[i + 2]! < 60) dark++; if (Math.abs(p[i]! - q[i]!) > 90) other++; }
+    return other / dark;
+  }, [a, b].map((s) => `data:image/png;base64,${s.toString('base64')}`));
+  const before = await picture();
+  await shot(page, 'picture-before');
+  await page.getByTestId('ready-colours-go').click();
+  await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
+  await expect(busy).toHaveCount(0);
+  await page.waitForTimeout(600);
+  const after = await picture(), moved = await changed(before, after);
+  await shot(page, 'picture-after');
+  // Along its triangles alone the spots got corners.
+  expect(moved).toBeLessThan(0.02);
+  await page.getByTestId('undo').click();
+  await expect(report).toHaveCount(0);
+  await page.getByTestId('redo').click();
+  await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
+  await expect(busy).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
 });

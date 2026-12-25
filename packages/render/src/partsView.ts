@@ -61,6 +61,8 @@ export interface PartsViewEvents {
   onLoop?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While stroking: a line drawn across a part, as the eye and the ways from it through the line's points, in the part's own place. */
   onStroke?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While brushing: a stroke over the model, as the eye and the ways from it, close together, in the place of the part it began on. */
+  onBrush?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While stroking: a line was drawn that does not cross a part from outside it to outside it again. */
   onStrokeMissed?(): void;
   /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
@@ -113,6 +115,7 @@ function dotPicture(): THREE.Texture {
   return dotDrawn;
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
 /** How far from the eye something on a skin this far away may be to count as before it, mm: the seam is drawn half a percent nearer than it is. */
 const reaches = (skin: number): number => 1.005 * skin + 0.5;
 
@@ -214,6 +217,7 @@ export class PartsView {
     this.controls.addEventListener('change', () => this.draw());
     // Before the turning of the view hears of it: a press on a dot drags the dot, not the view.
     host.addEventListener('pointerdown', this.onDotDown, { capture: true });
+    for (const what of ['pointerup', 'pointercancel'] as const) window.addEventListener(what, this.onFinger, { capture: true });
     canvas.addEventListener('contextmenu', this.onMenu);
     canvas.addEventListener('lostpointercapture', this.onLost);
     canvas.addEventListener('pointerdown', this.onDown);
@@ -501,6 +505,98 @@ export class PartsView {
     if (!on) this.stopLoop();
   }
 
+  /**
+   * A brush so wide, mm: a drag that begins on a part brushes over it (`onBrush`), one that begins beside the model turns the view, as do two
+   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in.
+   */
+  setBrush(wideMm: number | null, colour: string = LIT.light): void {
+    const { controls } = this;
+    if (wideMm === null && this.brush) {
+      this.dropStroke();
+      this.brush.ring.remove();
+      this.brush = null;
+      Object.assign(controls.mouseButtons, { LEFT: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN });
+      Object.assign(controls.touches, { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN });
+      this.renderer.domElement.style.cursor = this.choosing ? 'pointer' : '';
+    } else if (wideMm !== null) {
+      if (!this.brush) {
+        const ring = document.createElementNS(SVG, 'svg');
+        ring.setAttribute('class', 'parts-line parts-brush');
+        ring.appendChild(document.createElementNS(SVG, 'circle'));
+        this.host.appendChild(ring);
+        this.brush = { wideMm, colour, ring, stroke: null, pixels: 0, read: 0 };
+        controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+        controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+        this.renderer.domElement.focus({ preventScroll: true });
+      }
+      Object.assign(this.brush, { wideMm, colour });
+      this.brush.read = 0;
+      this.showRing(null);
+      this.renderer.domElement.style.cursor = 'crosshair';
+    }
+  }
+  /** The last stroke is done with: it stays to be seen until then. */
+  endBrush(): void { if (this.brush?.stroke && this.brush.stroke.pointer === null) this.dropStroke(); }
+  private brush: { wideMm: number; colour: string; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
+  private dropStroke(): void { if (this.brush?.stroke) { this.brush.stroke.svg.remove(); this.brush.stroke = null; } }
+  private pixelsAt(at: Px): number {
+    const far = this.depthAt(at[0], at[1]), ray = this.ray(at), along = new THREE.Vector3(ray.x, ray.y, ray.z).dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    return far === Infinity ? 0 : this.host.clientHeight / (2 * far * along * Math.tan((this.camera.fov * Math.PI) / 360));
+  }
+  /** The ring round the pointer, as wide as the brush there. */
+  private showRing(at: Px | null): void {
+    const b = this.brush!, c = b.ring.firstElementChild!;
+    // How deep the skin lies is read from a picture: a few times a second is enough.
+    if (at && performance.now() - b.read > 60) { b.pixels = this.pixelsAt(at); b.read = performance.now(); }
+    b.ring.style.display = at && b.pixels ? '' : 'none';
+    if (at) for (const [k, v] of [['cx', at[0]], ['cy', at[1]], ['r', (b.wideMm / 2) * b.pixels]] as const) c.setAttribute(k, String(v));
+  }
+  /** Whether a press begins a stroke; also tells the turning of the view whether this drag is its own. */
+  private brushDown(e: PointerEvent): void {
+    const b = this.brush!, first = !this.fingers.size, at = this.place(e);
+    if (e.pointerType === 'touch') this.fingers.add(e.pointerId);
+    // A second finger: both turn and zoom, and what the first one began is no stroke.
+    if (!first) return void (b.stroke?.pointer !== null && this.dropStroke());
+    const hit = e.button === 0 ? this.pick(at[0], at[1]) : null, on = !!hit && 'part' in hit;
+    this.controls.mouseButtons.LEFT = on ? null : THREE.MOUSE.ROTATE;
+    this.controls.touches.ONE = on ? null : THREE.TOUCH.ROTATE;
+    if (!on) return;
+    this.dropStroke();
+    b.pixels = this.pixelsAt(at);
+    const svg = document.createElementNS(SVG, 'svg'), l = document.createElementNS(SVG, 'polyline');
+    svg.setAttribute('class', 'parts-line parts-brushed');
+    l.style.stroke = b.colour;
+    l.style.strokeWidth = `${Math.max(1, b.wideMm * b.pixels)}px`;
+    svg.appendChild(l);
+    this.host.appendChild(svg);
+    b.stroke = { pointer: e.pointerId, id: hit.part, at: [], svg };
+    this.brushTo(at);
+  }
+  private brushTo(at: Px): void {
+    const s = this.brush?.stroke, last = s?.at.at(-1);
+    if (!s || (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 1.5)) return;
+    s.at.push(at);
+    // A line of one point is not drawn.
+    s.svg.firstElementChild!.setAttribute('points', (s.at.length > 1 ? s.at : [at, [at[0] + 0.01, at[1]]]).map((q) => q!.join(',')).join(' '));
+  }
+  private brushUp(): void {
+    const s = this.brush?.stroke;
+    if (!s || s.pointer === null) return;
+    s.pointer = null;
+    // Close together, as a quick hand leaves gaps: what lies between two places on the model has to be seen.
+    const close = s.at.flatMap((q, i): Px[] => { const p = s.at[i - 1], n = p ? Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3) : 1; return Array.from({ length: n }, (_, k) => (p ? [p[0] + ((k + 1) * (q[0] - p[0])) / n, p[1] + ((k + 1) * (q[1] - p[1])) / n] : q)); });
+    this.brushOver(s.id, thinOut(close, this.brushMost));
+  }
+  private brushOver(id: string, at: readonly Px[]): void {
+    const off = this.offsetOf(id), eye = this.camera.position;
+    this.camera.updateMatrixWorld();
+    this.events.onBrush?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
+  }
+  /** At most so many places of a stroke are told. */
+  brushMost = 300;
+  private readonly fingers = new Set<number>();
+  private readonly onFinger = (e: PointerEvent): void => { this.fingers.delete(e.pointerId); };
+
   /** While on, a click asks for the thing under the pointer (`onSpot`), and Enter for the one in the middle of the view. */
   setChoosing(on: boolean): void {
     this.choosing = on;
@@ -519,6 +615,7 @@ export class PartsView {
     this.resting = null;
   }
   private readonly onLeave = (): void => {
+    if (this.brush) this.showRing(null);
     this.stopRest();
     if (this.hovering) this.events.onHover?.('', [0, 0, 0], [0, 0, 1]);
   };
@@ -785,6 +882,8 @@ export class PartsView {
     cancelAnimationFrame(this.fading);
     this.resize.disconnect();
     this.host.removeEventListener('pointerdown', this.onDotDown, { capture: true });
+    for (const what of ['pointerup', 'pointercancel'] as const) window.removeEventListener(what, this.onFinger, { capture: true });
+    this.setBrush(null);
     this.endDrag();
     this.stopHover();
     this.dropSeam();
@@ -1100,6 +1199,7 @@ export class PartsView {
   /** A press on a dot while putting dots: it is dragged (or chosen, if it is not moved), and the view does not turn. */
   private readonly onDotDown = (e: PointerEvent): void => {
     if (e.target !== this.renderer.domElement) return;
+    if (this.brush) return this.brushDown(e);
     if (this.grabbed) return e.stopImmediatePropagation();
     if (this.takeHold(e)) return e.stopImmediatePropagation();
     // One finger drags the dot; another one does nothing until it is let go.
@@ -1159,6 +1259,13 @@ export class PartsView {
   }
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.brush && e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      const at: Px = [this.host.clientWidth / 2, this.host.clientHeight / 2], hit = e.repeat ? null : this.pick(at[0], at[1]);
+      if (hit && 'part' in hit) this.brushOver(hit.part, [at]);
+      return;
+    }
     if (this.choosing && e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
@@ -1186,6 +1293,10 @@ export class PartsView {
   private readonly onDown = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     cancelAnimationFrame(this.tipping);
+    if (this.brush) {
+      if (this.brush.stroke?.pointer === e.pointerId) this.renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
     const at = this.place(e);
     this.down = at;
     if (this.looping) {
@@ -1206,6 +1317,14 @@ export class PartsView {
     this.line = { from: at, svg };
   };
   private readonly onMove = (e: PointerEvent): void => {
+    if (this.brush) {
+      const s = this.brush.stroke;
+      if (e.pointerType !== 'touch') this.showRing(e.buttons && s?.pointer !== e.pointerId ? null : this.place(e));
+      if (s?.pointer !== e.pointerId) return;
+      for (const q of e.getCoalescedEvents?.() ?? []) this.brushTo(this.place(q));
+      this.brushTo(this.place(e));
+      return;
+    }
     const held = this.grabbed;
     if (held) {
       if (e.pointerId !== held.pointer) return;
@@ -1247,6 +1366,7 @@ export class PartsView {
     for (const [k, v] of [['x1', this.line.from[0]], ['y1', this.line.from[1]], ['x2', x], ['y2', y]] as const) l.setAttribute(k, String(v));
   };
   private readonly onUp = (e: PointerEvent): void => {
+    if (this.brush) return void (this.brush.stroke?.pointer === e.pointerId && this.brushUp());
     if (this.grabbed) return void (e.pointerId === this.grabbed.pointer && this.letGo(false, this.place(e)));
     const drag = this.dragging;
     if (drag && e.pointerId === drag.pointer) {
@@ -1303,6 +1423,7 @@ export class PartsView {
     else this.events.onPart(hit ? hit.part : null);
   };
   private readonly onCancel = (e: PointerEvent): void => {
+    if (this.brush?.stroke?.pointer === e.pointerId) this.dropStroke();
     if (e.pointerId === this.grabbed?.pointer) return this.letGo(false);
     if (this.dragging && e.pointerId !== this.dragging.pointer) return;
     this.endDrag();
@@ -1414,6 +1535,16 @@ export class PartsView {
     if (Math.abs(to.z) > 0.85) to.set(to.x, to.y - 0.6, to.z);
     const far = Math.min(whole, Math.max(PLACE_SHARE * whole, 2.5 * radius)) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
     this.turnTo(to.setLength(far), center.clone().add(mark.position).add(this.places.position));
+  }
+  /** Goes to a spot of a part, near enough to see it well: looks at it from `way`, the side it faces. */
+  showSpot(id: string, at: Vec3, way: Vec3, radiusMm: number): void {
+    const off = this.offsetOf(id), to = new THREE.Vector3(...way), whole = this.box().getBoundingSphere(new THREE.Sphere()).radius;
+    if (to.length() < 1e-6) to.set(0, -1, 0);
+    to.normalize();
+    // Not right from above or below, where the model has no upright.
+    if (Math.hypot(to.x, to.y) < 0.05) to.y = -0.05;
+    const far = Math.min(whole, Math.max((PLACE_SHARE * whole) / 2, 2.5 * radiusMm)) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
+    this.turnTo(to.setLength(far), new THREE.Vector3(at[0] + off[0], at[1] + off[1], at[2] + off[2]));
   }
   /** Moves the eye round the middle to where `to` points, over a moment. With `middle` also that, and as near as `to` is long. */
   private turnTo(to: THREE.Vector3, middle?: THREE.Vector3): void {
