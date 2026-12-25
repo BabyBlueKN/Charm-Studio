@@ -80,6 +80,8 @@ export interface PullSizes {
   looseMm3: number;
   /** What comes loose and is as large as this, mm3, may become a part of its own, such as a head and body that hung on the skirt by the hair only. Tried last (`own`). */
   ownMm3: number;
+  /** Then what is as large as this beside the part, a share, may go along with it: the inside of a head between the cut of the hair and that of the face. */
+  ownTakeShare: number;
   /** Whether that is allowed. */
   own?: boolean;
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */

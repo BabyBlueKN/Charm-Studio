@@ -723,7 +723,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     const wide = how === 3 ? withUnseen(line.mesh, line.on, unseen) : null, from = wide ? { mesh: line.mesh, on: wide } : line;
     if (how === 3 && !wide) continue;
     try {
-      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(how === 2 && { own: true }) }, onStage, along, how === 3 ? undefined : failed[i]), closed = closedParts(whole, cut.parts);
+      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(how === 2 && { own: true, takeShare: pull.ownTakeShare }) }, onStage, along, how === 3 ? undefined : failed[i]), closed = closedParts(whole, cut.parts);
       if (!closed) continue;
       const crumb = cutCrumbs(closed, crumbs), parts = closed.filter((_, i) => !crumb[i]), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
