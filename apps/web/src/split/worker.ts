@@ -711,16 +711,19 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
   const { pull, cutCrumbs: crumbs } = splitterDefaults;
   let waits = false, held = false;
-  for (const from of tries) {
+  const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
+  // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
+  for (const along of mayWait === true ? [false] : [false, true]) for (const [i, from] of tries.entries()) {
+    if (along && !loose[i]) continue;
     try {
-      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm }, onStage, mayWait !== true), closed = closedParts(whole, cut.parts);
+      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm }, onStage, along, failed[i]), closed = closedParts(whole, cut.parts);
       if (!closed) continue;
       const crumb = cutCrumbs(closed, crumbs), parts = closed.filter((_, i) => !crumb[i]), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
       return { from, parts, way: cut.way, clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null } };
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
-      waits ||= e.code === 'falls-apart';
+      waits ||= loose[i] = e.code === 'falls-apart';
       held ||= e.code === 'held';
     }
   }
@@ -1020,11 +1023,13 @@ const api = {
     const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), mark = clean?.kind === 'auto' && pullsIn(clean.cleanup) && !Array.isArray(object) && !deeper && !clean.stand && !clean.end ? await wholeOf(mesh, unpackChoice(mesh, object)) : null;
     const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, mark ? { ...splitterDefaults.evenSeam, ...splitterDefaults.wholeMark.line } : undefined) : null;
     const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
+    // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
+    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way.
     const pulled = !inlay && clean?.kind === 'auto' && pullsIn(clean.cleanup) && !Array.isArray(object) && !deeper && !clean.stand && !clean.end ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, mayWait, onStage) : null, whole = inlay ?? pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.
     if (pulled && !pulled.clean.connectors.length) {
-      const was = await splitPart(engine, key, even?.even ? { mesh, line: even } : { mesh, line: null }, object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
+      const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
       if (was?.parts.some((p) => p.chosen && p.clean?.connectors.length)) return was;
       for (const p of was?.parts ?? []) parts.delete(p.key);
     }
@@ -1038,7 +1043,7 @@ const api = {
       });
       return Comlink.transfer({ parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: !!even?.even, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }
-    return splitPart(engine, key, even?.even ? { mesh, line: even } : { mesh, line: null }, object, deeper, limit, clean, smoothSeam, onStage, fix);
+    return splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix);
   },
 
   /**

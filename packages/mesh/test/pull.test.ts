@@ -19,7 +19,7 @@ const pick = (m: TriMesh, yes: (c: Vec3) => boolean): Uint8Array => Uint8Array.f
 /** What the part shares with the rest, pulled out along its way by each of some lengths, mm3: the most. */
 function inTheWay(cut: PullCut): number {
   const [part, rest] = [cut.parts.find((p) => p.chosen)!, cut.parts.find((p) => !p.chosen)!].map((p) => solidOf(p.mesh)) as [Manifold, Manifold];
-  return Math.max(...[0, 0.3, 1, 2, 4, 7, 12, 20, 40].map((s) => part.translate([s * cut.way[0], s * cut.way[1], s * cut.way[2]]).intersect(rest).volume()));
+  return Math.max(...[0, 0.3, 1, 1.7, 2.6, 4, 5.8, 7, 8.4, 9.6, 12, 20, 40].map((s) => part.translate([s * cut.way[0], s * cut.way[1], s * cut.way[2]]).intersect(rest).volume()));
 }
 /** Skin that came to the other side than was chosen, as a share of what was chosen. */
 function astray(m: TriMesh, on: Uint8Array, cut: PullCut): number {
@@ -44,6 +44,13 @@ describe('a part that comes straight off', () => {
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
   });
 
+  it('past a thin shelf: nothing catches on it at any distance, also not on what was left standing for it', () => {
+    // A block on a slab, in a pocket: a shelf thinner than the steps it is looked at in hangs over its edge, and walls all round keep it from going aside.
+    const { Manifold: M } = engine, box = (x: number, y: number, z: number, at: Vec3): Manifold => M.cube([x, y, z], true).translate(at), q = M.union([box(50, 40, 10, [0, 0, -5]), box(20, 20, 12, [0, 0, 6]), ...[1, -1].flatMap((s) => [box(6, 32, 24, [17 * s, 0, 12]), box(40, 6, 24, [0, 17 * s, 12])]), box(8, 4, 0.8, [12.5, 0, 14])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const cut = cutPull(engine, m, pick(m, ([x, y, z]) => z > 0.05 && z < 12.1 && Math.abs(x) < 10.05 && Math.abs(y) < 10.05), sizes);
+    sound(cut);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
   it('a cap on a ball gets a peg that stands on the ball, shorter than its hole and with room round it', () => {
     const m = sphere(20, 60), cap = pick(m, (c) => c[2] > 8), cut = cutPull(engine, m, cap, sizes), [part, rest] = cut.parts, [peg] = cut.pegs;
     sound(cut);

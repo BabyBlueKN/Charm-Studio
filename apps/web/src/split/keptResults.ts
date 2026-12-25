@@ -61,7 +61,8 @@ function readyAs(ask: unknown, done: unknown): unknown {
 const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record<string, unknown>): Args; whole?(r: Record<string, unknown>): boolean; /** Made for the first time: there is nothing to look for. */ first?(a: Args): boolean; /** The answer to a step that is made again, where the step itself says more. */ said?(a: Args, kept: object): object }> = {
   cut: { from: ([k]) => [k as string], again: ([k, plane, , fix], r) => [k, plane, r.at && { at: r.at, of: 0 }, fix], whole: (r) => !!r.parts },
   // Where something could not be made it may have been for want of memory: another time it might be.
-  cutOut: { from: ([k]) => [k as string], whole: (r) => !r.failed && !r.skipped },
+  // Whether it could have waited in a plan is no part of the step, and changes nothing of what is cut.
+  cutOut: { from: ([k]) => [k as string], again: (a) => a.slice(0, 8), whole: (r) => !r.failed && !r.skipped },
   divide: { from: ([k]) => [k as string], again: ([k, line, along, kind, gap, , fix], r) => [k, line, along, kind, gap, r.sizes, fix], whole: (r) => !r.failed },
   enhance: { from: ([k, , others]) => [k as string, ...(others as string[])], again: ([k, sizes, others], r) => [k, { ...(sizes as object), levels: r.levels }, others] },
   lighten: { from: ([k]) => [k as string], again: ([k, l], r) => [k, { ...without(l, 'done'), done: r.done }], first: ([, l]) => !(l as { done?: unknown }).done },
