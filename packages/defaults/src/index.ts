@@ -321,6 +321,14 @@ export const splitterDefaults = {
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
   /**
+   * Snap to edges, in Draw around it: the drawn line goes to a groove or a border of two colours within `nearMm` (packages/mesh/src/snapLine.ts,
+   * where each number is explained), further where the dots lie far apart. `dotMm`: how far one dot goes that is moved on a closed line.
+   * `differFull`: colours so far apart (Lab) make a border in full; softer ones, as of a blush on a cheek, draw the line less.
+   * `sameMm`: dots nearer to each other than that are one. `dots`: how the finished line is given its own dots, closer than those put
+   * on a planned cut, since an outline has more bends than a joint. Chosen on one figure (Rapunzel, 830,000 triangles), NOT TESTED in print.
+   */
+  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.35, apartMm: 1.5 } },
+  /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
    * Chosen on two figures and on made-up ones, NOT TESTED in print.

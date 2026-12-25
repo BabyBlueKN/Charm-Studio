@@ -4,20 +4,20 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, startDots, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
+import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, openDots, snapToEdges, startDots, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const xs = () => useModel.getState().dots?.points.map((p) => p[0]);
 const past = () => useModel.getState().dotEdit?.past.length ?? 0;
-let gate: Promise<void> | null, bad: boolean, seams: number;
+let gate: Promise<void> | null, bad: boolean, seams: number, untidy = false;
 /** The worker answers only once the returned function is called. */
 function hold(): () => void {
   let open!: () => void;
   gate = new Promise((r) => { open = r; });
   return () => { gate = null; open(); };
 }
-/** A worker that puts a dot where the ray starts, and a line straight through the dots. */
+/** A worker that puts a dot where the ray starts, and a line straight through the dots; the edge a line snaps to lies 1 to the side of them (y). */
 function newWorker(): void {
   workerForTest({
     seamDot: async (_: string, [x]: Vec3): Promise<Vec3> => {
@@ -30,6 +30,18 @@ function newWorker(): void {
       if (gate) await gate;
       return { line: Float32Array.from(points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
     },
+    snapped: async (_: string, points: Vec3[]) => {
+      seams++;
+      if (gate) await gate;
+      const at = Float32Array.from(points.flatMap(([x]) => [x, 1, 0]));
+      return { line: at, at, closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: 1 };
+    },
+    tidyLoop: async (_: string, points: Vec3[]) => {
+      if (gate) await gate;
+      if (untidy) throw new Error('No.');
+      return { dots: points.map(([x]): Vec3 => [x, 1, 0]), onEdge: 1 };
+    },
+    edgeDot: async (_: string, [x]: Vec3): Promise<Vec3> => [x, 1, 0],
     places: async () => [],
   } as never);
   const whole: ModelPart = { key: '0', shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };
@@ -254,6 +266,65 @@ describe('Draw dots, with a worker that takes its time', () => {
     useModel.setState({ dots: { ...dots!, points: moved } });
     await cutAlongSeam();
     expect(useModel.getState().plane?.point).toEqual([11, 0, 0]);
+  });
+
+  const ys = () => useModel.getState().dots?.points.map((p) => p[1]), shown = () => [...dotsAt(useModel.getState().dots!)].filter((_, i) => i % 3 === 1);
+  it('with Snap to edges shows the dots on the line while drawing, and makes the loop tidy when it closes, in one step', async () => {
+    // Shown on the edge, but still kept where they were put: turned off, they are there again.
+    expect([ys(), shown()]).toEqual([[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]]);
+    snapToEdges(false);
+    await dotsDone();
+    await tick();
+    expect(shown()).toEqual([0, 0, 0, 0, 0]);
+    snapToEdges(true);
+    const before = past();
+    closeDots();
+    await dotsDone();
+    await tick();
+    expect([ys(), useModel.getState().dots?.closed, past() - before]).toEqual([[1, 1, 1, 1, 1], true, 1]);
+    // A dot moved on the closed line goes to the edge beside it.
+    dragTo(0, 1.4, true);
+    await dotsDone();
+    expect([xs()![0], ys()![0]]).toEqual([1.4, 1]);
+    undoDots();
+    undoDots();
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.closed]).toEqual([[0, 0, 0, 0, 0], false]);
+  });
+
+  it('gives the dots back as they were drawn when the loop is opened to go on, unless the line was changed since', async () => {
+    closeDots();
+    openDots();
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.closed]).toEqual([[0, 0, 0, 0, 0], false]);
+    closeDots();
+    await dotsDone();
+    dragTo(0, 1.4, true);
+    await dotsDone();
+    openDots();
+    await dotsDone();
+    expect([xs(), ys()]).toEqual([[1.4, 2, 3, 4, 5], [1, 1, 1, 1, 1]]);
+  });
+
+  it('without Snap to edges closes the loop as it was drawn, and makes it tidy when that is turned on after', async () => {
+    snapToEdges(false);
+    closeDots();
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.closed]).toEqual([[0, 0, 0, 0, 0], true]);
+    snapToEdges(true);
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.closed]).toEqual([[1, 1, 1, 1, 1], true]);
+    undoDots();
+    await dotsDone();
+    expect(ys()).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('closes the loop as it was drawn when it cannot be made tidy', async () => {
+    untidy = true;
+    closeDots();
+    await dotsDone();
+    untidy = false;
+    expect([ys(), useModel.getState().dots?.closed, useModel.getState().problem]).toEqual([[0, 0, 0, 0, 0], true, null]);
   });
 
   it('says nothing in the next model about an edit to the last one', async () => {

@@ -126,7 +126,7 @@ export interface ModelState {
    * A seam being drawn dot by dot on one part (`part`, once the first dot is down): the dots in order, whether the loop is closed,
    * whether grooves of the model draw the line, and the smooth line as worked out for the dots there are now.
    */
-  dots: { part: string | null; points: Vec3[]; closed: boolean; groove: boolean; seam: SeamData | null; plan?: PlanLine } | null;
+  dots: { part: string | null; points: Vec3[]; closed: boolean; groove: boolean; /** Snap to edges: the line goes to the grooves and colour borders near it, and is made tidy when the loop closes. */ snap?: boolean; seam: SeamData | null; plan?: PlanLine } | null;
   /**
    * The edits to `dots` that can be taken back and made again, and the dot chosen to be taken away by key (CX-45a). They belong to the
    * dots whose `points` are `of`: dots put down some other way (as from a plan) start with no steps to take back. Only the screen.
@@ -597,7 +597,7 @@ export function startDots(): void {
   if (get().busy) return;
   asked++;
   drag = null;
-  set({ ...IDLE, dots: { part: null, points: [], closed: false, groove: true, seam: null } });
+  set({ ...IDLE, dots: { part: null, points: [], closed: false, groove: false, snap: true, seam: null } });
 }
 /** The plan that waits while the line of one of its cuts is changed, unless the model has changed since. */
 const waitingPlan = (): PlanState | null => { const p = get().dots?.plan; return p && p.now === get().now ? p.state : null; };
@@ -615,14 +615,18 @@ export function stopDots(): void {
  */
 let seamWork: Promise<void> | null = null, seamAgain = false;
 /** What each line was worked out for. Dots may have changed since, also in another file opened meanwhile. */
-const seamMade = new WeakMap<SeamData, { part: string; points: Vec3[]; closed: boolean; groove: boolean }>();
+const seamMade = new WeakMap<SeamData, { part: string; points: Vec3[]; closed: boolean; groove: boolean; snap: boolean }>();
+/** While it is drawn the line snaps as a whole; a closed one goes through its dots, which lie on the edges already. */
+const snaps = (d: { closed: boolean; snap?: boolean }): boolean => !!d.snap && !d.closed;
 /** The line shown is the one for the dots, open or closed and along grooves or not, as they are. */
 function seamFits(d: NonNullable<ModelState['dots']>): boolean {
   const m = d.seam && seamMade.get(d.seam);
-  return !!m && m.points === d.points && m.closed === d.closed && m.groove === d.groove && m.part === d.part;
+  return !!m && m.points === d.points && m.closed === d.closed && m.groove === d.groove && m.snap === snaps(d) && m.part === d.part;
 }
 /** The dots the line shown was worked out for: which gap of it was clicked is told by these. */
 export const seamDots = (d: NonNullable<ModelState['dots']>): Vec3[] => (d.seam && seamMade.get(d.seam)?.points) ?? d.points;
+/** Where the dots are shown, x, y, z one after the other: on the line, when that was snapped to an edge beside them. */
+export const dotsAt = (d: NonNullable<ModelState['dots']>): Float32Array => (d.seam?.at && seamFits(d) ? d.seam.at : Float32Array.from(d.points.flat()));
 function redrawSeam(): void {
   if (seamWork) return void (seamAgain = true);
   const me = session;
@@ -633,13 +637,13 @@ function redrawSeam(): void {
       const d = get().dots;
       if (!d) return;
       if (!d.part || d.points.length < 2) { set({ dots: { ...d, seam: null } }); continue; }
-      const { part, points, closed, groove } = d;
+      const { part, points, closed, groove } = d, snap = snaps(d);
       try {
-        const seam = await ask((a) => a.seam(part, points, closed, groove));
-        seamMade.set(seam, { part, points, closed, groove });
+        const seam = await ask((a) => (snap ? a.snapped(part, points) : a.seam(part, points, closed, groove)));
+        seamMade.set(seam, { part, points, closed, groove, snap });
         const now = get().dots;
         if (me !== session || !now) return;
-        if (now.points === points && now.closed === closed && now.groove === groove && now.part === part) set({ dots: { ...now, seam } });
+        if (now.points === points && now.closed === closed && now.groove === groove && snaps(now) === snap && now.part === part) set({ dots: { ...now, seam } });
         else seamAgain = true;
       } catch (e) {
         if (me !== session) return;
@@ -695,7 +699,7 @@ async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   if (!d) return;
   if (d.closed) return set({ problem: CLOSED });
   if (d.part && d.part !== part) return set({ problem: `The dots are on ${partNamed(get(), get().now.parts.find((p) => p.key === d.part)!)}. Put the next one there too, or start again.` });
-  const at = await ask((a) => a.seamDot(part, from, way, d.groove));
+  const at = await placeOn(part, from, way, d);
   const now = get().dots;
   if (me !== session || !now || !at || (now.part && now.part !== part) || now.closed) return;
   // The click was for a dot that was still on its way there when it was made: that one is meant, not another on top of it.
@@ -711,12 +715,30 @@ function dropDot(): void {
 }
 /** Joins the last dot back to the first: a loop around the part. */
 export const closeDots = (): void => void editDots(shutDots);
-function shutDots(): void {
+async function shutDots(): Promise<void> {
   const d = get().dots;
   if (!d || d.closed) return;
   const next = shut(loopOf(d));
   if (!next) return set({ problem: 'Put at least three dots around the part before closing the loop.' });
-  changeDots(next, null);
+  await tidied(next);
+}
+/** Of a loop that was made tidy: the dots as they were drawn. */
+const asDrawn = new WeakMap<Vec3[], Vec3[]>();
+/** The dots become this closed loop, with Snap to edges made tidy first: one step, so that undo gives the line back as it was drawn. */
+async function tidied(next: DotLoop): Promise<void> {
+  const me = session, was = get().dots;
+  if (!was?.snap || !next.part) return changeDots(next, null);
+  const part = next.part;
+  let points = next.points;
+  try {
+    points = (await ask((a) => a.tidyLoop(part, next.points))).dots;
+    asDrawn.set(points, next.points);
+  } catch {
+    // Nothing to tidy it by: the line stays as it was drawn.
+  }
+  const now = get().dots;
+  if (me !== session || !now || now.points !== was.points || now.part !== was.part) return;
+  changeDots({ ...next, points }, null);
 }
 /** Counts the choices of a dot by hand: a drag that is still on its way to its last place does not take one made since back. */
 let choices = 0;
@@ -751,7 +773,7 @@ export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): voi
   editDots(async () => {
     const d = get().dots, me = session;
     if (!d || d.part !== part || numberOf(d.points, dotId(before)) < 0) return;
-    const at = await ask((a) => a.seamDot(part, from, way, d.groove));
+    const at = await placeOn(part, from, way, d);
     const now = get().dots;
     if (me !== session || !now || !at || now.part !== part) return;
     const first = numberOf(now.points, dotId(before)), end = after ? numberOf(now.points, dotId(after)) : now.points.length;
@@ -818,7 +840,7 @@ function goDrag(mine: Drag): void {
         if (!now) break;
         let at: Vec3 | null = null;
         try {
-          at = await ask((a) => a.seamDot(part, from, way, now.groove));
+          at = await placeOn(part, from, way, now);
         } catch (e) {
           // This place was not found: the drag goes on with the next one.
           if (mine.me === session) set({ problem: words(e) });
@@ -863,12 +885,16 @@ export function dotSteps(s: Pick<ModelState, 'dots' | 'dotEdit'>): { back: boole
   const e = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit : null;
   return { back: !!e?.past.length, forth: !!e?.future.length };
 }
-export function followGrooves(on: boolean): void {
+/** Snap to edges on or off. Turned on for a loop that is closed, it makes that tidy; off, the line goes through the dots as they are. */
+export function snapToEdges(on: boolean): void {
   const d = get().dots;
   if (!d) return;
-  set({ dots: { ...d, groove: on } });
-  redrawSeam();
+  set({ dots: { ...d, groove: false, snap: on } });
+  if (on && d.closed) editDots(() => { const now = get().dots; return now?.closed ? tidied(loopOf(now)) : undefined; });
+  else redrawSeam();
 }
+/** Where a click meets the part; on a closed line with Snap to edges, moved onto an edge right beside it. */
+const placeOn = (part: string, from: Vec3, way: Vec3, d: NonNullable<ModelState['dots']>): Promise<Vec3 | null> => ask((a) => (d.snap && d.closed ? a.edgeDot(part, from, way) : a.seamDot(part, from, way, d.groove)));
 /** The closed line for the dots as they are now, once it is worked out; null, and said why, when there is none. */
 async function lineReady(me: number): Promise<(NonNullable<ModelState['dots']> & { part: string; seam: SeamData }) | null> {
   await dotLine;
@@ -1112,7 +1138,8 @@ export function putDots(part: string, points: Vec3[]): void {
   redrawSeam();
 }
 /** The loop is open again, as one edit. */
-export const openDots = (): void => void editDots(() => { const d = get().dots; if (d?.closed) changeDots({ ...loopOf(d), closed: false }, null); });
+/** The loop is open again, to go on drawing: with the dots as they were drawn, when nothing was changed since it was made tidy. */
+export const openDots = (): void => void editDots(() => { const d = get().dots; if (d?.closed) changeDots({ ...loopOf(d), points: asDrawn.get(d.points) ?? d.points, closed: false }, null); });
 /** One step back or forth among the steps of the model, whatever tool is open. */
 export const stepModel = (from: 'past' | 'future'): void => step(from);
 /**
