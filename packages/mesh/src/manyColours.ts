@@ -307,12 +307,18 @@ function evenLabels({ indices: x }: TriMesh, label: Int32Array, area: Float64Arr
   todo.forEach((t, i) => { label[t] = take[i]!; });
 }
 
-/** The parts with the one all others come off first: the largest that goes down to near the ground, a skirt or a coat; long hair can be larger than that. */
+/** The parts with the one all others come off first: a large one with the most skin near the ground, a skirt or a coat; long hair can be larger than that. */
 export function bodyFirst(mesh: TriMesh, parts: readonly ColourPart[], { bodyShare, bodyLow }: Pick<ManyColourSizes, 'bodyShare' | 'bodyLow'>): ColourPart[] {
   const { positions: p, indices: x } = mesh;
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
-  const at = parts.findIndex((q) => q.areaMm2 >= bodyShare * parts[0]!.areaMm2 && q.triangles.some((v, t) => v && p[3 * x[3 * t]! + 2]! < lo + bodyLow * (hi - lo)));
+  // The most skin near the ground tells a skirt from the end of a long braid.
+  const low = parts.map((q) => {
+    let a = 0;
+    if (q.areaMm2 >= bodyShare * parts[0]!.areaMm2) q.triangles.forEach((v, t) => { if (v && p[3 * x[3 * t]! + 2]! < lo + bodyLow * (hi - lo)) a += triangleArea(p, x, t); });
+    return a;
+  });
+  const most = Math.max(...low), at = most > 0 ? low.indexOf(most) : 0;
   if (at <= 0) return [...parts];
   // Neighbours are told by their place in the list.
   const order = [at, ...parts.map((_, i) => i).filter((i) => i !== at)], to = new Map(order.map((o, i) => [o, i]));

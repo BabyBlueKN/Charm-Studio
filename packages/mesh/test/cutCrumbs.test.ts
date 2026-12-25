@@ -1,0 +1,19 @@
+import { beforeAll, expect, it } from 'vitest';
+import { splitterDefaults as D } from '@charm-studio/defaults';
+import { cutCrumbs, loadEngine, type Engine } from '../src/index';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+/** A cube; `skin`: how many of its 12 triangles are of the finished surface. */
+function cube(mm: number, skin: number, chosen = false) {
+  const s = engine.Manifold.cube([mm, mm, mm]).getMesh(), indices = Uint32Array.from(s.triVerts);
+  return { mesh: { positions: Float32Array.from(s.vertProperties), indices, source: Int32Array.from({ length: indices.length / 3 }, (_, t) => (t < skin ? t : -1)) }, volumeMm3: mm ** 3, chosen };
+}
+
+it('leaves out what came loose inside and what is too small to print, and keeps the rest', () => {
+  const crumbs = (...parts: ReturnType<typeof cube>[]): boolean[] => cutCrumbs(parts, D.cutCrumbs);
+  // The body; an inside corner; a piece with skin of the figure; a tiny piece with skin; an inside piece too large to be left out.
+  expect(crumbs(cube(40, 12), cube(6, 0), cube(6, 6), cube(3, 12), cube(12, 0))).toEqual([false, true, false, true, false]);
+  // What was chosen stays, however small; so does the largest of the rest.
+  expect(crumbs(cube(3, 0, true), cube(3.5, 0))).toEqual([false, false]);
+});

@@ -1,7 +1,7 @@
 /** Areas of a figure of several large colours, on made-up dolls whose true parts are known. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { colourCandidates, colourParts, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
+import { bodyFirst, colourCandidates, colourParts, figureParts, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from './doll';
 
 let engine: Engine;
@@ -72,4 +72,18 @@ it('leaves a figure of one body colour, or of one that its head and legs have, t
   expect(box((z, y) => (z > 60 ? 3 : Math.abs(z) < 25 && y < -12 ? 1 : 0))).toBe(false);
   expect(box((z, y) => (z < 25 ? 0 : y < 0 ? 1 : 2))).toBe(true);
   expect(box((z, y) => (z < -15 ? 1 : y < -10 ? 2 : 0))).toBe(true);
+});
+
+it('puts the skirt first as the body, also where the hair is larger, and keeps who lies beside whom', () => {
+  const d = makeDoll(engine, 'round'), { paint, near } = look(d), parts = colourParts(d.mesh, paint, D.manyColours, near), first = bodyFirst(d.mesh, parts, D.manyColours);
+  const most = (q: ColourPart): string => { const n = DOLL_PARTS.map(() => 0); q.triangles.forEach((v, t) => { if (v) n[d.truth[t]!]!++; }); return DOLL_PARTS[n.indexOf(Math.max(...n))]!; };
+  expect(most(first[0]!)).toBe('skirt');
+  // The same with another order to begin with: the largest first is the hair.
+  const hair = parts.findIndex((q) => most(q) === 'hair'), order = [hair, ...parts.map((_, i) => i).filter((i) => i !== hair)], to = new Map(order.map((o, i) => [o, i]));
+  const turned = bodyFirst(d.mesh, order.map((o) => ({ ...parts[o]!, beside: new Map([...parts[o]!.beside].map(([k, l]) => [to.get(k)!, l])) })), D.manyColours);
+  expect(most(turned[0]!)).toBe('skirt');
+  turned.forEach((q, i) => q.beside.forEach((l, k) => expect(turned[k]!.beside.get(i), `${i} beside ${k}`).toBeCloseTo(l, 3)));
+  // All at once, as the plan does it.
+  const all = figureParts(d.mesh, withoutSpecks(d.mesh, paletteOf(d.mesh, d.rgb, D.filaments.most, D.manyColours.paletteOne).of, D.project.leastPatchMm2), paletteOf(d.mesh, d.rgb, D.filaments.most, D.manyColours.paletteOne).colours.map((c) => c.rgb), rgbAt(d), D.manyColours)!;
+  expect(all.parts.map(most)).toEqual(first.map(most));
 });
