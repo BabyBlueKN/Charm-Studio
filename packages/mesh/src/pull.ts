@@ -55,6 +55,8 @@ export interface PullSizes {
   /** What of the finished part would still run into the rest after coming out so far, mm, stays with the rest: pieces from `catchLeastMm3`, and only while all of them, counted at each of these places, are no more than `catchShare` of the part. */
   catchMm: readonly number[];
   catchLeastMm3: number;
+  /** Where the cut does not pass its checks so, the same distances times this are tried. */
+  catchAgain: number;
   catchShare: number;
   /** Hidden faces of cuts before count so much beside skin when the way out is looked for. */
   hiddenShare: number;
