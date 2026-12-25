@@ -72,8 +72,12 @@ function between({ indices: x, positions: p }: Local, kind: (t: number) => numbe
 /** The area with the slivers between it and skin that had its colour changed before: two edges in the same groove are never quite the same line. */
 function joined(mesh: Local, inside: Uint8Array, changed: (t: number) => boolean, mm: number): Uint8Array {
   const { indices: x } = mesh, is = new Uint8Array(inside.length);
+  // Which triangle filled before is at each point, as it was before the edge divided it; -2 for several.
+  const met = new Int32Array(mesh.positions.length / 3).fill(-1), more = (v: number, t: number): void => { met[v] = met[v] === -1 || met[v] === t ? t : -2; };
+  for (let t = 0; t < is.length; t++) if (inside[t]) is[t] = 1; else if (changed(t)) { is[t] = 2; for (let k = 0; k < 3; k++) more(x[3 * t + k]!, mesh.source[t]!); }
+  // One triangle by itself was not filled: it is the one a colour is named by.
   let any = false;
-  for (let t = 0; t < is.length; t++) if (inside[t]) is[t] = 1; else if (changed(t)) { is[t] = 2; any = true; }
+  for (let t = 0; t < is.length; t++) if (is[t] === 2) { if ([0, 1, 2].some((k) => met[x[3 * t + k]!] === -2)) any = true; else is[t] = 0; }
   if (!any) return inside;
   const a = spread(mesh, between(mesh, (t) => is[t]!, 1, 0), mm), b = spread(mesh, between(mesh, (t) => is[t]!, 2, 0), mm);
   return inside.map((v, t) => (v || (!is[t] && [0, 1, 2].every((k) => a[x[3 * t + k]!]! + b[x[3 * t + k]!]! <= mm)) ? 1 : 0));
