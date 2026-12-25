@@ -5,7 +5,9 @@ import { expect, type Page } from '@playwright/test';
  * already, nor while no model is open.
  */
 export async function side(page: Page, step: 'ready' | 'cut' | 'join' | 'save', card?: string) {
-  if (!(await page.getByTestId('model-split').waitFor({ timeout: 2000 }).then(() => true, () => false))) return;
+  // A page that is busy for longer than that says nothing, which is not the same as no model: count() waits for its answer.
+  const model = page.getByTestId('model-split');
+  if (!(await model.waitFor({ timeout: 2000 }).then(() => true, () => false)) && !(await model.count())) return;
   const tab = page.getByTestId(`side-${step}`), top = card ? page.getByTestId(`section-${card}`) : null;
   await tab.waitFor({ timeout: 60_000 });
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
