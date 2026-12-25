@@ -39,7 +39,7 @@ export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
-export { bodyFirst, figureParts, colourParts, groovesOf, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
+export { bodyFirst, figureParts, leftLoose, colourParts, groovesOf, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { cutLoopPlug, loopPlan, plugPreview, readyForLoops, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';

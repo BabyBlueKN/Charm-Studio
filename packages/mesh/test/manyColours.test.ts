@@ -1,7 +1,7 @@
 /** Areas of a figure of several large colours, on made-up dolls whose true parts are known. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { bodyFirst, colourCandidates, colourParts, figureParts, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
+import { bodyFirst, colourCandidates, colourParts, figureParts, leftLoose, loadEngine, neighboursOf, paletteOf, severalColours, triangleArea, withoutShades, withoutSpecks, type ColourPart, type Engine } from '../src/index';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from './doll';
 
 let engine: Engine;
@@ -99,4 +99,47 @@ it('takes brown hair for no shade of the skin beside it, however soft the line b
   };
   expect(merged([101, 44, 23], [252, 203, 191])).toBe(2);
   expect(merged([253, 207, 85], [168, 127, 21])).toBe(1);
+});
+
+/** A flat sheet of squares of `mm`, painted by the middle of each; nothing on it is a groove unless `high` bends it. */
+function sheet(wide: number, tall: number, mm: number, colour: (x: number, y: number) => number, high: (x: number, y: number) => number = () => 0): { mesh: { positions: Float32Array; indices: Uint32Array }; paint: Uint8Array; near: Int32Array; area: Float64Array } {
+  const a = Math.round(wide / mm), b = Math.round(tall / mm), positions = new Float32Array(3 * (a + 1) * (b + 1)), indices = new Uint32Array(6 * a * b), paint = new Uint8Array(2 * a * b);
+  for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) positions.set([i * mm, high(i * mm, j * mm), j * mm], 3 * (j * (a + 1) + i));
+  for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) { const v = j * (a + 1) + i, s = j * a + i; indices.set([v, v + 1, v + a + 2, v, v + a + 2, v + a + 1], 6 * s); paint[2 * s] = paint[2 * s + 1] = colour((i + 0.5) * mm, (j + 0.5) * mm); }
+  const mesh = { positions, indices };
+  return { mesh, paint, near: neighboursOf(indices, positions.length / 3), area: Float64Array.from(paint, (_, t) => triangleArea(positions, indices, t)) };
+}
+
+describe('what belongs together, and what would fall off', () => {
+  // A dress, with a white hem below it: its left half has thin lines of the colour of the dress, as a picture paints them.
+  const DRESS = 0, WHITE = 1, hem = (x: number, y: number): number => (y > 14 ? DRESS : x < 60 && Math.floor(x / 1.5) % 3 === 0 && y < 12.5 ? DRESS : WHITE);
+  const whites = (s: ReturnType<typeof sheet>): ColourPart[] => colourParts(s.mesh, s.paint, D.manyColours, s.near).filter((q) => q.colour === WHITE);
+
+  it('takes a hem that is half a pattern and half plain for one part', () => {
+    const list = whites(sheet(120, 150, 0.75, hem));
+    expect(list.length).toBe(1);
+    expect(list[0]!.areaMm2).toBeGreaterThan(0.9 * 120 * 14);
+  });
+
+  it('takes a hem for one part that a narrow fold of the dress parts, but not one that lies far apart', () => {
+    const split = (gap: number): number => whites(sheet(120, 150, 0.75, (x, y) => (y < 14 && Math.abs(x - 60) > gap / 2 ? WHITE : DRESS))).length;
+    expect(split(3)).toBe(1);
+    expect(split(12)).toBe(2);
+  });
+
+  it('makes no part of a stain in a groove in nearly the colour around it, but one of a flower there', () => {
+    // A round dent of 5 mm radius with a sharp rim, on a sheet of hair.
+    const inside = (x: number, y: number): boolean => Math.hypot(x - 60, y - 75) < 5, s = sheet(120, 150, 0.75, (x, y) => (inside(x, y) ? 1 : 0), (x, y) => (inside(x, y) ? -3 : 0));
+    const count = (rgb: [number, number, number]): number => colourParts(s.mesh, s.paint, D.manyColours, s.near, [[97, 44, 22], rgb]).length;
+    expect(count([120, 74, 11])).toBe(1);
+    expect(count([251, 193, 207])).toBe(2);
+  });
+  it('takes off what nothing would hold, but not what lies on the body', () => {
+    // From below: the body, hair, a band, a bun; and a patch on the body.
+    const s = sheet(60, 100, 1, (x, y) => (y < 40 ? (x > 20 && x < 30 && y > 10 && y < 20 ? 4 : 0) : y < 70 ? 1 : y < 76 ? 2 : 3)), of = (c: number): Uint8Array => Uint8Array.from(s.paint, (v) => (v === c ? 1 : 0));
+    expect(leftLoose(s.near, s.area, of(0), [of(1), of(3)], [of(4), of(2)], 20)).toEqual([1]);
+    // While the bun stays on, or the hair, the band has something to hold it, or takes the bun along: that is no part of its own.
+    expect(leftLoose(s.near, s.area, of(0), [of(3)], [of(2), of(1)], 20)).toEqual([]);
+    expect(leftLoose(s.near, s.area, of(0), [of(1), of(3)], [of(4), of(2)], 1000)).toEqual([]);
+  });
 });

@@ -49,6 +49,13 @@ export interface ManyColourSizes {
   bodyShare: number;
   /** ...or two colours cover this share of it each, as those of an eye: a wrong spot has one (see `grooveShare`). */
   secondShare: number;
+  /** A small area on a thing, with less than `stainOther` of it in a colour further from that of the thing than this (Lab), is a stain. */
+  stainApart: number;
+  stainOther: number;
+  /** Two large areas of one colour with no more than this of another thing's skin between them are one: a hem under a fold of the skirt, mm. */
+  foldMm: number;
+  /** Of two small things of one colour, neither more than so many times as large as the other: when one is a part, so is the other. */
+  twinTimes: number;
   /** A small plain piece goes with a patterned thing that has its colour and this much of its edge. */
   cuffShare: number;
   /** A part with at least this share of its skin in a planned part is that part, come loose already. */
@@ -143,7 +150,8 @@ export function groovesOf({ positions: p, indices: x }: TriMesh, near: Int32Arra
 }
 
 /** The parts, largest first; no triangle is in two of them. A small thing that is no part of its own is in the one around it. */
-export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): ColourPart[] {
+export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), colours?: readonly (readonly [number, number, number])[]): ColourPart[] {
+  const lab = colours && labOf(Uint8Array.from(colours.flat())), apart = (a: number, b: number): number => (lab ? Math.hypot(...[0, 1, 2].map((k) => lab[3 * a + k]! - lab[3 * b + k]!)) : Infinity);
   const { positions: p, indices: x } = mesh, n = x.length / 3, area = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t)), all = area.reduce((a, b) => a + b, 0), mid = new Float32Array(3 * n);
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
@@ -216,7 +224,7 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       around[a]! += l;
       deep[a]! += l * groove[3 * t + k]!;
     }
-    const seen = new Set<number>(), next = label.slice();
+    const seen = new Set<number>(), next = label.slice(), decide: ((twin: boolean) => boolean)[] = [], things: { colour: number; mm2: number }[] = [];
     list.forEach((_, i) => {
       if (!small[i] || seen.has(i)) return;
       const group = [i];
@@ -239,8 +247,17 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       const mixed = [...by.values()].filter((a) => a >= sizes.secondShare * sum).length > 1;
       // A plain piece in a colour of the patterned thing it lies against is of that thing: the cuff of a striped sleeve.
       const main = [...by].sort((a, b) => b[1] - a[1])[0]![0], cuff = patterned ? undefined : [...beside].find(([q, l]) => list[q]!.label >= PATTERN && l > sizes.cuffShare * outer && list[q]!.ts.reduce((a, t) => a + (paint[t] === main ? area[t]! : 0), 0) > 0.1 * list[q]!.area);
+      // A flower like the others, whose groove is shallow on one side, is a flower too.
+      // One that lies on one thing, and has nothing but nearly its colour, is a stain in a fold of it, not a thing.
+      const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], under = new Map<number, number>();
+      if (lab && !patterned && l0 > 0.9 * outer) for (const t of list[on]!.ts) under.set(paint[t]!, (under.get(paint[t]!) ?? 0) + area[t]!);
+      const its0 = [...under].sort((a, b) => b[1] - a[1])[0]?.[0], stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (apart(c, its0) < sizes.stainApart ? 0 : v), 0) < sizes.stainOther * sum;
+      const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= 0.5 * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
+      if (own && !cuff) things.push({ colour: main, mm2: sum });
+      decide.push((twin) => {
+      if (twin && !(like() && !own && !cuff)) return false;
       if (cuff) for (const g of group) for (const t of list[g]!.ts) next[t] = list[cuff[0]]!.label;
-      else if (sum >= sizes.leastMm2 && (patterned || mixed || sunk >= sizes.grooveShare * outer)) {
+      else if (own || twin) {
         // One label for all of it.
         const first = group.reduce((m, g) => (list[g]!.area > list[m]!.area ? g : m), i), to = patterned || group.length > 1 ? 2 * PATTERN + i + round * PATTERN * 100 : list[first]!.label;
         for (const g of group) for (const t of list[g]!.ts) next[t] = to;
@@ -248,15 +265,54 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
         const to = [...beside].sort((a, b) => b[1] - a[1])[0]![0];
         for (const g of group) for (const t of list[g]!.ts) next[t] = list[to]!.label;
       }
+      return true;
+      });
     });
+    for (const d of decide) if (!d(true)) d(false);
     const moved = next.some((v, t) => v !== label[t]);
     label.set(next);
     return moved;
+  };
+  /**
+   * Two neighbours with the same main colour and no groove between them are one thing: a hem of which one end was read as a pattern and the
+   * other as plain. Not with the largest of all: a striped sleeve may have the colour of the dress.
+   */
+  const joinAlike = (): void => {
+    const { of, list } = piecesOf(label), most = list.reduce((m, q, i) => (q.area > list[m]!.area ? i : m), 0), long = new Map<number, [number, number]>();
+    const main = list.map((q) => { const by = new Map<number, number>(); for (const t of q.ts) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0]; });
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!, a = of[t]!, b = o > t ? of[o]! : -1;
+      if (a < 0 || b < 0 || a === b || a === most || b === most || main[a] !== main[b] || Math.min(list[a]!.area, list[b]!.area) < sizes.leastMm2) continue;
+      const e = Math.min(a, b) * list.length + Math.max(a, b), s = long.get(e) ?? [0, 0], l = side(t, k);
+      s[0] += l;
+      s[1] += l * Math.max(...[t, o].flatMap((q) => [0, 1, 2].map((j) => groove[3 * q + j]!)));
+      long.set(e, s);
+    }
+    const to = list.map((_, i) => i), root = (i: number): number => { while (to[i] !== i) i = to[i]!; return i; };
+    for (const [e, [l, sunk]] of long) {
+      if (sunk >= sizes.grooveShare * l) continue;
+      const a = root(Math.floor(e / list.length)), b = root(e % list.length);
+      if (list[a]!.area >= list[b]!.area) to[b] = a; else to[a] = b;
+    }
+    // Two ends of a hem that a fold of the skirt parts: the strip of skin between them goes with them.
+    const large = list.map((q, i) => i).filter((i) => i !== most && root(i) === i && list[i]!.area >= sizes.smallShare * all), fold = sizes.foldMm * mm;
+    for (let i = 0; i < large.length; i++) for (let j = i + 1; j < large.length; j++) {
+      const a = root(large[i]!), b = root(large[j]!);
+      if (a === b || main[a] !== main[b]) continue;
+      const rimOf = (q: number): number[] => list[q]!.ts.filter((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && of[o] !== q; }));
+      const free = (_: number, o: number): boolean => of[o] === most, fa = reach(rimOf(a), fold, free), fb = reach(rimOf(b), fold, free), strip: number[] = [];
+      for (let t = 0; t < n; t++) if (of[t] === most && fa[t]! + fb[t]! <= fold) strip.push(t);
+      if (!strip.length) continue;
+      to[b] = a;
+      for (const t of strip) label[t] = list[a]!.label;
+    }
+    list.forEach((q, i) => { const r = root(i); if (r !== i) for (const t of q.ts) if (label[t] === q.label) label[t] = list[r]!.label; });
   };
   settle(0);
   evenLabels(mesh, label, area, groove, sizes.evenMm * mm, near);
   // What is given to a spot that is itself given away goes on with it.
   for (let round = 1; round < 5 && settle(round); round++);
+  joinAlike();
   const { list } = piecesOf(label), of = new Int32Array(n).fill(-1), kept = list.filter((q) => q.area >= sizes.leastMm2).sort((q, r) => r.area - q.area), beside = kept.map(() => new Map<number, number>());
   kept.forEach((q, i) => { for (const t of q.ts) of[t] = i; });
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!, i = of[t]!, j = o < 0 ? -1 : of[o]!; if (i >= 0 && j >= 0 && i !== j) beside[i]!.set(j, (beside[i]!.get(j) ?? 0) + side(t, k)); }
@@ -330,13 +386,41 @@ export function bodyFirst(mesh: TriMesh, parts: readonly ColourPart[], { bodySha
 }
 
 /**
+ * Which areas have to come off too because nothing would hold them once the taken ones are off: the band between hair and a bun. `taken`:
+ * what comes off, `others`: what could, by their places. What no area covers stays a loose piece.
+ */
+export function leftLoose(near: Int32Array, area: ArrayLike<number>, body: Uint8Array, taken: readonly Uint8Array[], others: readonly Uint8Array[], leastMm2: number): number[] {
+  const n = body.length, off = new Uint8Array(n), of = new Int32Array(n).fill(-1), sums: number[] = [], bodies: number[] = [], out: number[] = [];
+  for (const q of taken) for (let t = 0; t < n; t++) if (q[t]) off[t] = 1;
+  for (let s = 0; s < n; s++) {
+    if (off[s] || of[s]! >= 0) continue;
+    const list = [s], id = sums.length;
+    let sum = 0, its = 0;
+    of[s] = id;
+    for (const t of list) { sum += area[t]!; if (body[t]) its += area[t]!; for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !off[o] && of[o]! < 0) { of[o] = id; list.push(o); } } }
+    sums.push(sum);
+    bodies.push(its);
+  }
+  const main = bodies.indexOf(Math.max(...bodies));
+  others.forEach((q, i) => {
+    const by = new Map<number, number>();
+    let all = 0;
+    for (let t = 0; t < n; t++) if (q[t]) { all += area[t]!; if (of[t]! >= 0) by.set(of[t]!, (by.get(of[t]!) ?? 0) + area[t]!); }
+    const [at, its] = [...by].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
+    // Nearly all of the area lies in that loose piece, and is most of it.
+    if (at >= 0 && at !== main && sums[at]! >= leastMm2 && its > 0.8 * all && its > 0.6 * sums[at]!) out.push(i);
+  });
+  return out;
+}
+
+/**
  * The parts of a figure of several large colours, the body first, with the colours they are told by (`paint`, a place in `colours` or 255 for
  * none); null for a figure of one body colour. `palette`: the place of the colour of each triangle, `own`: that colour itself.
  */
 export function figureParts(mesh: TriMesh, palette: Uint8Array, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): { parts: ColourPart[]; paint: Uint8Array } | null {
   const paint = withoutShades(mesh, palette, colours, sizes, own, near);
   if (!severalColours(mesh, paint, sizes)) return null;
-  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near), sizes);
+  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near, colours), sizes);
   for (const q of parts) for (const t of q.fringe) paint[t] = q.colour;
   return { parts, paint };
 }
