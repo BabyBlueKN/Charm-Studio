@@ -12,12 +12,12 @@ const MOST_ROUNDS = 12;
 /** So little may a triangle turn when a side of it goes: the cosine of the angle. */
 const LEAST_TURN = 0.94;
 
-/** `before`: the surface before it was divided, whose points stay. */
-export function withoutSplinters(mesh: Local, before: Float32Array, mm: number): Local {
+/** `before`: the surface before it was divided, whose points stay. `stays`: other points that do, too. */
+export function withoutSplinters(mesh: Local, before: Float32Array, mm: number, stays: (x: number, y: number, z: number) => boolean = () => false): Local {
   const { positions: p } = mesh, x = Uint32Array.from(mesh.indices), source = Int32Array.from(mesh.source), points = p.length / 3, T = source.length;
   const old = new Set<string>(), key = (q: Float32Array, v: number): string => `${q[3 * v]},${q[3 * v + 1]},${q[3 * v + 2]}`;
   for (let v = 0; v < before.length / 3; v++) old.add(key(before, v));
-  const fresh = Uint8Array.from({ length: points }, (_, v) => (old.has(key(p, v)) ? 0 : 1)), gone = new Uint8Array(T);
+  const fresh = Uint8Array.from({ length: points }, (_, v) => (old.has(key(p, v)) || stays(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!) ? 0 : 1)), gone = new Uint8Array(T);
   const at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], far = (a: number, b: number): number => Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!);
   const normal = (a: number, b: number, c: number): Vec3 => { const [q, r, s] = [at(a), at(b), at(c)], u = [r[0] - q[0], r[1] - q[1], r[2] - q[2]] as const, v = [s[0] - q[0], s[1] - q[1], s[2] - q[2]] as const; return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; };
   const turned = (a: Vec3, b: Vec3): boolean => { const l = Math.hypot(...a) * Math.hypot(...b); return !(l > 0) || a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < LEAST_TURN * l; };
