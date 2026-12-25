@@ -47,12 +47,14 @@ export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plat
   // Filled before: its edge would only be laid once more, a hair further.
   const like = madeLike(to), rim = seeds.length && source[at] === like ? spread(mesh, seeds, sizes.mostMm) : null;
   if (source[at] === like && !on.some((v, t) => v && source[t] !== like && !(rim && [0, 1, 2].some((k) => rim[x[3 * t + k]!]! < Infinity)))) return { ok: false, why: 'same' };
+  // Skin that was given a colour of the model by hand. Not all that has a lent colour: a model made ready has that along all its colour lines.
+  const filled = new Set(paint.colours.map((c) => madeLike(c.triangle)));
   let last: Local = { ...mesh, source: self }, inside: Uint8Array = on;
   if (seeds.length) {
     const some = pieceOf(last, on, seeds, 2 * lines.mostMm + 3.5), even = evenLines(some.mesh, some.paint, lines, { stepMm: Infinity, evenMm: sizes.evenMm, mostMm: sizes.mostMm }, () => true);
     // Only when the skin beside it still meets it as it did.
     if (even.lines && openSides(even.mesh) === openSides(some.mesh)) ({ mesh: last, paint: inside } = putBack(last, on, some, even.mesh, even.paint));
-    inside = joined(last, inside, (t) => source[last.source[t]!]! < -1, sizes.betweenMm);
+    inside = joined(last, inside, (t) => filled.has(source[last.source[t]!]!), sizes.betweenMm);
   }
   let mm2 = 0;
   const out = new Int32Array(last.source.length);
