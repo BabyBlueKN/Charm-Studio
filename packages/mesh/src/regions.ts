@@ -311,14 +311,26 @@ function scaleOf(p: Float32Array): number {
 
 /** The triangle across each side of each triangle, -1 for none. */
 export function neighboursOf(x: Uint32Array, points: number): Int32Array {
-  const out = new Int32Array(x.length).fill(-1), open = new Map<number, number>();
+  // The sides that begin at each point, one after the other, those still without a triangle beyond them. A Map of all of them took most of
+  // the time of what asks for this again and again.
+  const out = new Int32Array(x.length).fill(-1), first = new Int32Array(points).fill(-1), next = new Int32Array(x.length).fill(-1);
+  /** Takes the side from `v` to `to` out of those that wait at `v`; -1 when there is none. */
+  const taken = (v: number, to: number): number => {
+    for (let i = first[v]!, was = -1; i >= 0; was = i, i = next[i]!) if (x[i % 3 === 2 ? i - 2 : i + 1] === to) {
+      if (was < 0) first[v] = next[i]!; else next[was] = next[i]!;
+      return i;
+    }
+    return -1;
+  };
   for (let i = 0; i < x.length; i++) {
-    const t = i - (i % 3), a = x[i]!, b = x[t + ((i + 1) % 3)]!, other = open.get(b * points + a);
-    if (other === undefined) open.set(a * points + b, i);
-    else {
+    const v = x[i]!, to = x[i % 3 === 2 ? i - 2 : i + 1]!, other = taken(to, v);
+    if (other >= 0) {
       out[i] = Math.floor(other / 3);
-      out[other] = t / 3;
-      open.delete(b * points + a);
+      out[other] = Math.floor(i / 3);
+    } else {
+      taken(v, to); // the same side twice: the later one counts
+      next[i] = first[v]!;
+      first[v] = i;
     }
   }
   return out;

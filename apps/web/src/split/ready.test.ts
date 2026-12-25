@@ -103,6 +103,9 @@ describe('the version of the step', () => {
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
     for (const bad of [step({ picture: { triangles: 70 }, colours }, { jobs, sizes: older }), step({ picture: { triangles: 70 } }, { jobs }), step({ picture: { triangles: -1 }, colours }, { jobs }), step({ colours }, { jobs, sizes: { ...readySizes(), picture: { stepMm: 0.2 } } })]) expect(read(bad)).toBeNull();
+    // Lines along the picture that did not come out sound were laid along the triangles: then there is no count for it.
+    const without = step({ colours }, { jobs });
+    expect(read(without)!.cuts).toEqual([without]);
     // It is a part of the colours, never a line of its own.
     expect(readyReport([now])).toEqual({ done: ['2 colour lines made even', '1 speck of colour cleaned away'], not: 'Not needed: repairs, loose bits, smoothing and simplifying.', left: null });
     expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).not.toContain('undefined');

@@ -298,8 +298,16 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     before = now;
     if (wants('colours') && paint) {
       onStage?.('colours');
-      const along = alongOf(paint, sizes, wants('picture')), n = now.source.length, c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
-      if (c && take('colours', c.mesh)) {
+      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by);
+      let along = alongOf(paint, sizes, wants('picture')), c = lay(along), laid = !!c && take('colours', c.mesh);
+      if (c && !laid && along) {
+        // Not sound along the picture: along the sides of the triangles then, rather than not at all.
+        left.splice(left.indexOf('colours'), 1);
+        along = null;
+        c = lay(null);
+        laid = !!c && take('colours', c.mesh);
+      }
+      if (c && laid) {
         done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
         if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
       }
