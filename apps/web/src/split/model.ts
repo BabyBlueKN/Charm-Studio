@@ -2913,10 +2913,16 @@ export async function cutPlan(most?: number): Promise<void> {
   // The planned part and what comes of it, and not what is already cut off from it.
   const ours = (k: string): boolean => (k === plan.part || k.startsWith(`${plan.part}.`)) && !hidden.has(k);
   const body = (): string[] => get().now.parts.map((p) => p.key).filter((k) => ours(k) && !made.some((m) => k === m || k.startsWith(`${m}.`)));
+  /** How many parts there are, by what the plan counts: small pieces that came loose beside a cut keep no planned part from being cut. */
+  const counted = (): number => {
+    const n = get(), loose = n.now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !n.names[p.key]).length;
+    return n.now.parts.length - Math.max(0, loose - 1); // one of them is the body
+  };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
   const tooMany = (name: string): boolean => {
-    if (get().now.parts.length <= limit) {
+    // A cut that shatters the figure is taken back all the same.
+    if (counted() <= limit && get().now.parts.length <= 2 * limit) {
       cuts++;
       return false;
     }
@@ -2930,7 +2936,7 @@ export async function cutPlan(most?: number): Promise<void> {
     for (const [n, item] of items.entries()) {
       const name = item.name || 'a part';
       if (!goesOn()) break;
-      if (get().now.parts.length >= limit) {
+      if (counted() >= limit) {
         over.push(name);
         continue;
       }
