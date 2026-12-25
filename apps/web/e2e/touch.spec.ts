@@ -260,6 +260,17 @@ for (const [width, letters] of [[768, false], [1024, true], [1152, true], [1440,
     expect(await cutOff(page)).toEqual([]);
   }
   await expect(page.getByTestId('touch-done')).toBeInViewport();
+  // All stripes by turns: a second row of colours, each row with its name.
+  await page.getByTestId('touch-way-fill').click();
+  await expect(page.getByTestId('touch-second-colour')).toHaveCount(0);
+  await page.getByTestId('touch-turns').check();
+  await expect(page.getByRole('radiogroup', { name: 'The stripe you click' })).toBeVisible();
+  await page.getByTestId('touch-second-colour').nth(1).click();
+  await expect(page.getByTestId('touch-second-colour').nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('touch-round')).toHaveAttribute('aria-checked', 'true');
+  expect(await cutOff(page)).toEqual([]);
+  await page.getByTestId('touch-done').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('touch-done')).toBeInViewport();
   await fits(page);
   await shot(page, `${width}`);
 });

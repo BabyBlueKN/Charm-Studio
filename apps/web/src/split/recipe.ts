@@ -245,8 +245,8 @@ export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: To
 /** `fill`: of a click that fills an area between grooves (CX-67). */
 export type TouchSizes = HealSizes & { fill: FillSizes };
 export const touchSizes = (): TouchSizes => {
-  const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2 } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm } = splitterDefaults.fill;
-  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm } };
+  const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2 } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm, stripes } = splitterDefaults.fill;
+  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
 };
 export type CutStep = (TouchStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**
@@ -418,7 +418,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     const u = c.touch, { strokeMost } = splitterDefaults.heal;
     return !!u && typeof u === 'object' && Array.isArray(u.marks) && u.marks.length > 0 && u.marks.length <= TOUCH_MOST && alike(u.sizes, touchSizes()) && u.marks.every((m) => !!m && typeof m === 'object' && Array.isArray(m.lines) && m.lines.length > 0
       && m.lines.every((l) => Array.isArray(l) && l.length > 0 && l.every(vec)) && m.lines.reduce((n, l) => n + l.length, 0) <= 10 * strokeMost
-      && (m.radiusMm === undefined ? m.lines.length === 1 && m.lines[0]!.length === 1 && m.eye === undefined : num(m.radiusMm, 0.01, 100) && vec(m.eye) && m.fill === undefined) && (m.fill === undefined || num(m.fill, 0.001, 5)) && (m.to === undefined || whole(m.to, 0, 1e9)));
+      && (m.radiusMm === undefined ? m.lines.length === 1 && m.lines[0]!.length === 1 && m.eye === undefined : num(m.radiusMm, 0.01, 100) && vec(m.eye) && m.fill === undefined) && (m.fill === undefined || num(m.fill, 0.001, 5)) && (m.turns === undefined || (m.fill !== undefined && (m.turns === true || whole(m.turns, 0, 1e9)))) && (m.to === undefined || whole(m.to, 0, 1e9)));
   };
   // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.
   const sizes = (z: DivideSizes | undefined): boolean => z === undefined || (!!z && typeof z === 'object' && !Array.isArray(z) && DIVIDE_SIZE_KEYS.every((k) => {

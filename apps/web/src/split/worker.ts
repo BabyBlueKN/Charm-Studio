@@ -30,7 +30,7 @@ import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbL
 import { CLEANUP, closedParts, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
-import { fill, fillFind, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { fill, fillFind, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -350,7 +350,7 @@ function platesFor(mesh: Mesh, leastMm: number, sizes: TouchSizes): Plates {
 }
 /** One mark on a model. */
 function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): { mesh: Mesh; why?: HealWhy } {
-  const r = m.fill === undefined ? heal(mesh, paint, m, sizes) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes), sizes.fill, sizes.lines);
+  const r = m.fill === undefined ? heal(mesh, paint, m, sizes) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes), sizes.fill, sizes.lines);
   if (!r.ok) return { mesh, why: r.why };
   const made = r.mesh as Mesh;
   touchedFrom.set(made, touchedFrom.get(mesh) ?? mesh);

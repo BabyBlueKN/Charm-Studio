@@ -1,7 +1,7 @@
 /** A stripe between grooves filled with one colour (CX-67), on a puffed sleeve whose stripes were painted wrongly. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, fill, fillFind, groovesOf, healPaint, likeOf, loadEngine, madeLike, platesOf, triangleArea, volume, type Engine, type HealMark, type HealPaint, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, fill, fillFind, fillTurns, groovesOf, healPaint, likeOf, loadEngine, madeLike, platesOf, triangleArea, volume, type Engine, type HealMark, type HealPaint, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { Local } from '../src/cut';
 import { right, sleeve, wrongly, type Rgb } from './sleeve';
 
@@ -37,6 +37,17 @@ describe.each([10, 12, 14])('a sleeve of %i stripes, painted wrongly', (stripes)
     const h = checkMesh(engine, now);
     expect(h.issues).toEqual([]);
     expect(Math.abs(volume(now) - volume(mesh))).toBeLessThan(1e-4 * volume(mesh));
+  });
+  it('one click with two colours by turns gives the whole ring a clean pattern, with the colours chosen or found by itself', () => {
+    for (const turns of [colour(right(1)), true] as const) {
+      const now = fillTurns(mesh, paint, { ...click(0), turns }, plates, mesh, F, D.colourLines);
+      if (!now.ok) throw new Error(now.why);
+      let all = 0, wrong = 0;
+      now.mesh.source.forEach((_, t) => { const s = stripe(middle(now.mesh, t)), mm2 = triangleArea(now.mesh.positions, now.mesh.indices, t); if (s >= 0) { all += mm2; if (!like(shown(now.mesh, t), right(s))) wrong += mm2; } });
+      expect(wrong / all).toBeLessThan(0.035);
+      expect(checkMesh(engine, now.mesh).issues).toEqual([]);
+      expect(fillTurns(now.mesh, paint, { ...click(0), turns: colour(right(1)) }, plates, mesh, F, D.colourLines)).toEqual({ ok: false, why: 'same' });
+    }
   });
   it('on a model made ready, where much of the skin has a lent colour already, it takes no more than on one as it was opened', () => {
     const lent: Local = { ...mesh, source: mesh.source.map((s, t) => (t % 3 ? s : madeLike(s))) }, a = fill(mesh, paint, click(0), plates, F, D.colourLines), b = fill(lent, paint, click(0), plates, F, D.colourLines);

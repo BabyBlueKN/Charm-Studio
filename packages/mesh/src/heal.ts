@@ -46,7 +46,7 @@ export interface HealSizes {
  * model as it was opened whose colour it gives; missing: the colour round it. `fill`: a click that fills the area between grooves at least so
  * deep, mm (fill.ts); without `to` it takes the colour that most of it has.
  */
-export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number }
+export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number; /** With `fill`: all stripes around it too, by turns in `to` and this one; true: in what those beside it have. */ turns?: number | true }
 /** The colours of a model: red, green and blue of each triangle as it was opened, those with several, its picture, and its filament colours. */
 export interface HealPaint { rgb: Uint8Array; mixed: Uint8Array | null; picture?: PaintedPicture; kind: (r: number, g: number, b: number) => number; colours: HealColour[] }
 /** `triangle`: one that has this colour all over. */

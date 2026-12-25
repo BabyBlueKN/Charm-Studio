@@ -7,6 +7,7 @@ import { evenLines, openSides, pieceOf, putBack, spread, type ColourLineSizes } 
 import type { Local } from './cut';
 import { nearestTo, type HealFailed, type HealFound, type HealMark, type HealPaint, type Healed } from './heal';
 import { plateAt, type PlateSizes, type Plates } from './plates';
+import type { StripeSizes } from './stripes';
 import { triangleArea } from './topology';
 import { likeOf, madeLike } from './types';
 
@@ -16,6 +17,8 @@ export interface FillSizes extends PlateSizes {
   /** Its edge is laid as stiff as this, and moves up to so far, mm. Always, also where its teeth are larger than Fix colours takes for teeth. */
   evenMm: number;
   mostMm: number;
+  /** Which areas are the stripes of one ring. */
+  stripes: StripeSizes;
 }
 const model = (s: number): number => Math.max(s, likeOf(s));
 
@@ -29,19 +32,21 @@ export function fillFind(mesh: Local, mark: HealMark, plates: Plates, sizes: Fil
   return { ok: true, shape: choiceShape(mesh, near, on), mm2 };
 }
 
+/** The colour of the model that most of an area has, by its triangle. */
+export function mainColour({ positions, indices, source }: Local, paint: HealPaint, on: Uint8Array): number | null {
+  const by = new Map<number, number>();
+  on.forEach((v, t) => { const s = v ? model(source[t]!) : -1, k = s < 0 ? 255 : paint.kind(paint.rgb[3 * s]!, paint.rgb[3 * s + 1]!, paint.rgb[3 * s + 2]!); if (k !== 255) by.set(k, (by.get(k) ?? 0) + triangleArea(positions, indices, t)); });
+  const most = [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  return most ? paint.colours[most[0]]!.triangle : null;
+}
+
 /** Fills it: with the colour `to`, or with the one that most of it has already. `plates`: of this surface, or of the one it was before any colour was changed. */
 export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes): Healed | HealFailed {
   const at = mark.lines[0]?.[0] ? nearestTo(mesh, mark.lines[0][0]) : -1;
   if (at < 0) return { ok: false, why: 'missed' };
-  const { positions: p, indices: x, source } = mesh, { on } = plateAt(mesh, plates, at, sizes), kindOf = (t: number): number => { const s = model(source[t]!); return s < 0 ? 255 : paint.kind(paint.rgb[3 * s]!, paint.rgb[3 * s + 1]!, paint.rgb[3 * s + 2]!); };
-  let to = mark.to;
-  if (to === undefined) {
-    const by = new Map<number, number>();
-    on.forEach((v, t) => { const k = v ? kindOf(t) : 255; if (k !== 255) by.set(k, (by.get(k) ?? 0) + triangleArea(p, x, t)); });
-    const most = [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-    if (!most) return { ok: false, why: 'missed' };
-    to = paint.colours[most[0]]!.triangle;
-  }
+  const { indices: x, source } = mesh, { on } = plateAt(mesh, plates, at, sizes);
+  const to = mark.to ?? mainColour(mesh, paint, on);
+  if (to === null) return { ok: false, why: 'missed' };
   const n = on.length, self = new Int32Array(n), seeds = between(mesh, (t) => on[t]!, 1, 0);
   for (let t = 0; t < n; t++) self[t] = t;
   // Filled before: its edge would only be laid once more, a hair further.

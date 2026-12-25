@@ -310,6 +310,7 @@
 .parts-brushed { opacity: 0.55; }
 .parts-brushed polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .touch-colours { display: flex; flex-wrap: wrap; gap: 4px; }
+.touch-which { font-size: var(--fs-sm); color: var(--text-2); }
 .touch-round { flex: 1 0 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; height: auto; }
 .touch-round svg { width: 17px; height: 17px; }
 .touch-colour { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
