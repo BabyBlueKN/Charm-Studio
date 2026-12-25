@@ -540,6 +540,11 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .shape-open { width: min(420px, 94vw); padding: 22px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
 .shape-open::backdrop { background: var(--scrim); }
 .shape-open h2 { margin: 0; }
+.shape-height, .shape-units { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+.shape-height .field { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+.shape-height .field-input { width: calc(var(--fs-sm) * 8); }
+.shape-height > span, .shape-units > span { color: var(--text-2); }
+.shape-large { color: var(--warn-text); }
 .shape-open footer, .shape-open [role=group], .shape-open .file-choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .shape-open footer { justify-content: flex-end; margin-top: 20px; }
 .shape-open.has-settings { width: min(640px, 94vw); max-height: 88vh; padding-bottom: 0; }
