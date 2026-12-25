@@ -3,7 +3,7 @@
  * so it is tested without a worker; pegs.worker.ts runs it, as it takes seconds. NOTHING HERE HAS BEEN PRINTED.
  */
 import { braceDefaults, goalWayDefaults, leaningDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { goalWays, braceFor, HANGING_CELL_MM as CELL_MM, hanging, hiddenSide, holdLeaning, laid, laidWith, layDown, looksBetter, looksCount, newFaces, restsHidden, shellLook, shellWay, showing, steady, turnedTo, turnTo, uprightWay, type Engine, type GoalWay, type LaidWith, type ShellSupport, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { goalWays, braceFor, HANGING_CELL_MM as CELL_MM, hanging, hiddenSide, holdLeaning, laid, laidWith, layDown, looksBetter, looksCount, newFaces, restsHidden, shellLook, shellWay, showing, steady, thinnest, turnedTo, turnTo, uprightWay, type Engine, type GoalWay, type LaidWith, type ShellSupport, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { Goal, GoalCost } from './goals';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -143,6 +143,25 @@ export function leanPart(engine: Engine, part: Mesh, plain: Mesh | null, laid: G
   return { data: { ...rest, ...(got.under && { under: true as const }), down, lay, support: added, grams, cost: { ...laid.cost, grams } }, mesh: got.made.mesh };
 }
 
+/** The two sides a part lies flat on, across the way it is thinnest: the one with less finished skin on it first. */
+export function lyingFlat({ positions: p, indices: x, source }: Mesh): Vec3[] {
+  const mid = [0, 0, 0], sums = [0, 0, 0, 0, 0, 0], cells: { at: Vec3; area: number }[] = [];
+  let all = 0;
+  const hidden: Vec3 = [0, 0, 0];
+  for (let t = 0; t < source.length; t++) {
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((i) => p[3 * x[3 * t + k]! + i]!)) as [Vec3, Vec3, Vec3], u = b.map((v, i) => v - a[i]!), w = c.map((v, i) => v - a[i]!);
+    const n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!], area = Math.hypot(...n) / 2, at = a.map((v, i) => (v + b[i]! + c[i]!) / 3) as Vec3;
+    cells.push({ at, area });
+    all += area;
+    for (let i = 0; i < 3; i++) { mid[i]! += area * at[i]!; if (source[t] === -1) hidden[i]! += n[i]! / 2; }
+  }
+  for (const { at, area } of cells) {
+    const [i, j, k] = at.map((v, q) => v - mid[q]! / all) as Vec3;
+    [i * i, i * j, i * k, j * j, j * k, k * k].forEach((v, q) => { sums[q]! += (area * v) / all; });
+  }
+  const way = thinnest(sums), s = way.reduce((n, v, i) => n + v * hidden[i]!, 0) < 0 ? -1 : 1;
+  return [way.map((v) => s * v) as Vec3, way.map((v) => -s * v) as Vec3];
+}
 /**
  * How a part lies for each purpose, or two parts that are each other's mirror image (`mirror`: across what), such as two eyes: these get the same, mirrored. `tableMm`: the
  * lowest place of the whole figure. A support of our own is only tried here (`rough`).
@@ -204,8 +223,8 @@ export function goalParts(engine: Engine, list: readonly ToLay[], mirror: Vec3 |
       if (h && looksBetter(ways, usual, S, h.reduce((n, { laid }) => n + laid.grams, 0)) && (!looks || total(h) < total(looks))) looks = h;
     }
   }
-  /* For the others nothing is taken that nothing holds. What nothing holds the usual way is held by a support of ours, or laid as for Simple. */
-  const loose = parts.some((p) => p.now.what === 'none'), here = (): Held[] | null => (loose ? all(usual[0]!.down, () => 'only') : null);
+  /* For the others nothing is taken that nothing holds. What nothing holds the usual way is held by a support of ours, that way or lying flat, as a ring does, or laid as for Simple. */
+  const loose = parts.some((p) => p.now.what === 'none'), here = (): Held[] | null => (loose ? all(usual[0]!.down, () => 'only') ?? first(lyingFlat(parts[0]!.part), () => 'only') : null);
   const simple = first(both(listed('simple'), (w) => w.grams, 4), () => 'last') ?? here();
   const strong = first(both(listed('strong'), (w) => w.costMm3, 4), () => 'first') ?? here();
   const laid: Record<Goal, Held[] | null> = { looks: looks ?? (loose ? simple : null), simple, strong: strong ?? (loose ? simple : null) };

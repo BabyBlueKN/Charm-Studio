@@ -44,6 +44,18 @@ test('prefers a close owned spool and falls back to the catalogue for a distant 
   expect(match('#ffffff').hex.toUpperCase()).toBe('#FFFFFF');
 });
 
+test('PLA comes first: from my filaments, then from any brand; another material only where no PLA is near', () => {
+  const spool = (id: string, type: string, hex: string) => ({ ...bambuCatalog.filaments.find((f) => f.id === 'GFA00')!, id, name: id, type, colours: [{ name: 'One', code: '', hex: [hex], kind: 'single' }] }) as never;
+  const own = (...ids: string[]) => ids.map((productId) => ({ productId, colour: 'One', rolls: 1 }));
+  const shop = [spool('petg', 'PETG', '#3060a0'), spool('pla', 'PLA', '#3262a4'), spool('pla2', 'PLA', '#3364a6'), spool('pc', 'PC', '#808080'), spool('red', 'PLA', '#c02020')];
+  expect(matcher(shop, [])('#3060a0').productId).toBe('pla');
+  expect(matcher(shop, own('pla2', 'petg'))('#3060a0').productId).toBe('pla2');
+  expect(matcher(shop, own('petg'))('#3060a0').productId).toBe('pla');
+  expect(matcher(shop, own('red'))('#808080').productId).toBe('pc');
+  // Nothing is near: still PLA.
+  expect(matcher([shop[3]!, shop[4]!], [])('#00ff00').productId).toBe('red');
+});
+
 test('four million faces fit the colour sampler and palette', async () => {
   const model = obj(vertices+'usemtl red\nf 1 2 3','newmtl red\nKd 1 0 0');
   const count = 4_000_000;

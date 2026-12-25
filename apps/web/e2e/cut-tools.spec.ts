@@ -107,8 +107,13 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   // One on the far side is not dragged from here, where it would jump to the skin before it: a click on it turns the model.
   const far = await dotWith(page, 'pointer');
   await page.mouse.click(box.x + far.at[0], box.y + far.at[1]);
-  await page.waitForTimeout(500);
-  const turned = (await hook<ReturnType<Hook['dotsShown']>>(page, 'dotsShown'))!.dots[far.index]!;
+  // The model turns for a moment, longer on a slow computer: the dot is where it stays for half a second.
+  let turned: [number, number] = [NaN, NaN];
+  await expect.poll(async () => {
+    const was = turned, now = (await hook<ReturnType<Hook['dotsShown']>>(page, 'dotsShown'))!.dots[far.index];
+    turned = now ?? [NaN, NaN];
+    return Math.hypot(turned[0] - was[0], turned[1] - was[1]) < 0.5;
+  }, { intervals: [500] }).toBe(true);
   await page.mouse.move(box.x + turned[0], box.y + turned[1]);
   await expect.poll(() => cursor(page)).toBe('grab');
   expect((await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.points).toEqual(before.points);

@@ -59,6 +59,9 @@ export interface BraceSizes {
   toeMm: number;
   /** The brace is worth it when it takes at most this share of what the part weighs. */
   gramsShare: number;
+  /** The best `tries` ways up are tried with a brace; when none of them can be held, those that cost at most `nearCost` times the best one too. */
+  tries: number;
+  nearCost: number;
 }
 
 /** What hangs as a part lies, mm2 seen from below: finished skin near the plate and above that, and hidden faces. */
@@ -374,6 +377,9 @@ export function hiddenSide(part: Local): [number, number] | null {
   return l > 0.2 * all ? [x / l, y / l] : null;
 }
 
+/** The ways up to try with a brace, the best first: `tried` in the order of what they cost. The best few lie within a degree of each other, so what is in the way of a brace in one of them, such as a round pin, often is in all. */
+export const waysToHold = (tried: readonly StandLook[], s: Pick<BraceSizes, 'tries' | 'nearCost'>): StandLook[] => tried.filter((t, i) => i < s.tries || t.cost <= s.nearCost * tried[0]!.cost);
+
 /** A dome standing up with a brace: which end down and how far it leans is what lets it carry itself best, of those that can be held. */
 export function uprightWay(engine: Engine, part: Local, stand: StandSizes, shell: ShellWaySizes, s: BraceSizes, props: PropSizes, keepOff: Uint8Array | null = null): Upright {
   const have = known(part), gate = opening(part, have.faces, have.hidden), no = (words: string, tried: StandLook[] = []): Upright => ({ worth: false, carriesItself: false, words, look: null, made: null, tried });
@@ -402,7 +408,7 @@ export function uprightWay(engine: Engine, part: Local, stand: StandSizes, shell
   }
   tried.sort((p, q) => p.cost - q.cost);
   let heavy = false;
-  for (const way of tried.slice(0, 4)) {
+  for (const way of waysToHold(tried, s)) {
     const laid = turnedTo(part, way.down) as Local, out = hiddenSide(laid), made = out && braceFor(engine, laid, out, keepOff, stand, shell, s, props);
     if (!made) continue;
     if (made.grams > (s.gramsShare * made.stands.grams) / stand.filled) { heavy = true; continue; }

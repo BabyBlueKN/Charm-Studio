@@ -5,7 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { openView, WITH_STEPS } from './ribbon';
 
+test.use({ storageState: WITH_STEPS });
 const errors: string[] = [];
 const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 
@@ -22,6 +24,15 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => {
   expect(errors, 'console errors').toEqual([]);
 });
+
+/** The choice in View, Layouts. */
+async function toggleSteps(page: Page) {
+  await openView(page);
+  await page.getByTestId('layouts').click();
+  await page.getByTestId('panel-stepsOpen').click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+}
 
 interface Hook {
   docStore: { project: { nodes: Record<string, { id: string; kind: string }> } };
@@ -262,7 +273,7 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   // Hide the steps: the row is given back to the workspace, and a page starts under the open designs.
   const top = () => page.getByTestId('workspace').evaluate((el) => el.getBoundingClientRect().top);
   const withBar = await top();
-  await page.getByTestId('toggle-flow').click();
+  await toggleSteps(page);
   await expect(page.getByTestId('flowbar')).toHaveCount(0);
   expect(await top()).toBeLessThan(withBar - 20);
   await page.getByTestId('open-printing').click();
@@ -274,7 +285,7 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await expect(page.getByTestId('flowbar')).toHaveCount(0);
-  await page.getByTestId('toggle-flow').click();
+  await toggleSteps(page);
   await expect(page.getByTestId('flowbar')).toBeVisible();
 });
 

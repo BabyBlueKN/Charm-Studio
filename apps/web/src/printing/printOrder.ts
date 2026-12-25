@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Project } from '@charm-studio/document';
 import { fileInUse } from '@charm-studio/printopt';
-import type { Ordered, PrintOrder } from '@charm-studio/bambu3mf';
+import type { Ordered, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { designSubject } from './ownPrint';
 import { piecesOf } from './purgePlaces';
 import { isOrder, turnsOf, type Order } from '../split/plates';
@@ -38,15 +38,15 @@ export function offersOrder(p: Project): boolean {
   return parts.length > 1 && parts.some((n) => n.kind === 'mesh' && !!n.paint && new Set(n.paint.colours.map((c) => c.filamentId)).size > 1);
 }
 /** What the file is made with, or undefined when the parts are printed all together as they lie. `order`: another one than is chosen. */
-export function orderFor(p: Project, order: Order = usePrintOrder.getState().order): PrintOrder | undefined {
+export function orderFor(p: Project, order: Order = usePrintOrder.getState().order, shape?: PieceShape): PrintOrder | undefined {
   if (order === 'layers' || !offersOrder(p)) return undefined;
-  return order === 'plates' ? { alone: true } : { ...turnsOf(order), ...(Object.keys(piecesOf(designSubject(p))).length > 0 && { pieceAt: piecesOf(designSubject(p)) }) };
+  return order === 'plates' ? { alone: true } : { ...turnsOf(order, shape), ...(Object.keys(piecesOf(designSubject(p))).length > 0 && { pieceAt: piecesOf(designSubject(p)) }) };
 }
 /** What to know about a file that was saved in an order. */
 export function orderSaid({ plates, turns }: Pick<Ordered, 'plates' | 'turns'>): string {
   const grams = Math.max(1, Math.round((turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3));
   return [
     `Saved on ${plates.length} ${plates.length === 1 ? 'plate' : 'plates'}.`,
-    ...(turns.pieces ? [`${turns.plates === 1 ? 'One plate prints its' : `${turns.plates} plates print their`} parts one after another, with ${turns.pieces === 1 ? 'a purge piece' : `${turns.pieces} purge pieces`} of about ${grams} g in all to throw away.`] : []),
+    ...(turns.pieces ? [`${turns.plates === 1 ? 'One plate prints its' : `${turns.plates} plates print their`} parts one after another, with ${turns.pieces === 1 ? 'a purge piece' : `${turns.pieces} purge pieces`} of about ${grams} g in all${turns.shaped ? '' : ' to throw away'}.`] : []),
   ].join(' ');
 }

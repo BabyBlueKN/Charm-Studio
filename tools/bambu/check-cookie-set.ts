@@ -106,7 +106,7 @@ async function results(p: Project): Promise<Map<string, NodeResult>> {
 }
 
 /** One file to slice: its parts, and the plan it was written from. */
-interface Saved { file: string; bytes: Uint8Array; project: Project; plan: PrintPlan | null; meshes: Map<string, PartMesh>; recipe?: 'handles' | 'fine stamps' }
+interface Saved { file: string; bytes: Uint8Array; project: Project; plan: PrintPlan | null; meshes: Map<string, PartMesh>; recipe?: 'handles' | 'fine stamps'; /** What the app says each filament gives, g. */ needs?: readonly number[] }
 async function save(c: Case): Promise<{ files: Saved[]; notes: string[] }> {
   const store = new DocumentStore(createProject('Cookie')), a = artOf(c.art), notes: string[] = [];
   const printer = makeSetup(printerById(cat, c.printer)!, c.nozzle);
@@ -128,7 +128,7 @@ async function save(c: Case): Promise<{ files: Saved[]; notes: string[] }> {
   const built = (file: string, project: Project, plan: PrintPlan | null, b: ReturnType<typeof buildBambuProject>, recipe?: Saved['recipe']) => {
     if (!b.ok) throw new Error(b.issues.map((i) => i.message).join(' '));
     notes.push(...b.issues.map((i) => `${i.severity}: ${i.message}`));
-    files.push({ file, bytes: b.bytes, project, plan, meshes, ...(recipe && { recipe }) });
+    files.push({ file, bytes: b.bytes, project, plan, meshes, ...(b.needs && { needs: b.needs.map((n) => n.grams) }), ...(recipe && { recipe }) });
   };
   if (c.fineStamps) built('stamps', p, null, buildFineStampProject({ project: p, catalog: cat, presets, meshes }), 'fine stamps');
   else if (app.savesShapesOnly(p)) {
@@ -144,7 +144,7 @@ async function save(c: Case): Promise<{ files: Saved[]; notes: string[] }> {
     if (!rep.ready || !rep.plan?.ok) throw new Error(rep.issues.map((i) => i.message).join(' '));
     notes.push(...rep.issues.map((i) => `${i.severity}: ${i.message}`));
     const check = app.checkProject(v, r, cat), here = new Map([...meshes].filter(([id]) => check.plateOf.has(id)));
-    built(c.apart ? side : 'set', v, rep.plan.plan, buildBambuProject({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), presets, plan: rep.plan.plan, geometry: check.geometry, plateOf: check.plateOf, meshes: here }));
+    built(c.apart ? side : 'set', v, rep.plan.plan, buildBambuProject({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), presets, plan: rep.plan.plan, geometry: check.geometry, plateOf: check.plateOf, meshes: here, estimate: true }));
   }
   return { files, notes: [...new Set(notes)] };
 }
@@ -322,6 +322,8 @@ async function run({ c, s }: (typeof jobs)[number]) {
   wrong += bad.length; open += later.length;
   const all = r.plates.map(plateFacts), sum = (v: (q: (typeof all)[number]) => number) => Number(all.reduce((n, q) => n + v(q), 0).toFixed(2));
   console.log(`${bad.length ? 'FAIL' : 'pass'} ${label}: ${rows.length - bad.length - later.length} of ${rows.length} as asked${later.length ? `, ${later.length} for a decision` : ''}${all.length ? `; ${all.length} plate${all.length > 1 ? 's' : ''}, ${sum((q) => q.minutes)} min, ${sum((q) => q.grams)} g, ${sum((q) => q.changes)} changes of filament${all.some((q) => q.tower) ? ', prime tower' : ''}` : ''}`);
+  // The Inventory counts with it before anything is sliced (docs/design/INVENTORY.md). It fails nothing here.
+  if (s.needs && all.length) { const g = s.needs.reduce((n, x) => n + x, 0); console.log(`    ≈ ${s.needs.map((x) => x.toFixed(1)).join(' + ')} g by the app's own estimate, ${Math.round((100 * (g - sum((q) => q.grams))) / sum((q) => q.grams))} %`); }
   for (const x of [...bad, ...later]) console.log(`    ${x.open ? 'decide' : 'WRONG '} ${x.part}: ${x.what}: asked ${x.asked}, G-code ${x.got}`);
   for (const x of rows) table.push(`| ${label} | ${x.part} | ${x.what} | ${x.asked} | ${x.got} | ${x.ok ? 'same' : x.open ? 'decide' : 'NOT THE SAME'} |`);
 }

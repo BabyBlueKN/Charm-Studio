@@ -848,9 +848,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await fits(page);
 
     await page.getByTestId('joins-more').click();
-    const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pegs-test').click()]);
-    expect(piece.suggestedFilename()).toBe('Peg test piece.stl');
-    expect(stlVolume(readFileSync(await piece.path()))).toBeGreaterThan(10_000);
+    // One test for all connectors (fit-test.spec.ts).
+    await page.getByTestId('pegs-test').click();
+    await expect(page.getByTestId('fit-test')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // More room: thinner is not needed, only a larger hole.
     await page.getByTestId('pegs-gap').fill('0.3');
@@ -1031,17 +1032,19 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // The nearest to the large blue ball goes on the list of what is at hand.
     const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
     await page.getByTestId('spools-open').click();
-    await expect(page.getByTestId('spools-page')).toBeVisible();
+    await expect(page.getByTestId('stock-none')).toBeVisible();
+    await page.getByTestId('stock-add').click();
+    await page.getByTestId('add-hand').click();
     const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
     await page.getByTestId('filament-search').fill(product);
     await page.getByTestId('filament-row').filter({ hasText: new RegExp(`^${product.replace('+', '\\+')}PLA`) }).click();
     await page.getByTestId('filament-colours').getByRole('button', { name: `${product} ${colour}`, exact: true }).click();
-    await expect(page.getByTestId('spool')).toHaveCount(1);
     await expect(page.getByTestId('filament-added')).toContainText('to your filaments');
     await shot(page, `spools-${theme}`);
     await fits(page);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('spools-page')).toHaveCount(0);
+    await page.getByTestId('stock-back').click();
+    await expect(page.getByTestId('stock-row')).toHaveCount(1);
+    await page.getByTestId('tab-splitter').click();
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await expect(ink.first()).toContainText(`You have ${name}`);
     await page.getByTestId('buy-copy').click();
@@ -1097,10 +1100,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await page.getByTestId('spools-open').click();
     // It is the same list as in the other workspaces.
-    await page.getByTestId('spool').getByRole('spinbutton').fill('3');
+    await page.getByTestId('stock-rolls').fill('3');
+    await page.getByTestId('stock-rolls').press('Enter');
     expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
-    await page.getByTestId('spool').getByRole('button').click();
-    await expect(page.getByTestId('spool')).toHaveCount(0);
+    await page.getByTestId('stock-open').click();
+    await page.getByTestId('stock-remove').click();
+    await expect(page.getByTestId('stock-none')).toBeVisible();
   });
 }
 
@@ -2640,5 +2645,34 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect((await new AxeBuilder({ page: sheet }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
     expect(asked).toEqual([]);
     await sheet.close();
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 640]] as const) {
+  test(`a cut where the surface goes through itself says so, and its button repairs the model: then the same cut is made (${theme}, ${width} px)`, async ({ page }) => {
+    // A box with one of its upper corners pushed down through its floor, so little that it can be repaired.
+    const v = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i === 4 ? [0, 5, -1] : [i & 1 ? 40 : 0, i & 2 ? 30 : 0, i & 4 ? 60 : 0])), faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'dented box.obj', Buffer.from([...v.map(([a, b, c]) => `v ${a} ${c} ${-b!}`), ...faces.map((f) => `f ${f.map((i) => i + 1).join(' ')}`)].join('\n')));
+    await side(page, 'cut', 'model-cut');
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    const problem = page.getByTestId('model-problem');
+    await expect(problem).toContainText('The surface of this model passes through itself, so this cut cannot be made.');
+    const repair = page.getByTestId('problem-repair');
+    await expect(repair).toBeEnabled({ timeout: 60_000 });
+    await shot(page, `through-${theme}`);
+    await fits(page);
+    await repair.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('undo')).toBeEnabled({ timeout: 60_000 });
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(problem).toHaveCount(0);
+    await side(page, 'cut', 'model-cut');
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).not.toHaveCount(1, { timeout: 30_000 });
+    await expect(problem).toHaveCount(0);
   });
 }

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { fromList } from './inventoryUse';
 import { strFromU8, unzipSync } from 'fflate';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 860 } });
@@ -53,6 +54,13 @@ async function goat(page: Page) {
   await page.waitForFunction(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).some((n) => n.kind === 'cutter'), undefined, { timeout: 90_000 });
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
 }
+/** From My filaments in a picker to the Inventory, with this order, and back to the cookie. */
+async function inventory(page: Page, text: string, says: RegExp) {
+  await page.getByTestId('mine-open').click();
+  await fromList(page, text);
+  await expect(page.getByTestId('stock-sum')).toHaveText(says);
+  await page.getByTestId('tab-cookie').click();
+}
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 
 test('an order becomes my filaments; a colour goes on one part; all brands shows what is owned', async ({ page }) => {
@@ -61,9 +69,8 @@ test('an order becomes my filaments; a colour goes on one part; all brands shows
   await page.getByTestId('section-simple-colour').click();
   await page.getByTestId('colour-filament').click();
   await page.getByTestId('filaments-mine').click();
-  await page.getByTestId('mine-text').fill(ORDER);
-  await page.getByTestId('mine-add').click();
-  await expect(page.getByTestId('mine-count')).toHaveText('You have 3 colours, 4 rolls.', { timeout: 20_000 });
+  await expect(page.getByTestId('mine-none')).toBeVisible();
+  await inventory(page, ORDER, /^3 filaments, 4 rolls, 4 kg left$/);
   const groups = page.getByTestId('filament-groups');
   await expect(groups.getByRole('button')).toHaveCount(3);
 
@@ -113,24 +120,16 @@ test('an order becomes my filaments; a colour goes on one part; all brands shows
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
 });
 
-test('any colour takes the filaments off; a saved list opens again', async ({ page }) => {
+test('any colour takes the filaments off; the last one unmarked leaves the list empty', async ({ page }) => {
   await goat(page);
   await select(page, 'stamp');
   await page.getByTestId('section-simple-colour').click();
   await page.getByTestId('colour-filament').click();
   await page.getByTestId('filaments-mine').click();
-  await page.getByTestId('mine-text').fill('PLA Matte Plum\nsomething else');
-  await page.getByTestId('mine-add').click();
-  await expect(page.getByTestId('mine-said')).toContainText(/Added 1 colour, 1 roll\.\s*Not recognised: something else/, { timeout: 20_000 });
-  await expect(page.getByTestId('mine-said')).toBeVisible();
-  const saved = page.waitForEvent('download');
-  await page.getByTestId('mine-save').click();
-  const file = await (await saved).path();
+  await inventory(page, 'PLA Matte Plum\nsomething else', /^1 filament, 1 roll, 1 kg left$/);
   await page.getByTestId('filament-groups').getByRole('button').first().click();
   await page.getByTestId('filament-have').uncheck();
-  await expect(page.getByTestId('mine-count')).toHaveCount(0);
-  await page.getByTestId('mine-file').setInputFiles({ name: 'my-filaments.json', mimeType: 'application/json', buffer: readFileSync(file) });
-  await expect(page.getByTestId('mine-count')).toHaveText('You have 1 colour, 1 roll.');
+  await expect(page.getByTestId('mine-none')).toBeVisible();
   await page.getByTestId('colour-any').click();
   await page.getByTestId('filament-clear').click();
   await expect(page.getByTestId('colour-hex')).toBeVisible();
@@ -178,21 +177,20 @@ test('the 3D Editor: the same choice for a part, and the switch in the printing 
   await expect(page.getByTestId('filament-status')).toContainText(/^\d{2,} filaments/, { timeout: 20_000 });
 });
 
-test('opening a list makes it available on an unassigned part', async ({ page }) => {
+test('a list from the Inventory is there for an unassigned part', async ({ page }) => {
   await goat(page);
   await select(page, 'stamp');
   await page.getByTestId('section-simple-colour').click();
   await page.getByTestId('colour-filament').click();
   await page.getByTestId('filaments-mine').click();
-  await page.getByTestId('mine-file').setInputFiles({ name: 'order.txt', mimeType: 'text/plain', buffer: Buffer.from(ORDER) });
-  await expect(page.getByTestId('mine-count')).toContainText('3 colours');
+  await inventory(page, ORDER, /^3 filaments/);
   await select(page, 'cutter');
   await expect(page.getByTestId('filament-groups').getByRole('button')).toHaveCount(3);
   await expect(page.getByTestId('filament-groups')).toContainText('Plum');
   expect((await seen(page)).slots).toEqual([]);
 });
 
-test('a list opened in Printing also populates the Properties picker', async ({ page }) => {
+test('the way from Printing to the Inventory; its list is in the Properties picker', async ({ page }) => {
   await goat(page);
   await page.getByRole('tab', { name: '3D Editor' }).click();
   await select(page, 'stamp');
@@ -202,9 +200,10 @@ test('a list opened in Printing also populates the Properties picker', async ({ 
   const dialog = page.getByTestId('printing-dialog');
   await dialog.getByText('Filaments', { exact: true }).first().click();
   await dialog.getByTestId('filaments-mine').click();
-  await dialog.getByTestId('mine-file').setInputFiles({ name: 'order.txt', mimeType: 'text/plain', buffer: Buffer.from(ORDER) });
-  await expect(dialog.getByTestId('mine-count')).toContainText('3 colours');
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.getByTestId('mine-open').click();
+  await expect(dialog).toHaveCount(0);
+  await fromList(page, ORDER);
+  await page.getByTestId('tab-editor').click();
   const groups = page.getByTestId('filament-groups');
   await expect(groups.getByRole('button')).toHaveCount(3);
   await expect(groups).toContainText('G-Flex');
@@ -294,9 +293,8 @@ test('Save for printing carries the picked filament, with print settings and as 
   await page.getByTestId('section-simple-colour').click();
   await page.getByTestId('colour-filament').click();
   await page.getByTestId('filaments-mine').click();
-  await page.getByTestId('mine-text').fill(ORDER);
-  await page.getByTestId('mine-add').click();
-  await expect(page.getByTestId('mine-count')).toHaveText('You have 3 colours, 4 rolls.', { timeout: 20_000 });
+  await expect(page.getByTestId('mine-none')).toBeVisible();
+  await inventory(page, ORDER, /^3 filaments, 4 rolls, 4 kg left$/);
   await page.getByTestId('filament-groups').getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
 
   // Shapes only: both parts carry Plum, as they show on screen.

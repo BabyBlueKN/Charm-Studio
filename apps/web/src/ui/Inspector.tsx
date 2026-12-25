@@ -3,6 +3,7 @@ import { aabb } from '@charm-studio/core';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { MeshSize } from './MeshSize';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
 import { PartHead } from './PartHead';
@@ -130,6 +131,7 @@ function TeardropButton({ id, locked }: { id: NodeId; locked: boolean }) {
 }
 
 function NodeInspector({ node: n }: { node: SceneNode }) {
+  const L = useLengths();
   const project = useApp((s) => s.project);
   // Stale results (from before the latest edit, or from a failed evaluation) are never shown as
   // exact measurements.
@@ -188,6 +190,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
+      {n.kind === 'mesh' && <Section kind="size" title={`Dimensions, ${L.unit}`} id="Dimensions"><div className="axes"><MeshSize n={n} locked={locked} /></div></Section>}
       {n.kind === 'imported' && <Section kind="size" title="Size"><ImportedSize n={n} result={result} locked={locked} /></Section>}
 
       {n.kind === 'profile' && (

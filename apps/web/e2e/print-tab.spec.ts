@@ -196,7 +196,10 @@ test('the choices can be made with the keyboard alone, and a phone has no Print 
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await run(page, 'boxes');
   await id(page, 'tab-editor').focus();
+  // The last one is the Inventory, and Print is before it.
   await page.keyboard.press('End');
+  await expect(id(page, 'inventory')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await expect(id(page, 'print-tab')).toBeVisible();
   await id(page, 'print-quality').locator('[aria-checked=true]').focus();
   // The last one is chosen; the next is the first.

@@ -48,6 +48,7 @@ import type { WayGoal } from '@charm-studio/mesh';
 import * as Comlink from 'comlink';
 import type { WayUpApi } from './wayUp.worker';
 import { lengths } from './units';
+import { keepLines } from './pictureLines';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -515,6 +516,11 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.resize(docStore, id, [f, f, 1]));
       return;
     }
+    if (n.kind === 'mesh') {
+      const factors = r.scale.map((f) => (Math.abs(Math.abs(f) - 1) < 1e-9 ? 1 : Math.abs(f))) as Vec3;
+      if (!factors.every((f) => f === 1)) run('Resize', () => commands.resize(docStore, id, factors));
+      return;
+    }
     if (n.kind !== 'primitive') return toast('Change the size of this part in its drawing or its properties. The handles here only move and turn it.', 'warning');
     const def = primitiveDefs[n.primitive];
     // The drag has snapped the size already (state/partSnap); untouched dimensions are kept exactly.
@@ -690,6 +696,7 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
     useApp.setState({ fileName: savedAs });
     // Edits made while the write was in progress keep the document dirty.
     markSaved(revision);
+    void keepLines();
     toast('Your project is saved.', 'success');
   } catch (e) {
     if ((e as { name?: string }).name === 'AbortError') return;
@@ -810,6 +817,7 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
       made.push({ bytes: r.bytes, name: safeFileName(f.name, '.stl') });
     }
     await saveEach(made, 'model/stl');
+    void keepLines();
     toast(made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
@@ -824,6 +832,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     const made: { bytes: Uint8Array; name: string }[] = [];
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
+    void keepLines();
     toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);

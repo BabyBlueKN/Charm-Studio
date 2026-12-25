@@ -15,6 +15,8 @@ import { mayIntersect, normalize, overlapsArea, SCALE, bounds, closing, opening,
 import { analyzeWidths, fmt, narrowGaps, thinLines, thinParts } from './analysis';
 import { EdgeIndex, fairBetween, untilClear, wobble, type FairOptions } from './fair';
 import { medialEnvelope } from './medial';
+import { penned } from './pen';
+import type { Drawing } from './redraw';
 import { contourDefaults } from '@charm-studio/defaults';
 import type { Issue, Region, Ring, Vec2 } from './types';
 import { validateRegions } from './validate';
@@ -35,6 +37,8 @@ export interface ThickenOptions {
   centreLine?: boolean;
   /** Fair the edges that grew (W-64), as smooth as the drawing's own; without it they are as before. */
   fair?: FairOptions | null;
+  /** The lines the drawing was made from: they are drawn with one pen all along first, and make room for each other (pen.ts); the rest grows as ever. */
+  pen?: Drawing;
   /** Read-only sizing hint, once everything has grown: tidying up afterwards moves the outer edge by a few thousandths of a millimetre at most. */
   onGrown?: (regions: Region[]) => void;
   /** Which part of the work begins, for whoever waits. */
@@ -642,8 +646,11 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
 }
 
 /** `thicken` without the check at its end, for a size that is only tried: `checkWidened` can follow for the one that is kept. */
-export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives'> {
+export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives'> {
   const issues: Issue[] = [];
+  o.onStep?.('widen');
+  // What the pen drew is the drawing from here on.
+  const drawn = o.pen && o.fair && o.minFeatureWidthMm > 0 ? penned(drawing, o.pen, o.fair, o.minFeatureWidthMm, o.minGapMm) : null, a = drawn?.regions ?? drawing;
   const w = o.minFeatureWidthMm;
   const step = Math.max(0.005, o.stepMm);
   const holesBefore = countHoles(a);
@@ -653,7 +660,6 @@ export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'rema
   // A picture's sharp corners stay sharp: widening the very tip of a thick line would hang a knob on it.
   const thinOf = o.fair ? thinLines : thinParts;
 
-  o.onStep?.('widen');
   // Manual extra thickness: grow everything, with the same spacing protection.
   const extra = Math.max(0, o.extraOutlineMm ?? 0);
   if (extra > 0) {
@@ -755,14 +761,14 @@ export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'rema
   if (issues.some((i) => i.severity === 'error')) r = a;
 
   // Growth at the outermost edge makes the design larger than the size that was asked for: say so.
-  const b0 = bounds(a), b1 = bounds(r);
+  const b0 = bounds(drawing), b1 = bounds(r);
   if (b0 && b1) {
     const w0 = b0.max[0] - b0.min[0], h0 = b0.max[1] - b0.min[1], w1 = b1.max[0] - b1.min[0], h1 = b1.max[1] - b1.min[1];
     if (w1 - w0 > 0.01 || h1 - h0 > 0.01)
       issues.push({ severity: 'info', code: 'thicken-size', message: `Thickening made the design ${fmt(w1)} × ${fmt(h1)} mm (drawn at ${fmt(w0)} × ${fmt(h0)} mm), because thin parts at its outer edge grew. Reduce the size slightly if the outer dimension must be exact.` });
   }
 
-  const added = difference(r, a);
+  const added = difference(r, drawing);
   return { regions: r, added, addedAreaMm2: totalArea(added), iterations, issues };
 }
 

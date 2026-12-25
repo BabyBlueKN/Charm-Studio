@@ -10,9 +10,12 @@ export function matcher(products: FilamentProduct[], owned: OwnedFilament[]) {
   const all = plainSpools(products);
   const have = new Set(owned.map(o => o.productId + '/' + o.colour));
   const mine = all.filter(s => have.has(s.productId + '/' + s.colour));
+  // PLA stands first (owner, 2026-12-24): one's own, then any. Another material only where it is near and no PLA is.
+  const pla = (list: typeof all) => list.filter((s) => s.type === 'PLA');
+  const order = [pla(mine), pla(all), mine, all];
   return (hex: string) => {
-    const own = nearestSpools(hex, mine, 1)[0];
-    const spool = own && own.distance <= splitterDefaults.filaments.close ? own.spool : nearestSpools(hex, all, 1)[0]!.spool;
+    const near = order.map((list) => nearestSpools(hex, list, 1)[0]);
+    const { spool } = near.find((m) => m && m.distance <= splitterDefaults.filaments.close) ?? near[1] ?? near[3]!;
     const product = products.find(f => f.id === spool.productId)!;
     return slotFor(product, product.colours.find(c => c.name === spool.colour)!);
   };

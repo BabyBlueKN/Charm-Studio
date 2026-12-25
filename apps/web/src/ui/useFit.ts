@@ -18,9 +18,10 @@ export function useFit<T extends HTMLElement>(max: number, content: string): [Re
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = (why = '') => setWidth(`${el.clientWidth}${why}`);
+    // Larger letters make what is in it wider, but not the bar itself.
+    const measure = (why = '') => setWidth(`${el.clientWidth} ${getComputedStyle(el).getPropertyValue('--fs-md')}${why}`);
     const seen = new ResizeObserver(() => measure());
-    seen.observe(el);
+    for (const e of [el, ...el.children]) seen.observe(e);
     // A font that arrives late changes every width.
     void document.fonts?.ready.then(() => measure('f'));
     return () => seen.disconnect();

@@ -1,5 +1,5 @@
 /** The folder for designs (W-27). Each point of the threat list in docs/design/PHONE_AND_COMPUTER.md has its test here, with its letter. */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, parseProject, serializeProject } from '@charm-studio/document';
 import { DESIGNS_PATH as AT, DesignFolder, designRequests, designSettings, LIMITS, LISTS, listsSetting, type Limits } from './designFolder';
+import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventory/filaments';
+import { jobOf, JOBS, type Job } from '../apps/web/src/inventory/jobs';
+import { readSent, toSend } from '../apps/web/src/inventory/table';
 import { readShapesFile } from '../apps/web/src/state/shapesFile';
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
@@ -295,23 +298,29 @@ describe('who may ask', () => {
 // ---------------------------------------------------------------- My filaments and My shapes
 
 const T = Date.parse('2026-12-24T10:00:00Z'), S1 = `s_${'1'.repeat(14)}`, S2 = `s_${'2'.repeat(14)}`;
-const roll = (colour: string, rolls = 1, at = T) => ({ productId: 'v:made-up', colour, rolls, at });
-const rolls = (filaments: object[], removed: object[] = []) => ({ format: 'charm-studio-filaments', version: 1, filaments, removed });
+const plain = (over: Partial<Filament>): Filament => ({ ...NEW_FILAMENT, brand: 'Acme', product: 'PLA Glow', material: 'PLA', ...over });
+const roll = (colour: string, rolls = 1, at = T, over: Partial<Filament> = {}) => { const item = plain({ colour, rolls, ...over }); return { key: FILAMENTS.keyOf(item), at, item }; };
+const goneRoll = (colour: string, at = T) => ({ key: roll(colour).key, at });
+const rolls = (rows: object[], removed: object[] = []) => ({ format: 'charm-studio-inventory', version: 1, kind: 'filaments', rows, removed });
+/** What the folder says of the filaments: colour and rolls. */
+const inside = async (f: DesignFolder) => { const s = await f.filaments() as { rows?: { item: Filament }[] }; return s.rows?.map((r) => `${r.item.colour} ${r.item.rolls}`).sort(); };
 const square = (w = 5) => [{ outer: [[0, 0], [w, 0], [w, 5], [0, 5]], holes: [] }];
 const shape = (over: object = {}) => ({ id: S1, at: T, name: 'Star', kind: 'pieces', savedAt: '2026-12-24T10:00:00.000Z', drawing: square(), ...over });
 const send = (shapes: object[], removed: object[] = []) => ({ shapes, removed });
+const fits = (tests: object[], removed: object[] = []) => ({ format: 'charm-studio-fit-tests', version: 1, tests, removed });
+const fit = (over: object = {}) => ({ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { peg: 0.18 }, at: T, ...over });
 const at = (kind: keyof typeof LISTS) => join(folder, LISTS[kind]);
 const kept = (kind: keyof typeof LISTS) => JSON.parse(readFileSync(at(kind), 'utf8')) as Record<string, { id: string; name: string; colour: string }[]>;
 
 describe('my filaments and my shapes in the folder', () => {
-  it('are two files that the app also opens by hand, and are there after a restart', async () => {
+  it('are files that the app also opens by hand, and are there after a restart', async () => {
     const f = await DesignFolder.open(folder);
-    expect([await f.filaments(), await f.shapes()]).toEqual([rolls([]), { shapes: [], removed: [] }]);
+    expect([await f.filaments(), await f.shapes()]).toEqual([{ mark: 'none none none', ...rolls([]), bad: [] }, { shapes: [], removed: [] }]);
     expect(files()).toEqual([]); // looking makes no file
-    await f.joinFilaments(rolls([roll('Plum', 2), roll('Mint')], [{ productId: 'v:made-up', colour: 'Sand', at: T }]));
+    await f.joinFilaments(rolls([roll('Plum', 2), roll('Mint')], [goneRoll('Sand')]));
     await f.joinShapes(send([shape()], [{ id: S2, at: T }]));
-    expect(files()).toEqual(['my-filaments.json', 'my-shapes.json']);
-    expect(parseSaved(readFileSync(at('filaments'), 'utf8'))).toEqual(['Mint 1', 'Plum 2']);
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-shapes.json']);
+    expect(csv().split('\r\n')).toEqual(['\uFEFFBrand,Product,Material,Colour,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes', 'Acme,PLA Glow,PLA,Plum,,,2,1000,,,,,', 'Acme,PLA Glow,PLA,Mint,,,1,1000,,,,,', '']);
     expect(readShapesFile(readFileSync(at('shapes'), 'utf8'), new Date()).shapes.map((s) => s.name)).toEqual(['Star']);
     const g = await DesignFolder.open(folder);
     expect(await g.filaments()).toEqual(await f.filaments());
@@ -321,7 +330,7 @@ describe('my filaments and my shapes in the folder', () => {
     expect((await g.list()).designs).toEqual([]);
   });
 
-  it('A: only these two names: nothing that is sent is part of a path', async () => {
+  it('A: only these names: nothing that is sent is part of a path', async () => {
     const f = await DesignFolder.open(folder);
     for (const id of ['../secret', `${S1}/../../secret`, 'my-shapes', `${S1}\0`, `${S1}\n`, 'old-1-\n', 'old-x-a', 'CON', '__proto__', '', null, 7]) {
       expect(() => f.joinShapes(send([shape({ id })])), String(id)).toThrow('not-a-design');
@@ -330,8 +339,8 @@ describe('my filaments and my shapes in the folder', () => {
     }
     // An id from before may hold any name; it stays inside the file.
     await f.joinShapes(send([shape({ id: 'old-5-../../secret' })]));
-    await f.joinFilaments(rolls([{ productId: '../../secret', colour: 'C:\\secret', rolls: 1, at: T }]));
-    expect([files(), readdirSync(root)]).toEqual([['my-filaments.json', 'my-shapes.json'], ['Charm Studio']]);
+    await f.joinFilaments(rolls([roll('C:\\secret', 1, T, { product: '../../secret' })]));
+    expect([files(), readdirSync(root)]).toEqual([['Filaments.csv', 'filaments-times.json', 'my-shapes.json'], ['Charm Studio']]);
   });
 
   it('B: a link in the place of a file is not read and not written through', async () => {
@@ -353,8 +362,8 @@ describe('my filaments and my shapes in the folder', () => {
 
   it('C: takes only lists and drawings the app can read, and writes only what was read', async () => {
     const f = await DesignFolder.open(folder);
-    for (const bad of [null, [], {}, { ...rolls([]), format: 'x' }, { ...rolls([]), version: 2 }, rolls([roll('')]), rolls([roll('a\nb')]), rolls([roll('x'.repeat(201))]), rolls([roll('Plum', 0)]), rolls([roll('Plum', 1.5)]), rolls([roll('Plum', 100)]),
-      rolls([roll('Plum', 1, 0)]), rolls([roll('Plum', 1, 1e15)]), rolls([roll('Plum', 1, NaN)]), rolls([{ ...roll('Plum'), productId: 5 }]), rolls([], [{ productId: 'a', colour: 'b' }]), rolls([roll('Plum'), 5 as unknown as object])]) {
+    for (const bad of [null, [], {}, { ...rolls([]), format: 'x' }, { ...rolls([]), version: 2 }, rolls([roll('', 1, T, { product: '', material: '' })]), rolls([roll('a\nb')]), rolls([roll('x'.repeat(201))]), rolls([roll('Plum', -1)]), rolls([roll('Plum', 1.5)]), rolls([roll('Plum', 100)]),
+      rolls([roll('Plum', 1, 0)]), rolls([roll('Plum', 1, 1e15)]), rolls([roll('Plum', 1, NaN)]), rolls([{ ...roll('Plum'), key: 5 }]), rolls([{ ...roll('Plum'), key: 'another' }]), rolls([], [{ key: 'a' }]), rolls([roll('Plum'), 5 as unknown as object])]) {
       expect(() => f.joinFilaments(bad), JSON.stringify(bad)).toThrow('not-a-design');
     }
     for (const bad of [{}, { shapes: [], removed: 1 }, send([5 as unknown as object]), send([], [{ id: S1, at: 0 }]), send([], [{ id: S1, at: '5' }])]) expect(() => f.joinShapes(bad), JSON.stringify(bad)).toThrow('not-a-design');
@@ -362,9 +371,10 @@ describe('my filaments and my shapes in the folder', () => {
     // One drawing that is none is named and left out; the others are taken.
     const wrong = [{ drawing: '<svg onload="x"/>' }, { drawing: [] }, { drawing: [{ outer: [[0, 0], [1, 1]], holes: [] }] }, { kind: 'cookie' }, { kind: 'script' }, { name: 'a\u0000b' }, { name: 'x'.repeat(61) }, { savedAt: 'today' }, { at: 1.5 }];
     expect(await f.joinShapes(send([...wrong.map((w, i) => shape({ id: `s_${String(i).padStart(14, 'a')}`, ...w })), shape()]))).toMatchObject({ shapes: [{ id: S1 }], refused: wrong.map((_, i) => `s_${String(i).padStart(14, 'a')}`) });
-    await f.joinFilaments(rolls([{ ...roll('Plum'), note: 'more', __proto__: { x: 1 } }]));
+    await f.joinFilaments(rolls([{ ...roll('Plum'), note: 'more', item: { ...roll('Plum').item, script: 'more' } }]));
     await f.joinShapes(send([shape({ id: S2, name: 'Moon', picture: { outline: '"><script>' }, more: 'x' })]));
     for (const kind of ['filaments', 'shapes'] as const) expect(readFileSync(at(kind), 'utf8')).not.toMatch(/note|more|script|picture/);
+    expect(readFileSync(at('times'), 'utf8')).not.toMatch(/"note"|script/);
     // The picture is drawn here, never taken from the device.
     expect((await f.readShapes([S2])).shapes[0]!.picture.outline).toMatch(/^[-MLZ0-9. ]+$/);
   });
@@ -374,7 +384,7 @@ describe('my filaments and my shapes in the folder', () => {
     const many = Array.from({ length: 1200 }, (_, i) => roll(`Colour ${i}`));
     await f.joinFilaments(rolls(many));
     const was = readFileSync(at('filaments'), 'utf8');
-    await expect(f.joinFilaments(rolls(many.map((r) => ({ ...r, colour: `${r.colour} b` }))))).rejects.toEqual(word('full'));
+    await expect(f.joinFilaments(rolls(many.map((r) => roll(`${r.item.colour} b`))))).rejects.toEqual(word('full'));
     expect(() => f.joinFilaments(rolls(Array.from({ length: 2001 }, (_, i) => roll(`${i}`))))).toThrow('not-a-design');
     expect(readFileSync(at('filaments'), 'utf8')).toBe(was);
     const more = Array.from({ length: 300 }, (_, i) => shape({ id: `s_${String(i).padStart(14, '0')}`, name: `Shape ${i}`, drawing: square(i + 1) }));
@@ -394,31 +404,40 @@ describe('my filaments and my shapes in the folder', () => {
     const f = await DesignFolder.open(folder);
     await f.joinFilaments(rolls([roll('Plum'), roll('Mint')]));
     await f.joinShapes(send([shape()], [{ id: S2, at: T }]));
-    const good = { filaments: readFileSync(at('filaments'), 'utf8'), shapes: readFileSync(at('shapes'), 'utf8') };
-    for (const kind of ['filaments', 'shapes'] as const) {
+    const good = { shapes: readFileSync(at('shapes'), 'utf8') };
+    // A CSV that is no list of filaments: told why, and not touched.
+    const list = csv();
+    for (const [bad, why] of [['', 'empty'], ['{"a":1}', 'head'], [`${list}Acme,"PLA`, 'quote'], ['one\r\ntwo', 'head'], [`Brand,Product\n${'a,b\n'.repeat(2001)}`, 'long'], ['x'.repeat(LIMITS.filaments + 1), 'long']]) {
+      writeFileSync(at('filaments'), bad!);
+      expect(await f.filaments(), why).toMatchObject({ fault: why });
+      await expect(f.joinFilaments(rolls([roll('Sky')]))).rejects.toEqual(word('broken'));
+      expect(readFileSync(at('filaments'), 'utf8') === bad, why).toBe(true);
+    }
+    writeFileSync(at('filaments'), list);
+    for (const kind of ['shapes'] as const) {
       const one = (JSON.parse(good[kind]) as Record<string, object[]>)[kind]![0]!;
       for (const bad of ['', '{', good[kind].slice(0, -8), 'null', '[]', good[kind].replace('"version": 1', '"version": 2').replace('"version":1', '"version":2'), good[kind].replace(/"at": ?\d+/, '"at":"x"'), JSON.stringify({ ...JSON.parse(good[kind]), [kind]: [one, 5] })]) {
         writeFileSync(at(kind), bad);
-        await expect(kind === 'shapes' ? f.shapes() : f.filaments(), bad.slice(0, 40)).rejects.toEqual(word('broken'));
-        await expect(kind === 'shapes' ? f.joinShapes(send([shape({ at: T + 5, name: 'New' })])) : f.joinFilaments(rolls([roll('Sky')]))).rejects.toEqual(word('broken'));
+        await expect(f.shapes(), bad.slice(0, 40)).rejects.toEqual(word('broken'));
+        await expect(f.joinShapes(send([shape({ at: T + 5, name: 'New' })]))).rejects.toEqual(word('broken'));
         expect(readFileSync(at(kind), 'utf8')).toBe(bad);
       }
       writeFileSync(at(kind), good[kind]);
     }
     // Whole again, it goes on. The designs never stopped.
-    expect((await f.filaments() as { filaments: object[] }).filaments).toHaveLength(2);
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 1']);
     await f.save(card(), null, design());
-    for (const half of ['my-filaments.0123456789abcdef.tmp', 'my-shapes.0123456789abcdef.tmp']) writeFileSync(join(folder, half), '{');
+    for (const half of ['Filaments.0123456789abcdef.tmp', 'filaments-times.0123456789abcdef.tmp', 'my-shapes.0123456789abcdef.tmp']) writeFileSync(join(folder, half), '{');
     writeFileSync(join(folder, 'my-notes.0123456789abcdef.tmp'), 'of the owner');
     await DesignFolder.open(folder);
-    expect(files()).toEqual(['my-filaments.json', 'my-notes.0123456789abcdef.tmp', 'my-shapes.json', `${A}.wcad`].sort());
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-notes.0123456789abcdef.tmp', 'my-shapes.json', `${A}.wcad`].sort());
   });
 
   it('F: two devices at once lose nothing, and the same sent twice counts once', async () => {
     const f = await DesignFolder.open(folder), colours = Array.from({ length: 20 }, (_, i) => `Colour ${i}`);
     await Promise.all(colours.map((c) => f.joinFilaments(rolls([roll(c)]))));
     await Promise.all(colours.map((c, i) => f.joinShapes(send([shape({ id: `s_${String(i).padStart(14, '0')}`, name: c, drawing: square(i + 1) })]))));
-    expect([kept('filaments').filaments!.length, kept('shapes').shapes!.length]).toEqual([20, 20]);
+    expect([(await inside(f))!.length, kept('shapes').shapes!.length]).toEqual([20, 20]);
     const was = readFileSync(at('shapes'), 'utf8');
     await f.joinShapes(send([shape({ id: `s_${'0'.repeat(14)}`, name: 'Colour 0', drawing: square(1) })]));
     expect(readFileSync(at('shapes'), 'utf8')).toBe(was);
@@ -429,10 +448,10 @@ describe('my filaments and my shapes in the folder', () => {
     await f.joinFilaments(rolls([roll('Plum', 3)]));
     await f.joinShapes(send([shape()]));
     await f.joinFilaments(rolls([]));
-    await f.joinFilaments(rolls([roll('Plum', 1, T - 1)], [{ productId: 'v:made-up', colour: 'Plum', at: T - 1 }]));
+    await f.joinFilaments(rolls([roll('Plum', 1, T - 1)], [goneRoll('Plum', T - 1)]));
     await f.joinShapes(send([]));
     await f.joinShapes(send([shape({ at: T + 1, name: 'New name', drawing: square(99) })], [{ id: S1, at: T - 1 }]));
-    expect(kept('filaments').filaments).toMatchObject([{ colour: 'Plum', rolls: 3 }]);
+    expect(await inside(f)).toEqual(['Plum 3']);
     expect((await f.readShapes([S1])).shapes.map((s) => [s.name, s.text])).toEqual([['New name', JSON.stringify(square())]]);
   });
 
@@ -452,53 +471,204 @@ describe('my filaments and my shapes in the folder', () => {
   });
 });
 
-/** As "Open a list" reads it. */
-const parseSaved = (text: string) => (JSON.parse(text) as { filaments: { colour: string; rolls: number }[] }).filaments.map((r) => `${r.colour} ${r.rolls}`).sort();
+describe('the fit tests in the folder (W-70b)', () => {
+  it('are one small file of a fixed name, joined with what is there, and nothing that is sent is part of a path', async () => {
+    const f = await DesignFolder.open(folder);
+    expect([await f.fits(), files()]).toEqual([fits([]), []]);
+    await f.joinFits(fits([fit(), fit({ printerId: '../../secret', productId: 'C:\\secret' })]));
+    await f.joinFits(fits([fit({ at: T - 1, gaps: { peg: 0.3 } })]));
+    await f.joinFits(fits([]));
+    expect([files(), readdirSync(root)]).toEqual([['my-fit-tests.json'], ['Charm Studio']]);
+    expect(kept('fits').tests).toHaveLength(2);
+    expect(kept('fits').tests![0]).toEqual(fit());
+    expect(await (await DesignFolder.open(folder)).fits()).toEqual(await f.fits());
+    // Fields that are none of a test are not kept.
+    await f.joinFits(fits([fit({ at: T + 1, note: 'more', gaps: { peg: 0.2, script: 1 } })]));
+    expect(readFileSync(at('fits'), 'utf8')).not.toMatch(/note|script/);
+    expect((await f.list()).designs).toEqual([]);
+  });
+  it('refuses what is no test, a link in its place, a damaged file, and one that would get too big', async () => {
+    const f = await DesignFolder.open(folder), good = async () => f.joinFits(fits([fit()]));
+    for (const bad of [null, [], {}, fits([fit({ gaps: { peg: 9 } })]), fits([fit({ gaps: {} })]), fits([fit({ printerId: 'x'.repeat(61) })]), fits(Array.from({ length: 501 }, (_, i) => fit({ productId: `p${i}` })))]) expect(() => f.joinFits(bad), JSON.stringify(bad)?.slice(0, 80)).toThrow('not-a-design');
+    expect(files()).toEqual([]);
+    for (const from of [0, 300]) await f.joinFits(fits(Array.from({ length: from ? 200 : 300 }, (_, i) => fit({ productId: `p${from + i}` }))));
+    await expect(f.joinFits(fits([fit()]))).rejects.toEqual(word('full'));
+    writeFileSync(at('fits'), '{"format":"charm-studio-fit-tests"');
+    await expect(good()).rejects.toEqual(word('broken'));
+    rmSync(at('fits'));
+    mkdirSync(join(root, 'outside'));
+    symlinkSync(join(root, 'outside'), at('fits'), 'junction');
+    await expect(good()).rejects.toEqual(word('broken'));
+    expect(readdirSync(join(root, 'outside'))).toEqual([]);
+  });
+});
+
+const csv = () => readFileSync(at('filaments'), 'utf8');
+
+describe('Filaments.csv, changed by hand (W-71)', () => {
+  /** Saved by Excel or an editor, at this time. */
+  const byHand = (text: string, time: number) => { writeFileSync(at('filaments'), text); utimesSync(at('filaments'), time / 1000, time / 1000); };
+  const old = (filaments: object[], removed: object[] = []) => JSON.stringify({ format: 'charm-studio-filaments', version: 1, filaments, removed });
+
+  it('what was changed, added or taken out by hand is in the answer and stays; a copy of what was taken out is kept', async () => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000);
+    await f.joinFilaments(rolls([roll('Plum', 2), roll('Mint'), roll('Sand')]));
+    byHand(`${csv().replace('Plum,,,2', 'Plum,,,5').replace(/Acme.*Mint.*\r\n/, '')}Other;x\r\nBrandless,PETG,PETG,Sky,#1F79E5,,1,750,300,,,,\r\n`, T + 50_000);
+    const said = await f.filaments() as unknown as { rows: { at: number; item: Filament }[]; removed: object[]; bad: object[] };
+    expect(await inside(f)).toEqual(['Plum 5', 'Sand 1', 'Sky 1']);
+    expect(said.removed).toEqual([goneRoll('Mint', T + 50_000)]);
+    expect(said.rows.map((r) => [r.item.colour, r.at])).toEqual([['Plum', T + 50_000], ['Sand', T], ['Sky', T + 50_000]]);
+    expect(said.bad).toHaveLength(1);
+    expect(gone().filter((n) => /^Filaments\.\d{13}\.csv$/.test(n))).toHaveLength(1);
+    expect(readFileSync(join(folder, 'deleted', gone().find((n) => n.startsWith('Filaments'))!), 'utf8')).toContain('Mint');
+    // A later change of a device counts, an earlier one does not; the line nobody can read is still there.
+    await f.joinFilaments(rolls([roll('Plum', 1, T + 10), roll('Sand', 7, T + 90_000)]));
+    expect(await inside(f)).toEqual(['Plum 5', 'Sand 7', 'Sky 1']);
+    expect(csv()).toContain('\r\nOther;x\r\n');
+    // The same after a restart.
+    expect(await inside(await DesignFolder.open(folder))).toEqual(['Plum 5', 'Sand 7', 'Sky 1']);
+  });
+
+  it('a device that has seen it hears only that; nothing is written when nothing is new', async () => {
+    const f = await DesignFolder.open(folder);
+    const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)])), was = statSync(at('filaments')).mtimeMs;
+    expect(await f.joinFilaments({ ...rolls([]), mark })).toEqual({ mark, same: true });
+    await f.joinFilaments(rolls([roll('Plum', 2)]));
+    expect(statSync(at('filaments')).mtimeMs).toBe(was);
+    byHand(csv().replace(',2,', ',3,'), T + 60_000);
+    expect(await f.joinFilaments({ ...rolls([]), mark })).not.toHaveProperty('same');
+  });
+
+  it('the times lost or broken: the rows stay, and the broken file is kept', async () => {
+    const f = await DesignFolder.open(folder);
+    await f.joinFilaments(rolls([roll('Plum', 2)]));
+    writeFileSync(at('times'), '{"half');
+    expect(await inside(f)).toEqual(['Plum 2']);
+    expect(gone().some((n) => n.startsWith('filaments-times.'))).toBe(true);
+    rmSync(at('times'));
+    expect(await inside(f)).toEqual(['Plum 2']);
+    // The CSV itself lost: made again.
+    rmSync(at('filaments'));
+    expect(await inside(f)).toEqual(['Plum 2']);
+    expect(csv()).toContain('Plum');
+  });
+
+  it('open in Excel: says so, changes nothing, and takes it when it is closed', async () => {
+    const f = await DesignFolder.open(folder);
+    await f.joinFilaments(rolls([roll('Plum')]));
+    const was = csv();
+    // What Windows answers when another program holds the file.
+    const held = vi.spyOn(f as unknown as { write: (...a: unknown[]) => Promise<void> }, 'write').mockRejectedValue(Object.assign(new Error('held'), { code: 'EBUSY' }));
+    await expect(f.joinFilaments(rolls([roll('Sky')]))).rejects.toMatchObject({ code: 423, word: 'open' });
+    expect(csv()).toBe(was);
+    held.mockRestore();
+    const shut = vi.spyOn(f as unknown as { bytes: (...a: unknown[]) => Promise<Buffer> }, 'bytes').mockRejectedValue(Object.assign(new Error('held'), { code: 'EBUSY' }));
+    writeFileSync(at('filaments'), was.replace('Plum', 'Plum red'));
+    await expect(f.filaments()).rejects.toMatchObject({ code: 423, word: 'open' });
+    shut.mockRestore();
+    writeFileSync(at('filaments'), was);
+    await f.joinFilaments(rolls([roll('Sky')]));
+    expect(await inside(f)).toEqual(['Plum 1', 'Sky 1']);
+  });
+
+  it('takes the list of before over once, by the names of the catalogue, and keeps its file for good', async () => {
+    let now = T;
+    mkdirSync(folder);
+    writeFileSync(at('before'), old([{ productId: 'GFA00', colour: 'Jade White', rolls: 2, at: T - 5 }, { productId: 'v:gone', colour: 'Sky', rolls: 1, at: 1 }], [{ productId: 'GFA00', colour: 'Black', at: T - 9 }]));
+    const f = await DesignFolder.open(folder, LIMITS, () => now);
+    expect(await inside(f)).toEqual(['Jade White 2', 'Sky 1']);
+    expect(csv()).toContain('Bambu Lab,PLA Basic,PLA,Jade White,#FFFFFF,10100,2,1000,,');
+    expect([existsSync(at('before')), gone().filter((n) => n.startsWith('my-filaments.'))]).toEqual([false, [`my-filaments.${T}.json`]]);
+    now += 400 * 86_400_000;
+    await DesignFolder.open(folder, LIMITS, () => now);
+    expect(gone()).toContain(`my-filaments.${T}.json`);
+    // One that cannot be read stays where it is.
+    writeFileSync(at('before'), '{"half');
+    expect(await inside(f)).toEqual(['Jade White 2', 'Sky 1']);
+    expect(existsSync(at('before'))).toBe(true);
+  });
+
+  it('nothing that a device sends runs in Excel', async () => {
+    const f = await DesignFolder.open(folder);
+    await f.joinFilaments(rolls([roll('=1+1', 1, T, { notes: '=HYPERLINK("http://x")', shop: '@SUM(A1)', more: { '=cmd': '+1' } })]));
+    expect(csv().replace(/^\uFEFF/, '').split(/\r\n|,/).filter((c) => /^"?[=+@-]/.test(c))).toEqual([]);
+    expect(await inside(f)).toEqual(['=1+1 1']);
+  });
+});
+
+describe('saved prints that wait (W-71)', () => {
+  const job = (id: string, grams: number): Job => jobOf({ id, name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: 'Example', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams }] })!;
+  const sent = (rows: [Job, number][], removed: { key: string; at: number }[] = []) => ({ ...toSend(JOBS, []), rows: rows.map(([item, at]) => ({ key: item.id, at, item })), removed }) as unknown as Record<string, unknown>;
+
+  it('are joined from two devices, each design once, and stay after a restart', async () => {
+    const f = await DesignFolder.open(folder);
+    await Promise.all([f.joinPrints(sent([[job('design a', 84), 10]])), f.joinPrints(sent([[job('design a', 90), 20], [job('design b', 12), 5]]))]);
+    await f.joinPrints(sent([], [{ key: 'design b', at: 30 }]));
+    // An earlier list takes nothing away and brings nothing back.
+    await f.joinPrints(sent([[job('design a', 84), 10], [job('design b', 12), 5]]));
+    const there = readSent(JOBS, await (await DesignFolder.open(folder)).prints())!;
+    expect([...there.values()].map((e) => [e.key, e.at, e.item?.uses[0]!.grams])).toEqual([['design a', 20, 90], ['design b', 30, undefined]]);
+    expect(files()).toEqual(['saved-prints.json']);
+  });
+
+  it('C, D and E: only what the app can read, not too many, and a broken file is never replaced', async () => {
+    const f = await DesignFolder.open(folder), good = job('design a', 84);
+    for (const bad of [{}, { ...sent([]), kind: 'filaments' }, sent([[{ ...good, id: '../a\n' } as Job, 1]]), sent([[{ ...good, uses: [{ of: { ...good.uses[0]!.of, hex: 'url(x)' }, grams: 1 }] }, 1]]), sent([[{ ...good, uses: [{ ...good.uses[0]!, grams: -1 }] }, 1]]), sent([[{ ...good, uses: [{ ...good.uses[0]!, more: 1 }] } as unknown as Job, 1]])]) {
+      expect(() => f.joinPrints(bad), JSON.stringify(bad)).toThrow('not-a-design');
+    }
+    await f.joinPrints(sent(Array.from({ length: JOBS.most }, (_, i): [Job, number] => [job(`design ${i}`, 1), 1])));
+    await expect(f.joinPrints(sent([[good, 1]]))).rejects.toEqual(word('full'));
+    writeFileSync(join(folder, LISTS.prints), '{"format":');
+    await expect(f.joinPrints(sent([[good, 1]]))).rejects.toEqual(word('broken'));
+    expect(readFileSync(join(folder, LISTS.prints), 'utf8')).toBe('{"format":');
+  });
+});
 
 describe('who may ask for my filaments and my shapes', () => {
-  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read']] as const;
+  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints'], ['GET', '/fits'], ['POST', '/fits']] as const;
   const all = async (s: Awaited<ReturnType<typeof serve>>, over: Record<string, string | undefined>) => {
     const codes = [];
-    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : { ids: [S1] }))).code);
+    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
     return codes;
   };
 
   it('the owner, at the address of the app', async () => {
     const s = await serve({}, true, true);
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true,"lists":true}');
-    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200]);
-    expect(files()).toEqual(['my-filaments.json', 'my-shapes.json']);
+    expect(await all(s, {})).toEqual(paths.map(() => 200));
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json', 'saved-prints.json']);
     // The designs work beside them.
     expect((await s.save()).code).toBe(200);
   });
 
   it('G and H: nobody else, nobody from Funnel, and no other website', async () => {
-    const s = await serve({}, true, true), no = [403, 403, 403, 403, 403];
+    const s = await serve({}, true, true), no = paths.map(() => 403);
     for (const over of [{ 'Tailscale-User-Login': undefined }, { 'Tailscale-User-Login': 'other@example.com' }, { 'Tailscale-Funnel-Request': '?1' }, { Origin: 'https://evil.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': undefined }, { 'X-Charm-Designs': undefined }, { Host: 'evil.example' }]) {
       expect(await all(s, over), JSON.stringify(over)).toEqual(no);
     }
     expect((await s.ask('GET', '/__charm_status', { ...s.good, 'Tailscale-User-Login': 'other@example.com' })).body).toBe('{}');
-    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual([200, 200, 415, 415, 415]);
+    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual(paths.map(([method]) => (method === 'GET' ? 200 : 415)));
     for (const method of ['PUT', 'DELETE', 'PATCH']) expect((await s.ask(method, `${AT}/filaments`, s.writes)).code).toBe(405);
     expect(files()).toEqual([]);
   });
 
   it('D: too much in one go is not read to its end', async () => {
-    const s = await serve({ filaments: 1000, shapes: 1000 }, true, true), long = 'x'.repeat(5000);
-    for (const p of ['/filaments', '/shapes', '/shapes/read']) expect((await s.ask('POST', `${AT}${p}`, s.writes, JSON.stringify({ long }))).code, p).toBe(413);
+    const s = await serve({ filaments: 1000, prints: 1000, shapes: 1000 }, true, true), long = 'x'.repeat(5000);
+    for (const p of ['/filaments', '/prints', '/shapes', '/shapes/read']) expect((await s.ask('POST', `${AT}${p}`, s.writes, JSON.stringify({ long }))).code, p).toBe(413);
   });
 
   it('I and J: answers are data only, and neither they nor the log hold a path, a name or the login', async () => {
     const logs = (['log', 'info', 'warn', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => undefined));
     const s = await serve({}, true, true);
-    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200]);
+    expect(await all(s, {})).toEqual(paths.map(() => 200));
     const read = await s.ask('GET', `${AT}/filaments`, s.good);
     expect(read.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin' });
     expect(read.headers['content-disposition']).toContain('attachment');
     writeFileSync(at('filaments'), '{"secret');
     writeFileSync(at('shapes'), '{"secret');
     const bad = [await s.ask('GET', `${AT}/filaments`, s.good), await s.ask('GET', `${AT}/shapes`, s.good), await s.ask('POST', `${AT}/filaments`, s.writes, '{"secret'), await s.ask('POST', `${AT}/shapes`, s.writes, '{"shapes":["secret"],"removed":[]}')];
-    expect(bad.map((r) => [r.code, r.body])).toEqual([[409, '{"error":"broken"}'], [409, '{"error":"broken"}'], [422, '{"error":"not-a-design"}'], [422, '{"error":"not-a-design"}']]);
+    expect(JSON.parse(bad[0]!.body)).toEqual({ mark: expect.any(String) as unknown, fault: 'head', line: 1 });
+    expect(bad.slice(1).map((r) => [r.code, r.body])).toEqual([[409, '{"error":"broken"}'], [422, '{"error":"not-a-design"}'], [422, '{"error":"not-a-design"}']]);
     expect(logs.flatMap((l) => l.mock.calls)).toEqual([]);
     logs.forEach((l) => l.mockRestore());
   });
@@ -506,7 +676,7 @@ describe('who may ask for my filaments and my shapes', () => {
   it('K: off unless its own switch says so, also when the designs are on', async () => {
     const s = await serve();
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true}');
-    expect(await all(s, {})).toEqual([404, 404, 404, 404, 404]);
+    expect(await all(s, {})).toEqual(paths.map(() => 404));
     expect(files()).toEqual([]);
     expect([listsSetting({}), listsSetting({ CHARM_DESIGNS_LISTS: ' ' }), listsSetting({ CHARM_DESIGNS_LISTS: 'on' })]).toEqual([false, false, true]);
     for (const wrong of ['1', 'true', 'off', 'ON']) expect(() => listsSetting({ CHARM_DESIGNS_LISTS: wrong })).toThrow('CHARM_DESIGNS_LISTS');

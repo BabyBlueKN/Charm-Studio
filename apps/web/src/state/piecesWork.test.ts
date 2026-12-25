@@ -1,6 +1,6 @@
 /**
  * Thickness and smoothness for every line of a whole picture at once, against the pieces from before
- * this was made quicker (24 December 2026), and the work that it takes. Seconds say little on a busy
+ * this was made quicker (24 December 2026; stored anew that day, when the middle of a line was found more exactly), and the work that it takes. Seconds say little on a busy
  * computer; the points and edges that the clipper goes through do not depend on it.
  */
 import { readFileSync } from 'node:fs';

@@ -48,6 +48,13 @@ async function openExport(page: Page) {
   await expect(page.getByTestId('export-dialog')).toBeVisible();
 }
 
+/** The 3D Editor has no steps of a cookie: there it is in the Export menu. */
+async function openExportInEditor(page: Page) {
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId('export-bambu').click();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
+}
+
 async function save(page: Page) {
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
   const next = page.waitForEvent('download');
@@ -157,7 +164,7 @@ test('a first-time user chooses a printer, saves the set and sees what to do nex
   await page.getByTestId('export-more').locator('summary').click();
   await page.getByTestId('export-all-tools').click();
   await expect(page.getByTestId('printing-tab-plates')).toHaveAttribute('aria-selected', 'true');
-  await openExport(page);
+  await openExportInEditor(page);
   await expect(page.getByTestId('export-dialog')).toContainText('Native preset required');
   const full = await save(page);
   expect(full.name).toBe(simple.name);
@@ -188,7 +195,7 @@ test('a printer chosen in simple mode saves the same parts and settings as in al
   await other.getByTestId('printer-apply').click();
   await expect(other.getByTestId('printer-apply')).toBeDisabled();
   await other.keyboard.press('Escape');
-  await openExport(other);
+  await openExportInEditor(other);
   const full = await save(other);
   await context.close();
   expect(full.name).toBe(simple.name);

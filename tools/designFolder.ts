@@ -6,16 +6,20 @@
  * never reads whole designs and the two can never disagree. A save names the version it replaces and is refused when the folder has
  * another one. Nothing here logs, and no answer holds a path or what went wrong inside.
  *
- * With a switch of its own it also keeps My filaments and My shapes, in two files of fixed names. A device sends only what it changed,
- * and that is joined with the file here (apps/web/src/state/joinLists.ts), one after another, so no list ever replaces another one.
+ * With a switch of its own it also keeps the filaments of the Inventory, My shapes and the fit tests, in files of fixed names. A device sends only what
+ * it changed, and that is joined with the file here, one after another, so no list ever replaces another one. Filaments.csv is also
+ * changed by hand (docs/design/INVENTORY.md): what is new in it since it was last read counts as changed when it was saved.
  */
 import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { parseProject, serializeProject } from '@charm-studio/document';
-import { isShapeId, joinRolls, joinShapes, noShapes, readGone, readRolls, readShapes, readWholeShape, rollsFile, shapesFile, type GoneShape, type Rolls, type Shape, type Shapes } from '../apps/web/src/state/joinLists';
-import { OWNED_MAX } from '../apps/web/src/printing/ownedLimits';
+import { decodeText } from '../apps/web/src/inventory/csv';
+import { FILAMENTS, type Filament } from '../apps/web/src/inventory/filaments';
+import { JOBS, type Job } from '../apps/web/src/inventory/jobs';
+import { badLines, join as joinRows, keyed, live, readSent, readTable, seenInFile, toSend, writeTable, type BadLine, type Entries, type Table, type TableFault } from '../apps/web/src/inventory/table';
+import { FITS_MAX, fitsFile, isEmptyFit, isShapeId, joinFits, joinShapes, noShapes, readFits, readGone, readRolls, readShapes, readWholeShape, shapesFile, type Fits, type GoneShape, type Shape, type Shapes } from '../apps/web/src/state/joinLists';
 import { SHAPES_MAX } from '@charm-studio/persistence';
 import { dataOnly, ownerOnly, ownerSettings, Refused as RefusedWith, type OwnerOnly } from './ownerOnly';
 
@@ -28,8 +32,8 @@ export const LIMITS = {
   deleted: 30 * DAY,
   /** The first line of a file, with its picture (characters). */
   card: 400_000, picture: 300_000,
-  /** My filaments and My shapes, and how much of My shapes goes in one answer (bytes). */
-  filaments: 2 * 2 ** 20, shapes: 32 * 2 ** 20, answer: 8 * 2 ** 20,
+  /** The filaments, the saved prints that wait, My shapes and the fit tests, and how much of My shapes goes in one answer (bytes). */
+  filaments: 2 * 2 ** 20, prints: 2 * 2 ** 20, shapes: 32 * 2 ** 20, fits: 2 ** 20, answer: 8 * 2 ** 20,
   requestsPerMinute: 300, uploadsAtOnce: 3,
 };
 export type Limits = typeof LIMITS;
@@ -37,14 +41,19 @@ export type Limits = typeof LIMITS;
 const ID = /^n_[0-9a-z]{14}$/;
 const LIVE = /^(n_[0-9a-z]{14})\.wcad$/;
 const GONE = /^(n_[0-9a-z]{14})\.(n_[0-9a-z]{14})\.(\d{13})\.wcad$/;
-const HALF = /^(n_[0-9a-z]{14}|my-filaments|my-shapes)\.[0-9a-f]{16}\.tmp$/;
-/** The only names of the two lists. */
-export const LISTS = { filaments: 'my-filaments.json', shapes: 'my-shapes.json' } as const;
+const HALF = /^(n_[0-9a-z]{14}|my-shapes|my-fit-tests|saved-prints|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
+/** The list as it was before lines were taken out of the file by hand. */
+const COPY = /^Filaments\.(\d{13})\.csv$/;
+/** The only names of the lists. `times`: when each row of the filaments last changed, and what was removed. `before`: the filaments until 2026-12-24, taken over once. `prints`: what was saved and not printed yet. */
+export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', prints: JOBS.file, shapes: 'my-shapes.json', fits: 'my-fit-tests.json' } as const;
 
 export interface FolderCard { id: string; version: string; name: string; about: string; savedAt: string; picture: Record<string, unknown> | null }
-type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed' | 'broken';
+type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed' | 'broken' | 'open';
 /** Said to the app: a number and one fixed word. */
 export class Refused extends RefusedWith<Word> {}
+/** What the app is told about the filaments. `bad`: lines of the file that cannot be read, or why none can. */
+export type Stock = { mark: string } & ({ same: true } | (ReturnType<typeof toSend<Filament>> & { bad: BadLine[] }) | TableFault);
+interface Stocked { mark: string; all: Entries<Filament>; table: Table<Filament> | null; text: string | null; fault: TableFault | null }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -67,11 +76,18 @@ function cardOf(c: unknown, limits: Limits): FolderCard | null {
   return { id: c.id, version: c.version, name: c.name, about: c.about, savedAt: c.savedAt, picture: pictureOf(c.picture, limits.picture) };
 }
 
+/** Excel holds the file that it shows. */
+function held(e: NodeJS.ErrnoException): never {
+  if (['EPERM', 'EACCES', 'EBUSY'].includes(e.code ?? '')) throw new Refused(423, 'open');
+  throw e;
+}
+
 export class DesignFolder {
   /** One thing at a time: what a save has checked is still so when it writes. */
   private queue: Promise<unknown> = Promise.resolve();
   private seen = new Map<string, { mark: string; card: FolderCard | null }>();
   private lists = new Map<string, { mark: string; list: unknown }>();
+  private stock: Stocked | null = null;
   private constructor(private readonly root: string, private readonly limits: Limits, private readonly now: () => number) {}
 
   /** The folder is made when it is not there, but not the folders above it. It may not be a link. */
@@ -102,7 +118,8 @@ export class DesignFolder {
   }
 
   /** Reads a plain file, never through a link; null when there is none. */
-  private async read(name: string, most: number, whole: boolean): Promise<string | null> {
+  private async read(name: string, most: number, whole: boolean): Promise<string | null> { return (await this.bytes(name, most, whole))?.toString('utf8') ?? null; }
+  private async bytes(name: string, most: number, whole: boolean): Promise<Buffer | null> {
     const at = join(this.root, name), before = await lstat(at, { bigint: true }).catch(() => null);
     if (!before?.isFile()) return null;
     const file = await open(at, 'r');
@@ -116,7 +133,7 @@ export class DesignFolder {
         if (!bytesRead) break;
         got += bytesRead;
       }
-      return bytes.subarray(0, got).toString('utf8');
+      return bytes.subarray(0, got);
     } finally {
       await file.close();
     }
@@ -138,6 +155,8 @@ export class DesignFolder {
   private async purge(): Promise<{ id: string; version: string; at: number }[]> {
     const kept = [];
     for (const e of await readdir(join(this.root, 'deleted'), { withFileTypes: true })) {
+      const copy = COPY.exec(e.name);
+      if (copy && e.isFile() && Number(copy[1]) + this.limits.deleted < this.now()) await rm(join(this.root, 'deleted', e.name), { force: true });
       const m = GONE.exec(e.name);
       if (!m || !e.isFile()) continue;
       const at = Number(m[3]);
@@ -200,7 +219,7 @@ export class DesignFolder {
     return { size, count };
   }
 
-  /** One of the two lists; `none` when there is no file yet. A file that is something else, or not whole, is never read in part and never replaced. */
+  /** A list; `none` when there is no file yet. A file that is something else, or not whole, is never read in part and never replaced. */
   private async listed<T>(name: string, most: number, none: T, reader: (v: unknown) => T | null | Promise<T | null>): Promise<T> {
     const s = await lstat(join(this.root, name)).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; return null; });
     if (!s) return none;
@@ -222,19 +241,132 @@ export class DesignFolder {
     this.lists.set(name, { mark: `${s.mtimeMs}:${s.size}:${s.ino}`, list });
   }
 
-  private rolls = () => this.listed<Rolls>(LISTS.filaments, this.limits.filaments, new Map(), readRolls);
-  /** My filaments, with the times. */
-  filaments(): Promise<object> { return this.alone(async () => rollsFile((await this.rolls()).values())); }
+  private async markOf(name: string): Promise<{ mark: string; at: number; file: boolean }> {
+    const s = await lstat(join(this.root, name)).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; return null; });
+    return s ? { mark: `${s.mtimeMs}:${s.size}:${s.ino}`, at: Math.round(s.mtimeMs), file: s.isFile() } : { mark: 'none', at: 0, file: true };
+  }
 
-  /** Join what a device has changed into it. Sent twice it counts once. */
-  joinFilaments(given: unknown): Promise<object> {
-    const more = readRolls(given);
+  /** The filaments as they are in the file now, with what was changed there by hand since it was last read. */
+  private async stocked(): Promise<Stocked> {
+    const file = await this.markOf(LISTS.filaments), times = await this.markOf(LISTS.times), old = await this.markOf(LISTS.before), mark = [file, times, old].map((m) => m.mark).join(' ');
+    if (this.stock?.mark === mark) return this.stock;
+    // A link or a folder of this name is none of ours.
+    if (![file, times, old].every((m) => m.file)) throw new Refused(409, 'broken');
+    let known: Entries<Filament> = new Map();
+    if (times.mark !== 'none') {
+      const text = await this.read(LISTS.times, this.limits.filaments * 2, true).catch(held);
+      try { known = readSent(FILAMENTS, JSON.parse(text ?? '')) ?? known; } catch { /* below */ }
+      // Only times are lost with it: the rows are in the file, and count from when that was saved. Kept, in case it was something else.
+      if (!known.size && text !== null && !/"rows": ?\[\]/.test(text)) await moved(join(this.root, LISTS.times), join(this.root, 'deleted', `filaments-times.${this.now()}.json`));
+    }
+    const broken = (fault: TableFault): Stocked => (this.stock = { mark, all: known, table: null, text: null, fault });
+    let table: Table<Filament> | null = null, text: string | null = null, all = known;
+    if (file.mark !== 'none') {
+      const bytes = await this.bytes(LISTS.filaments, this.limits.filaments, true).catch(held);
+      if (!bytes) return broken({ fault: 'long', line: 1 });
+      const read = readTable(FILAMENTS, (text = decodeText(bytes)));
+      if ('fault' in read) return broken(read);
+      table = keyed(read, known);
+      all = seenInFile(FILAMENTS, known, table, Math.min(file.at, this.now()));
+    }
+    const before = old.mark === 'none' ? null : await this.before();
+    if (before) all = joinRows(FILAMENTS, all.values(), before.values());
+    // Whatever was taken out by hand can be found again for a while.
+    if (live(known).some((e) => !all.get(e.key)?.item)) await this.write('Filaments', join('deleted', `Filaments.${this.now()}.csv`), Buffer.from(writeTable(FILAMENTS, known, null)));
+    this.stock = { mark, all, table, text, fault: null };
+    if (before || (file.mark === 'none' && live(all).length)) await this.keepStock(all);
+    else if (!sameEntries(all, known)) await this.keepTimes(all);
+    if (before) { await moved(join(this.root, LISTS.before), join(this.root, 'deleted', `my-filaments.${this.now()}.json`)); await this.marked(); }
+    return this.stock;
+  }
+
+  /** The list of before, by the names of the catalogue. Null when it cannot be read: then it stays where it is. */
+  private async before(): Promise<Entries<Filament> | null> {
+    const text = await this.read(LISTS.before, this.limits.filaments, true);
+    let rolls: ReturnType<typeof readRolls> = null;
+    try { rolls = text === null ? null : readRolls(JSON.parse(text.replace(/^\uFEFF/, ''))); } catch { /* not whole */ }
+    if (!rolls) return null;
+    // Only then: the catalogue is large, and the server needs it for nothing else.
+    const [{ fromRolls }, { mergeVendors }, { bambuCatalog }, { vendorData }] = await Promise.all([import('../apps/web/src/inventory/known'), import('@charm-studio/catalog'), import('@charm-studio/catalog/bambu'), import('@charm-studio/catalog/vendors')]);
+    return fromRolls(rolls.values(), mergeVendors(bambuCatalog, vendorData).filaments);
+  }
+
+  private async marked(): Promise<void> {
+    this.stock!.mark = (await Promise.all([LISTS.filaments, LISTS.times, LISTS.before].map((n) => this.markOf(n)))).map((m) => m.mark).join(' ');
+  }
+  private async keepTimes(all: Entries<Filament>): Promise<void> {
+    await this.write('filaments-times', LISTS.times, Buffer.from(`${JSON.stringify(toSend(FILAMENTS, all.values()))}\n`));
+    this.stock = { ...this.stock!, all };
+    await this.marked();
+  }
+  /** The file first and then the times: after a crash between the two what is new in the file counts as changed by hand, which it is as well. */
+  private async keepStock(all: Entries<Filament>): Promise<void> {
+    const { table, text, mark } = this.stock!, next = writeTable(FILAMENTS, all, table), bytes = Buffer.from(next);
+    if (next !== text) {
+      if (bytes.length > this.limits.filaments || (await this.used()).size + 2 * bytes.length > this.limits.folder) throw new Refused(507, 'full');
+      // Changed by hand while this was worked out: that is read first.
+      const still = async () => (await this.markOf(LISTS.filaments)).mark === mark.split(' ')[0];
+      await this.write('Filaments', LISTS.filaments, bytes, still).catch(held);
+      this.stock = { ...this.stock!, text: next, table: keyed(readTable(FILAMENTS, next) as Table<Filament>, all) };
+    }
+    await this.keepTimes(all);
+  }
+
+  private static stockSaid = (s: Stocked): Stock => ({ mark: s.mark, ...(s.fault ?? { ...toSend(FILAMENTS, s.all.values()), bad: s.table ? badLines(s.table) : [] }) });
+  /** The filaments, with the times. */
+  filaments(): Promise<Stock> { return this.alone(async () => DesignFolder.stockSaid(await this.stocked())); }
+
+  /** Join what a device has changed into them. Sent twice it counts once. `mark`: what the device has seen; when nothing is new it hears only that. */
+  joinFilaments(given: Record<string, unknown>): Promise<Stock> {
+    const more = readSent(FILAMENTS, given);
     if (!more) throw new Refused(422, 'not-a-design');
     return this.alone(async () => {
-      const there = await this.rolls(), all = joinRolls(there.values(), more.values()), file = rollsFile(all.values()), text = `${JSON.stringify(file, null, 1)}\n`;
-      if ([...all.values()].filter((r) => r.rolls).length > OWNED_MAX) throw new Refused(507, 'full');
-      if (text !== `${JSON.stringify(rollsFile(there.values()), null, 1)}\n`) await this.keep(LISTS.filaments, this.limits.filaments, text, all);
+      for (let i = 0; ; i++) {
+        const s = await this.stocked();
+        if (!more.size) return given.mark === s.mark ? { mark: s.mark, same: true } : DesignFolder.stockSaid(s);
+        // A file that is only half understood is never written.
+        if (s.fault) throw new Refused(409, 'broken');
+        const all = joinRows(FILAMENTS, s.all.values(), more.values());
+        if (live(all).length > FILAMENTS.most) throw new Refused(507, 'full');
+        try {
+          if (!sameEntries(all, s.all)) await this.keepStock(all);
+          return DesignFolder.stockSaid(this.stock!);
+        } catch (e) {
+          this.stock = null;
+          if (!(e instanceof Refused) || e.word !== 'changed' || i >= 3) throw e;
+        }
+      }
+    });
+  }
+
+  private tests = () => this.listed<Fits>(LISTS.fits, this.limits.fits, new Map(), readFits);
+  /** Which gap fitted on which printer, with the times. */
+  fits(): Promise<object> { return this.alone(async () => fitsFile((await this.tests()).values())); }
+  /** As `joinFilaments`. */
+  joinFits(given: unknown): Promise<object> {
+    const more = readFits(given);
+    if (!more) throw new Refused(422, 'not-a-design');
+    return this.alone(async () => {
+      const there = await this.tests(), all = joinFits(there.values(), more.values()), file = fitsFile(all.values()), text = `${JSON.stringify(file, null, 1)}\n`;
+      if ([...all.values()].filter((f) => !isEmptyFit(f)).length > FITS_MAX) throw new Refused(507, 'full');
+      if (text !== `${JSON.stringify(fitsFile(there.values()), null, 1)}\n`) await this.keep(LISTS.fits, this.limits.fits, text, all);
       return file;
+    });
+  }
+
+  private waiting = () => this.listed<Entries<Job>>(LISTS.prints, this.limits.prints, new Map(), (v) => readSent(JOBS, v));
+  /** Saved prints that wait to be printed. */
+  prints(): Promise<object> { return this.alone(async () => toSend(JOBS, (await this.waiting()).values())); }
+  /** Join what a device has changed into them. */
+  joinPrints(given: Record<string, unknown>): Promise<object> {
+    const more = readSent(JOBS, given);
+    if (!more) throw new Refused(422, 'not-a-design');
+    return this.alone(async () => {
+      const there = await this.waiting(), all = joinRows(JOBS, there.values(), more.values());
+      if (live(all).length > JOBS.most) throw new Refused(507, 'full');
+      const text = `${JSON.stringify(toSend(JOBS, all.values()))}\n`;
+      if (text !== `${JSON.stringify(toSend(JOBS, there.values()))}\n`) await this.keep(LISTS.prints, this.limits.prints, text, all);
+      return toSend(JOBS, all.values());
     });
   }
 
@@ -289,7 +421,7 @@ export class DesignFolder {
   }
 
   /** Beside it first and then in its place, in one step: a half file never has the name of a design. */
-  private async write(id: string, name: string, bytes: Buffer): Promise<void> {
+  private async write(id: string, name: string, bytes: Buffer, still?: () => Promise<boolean>): Promise<void> {
     const half = join(this.root, `${id}.${randomBytes(8).toString('hex')}.tmp`);
     try {
       const file = await open(half, 'wx', 0o600);
@@ -300,6 +432,7 @@ export class DesignFolder {
         await file.close();
       }
       await this.check();
+      if (still && !(await still())) throw new Refused(409, 'changed');
       await moved(half, join(this.root, name));
     } catch (e) {
       await rm(half, { force: true }).catch(() => undefined);
@@ -320,6 +453,8 @@ export class DesignFolder {
     });
   }
 }
+
+const sameEntries = (a: Entries<Filament>, b: Entries<Filament>): boolean => a.size === b.size && [...a].every(([k, e]) => { const o = b.get(k); return o === e || (!!o && o.at === e.at && JSON.stringify(o.item) === JSON.stringify(e.item)); });
 
 /** A virus scanner or a backup may hold a file for a moment on Windows. */
 async function moved(from: string, to: string): Promise<void> {
@@ -343,7 +478,7 @@ export function designSettings(env: Record<string, string | undefined>): DesignS
   return { folder: set.main, login: set.login, site: set.site };
 }
 
-/** My filaments and My shapes in the folder too: a switch of its own, off unless it says "on". Throws when it says something else. */
+/** The filaments, My shapes and the fit tests in the folder too: a switch of its own, off unless it says "on". Throws when it says something else. */
 export function listsSetting(env: Record<string, string | undefined>): boolean {
   const said = env.CHARM_DESIGNS_LISTS?.trim() ?? '';
   if (said && said !== 'on') throw new Error('CHARM_DESIGNS_LISTS must be "on", or not set');
@@ -352,7 +487,7 @@ export function listsSetting(env: Record<string, string | undefined>): boolean {
 
 export interface DesignRequests {
   isOwner: OwnerOnly['isOwner'];
-  /** My filaments and My shapes are kept too. */
+  /** The filaments, My shapes and the fit tests are kept too. */
   lists: boolean;
   answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<void>;
 }
@@ -388,8 +523,12 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
     who.check(req);
     const list = lists && path.startsWith(`${DESIGNS_PATH}/`) ? path.slice(DESIGNS_PATH.length + 1) : '';
     if (req.method === 'GET' && list === 'filaments') return store.filaments();
+    if (req.method === 'GET' && list === 'prints') return store.prints();
     if (req.method === 'GET' && list === 'shapes') return store.shapes();
-    if (req.method === 'POST' && list === 'filaments') return store.joinFilaments(await body(req, limits.filaments));
+    if (req.method === 'GET' && list === 'fits') return store.fits();
+    if (req.method === 'POST' && list === 'fits') return store.joinFits(await body(req, limits.fits));
+    if (req.method === 'POST' && list === 'filaments') return store.joinFilaments(await body(req, limits.filaments * 1.5));
+    if (req.method === 'POST' && list === 'prints') return store.joinPrints(await body(req, limits.prints * 1.5));
     if (req.method === 'POST' && list === 'shapes') return store.joinShapes(await body(req, limits.shapes + limits.filaments));
     if (req.method === 'POST' && list === 'shapes/read') return store.readShapes((await body(req, limits.filaments)).ids);
     if (req.method === 'GET') return path === DESIGNS_PATH ? store.list() : store.get(path.slice(DESIGNS_PATH.length + 1));

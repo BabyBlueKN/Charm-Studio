@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkMesh, connect, laid, layDown, loadEngine, mirrored, type Vec3 } from '@charm-studio/mesh';
 import { goalWayDefaults } from '@charm-studio/defaults';
-import { goalParts, leanPart, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
+import { goalParts, leanPart, lyingFlat, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
 import { standsWords, takeOffWords } from './holdWords';
 import { laidAnew } from './recipe';
 
@@ -85,6 +85,16 @@ describe('a part that leans to look best', () => {
     expect(goalParts(engine, [lay(one, dome)], null, 0)[0]!.data).toMatchObject({ dome: true, laid: { looks: null } });
     for (const { data } of goalParts(engine, [lay(one, dome), lay(two)], mirrored(one, two), 0)) expect(data).toMatchObject({ dome: false, laid: { looks: { what: 'own' } } });
   }, 60_000);
+  // What `goalParts` tries last, for a part that nothing holds: one that nothing else would hold is hard to make up, so only the sides it tries are tested.
+  it('is tried flat on both its sides, as a ring, on the hidden one first', () => {
+    const turn = ([x, y, z]: Vec3): Vec3 => { const c = Math.cos(0.7), s = Math.sin(0.7); return [c * x + s * z, y, c * z - s * x]; };
+    for (const hidden of [-1, 1]) {
+      const flat = partOf(M.revolve([[[34, 0], [46, 6], [44, 14], [38, 14]]], 96), (_, up) => Math.sign(up) === hidden), positions = Float32Array.from(flat.positions);
+      for (let i = 0; i < positions.length; i += 3) positions.set(turn([positions[i]!, positions[i + 1]!, positions[i + 2]!]), i);
+      const [first, second] = lyingFlat({ ...flat, positions }) as [Vec3, Vec3];
+      turn([0, 0, hidden]).forEach((v, k) => { expect(first[k]).toBeCloseTo(v, 4); expect(second[k]).toBeCloseTo(-v, 4); });
+    }
+  });
   it('is never laid so that nothing holds it', () => {
     for (const part of [arm, left]) for (const goal of Object.values(goalParts(engine, [{ part, plain: null, usual: { down: [0, 0, -1], lay: layDown(part.positions, [0, 0, -1]) } }], null, 0)[0]!.data.laid)) if (goal) expect(goal.what).not.toBe('none');
   }, 60_000);

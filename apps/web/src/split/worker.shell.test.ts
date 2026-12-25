@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { bestWayUp, CLEANUP, loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PlanItemData } from './worker';
 
 let api!: ModelWorkerApi;
@@ -106,3 +106,13 @@ it('leaves a part the way that needs least support when another only marks a lit
   // Were fewest marks all that counts, it would be left standing.
   expect(bestWayUp({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }, { ...wayUp, ...layWay }).best.heightMm).toBeGreaterThan(50);
 });
+
+it('still cuts this shell in its groove where the clean cut has no room, as before that cut was there', async () => {
+  await api.open('shell.obj', await figure());
+  api.settle(1, 0);
+  await api.check();
+  const { edge } = shell(), cut = (fix: number) => api.loopCut('0', edge!.loop, edge!.way, true, null, null, fix), volumes = (c: Awaited<ReturnType<typeof cut>>) => c.parts!.map((p) => p.volumeMm3).sort((a, b) => a - b);
+  const now = volumes(await cut(CLEANUP)), before = volumes(await cut(13));
+  expect(now).toHaveLength(2);
+  now.forEach((v, i) => expect(Math.abs(v / before[i]! - 1)).toBeLessThan(0.001));
+}, 60_000);

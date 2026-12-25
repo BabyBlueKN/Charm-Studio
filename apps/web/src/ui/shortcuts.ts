@@ -5,9 +5,10 @@
 import { useEffect } from 'react';
 import { commands } from '@charm-studio/document';
 import { currentLineCut, lineCutKey } from '../state/lineCut';
-import { docStore, useApp } from '../state/app';
+import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
-import { setPrefs, useWorkspace } from '../state/workspace';
+import { setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
+import { hasStamp, hasViews } from '../state/shownView';
 import { closePages, openedPage, openPage } from '../state/pages';
 import { artOwnsKeys, pieceKey } from '../state/artwork';
 import { ungroupStamp } from '../state/ungroup';
@@ -18,7 +19,7 @@ import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type
 import { chooseGizmo } from '../state/split';
 import { clearFace } from '../state/face';
 import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
-import { useUiMode, workspaceOf } from '../state/uiMode';
+import { isBeside, useUiMode, workspaceOf } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -31,6 +32,13 @@ function isTextEntry(t: EventTarget | null): boolean {
   if (!el) return false;
   if (el.tagName === 'INPUT') return !['checkbox', 'radio', 'range', 'button', 'color'].includes((el as HTMLInputElement).type);
   return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+}
+
+/** The picture of a stamp, alone or beside the 3D view. The 3D Editor says so when there is none to show. */
+function pictureView(view: WorkspaceView): void {
+  const { tab } = useUiMode.getState();
+  if (hasViews(tab, hasStamp(docStore.project))) setPrefs({ view });
+  else if (tab === 'editor') toast('The 2D view is for the picture on a stamp. This design has no stamp.', 'info');
 }
 
 /** Key presses rewritten by `rewriteForArtwork`, with the action they stand for. */
@@ -148,8 +156,8 @@ function run({ id, shift }: Resolved): boolean {
     nudgeUp: () => A.nudge([0, 0, step]),
     nudgeDown: () => A.nudge([0, 0, -step]),
     view3d: () => setPrefs({ view: '3d' }),
-    view2d: () => setPrefs({ view: '2d' }),
-    viewSplit: () => setPrefs({ view: 'split' }),
+    view2d: () => pictureView('2d'),
+    viewSplit: () => pictureView('split'),
     fit: () => A.fitSelection(),
     fitAll: () => A.fitAll(),
     viewTop: () => A.viewFrom([0, 0, 1]),
@@ -194,8 +202,10 @@ export function useShortcuts(): void {
       const r = resolve(e);
       if (!r) return;
       // The print page changes no shapes: only the steps can be taken back there, and what is behind it stays as it is.
-      if (useUiMode.getState().tab === 'print') {
+      if (isBeside(useUiMode.getState().tab)) {
         if (isTextEntry(e.target)) return;
+        // The inventory has nothing to do with the design, so no step of that is taken back unseen.
+        if (useUiMode.getState().tab === 'inventory') { if (r.id === 'help') useApp.setState({ helpOpen: true }); if (['help', 'save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault(); return; }
         const split = workspaceOf('print') === 'splitter' && modelInView();
         const there: Partial<Record<string, () => void>> = { undo: split ? undoModel : A.undo, redo: split ? redoModel : A.redo, help: () => useApp.setState({ helpOpen: true }) };
         there[r.id]?.();

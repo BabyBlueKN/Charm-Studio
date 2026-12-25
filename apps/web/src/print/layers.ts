@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand';
 import type { PrintSide } from '@charm-studio/document';
-import type { Made } from '../printing/madeFiles';
+import type { Made, MadeFile } from '../printing/madeFiles';
 import { slicerThere, sliceProject, type SliceProblem, type SliceState, type SliceTools } from '../printing/sliceClient';
 import type { LookPart } from '../printing/lookFor';
 import type { ShownPlate, Thrown } from '../printing/shownLayers';
@@ -92,7 +92,12 @@ export async function showLayers(source: LayersSource, tools: SliceTools = {}): 
       before += last.plates.length;
     }
     if (!plates.size) return end({ problem: PROBLEM_WORDS['not-sliced'] });
-    end({ kept: { subject: source.subject, of: source.of, made, plates }, open: true });
+    // What the slicer weighed takes the place of the estimate, filament by filament.
+    const weighed = (f: MadeFile): MadeFile => {
+      const here = source.plates.flatMap((p) => (p.side === undefined || p.side === f.side ? plates.get(p.key) ?? [] : []));
+      return f.job && here.length ? { ...f, job: { ...f.job, about: false, uses: f.job.uses.map((u, i) => ({ ...u, grams: here.reduce((n, p) => n + p.filaments.reduce((g, q) => (q.at === i ? g + q.grams : g), 0), 0) })) } } : f;
+    };
+    end({ kept: { subject: source.subject, of: source.of, made: made.files.some((f) => f.job) ? { ...made, files: made.files.map(weighed) } : made, plates }, open: true });
   } catch {
     end({ problem: PROBLEM_WORDS.failed });
   }

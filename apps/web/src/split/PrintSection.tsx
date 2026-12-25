@@ -12,6 +12,7 @@ import { ToPrint } from '../ui/ToPrint';
 import { cancelPlanEdit, movedWords, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
+import { PlanGaps, TestGap } from './TestGap';
 import { DotsPanel } from './DotsPanel';
 import { braceNotes, domeOptions, gramsOf, standsWords, tiltNotes } from './holdWords';
 import type { WayUp } from '@charm-studio/mesh';
@@ -75,6 +76,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
 function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoice['all']; blocked: boolean; onCut: () => Promise<void> }) {
   const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
   const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
+  const usual = useModel((m) => m.pegs.gapMm);
   let shade = 0;
   const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));
   if (edit) {
@@ -112,7 +114,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
             {open === i && item.on && !item.band && (
               <div className="plan-joint" data-testid="plan-joint">
                 <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
-                {flatCut(item) && planSliders(planJoin(item, all), item, i)}
+                {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' && <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={blocked} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />}
                 {seamOf(item) && (
                   <details className="more-options">
                     <summary data-testid="plan-more">More options</summary>
@@ -137,6 +139,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
           <NumberField label="Taper depth" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
         </details>
       )}
+      <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut {on === 1 ? 'this part' : `these ${on} parts`}</button>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>

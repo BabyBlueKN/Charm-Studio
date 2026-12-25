@@ -128,7 +128,7 @@ for (const theme of ['light', 'dark'] as const) {
     await ready(page);
     await openSettings(page);
     const bad: string[] = [];
-    for (const s of ['look', 'mouse', 'toolbar', 'snapping', 'printer', 'saving']) {
+    for (const s of ['look', 'mouse', 'toolbar', 'snapping', 'printer', 'saving', 'learned']) {
       await page.getByTestId(`settings-${s}`).click();
       await expect(page.getByTestId(`settings-${s}`)).toHaveAttribute('aria-current', 'true');
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));

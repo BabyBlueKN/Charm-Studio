@@ -1,4 +1,5 @@
 /** Catalog data as extracted from Bambu Studio's system profiles (tools/catalog/extract-bambu.ts). */
+import type { CustomFilament } from '@charm-studio/document';
 
 export type Point2 = [number, number];
 
@@ -168,6 +169,11 @@ export interface FilamentProduct {
   /** Needs a closed printer, according to the source. */
   enclosure?: true;
   amsCompatible?: boolean;
+  /**
+   * Not in the catalogue: someone has it and wrote it down (W-71). `like`: the product it is, in a colour nobody lists; else `custom`: the
+   * general settings of its material, or null when there are none and it cannot be printed with. A project holds these, never the id.
+   */
+  own?: { like: string | null; custom: CustomFilament | null };
   colours: FilamentColour[];
   presets: FilamentPreset[];
 }
