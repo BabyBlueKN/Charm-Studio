@@ -134,6 +134,17 @@ describe('what belongs together, and what would fall off', () => {
     expect(count([120, 74, 11])).toBe(1);
     expect(count([251, 193, 207])).toBe(2);
   });
+  it('keeps the white of an eye with the eye, though it counts as skin, and leaves a blush and shade beside it', () => {
+    const SKIN: [number, number, number] = [252, 203, 191], at = (x: number, y: number): number => Math.hypot(x - 60, y - 75);
+    const eye = (white: [number, number, number]): number => {
+      const s = sheet(120, 150, 0.75, (x, y) => (at(x, y) < 6 && x > 57 ? 1 : 0)), beside = (t: number): boolean => { const v = 3 * s.mesh.indices[3 * t]!, x = s.mesh.positions[v]!, y = s.mesh.positions[v + 2]!; return at(x, y) < 6 && x <= 57; };
+      const parts = colourParts(s.mesh, s.paint, { ...D.manyColours, grooveShare: 0 }, s.near, [SKIN, [11, 9, 8]], (t) => (s.paint[t] === 1 ? [11, 9, 8] : beside(t) ? white : SKIN));
+      return parts.find((q) => q.colour === 1)!.areaMm2;
+    };
+    const plain = eye(SKIN);
+    expect(eye([215, 214, 212])).toBeGreaterThan(plain + 15);
+    expect(Math.abs(eye([240, 150, 150]) - plain)).toBeLessThan(2);
+  });
   it('takes off what nothing would hold, but not what lies on the body', () => {
     // From below: the body, hair, a band, a bun; and a patch on the body.
     const s = sheet(60, 100, 1, (x, y) => (y < 40 ? (x > 20 && x < 30 && y > 10 && y < 20 ? 4 : 0) : y < 70 ? 1 : y < 76 ? 2 : 3)), of = (c: number): Uint8Array => Uint8Array.from(s.paint, (v) => (v === c ? 1 : 0));

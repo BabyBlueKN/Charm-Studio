@@ -6,12 +6,13 @@
 - **Flowers of one colour and size come off all of them, or none** (`twinTimes`). Before, two of four flowers in a braid stayed on it, as their groove is shallow on one side.
 - **A hem is one part**, also when one end was read as a pattern and the other as plain, or when a narrow fold of the skirt parts it (`foldMm`).
 - **A stain in a fold of the hair is no part** (`stainApart`, `stainOther`): a small area on one thing in nearly its colour.
+- **The white of an eye stays with the eye** (`whiteApart` and what follows it). Among few colours it counted as skin, so one of two eyes was not found on one figure. Only what is white or grey is taken, and only on something of one even colour.
 - A lump of up to 2,000 mm3 that a cut leaves hidden inside a figure is no part of its own (was 1,000).
 
 ## Test results
 
 ### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-67)
 
-- `manyColours.test.ts`: 13 passed, four of them new, on made-up sheets: a hem half pattern and half plain; a hem parted by a fold of 3 mm (one part) and by 12 mm (two); a stain and a flower in the same dent; a band left loose between two parts.
-- Private figures (not in the repository): one that was cut into 26 parts, 12 of them loose bits, comes out as 14.
+- `manyColours.test.ts`: 14 passed, five of them new, on made-up sheets: a hem half pattern and half plain; a hem parted by a fold of 3 mm (one part) and by 12 mm (two); a stain and a flower in the same dent; a band left loose between two parts; an eye with its white, beside a blush.
+- Private figures (not in the repository): one that was cut into 26 parts, 12 of them loose bits, comes out as 14. On all seven private figures both eyes are found.
 - NOT printed.

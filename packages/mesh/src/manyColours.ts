@@ -54,6 +54,13 @@ export interface ManyColourSizes {
   stainOther: number;
   /** Two large areas of one colour with no more than this of another thing's skin between them are one: a hem under a fold of the skirt, mm. */
   foldMm: number;
+  /** What is white or grey, touches a small thing and is further than this (Lab) from the even colour of the skin around it goes with it, as the white of an eye does... */
+  whiteApart: number;
+  /** ...where less than this share of that skin is so far off itself... */
+  whiteEven: number;
+  /** ...up to so far from it, mm, and so many times its own size. */
+  whiteMm: number;
+  whiteMost: number;
   /** Of two small things of one colour, neither more than so many times as large as the other: when one is a part, so is the other. */
   twinTimes: number;
   /** A small plain piece goes with a patterned thing that has its colour and this much of its edge. */
@@ -150,7 +157,7 @@ export function groovesOf({ positions: p, indices: x }: TriMesh, near: Int32Arra
 }
 
 /** The parts, largest first; no triangle is in two of them. A small thing that is no part of its own is in the one around it. */
-export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), colours?: readonly (readonly [number, number, number])[]): ColourPart[] {
+export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), colours?: readonly (readonly [number, number, number])[], own?: (t: number) => readonly [number, number, number] | null): ColourPart[] {
   const lab = colours && labOf(Uint8Array.from(colours.flat())), apart = (a: number, b: number): number => (lab ? Math.hypot(...[0, 1, 2].map((k) => lab[3 * a + k]! - lab[3 * b + k]!)) : Infinity);
   const { positions: p, indices: x } = mesh, n = x.length / 3, area = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t)), all = area.reduce((a, b) => a + b, 0), mid = new Float32Array(3 * n);
   let lo = Infinity, hi = -Infinity;
@@ -308,6 +315,36 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
     }
     list.forEach((q, i) => { const r = root(i); if (r !== i) for (const t of q.ts) if (label[t] === q.label) label[t] = list[r]!.label; });
   };
+  /**
+   * The white of an eye has no place of its own among few colours, and counts as the skin beside it. What touches a small thing on something
+   * of one even colour, and is itself white or grey and not in that colour, belongs to the thing. Shade in a fold keeps its colour, and hair
+   * has light and dark strands: there it is not told.
+   */
+  const takeWhites = (): void => {
+    if (!own) return;
+    const { of, list } = piecesOf(label), seen = labOf(Uint8Array.from({ length: 3 * n }, (_, i) => own((i / 3) | 0)?.[i % 3] ?? 0)), even = new Map<number, Vec3 | null>();
+    const off = (t: number, c: Vec3): boolean => Math.hypot(seen[3 * t]! - c[0], seen[3 * t + 1]! - c[1], seen[3 * t + 2]! - c[2]) > sizes.whiteApart;
+    const colourOf = (i: number): Vec3 | null => {
+      let c = even.get(i);
+      if (c !== undefined) return c;
+      const ts = list[i]!.ts, mid3 = [0, 1, 2].map((k) => { const v = Float32Array.from(ts, (t) => seen[3 * t + k]!).sort(); return v[v.length >> 1]!; }) as Vec3;
+      c = ts.reduce((a, t) => a + (off(t, mid3) ? area[t]! : 0), 0) < sizes.whiteEven * list[i]!.area ? mid3 : null;
+      even.set(i, c);
+      return c;
+    };
+    list.forEach((q, i) => {
+      if (q.area >= sizes.smallShare * all || q.area < sizes.leastMm2) return;
+      const touch = new Map<number, number>(), rims: number[] = [];
+      let around = 0;
+      for (const t of q.ts) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o < 0 || of[o]! < 0 || of[o] === i) continue; const l = side(t, k); around += l; touch.set(of[o]!, (touch.get(of[o]!) ?? 0) + l); rims.push(t); }
+      const [on, l] = [...touch].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], c = on >= 0 && l > 0.6 * around && list[on]!.area >= sizes.smallShare * all ? colourOf(on) : null;
+      if (!c) return;
+      const far = reach(rims, sizes.whiteMm * mm, (_, o) => of[o] === on && off(o, c) && Math.hypot(seen[3 * o + 1]!, seen[3 * o + 2]!) < 1.5 * sizes.greyStrength), more: number[] = [];
+      for (const t of list[on]!.ts) if (far[t]! < Infinity) more.push(t);
+      if (more.reduce((a, t) => a + area[t]!, 0) <= sizes.whiteMost * q.area) for (const t of more) label[t] = q.label;
+    });
+  };
+  takeWhites();
   settle(0);
   evenLabels(mesh, label, area, groove, sizes.evenMm * mm, near);
   // What is given to a spot that is itself given away goes on with it.
@@ -420,7 +457,7 @@ export function leftLoose(near: Int32Array, area: ArrayLike<number>, body: Uint8
 export function figureParts(mesh: TriMesh, palette: Uint8Array, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): { parts: ColourPart[]; paint: Uint8Array } | null {
   const paint = withoutShades(mesh, palette, colours, sizes, own, near);
   if (!severalColours(mesh, paint, sizes)) return null;
-  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near, colours), sizes);
+  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near, colours, own), sizes);
   for (const q of parts) for (const t of q.fringe) paint[t] = q.colour;
   return { parts, paint };
 }
