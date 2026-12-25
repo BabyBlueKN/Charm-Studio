@@ -130,9 +130,12 @@ describe('what belongs together, and what would fall off', () => {
   it('makes no part of a stain in a groove in nearly the colour around it, but one of a flower there', () => {
     // A round dent of 5 mm radius with a sharp rim, on a sheet of hair.
     const inside = (x: number, y: number): boolean => Math.hypot(x - 60, y - 75) < 5, s = sheet(120, 150, 0.75, (x, y) => (inside(x, y) ? 1 : 0), (x, y) => (inside(x, y) ? -3 : 0));
-    const count = (rgb: [number, number, number]): number => colourParts(s.mesh, s.paint, D.manyColours, s.near, [[97, 44, 22], rgb]).length;
+    const count = (rgb: [number, number, number], on: [number, number, number] = [97, 44, 22]): number => colourParts(s.mesh, s.paint, D.manyColours, s.near, [on, rgb]).length;
     expect(count([120, 74, 11])).toBe(1);
     expect(count([251, 193, 207])).toBe(2);
+    // Shade in a fold of a gold dress, and a brown button on it that is no shade.
+    expect(count([140, 97, 13], [253, 207, 85])).toBe(1);
+    expect(count([120, 60, 60], [253, 207, 85])).toBe(2);
   });
   it('keeps the white of an eye with the eye, though it counts as skin, and leaves a blush and shade beside it', () => {
     const SKIN: [number, number, number] = [252, 203, 191], at = (x: number, y: number): number => Math.hypot(x - 60, y - 75);

@@ -49,8 +49,9 @@ export interface ManyColourSizes {
   bodyShare: number;
   /** ...or two colours cover this share of it each, as those of an eye: a wrong spot has one (see `grooveShare`). */
   secondShare: number;
-  /** A small area on a thing, with less than `stainOther` of it in a colour further from that of the thing than this (Lab), is a stain. */
+  /** A small area on a thing, with less than `stainOther` of it in a colour further from that of the thing than this (Lab), is a stain. So is one in the colour of the thing in shade: darker, with a hue within `stainDeg`, degrees. */
   stainApart: number;
+  stainDeg: number;
   stainOther: number;
   /** Two large areas of one colour with no more than this of another thing's skin between them are one: a hem under a fold of the skirt, mm. */
   foldMm: number;
@@ -166,6 +167,13 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
   const mm = Math.max(1e-6, (hi - lo) / 150), thin = sizes.thinMm * mm;
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) mid[3 * t + k] = (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  /** Whether a colour is nearly that of the thing it lies on, or that one in shade: darker, with its hue. */
+  const likeUnder = (c: number, under: number): boolean => {
+    if (!lab) return false;
+    if (apart(c, under) < sizes.stainApart) return true;
+    const strong = (i: number): number => Math.hypot(lab[3 * i + 1]!, lab[3 * i + 2]!), hue = (i: number): number => Math.atan2(lab[3 * i + 2]!, lab[3 * i + 1]!), turn = Math.abs(((hue(c) - hue(under) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+    return lab[3 * c]! < lab[3 * under]! && Math.min(strong(c), strong(under)) > sizes.greyStrength && turn < (sizes.stainDeg * Math.PI) / 180;
+  };
   const long = (a: number, b: number): number => Math.hypot(mid[3 * a]! - mid[3 * b]!, mid[3 * a + 1]! - mid[3 * b + 1]!, mid[3 * a + 2]! - mid[3 * b + 2]!);
   const side = (t: number, k: number): number => { const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); };
   /** How far over the skin from `start`, out to `most`, through what `may` be gone through from one to the next. */
@@ -259,8 +267,8 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       // A flower like the others, whose groove is shallow on one side, is a flower too.
       // One that lies on one thing, and has nothing but nearly its colour, is a stain in a fold of it, not a thing.
       const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], under = new Map<number, number>();
-      if (lab && !patterned && l0 > 0.9 * outer) for (const t of list[on]!.ts) under.set(paint[t]!, (under.get(paint[t]!) ?? 0) + area[t]!);
-      const its0 = [...under].sort((a, b) => b[1] - a[1])[0]?.[0], stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (apart(c, its0) < sizes.stainApart ? 0 : v), 0) < sizes.stainOther * sum;
+      if (lab && l0 > 0.6 * outer) for (const t of list[on]!.ts) under.set(paint[t]!, (under.get(paint[t]!) ?? 0) + area[t]!);
+      const its0 = [...under].sort((a, b) => b[1] - a[1])[0]?.[0], stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (likeUnder(c, its0) ? 0 : v), 0) < sizes.stainOther * sum;
       const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= sizes.twinGroove * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
       if (own && !cuff) things.push({ colour: main, mm2: sum });
       decide.push((twin) => {

@@ -1542,10 +1542,10 @@ const api = {
     if (many && near) {
       const rest = ideas.filter((i) => !taken.has(i) && i.kind === 'colour' && i.triangles);
       for (const k of leftLoose(near, skin.area, many[0]!.triangles, [...taken].flatMap((i) => (i.triangles ? [i.triangles] : [])), rest.map((i) => i.triangles!), D.manyColours.leastMm2)) taken.add(rest[k]!);
-      // Flowers of one colour and size come off all of them, or none.
+      // Flowers of one colour and size, or two cuffs, come off all of them, or none.
       const mainOf = (i: PartIdea): number => { const by = new Map<number, number>(); i.triangles!.forEach((v, t) => { if (v) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); }); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
       const things = [...taken].filter((i) => i.kind === 'colour' && small(i as { kind: string; triangles?: Uint8Array })).map((i) => ({ colour: mainOf(i), mm2: areaOf(i.triangles) }));
-      for (const i of rest) { const mm2 = areaOf(i.triangles), colour = mainOf(i); if (taken.size < most - 1 && !taken.has(i) && i.why === 'colours' && things.some((q) => q.colour === colour && Math.max(q.mm2, mm2) <= D.manyColours.twinTimes * Math.min(q.mm2, mm2))) taken.add(i); }
+      for (const i of rest) { const mm2 = areaOf(i.triangles), colour = mainOf(i); if (taken.size < most - 1 && !taken.has(i) && things.some((q) => q.colour === colour && Math.max(q.mm2, mm2) <= D.manyColours.twinTimes * Math.min(q.mm2, mm2))) taken.add(i); }
     }
     const order = new Map(ideas.map((i, k) => [i, k]));
     const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
