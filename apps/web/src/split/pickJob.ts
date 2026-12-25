@@ -46,10 +46,12 @@ export class PickJob {
     const list: PickName[] = [];
     this.model.things.forEach((g) => {
       if (!g.name) return;
-      const same = list.filter((q) => q.name.replace(/ \d+$/, '') === g.name).length;
+      const had = (n: string): boolean => list.some((q) => q.name === n) || (n !== g.name && this.model.things.some((o) => o.name === n));
+      let name = g.name;
+      for (let k = 2; had(name); k++) name = `${g.name} ${k}`;
       // One that a click on takes this very thing.
       const own = g.triangles.find((t) => thingAt(this.model, t) === this.model.things.indexOf(g));
-      if (own !== undefined) list.push({ name: same ? `${g.name} ${same + 1}` : g.name, triangle: own });
+      if (own !== undefined) list.push({ name, triangle: own });
     });
     return list.sort((a, b) => Number(a.name.includes(',')) - Number(b.name.includes(',')) || a.name.localeCompare(b.name));
   }

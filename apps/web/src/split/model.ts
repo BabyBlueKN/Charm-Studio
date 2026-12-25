@@ -2771,7 +2771,9 @@ export function lightPlanItem(index: number | null): void {
   if (!item?.object || plan.edit) return;
   lighting = window.setTimeout(async () => {
     const p = get().plan, mine = lighting;
-    if (!p || p.edit || get().busy) return;
+    if (!p || p.edit) return;
+    // The row is still pointed at: it lights up once the work at hand is done.
+    if (get().busy) return lightPlanItem(index);
     // One that is not ticked comes last, so that the others keep their colours.
     const objects = shownObjects(p), list = objects[index] ? objects : [...objects, item.object];
     try {

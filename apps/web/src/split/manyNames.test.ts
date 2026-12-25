@@ -23,6 +23,12 @@ describe.each<{ look: DollLook; has: string[] }>([
   });
 });
 
+it('Click a part lists no name twice, also of many small things of one colour', () => {
+  const { mesh, rgb } = makeDoll(engine, 'tall', { edgeMm: 1.3, buttons: true }), names = new PickJob(mesh, rgb).names().map((q) => q.name);
+  expect(names.filter((n) => n.startsWith('Yellow')).length).toBeGreaterThan(6);
+  expect(new Set(names).size).toBe(names.length);
+});
+
 it('Click a part: the sleeve, the hair and the dress itself are each taken whole, with a line to cut along', () => {
   const { mesh, truth, rgb } = makeDoll(engine, 'tall', { edgeMm: 1.3 }), job = new PickJob(mesh, rgb);
   for (const [part, name] of [['sleeve left', 'Left sleeve'], ['hair', 'Hair'], ['skirt', 'Body']] as const) {
