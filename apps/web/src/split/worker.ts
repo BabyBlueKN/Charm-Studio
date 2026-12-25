@@ -1312,7 +1312,7 @@ const api = {
           for (const [j, l] of q.beside) {
             const o = many![j]!, sides = [...o.beside.values()], whole = sides.reduce((x, y) => x + y, 0);
             // A small one that lies on two parts goes with the one it has most of its edge with: else it falls out when both come off.
-            const lies = o.kind === 'small' ? l >= Math.max(...sides) : o.areaMm2 < D.manyColours.onShare * q.areaMm2 && l > 0.9 * whole;
+            const lies = o.kind === 'small' ? l > 0.9 * whole || (q.kind !== 'small' && l >= Math.max(...sides)) : o.areaMm2 < D.manyColours.onShare * q.areaMm2 && l > 0.9 * whole;
             if (j && lies && l < 0.9 * around) o.triangles.forEach((v, t) => { if (v) on[t] = 1; });
           }
           candidates.push({ kind: 'colour', name: '', triangles: on, ...(q.kind !== 'small' && { own: true }) });
