@@ -11,12 +11,12 @@ import { Section } from '../ui/Section';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
 import {
-  closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, seamDots,
+  closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
-import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
+import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, uncutSteps, type JoinKind } from './recipe';
 import { FilamentSection } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -30,6 +30,8 @@ import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
+import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
+import { useTouchView } from './TouchPanel';
 import { SixViews } from './SixViews';
 import { ConnectorPictures } from './Connectors';
 import { JointsSection } from './JointsSection';
@@ -120,7 +122,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape();
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open);
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -135,8 +137,9 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onHover: toolHover,
+        onSpot: (id, from, way) => { if (!touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onBrush: (_, eye, ways) => touchStroke(eye, ways),
+        onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
         onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
@@ -234,14 +237,14 @@ function View() {
     if (way) view.current?.face(way);
   }, [dots?.plan]);
   const chosenDot = dotEdit && dots && dotEdit.of === dots.points ? dotEdit.chosen : null;
-  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot, tool]);
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: dotsAt(dots), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot, tool]);
   // While drawing dots: Enter closes the loop, Backspace or Delete takes the chosen dot away (Backspace the last one when none is chosen),
   // The panel takes Backspace and Delete itself, to keep the focus. Escape, undo and redo are the app's: see `cancelModel` and `undoModel`.
   useEffect(() => {
     if (!dots) return;
     const key = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (t && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox') || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || (e.key === 'Enter' && t?.tagName === 'BUTTON')) return;
       // Not for a window over the model, nor for what is outside it.
       if (document.querySelector('[role="dialog"], dialog[open]') || (t && t !== document.body && !t.closest('.model-split'))) return;
@@ -264,11 +267,12 @@ function View() {
     view.current?.fit(true);
   }, [phase, tallMm, turns]);
   useToolView(view);
+  useTouchView(view);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking || picking ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>
@@ -345,7 +349,7 @@ function SizeSection() {
   const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [info.size[0] * k, deep * k, tallMm], 1);
   return (
     <Section kind="size" title="Size" id="model-size" hint={size}>
-      {now.cuts.length > 0 ? <p className="hint">It is {size}. Undo the cuts to change that.</p> : (
+      {now.cuts.length > 0 ? <p className="hint">It is {size}. {uncutSteps(now.cuts) ? 'Undo the changes' : 'Undo the cuts'} to change that.</p> : (
         <>
           <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
           <div className="simple-line">

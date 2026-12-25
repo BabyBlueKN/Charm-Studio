@@ -1,6 +1,6 @@
 ## Changelog
 
-### 2026-12-24 - Split it for me on figures of several large colours (CX-67)
+### 2026-12-24 - Split it for me on figures of several large colours (CX-68)
 
 - **A figure with hair, skin and a dress is planned by its things**, not by what sticks out of one body colour: hair, face, arms, gloves, sleeves, bodice, layers of a skirt. Skin and hair no longer join because they touch; a striped sleeve is one part; painted shade and wrong spots make no parts. A figure of one body colour is planned as before.
 - **Names a person would use**, none twice: Hair, Face, Left sleeve, Upper skirt; where that is not known, colour and place ("Yellow, back").
@@ -12,7 +12,7 @@
 
 ## Test results
 
-### 2026-12-24 - Split it for me on figures of several large colours (CX-67, branch `claude/many-colours`)
+### 2026-12-24 - Split it for me on figures of several large colours (CX-68, branch `claude/many-colours`)
 
 Windows, Node and Chrome, one worker. Two made-up dolls (`packages/mesh/test/doll.ts`) and private figures that stay out of the repository. NOT printed: no fit and no hold is proven.
 

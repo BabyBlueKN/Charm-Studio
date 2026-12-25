@@ -52,7 +52,7 @@ export function NumberField({ label, description, value: stored, decimals, unit 
   /** True only while the user has typed something not yet committed. */
   const draftDirty = useRef(false);
 
-  // Before anything is painted or typed: the old number shown for a moment would take the next digits typed.
+  // Before the page is drawn, not after: drawn later, the box shows the old number for a moment, and what is typed just then is added behind it.
   useLayoutEffect(() => {
     if (!focused.current) setText(display);
     // Changed by Undo while the field has the focus, and nothing was typed in it.

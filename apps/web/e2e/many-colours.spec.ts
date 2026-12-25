@@ -1,4 +1,4 @@
-/** Split it for me on a figure of several large colours (CX-67): each thing is a part with its name, the small rest stands under one line, and pointing at a row lights its part up. The doll is made here. SHOTS=<folder> saves pictures. */
+/** Split it for me on a figure of several large colours (CX-68): each thing is a part with its name, the small rest stands under one line, and pointing at a row lights its part up. The doll is made here. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';

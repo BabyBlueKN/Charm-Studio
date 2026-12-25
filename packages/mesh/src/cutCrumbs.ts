@@ -1,4 +1,4 @@
-/** What a cut through a figure leaves by itself (CX-67): where the seats of two parts meet inside, a corner of the inside can come loose that nobody asked for and nobody will see. */
+/** What a cut through a figure leaves by itself (CX-68): where the seats of two parts meet inside, a corner of the inside can come loose that nobody asked for and nobody will see. */
 import { triangleArea } from './topology';
 import type { TriMesh } from './types';
 

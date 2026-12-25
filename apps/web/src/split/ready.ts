@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { ReadyJob } from '@charm-studio/mesh';
 import { lookModel, readyModel, showReady, uncut, useModel, type ModelPart, type ModelState } from './model';
 import type { Found } from './readyJob';
+import { useTouch } from './touch';
 import { READY_BUTTONS, readyToDo, type ReadyButton } from './readyWords';
 
 /** `of`: the model the look is of. `failed`: it could not be looked over. `was`: the model before is shown in place of the one now. */
@@ -17,8 +18,9 @@ const wholeOf = (s: ModelState): ModelPart | null => (s.phase === 'open' && s.he
 /** The look at the model as it is now; null while it is looked over, or once it is cut. */
 export const lookNow = (s: ModelState, r: ReadyState): Found | null => (r.of && r.of === s.now.parts[0] && uncut(s) ? r.look : null);
 
-useModel.subscribe((s, p) => {
-  const of = wholeOf(s);
+/** Not while colours are touched up: the model changes with each click, and is looked over once that is done. */
+function lookOver(s: ModelState): void {
+  const of = useTouch.getState().open ? null : wholeOf(s);
   if (of && useReady.getState().of !== of) {
     const look = known.get(of) ?? null;
     useReady.setState({ of, look, failed: false });
@@ -27,6 +29,10 @@ useModel.subscribe((s, p) => {
       if (useReady.getState().of === of) useReady.setState(l ? { look: l } : { of: null });
     }, () => { if (useReady.getState().of === of) useReady.setState({ failed: true }); });
   }
+}
+useTouch.subscribe((t, p) => { if (p.open && !t.open) lookOver(useModel.getState()); });
+useModel.subscribe((s, p) => {
+  lookOver(s);
   // The model before is only looked at: anything else that begins, begins on the model as it is.
   if (useReady.getState().was && (s.now !== p.now || s.busy || s.choosing || s.plan || s.plane || s.spots || s.dots || s.base || s.mend || s.dividing || s.marking || s.onPlate || s.phase !== 'open')) useReady.setState({ was: false });
   if (s.phase === 'none' && useReady.getState().of) useReady.setState({ of: null, look: null, failed: false, was: false });
@@ -34,7 +40,7 @@ useModel.subscribe((s, p) => {
 
 /** The model before anything was done to make it ready. */
 export function modelBefore(s: ModelState): ModelPart | null {
-  const i = s.now.cuts.findIndex((c) => 'ready' in c);
+  const i = s.now.cuts.findIndex((c) => 'ready' in c || 'touch' in c);
   return i < 0 || s.now.parts.length !== 1 ? null : s.past.find((p) => !p.choices && p.cuts.length === i && p.parts.length === 1)?.parts[0] ?? null;
 }
 export const showBefore = (was: boolean): void => {

@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter. One button does what the model needs; under it one for each job. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, CircleCheck, Eraser, Eye, EyeOff, Feather, Palette, Sparkles, Trash2, TriangleAlert, WandSparkles, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Palette, Sparkles, Trash2, TriangleAlert, WandSparkles, type LucideIcon } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { MeshIssueKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
@@ -10,6 +10,8 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
+import { canTouch, useTouch } from './touch';
+import { TouchPanel, TouchStart } from './TouchPanel';
 import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, type ReadyButton } from './readyWords';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
@@ -28,7 +30,7 @@ export function useReadyShape(): PartShape | null {
 }
 
 export function ReadySection() {
-  const s = useModel(), r = useReady(), { busy, health, marking, places, now } = s;
+  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), { busy, health, marking, places, now } = s;
   const [stood, setStood] = useState(false);
   useEffect(() => { if (s.base) setStood(true); }, [s.base]);
   if (!health) return null;
@@ -46,6 +48,7 @@ export function ReadySection() {
       })}
     </ul>
   );
+  if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colours" id="model-ready"><TouchPanel /></Section>;
   // Once started it stays where it is, so that the keyboard does not lose it.
   const offer = !!s.base || stood || (!!look && !look.stands && look.sound), tips = !!look && !look.stands && !s.base;
   return (
@@ -74,6 +77,7 @@ export function ReadySection() {
       )}
       {todo.length > 0 && jobs}
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
+      {canTouch(s) && <TouchStart />}
       {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. <HelpMark name="What can I do about that?">If it should stand, give it a flat bottom last, when the rest is done.</HelpMark></p>}<StandFlat /></div>}
       <More open={!!s.spots}>
         {look && !todo.length && jobs}

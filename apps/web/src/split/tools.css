@@ -14,6 +14,7 @@
 .tool-about { position: absolute; left: calc(100% + 10px); top: 0; width: 190px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s 0.25s, visibility 0s 0.25s; }
 .tool-about p { margin: 6px 2px 0; font-size: var(--fs-sm); line-height: 1.4; }
 .tool-choice:hover > button:not(:disabled) + .tool-about, .tool-choice > button:focus-visible + .tool-about { visibility: visible; opacity: 1; }
+.tool-choice > button.on:not(:disabled) { border-color: var(--accent); background: var(--panel-2); }
 .tool-choice:last-child .tool-about, .tool-choice:nth-child(3) .tool-about { top: auto; bottom: 0; }
 
 /* The whole window. Toasts (80), the text of a "?" (1000) and dialogs (60) stay over it. */

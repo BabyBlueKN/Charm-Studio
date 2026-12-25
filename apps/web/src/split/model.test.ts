@@ -148,7 +148,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect([names['0.2.1'], names['0.2.2']]).toEqual(['Shell', 'Shell rim']);
     expect(last.filter((k) => k !== '0.2.2').every((k) => (now().pegs.joints ?? {})[[k, '0.2.2'].sort().join('|')]?.mode === 'off')).toBe(true);
   });
-  it('cuts all that was planned within the most parts, also where small pieces come loose beside the cuts (CX-67)', async () => {
+  it('cuts all that was planned within the most parts, also where small pieces come loose beside the cuts (CX-68)', async () => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
@@ -164,7 +164,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts).toHaveLength(7);
     expect(toast.mock.calls.at(-1)![0]).toContain('Hat');
   });
-  it('cuts a sleeve off the body also when the bare arm on it came off before, and leaves the arm its name (CX-67)', async () => {
+  it('cuts a sleeve off the body also when the bare arm on it came off before, and leaves the arm its name (CX-68)', async () => {
     open();
     const cutOff: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
@@ -179,7 +179,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(cutOff).toEqual(['0', '0.2']);
     expect(now().names).toEqual({ '0.1': 'Arm', '0.2.1': 'Sleeve', '0.2.2': 'Body' });
   });
-  it('gives pegs to parts that got no connector with their cut, but not where none was chosen or each has its own (CX-67)', async () => {
+  it('gives pegs to parts that got no connector with their cut, but not where none was chosen or each has its own (CX-68)', async () => {
     const pegsAfter = async (connectors: unknown[], connector: PlanItem['connector'] = 'auto'): Promise<boolean> => {
       open();
       const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen, ...(chosen && { clean: { filled: true, connectors, why: connectors.length ? null : 'no-room', supportMm3: null } }) });
@@ -194,7 +194,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     };
     expect([await pegsAfter([]), await pegsAfter([{ kind: 'bars' }]), await pegsAfter([], 'none')]).toEqual([true, false, false]);
   });
-  it('cuts a part on which another still hangs after that one, and as before when nothing else is left to come off (CX-67)', async () => {
+  it('cuts a part on which another still hangs after that one, and as before when nothing else is left to come off (CX-68)', async () => {
     const run = async (hangsOn: Record<string, string>, held: readonly string[] = [], names = ['Band', 'Bun', 'Hair'], large: readonly string[] = []): Promise<string[]> => {
       open();
       const asked: string[] = [], off = new Set<string>(), sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });

@@ -3,7 +3,7 @@
  * top, the model, and one small panel with what is needed now. What they do is in `cutTool.ts`.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowLeft, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PlugShape } from '@charm-studio/mesh';
@@ -17,9 +17,11 @@ import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
 import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
 import { toolCut } from './joinView';
-import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, followGrooves, partNamed, planParts, renamePart, togglePlace, useModel, WAYS } from './model';
+import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
+import { goToStep } from './side';
+import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { ToolPicture, type PictureOf } from './ToolPictures';
 import './tools.css';
 
@@ -33,7 +35,7 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
 
 /** The four tools beside the model. `most`: how many parts Split it for me may make. */
 export function SplitToolRail({ most }: { most: number }) {
-  const ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate), id = useId();
+  const ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate), id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open);
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
@@ -45,13 +47,17 @@ export function SplitToolRail({ most }: { most: number }) {
   }, [ready, model]);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id)); };
   return (
-    <div className="tool-rail-3d" role="group" aria-label="Ways to split" data-testid="split-rail" hidden={away}>
+    <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid="split-rail" hidden={away}>
       {RAIL.map(({ of, name, about, icon: Icon }) => (
         <div className="tool-choice" key={of}>
           <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>
           <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p>{about}</p></div>
         </div>
       ))}
+      {colours && <div className="tool-choice">
+        <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colours</span></button>
+        <div className="tool-about" role="tooltip" id={`${id}-touch`}><p>Click a wrong colour, and it takes the colour around it.</p></div>
+      </div>}
     </div>
   );
 }
@@ -106,7 +112,7 @@ function Card({ of, children, help }: { of: PictureOf; children: string; help: R
   );
 }
 /** One of two, side by side. */
-function Either<T extends string>({ label, value, of, disabled, onChoose, testId }: { label: string; value: T; of: readonly { value: T; name: string; icon?: ReactNode; disabled?: boolean; title?: string }[]; disabled?: boolean; onChoose: (v: T) => void; testId: string }) {
+export function Either<T extends string>({ label, value, of, disabled, onChoose, testId }: { label: string; value: T; of: readonly { value: T; name: string; icon?: ReactNode; disabled?: boolean; title?: string }[]; disabled?: boolean; onChoose: (v: T) => void; testId: string }) {
   return (
     <div className="tool-either" role="radiogroup" aria-label={label} data-testid={testId}>
       {of.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} disabled={disabled || o.disabled} title={o.title} data-testid={`${testId}-${o.value}`} onClick={() => { if (value !== o.value) onChoose(o.value); }}>{o.icon}{o.name}</button>)}
@@ -145,12 +151,12 @@ function ChooseClick() {
   );
 }
 function ChooseDraw() {
-  const n = useModel((m) => m.dots?.points.length ?? 0), groove = useModel((m) => !!m.dots?.groove), busy = useModel((m) => !!m.busy);
+  const n = useModel((m) => m.dots?.points.length ?? 0), snap = useModel((m) => !!m.dots?.snap || !!m.dots?.groove), busy = useModel((m) => !!m.busy);
   return (
     <>
-      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Follow grooves on, the line settles into a groove near it.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
+      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or colour edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
       <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
-      <label className="check"><input type="checkbox" checked={groove} disabled={busy} data-testid="tool-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves</label>
+      <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="tool-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges</label>
     </>
   );
 }

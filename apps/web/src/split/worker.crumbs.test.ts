@@ -1,4 +1,4 @@
-/** No crumb becomes a part (CX-67), also where a cut is made without filling, and a cut kept from before comes out as it was. */
+/** No crumb becomes a part (CX-68), also where a cut is made without filling, and a cut kept from before comes out as it was. */
 import { expect, it, vi } from 'vitest';
 import { packChoice } from '@charm-studio/mesh';
 import type { ModelWorkerApi } from './worker';

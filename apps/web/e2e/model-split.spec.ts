@@ -2077,6 +2077,8 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
   await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-dots').click();
   await expect(hint).toContainText('Click on the model');
+  // As drawn, dot by dot: with Snap to edges a closed loop gets dots of its own (cut-tools.spec.ts).
+  await page.getByTestId('dots-snap').uncheck();
   // Three dots around the front of the ball.
   const a: At = [cx - 90, cy - 60], b: At = [cx + 90, cy - 60], c: At = [cx, cy + 90], b2: At = [cx + 110, cy - 110];
   for (const [i, at] of [a, b, c].entries()) {

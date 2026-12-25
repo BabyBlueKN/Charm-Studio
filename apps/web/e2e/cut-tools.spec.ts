@@ -237,6 +237,47 @@ test('around an arm by dots: the first dot closes it, Escape goes back step by s
   await expect(id(page, 'peg-joint')).toHaveCount(1);
 });
 
+test('Snap to edges: rough dots become a tidy line when it closes, undo gives them back, and off leaves them alone', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-draw').click();
+  await look(page, 'front');
+  const snap = id(page, 'tool-snap'), points = async () => (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.points;
+  await expect(snap).toBeChecked();
+  await click(page, [0.645, 0.455]);
+  // The switch has the focus after a click on it: Backspace still takes the last dot away.
+  await snap.click();
+  await expect(snap).not.toBeChecked();
+  await page.keyboard.press('Backspace');
+  await expect(id(page, 'tool-dots')).toHaveText(/^0 dots/);
+  const around = async () => {
+    await look(page, 'front');
+    await click(page, [0.645, 0.455]);
+    await click(page, [0.635, 0.51]);
+    await look(page, 'back');
+    await click(page, [0.35, 0.485]);
+    await click(page, [0.36, 0.44]);
+    await expect(id(page, 'tool-dots')).toHaveText('4 dots');
+  };
+  await around();
+  const drawn = await points();
+  await page.keyboard.press('Enter');
+  await checked(page);
+  expect(await points(), 'off: as drawn').toEqual(drawn);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-dots')).toHaveText('4 dots');
+  await snap.click();
+  await expect(snap).toBeChecked();
+  await sound(page);
+  await page.keyboard.press('Enter');
+  await checked(page);
+  const tidy = await points();
+  expect(tidy.length, 'on: dots of its own').toBeGreaterThan(4);
+  await shot(page, 'S-tidy');
+  await id(page, 'tool-undo').click();
+  await expect(id(page, 'tool-dots')).toHaveText('4 dots');
+  expect(await points()).toEqual(drawn);
+});
+
 test('straight through: placed, held by round pins, cut in one step to undo', async ({ page }) => {
   await openToy(page);
   await id(page, 'tool-straight').click();

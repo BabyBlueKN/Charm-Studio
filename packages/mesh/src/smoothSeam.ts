@@ -361,7 +361,7 @@ function withoutPinholes({ positions: p, indices: x, source }: Local, chosen: Ui
  * A surface divided where `f`, given for its points, is 0: over 0 is the side of what is chosen. Where it is not known (NaN), or `look`
  * says no, nothing is divided. `side`: whether a new triangle is chosen, from the one it lies on and the sum of `f` on its corners.
  */
-function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, was: (t: number) => number, look: (t: number) => boolean, side: (t: number, s: number) => number = (t, s) => (s ? Number(s > 0) : was(t))): { mesh: Local; on: Uint8Array } {
+export function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, was: (t: number) => number, look: (t: number) => boolean, side: (t: number, s: number) => number = (t, s) => (s ? Number(s > 0) : was(t))): { mesh: Local; on: Uint8Array } {
   const points = p.length / 3, n = x.length / 3;
   // A new point where the line crosses a side: one for the two triangles beside it.
   const more: number[] = [], made = new Map<number, number>(), between = (a: number, b: number): number => {

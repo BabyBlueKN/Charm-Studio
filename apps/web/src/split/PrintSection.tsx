@@ -77,7 +77,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
   const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
   const usual = useModel((m) => m.pegs.gapMm);
-  // What is not worth it on its own stands under one line, opened when one of it is taken (CX-67).
+  // What is not worth it on its own stands under one line, opened when one of it is taken (CX-68).
   const folded = items.flatMap((i, k) => (savesLittle(i) ? [k] : [])), fold = folded.length > 1, [rest, setRest] = useState(false), showAll = rest || folded.some((k) => items[k]!.on);
   let shade = 0;
   const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));

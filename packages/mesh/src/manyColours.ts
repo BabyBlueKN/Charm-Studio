@@ -133,7 +133,7 @@ export function severalColours({ positions: p, indices: x }: TriMesh, paint: Uin
 }
 
 /** How much of a groove each side of each triangle lies in, 0 to 1: how fast the evened skin bends inward across it. */
-export function groovesOf({ positions: p, indices: x }: TriMesh, near: Int32Array, [from, full]: readonly [number, number], mmScale = 1): Float32Array {
+export function grooveDepths({ positions: p, indices: x }: TriMesh, near: Int32Array, [from, full]: readonly [number, number], mmScale = 1): Float32Array {
   const n = x.length / 3, out = new Float32Array(3 * n), mid = new Float32Array(3 * n);
   const raw = new Float32Array(3 * n), normal = new Float32Array(3 * n);
   for (let t = 0; t < n; t++) {
@@ -210,7 +210,7 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
     }
     return { of, list };
   };
-  const label = Int32Array.from(paint, (c) => (c === 255 ? -1 : c)), groove = groovesOf(mesh, near, sizes.groove, mm);
+  const label = Int32Array.from(paint, (c) => (c === 255 ? -1 : c)), groove = grooveDepths(mesh, near, sizes.groove, mm);
 
   // Thin: further than its own width from any place of its colour that is wide. Stripes, the rings of an eye, and the ragged edge of anything.
   const edge: number[] = [];

@@ -1,6 +1,6 @@
 ## Changelog
 
-### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-67)
+### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-68)
 
 - **What would fall off comes off as a part.** The band between hair and a bun was left out of the plan, so it lay loose once both were off. An area that nothing holds after the ticked parts are off is now ticked too (`leftLoose`).
 - **Flowers of one colour and size come off all of them, or none** (`twinTimes`, `twinGroove`), and so do two shoes or two earrings. Before, two of four flowers in a braid stayed on it, as their groove is shallow on one side.
@@ -9,7 +9,7 @@
 - **The white of an eye stays with the eye** (`whiteApart` and what follows it). Among few colours it counted as skin, so one of two eyes was not found on one figure. Only what is white or grey is taken, and only on something of one even colour.
 - **No hidden lump is left over when the last thing is taken off a piece** (`leftShare`): the hair of a head whose face, eyes and band came off before left a lump of the inside that nobody asked for. Something with skin on it stays a part.
 
-### 2026-12-25 - Parts come straight off, with square pegs; eyes take their lashes along (CX-67, cleanup 16)
+### 2026-12-25 - Parts come straight off, with square pegs; eyes take their lashes along (CX-68, cleanup 16)
 
 - **A natural part is cut so that it comes straight off** (`packages/mesh/src/pull.ts`, `cutPull`): the way out is looked for among many, the face of the cut has no overhang along it, and square pegs along the same way stand on the rest. The owner had found it "concerning that only 25 parts out of 76 has a connector". Where a part has no such way it is cut along its own edge as before.
 - **What would catch on the way out goes with the part**, and a small piece that would hang on nothing goes along too. What would cut the part in two is left where it is.
@@ -20,7 +20,7 @@
 
 ## Test results
 
-### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-67)
+### 2026-12-25 - Natural parts: nothing left loose, and like things treated alike (CX-68)
 
 - `manyColours.test.ts`: 14 passed, five of them new, on made-up sheets: a hem half pattern and half plain; a hem parted by a fold of 3 mm (one part) and by 12 mm (two); a stain, a shadow, a button and a flower in the same dent; a band left loose between two parts; an eye with its white, beside a blush.
 - Private figures (not in the repository): one that was cut into 26 parts, 12 of them loose bits, comes out as 14. On all seven private figures both eyes are found.
