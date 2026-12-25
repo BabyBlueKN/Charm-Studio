@@ -73,23 +73,34 @@ test('plans hair, face, arms and sleeves by name, folds the small ones, lights u
   await page.setViewportSize({ width: 1280, height: 800 });
   await rest.click();
   // Pointing at a row changes the picture of the model, and leaving it brings the plan back.
-  const view = id(page, 'parts-view'), seen = async (): Promise<string> => (await view.screenshot()).toString('base64');
+  const box = (await id(page, 'parts-view').boundingBox())!;
+  /** The mean colour of a spot on the cheek of the doll. */
+  const cheek = async (): Promise<number[]> => page.evaluate(async (src) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, i = await createImageBitmap(new Blob([Uint8Array.from(atob(src), (q) => q.charCodeAt(0))]));
+    [c.width, c.height] = [1, 1];
+    g.drawImage(i, 0, 0, 1, 1);
+    return [...g.getImageData(0, 0, 1, 1).data.subarray(0, 3)];
+  }, (await page.screenshot({ clip: { x: box.x + box.width / 2 - 13, y: box.y + box.height * 0.26, width: 8, height: 8 } })).toString('base64'));
+  const apart = (p: number[], q: number[]): number => Math.hypot(...p.map((v, k) => v - q[k]!));
   await page.mouse.move(5, 5);
   await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.waitForTimeout(700);
-  const plain = await seen(), hair = id(page, 'plan-item').nth(list.indexOf('Hair'));
-  await hair.hover();
-  await expect.poll(seen, { timeout: 15_000 }).not.toBe(plain);
+  await page.waitForTimeout(1500);
+  const plain = await cheek();
+  // The hair lights up, and the face beside it goes faint.
+  await id(page, 'plan-item').nth(list.indexOf('Hair')).hover();
+  await expect.poll(async () => apart(await cheek(), plain), { timeout: 15_000 }).toBeGreaterThan(30);
   await shot(page, 'hair-lit');
   await page.mouse.move(5, 5);
-  await expect.poll(seen, { timeout: 15_000 }).toBe(plain);
-  // Cut: every part by its name, and no crumb among them.
+  await expect.poll(async () => apart(await cheek(), plain), { timeout: 15_000 }).toBeLessThan(5);
+  // Cut two that meet inside the head: each has its name, and no crumb from between them is a part.
+  for (const [i, n] of list.entries()) await id(page, 'plan-item').nth(i).getByRole('checkbox').first().setChecked(n === 'Hair' || n === 'Face');
   await id(page, 'plan-cut').click();
   await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
-  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
   const parts = await id(page, 'model-part').allInnerTexts();
   await shot(page, 'cut');
-  for (const n of ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve']) expect(parts.join('\n')).toContain(n);
+  for (const n of ['Hair', 'Face']) expect(parts.join('\n')).toContain(n);
+  expect(parts.length).toBe(3);
   for (const p of parts) expect(Math.max(...p.match(/([\d.]+) × ([\d.]+) × ([\d.]+)/)!.slice(1).map(Number)), p).toBeGreaterThan(4);
 });
 

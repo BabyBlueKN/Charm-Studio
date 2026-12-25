@@ -174,7 +174,7 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
       const q = facts[i]!;
       if (!free(i) || parts[i]!.kind === 'small' || !limbs.some((k) => parts[i]!.beside.has(k) && q.z < facts[k]!.z) || q.y <= 0 || q.top > f.low || names.some((n) => n === 'Arms')) continue;
       if (Math.abs(q.x) > 0.03 * tall) names[i] = `${side(i)} glove`;
-      else if (q.left > 0.04 * tall && q.right < -0.04 * tall && q.area < 0.5 * facts[0]!.area && limbs.filter((k) => parts[i]!.beside.has(k)).length > 1) names[i] = 'Gloves';
+      else if (q.left > 0.04 * tall && q.right < -0.04 * tall && q.area < 0.5 * facts[0]!.area) names[i] = 'Gloves';
     }
     // A band over the hair, from one side of the head to the other.
     const hair = names.indexOf('Hair');

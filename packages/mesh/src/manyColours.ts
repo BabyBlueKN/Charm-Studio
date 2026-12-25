@@ -49,6 +49,8 @@ export interface ManyColourSizes {
   cuffShare: number;
   /** A part with at least this share of its skin in a planned part is that part, come loose already. */
   allShare: number;
+  /** What lies wholly on a part and has at most this share of its skin, a flower on hair, goes with it unless it comes off by itself. */
+  onShare: number;
   /** Borders are evened over this, mm. */
   evenMm: number;
   /** The skin bends inward this much per mm in a groove: from the first on it counts, from the second on fully. */

@@ -72,8 +72,8 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
     }
     for (const [part, t] of [['braid flower', 0.35], ['low flower', 0.8]] as const) { const p = way(t), c: Vec3 = [p[0] + 1, p[1] - L.braid * 0.85, p[2]]; add(part, petals(c, [0.1, -1, 0], L.braid * 0.42), ...near_(c, L.braid * 0.7)); }
   }
-  // Small things that change colour only in layers where others do so already.
-  if (buttons) for (const k of [0.3, 0.55, 0.8]) { const c: Vec3 = [0, -(L.waist + (L.bodice - L.waist) * k) * 0.8 - 0.6, w + k * (top - w)]; add('flower', ball(c, [2.6, 2, 2.6]), ...near_(c, 2.6)); }
+  // Eight small things round the skirt at one height: taking one of them off saves no change of colour while the others stay.
+  if (buttons) for (let k = 0; k < 8; k++) { const t = ((k + 0.5) * Math.PI) / 4, r = L.skirt * 0.93, c: Vec3 = [r * Math.cos(t), r * Math.sin(t), w * 0.3]; add('flower', ball(c, [3, 3, 3]), ...near_(c, 3)); }
   const box = { min: [0, 1, 2].map((k) => (k === 2 ? 0 : Math.min(...shapes.map((q) => q.lo[k]!)) - 1.137 - 0.071 * k)) as Vec3, max: [0, 1, 2].map((k) => Math.max(...shapes.map((q) => q.hi[k]!)) + 1) as Vec3 };
   /** The shape a place lies deepest in, or nearest to. */
   const deepest = (p: Vec3): { part: DollPart; f: number } => {

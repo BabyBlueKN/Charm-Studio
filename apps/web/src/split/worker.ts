@@ -1309,7 +1309,7 @@ const api = {
         many.forEach((q, i) => {
           if (!i) return;
           const on = q.triangles.slice(), around = [...q.beside.values()].reduce((a, b) => a + b, 0);
-          for (const [j, l] of q.beside) if (many![j]!.kind === 'small' && l > 0.9 * [...many![j]!.beside.values()].reduce((a, b) => a + b, 0) && l < 0.9 * around) many![j]!.triangles.forEach((v, t) => { if (v) on[t] = 1; });
+          for (const [j, l] of q.beside) if ((many![j]!.kind === 'small' || many![j]!.areaMm2 < D.manyColours.onShare * q.areaMm2) && l > 0.9 * [...many![j]!.beside.values()].reduce((a, b) => a + b, 0) && l < 0.9 * around) many![j]!.triangles.forEach((v, t) => { if (v) on[t] = 1; });
           candidates.push({ kind: 'colour', name: '', triangles: on, ...(q.kind !== 'small' && { own: true }) });
         });
       }
@@ -1521,7 +1521,8 @@ const api = {
     if (many) nameParts(mesh, many, colours, frame).forEach((name, i) => { if (i) Object.assign(candidates[i - 1]!, { name, ...(name.endsWith(' eye') && { own: true, pair: 'eyes' }) }); });
     else nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
     const ranks = new Map(candidates.map((c) => [c, rank(c)]));
-    candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
+    // What lies on a thing, a flower on hair, comes off before it.
+    candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)! || (many ? areaOf(a.triangles) - areaOf(b.triangles) : 0));
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
     const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
     // The ones that pay, at most as many as allowed: limbs first, then the eyes and the mouth, then the ones that save most, a mirrored pair both or neither.
