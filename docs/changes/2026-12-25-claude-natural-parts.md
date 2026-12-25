@@ -15,4 +15,7 @@
 
 - `manyColours.test.ts`: 14 passed, five of them new, on made-up sheets: a hem half pattern and half plain; a hem parted by a fold of 3 mm (one part) and by 12 mm (two); a stain, a shadow, a button and a flower in the same dent; a band left loose between two parts; an eye with its white, beside a blush.
 - Private figures (not in the repository): one that was cut into 26 parts, 12 of them loose bits, comes out as 14. On all seven private figures both eyes are found.
+- All unit tests in three shards: 3,735 passed, 13 skipped, 1 failed (`cutCrumbs.test.ts`, after its size limit had been raised). The limit was put back and the lump dealt with by `leftShare`; after that the tests of `apps/web/src/split`, `cutCrumbs` and the defaults: 379 passed, 3 skipped. The full set was not run again on this computer after that change.
+- Typecheck and build pass; eslint passes on the files of the last change.
+- Browser tests `many-colours`, `clean-split` and `ready`: 15 passed, 1 failed. The one that failed (a pointed-at row lights its part up) passed six times when repeated with less other work running; the cause is not known yet.
 - NOT printed.
