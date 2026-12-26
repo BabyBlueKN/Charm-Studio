@@ -5,12 +5,15 @@
  * picture run over their borders and have wrong spots: those are closed, and a border goes to the groove when there is one near it.
  * A figure of one body colour is planned by `colourCandidates` and `oneBody` as before; `severalColours` tells the two apart.
  */
+import { cuffsIn } from './cleanSplit';
+import { keepCuffs, type CuffSizes } from './cuff';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 
 /** Lengths are for a figure 150 mm tall and grow with it. */
 export interface ManyColourSizes {
+  cuff: CuffSizes;
   /** Colours nearer than this are one (`paletteOf`): nearer than for the filaments, as tanned skin and brown hair are two things. */
   paletteOne: number;
   /** A colour with at least this share of the skin is a large one. */
@@ -78,7 +81,7 @@ export interface ManyColourSizes {
   groove: readonly [number, number];
 }
 /** `large`: a thing of one colour. `pattern`: of colours that take turns. `small`: a flower, an eye. */
-export interface ColourPart { triangles: Uint8Array; kind: 'large' | 'pattern' | 'small'; areaMm2: number; /** The palette colour most of it has. */ colour: number; /** The parts it touches, by their place in the list, with the length of the line between them, mm. */ beside: ReadonlyMap<number, number>; /** Of a part of one colour: what along its edge is painted in another one, as colours run over a border. It takes the colour of the part when it is cut off. */ fringe: Uint32Array }
+export interface ColourPart { /** Number of sleeve openings on this connected piece of skin. */ openings?: number; triangles: Uint8Array; kind: 'large' | 'pattern' | 'small'; areaMm2: number; /** The palette colour most of it has. */ colour: number; /** The parts it touches, by their place in the list, with the length of the line between them, mm. */ beside: ReadonlyMap<number, number>; /** Of a part of one colour: what along its edge is painted in another one, as colours run over a border. It takes the colour of the part when it is cut off. */ fringe: Uint32Array }
 
 const corner = (p: Float32Array, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 
@@ -160,7 +163,7 @@ export function grooveDepths({ positions: p, indices: x }: TriMesh, near: Int32A
 }
 
 /** The parts, largest first; no triangle is in two of them. A small thing that is no part of its own is in the one around it. */
-export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), colours?: readonly (readonly [number, number, number])[], own?: (t: number) => readonly [number, number, number] | null): ColourPart[] {
+export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), colours?: readonly (readonly [number, number, number])[], own?: (t: number) => readonly [number, number, number] | null, cleanup?: number): ColourPart[] {
   const lab = colours && labOf(Uint8Array.from(colours.flat())), apart = (a: number, b: number): number => (lab ? Math.hypot(...[0, 1, 2].map((k) => lab[3 * a + k]! - lab[3 * b + k]!)) : Infinity);
   const { positions: p, indices: x } = mesh, n = x.length / 3, area = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t)), all = area.reduce((a, b) => a + b, 0), mid = new Float32Array(3 * n);
   let lo = Infinity, hi = -Infinity;
@@ -294,7 +297,7 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
    * Two neighbours with the same main colour and no groove between them are one thing: a hem of which one end was read as a pattern and the
    * other as plain. Not with the largest of all: a striped sleeve may have the colour of the dress.
    */
-  const joinAlike = (): void => {
+  const joinAlike = (marks: Set<number>): void => {
     const { of, list } = piecesOf(label), most = list.reduce((m, q, i) => (q.area > list[m]!.area ? i : m), 0), long = new Map<number, [number, number]>();
     const main = list.map((q) => { const by = new Map<number, number>(); for (const t of q.ts) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0]; });
     for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
@@ -312,10 +315,12 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       if (list[a]!.area >= list[b]!.area) to[b] = a; else to[a] = b;
     }
     // Two ends of a hem that a fold of the skirt parts: the strip of skin between them goes with them.
+    // A fold can bridge two hems, but must never bridge the gap between separate hands.
+    const arms = new Set([...marks].map((t) => root(of[t]!)));
     const large = list.map((q, i) => i).filter((i) => i !== most && root(i) === i && list[i]!.area >= sizes.smallShare * all), fold = sizes.foldMm * mm;
     for (let i = 0; i < large.length; i++) for (let j = i + 1; j < large.length; j++) {
       const a = root(large[i]!), b = root(large[j]!);
-      if (a === b || main[a] !== main[b]) continue;
+      if (a === b || arms.has(a) || arms.has(b) || main[a] !== main[b]) continue;
       const rimOf = (q: number): number[] => list[q]!.ts.filter((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && of[o] !== q; }));
       const free = (_: number, o: number): boolean => of[o] === most, fa = reach(rimOf(a), fold, free), fb = reach(rimOf(b), fold, free), strip: number[] = [];
       for (let t = 0; t < n; t++) if (of[t] === most && fa[t]! + fb[t]! <= fold) strip.push(t);
@@ -359,7 +364,9 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
   evenLabels(mesh, label, area, groove, sizes.evenMm * mm, near);
   // What is given to a spot that is itself given away goes on with it.
   for (let round = 1; round < 5 && settle(round); round++);
-  joinAlike();
+  const trim = new Set<number>();
+  const marks = cuffsIn(cleanup) ? keepCuffs({ mesh, near, area, groove, mid, side, long, mm, headFrom: hi - sizes.headShare * (hi - lo), bodyFrom: lo + sizes.bodyLow * (hi - lo) }, label, paint, piecesOf(label), sizes, trim) : new Set<number>();
+  joinAlike(marks);
   const { list } = piecesOf(label), of = new Int32Array(n).fill(-1), kept = list.filter((q) => q.area >= sizes.leastMm2).sort((q, r) => r.area - q.area), beside = kept.map(() => new Map<number, number>());
   kept.forEach((q, i) => { for (const t of q.ts) of[t] = i; });
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!, i = of[t]!, j = o < 0 ? -1 : of[o]!; if (i >= 0 && j >= 0 && i !== j) beside[i]!.set(j, (beside[i]!.get(j) ?? 0) + side(t, k)); }
@@ -368,7 +375,8 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
     for (const t of q.ts) { triangles[t] = 1; if (paint[t] !== 255) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!); }
     const colour = [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1, rims = q.ts.filter((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && of[o] !== i; }));
     const close = q.label >= PATTERN ? null : reach(rims, sizes.evenMm * mm, (_, o) => of[o] === i);
-    return { triangles, kind: q.area < sizes.smallShare * all ? 'small' : q.label >= PATTERN ? 'pattern' : 'large', areaMm2: q.area, colour, beside: beside[i]!, fringe: Uint32Array.from(close ? q.ts.filter((t) => close[t]! < Infinity && paint[t] !== 255 && paint[t] !== colour) : []) };
+    const openings = [...marks].filter((t) => of[t] === i).length;
+    return { triangles, ...(openings && { openings }), kind: q.area < sizes.smallShare * all ? 'small' : q.label >= PATTERN ? 'pattern' : 'large', areaMm2: q.area, colour, beside: beside[i]!, fringe: Uint32Array.from(close ? q.ts.filter((t) => !trim.has(t) && close[t]! < Infinity && paint[t] !== 255 && paint[t] !== colour) : []) };
   });
 }
 
@@ -498,10 +506,10 @@ export function heldOrder(near: Int32Array, area: ArrayLike<number>, body: Uint8
  * The parts of a figure of several large colours, the body first, with the colours they are told by (`paint`, a place in `colours` or 255 for
  * none); null for a figure of one body colour. `palette`: the place of the colour of each triangle, `own`: that colour itself.
  */
-export function figureParts(mesh: TriMesh, palette: Uint8Array, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): { parts: ColourPart[]; paint: Uint8Array } | null {
+export function figureParts(mesh: TriMesh, palette: Uint8Array, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, sizes: ManyColourSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3), cleanup?: number): { parts: ColourPart[]; paint: Uint8Array } | null {
   const paint = withoutShades(mesh, palette, colours, sizes, own, near);
   if (!severalColours(mesh, paint, sizes)) return null;
-  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near, colours, own), sizes);
+  const parts = bodyFirst(mesh, colourParts(mesh, paint, sizes, near, colours, own, cleanup), sizes);
   for (const q of parts) for (const t of q.fringe) paint[t] = q.colour;
   return { parts, paint };
 }
