@@ -1,0 +1,204 @@
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, expect, it } from 'vitest';
+import { smallGapDefaults } from '@charm-studio/defaults';
+import { checkMesh, connect, loadEngine, smallGaps, volume, TriTree, likeOf, type TriMesh, type Engine } from '../src';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+function fixture(solid: Manifold, limit = Infinity) {
+  const raw = solid.getMesh();
+  const mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts });
+  const chosen = Uint8Array.from(mesh.source, (_, t) => Number([0, 1, 2].every(k => Math.abs(mesh.positions[3 * mesh.indices[3 * t + k]! + 1]!) < limit) && [0, 1, 2].some(k => mesh.positions[3 * mesh.indices[3 * t + k]! + 2]! > 0)));
+  const stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => mesh.positions[3 * mesh.indices[3 * t + k]!]! < 0)));
+  return { mesh, chosen, stays };
+}
+
+function arm(height = 4, foldY = 4) {
+  const box = engine.Manifold.cube;
+  const body = box([40, 30, 8], true).translate([0, 0, -4]);
+  const limb = box([20, 4, height], true).translate([0, 0, height / 2]);
+  const fold = box([26, 1, 3], true).translate([0, foldY, 1.5]);
+  return fixture(body.add(limb).add(fold).add(fold.translate([0, 1.5, 0])), 2.1);
+}
+
+it('opens air under the arm while keeping the sleeve end attached', () => {
+  const { mesh, chosen, stays } = arm();
+  const result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
+  expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
+  expect(air(mesh)(0, 0).roof).toBe(Infinity);
+  expect(air(result.mesh)(0, 0).roof).toBeCloseTo(smallGapDefaults.gapMm, 5);
+});
+
+
+// A vertical section through a closed solid. Consecutive exit and entry heights
+// are an independent measure of air, including places between mesh vertices.
+function air(mesh: TriMesh) {
+  const tree = new TriTree(mesh.positions, mesh.indices);
+  return (x: number, y: number) => {
+    let floor = Infinity, roof = Infinity;
+    tree.ray([x, y, -12], [0, 0, 1], (_, d, sign) => {
+      if (sign > 0) floor = Math.min(floor, d - 12);
+      else if (d > 11) roof = Math.min(roof, d - 12);
+    });
+    return { floor, roof };
+  };
+}
+
+function verify(input: ReturnType<typeof fixture>, result: ReturnType<typeof smallGaps>, gap: number) {
+  const { mesh: before, chosen } = input, { mesh } = result;
+  expect(checkMesh(engine, mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
+  expect(mesh.source.slice(0, chosen.length)).toEqual(before.source);
+  if (before.shown) expect(mesh.shown!.slice(0, chosen.length)).toEqual(before.shown);
+  const old = mesh.indices.slice(0, before.indices.length);
+  for (let i = 0; i < old.length; i++) if (!chosen[Math.floor(i / 3)]) {
+    const v = old[i]!;
+    expect(v).toBe(before.indices[i]);
+    expect(mesh.positions.slice(3 * v, 3 * v + 3)).toEqual(before.positions.slice(3 * v, 3 * v + 3));
+  }
+  let samples = 0;
+  const measure = air(mesh);
+  for (let t = chosen.length; t < mesh.source.length; t++) {
+    const donor = likeOf(mesh.source[t]!);
+    expect(chosen[donor]).toBe(result.chosen[t]);
+    if (before.shown) expect(likeOf(mesh.shown![t]!)).toBe(before.shown[donor]);
+    if (result.chosen[t]) continue;
+    const a = 3 * mesh.indices[3 * t]!, b = 3 * mesh.indices[3 * t + 1]!, c = 3 * mesh.indices[3 * t + 2]!;
+    const p = mesh.positions;
+    // The two triangles are affine. Matching all three opposing corners
+    // establishes the same translation at every barycentric coordinate.
+    for (const [i, v] of [a, b, c].entries()) {
+      const w = 3 * mesh.indices[3 * (t + 1) + 2 - i]!;
+      expect(p[v + 2]).toBeCloseTo(0, 5);
+      expect(p[w]).toBe(p[v]);
+      expect(p[w + 1]).toBe(p[v + 1]);
+      expect(p[w + 2]).toBeCloseTo(gap, 5);
+    }
+    for (let i = 1; i < 6; i++) for (let j = 1; j < 7 - i; j++) {
+      const coord = (k: number) => (i * p[a + k]! + j * p[b + k]! + (7 - i - j) * p[c + k]!) / 7;
+      const { floor, roof } = measure(coord(0), coord(1));
+      expect(floor).toBeCloseTo(0, 5);
+      expect(roof - floor).toBeCloseTo(gap, 5);
+      samples++;
+    }
+  }
+  expect(samples).toBeGreaterThan(0);
+}
+
+it('preserves both narrow folds, all old paint and the volume outside the new sleeve bridge', () => {
+  const input = arm();
+  const mesh = { ...input.mesh, shown: input.mesh.source.map(i => i + 1000) };
+  const before = structuredClone(mesh);
+  expect(air(mesh)(0, 0).roof).toBe(Infinity);
+  const result = smallGaps(mesh, input.chosen, smallGapDefaults, { triangles: input.stays });
+  verify({ ...input, mesh }, result, smallGapDefaults.gapMm);
+  expect(mesh).toEqual(before);
+  expect(air(result.mesh)(0, 4.75).floor).toBeCloseTo(0);
+  const depth = smallGapDefaults.wallMm;
+  expect(volume(result.mesh) - volume(mesh)).toBeCloseTo(depth * (4 + 4 * (1 - depth / 10)) / 2 * smallGapDefaults.gapMm, 4);
+});
+
+it('opens under a round ball at a chosen edge, with a different gap', () => {
+  const body = engine.Manifold.cube([30, 30, 8], true).translate([0, 0, -4]);
+  const input = fixture(body.add(engine.Manifold.sphere(5, 16).translate([0, 0, 3])));
+  const { mesh, chosen } = input;
+  const guess = smallGaps(mesh, chosen, smallGapDefaults);
+  expect(guess.confidence).toBe('low');
+  const edge = guess.attachment[0]!;
+  const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm: 0.75 }, { edge });
+  expect(result.attachment).toContainEqual(edge);
+  verify(input, result, 0.75);
+});
+
+function braid() {
+  const box = engine.Manifold.cube;
+  const body = box([40, 20, 8], true).translate([0, 0, -4]);
+  const strand = box([26, 5, 3], true).translate([0, 0, 5.5]);
+  const join = box([5, 5, 4], true).translate([-10.5, 0, 2]);
+  const touch = box([2, 2, 4], true).translate([0, 0, 2]);
+  return fixture(body.add(strand).add(join).add(touch).add(touch.translate([10, 0, 0])));
+}
+
+it('finds the broad root and opens two separate contacts under a braid', () => {
+  const input = braid();
+  const result = smallGaps(input.mesh, input.chosen, smallGapDefaults);
+  expect(result).toMatchObject({ confidence: 'medium', contacts: 2 });
+  verify(input, result, smallGapDefaults.gapMm);
+  for (const [i] of result.attachment) {
+    expect(input.mesh.positions[3 * i]).toBeLessThan(0);
+    expect(result.mesh.positions.slice(3 * i, 3 * i + 3)).toEqual(input.mesh.positions.slice(3 * i, 3 * i + 3));
+  }
+  expect(air(result.mesh)(-10, 0).roof).toBe(Infinity);
+  expect(volume(result.mesh) - volume(input.mesh)).toBeCloseTo(5 * 5 * smallGapDefaults.gapMm, 4);
+});
+
+it('refuses thin material, a missing joint or a whole-model choice without editing the input', () => {
+  const { mesh, chosen, stays } = arm(0.2);
+  const before = structuredClone(mesh);
+  expect(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays })).toThrow(/thin/);
+  expect(() => smallGaps(mesh, chosen, smallGapDefaults, { edge: [0, 0] })).toThrow(/attachment/);
+  expect(() => smallGaps(mesh, chosen.map(() => 1), smallGapDefaults)).toThrow(/attachment/);
+  expect(mesh).toEqual(before);
+});
+
+it('leaves the whole input alone when a fold blocks the opening', () => {
+  const { mesh, chosen, stays } = arm(4, 2.8);
+  const before = structuredClone(mesh);
+  expect(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays })).toThrow(/no room/);
+  expect(mesh).toEqual(before);
+});
+
+it('continues a curved shoulder across the hidden skin and keeps a band at a short edge', () => {
+  const cylinder = engine.Manifold.cylinder;
+  const body = cylinder(6, 12, 12, 64).translate([0, 0, -6]);
+  const { mesh, chosen } = fixture(body.add(cylinder(4, 4, 4, 64)));
+  // Give the surrounding annulus a uniform slope towards its inner rim.
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    if (mesh.positions[i + 2] === 0 && Math.hypot(mesh.positions[i]!, mesh.positions[i + 1]!) > 8) mesh.positions[i + 2] = -1;
+  }
+  const result = smallGaps(mesh, chosen, smallGapDefaults);
+  expect(result.attachment.length).toBeGreaterThan(1);
+  expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
+  const measure = air(result.mesh);
+  for (const x of [0.01, 1, 2, 3]) {
+    const { floor, roof } = measure(x, 0.03);
+    expect(floor).toBeCloseTo((16 - x * x) / 64, 1);
+    expect(roof - floor).toBeGreaterThanOrEqual(smallGapDefaults.gapMm);
+    expect(roof - floor).toBeLessThanOrEqual(smallGapDefaults.gapMm + smallGapDefaults.variationMm);
+  }
+});
+
+it.each([0.4, 0.55])('frees a winding strip over folds at %s mm', gapMm => {
+  const box = engine.Manifold.cube;
+  const body = box([44, 20, 5], true).translate([0, 0, -2.5]);
+  const strip = box([36, 4, 4], true).translate([0, 0, 2]);
+  const { mesh, chosen } = fixture(body.add(strip).refineToLength(0.24));
+  const stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => mesh.positions[3 * mesh.indices[3 * t + k]!]! < -17)));
+  const { positions: p } = mesh;
+  let rim = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i]!, y = p[i + 1]!;
+    if (!p[i + 2] && ((Math.abs(y) === 2 && Math.abs(x) <= 18) || (Math.abs(x) === 18 && Math.abs(y) <= 2))) rim++;
+    p[i + 1] = y + 2.5 * Math.sin(x / 4);
+    p[i + 2]! += Math.sin(x / 3) + 0.5 * Math.cos(y);
+  }
+  expect(rim).toBeGreaterThanOrEqual(300);
+  const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm }, { triangles: stays });
+  expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
+  const { roof, floor } = air(result.mesh)(0, 0);
+  expect(roof - floor).toBeGreaterThanOrEqual(gapMm);
+});
+
+it('keeps a thin fair fill out of Apply and reports it in a diagnostic preview', () => {
+  const box = engine.Manifold.cube;
+  const base = box([16, 12, 4], true).translate([0, 0, -2]);
+  const detail = box([12, 4, 2], true).translate([0, 0, 1]);
+  const { mesh, chosen } = fixture(base.add(detail).refineToLength(0.35));
+  const stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => mesh.positions[3 * mesh.indices[3 * t + k]!]! < -4)));
+  const before = structuredClone(mesh), sizes = { ...smallGapDefaults, wallMm: 3, gapMm: 0.4 };
+  expect(() => smallGaps(mesh, chosen, sizes, { triangles: stays })).toThrow(/thin/);
+  const preview = smallGaps(mesh, chosen, sizes, { triangles: stays }, 'diagnostic-preview');
+  expect(preview.warnings?.thinSamples).toBeGreaterThan(0);
+  expect(preview.warnings?.unchangedCrossings).toBe(0);
+  expect(mesh).toEqual(before);
+});

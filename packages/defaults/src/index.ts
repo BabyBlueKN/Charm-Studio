@@ -1736,3 +1736,33 @@ export const lookDefaults = {
   /** Rows in sight; the rest behind one button. */
   shown: 6,
 } as const;
+
+/** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
+export const smallGapDefaults = {
+  /** Air between the skins, one and a half nozzle widths to allow for spreading. NOT TESTED in print. */
+  gapMm: 0.6,
+  /** Keep at least two line widths of material at the joint and through the detail. NOT TESTED in print. */
+  wallMm: 0.8,
+  /** Lift tolerance on simple caps and clearance margin during free-form smoothing. NOT TESTED in print. */
+  variationMm: 0.06,
+  /** Ease the lift over six nozzle widths beside a fixed joint. NOT TESTED in print. */
+  blendMm: 2.4,
+  /** Reject a fill that would turn more sharply than this at the surrounding skin. NOT TESTED in print. */
+  maxTurnDeg: 20,
+  /** Lower limit for refinement of dense contact patches. NOT TESTED in print. */
+  patchMm: 0.45,
+  /** Smooth this much existing detail skin around a cut. NOT TESTED in print. */
+  detailBandMm: 1.2,
+  /** Blend the continuation into this much surrounding body. NOT TESTED in print. */
+  bodyBandMm: 1.5,
+  /** Retry with just the immediate rim if the broader fill folds over. NOT TESTED in print. */
+  narrowBandMm: 0.35,
+  /** Outer limit for changing original body skin from the contact. NOT TESTED in print. */
+  reachMm: 5,
+  /** Drop in local clearance correction per mm along the skin. NOT TESTED in print. */
+  falloff: 0.25,
+  /** Air tapers to zero within this distance of a joint. NOT TESTED in print. */
+  jointMm: 3,
+  /** Membrane weight stabilising the squared Laplacian on large fills. NOT TESTED in print. */
+  tension: 0.25,
+} as const;

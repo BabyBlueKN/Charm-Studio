@@ -87,3 +87,4 @@ export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
 export { brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { smallGaps, type SmallGapSizes, type GapAttachment, type SmallGapResult } from './smallGaps';

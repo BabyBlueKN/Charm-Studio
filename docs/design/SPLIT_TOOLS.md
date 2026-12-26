@@ -103,3 +103,15 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - Someone who has never seen it can say from a picture of each step what to press next. At most about seven choices in view.
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
+
+## Prepare · Small gaps (engine only, 2026-12-26)
+
+Proposed interaction — click the detail, then **Apply** after checking the highlighted attachment and the air in a section view. Reuse Click a part and its corrections. If the guess is uncertain, ask for one click at **Keep joined here**. Offer the width under More options. Preview in the worker, keep the original on refusal and make Apply one undoable step. Leave existing plans alone.
+
+Call `smallGaps(mesh, chosen, smallGapDefaults, attachment)` with a connected indexed solid. Pass the neighbouring triangles to keep as `{ triangles }`. The selection can contain several pieces. Keep each marked arc welded, including when a rim continues from the joint onto a surface to free. An explicit edge on one of several rims marks that whole rim. Without a mark, the largest footprint wins (medium confidence only if over twice the next area). A single outline uses the highest edge, preferring an end on ties, with low confidence. Show the returned attachment, including any widening at short edges.
+
+Simple shallow contacts retain the analytic cap for precise offsets. For long or winding contacts, triangulate a disc in 3D by area, peeling alternate ears first on very long outlines. Refine interior edges to local spacing and copy the connectivity to the other side. Each side inherits its own neighbouring paint. Let the two surfaces settle separately with a squared Laplacian plus tension, including the ragged rim and nearby skin. Spread local shortfalls along the skin and move inward along smoothed normals. Retry a folded surface with a narrow band. The original body stays fixed beyond 5 mm. The gap starts at 0.6 mm and may taper within 3 mm of the attachment. These sizes are NOT TESTED in print.
+
+Check closure, crossings, sampled wall thickness and triangle clearance before returning. A diagnostic call with fifth argument `'diagnostic-preview'` can show a fair fill with unchanged input crossings or thin samples. It reports both counts under `warnings`. Never apply or export such a preview. Newly crossing faces and unproved gaps still fail. The crossing test detects strict edge penetrations and can miss coplanar contact.
+
+Open for review — folds may flatten and narrow fills may leave visible rims. Pinched seams and unresolved collisions can be refused. No automatic solid subtraction. Worker, UI, undo, replay and physical validation remain open. Existing plans do not invoke this tool.
