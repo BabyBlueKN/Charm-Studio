@@ -6,7 +6,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -80,7 +80,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
   const head = { ...item, name: 'Head', object: 'head', widest: undefined } as PlanItem;
   const now = () => useModel.getState();
   /** A plan of that shell and a head, with a worker that refuses these lines; what was drawn and tried is kept. */
-  function open(refused: Line[] = []) {
+  function open(refused: Line[] = [], jobs = {}) {
     const tried: string[] = [], drawn: string[][] = [], two = (key: string) => [data(`${key}.1`), data(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1 }));
     workerForTest({
       planShow: async (_: string, objects: string[]) => { drawn.push(objects); return {}; },
@@ -98,6 +98,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       prepare: async () => undefined,
       pegs: () => new Promise(() => undefined),
       noPegs: async () => undefined,
+      ...jobs,
     } as never);
     const whole: ModelPart = { key: '0', shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };
     useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, choice: null, names: {}, hidden: [], now: { parts: [whole], cuts: [] }, past: [], future: [], selected: '0', plan: { part: '0', items: [item, { ...head, on: false }], shown: {}, edit: null, straight: false, smoothed: 0, after: null, most: 8, plate: { widthMm: 256, depthMm: 256, heightMm: 256 }, pegs: false } as never });
@@ -113,6 +114,95 @@ describe('where the seam of a shell lies (CX-42)', () => {
   }
   beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); toast.mockClear(); });
   afterEach(() => { useModel.setState({ plan: null }); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  function plannedCheck(checkParts: () => Promise<PartsFault[]>) {
+    const noCheck = vi.fn(async () => undefined);
+    open([], { checkParts, noCheck, links: async () => [], pegs: async () => ({ parts: [], shapes: [], built: [], holes: [], magnets: [], discs: [], joints: [] }) });
+    const health = { ready: true, bodies: 1, issues: [] };
+    useModel.setState({ health, now: { ...now().now, health }, pegs: { ...now().pegs, on: true } });
+    return noCheck;
+  }
+
+  it('checks the two pieces of a plan without locking the model or marking it', async () => {
+    const faults = [{ kind: 'stuck', part: '0.1', place: { id: 0 } }] as PartsFault[];
+    const checkParts = vi.fn(async () => faults);
+    plannedCheck(checkParts);
+    await cutPlan();
+    expect(now().now.parts).toHaveLength(2);
+    const messages = toast.mock.calls.length;
+    expect(checkParts).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(checkParts).toHaveBeenCalledTimes(1);
+    expect(checkParts).toHaveBeenCalledWith(expect.any(Array), true);
+    expect(now()).toMatchObject({ busy: null, marking: null, places: null, tried: { faults } });
+    expect(toast).toHaveBeenCalledTimes(messages);
+    markFindings();
+    expect(now().marking).toBe('parts');
+    undoModel();
+    expect(triedNow(now())).toBeNull();
+    redoModel();
+    expect(triedNow(now())).toBeNull();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(triedNow(now())?.faults).toBe(faults);
+    expect(now().marking).toBeNull();
+    useModel.setState({ plane: flat, places: [{ id: 0 }] as PartsFault['place'][] });
+    await cutModel();
+    expect(now().now.parts).toHaveLength(3);
+    expect(triedNow(now())).toBeNull();
+    undoModel();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(triedNow(now())?.faults).toBe(faults);
+    expect(checkParts).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['select', 'undo', 'turn'])('gives way to %s and ignores a late answer even on return', async (action) => {
+    const events = new EventTarget();
+    vi.stubGlobal('window', Object.assign(events, { setTimeout }));
+    let finish!: (faults: PartsFault[]) => void;
+    const stopped = plannedCheck(() => new Promise((resolve) => { finish = resolve; }));
+    await cutPlan();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(now().busy).toBeNull();
+    if (action === 'select') selectPart(now().now.parts.find((p) => p.key !== now().selected)!.key);
+    else if (action === 'undo') { undoModel(); redoModel(); }
+    else events.dispatchEvent(new Event('pointerdown'));
+    expect(stopped).toHaveBeenCalledTimes(1);
+    finish([]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(now()).toMatchObject({ tried: null, problem: null, busy: null });
+  });
+
+  it('does not check a single cut by hand', async () => {
+    const checkParts = vi.fn(async () => []);
+    plannedCheck(checkParts);
+    useModel.setState({ plan: null, plane: flat, places: [{ id: 0 }] as PartsFault['place'][] });
+    await cutModel();
+    expect(now().now.parts).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(checkParts).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet when the worker refuses the automatic check', async () => {
+    const checkParts = vi.fn(async () => { throw new Error('Refused'); });
+    plannedCheck(checkParts);
+    await cutPlan();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(checkParts).toHaveBeenCalledTimes(1);
+    expect(now()).toMatchObject({ busy: null, problem: null, tried: null });
+  });
+
+  it('does not start after leaving before the pegs arrive', async () => {
+    const checkParts = vi.fn(async () => []);
+    plannedCheck(checkParts);
+    await cutPlan();
+    const split = now().now;
+    undoModel();
+    useModel.setState({ phase: 'opening' });
+    useModel.setState({ phase: 'open', now: { ...split } });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(now().joined?.now).toBe(now().now);
+    expect(checkParts).not.toHaveBeenCalled();
+  });
 
   it('lies in the groove unless chosen otherwise, and says what each of the two means', () => {
     expect([seamOf(item), seamOf({ ...item, shellSeam: 'rim' }), seamOf(head), seamOptions(head)]).toEqual(['groove', 'rim', null, []]);

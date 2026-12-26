@@ -53,3 +53,28 @@ export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'bloc
     fix: 'Try: undo this cut and leave the two in one piece, or cut along another line.',
   };
 }
+
+/** Count actual places, even when several share a row. A feather edge alone is advisory. */
+export function checkSummary(faults: readonly Pick<PartsFault, 'kind' | 'flake'>[]): string {
+  const count = faults.filter((f) => !f.flake).length;
+  return count ? count === 1 ? '1 place needs a look' : count + ' places need a look' : 'No fit problems found';
+}
+
+/** Keep the worker's place ids. Start each row at the deepest clash, widest roof or thinnest wall. */
+export function groupedFaults(faults: readonly Pick<PartsFault, 'kind' | 'part' | 'flake' | 'mm'>[]): number[][] {
+  const groups = new Map<string, number[]>();
+  const order = ['stuck', 'overlap', 'pocket-wall', 'pocket-roof', 'thin', 'flake'];
+  const rank = (i: number) => order.indexOf(faults[i]!.flake ? 'flake' : faults[i]!.kind);
+  const severity = (i: number) => {
+    const f = faults[i]!;
+    return f.kind === 'thin' || f.kind === 'pocket-wall' ? -f.mm : f.mm;
+  };
+  const worst = (a: number, b: number) => rank(a) - rank(b) || severity(b) - severity(a);
+  for (const i of faults.map((_, i) => i).sort(worst)) {
+    const f = faults[i]!, key = f.kind + ':' + f.part;
+    const group = groups.get(key);
+    if (group) group.push(i);
+    else groups.set(key, [i]);
+  }
+  return [...groups.values()];
+}

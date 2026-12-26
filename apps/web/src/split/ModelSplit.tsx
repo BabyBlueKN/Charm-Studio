@@ -25,7 +25,7 @@ import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
 import { seamLines } from './shellSeam';
-import { BeforePrintSection } from './CheckPartsSection';
+import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
@@ -70,6 +70,7 @@ export function ModelSplit() {
         {!opening && (
           <>
             <PartsList />
+            <CheckSummary />
             <div className="side-scroll">
               <Problem />
               <Step of="ready"><ReadySection /><SizeSection /></Step>

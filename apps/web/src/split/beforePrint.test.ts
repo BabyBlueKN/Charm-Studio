@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lengthsFor } from '../state/units';
-import { checkStage, ESTIMATE, faultWords, lookedFor, verdictWords } from './beforePrint';
+import { checkSummary, groupedFaults, checkStage, ESTIMATE, faultWords, lookedFor, verdictWords } from './beforePrint';
 
 const NAMES: Record<string, string> = { '0.1': 'Head', '0.2': 'Mouth', '0.3': 'Left arm' }, name = (key: string): string => NAMES[key]!;
 const mm = lengthsFor('mm').len, inch = lengthsFor('in').len;
@@ -52,4 +52,17 @@ describe('check before printing, in words', () => {
     expect(checkStage({ what: 'overlap', done: 1, of: 9 })).toMatch(/run into each other…$/);
     expect(checkStage({ what: 'stuck', done: 0.2, of: 1 })).toMatch(/put the parts together…$/);
   });
+});
+
+it('keeps place ids, groups by kind and part, and excludes flakes from the short count', () => {
+  const faults = [
+    { part: 'a', kind: 'thin', mm: 0.3 }, { part: 'b', kind: 'thin', mm: 0.1 },
+    { part: 'a', kind: 'overlap', mm: 1 }, { part: 'a', kind: 'thin', mm: 0.2 },
+    { part: 'a', kind: 'thin', mm: 0.01, flake: true }, { part: 'a', kind: 'stuck', mm: 0 },
+    { part: 'a', kind: 'overlap', mm: 2 },
+  ] as const;
+  expect(groupedFaults(faults)).toEqual([[5], [6, 2], [1], [3, 0, 4]]);
+  expect(checkSummary(faults)).toBe('6 places need a look');
+  expect(checkSummary([faults[4]])).toBe('No fit problems found');
+  expect(checkSummary([faults[0], faults[4]])).toBe('1 place needs a look');
 });
