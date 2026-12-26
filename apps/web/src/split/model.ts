@@ -1538,6 +1538,68 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
   }
   return out;
 }
+const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(s, key) }));
+
+// History reuses Shown, but rebuilds Joined. Keep just the findings, never the rebuilt shapes or the camera selection.
+const checked = new WeakMap<Shown, { settings: string; faults: PartsFault[] }>();
+const pocketDirections = (s: ModelState): string => hasMagnets(s.joined?.magnets) ? JSON.stringify(s.now.parts.map(({ key }) => downOf(s, key))) : '';
+// A further cut copies the hollow settings even when nothing changed. Compare values when returning to a step.
+const checkSettings = (s: ModelState): string => JSON.stringify([s.pegs, s.hollow, pocketDirections(s)]);
+useModel.subscribe((s, was) => {
+  if (s.tried && s.tried !== was.tried && triedNow(s)) {
+    checked.set(s.now, { settings: checkSettings(s), faults: s.tried.faults });
+    return;
+  }
+  if (s.now === was.now && s.joined === was.joined && s.pegs === was.pegs && s.hollow === was.hollow && s.lay === was.lay && s.ways === was.ways) return;
+  const saved = checked.get(s.now);
+  if (!saved && !s.tried) return;
+  const same = saved && (!asks(s) || s.joined?.now === s.now) && saved.settings === checkSettings(s);
+  if (same && !triedNow(s)) set({ tried: { now: s.now, joined: s.joined, faults: saved.faults, shown: null } });
+  else if (!same && s.tried) set({ tried: null, ...(s.marking === 'parts' && { marking: null, places: null, kept: [] }) });
+});
+
+/**
+ * Only a finished plan starts this: the check runs beside whatever the person does, as it works in the worker and gives way there every
+ * moment. Turning the model and choosing parts go on with it. Another step makes it wait, and it starts again after that; other parts, or
+ * other pegs, end it. It follows the usual peg and orientation jobs without starting a second copy.
+ */
+function checkAfterPlan(added: number): void {
+  const start = get(), me = session, worker = desk;
+  if (!worker || added < 1 || start.now.parts.length < 2 || !start.health?.ready) return;
+  /** The check that is running; an answer to an earlier one is not used. */
+  let running: object | null = null, ended = false;
+  const stop = (): void => {
+    if (!running) return;
+    running = null;
+    // It stops at its next pause, before the next step goes into the queue.
+    if (worker === desk) void ask(async (w) => w.noCheck()).catch(() => undefined);
+  };
+  const finish = (): void => {
+    ended = true;
+    unsubscribe();
+    stop();
+  };
+  const follow = (s: ModelState): void => {
+    if (ended) return;
+    if (me !== session || s.now !== start.now || s.pegs !== start.pegs || s.hollow !== start.hollow || s.pegProblem || s.phase !== 'open' || triedNow(s)) return finish();
+    if (s.busy || s.finding || s.plan || s.plane || s.choice) return stop();
+    if (running || (asks(s) && s.joined?.now !== s.now)) return;
+    if (s.lay.on && hasMagnets(s.joined?.magnets) && !waysNow(s) && !s.wayProblem) return;
+    const mine = (running = {});
+    void ask(async (w) => w.checkParts(checkList(s), wanted(s))).then((faults) => {
+      if (ended || running !== mine) return;
+      running = null;
+      const n = get();
+      // The pegs were made anew, or a part lies another way: that is looked at again.
+      if (faults && (n.joined !== s.joined || pocketDirections(n) !== pocketDirections(s))) return follow(n);
+      finish();
+      if (faults) set({ tried: { now: s.now, joined: s.joined, faults, shown: null } });
+    }).catch(() => { if (running === mine) { running = null; finish(); } });
+  };
+  const unsubscribe = useModel.subscribe(follow);
+  follow(start);
+}
+
 /** Ends the wait for the pegs before a check. */
 let endTry: (() => void) | null = null;
 /** Looks at all parts, as they would be printed, for what would go wrong. Changes nothing, and can be stopped. */
@@ -1560,7 +1622,7 @@ export async function tryParts(): Promise<void> {
     // The roof of a pocket for a magnet depends on how the part is printed.
     if (stopping === mine && s.lay.on && hasMagnets(joined?.magnets) && !waysNow(s)) await findWays();
     if (me !== session) return;
-    const faults = stopping === mine ? await ask((a) => a.checkParts(now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(get(), key) })), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
+    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
     if (me !== session) return;
     set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
   } catch (e) {
@@ -1580,6 +1642,15 @@ export function showFault(index: number | null): void {
   clearTimeout(looking);
   asked++;
   set({ ...IDLE, tried: { ...t, shown: f ? index : null }, ...(f && { selected: f.part, hidden: s.hidden.filter((k) => k !== f.part && k !== f.on), marking: 'parts', places: t.faults.map((o) => o.place), kept: t.faults.flatMap((_, i) => (i === index ? [] : [i])) }) });
+}
+
+/** Open the findings without moving the camera or choosing a part. */
+export function markFindings(): void {
+  const s = get(), t = triedNow(s);
+  if (!t || s.busy || !t.faults.length) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, tried: { ...t, shown: null }, marking: 'parts', places: t.faults.map((f) => f.place) });
 }
 
 export async function smoothModel(keepColours: boolean): Promise<void> {
@@ -3225,6 +3296,7 @@ export async function cutPlan(most?: number): Promise<void> {
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
     toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it is' : 'they are'} tiny and held in from all around: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    checkAfterPlan(cutOff);
   } catch (e) {
     if (me === session) fail(e);
   } finally {
