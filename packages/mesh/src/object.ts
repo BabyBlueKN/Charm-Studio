@@ -248,8 +248,21 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
           // Only what lies before it, so that it can be looked at in steps small enough to leave no ribs.
           const room = now(now(engine.Manifold.cube(a.map((v, k) => b[k]! - v + Math.abs(far * way[k]!) + 2) as Vec3)).translate(a.map((v, k) => v + Math.min(0, far * way[k]!) - 1) as Vec3));
           const near = now(others.intersect(room)), against = taken ? now(near.add(now(now(taken.intersect(whole)).intersect(room)))) : near;
-          const bits = Array.from({ length: Math.ceil(far / step) }, (_, i) => (i + 1) * step).flatMap((s) => pieces(now(on.intersect(now(moved(against, -s))))).flatMap((q) => simple(now, q, SWEPT_HALVINGS)).map((h) => now(engine.Manifold.hull([now(moved(h, -SCRAPED_MM * 1.1)), now(moved(h, SCRAPED_MM * 1.1))]))));
-          return bits.length ? pieces(now(engine.Manifold.union(bits))) : [];
+          // Each step is freed before the next one: all of them together were more than the library has room for.
+          let bits: Manifold | null = null;
+          for (let s = step; s < far + step; s += step) {
+            const more = withSolids((then) => {
+              const met = then(on.intersect(then(moved(against, -s)))).decompose().map(then).filter((q) => q.volume() >= catchLeastMm3);
+              const thick = met.flatMap((q) => simple(then, q, SWEPT_HALVINGS)).map((h) => then(engine.Manifold.hull([then(moved(h, -SCRAPED_MM * 1.1)), then(moved(h, SCRAPED_MM * 1.1))])));
+              return thick.length ? engine.Manifold.union(bits ? [bits, ...thick] : thick) : null;
+            });
+            if (!more) continue;
+            // Counted now, so that what it is made of can go.
+            more.volume();
+            bits?.delete();
+            bits = more;
+          }
+          return bits ? pieces(now(bits)) : [];
         });
         // Beside what it is made of, nothing may come loose, be it ever so small.
         const beside = (m: Manifold): number => m.decompose().map((q) => { const v = q.volume(); q.delete(); return v; }).sort((a, b) => b - a).slice(whole1).reduce((a, b) => a + b, 0);
