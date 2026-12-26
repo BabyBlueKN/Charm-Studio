@@ -384,7 +384,7 @@ it('keeps the magnets of a joint, and refuses what it does not know of them', ()
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(16);
+  expect(CLEANUP).toBe(17);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -582,7 +582,7 @@ it('reads back a band cut off as a ring, and refuses one that is damaged', () =>
   for (const bad of [null, {}, { ...good, points: points.slice(0, 5) }, { ...good, points: [...points, [1, 2]] }, { ...good, way: [0, 0, 0] }, { points }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. Builds from before know no such kind, and refuse it.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', band: good, loop: { points, way: [0, 0, 1] } }] })).toBeNull();
-  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 16 });
+  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 17 });
 });
 
 it('reads back a cut along a line with its plug and its sizes, and refuses one that is damaged', () => {
@@ -594,5 +594,5 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
     { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, wallMm: 'x' } }, { ...good, sizes: { ...sizes, tiltsDeg: 5 } }, { ...good, sizes: { ...sizes, tiltsDeg: ['a'] } }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
-  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 16 });
+  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 17 });
 });
