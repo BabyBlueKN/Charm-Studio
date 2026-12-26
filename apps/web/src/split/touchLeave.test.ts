@@ -16,6 +16,7 @@ beforeEach(() => {
   workerForTest({
     touchColours: async () => [{ hex: '#ff0000', triangle: 1 }],
     touchMark: async (_: string, [x]: Vec3) => ({ lines: [[[x, 0, 0]]] }),
+    touchFit: async (_: string, m: unknown) => m,
     touch: async (key: string, all: unknown[]) => {
       await new Promise<void>((r) => { gates.push(r); });
       if (why) return { part: null, why };

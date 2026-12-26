@@ -19,6 +19,8 @@ interface TouchState {
   way: TouchWay;
   /** How wide the brush is, mm. */
   brushMm: number;
+  /** The brush stays inside the shapes it goes along. */
+  stays: boolean;
   /** Which of the depths a groove has to have: the larger, the larger the areas. */
   size: number;
   /** Looking for the grooves, some seconds the first time. */
@@ -43,7 +45,7 @@ interface TouchState {
   done: number;
   problem: string | null;
 }
-const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, turns: false, second: null, strays: null, strayPart: null, finding: false, shown: null, hover: null, waiting: 0, leaving: false, done: 0, problem: null };
+const CLOSED: TouchState = { open: false, way: 'click', brushMm: splitterDefaults.heal.brushMm, stays: true, size: splitterDefaults.fill.usual, looking: false, colours: null, to: null, turns: false, second: null, strays: null, strayPart: null, finding: false, shown: null, hover: null, waiting: 0, leaving: false, done: 0, problem: null };
 export const useTouch = create<TouchState>(() => CLOSED);
 const { getState: get, setState: set } = useTouch;
 
@@ -62,7 +64,7 @@ export function openTouch(): void {
   if (get().open || s.busy || !canTouch(s)) return;
   clearWork({ onPlate: false });
   const mine = ++turn;
-  set({ ...CLOSED, way: get().way, brushMm: get().brushMm, size: get().size, open: true });
+  set({ ...CLOSED, way: get().way, brushMm: get().brushMm, stays: get().stays, size: get().size, open: true });
   look();
   askModel((a) => a.touchColours(s.now.parts[0]!.key, touchSizes())).then((colours) => {
     if (mine !== turn) return;
@@ -85,7 +87,7 @@ export function leaveTouch(): boolean {
   return true;
 }
 endTouch.now = leaveTouch;
-export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'to' | 'size' | 'turns' | 'second'>>): void {
+export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'stays' | 'to' | 'size' | 'turns' | 'second'>>): void {
   under = null;
   set({ ...change, hover: null, problem: null, shown: null });
   if (change.way || change.size !== undefined) look();
@@ -131,7 +133,7 @@ function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
 }
 function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<HealMark, 'fill' | 'turns'> | null, stray?: StrayPatch): void {
   if (get().leaving) return;
-  const mine = turn;
+  const mine = turn, { stays } = get();
   under = null;
   set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
   line = line.then(async () => {
@@ -140,7 +142,9 @@ function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<He
       const mark = await markOn(useModel.getState().now.parts[0]!.key);
       if (mine !== turn) return;
       if (!mark) throw new NotTouched('missed');
-      await touchModel({ ...mark, ...fill });
+      const made = await askModel((a) => a.touchFit(useModel.getState().now.parts[0]!.key, { ...mark, ...fill }, touchSizes(), stays));
+      if (mine !== turn) return;
+      await touchModel(made);
       if (mine === turn) set((t) => ({ done: t.done + 1, strays: t.strays && t.strays.filter((s) => s.at !== stray?.at), strayPart: useModel.getState().now.parts[0]!.key }));
     } catch (e) {
       if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? (fill.turns === undefined ? 'It has this colour already.' : 'They have these colours already. Choose another second colour, or fill one stripe at a time.') : WHY[e.why] });

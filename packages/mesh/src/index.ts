@@ -82,6 +82,7 @@ export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type Ba
 export { TriTree } from './tree';
 export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
-export { fill, fillFind, mainColour, type FillSizes } from './fill';
+export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
+export { brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
