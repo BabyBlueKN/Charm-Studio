@@ -1,26 +1,27 @@
 /** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
 import { beforeAll, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, MeshError } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
-import { cleanAsk, planTries, readRecipe, type ObjectStep } from './recipe';
+import { cleanAsk, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, _s: unknown, _o: unknown, along: boolean) => { calls.push({ on, along }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0 }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
 const kept = readRecipe(JSON.parse(readFileSync(new URL('./fixtures/planned-no-cleanup.json', import.meta.url), 'utf8')))!, strip = kept.cuts[0] as ObjectStep;
 const ask = planTries(strip.part, strip.object as string, 'auto', 0.15)[0]!;
-const cut = (mayWait: boolean, kind?: 'peg' | 'plug') => api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, ...(kind && { kind }) }, false, undefined, 0, mayWait);
+const cut = (mayWait: MayWait, kind?: 'peg' | 'plug') => api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, ...(kind && { kind }) }, false, undefined, 0, mayWait);
 beforeAll(async () => {
   const bytes = new TextEncoder().encode(paintedFigure(await loadEngine(), 2, 'limbs')).buffer as ArrayBuffer, o = await api.open('figure.obj', bytes);
   api.settle(kept.tallMm / o.size[1]!, kept.turns);
@@ -31,10 +32,33 @@ it('every line that something came loose along gets its try with small pieces go
   calls.length = 0;
   why = 'falls-apart';
   await cut(false);
-  const first = calls.filter((c) => !c.along), second = calls.filter((c) => c.along);
+  const first = calls.filter((c) => !c.along), second = calls.filter((c) => c.along && !c.own), last = calls.filter((c) => c.own);
   // The even line and the one along the triangles.
   expect(first).toHaveLength(2);
   expect(second.map((c) => c.on)).toEqual(first.map((c) => c.on));
+  // And last with what is large becoming a part of its own; not while it may still wait for others.
+  expect(last.map((c) => c.on)).toEqual(first.map((c) => c.on));
+  expect(calls.slice(4).every((c) => c.own)).toBe(true);
+  calls.length = 0;
+  await expect(cut('along')).rejects.toThrow();
+  expect(calls.map((c) => [c.along, c.own])).toEqual([[false, false], [false, false], [true, false], [true, false]]);
+}, 120_000);
+
+it('a split kept with cleanup 16 is made again with the tries of then', async () => {
+  const again = async (cleanup: number): Promise<unknown[]> => {
+    const made: unknown[] = [];
+    for (why of ['falls-apart', 'held'] as const) {
+      calls.length = 0;
+      await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false);
+      made.push(calls.map((c) => `${c.along ? 'along' : 'alone'}${c.own ? ' own' : ''}${c.gives ? ' gives' : ''}`));
+    }
+    return made;
+  };
+  expect(await again(16)).toEqual([['alone', 'alone', 'along', 'along'], ['alone', 'alone']]);
+  const [loose, held] = (await again(17)) as [string[], string[]];
+  expect(loose).toEqual(['alone gives', 'alone gives', 'along gives', 'along gives', 'along own gives', 'along own gives']);
+  // Held between two sides of the rest, once more with the skin that nobody sees, where there is any.
+  expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
 }, 120_000);
 
 it('has no such try where nothing came loose, nor while it may still wait', async () => {
@@ -46,6 +70,26 @@ it('has no such try where nothing came loose, nor while it may still wait', asyn
   why = 'falls-apart';
   await expect(cut(true)).rejects.toThrow();
   expect(calls.map((c) => c.along)).toEqual([false, false]);
+}, 120_000);
+
+it('leaves on something tiny that is held from all around, when it is only to save changes of filament', async () => {
+  const { pull } = splitterDefaults, usual = pull.stayMm2, parts = async (mayWait: MayWait) => (await cut(mayWait)).parts.length;
+  why = 'held';
+  expect(await parts('last')).toBeGreaterThan(1); // as large as this strip is, it is cut as before
+  try {
+    (pull as { stayMm2: number }).stayMm2 = 1e6;
+    await expect(cut('last')).rejects.toThrow(STAYS);
+    expect(await parts(false)).toBeGreaterThan(1); // asked for by hand, or when a split is opened again
+    // Nor when it could not be cut so; and before that it waits until all else is off.
+    why = 'cut-failed';
+    await expect(cut('last')).rejects.toThrow(STAYS);
+    await expect(cut(true)).rejects.toThrow(HELD);
+    // Something that hangs on it is another matter.
+    why = 'falls-apart';
+    expect(await parts('last')).toBeGreaterThan(1);
+  } finally {
+    (pull as { stayMm2: number }).stayMm2 = usual;
+  }
 }, 120_000);
 
 it('a peg asked for comes straight off as well, a taper asked for never becomes a peg', async () => {

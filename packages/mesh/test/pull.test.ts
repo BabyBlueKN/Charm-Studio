@@ -32,6 +32,10 @@ const codeOf = (run: () => unknown): string => { try { run(); } catch (e) { retu
 const sound = (cut: PullCut): void => { for (const p of cut.parts) expect([checkMesh(engine, p.mesh).ready, sealed(p.mesh)]).toEqual([true, true]); };
 /** A head of radius 20 on a neck, as one skin of small triangles. */
 const head = (): TriMesh => { const { Manifold: M } = engine, q = M.union([M.sphere(20, 96), M.cylinder(26, 9, 9, 48).translate([0, 0, -40])]).refineToLength(1.2).getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
+/** Boxes, each from one corner to the other, as one skin of small triangles. */
+const joinedBoxes = (list: readonly (readonly [Vec3, Vec3])[], mm = 1): TriMesh => { const { Manifold: M } = engine, q = M.union(list.map(([a, b]) => M.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]]).translate(a))).refineToLength(mm).getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
+/** A block with a lid; from the lid an arm goes down beside the block, and its hook in under an ear of the block. */
+const hooked = (ear: number, hook: number): TriMesh => joinedBoxes([[[-20, -15, -20], [20, 15, 0]], [[-20, -15, 0], [26, 15, 4]], [[22, -3, -9 - hook], [26, 3, 1]], [[20.5, -3, -9 - hook], [23, 3, -9]], [[19, -2, -8], [21.5, 2, -8 + ear]]]);
 
 describe('a part that comes straight off', () => {
   it('hair round a head: comes off whole, with a peg along its way, and leaves the face alone', () => {
@@ -49,6 +53,41 @@ describe('a part that comes straight off', () => {
     const { Manifold: M } = engine, box = (x: number, y: number, z: number, at: Vec3): Manifold => M.cube([x, y, z], true).translate(at), q = M.union([box(50, 40, 10, [0, 0, -5]), box(20, 20, 12, [0, 0, 6]), ...[1, -1].flatMap((s) => [box(6, 32, 24, [17 * s, 0, 12]), box(40, 6, 24, [0, 17 * s, 12])]), box(8, 4, 0.8, [12.5, 0, 14])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
     const cut = cutPull(engine, m, pick(m, ([x, y, z]) => z > 0.05 && z < 12.1 && Math.abs(x) < 10.05 && Math.abs(y) < 10.05), sizes);
     sound(cut);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  });
+  // Princess 5, 2026-12-25: a lock of her hair goes round behind the ear. The cut left that bit behind, it hung on nothing but the hair, went with it, and caught.
+  it.each([['shows more than the hook, the hook goes', 2, 4, 0], ['shows less, it gives way', 0.3, 0.8, 1]] as const)('a hook under an ear: where the ear %s, and the part comes off', (_, ear, hook, loses) => {
+    const m = hooked(ear, hook);
+    const on = pick(m, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01));
+    const cut = cutPull(engine, m, on, sizes), before = cutPull(engine, m, on, { ...sizes, givesMm3: 0 }), [part, rest] = [cut, before].map((c) => c.parts.map((p) => p.volumeMm3)) as [number[], number[]];
+    sound(cut);
+    expect(inTheWay(before)).toBeGreaterThan(0.6);
+    expect(inTheWay(cut)).toBeLessThan(0.25);
+    // Only one of the two loses a little.
+    const less = [0, 1].map((k) => rest[k]! - part[k]!);
+    expect(less[1 - loses]).toBeCloseTo(0, 1);
+    expect(less[loses]).toBeGreaterThan(1);
+    expect(less[loses]).toBeLessThan(40);
+  });
+  it('what hangs on the part alone but is of another colour, as an earring, is never left out', () => {
+    // The tip of the hook is not chosen.
+    const m = hooked(0.8, 2), on = pick(m, ([x, , z]) => (z > 0.01 || x > 21.9 || (x > 20.01 && z > -0.01)) && !(x < 22.01 && z < -8.9));
+    const [cut, before] = [sizes, { ...sizes, givesMm3: 0 }].map((s) => cutPull(engine, m, on, s)) as [PullCut, PullCut];
+    expect(cut.parts.map((p) => p.volumeMm3)).toEqual(before.parts.map((p) => p.volumeMm3));
+  }, 240_000);
+  it('in the last try a large loose piece that shows becomes a part of its own, and does not go along', () => {
+    const m = joinedBoxes([[[-20, -20, -20], [20, 20, 0]], [[-20, -20, 0], [42, 20, 8]], [[25, -7, -14], [39, 7, 0]]], 1.5), on = pick(m, ([x, , z]) => z > 0.01 || (x > 20 && z > -0.01));
+    expect(codeOf(() => cutPull(engine, m, on, sizes, undefined, true, new Set()))).toBe('falls-apart');
+    const cut = cutPull(engine, m, on, { ...sizes, own: true }, undefined, true, new Set());
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    sound(cut);
+    expect(astray(m, on, cut)).toBeLessThan(0.05);
+  });
+  it('what was taken off just now and hangs on nothing is left out as well', () => {
+    const m = joinedBoxes([[[-30, -10, -30], [-10, 10, 0]], [[10, -12, -30], [30, 12, 0]], [[-30, -8, 0], [30, 8, 6]], [[14, 8, 1], [22, 11, 3]], [[12, 11.5, 0], [26, 12, 6]], [[14, 9.5, 4.5], [22, 12, 6]]]);
+    const on = pick(m, ([x, y, z]) => (z > 0.01 || (z > -0.01 && Math.abs(x) < 9.99)) && y < 11.2 && !(y > 8.05 && z > 3.2 && x > 11));
+    const [cut, before] = [sizes, { ...sizes, givesMm3: 0 }].map((s) => cutPull(engine, m, on, { ...s, own: true }, undefined, true, new Set())) as [PullCut, PullCut];
+    expect(inTheWay(before)).toBeGreaterThan(5);
     expect(inTheWay(cut)).toBeLessThan(0.1);
   });
   it('a cap on a ball gets a peg that stands on the ball, shorter than its hole and with room round it', () => {

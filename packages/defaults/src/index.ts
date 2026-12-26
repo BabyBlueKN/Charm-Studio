@@ -55,6 +55,8 @@ export const workspaceDefaults = {
 } as const;
 
 /** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */
+/** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
+const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
   /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
@@ -515,8 +517,13 @@ export const splitterDefaults = {
    */
   pull: {
     ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
-    widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20,
+    widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
+  /**
+   * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
+   * (packages/mesh/src/unseen.ts, where each number is explained; cleanup 17). Tried on one real figure. NOT TESTED in print.
+   */
+  unseen: { ...SIGHT, nearMm: 10, topShare: 0.98, columnMm: 0.8 },
   /**
    * Something small on skin of one even colour, an eye with its lashes, taken whole (packages/mesh/src/wholeMark.ts, where each number is
    * explained; cleanup 16; owner, 2026-12-25: "i can still see some eye lashes remaining on the face"). `line`: its edge is evened far less than

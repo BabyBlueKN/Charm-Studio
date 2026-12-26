@@ -20,7 +20,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { touchSizes, type TouchStep } from './recipe';
-import { HELD, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
+import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
@@ -2982,7 +2982,7 @@ export async function cutPlan(most?: number): Promise<void> {
   if (!items.length) return;
   cutting = me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
-  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], stayed: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
   let pegged = false;
   seamsNow = undefined;
   const all = s.pegs.all;
@@ -3023,7 +3023,7 @@ export async function cutPlan(most?: number): Promise<void> {
   // One that has something in front of it waits as long as another could still go with what hangs on it: that one may be what is in front.
   // One on which something large hangs, a face between the hair and the body, is cut as before only once each of the others was tried as well:
   // with the hair off, the face comes straight off too.
-  const queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>();
+  const queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>(), stuck = new Map<PlanItem, number>();
   const later = (item: PlanItem, n: number): void => {
     const end = queue.findIndex((i, k) => k > n && i.kind === 'plane');
     queue.splice(end < 0 ? queue.length : end, 0, item);
@@ -3133,7 +3133,7 @@ export async function cutPlan(most?: number): Promise<void> {
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
         const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? 'plug' : item.connector;
         const tries = planTries(at, item.object, kind, (planJoin(item, all) === 'taper' ? item.tune?.taper?.gapMm : item.tune?.gapMm) ?? gapMm, plan.plug, item.stand, item.end);
-        let last: unknown = null, cut = false, waits = false;
+        let last: unknown = null, cut = false, waits = false, stays = false;
         const hung = hangs.delete(item), behind = queue.slice(n + 1), again = hung && waited.get(item) === cuts;
         if (again && alone.get(item) === cuts && behind.some((i) => hangs.has(i) && alone.get(i) !== cuts)) {
           hangs.add(item);
@@ -3142,7 +3142,7 @@ export async function cutPlan(most?: number): Promise<void> {
         }
         for (const step of tries) {
           try {
-            mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along'));
+            mayWait = behind.some((i) => i.kind !== 'plane') && (waited.get(item) !== cuts || (!hung && behind.some((i) => hangs.has(i))) || (again && alone.get(item) !== cuts && 'along')) || (item.why === 'colours' && item.connector === 'auto' && 'last');
             if (mayWait === 'along') alone.set(item, cuts);
             await make(step, 0).finally(() => { mayWait = false; });
             if (me !== session) return;
@@ -3153,6 +3153,10 @@ export async function cutPlan(most?: number): Promise<void> {
             if (me !== session) return;
             if (stops(e)) throw e;
             last = e;
+            if (e instanceof Error && e.message.includes(STAYS)) {
+              stays = true;
+              break;
+            }
             if (e instanceof Error && (e.message.includes(WAITS) || e.message.includes(HELD))) {
               waits = true;
               if (e.message.includes(WAITS)) hangs.add(item);
@@ -3163,6 +3167,14 @@ export async function cutPlan(most?: number): Promise<void> {
         if (waits) {
           waited.set(item, cuts);
           later(item, n);
+          continue;
+        }
+        if (stays) {
+          // Only once all the others were cut or are as stuck: what comes off after it may be what frees it.
+          if (stuck.get(item) !== cuts && behind.some((i) => i.kind !== 'plane' && stuck.get(i) !== cuts)) {
+            stuck.set(item, cuts);
+            later(item, n);
+          } else stayed.push(name);
           continue;
         }
         if (!cut) throw last ?? new Error('It could not be cut.');
@@ -3212,7 +3224,7 @@ export async function cutPlan(most?: number): Promise<void> {
     keep();
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
-    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it is' : 'they are'} tiny and held in from all around: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
   } catch (e) {
     if (me === session) fail(e);
   } finally {
