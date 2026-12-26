@@ -48,15 +48,16 @@ export function onShape(mesh: Local, paint: HealPaint, mark: HealMark, leastMm: 
   let mm2 = 0;
   for (let t = 0; t < on.length; t++) if (on[t]) mm2 += triangleArea(mesh.positions, mesh.indices, t);
   const kind = (s: number): number => { const m = Math.max(s, likeOf(s)); return paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); };
-  return main !== null && mm2 <= mostMm2 && kind(main) !== kind(mesh.source[at]!) ? { ...next, to: mark.to ?? main } : null;
+  // A colour chosen for the bit is for the bit: the whole shape takes it only when that is the shape's own colour.
+  return main !== null && mm2 <= mostMm2 && kind(main) !== kind(mesh.source[at]!) && (mark.to === undefined || kind(mark.to) === kind(main)) ? { ...next, to: mark.to ?? main } : null;
 }
 
 /** Places along a stroke that are looked at, and the most areas it can go along. */
 const MOST_SPOTS = 60, MOST_AREAS = 8;
 /** Inside a shape a stroke also takes the skin under its bulge, down to its foot, but not the other side of a sheet: up to 120 degrees from the eye. */
 const PAST = -0.5;
-/** The areas that a stroke goes along: those with at least `share` of its length, and the one with most of it. */
-function alongOf(mesh: Local, mark: HealMark, plates: Plates, sizes: FillSizes, share: number): Uint8Array {
+/** The areas that a stroke goes along: those with at least `share` of its length, and the one with most of it. One of more than `mostMm2` is a surface, not a shape: it does not count, and when most of the stroke lies there nothing does. */
+function alongOf(mesh: Local, mark: HealMark, plates: Plates, sizes: FillSizes, share: number, mostMm2: number): Uint8Array {
   // Every bit of the stroke counts by its length, a click as one.
   const r = mark.radiusMm!, spots: { at: Vec3; mm: number }[] = [];
   for (const l of mark.lines) if (l.length < 2) spots.push(...l.map((at) => ({ at, mm: 1e-3 }))); else for (let i = 1; i < l.length; i++) {
@@ -73,8 +74,8 @@ function alongOf(mesh: Local, mark: HealMark, plates: Plates, sizes: FillSizes, 
     if (!its && areas.length < MOST_AREAS) areas.push((its = { on: plateAt(mesh, plates, t, sizes).on, mm: 0 }));
     if (its) its.mm += mm;
   }
-  const most = Math.max(...areas.map((a) => a.mm));
-  for (const a of areas) if (a.mm >= Math.min(most, share * long)) a.on.forEach((v, t) => { if (v) on[t] = 1; });
+  const most = Math.max(...areas.map((a) => a.mm)), large = (a: { on: Uint8Array }): boolean => { let mm2 = 0; a.on.forEach((v, t) => { if (v) mm2 += triangleArea(mesh.positions, mesh.indices, t); }); return mm2 > mostMm2; };
+  for (const a of areas) if (a.mm >= Math.min(most, share * long)) if (!large(a)) a.on.forEach((v, t) => { if (v) on[t] = 1; }); else if (a.mm === most) return on.fill(0);
   return on;
 }
 /**
@@ -85,16 +86,16 @@ export function staying(mesh: Local, mark: HealMark, leastMm: number, platesFor:
   const points = mark.lines.flat(), some = [0.1, 0.3, 0.5, 0.7, 0.9].map((s) => points[Math.min(points.length - 1, Math.floor(s * points.length))]).filter((q): q is Vec3 => !!q);
   if (mark.radiusMm === undefined || !some.length) return null;
   const by = some.map((at) => fitted(mesh, { lines: [[at]], fill: leastMm }, platesFor, sizes, thin)), one = by.find((m) => m.fine !== undefined) ?? by[0]!;
-  const next: HealMark = { ...mark, fill: one.fill!, ...(one.fine !== undefined && { fine: one.fine }), stay: thin.strokeShare }, on = alongOf(mesh, next, platesFor(next.fill!, next.fine), finer(sizes, next.fine), thin.strokeShare);
+  const next: HealMark = { ...mark, fill: one.fill!, ...(one.fine !== undefined && { fine: one.fine }), stay: thin.strokeShare }, on = alongOf(mesh, next, platesFor(next.fill!, next.fine), finer(sizes, next.fine), thin.strokeShare, mostMm2);
   let mm2 = 0;
   for (let t = 0; t < on.length; t++) if (on[t]) mm2 += triangleArea(mesh.positions, mesh.indices, t);
-  return mm2 >= thin.leastMm2 && mm2 <= mostMm2 ? next : null;
+  return mm2 >= thin.leastMm2 ? next : null;
 }
 /** Paints such a stroke. Without `to` it gives the shapes the colour that most of them has. */
-export function brushWithin(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes, stepMm: number): Healed | HealFailed {
+export function brushWithin(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes, stepMm: number, mostMm2: number): Healed | HealFailed {
   const r = mark.radiusMm!, points = mark.lines.flat();
   if (!points.length) return { ok: false, why: 'missed' };
-  const on = alongOf(mesh, mark, plates, sizes, mark.stay ?? 0);
+  const on = alongOf(mesh, mark, plates, sizes, mark.stay ?? 0, mostMm2);
   const to = mark.to ?? mainColour(mesh, paint, on);
   if (to === null) return { ok: false, why: 'missed' };
   const { mesh: laid, inside } = evenArea(mesh, on, sizes, lines), like = madeLike(to), self: Local = { ...laid, source: Int32Array.from(inside, (_, t) => t) }, p = self.positions, seeds: number[] = [];

@@ -43,6 +43,9 @@ describe('a ribbon with a ragged colour edge', () => {
     expect(wrong(now.mesh).ribbon).toBeLessThan(0.04);
     expect(wrong(now.mesh).plate).toBeLessThan(1.5);
     expect(checkMesh(engine, now.mesh).issues).toEqual([]);
+    // A colour chosen for the bite is not for the whole ribbon.
+    expect(onShape(mesh, paint, { ...click, to: colour(PURPLE) }, LEAST, plates, F, T, D.heal.mostMm2)).toBeNull();
+    expect(onShape(mesh, paint, { ...click, to: colour(PINK) }, LEAST, plates, F, T, D.heal.mostMm2)).toMatchObject({ to: colour(PINK) });
     // Right skin is no bite: the plate itself is too large to be one.
     expect(onShape(mesh, paint, { lines: [[[0, 6, 0]]] }, LEAST, plates, F, T, D.heal.mostMm2)).toBeNull();
   });
@@ -56,7 +59,7 @@ describe('a ribbon with a ragged colour edge', () => {
   });
   it('Brush: three times as wide as the ribbon it paints that only, and only as far as the stroke goes', () => {
     const line = Array.from({ length: 13 }, (_, i): Vec3 => [-3 + i / 2, 0, 0.7]), stroke: HealMark = { lines: [line], radiusMm: 1.8, eye: [0, 0, 100], to: colour(PINK) };
-    const mark = staying(mesh, stroke, LEAST, plates, F, T, D.heal.mostMm2)!, now = brushWithin(mesh, paint, mark, plates(mark.fill!, mark.fine), finer(F, mark.fine), D.colourLines, D.alongPicture.stepMm);
+    const mark = staying(mesh, stroke, LEAST, plates, F, T, D.heal.mostMm2)!, now = brushWithin(mesh, paint, mark, plates(mark.fill!, mark.fine), finer(F, mark.fine), D.colourLines, D.alongPicture.stepMm, D.heal.mostMm2);
     if (!now.ok) throw new Error(now.why);
     expect(wrong(now.mesh, -4, 4).ribbon).toBeLessThan(0.04);
     expect(wrong(now.mesh).plate).toBeLessThan(1.5);
@@ -68,6 +71,13 @@ describe('a ribbon with a ragged colour edge', () => {
     const plain = heal(mesh, paint, { ...stroke, lines: [line.map(([x]): Vec3 => [x, 1.4, 0])] }, sizes);
     if (!plain.ok) throw new Error(plain.why);
     expect(wrong(plain.mesh).plate).toBeGreaterThan(8);
+  });
+  it('Brush: a stroke that comes in over the plate stays on the ribbon as well', () => {
+    const stroke: HealMark = { lines: [[[-4, -2.7, 0], [-4, 0, 0.7], [4, 0, 0.7]]], radiusMm: 1.8, eye: [0, 0, 100], to: colour(PINK) }, mark = staying(mesh, stroke, LEAST, plates, F, T, D.heal.mostMm2)!;
+    expect(mark).not.toBeNull();
+    const now = brushWithin(mesh, paint, mark, plates(mark.fill!, mark.fine), finer(F, mark.fine), D.colourLines, D.alongPicture.stepMm, D.heal.mostMm2);
+    if (!now.ok) throw new Error(now.why);
+    expect(wrong(now.mesh).plate).toBeLessThan(1.5);
   });
   it('Brush: where the shape has no edge near, it paints as wide as it is', () => {
     expect(staying(mesh, { lines: [[[-3, 7, 0], [3, 7, 0]]], radiusMm: 1, eye: [0, 0, 100] }, LEAST, plates, F, T, D.heal.mostMm2)).toBeNull();
