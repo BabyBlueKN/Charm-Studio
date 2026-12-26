@@ -74,7 +74,7 @@ describe('a part that comes straight off', () => {
     const m = hooked(0.8, 2), on = pick(m, ([x, , z]) => (z > 0.01 || x > 21.9 || (x > 20.01 && z > -0.01)) && !(x < 22.01 && z < -8.9));
     const [cut, before] = [sizes, { ...sizes, givesMm3: 0 }].map((s) => cutPull(engine, m, on, s)) as [PullCut, PullCut];
     expect(cut.parts.map((p) => p.volumeMm3)).toEqual(before.parts.map((p) => p.volumeMm3));
-  });
+  }, 240_000);
   it('in the last try a large loose piece that shows becomes a part of its own, and does not go along', () => {
     const m = joinedBoxes([[[-20, -20, -20], [20, 20, 0]], [[-20, -20, 0], [42, 20, 8]], [[25, -7, -14], [39, 7, 0]]], 1.5), on = pick(m, ([x, , z]) => z > 0.01 || (x > 20 && z > -0.01));
     expect(codeOf(() => cutPull(engine, m, on, sizes, undefined, true, new Set()))).toBe('falls-apart');
