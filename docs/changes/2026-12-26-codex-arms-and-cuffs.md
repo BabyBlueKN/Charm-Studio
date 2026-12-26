@@ -21,3 +21,7 @@ Recognition assumes an upright figure with a separate area of the same skin colo
 ### Review of the change
 
 The lead read the change, looked at the plans of all six local figures and ran two more versions of the one it was made for. One of them named both joined arms "Left arm", as only one opening was found; a test that failed on it passes now.
+
+### All checks
+
+Typecheck, lint and build passed. 3,876 unit tests and 59 browser tests (clean split, model split, memory) passed. One local figure was cut completely: the cuffs stayed with the sleeves, the joined arms came off as one part with two pegs. The seven specks that cut left beside the eyes led to the rule above; the figure was not cut again with it. NOT TESTED in print.
