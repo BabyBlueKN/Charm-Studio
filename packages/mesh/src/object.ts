@@ -175,7 +175,8 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
     // What would cut the part in two, at a thin neck, stays on it: looked for by halves.
     const most = SEVERED_SHARE * part.volume(), largeOf = ({ mm3 }: Pieces): number => mm3.filter((v) => v > most).length, off: Manifold[] = [];
     // Of a part of several pieces each is looked at by itself: one that goes whole would make up for another that is cut in two.
-    const inOne = (was: Pieces, now: Pieces): boolean => { const of = leftOf(was, now), seen = new Set<number>(); return of.every((from, i) => now.mm3[i]! <= most || (!seen.has(from) && !!seen.add(from))); };
+    // Splits saved before that (without `givesMm3`) only count the pieces, and come out as they did.
+    const inOne = (was: Pieces, now: Pieces): boolean => { if (!givesMm3) return largeOf(now) <= largeOf(was); const of = leftOf(was, now), seen = new Set<number>(); return of.every((from, i) => now.mm3[i]! <= most || (!seen.has(from) && !!seen.add(from))); };
     let rests = part, inRests = piecesOf(part);
     const take = (bits: Manifold[]): void => {
       const next = withSolids((now) => { const less = rests.subtract(now(engine.Manifold.union(bits))); less.volume(); return less; }), inNext = piecesOf(next);

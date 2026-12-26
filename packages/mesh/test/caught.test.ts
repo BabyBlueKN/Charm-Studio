@@ -12,9 +12,9 @@ const sizes = { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm 
 const box = (a: Vec3, b: Vec3): Manifold => engine.Manifold.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]]).translate(a);
 type Seen = (volume: number) => { seenMm2?: number; otherMm2?: number };
 /** The part goes up. All of its skin and of the rest's has one colour, and none of it shows, unless `seen` says otherwise of a piece this large. */
-const run = (partOf: () => Manifold[], restOf: () => Manifold[], seen: Seen = () => ({})) => withSolids((own) => {
+const run = (partOf: () => Manifold[], restOf: () => Manifold[], seen: Seen = () => ({}), its = sizes) => withSolids((own) => {
   const union = (list: Manifold[]): Manifold => own(engine.Manifold.union(list)), part = union(partOf()), rest = union(restOf()), whole = own(union([part, rest]).asOriginal());
-  const { off, gives, drops, scrapes } = caught(engine, own, whole, { cutter: part, rest: part }, [0, 0, 1], sizes, (m) => ({ seenMm2: 0, otherMm2: 0, from: [], ...seen(m.volume()) }), () => true);
+  const { off, gives, drops, scrapes } = caught(engine, own, whole, { cutter: part, rest: part }, [0, 0, 1], its, (m) => ({ seenMm2: 0, otherMm2: 0, from: [], ...seen(m.volume()) }), () => true);
   const gone = [...(off ? [off] : []), ...scrapes.map((s) => s.path)], after = gone.length ? own(part.subtract(union(gone))) : part, kept = off ? union([rest, own(off.intersect(whole))]) : rest, left = gives.length ? own(kept.subtract(union(gives.map((g) => g.path)))) : kept;
   const volumes = (m: Manifold): number[] => m.decompose().map((q) => own(q).volume()).sort((a, b) => b - a), inTheWay = Math.max(...[0.3, 0.6, 1, 2, 3, 4, 5, 7, 9, 12, 16, 20, 30].map((s) => own(own(after.translate([0, 0, s])).intersect(left)).volume()));
   // What neither of them has: what gave way, what was scraped off and what was dropped.
@@ -24,6 +24,8 @@ const run = (partOf: () => Manifold[], restOf: () => Manifold[], seen: Seen = ()
 const strand = (x: number): Manifold[] => [box([x, 0, -7], [x + 2, 2, 0]), box([x, 0, -7], [x + 2, 4, -6]), box([x, 2, -14], [x + 2, 4, -7])];
 const bar = (x: number): Manifold => box([x - 0.5, 1.9, -5], [x + 2.5, 12.5, -4]);
 const block = (): Manifold => box([-20, 12, -30], [40, 30, 10]), plate = (): Manifold => box([-20, -15, 0], [40, 4, 6]), lump = (): Manifold => box([-2, 0, -22], [16, 4, -14]);
+/** A block with something taken out of it. */
+const own2 = (from: Manifold, out: Manifold): Manifold => { const left = from.subtract(out); left.volume(); from.delete(); out.delete(); return left; };
 const crumbs = (list: number[]): number => list.slice(1).reduce((a, b) => a + b, 0);
 
 describe('what would catch on its way out', () => {
@@ -37,6 +39,10 @@ describe('what would catch on its way out', () => {
     const r = run(() => [plate(), ...strand(0), lump()], () => [block(), bar(0), box([-7, 2, -6], [-0.2, 3.5, -3]), ...(crumb ? [box([60, 0, 0], [60.4, 0.5, 0.5])] : [])]);
     expect(crumbs(r.rest)).toBeLessThan(crumb + 0.35);
     expect(crumbs(r.part)).toBeLessThan(0.35);
+  });
+  it('a closed hollow in the rest does not hide that a piece of it falls off', () => {
+    const r = run(() => [plate(), ...strand(0), lump()], () => [own2(block(), box([20, 18, -20], [30, 25, 0])), bar(0), box([-7, 2, -6], [-0.2, 3.5, -3])]);
+    expect(crumbs(r.rest)).toBeLessThan(0.35);
   });
   it('two that may give way one by one, but not both, do not both', () => {
     // A bridge on two feet, a loose hook under each.
@@ -63,6 +69,10 @@ describe('what would catch on its way out', () => {
     const r = run(() => [plate(), ...strand(0), lump(), box([24, 0, -20], [30, 4, -14])], () => [block(), bar(0), box([23, -1, -12], [31, 12.5, -10])]);
     expect(r.part.filter((v) => v > 300)).toHaveLength(1);
     expect(r.rest.filter((v) => v > 300)).toHaveLength(1);
+  });
+  it('a split saved before that comes out as it did', () => {
+    const r = run(() => [plate(), ...strand(0), lump(), box([24, 0, -20], [30, 4, -14])], () => [block(), bar(0), box([23, -1, -12], [31, 12.5, -10])], undefined, { ...sizes, givesMm3: 0 });
+    expect(r.part.filter((v) => v > 300).map(Math.round)).toEqual([6867, 526]);
   });
   // Two hooks 40 mm apart, each under a tongue of the rest of 5 x 5 x 4 mm that is in its way.
   const hook = (x: number, deep = 3): Manifold => box([x, 0, -5 - deep], [x + 5, 5, -5]), tongue = (x: number): Manifold => box([x - 1, -1, -3], [x + 6, 12.5, 1]);
