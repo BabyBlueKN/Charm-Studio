@@ -1,7 +1,7 @@
 /**
  * A part whose skin is only what shows of something, with its underside counted to the rest: the ruffle under a skirt, of which only the
  * outside of each fold has been chosen. Held so between two sides of the rest it can never come off. The skin beside it that nobody sees
- * while the figure stands goes along with it here, and what hangs straight below it: then it comes off downwards (cleanup 16). The colours
+ * while the figure stands goes along with it here, and what hangs straight below it: then it comes off downwards (cleanup 17). The colours
  * stay with the skin.
  */
 import { triangleArea } from './topology';

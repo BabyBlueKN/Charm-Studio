@@ -8,14 +8,14 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean; own: boolean }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0 }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -42,6 +42,23 @@ it('every line that something came loose along gets its try with small pieces go
   calls.length = 0;
   await expect(cut('along')).rejects.toThrow();
   expect(calls.map((c) => [c.along, c.own])).toEqual([[false, false], [false, false], [true, false], [true, false]]);
+}, 120_000);
+
+it('a split kept with cleanup 16 is made again with the tries of then', async () => {
+  const again = async (cleanup: number): Promise<unknown[]> => {
+    const made: unknown[] = [];
+    for (why of ['falls-apart', 'held'] as const) {
+      calls.length = 0;
+      await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false);
+      made.push(calls.map((c) => `${c.along ? 'along' : 'alone'}${c.own ? ' own' : ''}${c.gives ? ' gives' : ''}`));
+    }
+    return made;
+  };
+  expect(await again(16)).toEqual([['alone', 'alone', 'along', 'along'], ['alone', 'alone']]);
+  const [loose, held] = (await again(17)) as [string[], string[]];
+  expect(loose).toEqual(['alone gives', 'alone gives', 'along gives', 'along gives', 'along own gives', 'along own gives']);
+  // Held between two sides of the rest, once more with the skin that nobody sees, where there is any.
+  expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
 }, 120_000);
 
 it('has no such try where nothing came loose, nor while it may still wait', async () => {

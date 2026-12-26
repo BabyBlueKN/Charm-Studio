@@ -236,9 +236,33 @@ describe('where the seam of a shell lies (CX-42)', () => {
       return asked;
     };
     expect(await run({ why: 'colours' })).toEqual(['last']);
+    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as it is tiny and held in from all around: Dot.');
     // What is a part of its own in its own right, or has its connector chosen, is cut as before.
     expect((await run({ why: 'natural' }))[0]).toBeUndefined();
     expect((await run({ why: 'colours', connector: 'peg' }))[0]).toBeUndefined();
+  });
+  it('leaves a tiny part on only once nothing else is left that may free it, and ends when several are stuck', async () => {
+    const run = async (names: readonly string[], frees: string | null): Promise<string[]> => {
+      open();
+      const asked: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+      let free = false;
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        cutOut: async (key: string, object: string, ...more: unknown[]) => {
+          if (object !== frees && !free) throw new Error(more[6] === 'last' ? STAYS : HELD);
+          if (more[6] === true) throw new Error(HELD);
+          if (object === frees) free = true;
+          asked.push(object);
+          return { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false };
+        },
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: names.map((name) => ({ ...head, name, object: name, why: name === 'Hair' ? 'natural' : 'colours', connector: 'auto', plane: undefined, edge: undefined }) as PlanItem) } });
+      await cutPlan();
+      return asked;
+    };
+    expect(await run(['Dot', 'Hair'], 'Hair')).toEqual(['Hair', 'Dot']);
+    expect(await run(['Hair', 'Dot'], 'Hair')).toEqual(['Hair', 'Dot']);
+    expect(await run(['Dot', 'Spot', 'Mark'], null)).toEqual([]);
   });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();

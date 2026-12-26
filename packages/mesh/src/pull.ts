@@ -79,12 +79,12 @@ export interface PullSizes {
   /** The grid on which it is seen whether the rest stays in one piece: so many steps along the longest side of the model; pieces smaller than this do not count, mm3. */
   wholeCells: number;
   looseMm3: number;
-  /** What of the rest is in the way of something the part cannot leave behind gives way, up to so much, mm3 (0: never), and when no more of its skin than `givesSeenMm2` shows, seen as `sight` says. Or that something goes instead, up to `dropsSeenMm2`: it leaves a dent in the part's own colour. */
-  givesMm3: number; givesSeenMm2: number; dropsSeenMm2: number; sight: Pick<UnseenSizes, 'from' | 'gridMm' | 'behindMm'>;
+  /** What of the rest is in the way of something the part cannot leave behind gives way, up to so much, mm3 (0: never), and when no more of its skin than `givesSeenMm2` shows, seen as `sight` says. Or that something goes instead, up to `dropsSeenMm2`: it leaves a dent in the part's own colour, so no more than `dropsOtherMm2` of another colour, such as an earring, may go. */
+  givesMm3: number; givesSeenMm2: number; dropsSeenMm2: number; dropsOtherMm2: number; sight: Pick<UnseenSizes, 'from' | 'gridMm' | 'behindMm'>;
   /** What comes loose and is as large as this, mm3, may become a part of its own, such as a head and body that hung on the skirt by the hair only. Tried last (`own`). */
   ownMm3: number;
-  /** Then what is as large as this beside the part, a share, may go along with it: the inside of a head between the cut of the hair and that of the face. */
-  ownTakeShare: number;
+  /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
+  ownTakeShare: number; ownSeenMm2: number;
   /** Whether that is allowed. */
   own?: boolean;
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */
@@ -442,7 +442,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     }
     pieces.push(piece);
   }
-  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > sizes.takeShare * part);
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
   const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
   if (!bad.length) return false;
   // Which piece a triangle that shows lies on: the one just under it.
