@@ -122,7 +122,7 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
  * hidden bit of the rest in its way can go instead. Nothing in this file changes with it; the app does it.
  */
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
-/** Cleanup 18: new colour plans follow the arm groove under a sleeve. */
+/** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;

@@ -286,8 +286,8 @@ export const splitterDefaults = {
    * A figure of several large colours, a doll with hair, skin and a dress (packages/mesh/src/manyColours.ts, where each number is
    * explained; lengths for a figure of 150 mm). Chosen on two made-up dolls, NOT TESTED on prints.
    */
-  /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-68). */
-  cutCrumbs: { skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
+  /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-68). Beside an eye or a mouth, where small things are seen, only what is no longer than `speckMm`, about two lines of a 0.4 mm nozzle (from cleanup 18, NOT TESTED in print). */
+  cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
   manyColours: {
     // Sleeve openings, NOT TESTED in print. Lengths scale from a 150 mm figure.
     cuff: {

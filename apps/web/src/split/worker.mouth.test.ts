@@ -32,7 +32,13 @@ beforeAll(async () => {
   add('mouth', modelOf(mouthHead(engine).add(body)), inMouth);
   // A tail 14 thick, bent round a middle 60 above it, that hangs down between its ends.
   add('strip', modelOf(M.revolve(engine.CrossSection.circle(7, 48).translate([60, 0]), 128, 80).rotate([0, 0, -40]).rotate([0, 90, 0]).refineToLength(1.5)), (c) => Math.hypot(c[1], c[2]) > 60 + 7 * Math.cos(Math.PI / 4));
-  add('eye', modelOf(M.sphere(30, 96).refineToLength(1)), (c) => c[1] < 0 && Math.hypot(c[0], c[2]) < 7);
+  const ball = M.sphere(30, 96).refineToLength(1), eye = (c: Vec3): boolean => c[1] < 0 && Math.hypot(c[0], c[2]) < 7;
+  add('eye', modelOf(ball), eye);
+  // A post near the edge of the eye with a lash on it that reaches 0.5 or 1.6 mm over the edge, where the cut takes its end off.
+  for (const over of [0.5, 1.6]) {
+    const y = -Math.sqrt(900 - 36), lash = M.cube([1 + over, 0.3, 0.3]).translate([6, y - 1, 0]).add(M.cube([0.5, 2, 0.3]).translate([6, y - 0.9, 0]));
+    add(`lash ${over}`, modelOf(ball.add(lash)), eye);
+  }
 }, 120_000);
 
 /** Split off as the app does it for a step kept with this cleanup. */
@@ -49,7 +55,7 @@ async function split(name: string, cleanup: number): Promise<{ data: ObjectCutDa
 
 it('makes a split kept with an older cleanup again exactly as it was', async () => {
   const told: Record<string, string> = {};
-  for (const name of models.keys()) for (const cleanup of [4, 6]) told[`${name} ${cleanup}`] = (await split(name, cleanup)).told;
+  for (const name of ['mouth', 'strip', 'eye']) for (const cleanup of [4, 6]) told[`${name} ${cleanup}`] = (await split(name, cleanup)).told;
   expect(told).toEqual({
     'mouth 4': '2 parts, held, 4c676b4ef70a96f0', 'mouth 6': '2 parts, held, 4c676b4ef70a96f0',
     'strip 4': '2 parts, no-room, 83e3c75b3b0b3d31', 'strip 6': '2 parts, no-room, 83e3c75b3b0b3d31',
@@ -72,4 +78,11 @@ it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mo
   expect((await api.checkParts(strip.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false))!.filter((f) => f.kind !== 'thin')).toEqual([]);
   // What comes out the way it faces is the same as with cleanup 6.
   expect((await split('eye', 11)).told).toBe('2 parts, seat, 33c33a33b86db5fd');
+}, 300_000);
+
+it('makes no part of the speck that the cut of an eye leaves from cleanup 18 on; a longer piece stays, and so does what was kept before', async () => {
+  const parts = async (over: number, cleanup: number): Promise<string[]> => (await split(`lash ${over}`, cleanup)).data.parts.map((p) => `${p.chosen ? 'eye ' : ''}${Math.max(...p.max.map((v, k) => v - p.min[k]!)).toFixed(1)}`);
+  expect(await parts(0.5, 17)).toEqual(['eye 14.1', '60.0', '0.5']);
+  expect(await parts(0.5, 18)).toEqual(['eye 14.1', '60.0']);
+  expect(await parts(1.6, 18)).toEqual(['eye 14.1', '60.0', '1.6']);
 }, 300_000);
