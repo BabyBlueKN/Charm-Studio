@@ -23,8 +23,12 @@ Six synthetic pairs of 10 mm radius spheres, centres 21 mm apart, using the mesh
 | 130,048 | 150 | 133 | 26 |
 | 399,616 | 430 | 382 | 83 |
 
-Cancellation takes effect in the worker at a yield. A heavy step may delay another worker request. The screen does not wait for the check. No private figures used. Browser test written for the lead, not run here. No slicing or print validation.
+Cancellation takes effect in the worker at a yield. A heavy step may delay another worker request. The screen does not wait for the check. No private figures used. The browser test was written for the lead, who ran it (see below). No slicing or print validation.
 
 ### Review of the change
 
 The lead read the change. At first any click or turn of the model ended the check for good, and on a real figure it would seldom have finished; now it goes on, or waits and starts again, with a test for both.
+
+### All checks
+
+Typecheck, lint and build passed. 3,884 unit tests and 60 browser tests (parts check, model split, clean split) passed. In the browser the made-up figure was split, the line appeared without locking the screen, and a click opened the findings. The time of the check on a real figure in the browser was not measured. NOT TESTED in print.
