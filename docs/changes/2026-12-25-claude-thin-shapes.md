@@ -8,6 +8,6 @@
 
 ### 2026-12-25 - Colour tools stay on thin shapes
 
-- Typecheck, lint and build clean; all unit tests pass in four parts (952, 1016, 931 and 933); touch.spec in Chrome: 11 passed.
+- Typecheck, lint and build clean; all unit tests pass in four parts (953, 1016, 931 and 933); touch.spec in Chrome: 11 passed.
 - Private trial on the lacing of one princess: Patch, Brush and Stripe each repair a bitten ribbon 1 mm wide. On six princesses, 42 actions each, no damage to the mesh; most take about a second, the slowest 11 s.
 - Not judged by eye on all six, and some Patch clicks still say that the area is too large.
