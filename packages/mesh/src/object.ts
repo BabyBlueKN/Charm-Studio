@@ -163,10 +163,12 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
     const found = behind ? withSolids((now) => pieces(now(cutter.intersect(behind)))) : [];
     // What would cut the part in two, at a thin neck, stays on it: looked for by halves.
     const most = SEVERED_SHARE * part.volume(), large = (m: Manifold): number => withSolids((now) => m.decompose().map(now).filter((q) => q.volume() > most).length), whole1 = large(part), off: Manifold[] = [];
+    // Of a part of several pieces each is looked at by itself: one that goes whole would make up for another that is cut in two.
+    const inOne = (from: Manifold, cut: Manifold, next: Manifold): boolean => (whole1 < 2 ? large(next) <= whole1 : withSolids((now) => from.decompose().map(now).filter((q) => q.volume() > most).every((q) => large(now(q.subtract(cut))) < 2)));
     let rests = part;
     const take = (bits: Manifold[]): void => {
-      const next = withSolids((now) => rests.subtract(now(engine.Manifold.union(bits))));
-      if (large(next) <= whole1) {
+      const [next, one] = withSolids((now) => { const cut = now(engine.Manifold.union(bits)), less = rests.subtract(cut); return [less, inOne(rests, cut, less)] as const; });
+      if (one) {
         if (rests !== part) rests.delete();
         rests = next;
         off.push(...bits);
@@ -181,14 +183,16 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
     // anyway. So does what would cut the part in two. All that stays on the part, and what it catches on gives way.
     const gives: Gives[] = [], drops: Manifold[] = [], scrapes: Gives[] = [];
     // All that is left out counts together, and so does all that gives way: many small bits come to no more than one.
-    const lost = { seenMm2: 0, otherMm2: 0, mm3: 0 }, given = { seenMm2: 0, mm3: 0 };
+    const lost = { seenMm2: 0, otherMm2: 0, mm3: 0 }, given = { seenMm2: 0, mm3: 0, severedMm3: 0 };
     if (givesMm3) {
       const looksAt = (m: Manifold, mm3: number): Looks | null => (mm3 <= givesMm3 ? skinOf(m) : null);
       const mayGo = (l: Looks | null, mm3: number): boolean => !!l && lost.otherMm2 + l.otherMm2 <= dropsOtherMm2 && lost.seenMm2 + l.seenMm2 <= dropsSeenMm2 && lost.mm3 + mm3 <= givesMm3;
       const goes = (l: Looks, mm3: number): void => { lost.otherMm2 += l.otherMm2; lost.seenMm2 += l.seenMm2; lost.mm3 += mm3; };
       // The large ones are freed at once here too: only what is loose is kept.
       const loose = withSolids((now) => {
-        const all = now(whole.subtract(off.length ? now(cutter.subtract(now(engine.Manifold.union(off)))) : cutter)).decompose(), most1 = all.reduce((a, b) => (b.volume() > a.volume() ? b : a));
+        const all = now(whole.subtract(off.length ? now(cutter.subtract(now(engine.Manifold.union(off)))) : cutter)).decompose();
+        if (!all.length) return [];
+        const most1 = all.reduce((a, b) => (b.volume() > a.volume() ? b : a));
         return all.filter((q) => (q !== most1 && q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
       }).filter((q) => !(sizes.own && q.volume() >= sizes.ownMm3 && !goesAlong(sizes, q.volume(), part.volume(), () => skinOf(q).seenMm2)));
       const left1 = new Set<Manifold>(), necks = found.filter((q) => !off.includes(q));
@@ -196,17 +200,20 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
       // The tips of the rest that lie on the part's side of the cut are, with what the gap takes of them: they go back to the rest.
       const tips = withSolids((now) => { const all = now(whole.intersect(rest)).decompose(); return all.filter((q) => (q.volume() <= most && q.volume() >= catchLeastMm3 ? !!mine(q) : (now(q), false))); }).filter((q) => !isPart(q)), alone = tips.length ? mine(part.subtract(mine(engine.Manifold.union(tips)))) : part;
       const without = loose.length ? mine(left.subtract(mine(engine.Manifold.union(loose)))) : left, others = tips.length ? mine(engine.Manifold.union([without, ...tips])) : without;
+      // What is taken off the part stays with the rest as well, but for what of it is loose: a path through it takes it away like any other.
+      const stays = off.length ? mine(whole.intersect(mine(engine.Manifold.union(off)))) : null, kept = stays && loose.length ? mine(stays.subtract(mine(engine.Manifold.union(loose)))) : stays;
+      let facing = kept ? mine(engine.Manifold.union([others, kept])) : others;
       // What a path takes of the rest. A tip that lies in it for more than half goes with it whole.
       const met = (path: Manifold): { looks: Looks | null; mm3: number } => {
-        const gone = tips.filter((q) => withSolids((now) => now(q.intersect(path)).volume()) > q.volume() / 2), bit = mine((gone.length ? mine(engine.Manifold.union([path, ...gone])) : path).intersect(others)), mm3 = bit.volume();
+        const gone = tips.filter((q) => withSolids((now) => now(q.intersect(path)).volume()) > q.volume() / 2), bit = mine((gone.length ? mine(engine.Manifold.union([path, ...gone])) : path).intersect(facing)), mm3 = bit.volume();
         return { looks: mm3 >= catchLeastMm3 ? looksAt(bit, mm3) : null, mm3 };
       };
       // What giving way would cut off the rest is lost as well: looked for in each piece of the rest by itself, and without what gave way before.
       let standing: Manifold[] | null = null;
       const giveWay = (path: Manifold, looks: Looks | null, mm3: number): boolean => {
         if (!looks || given.seenMm2 + looks.seenMm2 > givesSeenMm2 || given.mm3 + mm3 > givesMm3) return false;
-        standing ??= others.decompose().map(mine);
-        let severed = 0;
+        standing ??= facing.decompose().map(mine);
+        let severed = given.severedMm3;
         const next = standing.flatMap((q) => {
           if (withSolids((now) => now(q.intersect(path)).volume()) <= 0) return [q];
           const [main, ...more] = mine(q.subtract(path)).decompose().map(mine).sort((a, b) => b.volume() - a.volume());
@@ -215,6 +222,7 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
         });
         if (severed > SEVERED_MM3) return false;
         standing = next;
+        given.severedMm3 = severed;
         given.seenMm2 += looks.seenMm2;
         given.mm3 += mm3;
         gives.push({ path: own(path.asOriginal()), from: looks.from });
@@ -248,6 +256,8 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
           // Only what lies before it, so that it can be looked at in steps small enough to leave no ribs.
           const room = now(now(engine.Manifold.cube(a.map((v, k) => b[k]! - v + Math.abs(far * way[k]!) + 2) as Vec3)).translate(a.map((v, k) => v + Math.min(0, far * way[k]!) - 1) as Vec3));
           const near = now(others.intersect(room)), against = taken ? now(near.add(now(now(taken.intersect(whole)).intersect(room)))) : near;
+          // Worked out once here, not again for each step.
+          against.volume();
           // Each step is freed before the next one: all of them together were more than the library has room for.
           let bits: Manifold | null = null;
           for (let s = step; s < far + step; s += step) {
@@ -265,7 +275,7 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
           return bits ? pieces(now(bits)) : [];
         });
         // Beside what it is made of, nothing may come loose, be it ever so small.
-        const beside = (m: Manifold): number => m.decompose().map((q) => { const v = q.volume(); q.delete(); return v; }).sort((a, b) => b - a).slice(whole1).reduce((a, b) => a + b, 0);
+        const whole2 = large(bare), beside = (m: Manifold): number => m.decompose().map((q) => { const v = q.volume(); q.delete(); return v; }).sort((a, b) => b - a).slice(whole2).reduce((a, b) => a + b, 0);
         const least = beside(bare) + SEVERED_MM3, refused: Manifold[] = [];
         let scrapedPart = bare;
         const scrape = (s: Manifold, halvings: number): void => {
@@ -274,7 +284,7 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
           const looks = looksAt(bit, size);
           if (mayGo(looks, size)) {
             const next = scrapedPart.subtract(s);
-            if (large(next) <= whole1 && beside(next) <= least) {
+            if (large(next) === whole2 && inOne(scrapedPart, s, next) && beside(next) <= least) {
               if (scrapedPart !== bare) scrapedPart.delete();
               scrapedPart = next;
               goes(looks!, size);
@@ -289,7 +299,12 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
         };
         for (const s of scraped) scrape(s, SCRAPED_HALVINGS);
         if (scrapedPart !== bare) scrapedPart.delete();
-        // Where it is too thin for that, the rest gives way.
+        // Where it is too thin for that, the rest gives way: now with what really stayed off, and without what gave way before.
+        if (refused.length) {
+          const now1 = taken ? mine(engine.Manifold.union([others, mine(taken.intersect(whole))])) : others;
+          facing = gives.length ? mine(now1.subtract(mine(engine.Manifold.union(gives.map((g) => g.path))))) : now1;
+          standing = null;
+        }
         for (const bit of refused) {
           const path = mine(engine.Manifold.union(simple(mine, bit, SWEPT_HALVINGS).map((h) => mine(engine.Manifold.hull([h, mine(moved(h, long))]))))), { looks, mm3 } = met(path);
           giveWay(path, looks, mm3);
