@@ -1558,40 +1558,45 @@ useModel.subscribe((s, was) => {
   else if (!same && s.tried) set({ tried: null, ...(s.marking === 'parts' && { marking: null, places: null, kept: [] }) });
 });
 
-/** Only a finished plan starts this. Follow the usual peg and orientation jobs without starting a second copy. */
+/**
+ * Only a finished plan starts this: the check runs beside whatever the person does, as it works in the worker and gives way there every
+ * moment. Turning the model and choosing parts go on with it. Another step makes it wait, and it starts again after that; other parts, or
+ * other pegs, end it. It follows the usual peg and orientation jobs without starting a second copy.
+ */
 function checkAfterPlan(added: number): void {
-  const start = get(), me = session, worker = desk, target = window;
+  const start = get(), me = session, worker = desk;
   if (!worker || added < 1 || start.now.parts.length < 2 || !start.health?.ready) return;
-  let running = false, ended = false;
-  const events = ['pointerdown', 'wheel', 'keydown'] as const;
+  /** The check that is running; an answer to an earlier one is not used. */
+  let running: object | null = null, ended = false;
+  const stop = (): void => {
+    if (!running) return;
+    running = null;
+    // It stops at its next pause, before the next step goes into the queue.
+    if (worker === desk) void ask(async (w) => w.noCheck()).catch(() => undefined);
+  };
   const finish = (): void => {
     ended = true;
     unsubscribe();
-    for (const event of events) target.removeEventListener?.(event, cancel, true);
-  };
-  const cancel = (): void => {
-    finish();
-    // The worker yields between stages. Stop it before the next foreground request goes into its queue.
-    if (running && worker === desk) void ask(async (a) => a.noCheck()).catch(() => undefined);
+    stop();
   };
   const follow = (s: ModelState): void => {
     if (ended) return;
-    if (me !== session || s.now !== start.now || s.pegs !== start.pegs || s.hollow !== start.hollow ||
-        s.selected !== start.selected || s.apart !== start.apart || s.inView !== start.inView || s.lay !== start.lay ||
-        s.busy || s.finding || s.plan || s.plane || s.choice || s.pegProblem || s.phase !== 'open') return cancel();
+    if (me !== session || s.now !== start.now || s.pegs !== start.pegs || s.hollow !== start.hollow || s.pegProblem || s.phase !== 'open' || triedNow(s)) return finish();
+    if (s.busy || s.finding || s.plan || s.plane || s.choice) return stop();
     if (running || (asks(s) && s.joined?.now !== s.now)) return;
     if (s.lay.on && hasMagnets(s.joined?.magnets) && !waysNow(s) && !s.wayProblem) return;
-    running = true;
-    void ask(async (a) => a.checkParts(checkList(s), wanted(s))).then((faults) => {
-      if (ended) return;
+    const mine = (running = {});
+    void ask(async (w) => w.checkParts(checkList(s), wanted(s))).then((faults) => {
+      if (ended || running !== mine) return;
+      running = null;
+      const n = get();
+      // The pegs were made anew, or a part lies another way: that is looked at again.
+      if (faults && (n.joined !== s.joined || pocketDirections(n) !== pocketDirections(s))) return follow(n);
       finish();
-      if (faults && me === session && get().now === s.now && get().joined === s.joined && pocketDirections(get()) === pocketDirections(s)) {
-        set({ tried: { now: s.now, joined: s.joined, faults, shown: null } });
-      }
-    }).catch(finish);
+      if (faults) set({ tried: { now: s.now, joined: s.joined, faults, shown: null } });
+    }).catch(() => { if (running === mine) { running = null; finish(); } });
   };
   const unsubscribe = useModel.subscribe(follow);
-  for (const event of events) target.addEventListener?.(event, cancel, true);
   follow(start);
 }
 

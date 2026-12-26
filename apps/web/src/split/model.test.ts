@@ -155,21 +155,38 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(checkParts).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['select', 'undo', 'turn'])('gives way to %s and ignores a late answer even on return', async (action) => {
-    const events = new EventTarget();
-    vi.stubGlobal('window', Object.assign(events, { setTimeout }));
+  it('goes on while a part is chosen, and ignores a late answer after undo, even on return', async () => {
     let finish!: (faults: PartsFault[]) => void;
-    const stopped = plannedCheck(() => new Promise((resolve) => { finish = resolve; }));
+    const checkParts = vi.fn(() => new Promise<PartsFault[]>((resolve) => { finish = resolve; })), stopped = plannedCheck(checkParts);
     await cutPlan();
     await vi.advanceTimersByTimeAsync(500);
     expect(now().busy).toBeNull();
-    if (action === 'select') selectPart(now().now.parts.find((p) => p.key !== now().selected)!.key);
-    else if (action === 'undo') { undoModel(); redoModel(); }
-    else events.dispatchEvent(new Event('pointerdown'));
+    selectPart(now().now.parts.find((p) => p.key !== now().selected)!.key);
+    expect(stopped).not.toHaveBeenCalled();
+    undoModel();
+    redoModel();
     expect(stopped).toHaveBeenCalledTimes(1);
     finish([]);
     await vi.advanceTimersByTimeAsync(500);
     expect(now()).toMatchObject({ tried: null, problem: null, busy: null });
+  });
+
+  it('waits for another step, then starts again and uses only the new answer', async () => {
+    const answers: ((faults: PartsFault[] | null) => void)[] = [], faults = [{ kind: 'stuck', part: '0.1', place: { id: 0 } }] as PartsFault[];
+    const checkParts = vi.fn(() => new Promise<PartsFault[]>((resolve) => { answers.push(resolve as never); })), stopped = plannedCheck(checkParts);
+    await cutPlan();
+    await vi.advanceTimersByTimeAsync(500);
+    useModel.setState({ busy: 'Writing the file…' });
+    expect(stopped).toHaveBeenCalledTimes(1);
+    answers[0]!([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(now().tried).toBeNull();
+    useModel.setState({ busy: null });
+    expect(checkParts).toHaveBeenCalledTimes(2);
+    answers[1]!(faults);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(triedNow(now())?.faults).toBe(faults);
+    expect(now()).toMatchObject({ problem: null, busy: null });
   });
 
   it('does not check a single cut by hand', async () => {

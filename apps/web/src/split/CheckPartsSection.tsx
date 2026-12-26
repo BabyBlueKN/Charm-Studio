@@ -2,7 +2,7 @@
  * "Check before printing" (CX-49): one button looks at all parts for walls too thin to print, parts that run into each other and parts
  * that cannot be pushed into place. Every finding is marked in red on the model; a click on it chooses its part and turns the view there.
  */
-import { ClipboardCheck, Eye, EyeOff } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, Eye, EyeOff } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
@@ -16,12 +16,12 @@ export function CheckSummary() {
   const s = useModel(), tried = triedNow(s);
   if (!tried || s.plan || s.plane || s.choice || s.dots || s.spots || s.base || s.pegPick || s.dividing || s.mend) return null;
   return (
-    <button type="button" className="btn" disabled={!!s.busy} data-testid="parts-summary" onClick={(e) => {
+    <button type="button" className={`check-verdict check-line ${tried.faults.some((f) => !f.flake) ? 'warn' : 'ok'}`} disabled={!!s.busy} data-testid="parts-summary" onClick={(e) => {
       goToStep('save');
       unfold('model-before-print');
       markFindings();
       e.currentTarget.parentElement?.querySelector('.side-scroll')?.scrollTo(0, 0);
-    }}><ClipboardCheck aria-hidden /> {checkSummary(tried.faults)}</button>
+    }}><ClipboardCheck aria-hidden /> {checkSummary(tried.faults)} <ChevronRight aria-hidden /></button>
   );
 }
 

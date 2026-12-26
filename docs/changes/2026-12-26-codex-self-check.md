@@ -2,7 +2,7 @@
 
 ### 2026-12-26 - 3D Splitter - Check parts after Split it for me
 
-A plan that makes new parts now asks the model worker to check them once their pegs are ready. Moving on cancels the check quietly. A single line below the parts opens the Print step and shows the marks on request. Findings on the same part are grouped by kind, with catches and overlaps first. Tiny flakes stay in the details and do not add to the short count. Check again stays available. Undo and redo can reuse the last answer for a step while the model is open. A hand cut or opening a stored model does not start a check.
+A plan that makes new parts now asks the model worker to check them once their pegs are ready. It runs beside whatever is done next: turning the model and choosing parts go on with it, another step makes it wait and start again, and other parts end it quietly. A single line below the parts opens the Print step and shows the marks on request. Findings on the same part are grouped by kind, with catches and overlaps first. Tiny flakes stay in the details and do not add to the short count. Check again stays available. Undo and redo can reuse the last answer for a step while the model is open. A hand cut or opening a stored model does not start a check.
 
 ## Test results
 
@@ -24,3 +24,7 @@ Six synthetic pairs of 10 mm radius spheres, centres 21 mm apart, using the mesh
 | 399,616 | 430 | 382 | 83 |
 
 Cancellation takes effect in the worker at a yield. A heavy step may delay another worker request. The screen does not wait for the check. No private figures used. Browser test written for the lead, not run here. No slicing or print validation.
+
+### Review of the change
+
+The lead read the change. At first any click or turn of the model ended the check for good, and on a real figure it would seldom have finished; now it goes on, or waits and starts again, with a test for both.
