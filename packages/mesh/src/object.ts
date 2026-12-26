@@ -147,7 +147,7 @@ function withoutStrays(mesh: Local): Local {
  * What cannot stay, as it hangs on the part alone or more of the part hangs on it, catches with something in its way. Of these two the one
  * goes that shows less: a lump on the inner side of a lock (`drops`), or what of the rest is in its way, such as the back of an ear (`gives`).
  */
-function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest }: { cutter: Manifold; rest: Manifold }, way: Vec3, sizes: PullSizes, skinOf: (m: Manifold) => Looks): { off: Manifold | null; gives: Gives[]; drops: Manifold[] } {
+function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest }: { cutter: Manifold; rest: Manifold }, way: Vec3, sizes: PullSizes, skinOf: (m: Manifold) => Looks): { off: Manifold | null; gives: Gives[]; drops: Manifold[]; scrapes: Gives[] } {
   const { catchMm, catchLeastMm3, catchShare, givesMm3, givesSeenMm2, dropsSeenMm2, dropsOtherMm2 } = sizes;
   // What is only needed here is freed here, and the large ones at once: on a large figure the library has no room to keep them.
   return withSolids((mine) => {
@@ -155,7 +155,7 @@ function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest }: { c
     const pieces = (m: Manifold): Manifold[] => m.decompose().filter((q) => (q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
     // What stands in the way, where it stands.
     const before = catchMm.flatMap((s) => withSolids((now) => pieces(now(cutter.intersect(now(moved(left, -s)))))).map((q) => mine(moved(q, s))));
-    if (!before.length && !givesMm3) return { off: null, gives: [], drops: [] };
+    if (!before.length && !givesMm3) return { off: null, gives: [], drops: [], scrapes: [] };
     // Everything behind that, as far back as the part goes: each piece by simple shapes, drawn out backwards. Its front lies a little inside what stands there, on no skin of the model.
     const { min, max } = part.boundingBox(), long = Math.hypot(...max.map((v, k) => v - min[k]!)), stands = before.length ? mine(engine.Manifold.union(before)).decompose().map(mine) : [];
     const behind = !stands.length ? null : mine(engine.Manifold.union(stands.flatMap((q) => simple(mine, q, SWEPT_HALVINGS)).map((h) => mine(engine.Manifold.hull([mine(moved(h, FRONT_MM)), mine(moved(h, -long))])))));
@@ -179,31 +179,37 @@ function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest }: { c
     if (rests !== part) rests.delete();
     // What of the rest hangs on nothing goes with the part, and would catch: what was taken off just now, and what the cut leaves behind
     // anyway. So does what would cut the part in two. All that stays on the part, and what it catches on gives way.
-    const gives: Gives[] = [], drops: Manifold[] = [];
+    const gives: Gives[] = [], drops: Manifold[] = [], scrapes: Gives[] = [];
     if (givesMm3) {
-      const [, ...loose] = mine(whole.subtract(off.length ? mine(cutter.subtract(mine(engine.Manifold.union(off)))) : cutter)).decompose().map(mine).sort((a, b) => b.volume() - a.volume()).filter((q, i) => !i || (q.volume() >= catchLeastMm3 && !(sizes.own && q.volume() >= sizes.ownMm3 && !goesAlong(sizes, q.volume(), part.volume(), () => skinOf(q).seenMm2))));
-      const stay = [...loose, ...found.filter((q) => !off.includes(q)).flatMap((q) => pieces(mine(q.intersect(whole))))];
+      // The large ones are freed at once here too: only what is loose is kept.
+      const loose = withSolids((now) => {
+        const all = now(whole.subtract(off.length ? now(cutter.subtract(now(engine.Manifold.union(off)))) : cutter)).decompose(), most1 = all.reduce((a, b) => (b.volume() > a.volume() ? b : a));
+        return all.filter((q) => (q !== most1 && q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
+      }).filter((q) => !(sizes.own && q.volume() >= sizes.ownMm3 && !goesAlong(sizes, q.volume(), part.volume(), () => skinOf(q).seenMm2)));
       const left1 = new Set<Manifold>();
-      if (stay.length) {
+      let dented = 0, opened = 0;
+      // What giving way would cut off the rest is lost as well.
+      const largest = (m: Manifold): number[] => m.decompose().map((q) => { const v = q.volume(); q.delete(); return v; }).sort((a, b) => b - a);
+      const severing = (others: Manifold): ((path: Manifold) => boolean) => {
+        let count = -1;
+        return (path) => {
+          if (count < 0) count = largest(others).filter((v) => v >= catchLeastMm3).length;
+          return withSolids((now) => largest(now(others.subtract(path)))).filter((v) => v >= catchLeastMm3).slice(count).reduce((a, b) => a + b, 0) > SEVERED_MM3;
+        };
+      };
+      if (loose.length) {
         // Each with what stood in the way right before it, drawn out forwards.
-        const paths = stay.map((s) => {
+        const paths = loose.map((s) => {
           const first = stands.filter((q) => withSolids((now) => now(s.intersect(now(engine.Manifold.hull([now(moved(q, -FRONT_MM * 4)), q])))).volume() > 0));
           return mine(engine.Manifold.union([s, ...first].flatMap((q) => simple(mine, q, SWEPT_HALVINGS)).map((h) => mine(engine.Manifold.hull([h, mine(moved(h, long))])))));
         });
         // What stays on the part as well goes along, and is in nobody's way.
-        const others = mine(left.subtract(mine(engine.Manifold.union(stay)))), met = mine(others.intersect(mine(engine.Manifold.union(paths))));
-        // What giving way would cut off the rest is lost as well.
-        const largest = (m: Manifold): number[] => withSolids((now) => m.decompose().map((q) => now(q).volume()).sort((a, b) => b - a));
-        let count = -1, opened = 0, dented = 0;
-        const severs = (path: Manifold): boolean => {
-          if (count < 0) count = largest(others).filter((v) => v >= catchLeastMm3).length;
-          const after = largest(mine(others.subtract(path))).filter((v) => v >= catchLeastMm3);
-          return after.slice(count).reduce((a, b) => a + b, 0) > SEVERED_MM3;
-        };
-        stay.forEach((s, i) => {
+        const others = mine(left.subtract(mine(engine.Manifold.union(loose)))), met = mine(others.intersect(mine(engine.Manifold.union(paths))));
+        const severs = severing(others);
+        loose.forEach((s, i) => {
           const bit = mine(met.intersect(paths[i]!)), size = bit.volume();
           if (size < catchLeastMm3) return;
-          const lump = i < loose.length && s.volume() <= givesMm3 ? skinOf(s) : null, back = size <= givesMm3 ? skinOf(bit) : null, leaves = lump && lump.otherMm2 <= dropsOtherMm2 && dented + lump.seenMm2 <= dropsSeenMm2 ? lump.seenMm2 : Infinity;
+          const lump = s.volume() <= givesMm3 ? skinOf(s) : null, back = size <= givesMm3 ? skinOf(bit) : null, leaves = lump && lump.otherMm2 <= dropsOtherMm2 && dented + lump.seenMm2 <= dropsSeenMm2 ? lump.seenMm2 : Infinity;
           const opens = back && opened + back.seenMm2 <= givesSeenMm2 && !severs(paths[i]!) ? back.seenMm2 : Infinity;
           if (leaves === Infinity && opens === Infinity) return;
           if (leaves <= opens) {
@@ -216,18 +222,51 @@ function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest }: { c
           }
         });
       }
+      // What would cut the part in two stays on it, and only what of it really meets something is scraped off: that is often little more than a graze.
+      const necks = found.filter((q) => !off.includes(q));
+      if (necks.length) {
+        const scraped = withSolids((now) => {
+          const on = now(now(engine.Manifold.union(necks)).intersect(part)), against = off.length ? now(left.add(now(now(engine.Manifold.union(off)).intersect(whole)))) : left;
+          const bits = catchMm.flatMap((s) => pieces(now(on.intersect(now(moved(against, -s))))).flatMap((q) => simple(now, q, SWEPT_HALVINGS)).map((h) => now(engine.Manifold.hull([now(moved(h, -SCRAPED_MM)), now(moved(h, SCRAPED_MM))]))));
+          return bits.length ? pieces(now(engine.Manifold.union(bits))) : [];
+        });
+        const severs = severing(left), refused: Manifold[] = [];
+        const scrape = (s: Manifold, halvings: number): void => {
+          const bit = mine(s.intersect(part)), size = bit.volume(), looks = size <= givesMm3 ? skinOf(bit) : null;
+          if (size < catchLeastMm3) return;
+          if (looks && looks.otherMm2 <= dropsOtherMm2 && dented + looks.seenMm2 <= dropsSeenMm2 && withSolids((now) => large(now(part.subtract(now(engine.Manifold.union([s, ...scrapes.map((q) => q.path)])))))) <= whole1) {
+            dented += looks.seenMm2;
+            scrapes.push({ path: own(s.asOriginal()), from: looks.from });
+          } else if (halvings) {
+            const { min, max } = s.boundingBox(), long1 = [0, 1, 2].reduce((a, k) => (max[k]! - min[k]! > max[a]! - min[a]! ? k : a), 0), across: Vec3 = [Number(long1 === 0), Number(long1 === 1), Number(long1 === 2)];
+            for (const half of s.splitByPlane(across, (min[long1]! + max[long1]!) / 2).map(mine)) if (half.volume() > 0) scrape(half, halvings - 1);
+          } else refused.push(bit);
+        };
+        for (const s of scraped) scrape(s, SCRAPED_HALVINGS);
+        // Where it is too thin for that, the rest gives way.
+        for (const bit of refused) {
+          const path = mine(engine.Manifold.union(simple(mine, bit, SWEPT_HALVINGS).map((h) => mine(engine.Manifold.hull([h, mine(moved(h, long))]))))), met = mine(left.intersect(path)), size = met.volume(), back = size >= catchLeastMm3 && size <= givesMm3 ? skinOf(met) : null;
+          if (!back || opened + back.seenMm2 > givesSeenMm2 || severs(path)) continue;
+          opened += back.seenMm2;
+          gives.push({ path: own(path.asOriginal()), from: back.from });
+        }
+      }
       // Taken off, it would only come back with the part. What is left out stays off.
       off.splice(0, off.length, ...off.filter((q) => !loose.some((l) => !left1.has(l) && withSolids((now) => now(l.intersect(q)).volume() >= catchLeastMm3))));
     }
-    if (!off.length) return { off: null, gives, drops };
+    if (!off.length) return { off: null, gives, drops, scrapes };
     // A new solid of its own: its faces came from the model, moved, and are no skin of it any more.
     const all = own(mine(engine.Manifold.union(off)).asOriginal()), sum = mine(part.intersect(all)).volume();
-    if (sum > catchShare * part.volume()) return { off: null, gives: [], drops: [] };
-    return { off: sum > 0 ? all : null, gives, drops };
+    if (sum > catchShare * part.volume()) return { off: null, gives: [], drops: [], scrapes: [] };
+    return { off: sum > 0 ? all : null, gives, drops, scrapes };
   });
 }
 /** What of a piece is skin of the model: how much of that shows, how much of it was not chosen, and its triangles there. */
 interface Looks { seenMm2: number; otherMm2: number; from: number[] }
+/** So far before and behind it as well is taken off what the part meets at one of the distances, mm. */
+const SCRAPED_MM = 0.15;
+/** What would cut the part in two is scraped off in halves, so many times, and what then still would is left on. */
+const SCRAPED_HALVINGS = 3;
 /** So much may be cut off the rest beside what gives way, mm3: no more than crumbs. */
 const SEVERED_MM3 = 0.3;
 /** Whether a loose piece of the rest goes along with the part: a small one, and in the last try a larger one that nobody sees. */
@@ -272,7 +311,7 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
 /** What cuts each body, worked out once. */
 /** `stepped`: triangles of the model around which the seam kept its steps, though a smooth one was asked for. */
-type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold; /** What of the rest gives way for the part, and the triangles of the model on it. */ gives?: Manifold; gave?: number[]; /** What hangs on the part, would catch, and is left out of both. */ drops?: Manifold }>;
+type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold; /** What of the rest gives way for the part, and the triangles of the model on it. */ gives?: Manifold; gave?: number[]; /** What hangs on the part, would catch, and is left out of both. */ drops?: Manifold; scraped?: number[] }>;
 
 /** Straight back from every object that the cutter takes off a body. */
 function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, { depthMm, gapMm }: Deeper): Shaft[] {
@@ -345,9 +384,9 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
           return { seenMm2: sum(() => true), otherMm2: sum((from) => !mine[from]), from: [...bit.source].filter((from) => from >= 0) };
         };
         const alone = pulled(engine, own, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, pull), loose = pull.takes ? looseOf(own, whole, alone, pull.sizes, (m) => looks(m).seenMm2) : [], blocks = loose.flatMap((q) => blocksRound(own, q));
-        const made = blocks.length ? { cutter: own(engine.Manifold.union([alone.cutter, ...blocks])), rest: own(engine.Manifold.union([alone.rest, ...blocks])) } : alone, { off, gives, drops } = pull.free ? caught(engine, own, whole, made, pull.frame[2], { ...pull.sizes, catchMm: pull.sizes.catchMm.map((mm) => mm * pull.free) }, looks) : { off: null, gives: [], drops: [] };
+        const made = blocks.length ? { cutter: own(engine.Manifold.union([alone.cutter, ...blocks])), rest: own(engine.Manifold.union([alone.rest, ...blocks])) } : alone, { off, gives, drops, scrapes } = pull.free ? caught(engine, own, whole, made, pull.frame[2], { ...pull.sizes, catchMm: pull.sizes.catchMm.map((mm) => mm * pull.free) }, looks) : { off: null, gives: [], drops: [], scrapes: [] };
         const left = off ? own(made.rest.subtract(off)) : made.rest;
-        shapes.set(body, shape = { cutter: off ? own(made.cutter.subtract(off)) : made.cutter, rest: gives.length ? own(engine.Manifold.union([left, ...gives.map((g) => g.path)])) : left, ...(gives.length && { gives: own(engine.Manifold.union(gives.map((g) => g.path))), gave: gives.flatMap((g) => g.from) }), ...(drops.length && { drops: own(engine.Manifold.union(drops)) }), shafts: [], stepped, along: loose.flatMap((q) => [...read(q, originalId).source].filter((s) => s >= 0)) });
+        shapes.set(body, shape = { cutter: off || scrapes.length ? own(made.cutter.subtract(own(engine.Manifold.union([...(off ? [off] : []), ...scrapes.map((s) => s.path)])))) : made.cutter, rest: gives.length ? own(engine.Manifold.union([left, ...gives.map((g) => g.path)])) : left, ...(gives.length && { gives: own(engine.Manifold.union(gives.map((g) => g.path))), gave: gives.flatMap((g) => g.from) }), ...(drops.length + scrapes.length && { drops: own(engine.Manifold.union([...drops, ...scrapes.map((s) => s.path)])), scraped: scrapes.flatMap((s) => s.from) }), shafts: [], stepped, along: loose.flatMap((q) => [...read(q, originalId).source].filter((s) => s >= 0)) });
       }
     }
     if (!shape) {
@@ -356,7 +395,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
       shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
     }
     // Their skin is on another part than its colour says, which is what was asked for.
-    for (const s of [...(shape.along ?? []), ...((room && shape.gave) || [])]) skin.sure[s] = 0;
+    for (const s of [...(shape.along ?? []), ...((room ? shape.gave : shape.scraped) ?? [])]) skin.sure[s] = 0;
     const cutter = shape.shafts.length ? own(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : room && shape.rest ? shape.rest : shape.cutter;
     onStage('cutting');
     const [taken, left] = whole.split(cutter).map((s) => own(s).decompose().map(own)) as [Manifold[], Manifold[]];
