@@ -6,6 +6,8 @@ Cleanup 18 looks for closed boundaries where bare arms meet fabric on multicolou
 
 Separate arms get side names and are offered together. Two openings on one continuous patch of skin give one part called Arms, also when only one of the openings was found and the part reaches to both sides. The planner skips the fold shortcut between recognised arms. The arms come off before the sleeves when that leaves the rest connected. Single-body-colour figures retain their limb rules. Earlier recipes keep their stored selections and cleanup numbers.
 
+The cut of an eye or a mouth could leave specks of a few tenths of a millimetre beside it, each counted as a part. New splits leave them out. Nothing longer than 0.9 mm is left out there, so a small dot stays a part.
+
 ## Test results
 
 ### Cuff geometry, arm names and saved plans
