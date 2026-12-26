@@ -11,6 +11,7 @@
  */
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
+import type { UnseenSizes } from './unseen';
 
 export interface PullSizes {
   /** So many ways all round are tried, on this many triangles at most and in columns this wide, mm; then the best few on this many. */
@@ -78,6 +79,8 @@ export interface PullSizes {
   /** The grid on which it is seen whether the rest stays in one piece: so many steps along the longest side of the model; pieces smaller than this do not count, mm3. */
   wholeCells: number;
   looseMm3: number;
+  /** What of the rest is in the way of something the part cannot leave behind gives way, up to so much, mm3 (0: never), and when no more of its skin than `givesSeenMm2` shows, seen as `sight` says. Or that something goes instead, up to `dropsSeenMm2`: it leaves a dent in the part's own colour. */
+  givesMm3: number; givesSeenMm2: number; dropsSeenMm2: number; sight: Pick<UnseenSizes, 'from' | 'gridMm' | 'behindMm'>;
   /** What comes loose and is as large as this, mm3, may become a part of its own, such as a head and body that hung on the skirt by the hair only. Tried last (`own`). */
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it: the inside of a head between the cut of the hair and that of the face. */

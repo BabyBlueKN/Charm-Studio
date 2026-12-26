@@ -51,6 +51,21 @@ describe('a part that comes straight off', () => {
     sound(cut);
     expect(inTheWay(cut)).toBeLessThan(0.1);
   });
+  // Princess 5, 2026-12-25: a lock of her hair goes round behind the ear. The cut left that bit behind, it hung on nothing but the hair, went with it, and caught.
+  it.each([['shows more than the hook, the hook goes', 2, 4, 0], ['shows less, it gives way', 0.8, 2, 1]] as const)('a hook under an ear: where the ear %s, and the part comes off', (_, ear, hook, loses) => {
+    const { Manifold: M } = engine, box = (a: Vec3, b: Vec3): Manifold => M.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]]).translate(a);
+    const q = M.union([box([-20, -15, -20], [20, 15, 0]), box([-20, -15, 0], [26, 15, 4]), box([22, -3, -9 - hook], [26, 3, 1]), box([20.5, -3, -9 - hook], [23, 3, -9]), box([19, -2, -8], [21.5, 2, -8 + ear])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const on = pick(m, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01));
+    const cut = cutPull(engine, m, on, sizes), before = cutPull(engine, m, on, { ...sizes, givesMm3: 0 }), [part, rest] = [cut, before].map((c) => c.parts.map((p) => p.volumeMm3)) as [number[], number[]];
+    sound(cut);
+    expect(inTheWay(before)).toBeGreaterThan(1.4);
+    expect(inTheWay(cut)).toBeLessThan(0.25);
+    // Only one of the two loses a little.
+    const less = [0, 1].map((k) => rest[k]! - part[k]!);
+    expect(less[1 - loses]).toBeCloseTo(0, 1);
+    expect(less[loses]).toBeGreaterThan(1);
+    expect(less[loses]).toBeLessThan(40);
+  });
   it('a cap on a ball gets a peg that stands on the ball, shorter than its hole and with room round it', () => {
     const m = sphere(20, 60), cap = pick(m, (c) => c[2] > 8), cut = cutPull(engine, m, cap, sizes), [part, rest] = cut.parts, [peg] = cut.pegs;
     sound(cut);

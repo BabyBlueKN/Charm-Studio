@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 16;
+export const CLEANUP = 17;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -116,6 +116,12 @@ export const tidyIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEA
  * Nothing in this file changes with it; the app does it.
  */
 export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 16;
+/**
+ * Cleanup 17 (2026-12-25): a natural part with no such way is tried once more: with a large piece that comes loose as a part of its own,
+ * and with the skin that nobody sees where the rest holds it from two sides. And what the part cannot leave behind stays on it, where the
+ * hidden bit of the rest in its way can go instead. Nothing in this file changes with it; the app does it.
+ */
+export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
