@@ -30,7 +30,7 @@ import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbL
 import { CLEANUP, closedParts, crumbsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
-import { fill, fillFind, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -380,18 +380,28 @@ function touchTree(mesh: Mesh): TriTree {
   return tree;
 }
 /** The grooves of the model, and the areas between them for each depth that was asked for: worked out once, on the shape as it was before any colour was changed. */
-const grooves = new WeakMap<Mesh, { all: Grooves; by: Map<number, Plates> }>();
-function platesFor(mesh: Mesh, leastMm: number, sizes: TouchSizes): Plates {
+const grooves = new WeakMap<Mesh, Map<number, { all: Grooves; by: Map<number, Plates> }>>();
+function platesFor(mesh: Mesh, leastMm: number, sizes: TouchSizes, fine = 1): Plates {
   const from = touchedFrom.get(mesh) ?? mesh;
-  let known = grooves.get(from);
-  if (!known) grooves.set(from, (known = { all: groovesOf(from, sizes.fill), by: new Map() }));
+  let each = grooves.get(from);
+  if (!each) grooves.set(from, (each = new Map()));
+  let known = each.get(fine);
+  if (!known) each.set(fine, (known = { all: groovesOf(from, finer(sizes.fill, fine)), by: new Map() }));
   let plates = known.by.get(leastMm);
   if (!plates) known.by.set(leastMm, (plates = platesOf(known.all, leastMm, sizes.fill)));
   return plates;
 }
+/** A mark as it is made and kept: on a shape too thin for the usual grooves, or on a bit that is no patch of its own, it goes by that shape (within.ts). */
+function fitMark(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, stays: boolean): HealMark {
+  const { heal: { mostMm2 }, fill: { depthsMm, usual }, thinShapes: thin } = splitterDefaults, plates = (least: number, fine?: number): Plates => platesFor(mesh, least, sizes, fine), least = depthsMm[usual]!;
+  if (m.fill !== undefined) return fitted(mesh, m, plates, sizes.fill, thin);
+  if (m.radiusMm !== undefined) return (stays && staying(mesh, m, least, plates, sizes.fill, thin, mostMm2)) || m;
+  const r = healFind(mesh, paint, m, sizes);
+  return (!r.ok && r.why === 'large' && onShape(mesh, paint, m, least, plates, sizes.fill, thin, mostMm2)) || m;
+}
 /** One mark on a model. */
 function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): { mesh: Mesh; why?: HealWhy } {
-  const r = m.fill === undefined ? heal(mesh, paint, m, sizes) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes), sizes.fill, sizes.lines);
+  const its = finer(sizes.fill, m.fine), r = m.fill === undefined ? heal(mesh, paint, m, sizes) : m.radiusMm !== undefined ? brushWithin(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines, sizes.picture.stepMm, sizes.mostMm2) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines);
   if (!r.ok) return { mesh, why: r.why };
   const made = r.mesh as Mesh;
   touchedFrom.set(made, touchedFrom.get(mesh) ?? mesh);
@@ -1195,9 +1205,16 @@ const api = {
   },
   /** Gets ready to fill areas between grooves this deep: some seconds the first time. */
   touchGrooves: (key: string, leastMm: number, sizes: TouchSizes): void => void platesFor(part(key), leastMm, sizes),
+  /** The mark as it is to be made and kept. `stays`: a stroke stays inside the shapes it goes along. */
+  async touchFit(key: string, mark: HealMark, sizes: TouchSizes, stays: boolean): Promise<HealMark> {
+    const paint = await paintToTouch(sizes);
+    return paint ? fitMark(part(key), paint, mark, sizes, stays) : mark;
+  },
   /** What a click would take. */
   async touchFind(key: string, mark: HealMark, sizes: TouchSizes): Promise<HealFound['shape'] | null> {
-    const mesh = part(key), paint = await paintToTouch(sizes), r = mark.fill !== undefined ? fillFind(mesh, mark, platesFor(mesh, mark.fill, sizes), sizes.fill) : paint && healFind(mesh, paint, mark, sizes);
+    const mesh = part(key), paint = await paintToTouch(sizes);
+    if (!paint) return null;
+    const m = fitMark(mesh, paint, mark, sizes, false), r = m.fill !== undefined ? fillFind(mesh, m, platesFor(mesh, m.fill, sizes, m.fine), finer(sizes.fill, m.fine)) : healFind(mesh, paint, m, sizes);
     return r?.ok ? r.shape : null;
   },
   /**
