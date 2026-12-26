@@ -40,6 +40,20 @@ export function mainColour({ positions, indices, source }: Local, paint: HealPai
   return most ? paint.colours[most[0]]!.triangle : null;
 }
 
+/** The same areas with all that is looked for so much finer: a ribbon of 1 mm lies in grooves narrower than itself. Two of them come closer to each other than two stripes do, so what is joined between them is less still. */
+export const finer = <S extends FillSizes>(sizes: S, fine = 1): S => (fine === 1 ? sizes : { ...sizes, grooveMm: fine * sizes.grooveMm, aroundMm: fine * sizes.aroundMm, edgeMm: fine * sizes.edgeMm, lowMm: fine * sizes.lowMm, betweenMm: fine ** 3 * sizes.betweenMm, evenMm: fine * sizes.evenMm, mostMm: fine * sizes.mostMm });
+
+/** The surface divided along the edge of an area, laid even, and which of its triangles are in the area. Their `source` is the triangle of `mesh` they were. */
+export function evenArea(mesh: Local, on: Uint8Array, sizes: FillSizes, lines: ColourLineSizes): { mesh: Local; inside: Uint8Array } {
+  const self: Local = { ...mesh, source: Int32Array.from(on, (_, t) => t) }, seeds = between(mesh, (t) => on[t]!, 1, 0);
+  if (!seeds.length) return { mesh: self, inside: on };
+  const some = pieceOf(self, on, seeds, 2 * lines.mostMm + 3.5), even = evenLines(some.mesh, some.paint, lines, { stepMm: Infinity, evenMm: sizes.evenMm, mostMm: sizes.mostMm }, () => true);
+  // Only when the skin beside it still meets it as it did.
+  if (!even.lines || openSides(even.mesh) !== openSides(some.mesh)) return { mesh: self, inside: on };
+  const { mesh: last, paint: inside } = putBack(self, on, some, even.mesh, even.paint);
+  return { mesh: last, inside };
+}
+
 /** Fills it: with the colour `to`, or with the one that most of it has already. `plates`: of this surface, or of the one it was before any colour was changed. */
 export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes): Healed | HealFailed {
   const at = mark.lines[0]?.[0] ? nearestTo(mesh, mark.lines[0][0]) : -1;
@@ -47,20 +61,13 @@ export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plat
   const { indices: x, source } = mesh, { on } = plateAt(mesh, plates, at, sizes);
   const to = mark.to ?? mainColour(mesh, paint, on);
   if (to === null) return { ok: false, why: 'missed' };
-  const n = on.length, self = new Int32Array(n), seeds = between(mesh, (t) => on[t]!, 1, 0);
-  for (let t = 0; t < n; t++) self[t] = t;
+  const seeds = between(mesh, (t) => on[t]!, 1, 0);
   // Filled before: its edge would only be laid once more, a hair further.
   const like = madeLike(to), rim = seeds.length && source[at] === like ? spread(mesh, seeds, sizes.mostMm) : null;
   if (source[at] === like && !on.some((v, t) => v && source[t] !== like && !(rim && [0, 1, 2].some((k) => rim[x[3 * t + k]!]! < Infinity)))) return { ok: false, why: 'same' };
   // Skin that was given a colour of the model by hand. Not all that has a lent colour: a model made ready has that along all its colour lines.
   const filled = new Set(paint.colours.map((c) => madeLike(c.triangle)));
-  let last: Local = { ...mesh, source: self }, inside: Uint8Array = on;
-  if (seeds.length) {
-    const some = pieceOf(last, on, seeds, 2 * lines.mostMm + 3.5), even = evenLines(some.mesh, some.paint, lines, { stepMm: Infinity, evenMm: sizes.evenMm, mostMm: sizes.mostMm }, () => true);
-    // Only when the skin beside it still meets it as it did.
-    if (even.lines && openSides(even.mesh) === openSides(some.mesh)) ({ mesh: last, paint: inside } = putBack(last, on, some, even.mesh, even.paint));
-    inside = joined(last, inside, (t) => filled.has(source[last.source[t]!]!), sizes.betweenMm);
-  }
+  const { mesh: last, inside: its } = evenArea(mesh, on, sizes, lines), inside = seeds.length ? joined(last, its, (t) => filled.has(source[last.source[t]!]!), sizes.betweenMm) : its;
   let mm2 = 0;
   const out = new Int32Array(last.source.length);
   for (let t = 0; t < out.length; t++) { const was = source[last.source[t]!]!; out[t] = inside[t] ? like : was; if (inside[t] && was !== like) mm2 += triangleArea(last.positions, last.indices, t); }

@@ -55,7 +55,7 @@ export interface HealSizes {
  * model as it was opened whose colour it gives; missing: the colour round it. `fill`: a click that fills the area between grooves at least so
  * deep, mm (fill.ts); without `to` it takes the colour that most of it has.
  */
-export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number; /** With `fill`: all stripes around it too, by turns in `to` and this one; true: in what those beside it have. */ turns?: number | true }
+export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number; /** With `fill`: grooves are looked for this much finer, for a shape too thin for the usual ones (within.ts). */ fine?: number; /** A stroke with `fill` stays inside the areas that this share of it goes along. */ stay?: number; /** With `fill`: all stripes around it too, by turns in `to` and this one; true: in what those beside it have. */ turns?: number | true }
 /** The colours of a model: red, green and blue of each triangle as it was opened, those with several, its picture, and its filament colours. */
 export interface HealPaint { rgb: Uint8Array; mixed: Uint8Array | null; picture?: PaintedPicture; kind: (r: number, g: number, b: number) => number; colours: HealColour[] }
 /** `triangle`: one that has this colour all over. */
@@ -261,8 +261,8 @@ function halfway(list: { v: number; w: number }[], share: number): number {
   return list.at(-1)?.v ?? 0;
 }
 
-/** What a stroke goes over: the skin within its width that hangs together with it and is seen from where it was drawn, so never the other side of a thin part. `more`: this much wider. */
-function under(mesh: Local, near: Int32Array, { lines, radiusMm = 0, eye }: HealMark, more: number): Uint8Array {
+/** What a stroke goes over: the skin within its width that hangs together with it and is seen from where it was drawn, so never the other side of a thin part. `more`: this much wider. `past`: skin that faces away from there counts up to this cosine. */
+export function under(mesh: Local, near: Int32Array, { lines, radiusMm = 0, eye }: HealMark, more: number, past = 0): Uint8Array {
   const n = mesh.source.length, on = new Uint8Array(n), { positions: p, indices: x } = mesh, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   for (const line of lines) {
     if (!line.length) continue;
@@ -270,7 +270,7 @@ function under(mesh: Local, near: Int32Array, { lines, radiusMm = 0, eye }: Heal
     const takes = (t: number): boolean => {
       if (mesh.source[t] === -1) return false;
       const m = middleOf(mesh, t);
-      if (eye) { const q = normalOf(mesh, t); if (q[0] * (eye[0] - m[0]) + q[1] * (eye[1] - m[1]) + q[2] * (eye[2] - m[2]) <= 0) return false; }
+      if (eye) { const q = normalOf(mesh, t), to = [eye[0] - m[0], eye[1] - m[1], eye[2] - m[2]] as const; if (q[0] * to[0] + q[1] * to[1] + q[2] * to[2] <= past * Math.hypot(...q) * Math.hypot(...to)) return false; }
       return offLine(m, line) <= within || (more > 0 && [0, 1, 2].some((k) => offLine(corner(x[3 * t + k]!), line) <= within));
     };
     // Where the stroke itself is it goes through, though the middle of a large triangle there lies further off.
@@ -281,7 +281,7 @@ function under(mesh: Local, near: Int32Array, { lines, radiusMm = 0, eye }: Heal
   return on;
 }
 /** The surface divided at the edge of a stroke. */
-function strokeCut(mesh: Local, mark: HealMark, stepMm: number): Local {
+export function strokeCut(mesh: Local, mark: HealMark, stepMm: number): Local {
   const r = mark.radiusMm!, p = Array.from(mesh.positions), small = Math.max(stepMm, 0.3 * r);
   let x: Uint32Array = mesh.indices, from = Int32Array.from(mesh.source, (_, t) => t);
   const now = (): Local => ({ positions: Float32Array.from(p), indices: x, source: from.map((t) => mesh.source[t]!) });
