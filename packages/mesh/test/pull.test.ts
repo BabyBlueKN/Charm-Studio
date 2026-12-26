@@ -56,12 +56,12 @@ describe('a part that comes straight off', () => {
     expect(inTheWay(cut)).toBeLessThan(0.1);
   });
   // Princess 5, 2026-12-25: a lock of her hair goes round behind the ear. The cut left that bit behind, it hung on nothing but the hair, went with it, and caught.
-  it.each([['shows more than the hook, the hook goes', 2, 4, 0], ['shows less, it gives way', 0.8, 2, 1]] as const)('a hook under an ear: where the ear %s, and the part comes off', (_, ear, hook, loses) => {
+  it.each([['shows more than the hook, the hook goes', 2, 4, 0], ['shows less, it gives way', 0.3, 0.8, 1]] as const)('a hook under an ear: where the ear %s, and the part comes off', (_, ear, hook, loses) => {
     const m = hooked(ear, hook);
     const on = pick(m, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01));
     const cut = cutPull(engine, m, on, sizes), before = cutPull(engine, m, on, { ...sizes, givesMm3: 0 }), [part, rest] = [cut, before].map((c) => c.parts.map((p) => p.volumeMm3)) as [number[], number[]];
     sound(cut);
-    expect(inTheWay(before)).toBeGreaterThan(1.4);
+    expect(inTheWay(before)).toBeGreaterThan(0.6);
     expect(inTheWay(cut)).toBeLessThan(0.25);
     // Only one of the two loses a little.
     const less = [0, 1].map((k) => rest[k]! - part[k]!);
