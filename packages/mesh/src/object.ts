@@ -201,8 +201,12 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
       const tips = withSolids((now) => { const all = now(whole.intersect(rest)).decompose(); return all.filter((q) => (q.volume() <= most && q.volume() >= catchLeastMm3 ? !!mine(q) : (now(q), false))); }).filter((q) => !isPart(q)), alone = tips.length ? mine(part.subtract(mine(engine.Manifold.union(tips)))) : part;
       const without = loose.length ? mine(left.subtract(mine(engine.Manifold.union(loose)))) : left, others = tips.length ? mine(engine.Manifold.union([without, ...tips])) : without;
       // What is taken off the part stays with the rest as well, but for what of it is loose: a path through it takes it away like any other.
-      const stays = off.length ? mine(whole.intersect(mine(engine.Manifold.union(off)))) : null, kept = stays && loose.length ? mine(stays.subtract(mine(engine.Manifold.union(loose)))) : stays;
-      let facing = kept ? mine(engine.Manifold.union([others, kept])) : others;
+      const withOff = (): Manifold => {
+        if (!off.length) return others;
+        const stays = mine(whole.intersect(mine(engine.Manifold.union(off))));
+        return mine(engine.Manifold.union([others, loose.length ? mine(stays.subtract(mine(engine.Manifold.union(loose)))) : stays]));
+      };
+      let facing = withOff();
       // What a path takes of the rest. A tip that lies in it for more than half goes with it whole.
       const met = (path: Manifold): { looks: Looks | null; mm3: number } => {
         const gone = tips.filter((q) => withSolids((now) => now(q.intersect(path)).volume()) > q.volume() / 2), bit = mine((gone.length ? mine(engine.Manifold.union([path, ...gone])) : path).intersect(facing)), mm3 = bit.volume();
@@ -301,7 +305,7 @@ export function caught(engine: Engine, own: Own, whole: Manifold, { cutter, rest
         if (scrapedPart !== bare) scrapedPart.delete();
         // Where it is too thin for that, the rest gives way: now with what really stayed off, and without what gave way before.
         if (refused.length) {
-          const now1 = taken ? mine(engine.Manifold.union([others, mine(taken.intersect(whole))])) : others;
+          const now1 = withOff();
           facing = gives.length ? mine(now1.subtract(mine(engine.Manifold.union(gives.map((g) => g.path))))) : now1;
           standing = null;
         }

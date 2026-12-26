@@ -50,6 +50,11 @@ describe('what would catch on its way out', () => {
     // So much may give way, and so much may be scraped off.
     expect(r.lost).toBeLessThan(2 * sizes.givesMm3);
   });
+  it('what is dropped is not counted again as something that gives way', () => {
+    const r = run(() => [box([-40, -40, 2], [60, 0, 30]), box([-6, -3, -30], [-1, 0, 2.5]), box([-1.5, 0, -5], [12, 2, 0]), box([-1.5, -3, -13], [2, 1.5, -9]), box([2, 0, -13], [10, 2, -9]), box([10, -10, -19], [30, 8, -9])], () => [box([-40, 8.5, -60], [60, 40, 40]), box([0, 0, 1], [12, 9, 2.5])]);
+    expect(r.drops).toBeGreaterThan(0);
+    expect(r.inTheWay).toBeLessThan(0.1);
+  });
   it('a part with nothing of the rest beside it is left as it is', () => {
     const r = run(() => [box([0, 0, 0], [5, 5, 5])], () => []);
     expect([r.part, r.drops, r.gives]).toEqual([[expect.closeTo(125, 3)], 0, 0]);
