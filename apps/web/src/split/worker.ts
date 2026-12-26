@@ -1567,7 +1567,7 @@ const api = {
     let many: ColourPart[] | null = null;
     if (paint && rgb && placed) {
       const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most, D.manyColours.paletteOne), beside = neighboursOf(mesh.indices, mesh.positions.length / 3);
-      const fine = figureParts(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), own, D.manyColours, beside);
+      const fine = figureParts(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), own, D.manyColours, beside, CLEANUP);
       if (fine) {
         many = fine.parts;
         paint = fine.paint;
@@ -1790,7 +1790,19 @@ const api = {
     // large areas such as a shell, and last a straight cut through what is left. Limbs come off before a shell (owner, 2026-12-21): a
     // tail that comes out from under a shell is then a part of its own, and the shell's plane cuts only what is left.
     const rank = (i: { kind: string; triangles?: Uint8Array; flat?: boolean }): number => (i.kind === 'plane' ? 3 : small(i) ? 0 : i.kind === 'limb' ? 1 : strips.has(i.triangles!) ? 2.5 : 2);
-    if (many) nameParts(mesh, many, colours, frame).forEach((name, i) => { if (i) Object.assign(candidates[i - 1]!, { name, ...(name.endsWith(' eye') && { own: true, pair: 'eyes' }) }); });
+    const arms = new Set<Uint8Array>(), sleeves = new Set<Uint8Array>();
+    if (many) nameParts(mesh, many, colours, frame).forEach((name, i) => {
+      if (!i) return;
+      const candidate = candidates[i - 1]!;
+      candidate.name = name;
+      if (name.endsWith(' eye')) Object.assign(candidate, { own: true, pair: 'eyes' });
+      const part = many![i]!;
+      if (part.openings) {
+        arms.add(candidate.triangles!);
+        for (const j of part.beside.keys()) if (j && many![j]!.kind !== 'small') sleeves.add(candidates[j - 1]!.triangles!);
+        if (name.endsWith(' arm')) Object.assign(candidate, { own: true, pair: 'arms' });
+      }
+    });
     else nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
     const ranks = new Map(candidates.map((c) => [c, rank(c)]));
     // What lies on a thing, a flower on hair, comes off before it.
@@ -1814,6 +1826,11 @@ const api = {
     if (many && near) {
       // The band under a bun waits until the bun is off, so that nothing comes loose on the way.
       const at = list.flatMap((i, k) => (taken.has(i) && i.kind === 'colour' && i.triangles ? [k] : [])), its = at.map((k) => list[k]!);
+      // Pulling a sleeve first can take a strip of bare arm past the hem. Give the
+      // arms priority over their sleeves, subject to the usual check for loose parts.
+      const slots = its.flatMap((q, i) => arms.has(q.triangles!) || sleeves.has(q.triangles!) ? [i] : []);
+      const ordered = slots.map((i) => its[i]!).sort((a, b) => Number(arms.has(b.triangles!)) - Number(arms.has(a.triangles!)));
+      slots.forEach((i, k) => { its[i] = ordered[k]!; });
       heldOrder(near, skin.area, many[0]!.triangles, its.map((i) => i.triangles!), D.manyColours.leastMm2).forEach((i, k) => { list[at[k]!] = its[i]!; });
     }
     // How many main colours the body has once the parts of the plan are off, with what else stays on it.

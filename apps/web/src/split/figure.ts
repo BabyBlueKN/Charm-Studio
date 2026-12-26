@@ -153,7 +153,9 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     const more = facts.map((_, i) => i).filter((i) => free(i) && parts[i]!.colour === skin && parts[i]!.kind !== 'pattern' && facts[i]!.z < f.z);
     for (const i of more) {
       const q = facts[i]!, wide = q.left > 0.03 * tall && q.right < -0.03 * tall, low = q.top < zLo + 0.45 * tall && q.low < zLo + 0.2 * tall;
-      if (q.top > f.low - 0.06 * tall && Math.abs(q.x) < 0.03 * tall && q.left - q.right < 0.8 * (f.left - f.right)) names[i] = 'Neck';
+      const openings = parts[i]!.openings;
+      if (openings) names[i] = openings > 1 || wide ? 'Arms' : `${side(i)} arm`;
+      else if (q.top > f.low - 0.06 * tall && Math.abs(q.x) < 0.03 * tall && q.left - q.right < 0.8 * (f.left - f.right)) names[i] = 'Neck';
       else if (parts[i]!.kind !== 'small') names[i] = wide ? (low ? 'Legs' : 'Arms') : Math.abs(q.x) > 0.03 * tall ? `${side(i)} ${low ? 'leg' : 'arm'}` : '';
     }
     // A sleeve lies on the arm or right above it, to one side.

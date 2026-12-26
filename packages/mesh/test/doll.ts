@@ -30,7 +30,7 @@ function noise(p: Vec3, size: number, seed: number): number {
 }
 
 /** `edgeMm`: how fine it is. `raggedMm`: how far a colour runs over its border; `patches`: how many spots of a wrong colour. */
-export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false } = {}): Doll {
+export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false, apart = false } = {}): Doll {
   const L = LOOKS[look], shapes: { part: DollPart; f: Inside; lo: Vec3; hi: Vec3 }[] = [], H = L.head, hz = L.headZ, w = L.waistZ, top = w + 2.1 * L.bodice;
   const ball = (c: Vec3, r: Vec3): Inside => { const least = Math.min(...r); return (p) => least * (1 - Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])); };
   const rod = (a: Vec3, b: Vec3, r: number, r2 = r): Inside => { const d = [0, 1, 2].map((k) => b[k]! - a[k]!), l = d.reduce((q, v) => q + v * v, 0); return (p) => { const t = Math.max(0, Math.min(1, d.reduce((q, v, k) => q + v * (p[k]! - a[k]!), 0) / l)); return r + t * (r2 - r) - Math.hypot(...p.map((v, k) => v - a[k]! - t * d[k]!)); }; };
@@ -56,7 +56,7 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
   for (const s of [-1, 1]) {
     const eye: Vec3 = [s * H * 0.36, -H * 0.93, hz - H * 0.12];
     add(s > 0 ? 'eye left' : 'eye right', ball(eye, [H * 0.17, H * 0.08, H * 0.22]), ...near_(eye, H * 0.22));
-    const at: Vec3 = [s * (L.bodice + L.sleeve * 0.55), 0, top - L.sleeve * 0.55], hand: Vec3 = [s * L.arm * 0.7, -(L.bodice + L.arm + 4), w - 1], elbow: Vec3 = [s * (L.bodice + L.sleeve * 0.7), -L.bodice * 0.55, w + 6];
+    const at: Vec3 = [s * (L.bodice + L.sleeve * 0.55), 0, top - L.sleeve * 0.55], hand: Vec3 = [s * L.arm * (apart ? 2 : 0.7), -(L.bodice + L.arm + 4), w - 1], elbow: Vec3 = [s * (L.bodice + L.sleeve * 0.7), -L.bodice * 0.55, w + 6];
     // A puff with ribs, one for each stripe, and a cuff.
     const puff = ball(at, [L.sleeve, L.sleeve, L.sleeve]), cuff: Vec3 = [at[0], at[1] - 1, at[2] - L.sleeve];
     add(s > 0 ? 'sleeve left' : 'sleeve right', any((p) => puff(p) + 0.03 * L.sleeve * Math.cos(L.stripes * Math.atan2(p[1], p[0] - at[0])) * Math.min(1, Math.hypot(p[0] - at[0], p[1]) / L.sleeve), (p) => Math.min(L.arm * 1.45 - Math.hypot(p[0] - cuff[0], p[1] - cuff[1]), 1.6 - Math.abs(p[2] - cuff[2]))), ...near_(at, L.sleeve * 1.4));

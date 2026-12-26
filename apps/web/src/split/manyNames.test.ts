@@ -41,3 +41,13 @@ it('Click a part: the sleeve, the hair and the dress itself are each taken whole
     expect(took.loop?.length ?? 0, name).toBeGreaterThan(10);
   }
 });
+
+it.each([false, true])('uses one name per connected pair of hands (separate hands %s)', (apart) => {
+  const { mesh, rgb } = makeDoll(engine, 'round', { apart, edgeMm: 1.3, raggedMm: 0, patches: 0 });
+  const pal = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), colours = pal.colours.map((c) => c.rgb);
+  const { parts } = figureParts(mesh, withoutSpecks(mesh, pal.of, D.project.leastPatchMm2), colours, (t) => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!], D.manyColours)!;
+  const names = nameParts(mesh, parts, colours, { front: [0, -1, 0] });
+  expect(names.filter((_, i) => parts[i]!.openings).sort()).toEqual(apart ? ['Left arm', 'Right arm'] : ['Arms']);
+  // Joined hands of which only one sleeve opening was found are still two arms.
+  if (!apart) expect(nameParts(mesh, parts.map((p) => (p.openings ? { ...p, openings: 1 } : p)), colours, { front: [0, -1, 0] })).toContain('Arms');
+});
