@@ -71,7 +71,7 @@ describe('what would catch on its way out', () => {
     expect(r.rest.filter((v) => v > 300)).toHaveLength(1);
   });
   it('a split saved before that comes out as it did', () => {
-    const r = run(() => [plate(), ...strand(0), lump(), box([24, 0, -20], [30, 4, -14])], () => [block(), bar(0), box([23, -1, -12], [31, 12.5, -10])], undefined, { ...sizes, givesMm3: 0 });
+    const r = run(() => [plate(), ...strand(0), lump(), box([24, 0, -20], [30, 4, -14])], () => [block(), bar(0), box([23, -1, -12], [31, 12.5, -10])], undefined, { ...sizes, givesMm3: 0 } as unknown as typeof sizes);
     expect(r.part.filter((v) => v > 300).map(Math.round)).toEqual([6867, 526]);
   });
   // Two hooks 40 mm apart, each under a tongue of the rest of 5 x 5 x 4 mm that is in its way.
