@@ -3,10 +3,10 @@
  * nothing has to be left between them. With the same material that would weld the support to the part, so there a gap is always kept.
  */
 import { touchFilamentDefaults } from '@charm-studio/defaults';
-import { mayTouch, touchingOf } from '@charm-studio/printopt';
+import { GAPS, noGap, weldsAt, type Gap } from '@charm-studio/printopt';
 import type { Config } from './writer';
 
-const GAP = 'support_top_z_distance', BY = 'support_interface_filament';
+const BY = 'support_interface_filament';
 export { materialOf, mayTouch, mixes } from '@charm-studio/printopt';
 /** All that belongs together: `n` is the number of the filament in the file. */
 export const touchSettings = (n: number): Record<string, string> => ({ ...touchFilamentDefaults.settings, [BY]: String(n) });
@@ -22,16 +22,16 @@ export const touchedHere = (objects: readonly { settings: Readonly<Config> }[], 
  * the file's filaments, in order; `inks`: the filaments each object prints with. Returns what was changed.
  */
 export function keepGap(all: Config, objects: readonly { settings: Config; ranges: readonly { settings: Config }[]; inks: readonly number[] }[], profile: Readonly<Config>, types: readonly string[], some = false): boolean {
-  const least = touchFilamentDefaults.sameLeastMm, usual = Number(profile[GAP]) >= least ? String(profile[GAP]) : touchFilamentDefaults.sameUsualMm, none = (v: unknown): boolean => v !== undefined && !(Number.parseFloat(String(v)) >= least);
-  let changed = false, kept = false;
+  const usual = (g: Gap): string => (Number(profile[g]) >= touchFilamentDefaults.sameLeastMm ? String(profile[g]) : touchFilamentDefaults.sameUsualMm), kept = new Set<Gap>();
+  let changed = false;
   for (const o of objects) {
     // Off for it now can be turned on in Bambu Studio, so all are looked at.
-    const by = Number(touchingOf({ own: [], places: [], all: { ...profile, ...all }, object: o.settings }).touches ?? 0) || 0, free = by > 0 && mayTouch(types[by - 1] ?? '', o.inks.map((n) => types[n - 1] ?? ''));
-    if (free) { kept = true; continue; }
-    for (const s of [o.settings, ...o.ranges.map((r) => r.settings)]) if (none(s[GAP])) { s[GAP] = usual; changed = true; }
-    if (o.settings[GAP] === undefined && none(all[GAP] ?? profile[GAP] ?? usual)) { o.settings[GAP] = usual; changed = true; }
+    const about = (more: Readonly<Config>): Gap[] => weldsAt({ value: (k) => more[k] ?? o.settings[k] ?? all[k] ?? profile[k], prints: o.inks.map((n) => types[n - 1] ?? ''), typeOf: (f) => types[Number(f) - 1] ?? '' }), welds = about({});
+    for (const g of GAPS) if (noGap(o.settings[g] ?? all[g]) && !welds.includes(g)) kept.add(g);
+    for (const r of o.ranges) for (const g of about(r.settings)) if (r.settings[g] !== undefined) { r.settings[g] = usual(g); changed = true; }
+    for (const g of welds) { o.settings[g] = usual(g); changed = true; }
   }
   // What the file says for all is what a part added later in Bambu Studio gets. `some`: there are others, that keep it.
-  if (!some && !kept && none(all[GAP])) { all[GAP] = usual; changed = true; }
+  if (!some) for (const g of GAPS) if (!kept.has(g) && noGap(all[g])) { all[g] = usual(g); changed = true; }
   return changed;
 }

@@ -39,3 +39,23 @@ export function touchingOf({ own, places, all, object }: { own: readonly string[
   const now = (k: string): unknown => object?.[k] ?? all?.[k], contact = named(now('support_interface_filament')), body = named(now('support_filament')), layers = now('support_interface_top_layers');
   return { prints: [...new Set([...own, ...places.flatMap((v) => PRINTS.flatMap((k) => named(v?.[k]) ?? []))])], contact, body, touches: layers !== undefined && Number(layers) === 0 ? body : contact };
 }
+
+/** The gaps between a part and what holds it: the support below it, support that stands on it, and a raft. */
+export const GAPS = ['support_top_z_distance', 'support_bottom_z_distance', 'raft_contact_distance'] as const;
+export type Gap = (typeof GAPS)[number];
+/** Nothing is left between the two. What a file does not say is as in its profile, which always leaves something. */
+export const noGap = (v: unknown): boolean => v !== undefined && !(Number.parseFloat(String(v)) >= touchFilamentDefaults.sameLeastMm);
+/**
+ * Where a part would weld itself to what holds it: no gap, and a material that does not come off. `value`: each setting as it counts for the object.
+ * `prints`: the materials of the part, and `typeOf` that of a filament. A support without a filament of its own is made in that of the part.
+ */
+export function weldsAt({ value, prints, typeOf }: { value: (key: string) => unknown; prints: readonly string[]; typeOf: (filament: string) => string }): Gap[] {
+  const contact = named(value('support_interface_filament')), body = named(value('support_filament')), none = (k: string): boolean => value(k) !== undefined && Number(value(k)) === 0;
+  const against: Record<Gap, (string | null)[]> = {
+    support_top_z_distance: [none('support_interface_top_layers') ? body : contact],
+    // How many smooth layers lie there may follow those on top, so both have to come off.
+    support_bottom_z_distance: [contact, body],
+    raft_contact_distance: [contact, body],
+  };
+  return GAPS.filter((g) => noGap(value(g)) && !against[g].every((f) => f !== null && mayTouch(typeOf(f), prints)));
+}

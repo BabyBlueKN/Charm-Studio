@@ -6,8 +6,9 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { buildFigureProject } from '@charm-studio/bambu3mf';
 import { printingDefaults } from '@charm-studio/defaults';
 import { commands, DocumentStore, parseProject, serializeProject, type Project } from '@charm-studio/document';
-import { fileRules, materialName, NO_CHANGES, openedMaterials, type OwnChanges } from '@charm-studio/printopt';
+import { fileRules, NO_CHANGES, openedFilament, openedMaterials, PRINT_SETTINGS, type OwnChanges, type PrintPlan } from '@charm-studio/printopt';
 import { fileRinse } from './contact';
+import { faults, referee } from './fileReferee';
 import { openWithSettings, planFile } from './fileSettingsHarness';
 
 const of = (name: string) => { const f = bambuCatalog.filaments.find((x) => x.name === name)!; return slotFor(f, f.colours[0]!); };
@@ -78,7 +79,7 @@ function many(inUse: ReadonlySet<PlaceOf>) {
   const file0 = project.printing.fromFile!, plate = project.printing.plates[0]!.id;
   file0.settings = { ...file0.settings, support_interface_filament: id.contact, support_filament: id.body };
   if (inUse.has('later')) file0.plates = { ...file0.plates, [plate]: { ...file0.plates?.[plate], events: [{ z: 12, kind: 'filament', filamentId: id.later }] } };
-  file0.types = Object.fromEntries(slots.map((s) => [s.id, materialName(s)]));
+  file0.types = Object.fromEntries(slots.map((s) => [s.id, openedFilament(s)]));
   file0.settings = { ...file0.settings, flush_into_infill: '1' };
   if (inUse.has('second base')) f.settings = { ...f.settings, flush_into_infill: '0' };
   for (const n of [a!, b!]) n.filePrint!.types = openedMaterials(project, n);
@@ -111,71 +112,125 @@ it('no way a material comes to a part is left out: each one changed to that of t
     expect((await gaps(project)).said, place).toBe(true);
   }
 }, 60_000);
-/** What the saved file does on each plate, read from the file: the materials at each place of its parts, whether they are held, and whether it is rinsed inside them. */
-async function rinsedPlates(project: Project, own: OwnChanges = NO_CHANGES) {
-  const { result, plateOf, save } = await planFile(project, own), { cfg, model, events } = save();
+/** What the saved file really does, by a reader that knows nothing of our rules, and what the page says of it. */
+async function saved(project: Project, own: OwnChanges = NO_CHANGES, also?: (plan: PrintPlan) => PrintPlan) {
+  const { result, plateOf, save } = await planFile(project, own, also), made = save();
   if (!result.ok) throw new Error(result.error);
-  const types = cfg['filament_type'] as string[], roots = project.rootIds.filter((x) => x !== 'helper'), rules = fileRules(project, result.plan, plateOf), out = [];
-  for (let k = 0; k < project.printing.plates.length; k++) {
-    const parts = model.split('<object id=').slice(1).flatMap((o, i) => {
-      const n = project.nodes[roots[i]!]!, one = (key: string): string => new RegExp(`key="${key}" value="([^"]+)"`).exec(o)?.[1] ?? String(cfg[key] ?? '0'), f = n.filePrint!;
-      if (plateOf.get(n.id) !== k) return [];
-      const at = (id: string): string => project.printing.filaments.find((s) => s.id === id)!.type, paint = n.kind === 'mesh' && n.paint ? n.paint.colours.filter((_, c) => (n.kind === 'mesh' ? n.paint!.of : '').includes(String(c))).map((c) => at(c.filamentId!)) : [at(n.filamentId!)];
-      const inside = [...(f.ranges ?? []).flatMap((x) => x.settings.extruder as string), ...(i === 0 && project.nodes['helper'] ? [project.nodes['helper']!.filePrint!.partSettings!.extruder as string] : []), ...[f.partSettings?.wall_filament, f.settings?.sparse_infill_filament].flatMap((x) => (x as string | undefined) ?? [])].map(at);
-      const later = laterOn(events, k).map((x) => types[Number(x) - 1]!);
-      const held = one('enable_support') === '1', support = held ? ['support_interface_filament', 'support_filament'].map((x) => (Number(one(x)) ? types[Number(one(x)) - 1]! : '')) : [];
-      return [{ all: [...paint, ...inside, ...later, ...support].filter(Boolean), look: JSON.stringify([n.id, paint, inside, later, support]), rinse: one('flush_into_infill') === '1' }];
-    });
-    out.push({ mixed: new Set(parts.flatMap((p) => p.all)).size > 1, look: JSON.stringify(parts.map((p) => p.look)), rinses: parts.some((p) => p.rinse), said: fileRinse(rules.rinse, [k]) });
-  }
-  return out;
+  const rules = fileRules(project, result.plan, plateOf);
+  return { file: referee(made.bytes), back: made.issues.some((i) => i.message.includes('The usual gap was put back')), page: { back: rules.stuck.size > 0, plates: project.printing.plates.map((_, k) => fileRinse(rules.rinse, [k])) } };
 }
-it('after any row of changes the page can make, no support sticks, no changed plate rinses a mix into its parts, and the page says what the file does', async () => {
+const ABOUT_SUPPORT = Object.keys(PRINT_SETTINGS).filter((k) => /support|interface|raft|flush_into/.test(k));
+/** Another value for a setting. One that nobody knows gets one too. */
+function other(k: string, now: string | undefined, random: (n: number) => number, filaments: number): string {
+  const s = PRINT_SETTINGS[k];
+  if (!s) return 'x';
+  const all = s.kind === 'yesno' ? ['0', '1'] : s.kind === 'filament' ? Array.from({ length: filaments + 1 }, (_, i) => String(i)) : s.kind === 'choice' ? Object.keys(s.choices!) : ['0', '1', '2', '3', '0.2'].map((v) => (s.percent === 'only' ? `${v}%` : v)), left = all.filter((v) => v !== now);
+  return left[random(left.length)]!;
+}
+it('after any row of changes no support welds itself to a part and no mix is rinsed into one, unless its maker had exactly that', async () => {
   let seed = 20261227;
   const random = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 8) % n; };
-  const pitch = plateGeometry(printerById(bambuCatalog, 'N2S')!, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio).pitchMm, seen = { gapBack: 0, keptMix: 0, stopped: 0 };
-  for (let run = 0; run < 120; run++) {
+  const pitch = plateGeometry(printerById(bambuCatalog, 'N2S')!, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio).pitchMm, seen = { gapBack: 0, makersGap: 0, makersMix: 0, stopped: 0 }, keys = new Set<string>();
+  for (let run = 0; run < 240; run++) {
     const { project, id, a, b } = many(new Set(PLACES.filter(() => random(2) === 1))), petg = project.printing.filaments[1]!, pla = project.printing.filaments[0]!, told: string[] = [], file1 = project.printing.fromFile!;
-    // Half of them come without support.
+    // Half of them come without support, a third with a contact that sticks, as their maker wanted it, and some with no gap below support that stands on a part.
     if (random(2)) { file1.settings = { ...file1.settings, enable_support: '0' }; for (const n of [a, b]) delete n.support; }
+    if (random(3) === 0) { const c = project.printing.filaments.find((s) => s.id === id.contact)!; Object.assign(c, { ...pla, id: c.id }); file1.types![c.id] = openedFilament(c); }
+    if (random(4) === 0) file1.settings = { ...file1.settings, support_bottom_z_distance: '0' };
     project.printing.plates.push({ ...project.printing.plates[0]!, id: 'second', name: 'Second' });
-    const opened = await rinsedPlates(structuredClone(project));
-    let own: OwnChanges = NO_CHANGES, printer = false;
+    const opened = await saved(structuredClone(project));
+    let own: OwnChanges = NO_CHANGES;
+    const more: ((plan: PrintPlan) => PrintPlan)[] = [];
     for (let step = random(4); step > 0; step--) {
-      const place = PLACES[random(PLACES.length)]!, slot = project.printing.filaments.find((s) => s.id === id[place]), what = random(9), n = random(2) ? a : b;
-      told.push(`${what} ${place} ${n.name}`);
+      const place = PLACES[random(PLACES.length)]!, slot = project.printing.filaments.find((s) => s.id === id[place]), what = random(12), n = random(2) ? a : b;
+      let said = `${what} ${place} ${n.name}`;
       if (what <= 1) { if (slot) Object.assign(slot, { ...(random(2) ? petg : pla), id: slot.id }); }
       else if (what === 2) n.filamentId = id[PLACES[random(PLACES.length)]!];
       else if (what === 3) { if (a.kind === 'mesh' && a.paint) a.paint = { ...a.paint, colours: a.paint.colours.map((c, i) => (i === random(2) ? { ...c, filamentId: id[place] } : c)) }; }
       else if (what === 4) { if (n.support) delete n.support; else n.support = 'tree'; }
-      else if (what === 5) { if (slot && place === 'contact') Object.assign(slot, { ...pla, id: slot.id }); }
+      else if (what === 5) { const c = project.printing.filaments.find((s) => s.id === id.contact)!; Object.assign(c, { ...pla, id: c.id }); n.filamentId = c.id; }
       else if (what === 6) { const there = n.transform.position[0] > pitch / 2; n.transform.position = [n.transform.position[0] + (there ? -pitch : pitch), n.transform.position[1], n.transform.position[2]]; }
-      else if (what === 7) { project.printing.printer = makeSetup(printerById(bambuCatalog, 'C12')!, 0.4); printer = true; }
-      else own = { all: { ...own.all, ...(random(2) ? { flush_into_infill: String(random(2)) } : { support_interface_top_layers: String(2 + random(2)) }) }, parts: {} };
+      else if (what === 7) project.printing.printer = makeSetup(printerById(bambuCatalog, 'C12')!, 0.4);
+      else if (what === 8) own = { all: { ...own.all, ...(random(2) ? { flush_into_infill: String(random(2)) } : { support_interface_top_layers: String(2 + random(2)) }) }, parts: {} };
+      else if (what === 9) n.transform.rotation = [90, 0, 0];
+      else {
+        const k = [...ABOUT_SUPPORT, 'support_of_a_later_version'][random(ABOUT_SUPPORT.length + 1)]!, r = random(1 << 16), one = random(2) === 0, pick = (now: unknown): string => other(k, now === undefined ? undefined : String(now), (m) => r % m, project.printing.filaments.length);
+        keys.add(k);
+        said += ` ${k}${one ? '' : ' for all'}`;
+        more.push((plan) => (one ? { ...plan, objects: plan.objects.map((o) => (o.id === n.id ? { ...o, settings: { ...o.settings, [k]: pick(o.settings[k] ?? plan.globalSettings[k]) } } : o)) } : { ...plan, globalSettings: { ...plan.globalSettings, [k]: pick(plan.globalSettings[k]) } }));
+      }
+      told.push(said);
     }
-    const p = parseProject(serializeProject(project)), why = `run ${run}: ${told.join(', ')}`;
-    expect(await welded(p, own), why).toEqual([]);
-    if ((await gaps(p, own)).said) seen.gapBack++;
-    (await rinsedPlates(p, own)).forEach((now, k) => {
-      expect(!!now.said?.kept, `${why}, plate ${k + 1}, page and file`).toBe(now.mixed && now.rinses);
-      if (!now.mixed) return;
-      // A part that was taken away leaves the others as they were.
-      const touched = printer || (JSON.parse(now.look) as string[]).some((x) => !opened[k]!.look.includes(JSON.stringify(x))) || own.all.flush_into_infill !== undefined && own.all.flush_into_infill !== '1';
-      if (touched) expect(now.rinses, `${why}, plate ${k + 1}`).toBe(false);
-      if (now.rinses) seen.keptMix++; else seen.stopped++;
+    const p = parseProject(serializeProject(project)), why = `run ${run}: ${told.join(', ')}`, now = await saved(p, own, (plan) => more.reduce((x, f) => f(x), plan));
+    expect(faults(now.file, opened.file), why).toEqual([]);
+    expect(now.back, `${why}, the gap, page and file`).toBe(now.page.back);
+    if (now.back) seen.gapBack++;
+    if (now.file.objects.some((o) => o.welds)) seen.makersGap++;
+    now.file.plates.forEach((plate, k) => {
+      expect(!!now.page.plates[k]?.kept, `${why}, plate ${k + 1}, rinsing, page and file`).toBe(plate.mixed && plate.rinses);
+      if (!plate.mixed) expect(now.page.plates[k], `${why}, plate ${k + 1}, no mix`).toBeNull();
+      if (plate.mixed && plate.rinses) seen.makersMix++;
+      else if (plate.mixed) seen.stopped++;
     });
-    if (!told.length) expect(await rinsedPlates(p)).toEqual(opened);
+    if (!told.length) expect(now, why).toEqual(opened);
   }
   // Else it would show nothing.
   for (const n of Object.values(seen)) expect(n, JSON.stringify(seen)).toBeGreaterThan(10);
-}, 240_000);
+  expect(keys.size, 'settings that were changed').toBeGreaterThan(30);
+}, 400_000);
+it('each setting about support, changed by itself, ends what the maker chose', async () => {
+  const start = () => { const m = many(new Set(['base', 'range'])), c = m.project.printing.filaments.find((s) => s.id === m.id.contact)!, slot = m.project.printing.filaments.find((s) => s.id === m.id.range)!; Object.assign(c, { ...m.project.printing.filaments[0]!, id: c.id }); Object.assign(slot, { ...m.project.printing.filaments[1]!, id: slot.id }); for (const s of [c, slot]) m.project.printing.fromFile!.types![s.id] = openedFilament(s); for (const n of [m.a, m.b]) n.filePrint!.types = openedMaterials(m.project, n); return m.project; };
+  const opened = await saved(start());
+  expect(opened.file.objects.map((o) => o.welds)).toEqual([true, true]);
+  expect(opened.file.plates[0]).toMatchObject({ mixed: true, rinses: true });
+  expect([opened.back, opened.page.back]).toEqual([false, false]);
+  for (const k of [...ABOUT_SUPPORT, 'support_of_a_later_version']) {
+    const now = await saved(start(), NO_CHANGES, (plan) => ({ ...plan, globalSettings: { ...plan.globalSettings, [k]: other(k, plan.globalSettings[k] as string | undefined, () => 0, 0) } }));
+    // Changed for all, but one object may say it for itself, and is then as it was.
+    expect(faults(now.file, opened.file), k).toEqual([]);
+    if (k !== 'support_filament' && k !== 'support_interface_filament') expect(now.file.objects.some((o) => !o.welds), k).toBe(true);
+  }
+}, 200_000);
+describe('the three that the lists of changes had left out', () => {
+  it('the contact made the same material and then given to the part', async () => {
+    const { project, id, a } = many(new Set()), c = project.printing.filaments.find((s) => s.id === id.contact)!, opened = await saved(structuredClone(project));
+    Object.assign(c, { ...project.printing.filaments[0]!, id: c.id });
+    a.filamentId = c.id;
+    const now = await saved(project);
+    expect(faults(now.file, opened.file)).toEqual([]);
+    expect(now.file.objects.map((o) => o.gap)).toEqual([0.2, 0.2]);
+    expect([now.back, now.page.back]).toEqual([true, true]);
+  });
+  it('another kind of support, and another space between its lines', async () => {
+    const { project, id } = many(new Set()), c = project.printing.filaments.find((s) => s.id === id.contact)!;
+    Object.assign(c, { ...project.printing.filaments[0]!, id: c.id });
+    project.printing.fromFile!.types![c.id] = openedFilament(c);
+    expect((await saved(project)).file.objects.map((o) => o.gap)).toEqual([0, 0]);
+    expect((await saved(project, { all: { support_interface_spacing: '0.5' }, parts: {} })).file.objects.map((o) => o.gap)).toEqual([0.2, 0.2]);
+    for (const n of project.rootIds.map((x) => project.nodes[x]!)) n.support = n.support === 'tree' ? 'normal' : 'tree';
+    const now = await saved(project);
+    expect(now.file.objects.map((o) => o.gap)).toEqual([0.2, 0.2]);
+    expect([now.back, now.page.back]).toEqual([true, true]);
+  });
+  it('a range of heights that is not written, because its part was turned', async () => {
+    const { project, id, a } = many(new Set(['range'])), at = (x: string) => project.printing.filaments.find((s) => s.id === x)!, slot = at(id.range), c = at(id.contact);
+    Object.assign(slot, { ...project.printing.filaments[1]!, id: slot.id });
+    Object.assign(c, { ...project.printing.filaments[0]!, id: c.id });
+    for (const s of [slot, c]) project.printing.fromFile!.types![s.id] = openedFilament(s);
+    expect((await saved(project)).page.plates[0]).toMatchObject({ kept: true });
+    a.transform.rotation = [90, 0, 0];
+    const now = await saved(project);
+    expect(now.file.plates[0]!.mixed).toBe(false);
+    expect(now.page.plates[0]).toBeNull();
+  });
+});
 it('one of two painted colours changed to a material the part has elsewhere, on a filament that is not used, counts', async () => {
   const { project, id, a } = many(new Set(['paint']));
   if (a.kind !== 'mesh') throw new Error('not a mesh');
   a.filamentId = id.contact;
   a.paint = { of: '000000111111', colours: [{ hex: '#FF0000', filamentId: id.paint }, { hex: '#FFFFFF', filamentId: id.filling }] };
   a.filePrint!.types = openedMaterials(project, a);
-  expect(a.filePrint!.types).toEqual(['paint 1 PLA', 'paint 2 PLA']);
+  expect(a.filePrint!.types).toEqual(['paint 1 PLA', 'paint 2 PLA', 'of 1']);
   expect((await gaps(project)).gaps).toEqual([0, 0]);
   a.paint = { ...a.paint, colours: [{ hex: '#FF0000', filamentId: id.contact }, a.paint.colours[1]!] };
   expect(await welded(project)).toEqual([]);

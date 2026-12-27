@@ -56,7 +56,7 @@ describe('files', () => {
   it('of a newer app is refused with a plain message', () => {
     const f = JSON.parse(serializeProject(make().store.project));
     f.schemaVersion = CURRENT_SCHEMA_VERSION + 1;
-    expect(() => parseProject(JSON.stringify(f))).toThrow('This project was saved by a newer version (schema 31). Please update the app.');
+    expect(() => parseProject(JSON.stringify(f))).toThrow('This project was saved by a newer version (schema 32). Please update the app.');
   });
 
   it('keep the drawing, and every number of it', () => {

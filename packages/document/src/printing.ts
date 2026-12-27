@@ -106,7 +106,7 @@ export interface FilePrintSettings {
   flush?: { filaments: FileFilament[]; matrix: string[]; multiplier?: string[] };
   /** Schema 28. What belongs to a whole object of the file, by `FilePartSettings.source`. */
   objects?: Record<string, FileObject>;
-  /** Schema 30. The material of each filament when the file was opened, by its id. Absent in designs saved before. */
+  /** Schema 31. The material of each filament when the file was opened, by its id, and the nozzle chosen for it. Absent in designs saved before. */
   types?: Record<string, string>;
   /** Schema 28. Short names of what the file holds and this app cannot keep, to say so again before saving. */
   left?: string[];
@@ -168,7 +168,7 @@ export interface FilePartSettings {
   tallMm: number;
   /** How far the part stood above the bottom of the object, mm. */
   aboveMm: number;
-  /** Schema 30. The material at each place of it when it was opened: "own PLA", and for each colour that is on it "paint 1 PETG". Absent in designs saved before. */
+  /** Schema 31. The material at each place of it when it was opened: "own PLA", and for each colour that is on it "paint 1 PETG"; then how many parts its object has ("of 2") and the helper shapes in it ("modifier 1"). Absent in designs saved before. */
   types?: string[];
   /** For the whole object. */
   settings?: FileValues;

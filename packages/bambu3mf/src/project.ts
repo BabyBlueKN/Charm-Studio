@@ -186,7 +186,8 @@ function aboutPlate(p: FilePlatePlan): Record<string, string> {
   };
 }
 
-const RINSE = 'flush_into_infill';
+/** What puts the rinsed out filament into a part. */
+const RINSES = ['flush_into_infill', 'flush_into_objects'] as const;
 /** The filaments some objects print with, painted ones too. */
 function filamentsOf(objects: readonly ObjectInput[], joined: ReadonlySet<ObjectInput>): number[] {
   const out = new Set<number>();
@@ -345,12 +346,12 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // An opened file stays as its maker laid it, sunk into the plate on purpose or not: it is said, never moved or refused.
   for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
   if (off.length && !file) return { ok: false, issues };
-  // Support never lies against the same material without a gap. An opened file keeps the settings of its maker, but for parts whose materials were changed since.
+  // Support never lies against the same material without a gap. An opened file keeps what its maker chose, but only for parts that are exactly as they were opened.
   // Only a whole design has an opened file in its plan.
-  const settings = { ...plan.globalSettings }, types = slots.map((s) => s.type), rules = file && project.printing.fromFile ? fileRules(project as Project, plan, inp.plateOf) : null, again = rules && new Set([...rules.again].map((id) => partOf.get(id) ?? id)), looked = objects.filter((_, i) => !again || again.has(ids[i]!));
+  const settings = { ...plan.globalSettings }, types = slots.map((s) => s.type), rules = file && project.printing.fromFile ? fileRules(project as Project, plan, inp.plateOf) : null, looked = objects.filter((_, i) => !rules || rules.again.has(ids[i]!));
   for (const o of looked) { o.settings = { ...o.settings }; o.ranges = o.ranges.map((r) => ({ ...r, settings: { ...r.settings } })); }
   const gapBack = keepGap(settings, looked.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: [...filamentsOf([o], joined), ...later(objectPlate[objects.indexOf(o)]!)] })), processPreset, types, looked.length < objects.length);
-  if (file && gapBack) issues.push({ severity: 'warning', message: `Materials or supports were changed after ${project.printing.fromFile?.name ?? 'the file'} was opened, and support without a gap could stick to the part now. The usual gap was put back.` });
+  if (file && gapBack) issues.push({ severity: 'warning', message: project.printing.fromFile?.types ? `Materials or supports were changed after ${project.printing.fromFile.name} was opened, and support without a gap could stick to the part now. The usual gap was put back.` : `This design does not remember the materials ${project.printing.fromFile?.name ?? 'the file'} was opened with, and support without a gap could stick to the part. The usual gap was put back.` });
   /** The filament of the support, where it is another one, prints on this plate too. */
   const touching = (on: readonly ObjectInput[]): number[] => (!file && touchedHere(on, { ...processPreset, ...settings }) ? [touchNumber(settings)] : []);
   // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
@@ -469,7 +470,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // What is rinsed out where two materials share a nozzle is a mix of both, and that makes a part weak: there it never goes inside one. For an opened file its rules say where.
   plates.forEach((p, k) => {
     const on = p.objects.map((i) => objects[i]!), said = rules?.rinse[k], shared = [...filamentsOf(on, joined), ...touching(on)].filter((n) => n !== outside?.[k]);
-    if (rules ? said && !said.kept : mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) if (String(o.settings[RINSE] ?? settings[RINSE] ?? '0') === '1') o.settings = { ...o.settings, [RINSE]: '0' };
+    if (rules ? said && !said.kept : mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) for (const key of RINSES) if (String(o.settings[key] ?? settings[key] ?? '0') === '1') o.settings = { ...o.settings, [key]: '0' };
   });
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });

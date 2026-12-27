@@ -55,14 +55,14 @@ it('leaves out all code and keeps the rest', () => {
   expect(s.project.printing.fromFile!.filaments).toEqual({ f1: { nozzle_temperature: ['225'] } });
 });
 
-describe('schema 30: the materials of an opened file', () => {
+describe('schema 31: the materials of an opened file', () => {
   const versionOf = (p: Project): number => { const f = JSON.parse(serializeProject(p)) as { schemaVersion: number; project: { schemaVersion: number } }; expect(f.project.schemaVersion).toBe(f.schemaVersion); return f.schemaVersion; };
   const withTypes = (): Project => { const p = made(); p.printing.fromFile!.types = { f1: 'PLA', f2: 'PETG' }; p.nodes[p.rootIds[0]!]!.filePrint!.types = ['PLA', 'PETG', '0']; return p; };
   it('makes nothing up for an older design, which is written as the version it was', () => {
-    expect(migrations[29]!({ a: 1, schemaVersion: 29 })).toEqual({ a: 1, schemaVersion: 30 });
+    expect(migrations[30]!({ a: 1, schemaVersion: 30 })).toEqual({ a: 1, schemaVersion: 31 });
     const p = made(), text = serializeProject(p);
     expect(versionOf(p)).toBe(28);
-    for (const from of [28, 29]) {
+    for (const from of [28, 29, 30]) {
       const raw = JSON.parse(text) as { schemaVersion: number; project: { schemaVersion: number } };
       raw.schemaVersion = raw.project.schemaVersion = from;
       const back = parseProject(JSON.stringify(raw));
@@ -71,11 +71,11 @@ describe('schema 30: the materials of an opened file', () => {
       expect(serializeProject(back)).toBe(text);
     }
   });
-  it('is written as 30 with either of the two, and keeps both', () => {
+  it('is written as 31 with either of the two, and keeps both', () => {
     const p = withTypes(), a = withTypes(), b = withTypes();
     delete a.printing.fromFile!.types;
     delete b.nodes[b.rootIds[0]!]!.filePrint!.types;
-    for (const q of [p, a, b]) { expect(versionOf(q)).toBe(30); expect(parseProject(serializeProject(q))).toEqual(q); }
+    for (const q of [p, a, b]) { expect(versionOf(q)).toBe(31); expect(parseProject(serializeProject(q))).toEqual(q); }
   });
   it('refuses what the app does not write', () => {
     for (const types of ['PLA', [1], ['x'.repeat(41)], Array(65).fill('PLA')]) { const p = withTypes(); p.nodes[p.rootIds[0]!]!.filePrint!.types = types as string[]; expect(() => parseProject(serializeProject(p))).toThrow(/Settings from a file/); }

@@ -71,7 +71,7 @@ export const SupportRows = ({ h, contact, back }: { h: SettingsHost; contact?: b
     <ChoiceRow h={h} k="support_on_build_plate_only" />
     <NumberRow h={h} k="support_threshold_angle" />
     {!contact && <><NumberRow h={h} k="support_top_z_distance" /><NumberRow h={h} k="support_interface_top_layers" /><ChoiceRow h={h} k="support_interface_spacing" />
-      {back && <p className="print-hint" data-testid="support-gap-back">Parts that were changed after the file was opened get the usual gap, else support would stick to them.</p>}</>}
+      {back && <p className="print-hint" data-testid="support-gap-back">The file had support without a gap. As something was changed since, some parts get the usual gap, else support would stick to them.</p>}</>}
   </details>
 ) : null; };
 /** Where a plate has several colours. `tower`: whether Bambu Studio would make one, which it never does part by part. */
