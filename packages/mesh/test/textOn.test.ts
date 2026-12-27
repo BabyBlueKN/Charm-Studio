@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { modelTextDefaults as D } from '@charm-studio/defaults';
 import { checkMesh, loadEngine, makeTexts, showText, textAt, textSurface, turnFor, volume, withTexts, type Engine, type TextOn, type TextOnMade, type TextOnSizes, type TriMesh, type Vec3 } from '../src/index';
-import { TriTree } from '../src/tree';
+import { toTriangle, TriTree } from '../src/tree';
 import { box, sphere } from './shapes';
 
 const sizes: TextOnSizes = { ...D, ...D.map };
@@ -118,9 +118,26 @@ describe('text on a model', () => {
       }
       return { positions: p, indices: m.indices };
     };
-    const said = (m: TriMesh) => problems(makeTexts(m, [text([0, -30 + 0.35 * 18, 18], [0, -0.94, 0.33])], sizes));
+    const said = (m: TriMesh) => { const made = makeTexts(m, [text([0, -30 + 0.35 * 18, 18], [0, -0.94, 0.33])], sizes, engine); expect(made.faces.length).toBeGreaterThan(0); sound(withTexts(m, made)); return problems(made); };
     expect(said(leaning(0.6))).toEqual([]);
     expect(said(leaning(-0.1))).toEqual(['fold']);
+    // Sunken there, the sides pass through each other by a few hundredths. No such file is made: the letters are taken out as a solid instead.
+    const m = leaning(-0.1), two = [text([0, -30 + 0.35 * 18, 18], [0, -0.94, 0.33], { raised: false }), text([0, 30 - 0.35 * 18, 18], [0, 0.94, 0.33])];
+    expect(makeTexts(m, two, sizes).problems.filter((p) => p.problem !== 'fold')).toEqual([{ text: 0, problem: 'tangled' }]);
+    const made = makeTexts(m, two, sizes, engine), all = withTexts(m, made);
+    expect(made.problems).toEqual([{ text: 0, problem: 'fold' }]);
+    sound(all);
+    expect(new Set(made.text)).toEqual(new Set([-1, 0, 1]));
+    // Nothing away from the letters is another triangle than before, and each new one lies on the one it names.
+    const tree = new TriTree(m.positions, m.indices);
+    for (const t of made.drop) expect(Math.hypot(...[0, 2].map((d) => m.positions[3 * m.indices[3 * t]! + d]! - [0, 0, 18][d]!))).toBeLessThan(11);
+    for (let i = 0; i < made.from.length; i++) if (made.text[i] === -1) {
+      const [a, b, c] = [0, 1, 2].map((k): Vec3 => { const v = made.faces[3 * i + k]!; return [all.positions[3 * v]!, all.positions[3 * v + 1]!, all.positions[3 * v + 2]!]; }) as [Vec3, Vec3, Vec3], mid = (p: Vec3, q: Vec3): Vec3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+      // Skin, and not a side of a letter: the sides leave the surface somewhere.
+      if ([mid(a, b), mid(b, c), mid(c, a), mid(mid(a, b), c)].some((q) => tree.nearest(...q) > 1e-4)) continue;
+      const o = [0, 1, 2].map((k) => 3 * m.indices[3 * made.from[i]! + k]!) as [number, number, number], size = Math.hypot(...[0, 1, 2].map((d) => (b[(d + 1) % 3]! - a[(d + 1) % 3]!) * (c[(d + 2) % 3]! - a[(d + 2) % 3]!) - (b[(d + 2) % 3]! - a[(d + 2) % 3]!) * (c[(d + 1) % 3]! - a[(d + 1) % 3]!)));
+      if (size > 1e-4) expect(Math.sqrt(toTriangle(m.positions, ...o, ...mid(mid(a, b), c)))).toBeLessThan(1e-3);
+    }
   });
   // Seen on a real skirt, 2026-12-27: clicked on the flank of a pleat, the whole line sloped.
   it('lies level on a pleated skirt, whichever way the pleat that was clicked faces', () => {
@@ -232,6 +249,71 @@ describe('text on a model', () => {
     expect(sunken(hollow(1))).toEqual([['thin'], 0]);
     expect(sunken(hollow(1.6))[0]).toEqual([]);
   });
+  // The second review, 2026-12-27: a floor that just came out at the back, or just did not, was made and not said.
+  it('sees a floor that touches the back of a wall, comes out by a hair, or leaves a film', () => {
+    const at = (wall: number) => { const m = makeTexts(box(40, wall, 20), [text([20, 0, 10], [0, -1, 0], { regions: [{ outer: rect(-3, -3, 6, 6), holes: [] }], raised: false, depthMm: 0.6 })], sizes, engine); return [problems(m)[0], m.faces.length]; };
+    for (const wall of [0.55, 0.59, 0.5999, 0.59999, 0.6, 0.60001, 0.6005]) expect(at(wall), String(wall)).toEqual(['through', 0]);
+    for (const wall of [0.602, 0.7, 1.39, 1.399]) expect(at(wall), String(wall)).toEqual(['thin', 0]);
+    expect(at(1.401)[0]).toBeUndefined();
+  });
+  /** A wall in front of which the text is, with a back of any shape: `back` says how thick it is at a place. */
+  function wall(back: (x: number, z: number) => number, n = 60, m = 30): TriMesh {
+    const p: number[] = [], x: number[] = [], w = n + 1, all = w * (m + 1);
+    for (const b of [0, 1]) for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const u = (40 * i) / n, z = (20 * j) / m; p.push(u, b ? back(u, z) : 0, z); }
+    const quad = (a: number, b: number, c: number, d: number) => x.push(a, b, c, a, c, d);
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * w + i; quad(a, a + 1, a + w + 1, a + w); quad(all + a, all + a + w, all + a + w + 1, all + a + 1); }
+    for (let i = 0; i < n; i++) { quad(i, all + i, all + i + 1, i + 1); const a = m * w + i; quad(a, a + 1, all + a + 1, all + a); }
+    for (let j = 0; j < m; j++) { const a = j * w; quad(a, a + w, all + a + w, all + a); const b = a + n; quad(b, all + b, all + b + w, b + w); }
+    return { positions: Float32Array.from(p), indices: Uint32Array.from(x) };
+  }
+  it('measures what is left at the corners and edges of a letter, where a wall that tapers is thinnest', () => {
+    // It gets 1.1 mm thinner for each mm; the least way through from the edge of the floor is square to the slope.
+    const made = (left: number) => makeTexts(wall((x) => Math.max(0.3, 0.6 + left * Math.hypot(1, 1.1) + 1.1 * (23 - x)), 160), [text([20, 0, 10], [0, -1, 0], { regions: [{ outer: rect(-3, -3, 6, 6), holes: [] }], raised: false, depthMm: 0.6 })], sizes, engine);
+    expect(problems(made(0.74))).toEqual(['thin']);
+    expect(problems(made(0.79))).toEqual(['thin']);
+    expect(problems(made(0.82))).not.toContain('thin');
+  });
+  // Found by the random walls, 2026-12-27: the edge of a finely meshed side, a few mm beside the text, was taken for a fold, and the text bent toward it.
+  it('stays flat and as deep as asked on a finely meshed side, also a few mm from its edge', () => {
+    const base = wall(() => 5);
+    for (const raised of [true, false]) for (const z of [10, 14.5]) {
+      const h = heights(makeTexts(base, [text([20, 0, z], [0, -1, 0], { raised })], sizes, engine), base, (p) => -p[1]);
+      expect(h.corners).toBeGreaterThan(100);
+      expect(Math.max(Math.abs(Math.abs(h.least) - 0.8), Math.abs(Math.abs(h.most) - 0.8))).toBeLessThan(0.005);
+    }
+  });
+  it('sees a hollow that lies whole within a letter, and says when a thin rim stays beside one', () => {
+    const hollow = joined([box(40, 10, 20), moved(box(0.4, 0.2, 0.4), [14.2, 0.2, 9.8])], true), sunken = (base: TriMesh, at: Vec3) => problems(makeTexts(base, [text(at, [0, -1, 0], { raised: false })], sizes, engine));
+    expect(sunken(hollow, [20, 0, 10])).toEqual(['through']);
+    expect(sunken(box(40, 10, 20), [36.1, 0, 10])).toEqual(['edge']); // 0.5 mm from the side of the box
+    expect(sunken(box(40, 10, 20), [35.7, 0, 10])).toEqual([]);
+  });
+  it('random walls, flat, tapered and curved, text at any angle: no hole and no thin spot that is not said, and nothing crosses', () => {
+    let seed = 7;
+    const random = (a: number, b: number): number => { seed = (seed * 16807) % 2147483647; return a + ((b - a) * seed) / 2147483647; }, count = { made: 0, refused: 0, close: 0 }, tries = Number(process.env['TEXT_TRIES'] ?? 60);
+    for (let go = 0; go < tries; go++) {
+      const depthMm = random(0.2, 1.4), thick = go % 2 ? random(0.5, 3) : depthMm + random(0.7, 1.1), slope = go % 3 === 1 ? random(-0.15, 0.15) : 0, high = go % 3 === 2 ? random(0.1, 1) : 0, wave = random(4, 12), raised = go % 5 === 4, turnDeg = random(-180, 180), round = go % 4 > 1 ? (go % 4 === 2 ? 1 : -1) * random(9, 40) : 1e6;
+      const flat = wall((x, z) => Math.max(0.25, thick + slope * (x - 20) + high * Math.sin(x / wave + z / 5))), half = flat.positions.length / 6;
+      // Bent round an axis in front of the wall or behind it.
+      const bend = ([u, y, z]: Vec3): Vec3 => { const a = (u - 20) / round; return [20 + (round - y) * Math.sin(a), round - (round - y) * Math.cos(a), z]; }, base: TriMesh = { positions: Float32Array.from(Array.from({ length: 2 * half }, (_, v) => bend([flat.positions[3 * v]!, flat.positions[3 * v + 1]!, flat.positions[3 * v + 2]!])).flat()), indices: flat.indices };
+      const at: Vec3 = [random(17, 23), 0, random(9, 11)], a = (at[0] - 20) / round, made = makeTexts(base, [text(bend(at), [Math.sin(a), -Math.cos(a), 0], { raised, depthMm, turnDeg })], sizes, engine), all = withTexts(base, made), about = JSON.stringify({ go, thick, slope, high, depthMm, round, turnDeg, said: problems(made) });
+      if (!made.faces.length) { count.refused++; expect(problems(made).length, about).toBeGreaterThan(0); expect(round > 1e5 && (raised || thick - Math.abs(slope) * 9 - high > depthMm / Math.cos(Math.atan(Math.abs(slope) + high / 4)) + 0.95), about).toBe(false); continue; }
+      count.made++;
+      sound(all);
+      if (raised) continue;
+      // Measured apart from the program: from every corner of the floors, and halfway along every edge, to the nearest place of the back.
+      const tree = new TriTree(base.positions, base.indices), places = new Map<string, Vec3>();
+      let least = Infinity;
+      for (let i = 0; i < made.from.length; i++) if (made.text[i] === 0) { const q = [0, 1, 2].map((k): Vec3 => { const v = made.faces[3 * i + k]!; return [all.positions[3 * v]!, all.positions[3 * v + 1]!, all.positions[3 * v + 2]!]; }); for (const w of [...q, ...[0, 1, 2].map((k) => [0, 1, 2].map((d) => (q[k]![d]! + q[(k + 1) % 3]![d]!) / 2) as Vec3)]) places.set(w.join(), w); }
+      for (const q of places.values()) tree.query(q[0] - 1, q[1] - 1, q[2] - 1, q[0] + 1, q[1] + 1, q[2] + 1, (t) => { const o = [0, 1, 2].map((k) => base.indices[3 * t + k]!); if (o.every((v) => v >= half)) least = Math.min(least, Math.sqrt(toTriangle(base.positions, 3 * o[0]!, 3 * o[1]!, 3 * o[2]!, ...q))); });
+      if (least < 1) count.close++;
+      expect(least, about).toBeGreaterThan(0.8 - 1e-3);
+    }
+    console.info(`${tries} random walls: ${JSON.stringify(count)}`);
+    expect(count.made).toBeGreaterThan(tries / 5);
+    expect(count.refused).toBeGreaterThan(tries / 5);
+    expect(count.close).toBeGreaterThan(tries / 30);
+  }, 60_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
   it('is refused where a raised letter runs into something in front of the surface', () => {
     // An arm of 2 x 2 mm in front of the wall, held at the top, 0.3 mm or 1 mm away from it.
     const arm = (off: number) => joined([box(40, 10, 20), moved(box(2, 2, 14), [19, -off - 2, 9]), moved(box(2, 4 + off, 3), [19, -off - 2, 19])]);

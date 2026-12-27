@@ -1240,11 +1240,10 @@ export const modelTextDefaults = {
   stretch: 1.25,
   stretchShare: 0.1,
   coveredShare: 0.02,
-  /** The sides of a letter may touch themselves or the skin at their foot by this much in a tight pleat: far less than a printer shows. Anything else may not be touched at all. */
-  ownCrossMm: 0.05,
-  /** Less than this behind a sunken text is not made. Looked for at places this far apart; a letter that passes through anything is always found. */
+  /** In a tight pleat the letters are made as a solid that reaches this far under the deepest fold, or over the highest for sunken ones, mm. */
+  rootMm: 0.2,
+  /** Less than this behind a sunken text is not made; less than this beside it is said. Measured exactly, from triangle to triangle. */
   leastWallMm: 0.8,
-  wallStepMm: 0.4,
   /** What was painted on a model is kept round the letters; a border inside a triangle is as exact as this there, mm. */
   paintMm: 0.1,
   /** Work that nobody waits for any more is stopped when it goes on for this long. */

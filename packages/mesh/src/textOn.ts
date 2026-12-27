@@ -9,6 +9,9 @@ import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 import { across, cornersOfFace, cross, dot, faceAt, faceNormal, flatMap, pointAt, sub, textFrame, textSurface, unit, weightsOn, type FlatBox, type FlatMap, type TextPlace, type TextSurface } from './textOnMap';
 import { LETTER, NoRoom, ringArea, SKIN, SkinCut, WALL, within, type Ring2, type Vec2 } from './textOnCut';
+import type { Engine } from './engine';
+import { letterSolid, withLetterSolid, type Built, type LetterSolid } from './textOnSolid';
+import { isSliver, TOUCH_MM, wallBehind, wallBetween, type Tri } from './textOnWalls';
 
 export { textSurface, type TextPlace, type TextSurface } from './textOnMap';
 
@@ -32,10 +35,9 @@ export interface TextOnSizes {
   stretch: number;
   stretchShare: number;
   coveredShare: number;
-  /** Sides of one letter that pass through each other or the skin they stand on by less than this, in a tight pleat, are let be. */
-  ownCrossMm: number;
   leastWallMm: number;
-  wallStepMm: number;
+  /** Letters made as a solid reach this far under the deepest fold, or over the highest, mm. */
+  rootMm: number;
 }
 
 export interface TextOn extends TextPlace {
@@ -52,13 +54,15 @@ export interface TextOn extends TextPlace {
 
 /**
  * What is wrong with a place. `no-room`: the surface ends or closes on itself under the text. `sharp`: it goes over a sharp edge or a tight
- * bend. The next three are found on the finished shape: `through`: a sunken text comes out on the other side, or cuts into something there;
- * `thin`: less than `leastWallMm` is left behind it; `hits`: raised letters pass through something else. Those five are not made.
- * `stretched`, `covered` (the letters come close to something beside them) and `fold` (a letter hangs over a fold that turns under itself, so
- * that its side has to reach in there, is uneven, or touches itself by less than `ownCrossMm`) are made, and said.
+ * bend. The next four are found on the finished shape: `through`: a sunken text comes out on the other side, or cuts into something there;
+ * `thin`: less than `leastWallMm` is left behind it; `hits`: raised letters pass through something else; `tangled`: the sides of the letters
+ * pass through each other or the skin at their foot, and could not be made without. Those six are not made.
+ * `stretched`, `edge` (less than `leastWallMm` is left between the side of a sunken letter and an edge of the model beside it), `covered` (the
+ * letters come close to something beside them) and `fold` (a letter hangs over a fold that turns under itself, so that its side has to reach
+ * in there or is uneven) are made, and said.
  */
-export type TextProblem = 'no-room' | 'sharp' | 'through' | 'thin' | 'hits' | 'stretched' | 'covered' | 'fold';
-export const TEXT_STOPS: readonly TextProblem[] = ['no-room', 'sharp', 'through', 'thin', 'hits'];
+export type TextProblem = 'no-room' | 'sharp' | 'through' | 'thin' | 'hits' | 'tangled' | 'stretched' | 'edge' | 'covered' | 'fold';
+export const TEXT_STOPS: readonly TextProblem[] = ['no-room', 'sharp', 'through', 'thin', 'hits', 'tangled'];
 
 export interface TextOnMade {
   /** Triangles of the model that go, lowest first. */
@@ -184,7 +188,7 @@ function look(s: TextSurface, map: FlatMap, cut: SkinCut, text: number, spot: (v
 const nothing = (): Pick<TextOnMade, 'drop' | 'points' | 'faces' | 'from' | 'text'> => ({ drop: new Uint32Array(0), points: new Float32Array(0), faces: new Uint32Array(0), from: new Uint32Array(0), text: new Int32Array(0) });
 
 /** What `flatMap` needs of the sizes and the text. */
-const mapSizes = (t: TextOn, z: TextOnSizes) => ({ marginMm: z.marginMm, rounds: z.rounds, most: z.most, mostPoints: z.mostPoints, roughMm: z.roughMm, letterMm: t.letterMm });
+const mapSizes = (t: TextOn, z: TextOnSizes) => ({ marginMm: z.marginMm, rounds: z.rounds, most: z.most, mostPoints: z.mostPoints, roughMm: z.roughMm, creaseDeg: z.creaseDeg, letterMm: t.letterMm });
 
 /**
  * The faces of letters that stand on the evened skin need not have the triangles of the skin below: long thin ones there fold over in space.
@@ -214,21 +218,21 @@ function fairFaces(cut: SkinCut, text: number, spot: (v: number) => Vec3): void 
   faces.forEach((f, t) => { [f.a, f.b, f.c] = corners[t]!; });
 }
 
-interface Laid { cut: SkinCut; spot: (v: number) => Vec3; maps: (FlatMap | null)[]; problems: { text: number; problem: TextProblem }[] }
+interface Laid { cut: SkinCut; spot: (v: number) => Vec3; /** The other end of a letter made as a solid: under all folds, or over them. */ root: (v: number) => Vec3; maps: (FlatMap | null)[]; problems: { text: number; problem: TextProblem }[] }
 
 /** The letters of all texts cut into the skin and lifted. A text that finds no room is left out. */
 function lay(s: TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): Laid {
   const cut = new SkinCut(s), problems: Laid['problems'] = [], maps: Laid['maps'] = [], places = new Map<number, number[] | null>(), ways = texts.map(() => new Map<number, number[] | null>()), normals: Map<number, Vec3>[] = [], flats: Map<number, number[]>[] = [], laid = texts.map(() => new Map<number, number[] | null>());
   const skin = (v: number): number[] => cut.blend(v, 3, (b) => [s.positions[3 * b]!, s.positions[3 * b + 1]!, s.positions[3 * b + 2]!], places)!;
-  const spot = (v: number): Vec3 => {
+  const spot = (v: number, root = false): Vec3 => {
     const l = cut.lifted.get(v);
     if (!l) return skin(v) as Vec3;
-    const t = texts[l.text]!, even = maps[l.text]!.even;
+    const t = texts[l.text]!, even = maps[l.text]!.even, up = t.raised !== root, off = root ? sizes.rootMm : t.depthMm;
     if (even) {
-      const [u, w] = cut.blend(l.under, 2, (b) => flats[l.text]!.get(b) ?? null, laid[l.text]!)! as [number, number], e = even.at(u, w), h = t.raised ? even.up(u, w) + t.depthMm : even.down(u, w) - t.depthMm;
+      const [u, w] = cut.blend(l.under, 2, (b) => flats[l.text]!.get(b) ?? null, laid[l.text]!)! as [number, number], e = even.at(u, w), h = up ? even.up(u, w) + off : even.down(u, w) - off;
       return [e.point[0] + h * e.n[0], e.point[1] + h * e.n[1], e.point[2] + h * e.n[2]];
     }
-    const n = cut.blend(l.under, 3, (b) => normals[l.text]!.get(b) ?? null, ways[l.text]!), at = skin(l.under), u = unit((n ?? [0, 0, 0]) as Vec3), h = t.raised ? t.depthMm : -t.depthMm;
+    const n = cut.blend(l.under, 3, (b) => normals[l.text]!.get(b) ?? null, ways[l.text]!), at = skin(l.under), u = unit((n ?? [0, 0, 0]) as Vec3), h = up ? off : -off;
     return [at[0]! + h * u[0], at[1]! + h * u[1], at[2]! + h * u[2]];
   };
   texts.forEach((t, i) => {
@@ -247,9 +251,9 @@ function lay(s: TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): Laid
       now = tried.push({ way, bad: Infinity, problems: ['no-room'] }) - 1;
       if (!map) return null;
       try { cut.cut(map, rings, i); } catch (e) { if (!(e instanceof NoRoom)) throw e; return map; }
-      if (map.even) { map.points.forEach((v, k) => flats[i]!.set(v, [map.uv[2 * k]!, map.uv[2 * k + 1]!])); fairFaces(cut, i, spot); }
+      if (map.even) { map.points.forEach((v, k) => flats[i]!.set(v, [map.uv[2 * k]!, map.uv[2 * k + 1]!])); fairFaces(cut, i, (v) => spot(v)); }
       else normals[i] = normalsUnder(s, map, new Set(cut.faces.filter((f) => f.kind === LETTER && f.text === i).map((f) => f.from)), sizes);
-      const { problems: found, leaning } = look(s, map, cut, i, spot, t, sizes);
+      const { problems: found, leaning } = look(s, map, cut, i, (v) => spot(v), t, sizes);
       tried[now] = { way, problems: found, bad: (found.some((p) => TEXT_STOPS.includes(p)) ? 1e9 : 0) + (found.includes('fold') ? leaning : 0) };
       return map;
     };
@@ -264,10 +268,9 @@ function lay(s: TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): Laid
     maps[i] ??= first;
     for (const problem of tried[now]!.problems) problems.push({ text: i, problem });
   });
-  return { cut, spot, maps, problems };
+  return { cut, spot: (v) => spot(v), root: (v) => spot(v, true), maps, problems };
 }
 
-interface Built { made: Omit<TextOnMade, 'problems'>; kind: Uint8Array; owner: Int32Array }
 /** The triangles of what was laid. */
 function build(s: TextSurface, { cut, spot }: Laid, texts: readonly TextOn[]): Built {
   const base = s.positions.length / 3, number = new Map<number, number>(), points: number[] = [], id = (v: number): number => {
@@ -288,9 +291,10 @@ function build(s: TextSurface, { cut, spot }: Laid, texts: readonly TextOn[]): B
 
 /**
  * Looks at the finished shape, all texts together: whether a side or a face of a letter passes through anything, and what is left behind the
- * sunken ones. Only what is within reach of the letters is looked at. What crossed in the model before is not the text's doing.
+ * sunken ones. Only what is within reach of the letters is looked at. What crossed in the model before is not the text's doing. `tangled` is
+ * said of a text whose sides pass through each other or the skin they stand on, which another way of making them can cure.
  */
-function judge(s: TextSurface, { made, kind, owner }: Built, maps: Laid['maps'], texts: readonly TextOn[], sizes: TextOnSizes): Laid['problems'] {
+function judge(s: TextSurface, { cut, spot, maps }: Laid, { made, kind, owner }: Built, texts: readonly TextOn[], sizes: TextOnSizes): Laid['problems'] {
   const n = kind.length, base = s.positions.length, pos = new Float32Array(base + made.points.length), gone = new Set(made.drop), x = s.indices, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], found = texts.map(() => new Set<TextProblem>());
   pos.set(s.positions); pos.set(made.points, base);
   for (let i = 0; i < n; i++) if (owner[i]! >= 0) for (let k = 0; k < 3; k++) for (let d = 0; d < 3; d++) { const v = pos[3 * made.faces[3 * i + k]! + d]!; lo[d] = Math.min(lo[d]!, v); hi[d] = Math.max(hi[d]!, v); }
@@ -301,67 +305,86 @@ function judge(s: TextSurface, { made, kind, owner }: Built, maps: Laid['maps'],
     if (!out && !gone.has(t / 3)) { near.push(x[t]!, x[t + 1]!, x[t + 2]!); olds.push(t / 3); }
   }
   const idx = Uint32Array.from(near), tree = new TriTree(pos, idx), rounding = 4 * roundingOf(pos), mine = (t: number): boolean => t < n && owner[t]! >= 0;
-  // Which triangles are the skin round a text: there its sides stand in the pleats, and may touch by `ownCrossMm`.
+  // Which triangles are the skin round a text: there its sides stand in the pleats.
   const round = maps.map((m) => new Set(m?.faces)), isOwn = (t: number, i: number): boolean => (t < n ? owner[t] === i || (owner[t]! < 0 && round[i]!.has(made.from[t]!)) : round[i]!.has(olds[t - n]!));
   for (const c of crossings(pos, idx, mine, Infinity, tree)) if (c.depthMm > rounding) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t)) {
     const i = owner[t]!;
-    found[i]!.add(c.depthMm <= sizes.ownCrossMm && isOwn(o, i) ? 'fold' : texts[i]!.raised ? 'hits' : 'through');
+    found[i]!.add(isOwn(o, i) ? 'tangled' : texts[i]!.raised ? 'hits' : 'through');
   }
 
-  const P = (v: number): Vec3 => [pos[3 * v]!, pos[3 * v + 1]!, pos[3 * v + 2]!];
+  const P = (v: number): Vec3 => [pos[3 * v]!, pos[3 * v + 1]!, pos[3 * v + 2]!], corner = (t: number): Tri => [P(idx[3 * t]!), P(idx[3 * t + 1]!), P(idx[3 * t + 2]!)];
+  // A small body or hollow that lies whole within a letter crosses nothing: one corner of each is looked at.
+  const pieces = piecesOf(s, olds);
   texts.forEach((t, i) => {
     const own = [...kind.keys()].filter((f) => owner[f] === i);
     if (!own.length || found[i]!.has('through') || found[i]!.has('hits')) return;
+    const cover = cut.faces.filter((f) => f.kind === LETTER && f.text === i).flatMap((f) => [f.a, f.b, f.c]).flatMap((v) => [spot(v), spot(cut.lifted.get(v)!.under)]), low = [0, 1, 2].map((d) => cover.reduce((a, q) => Math.min(a, q[d]!), Infinity)), high = [0, 1, 2].map((d) => cover.reduce((a, q) => Math.max(a, q[d]!), -Infinity));
+    const inside = pieces.map(P).filter((q) => q.every((v, d) => v > low[d]! && v < high[d]!));
+    if (inside.length) {
+      const shell = letterSolid(cut.faces.filter((f) => f.kind === LETTER && f.text === i), (v, far) => (far ? spot(v) : spot(cut.lifted.get(v)!.under)), t.raised), whole = new TriTree(shell.positions, shell.indices);
+      if (inside.some((q) => { let met = 0; whole.ray(q, [0.5773, 0.5211, 0.6286], () => { met++; }); return met % 2 === 1; })) return void found[i]!.add(t.raised ? 'hits' : 'through');
+    }
     if (t.raised) {
       // Close to something that is not the skin it stands on.
       const old = new TriTree(s.positions, Uint32Array.from(near.slice(3 * n).concat(...Array.from(made.drop, (q) => [x[3 * q]!, x[3 * q + 1]!, x[3 * q + 2]!])))), tops = [...new Set(own.filter((f) => kind[f] === LETTER).flatMap((f) => [...made.faces.subarray(3 * f, 3 * f + 3)]))], step = Math.max(1, Math.floor(tops.length / 1500)), marks = tops.filter((_, k) => k % step === 0);
       if (marks.filter((v) => old.nearest(...P(v), t.depthMm) < 0.6 * t.depthMm).length > sizes.coveredShare * marks.length) found[i]!.add('covered');
       return;
     }
-    const others = [...kind.keys()].filter((f) => owner[f]! >= 0 && owner[f] !== i && !texts[owner[f]!]!.raised), beside = others.length ? new TriTree(pos, Uint32Array.from(others.flatMap((f) => [...made.faces.subarray(3 * f, 3 * f + 3)]))) : null;
-    const corners = own.map((f) => [0, 1, 2].map((k) => P(made.faces[3 * f + k]!)) as [Vec3, Vec3, Vec3]), square = corners.map(([a, b, c]) => cross(sub(b, a), sub(c, a)));
-    let area = 0;
-    for (const q of square) area += Math.hypot(...q) / 2;
-    const step = Math.max(sizes.wallStepMm, Math.sqrt(area / 20_000));
-    own.forEach((f, k) => {
-      const size = Math.hypot(...square[k]!);
-      if (size < 1e-6) return;
-      const inward = square[k]!.map((v) => -v / size) as Vec3, floor = kind[f] === LETTER;
-      if (!floor && !beside) return;
-      for (const q of spread(corners[k]!, size, step)) {
-        if (floor) tree.ray(q, inward, (o, d, side) => { if (side > 0 && o !== f && d > 1e-3 && d < sizes.leastWallMm - rounding) found[i]!.add('thin'); }, sizes.leastWallMm);
-        if (beside && beside.nearest(...q, sizes.leastWallMm) < sizes.leastWallMm - rounding) found[i]!.add('thin');
-      }
-    });
+    const least = sizes.leastWallMm - rounding, others = [...kind.keys()].filter((f) => owner[f]! >= 0 && owner[f] !== i && !texts[owner[f]!]!.raised), beside = others.length ? new TriTree(pos, Uint32Array.from(others.flatMap((f) => [...made.faces.subarray(3 * f, 3 * f + 3)]))) : null, besideAt = (k: number): Tri => corner(others[k]!);
+    for (const f of own) {
+      const c = corner(f), square = cross(sub(c[1], c[0]), sub(c[2], c[0])), size = Math.hypot(...square), floor = kind[f] === LETTER;
+      if (isSliver(c, size)) continue;
+      const out = square.map((v) => v / size) as Vec3;
+      if (floor) {
+        const left = wallBehind(tree, corner, c, out, least, 0.1, (o) => o === f || (o < n && owner[o] === i && kind[o] === WALL));
+        if (left <= TOUCH_MM) found[i]!.add('through'); else if (left < least) found[i]!.add('thin');
+      } else if (!found[i]!.has('edge') && wallBehind(tree, corner, c, out, least, 0.7, (o) => mine(o) || (!!maps[i]?.even && isOwn(o, i)) || [0, 1, 2].some((k) => [0, 1, 2].some((q) => idx[3 * f + k] === idx[3 * o + q]))) < least) found[i]!.add('edge');
+      if (beside && !found[i]!.has('thin') && wallBetween(beside, besideAt, c, least)) found[i]!.add('thin');
+    }
+    // A thin rim beside a letter is worth a word only where the text is made at all. The flanks of the pleats it stands in are not one.
+    if (found[i]!.has('thin') || found[i]!.has('through')) found[i]!.delete('edge');
   });
   // Too thin between two texts is so for both, whichever of them was looked at more closely.
   return found.flatMap((f, text) => [...f].map((problem) => ({ text, problem })));
 }
-/** Places all over a triangle, about `step` apart. */
-function spread([a, b, c]: readonly [Vec3, Vec3, Vec3], size: number, step: number): Vec3[] {
-  const sides = [[a, b, c], [b, c, a], [c, a, b]] as const, long = sides.map(([p, q]) => Math.hypot(...sub(q, p))), [p, q, r] = sides[long.indexOf(Math.max(...long))]!, wide = Math.max(...long), out: Vec3[] = [], rows = Math.ceil(size / wide / step) || 1;
-  for (let j = 0; j < rows; j++) {
-    const w = (j + (rows === 1 ? 1 / 3 : 0.5)) / rows, many = Math.max(1, Math.ceil(((1 - w) * wide) / step));
-    for (let i = 0; i < many; i++) { const u = ((1 - w) * (i + 0.5)) / many, o = 1 - w - u; out.push([0, 1, 2].map((d) => o * p[d]! + u * q[d]! + w * r[d]!) as Vec3); }
+/** One corner of every connected piece of some triangles of the model. */
+function piecesOf(s: TextSurface, list: readonly number[]): number[] {
+  const up = new Map<number, number>(), top = (v: number): number => { let r = v; while (up.get(r)! !== r) r = up.get(r)!; while (up.get(v)! !== r) { const o = up.get(v)!; up.set(v, r); v = o; } return r; };
+  for (const t of list) {
+    const c = cornersOfFace(s, t);
+    for (const v of c) if (!up.has(v)) up.set(v, v);
+    up.set(top(c[1]), top(c[0])); up.set(top(c[2]), top(c[0]));
   }
-  return out;
+  return [...up.keys()].filter((v) => up.get(v) === v);
 }
 
 /**
  * All texts of a model at once, each on the model as it is without any text. Those with a problem of `TEXT_STOPS` are left out of the result,
  * and the problem says why.
  */
-export function makeTexts(mesh: TriMesh | TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): TextOnMade {
-  const s = 'around' in mesh ? mesh : textSurface(mesh);
+export function makeTexts(mesh: TriMesh | TextSurface, texts: readonly TextOn[], sizes: TextOnSizes, engine?: Engine): TextOnMade {
+  const s = 'around' in mesh ? mesh : textSurface(mesh), problems: TextOnMade['problems'] = [], stops = (i: number): boolean => problems.some((p) => p.text === i && TEXT_STOPS.includes(p.problem));
+  const say = (more: readonly TextOnMade['problems'][number][]): void => { for (const p of more) if (!problems.some((q) => q.text === p.text && q.problem === p.problem)) problems.push(p); };
+  const without = (out: (i: number) => boolean): Laid => lay(s, texts.map((t, i) => (out(i) ? { ...t, regions: [] } : t)), sizes);
   let laid = lay(s, texts, sizes);
-  const problems = laid.problems, stops = (i: number): boolean => problems.some((p) => p.text === i && TEXT_STOPS.includes(p.problem)), left = (): boolean => { const some = laid.cut.faces.some((f) => f.text >= 0 && stops(f.text)); if (some) laid = lay(s, texts.map((t, i) => (stops(i) ? { ...t, regions: [] } : t)), sizes); return some; };
-  left();
-  if (!laid.cut.faces.length) return { ...nothing(), problems };
-  let built = build(s, laid, texts);
-  problems.push(...judge(s, built, laid.maps, texts, sizes).filter((p) => !problems.some((q) => q.text === p.text && q.problem === p.problem)));
-  if (left()) built = build(s, laid, texts);
-  if (!laid.cut.faces.length) return { ...nothing(), problems };
-  return { ...built.made, problems };
+  say(laid.problems);
+  // Each time round at least one text more is left out, or it is done.
+  for (;;) {
+    if (laid.cut.faces.some((f) => f.text >= 0 && stops(f.text))) laid = without(stops);
+    if (!laid.cut.faces.length) return { ...nothing(), problems };
+    let built: Built = build(s, laid, texts);
+    const said = judge(s, laid, built, texts, sizes), tangled = new Set(said.filter((p) => p.problem === 'tangled').map((p) => p.text)), first = said.filter((p) => p.problem !== 'tangled' && !(tangled.has(p.text) && !['hits', 'through'].includes(p.problem)));
+    if (first.some((p) => TEXT_STOPS.includes(p.problem))) { say(first); continue; }
+    if (!tangled.size) { say(first); return { ...built.made, problems }; }
+    // These are made as solids of their own, one after the other, on the model with the others.
+    const solids = new Map<number, LetterSolid>([...tangled].map((i) => [i, letterSolid(laid.cut.faces.filter((f) => f.kind === LETTER && f.text === i), (v, far) => (far ? laid.spot(v) : laid.root(v)), texts[i]!.raised)]));
+    built = build(s, without((i) => stops(i) || tangled.has(i)), texts);
+    const failed: number[] = [];
+    for (const [i, solid] of solids) { const next = engine ? withLetterSolid(engine, s, built, i, solid, texts[i]!.raised) : null; if (next) built = next; else failed.push(i); }
+    const last = failed.length ? failed.map((text) => ({ text, problem: 'tangled' as const })) : judge(s, laid, built, texts, sizes);
+    say(last);
+    if (!last.some((p) => TEXT_STOPS.includes(p.problem))) return { ...built.made, problems };
+  }
 }
 
 /** One text as it would come out, for looking at while it is typed or moved: the letters alone, a line round it, and what is wrong with the place. */

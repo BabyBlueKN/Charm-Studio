@@ -3,7 +3,7 @@
  * The triangles are unfolded one after the other from the place outward, the nearest first, which is exact on flat, round and conical
  * surfaces, and then evened out until each keeps its shape as well as it can ("as rigid as possible", Liu et al. 2008).
  */
-import { between, evenSkin, gridSize, gridStep, skinOf, type EvenSkin, type Grid, type Rect } from './textOnEven';
+import { between, evenSkin, gridSize, gridStep, offBowl, skinOf, type EvenSkin, type Grid, type Rect } from './textOnEven';
 import type { TriMesh, Vec3 } from './types';
 
 /** A mesh made ready for text: points at one spot count as one, and the triangles round each point are known. */
@@ -186,7 +186,7 @@ export interface FlatBox { min: readonly [number, number]; max: readonly [number
  * `rounds`: how often the map is evened out. `most`: more triangles than this are not looked at. `letterMm`: folds smaller than this do not
  * turn the text. `roughMm`: folds and bumps deeper than this are evened out under the letters; less, and the letters follow the skin itself.
  */
-export interface FlatMapSizes { marginMm: number; rounds: number; most: number; /** Most points of the even skin: a text out of all proportion to its letters is not laid. */ mostPoints: number; letterMm: number; roughMm: number }
+export interface FlatMapSizes { marginMm: number; rounds: number; most: number; /** Most points of the even skin: a text out of all proportion to its letters is not laid. */ mostPoints: number; letterMm: number; roughMm: number; /** Two triangles further turned than this have an edge between them. */ creaseDeg: number }
 
 interface Rough { points: number[]; uv: number[]; faces: number[] }
 
@@ -194,7 +194,7 @@ interface Rough { points: number[]; uv: number[]; faces: number[] }
  * The surface under `box` laid flat, the place at 0, 0. What cannot be reached without tearing (the far side of a post, the other side of a
  * gap) is not in it. Null when the place is not on a triangle.
  */
-export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { marginMm, rounds, most, mostPoints, letterMm, roughMm }: FlatMapSizes): FlatMap | null {
+export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { marginMm, rounds, most, mostPoints, letterMm, roughMm, creaseDeg }: FlatMapSizes): FlatMap | null {
   const seed = faceAt(s, place.point, place.normal).face;
   if (seed < 0) return null;
   const frame = textFrame(place), c = cornersOfFace(s, seed), margin = Math.max(marginMm, 0.5 * letterMm), near = Math.max(2, 0.6 * (box.max[1] - box.min[1]));
@@ -203,9 +203,10 @@ export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { margin
   const long = Math.max(...c.map((v, k) => Math.hypot(...sub(pointAt(s.positions, v), pointAt(s.positions, c[(k + 1) % 3]!)))));
   let best: FlatMap | null = null, least = Infinity, walked: Rough | null = null;
   // `trim`: without what lies under a hem. `bridge`: with it, for a fold too wide to tell from a hem; only when the text runs out of skin otherwise.
-  for (const way of long > 0.4 * letterMm ? ['unfold', 'trim', 'bridge'] : ['trim', 'bridge']) {
+  // `close`: only what lies close to the letters, where that has no folds: an edge of the model further out must not bend the text.
+  for (const way of long > 0.4 * letterMm ? ['unfold', 'close', 'trim', 'bridge'] : ['close', 'trim', 'bridge']) {
     if (way !== 'unfold' && gridSize(rect, letterMm) > mostPoints) break;
-    const whole: Rough = way === 'unfold' ? unfold(s, place, frame, seed, rect, most) : walked ??= walk(s, place, frame, seed, rect, most, 0.35 * letterMm), { points, uv, faces } = way === 'trim' ? trim(s, whole, 0.15 * letterMm) : whole;
+    const whole: Rough = way === 'unfold' ? unfold(s, place, frame, seed, rect, most) : walked ??= walk(s, place, frame, seed, rect, most, 0.35 * letterMm), { points, uv, faces } = way === 'trim' ? trim(s, whole, 0.15 * letterMm) : way === 'close' ? closeTo(s, whole, box, Math.max(1, 0.15 * letterMm), frame, seed, roughMm, Math.cos((creaseDeg * Math.PI) / 180)) : whole;
     if (way === 'bridge' && best && best.faces.length === faces.length) break;
     if (!faces.length) continue;
     const map: FlatMap = { faces: Uint32Array.from(faces), points: Uint32Array.from(points), uv: Float64Array.from(uv), stretch: new Float32Array(2 * faces.length) };
@@ -222,11 +223,27 @@ export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { margin
       if (map.stretch[2 * i + 1]! < (map.even ? 0 : 0.3) || (!map.even && map.stretch[2 * i]! > 2)) bad++;
     }
     if (way === 'trim' && faces.length < whole.faces.length && gapUnder(s, faces, map.uv, box)) bad = faces.length;
+    if (way === 'close' && (map.even || gapUnder(s, faces, map.uv, box))) bad = faces.length;
     for (const v of points) s.slot[v] = -1;
     if (bad / faces.length < least) { least = bad / faces.length; best = map; }
     if (least < 0.02) break;
   }
   return best;
+}
+
+/** What of a rough map lies no further than `beside` from the letters; nothing when that is all of it, or has folds. */
+function closeTo(s: TextSurface, whole: Rough, { min, max }: FlatBox, beside: number, { x, y }: { x: Vec3; y: Vec3 }, seed: number, roughMm: number, edge: number): Rough {
+  const slot = new Map(whole.points.map((v, i) => [v, i])), near = whole.points.map((_, i) => whole.uv[2 * i]! > min[0] - beside && whole.uv[2 * i]! < max[0] + beside && whole.uv[2 * i + 1]! > min[1] - beside && whole.uv[2 * i + 1]! < max[1] + beside), n = cross(x, y);
+  // From the place outwards, and not over a sharp edge.
+  const open = new Set(whole.faces.filter((t) => cornersOfFace(s, t).some((v) => near[slot.get(v)!]))), faces = open.delete(seed) ? [seed] : [];
+  for (let i = 0; i < faces.length; i++) {
+    const c = cornersOfFace(s, faces[i]!), way = unit(faceNormal(s, faces[i]!));
+    for (let k = 0; k < 3; k++) { const o = across(s, faces[i]!, c[k]!, c[(k + 1) % 3]!); if (open.has(o) && dot(way, unit(faceNormal(s, o))) > edge) { open.delete(o); faces.push(o); } }
+  }
+  const used = [...new Set(faces.flatMap((t) => cornersOfFace(s, t)))], none: Rough = { ...whole, points: [], uv: [], faces: [] };
+  if (!faces.length || faces.length === whole.faces.length) return none;
+  if (offBowl(Float64Array.from(used.flatMap((v) => { const p = pointAt(s.positions, v); return [dot(p, x), dot(p, y), dot(p, n)]; }))) > roughMm) return none;
+  return { ...whole, points: used, uv: used.flatMap((v) => [whole.uv[2 * slot.get(v)!]!, whole.uv[2 * slot.get(v)! + 1]!]), faces };
 }
 
 /**

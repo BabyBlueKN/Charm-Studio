@@ -5,7 +5,8 @@ import { bakeTexts, plainMesh, type Ink, type MeshNode, type Plain, type SceneNo
 import { analyzeWidths } from '@charm-studio/contours';
 import { importedDisplay } from '@charm-studio/kernel/display';
 import type { MeshData } from '@charm-studio/kernel/browser';
-import { connect, makeTexts, showText, textAt, textSurface, type TextShown, type TextSurface, type Vec3 } from '@charm-studio/mesh';
+import { connect, loadEngine, makeTexts, showText, textAt, textSurface, type Engine, type TextShown, type TextSurface, type Vec3 } from '@charm-studio/mesh';
+import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { asOutline, sizesFor, textPart, type TextedPart } from './onModel';
 
 interface Base { plain: Plain; surface: TextSurface }
@@ -17,6 +18,10 @@ const keep = (key: string, plain: Plain): void => {
   bases.set(key, { plain, surface: textSurface(plain) });
   while (bases.size > 2) bases.delete(bases.keys().next().value!);
 };
+
+/** The cutting library, for letters in tight pleats. */
+let loading: Promise<Engine> | null = null;
+const engine = (): Promise<Engine> => (loading ??= loadEngine(wasmUrl).catch((e: unknown) => { loading = null; throw e; }));
 
 const api = {
   /** False: the part was changed after its texts were made, so they are part of it now, and new ones go on top. */
@@ -33,9 +38,9 @@ const api = {
     const shown = showText(base(key).surface, asOutline(text), sizesFor(quick));
     return Comlink.transfer(shown, [shown.positions.buffer, shown.indices.buffer, shown.frame.buffer]);
   },
-  make(key: string, list: readonly WantedText[], body: Ink, was?: readonly SceneNode[]): TextedPart {
+  async make(key: string, list: readonly WantedText[], body: Ink, was?: readonly SceneNode[]): Promise<TextedPart> {
     const { surface, plain } = base(key);
-    return textPart(surface, plain, list, body, was);
+    return textPart(surface, plain, list, body, was, await engine());
   },
   at(key: string, list: readonly WantedText[], point: Vec3): string | null {
     return list[textAt(base(key).surface, list.map(asOutline), point, sizesFor(true))]?.id ?? null;
@@ -45,8 +50,8 @@ const api = {
     return analyzeWidths(regions, { minFeatureWidthMm: leastMm, minGapMm: 0, sharpCorners: true }).thin.length > 0;
   },
   /** What is shown of the part while one of its texts is moved about: the part with the others. */
-  others(key: string, node: MeshNode, list: readonly WantedText[], body: Ink, palette: string[]): MeshData {
-    const { surface, plain } = base(key), made = bakeTexts(plain, makeTexts(surface, list.map(asOutline), sizesFor(false)), list, body);
+  async others(key: string, node: MeshNode, list: readonly WantedText[], body: Ink, palette: string[]): Promise<MeshData> {
+    const { surface, plain } = base(key), made = bakeTexts(plain, makeTexts(surface, list.map(asOutline), sizesFor(false), await engine()), list, body);
     const { mesh } = importedDisplay({ ...node, paint: undefined, ...made } as MeshNode, undefined, made.paint && [...palette.slice(0, plain.colours.length || 1), ...made.paint.colours.slice(plain.colours.length || 1).map((c) => c.hex)]);
     return Comlink.transfer(mesh, [...new Set([mesh.positions, mesh.indices, mesh.normals, ...(mesh.colours ? [mesh.colours] : [])].map((a) => a.buffer as ArrayBuffer))]);
   },

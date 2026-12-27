@@ -121,6 +121,19 @@ export function skinOf(grid: Grid, s: TextSurface, map: FlatMap, letterMm: numbe
   return { at, reach, grid, up: (u, v) => flat(high, u, v), down: (u, v) => flat(low, u, v), rough: all.length ? all[Math.floor(0.95 * (all.length - 1))]! : 0 };
 }
 
+/** How far places are off one smooth bowl through all of them, mm: 19 of 20 are within this. x, y along the surface and z square to it, three numbers per place. */
+export function offBowl(q: Float64Array): number {
+  const n = q.length / 3, M = new Float64Array(36), R = new Float64Array(18);
+  let wide = 1e-9;
+  for (let i = 0; i < n; i++) wide = Math.max(wide, Math.abs(q[3 * i]!), Math.abs(q[3 * i + 1]!));
+  const row = (i: number): number[] => { const x = q[3 * i]! / wide, y = q[3 * i + 1]! / wide; return [1, x, y, x * x, x * y, y * y]; };
+  for (let i = 0; i < n; i++) { const f = row(i); for (let r = 0; r < 6; r++) { for (let c = r; c < 6; c++) M[6 * r + c]! += f[r]! * f[c]!; R[3 * r]! += f[r]! * q[3 * i + 2]!; } }
+  solve(M, R);
+  // `solve` gives the first one ready and leaves the others over what stood on the diagonal.
+  const k = [0, 1, 2, 3, 4, 5].map((r) => (r ? (M[7 * r] ? R[3 * r]! / M[7 * r]! : 0) : R[0]!)), off = Float64Array.from({ length: n }, (_, i) => Math.abs(row(i).reduce((a, f, r) => a + f * k[r]!, 0) - q[3 * i + 2]!)).sort();
+  return n ? off[Math.floor(0.95 * (n - 1))]! : 0;
+}
+
 /** Solves six equations for three right sides at once; `M` is symmetric, only its upper half is filled. What cannot be told is taken as nothing. */
 function solve(M: Float64Array, R: Float64Array): void {
   for (let r = 0; r < 6; r++) for (let c = 0; c < r; c++) M[6 * r + c] = M[6 * c + r]!;
