@@ -36,6 +36,8 @@ export function figureLookInWorker(job: Parameters<ExportWorkerApi['figureLook']
 }
 
 export const figureCostInWorker = (job: Parameters<ExportWorkerApi['figureCost']>[0]) => exportWorker().figureCost(job);
+export const figureShareInWorker = (job: Parameters<ExportWorkerApi['figureShare']>[0]) => exportWorker().figureShare(job);
+export const figureColoursInWorker = (key: string, plain: boolean) => exportWorker().figureColours(key, plain);
 export const dropFigureInWorker = (): void => void (api && api.dropFigure());
 export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);
 

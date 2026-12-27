@@ -1491,6 +1491,9 @@ export const holdDefaults = {
   foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
 } as const;
 
+/** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
+export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
+
 /**
  * Layers that follow the shape of a part (packages/bambu3mf/src/shapeLayers.ts). `thin`, `thick`: in nozzle widths, within what the printer allows. `stepMm`: how wide a step may look
  * across a slope; the thickness is that divided by how flat the face lies, `leastNz` at the steepest. `share`: the gentlest faces of a slab that count, of its area. `flatNz`: flatter is one

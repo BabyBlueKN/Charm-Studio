@@ -218,4 +218,6 @@
 /* Will it hold on the plate? */
 .hold-rows { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .hold-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 5px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.two-side { margin-top: var(--sp-3); }
+.two-side h3 { margin: 0; font-size: var(--fs-sm); }
 .hold-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }

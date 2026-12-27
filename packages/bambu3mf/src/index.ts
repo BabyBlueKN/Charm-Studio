@@ -17,3 +17,4 @@ export { brimRound, holdOf, joinedFoot, notOnPlate, type Hold, type HoldNeed, ty
 export { loadsOf, outsideNozzle, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { cradleFor, TOUCHES, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
 export { shapeLayers, topsOfProfile, type ShapeLayers, type ShapeLayerRules } from './shapeLayers';
+export { shareCost, shareParts, type SharePart, type ShareRules } from './share';

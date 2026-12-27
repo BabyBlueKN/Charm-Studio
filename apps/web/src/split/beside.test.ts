@@ -28,7 +28,7 @@ beforeEach(() => {
     twins: async () => [],
     noHolding: async () => undefined,
     links: async () => [],
-    painted: async (list: typeof painted) => { painted = list; return []; },
+    painted: async (list: typeof painted) => { painted = list; return [...list.map((l) => ({ name: l.key })), { name: 'Pegs' }]; },
     save: async (list: typeof saved) => { saved = list; return { name: 'parts.zip', bytes: new Uint8Array(1) }; },
   } as never);
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, splitting: null, problem: null, name: 'Pebble', health: { ready: true, issues: [] } as never, now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], rest: [], joined: null, ways: null, holds: null, holding: [], pegs: { ...now().pegs, on: false }, hollow: {}, lay: { on: true, stay: [], props: true } });
@@ -117,4 +117,18 @@ it('support of ours only touches where it holds a face that shows, and has its n
   expect(await loose({ touch: true })).toEqual(['0.1', '0.2']);
   // Also when they are printed one after another.
   expect(await loose({ touchSeen: true, noPiece: true })).toEqual(['0.1']);
+});
+
+it('takes only the parts for one of two printers, and the loose pegs with one of them', async () => {
+  const names = async (only: PrintJob['only']): Promise<string[]> => {
+    const plates = partsToPrint({ ...job, ...(only && { only }) });
+    await later();
+    ways();
+    for (const key of ['0.1', '0.2']) { await later(1000); stands[key]?.(); }
+    await later(1000);
+    return (await plates)!.parts.map((p) => p.name);
+  };
+  expect(await names(undefined)).toEqual(['0.1', '0.2', 'Pegs']);
+  expect(await names({ keys: ['0.2'], pegs: false, tag: 'A1' })).toEqual(['0.2']);
+  expect(await names({ keys: ['0.1'], pegs: true, tag: 'X2D' })).toEqual(['0.1', 'Pegs']);
 });

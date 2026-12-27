@@ -36,6 +36,7 @@ import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } fro
 import { GoesWhere, type Loaded } from './GoesWhere';
 import { fixWords, HoldCheck, weakOf, weakWords, type HeldPart } from './HoldCheck';
 import { OwnSupport } from './OwnSupport';
+import { TwoPrinters } from './TwoPrinters';
 import { HoldTouch } from './HoldTouch';
 import { PartWay, PartWays } from './PartWays';
 import { Nothing, PrintPage } from './PrintTab';
@@ -160,7 +161,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, name: p ? partNamed(s, p) : 'A part', hold, feet: true }; }), weak = plates.working ? [] : weakOf(holding);
   const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   /** The filaments by their numbers in the file, with what is known of each at home. */
-  const loaded = plates.given.flatMap((g): Loaded[] => { const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null }] : []; });
+  const loadedOf = (given: readonly number[]): Loaded[] => given.flatMap((g): Loaded[] => { const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null }] : []; }), loaded = loadedOf(plates.given);
   const useNear = (): void => { for (const c of lines) if (c.near && c.have === false) give([c.key], { productId: c.near.spool.productId, colour: c.near.spool.colour }); };
   /** Under the figures of a plate that throws away more than it prints: what would save most. Only while the layers are those of the choices. */
   const note = (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => {
@@ -229,6 +230,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {printer && !plates.problem && support !== 'none' && <OwnSupport parts={plates.cradles.map((said, i) => ({ key: plates.keys[i] ?? '', name: holding[i]?.name ?? 'A part', said }))} disabled={off} onSet={(keys, on) => { for (const k of keys) changeOwn(subject, k, 'own_cradle', on ? '1' : null); }} />}
       {printer && !plates.problem && <HoldCheck parts={holding} disabled={off} onFix={helpHold} onRemove={(key) => { for (const k of ['brim_type', 'brim_width', 'joined_foot'] as const) changeOwn(subject, key, k, null); }} />}
       {printer && plates.shown && !plates.problem && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} disabled={fixed} onUseNear={useNear} />}
+      {printer && catalog && plan && !plates.problem && <TwoPrinters catalog={catalog} plan={plan} printer={printer} subject={subject} lookKey={plates.key} stamp={of} parts={now.parts.length === plates.keys.length ? plates.keys.map((key) => ({ key, name: partNamed(s, now.parts.find((p) => p.key === key)!) })) : []} printers={printers} loadedOf={loadedOf} disabled={off} />}
       {printer && <BeforePrint catalog={catalog} on={on} products={products} />}
       {printer && <SettingGroups h={host} figure={{ follow: followNote(costs[`${wayId(row, way.strategy)} follow 1`], costs[`${wayId(row, way.strategy)} follow 0`]), gloss: moreTime(costs[`${wayId(row, way.strategy)} 1`], costs[`${wayId(row, way.strategy)} 0`], more) }} parts={now.parts.map((p) => ({ id: p.key, name: partNamed(s, p), chosen: !!lay.hand?.[p.key] }))} {...(now.cuts.length > 0 && { more: (part: string) => <PartWay part={part} disabled={off} /> })} />}
       {printer && (

@@ -9,7 +9,7 @@ import type { PrintPlan } from '@charm-studio/printopt';
 import { buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Ordered, type PartMesh, type PrintOrder } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
-import { figuresOf, shownPart, type FigureLook, type PrintCost } from './shownPart';
+import { figuresOf, shownPart, type FigureLook, type FigureShare, type PrintCost } from './shownPart';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -98,6 +98,17 @@ const api = {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const list = plain ? inOne(held.parts) : held.parts, parts = post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p));
     return figuresOf(buildFigureProject({ ...job, title: '', parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null }));
+  },
+  /** As `figureCost`, but only for some of the parts: on one of two printers. Also what is loaded for each plate. */
+  async figureShare({ key, plain, only, ...job }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'title' | 'needPost'> & { key: string; plain: boolean; only: readonly number[] }): Promise<FigureShare | null> {
+    if (held?.key !== key) return null;
+    const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined)), list = plain ? inOne(held.parts) : held.parts;
+    const r = buildFigureProject({ ...job, title: '', parts: only.map((i) => list[i]!), layoutOnly: true, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
+    return { cost: figuresOf(r), plates: r.ok ? r.plates.map((filaments, k) => ({ filaments, outside: r.outside?.[k] ?? null })) : [], given: r.ok ? r.given : [], outside: r.ok && !!r.outside };
+  },
+  /** How many parts are held, the loose pegs among them, and the filaments of each. */
+  figureColours(key: string, plain: boolean): number[][] | null {
+    return held?.key === key ? held.parts.map((p) => [...new Set([p.filament, ...(plain || !p.paint ? [] : Array.from(p.paint))])].filter(Boolean)) : null;
   },
   /** The parts of a figure take much memory. */
   dropFigure(): void {

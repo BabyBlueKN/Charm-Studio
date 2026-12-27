@@ -126,3 +126,31 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   await row.getByRole('checkbox').uncheck();
   await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '0', { timeout: 90_000 });
 });
+
+test('a figure is shared over two printers, a part moves with one click, and each printer has a file of its own', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await split(page);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await id(page, 'two-on').check();
+  const sides = id(page, 'two-side'), count = (k: number) => sides.nth(k).getByTestId('two-part').count();
+  await expect(sides).toHaveCount(2, { timeout: 120_000 });
+  const [a, b] = [await count(0), await count(1)];
+  expect(Math.min(a, b)).toBeGreaterThan(0);
+  await expect(sides.nth(0).getByTestId('two-time')).toContainText('≈', { timeout: 90_000 });
+  await expect(sides.nth(1).getByTestId('goes-where')).toBeVisible({ timeout: 90_000 });
+  await shot(id(page, 'two-printers'), 'two-printers');
+  await settle(page);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  const file = async (k: number) => { const button = sides.nth(k).getByTestId('two-save'); await expect(button).toBeEnabled({ timeout: 90_000 }); const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), button.click()]), z = unzipSync(readFileSync((await d.path())!)); return { name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }; };
+  const one = await file(0), two = await file(1);
+  expect([one.printer, two.printer]).toEqual(['Bambu Lab A1 0.4 nozzle', 'Bambu Lab X2D 0.4 nozzle']);
+  expect(one.name).not.toBe(two.name);
+  expect(one.parts.filter((n) => two.parts.includes(n))).toEqual([]);
+  await sides.nth(0).getByTestId('two-move').first().click();
+  await expect(sides.nth(0).getByTestId('two-part')).toHaveCount(a - 1);
+  await expect(sides.nth(1).getByTestId('two-part')).toHaveCount(b + 1);
+});
