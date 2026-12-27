@@ -8,7 +8,7 @@ import { vendorPresets } from '@charm-studio/catalog/vendor-presets';
 import { commands, createProject, DocumentStore, type FilamentSlot } from '@charm-studio/document';
 import { rect } from '@charm-studio/contours';
 import { featuresOf, planPrint, primeTowerGroups } from '@charm-studio/printopt';
-import { bambuPlateOrigin, buildBambuProject, filamentWhenNone, type PartMesh } from '../src';
+import { bambuPlateOrigin, buildBambuProject, filamentWhenNone, type PartInput, type PartMesh } from '../src';
 
 const a1 = printerById(cat, 'N2S')!;
 const g = plateGeometry(a1, { width: 256, depth: 256, height: 256 }, 0.2);
@@ -161,6 +161,28 @@ describe('Bambu Studio project export', () => {
     const bad = setup({ filaments: [pla, custom], cutterFilament: 1, place, shared: false }).run();
     expect(bad.ok).toBe(false);
     expect(bad.issues.some((i) => i.message.includes('prime tower'))).toBe(true);
+  });
+});
+
+describe('parts that reach below the main part', () => {
+  it('stands the foot of a support on the plate and lifts the part with it (regression)', () => {
+    const s = new DocumentStore(createProject('Feet'));
+    commands.setPrinter(s, makeSetup(a1, 0.4));
+    commands.addCookieSet(s, { name: 'Box', artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+    commands.addFilament(s, pla);
+    const id = s.project.rootIds[0]!, plan = planPrint(cat, s.project.printing.printer!, [featuresOf(s.project, s.project.nodes[id]!, 7)], 'intelligent', null, []);
+    if (!plan.ok) throw new Error(plan.error);
+    const p = plateRect(g, 0), x = (p.x0 + p.x1) / 2, at = (low: number, high: number) => { const m = box(x, 0, 20, high - low); return { ...m, positions: Float64Array.from(m.positions, (v, i) => (i % 3 === 2 ? v + low : v)) }; };
+    const heights = (extra: PartInput[]) => {
+      const r = buildBambuProject({ project: s.project, catalog: cat, presets: bambuPresets, plan: plan.plan, geometry: g, plateOf: new Map([[id, 0]]), meshes: new Map([[id, at(0.8, 7)]]), extra: new Map([[id, extra]]) });
+      if (!r.ok) throw new Error(r.issues[0]!.message);
+      const files = unzipSync(r.bytes);
+      return Object.keys(files).filter((n) => n.startsWith('3D/Objects/')).map((n) => { const z = [...strFromU8(files[n]!).matchAll(/<vertex [^>]*z="([^"]+)"/g)].map((m) => Number(m[1])); return [Math.min(...z), Math.max(...z)].map((v) => Math.round(1000 * v) / 1000); }).sort((a, b) => a[0]! - b[0]!);
+    };
+    const foot: PartInput = { name: 'Foot', mesh: at(0, 0.6), filament: 1, settings: {} };
+    expect(heights([foot])).toEqual([[0, 0.6], [0.8, 7]]);
+    // Something that is not printed does not lift the object.
+    expect(heights([{ ...foot, kind: 'negative_part' }])).toEqual([[-0.8, -0.2], [0, 6.2]]);
   });
 });
 

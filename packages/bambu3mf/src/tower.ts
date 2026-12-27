@@ -95,11 +95,11 @@ export const TOWER_RESERVE_MM = 60;
  */
 export const towerSide = (most: number, layerMm: number, changeMm3 = 30): number => (most < 2 || !(layerMm > 0) ? TOWER_RESERVE_MM : Math.max(TOWER_RESERVE_MM, 7 * Math.sqrt(((most - 1) * changeMm3) / 30 / layerMm) + 12.6));
 /** The most filaments that parts standing together use at one height, from the colours on their outsides. Heights are taken half a millimetre at a time. */
-export function mostAtOnce(parts: readonly { filament: number; mesh: { positions: ArrayLike<number>; indices: ArrayLike<number>; paint?: ArrayLike<number> } }[]): number {
+export function mostAtOnce(parts: readonly { filament: number; mesh: { positions: ArrayLike<number>; indices: ArrayLike<number>; paint?: ArrayLike<number> }; /** Where its plate is; without, at its lowest point. */ low?: number }[]): number {
   const at: number[] = [];
-  for (const { filament, mesh: { positions: p, indices: t, paint } } of parts) {
-    let low = Infinity;
-    for (let k = 2; k < p.length; k += 3) low = Math.min(low, p[k]!);
+  for (const { filament, mesh: { positions: p, indices: t, paint }, low: plate } of parts) {
+    let low = plate ?? Infinity;
+    if (plate === undefined) for (let k = 2; k < p.length; k += 3) low = Math.min(low, p[k]!);
     for (let q = 0; q < t.length; q += 3) {
       const z = [p[3 * t[q]! + 2]!, p[3 * t[q + 1]! + 2]!, p[3 * t[q + 2]! + 2]!], bit = 1 << (paint?.[q / 3] || filament);
       for (let k = Math.floor(2 * (Math.min(...z) - low)), to = Math.floor(2 * (Math.max(...z) - low)); k <= to; k++) at[k] = (at[k] ?? 0) | bit;

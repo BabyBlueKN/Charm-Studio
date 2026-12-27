@@ -36,3 +36,4 @@ Each phase ships a working build, automated tests, measured results, and updated
 | Import of existing CAD files | Requested by the owner for a future release (2026-12-10). STEP as exact B-rep solids (editable with booleans and features); STL and 3MF as meshes (place and print, no exact editing). |
 | Firefox testing | Needs a machine where Playwright's Firefox can start. |
 | Physical print validation | Test prints on the Bambu Lab A1 and X2D, results recorded in TEST_RESULTS. |
+| 3D generator (W-74) | Requested by the owner (2026-12-27). Pictures, dimensions and wishes in; an accurate coloured model out, whole and split ready to print, by free models (RunPod or this computer), AI with Blender, paid services, or all combined, with a receipt of what it cost. Plan and steps a to f in [MODEL_GENERATOR](design/MODEL_GENERATOR.md). Starts after the 3D Splitter's accuracy work. |

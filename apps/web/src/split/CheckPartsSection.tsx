@@ -2,13 +2,28 @@
  * "Check before printing" (CX-49): one button looks at all parts for walls too thin to print, parts that run into each other and parts
  * that cannot be pushed into place. Every finding is marked in red on the model; a click on it chooses its part and turns the view there.
  */
-import { ClipboardCheck, Eye, EyeOff } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, Eye, EyeOff } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { useLengths } from '../state/units';
-import { Section } from '../ui/Section';
-import { ESTIMATE, faultWords, lookedFor, verdictWords } from './beforePrint';
+import { HelpMark } from '../ui/HelpMark';
+import { goToStep } from './side';
+import { Section, unfold } from '../ui/Section';
+import { ESTIMATE, checkSummary, groupedFaults, faultWords, lookedFor, verdictWords } from './beforePrint';
 import { hasMagnets } from './magnets';
-import { partNamed, showFault, triedNow, tryParts, useModel } from './model';
+import { markFindings, partNamed, showFault, triedNow, tryParts, useModel } from './model';
+
+export function CheckSummary() {
+  const s = useModel(), tried = triedNow(s);
+  if (!tried || s.plan || s.plane || s.choice || s.dots || s.spots || s.base || s.pegPick || s.dividing || s.mend) return null;
+  return (
+    <button type="button" className={`check-verdict check-line ${tried.faults.some((f) => !f.flake) ? 'warn' : 'ok'}`} disabled={!!s.busy} data-testid="parts-summary" onClick={(e) => {
+      goToStep('save');
+      unfold('model-before-print');
+      markFindings();
+      e.currentTarget.parentElement?.querySelector('.side-scroll')?.scrollTo(0, 0);
+    }}><ClipboardCheck aria-hidden /> {checkSummary(tried.faults)} <ChevronRight aria-hidden /></button>
+  );
+}
 
 export function BeforePrintSection() {
   const s = useModel(), L = useLengths(), { now, busy, health, marking } = s, tried = triedNow(s), { nozzleMm } = splitterDefaults.project;
@@ -22,17 +37,17 @@ export function BeforePrintSection() {
         {verdict && <p role="status" className={`check-verdict ${verdict.tone}`} data-testid="before-print-verdict">{verdict.text}</p>}
         {tried && (tried.faults.length > 0 ? (
           <ol className="check-issues" data-testid="before-print-list">
-            {tried.faults.map((f, i) => {
+            {groupedFaults(tried.faults).map((group) => {
+              const i = marked && tried.shown !== null && group.includes(tried.shown) ? tried.shown : group[0]!, f = tried.faults[i]!;
               const w = faultWords(f, name, L.len, nozzleMm), on = marked && tried.shown === i;
               return (
-                <li key={i} className={on ? 'check-issue on' : 'check-issue'} data-testid="before-print-fault" data-kind={f.kind}>
+                <li key={group[0]} className={on ? 'check-issue on' : 'check-issue'} data-testid="before-print-fault" data-kind={f.kind}>
                   <div className="check-issue-head">
-                    <span className={`tag tag-${w.tone}`}>{w.tag}</span>
+                    <span className={`tag tag-${w.tone}`}>{w.tag}{group.length > 1 && ' (' + group.length + ')'}</span>
                     <button type="button" className="btn small" disabled={!!busy} aria-pressed={on} aria-label={`${on ? 'Hide' : 'Show me'}: ${w.title}, ${w.tag}`} data-testid="before-print-show" onClick={() => showFault(on ? null : i)}>{on ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {on ? 'Hide' : 'Show me'}</button>
                   </div>
                   <strong>{w.title}</strong>
-                  <span>{w.what}</span>
-                  <p className="hint">{w.fix}</p>
+                  <span>{w.what} <HelpMark what={w.tag} name="What can I do?">{w.fix}</HelpMark></span>
                 </li>
               );
             })}
