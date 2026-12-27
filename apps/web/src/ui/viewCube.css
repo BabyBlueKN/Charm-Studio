@@ -32,10 +32,10 @@
 .cube-zone { position: absolute; border-radius: 3px; }
 .cube-zone:hover { background: color-mix(in srgb, var(--accent) 32%, transparent); }
 .cube-buttons { display: flex; gap: 4px; }
-.cube-home, .cube-flat { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); cursor: pointer; }
+.cube-home, .cube-fit, .cube-flat { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); cursor: pointer; }
 .cube-flat { padding: 0 10px; font: 600 13px/1 var(--font, inherit); }
 .cube-flat[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-2); color: var(--accent); }
-:is(.cube-home, .cube-flat):hover { border-color: var(--accent); color: var(--accent); }
+:is(.cube-home, .cube-fit, .cube-flat):hover { border-color: var(--accent); color: var(--accent); }
 
 /* The six sides, at the bottom right of every 3D view. */
 .six-views { --picture: 60px; display: grid; grid: repeat(2, auto) / repeat(3, minmax(calc(var(--picture) + 10px), auto)); gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }

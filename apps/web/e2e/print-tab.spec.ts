@@ -1,5 +1,4 @@
 /** The Print page (W-65, slice 1). The proof that counts: its file is the one the older windows give with the same choices, byte for byte. */
-import { openInEditor } from './openIn';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
@@ -107,8 +106,7 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   const now = await page.evaluate(() => { const p = (window as unknown as W).__charmStudio.docStore.project; return { support: p.rootIds.map((i) => p.nodes[i]!.support), strategy: p.printing.optimisation!.strategy }; });
   expect(now).toEqual({ support: ['normal', 'normal'], strategy: 'max-speed' });
   const tab = await file(page, 'print-save');
-  await id(page, 'tab-cookie').click();
-  await openInEditor(page);
+  await id(page, 'tab-editor').click();
   await id(page, 'export-menu').click();
   await id(page, 'export-bambu').click();
   const old = await file(page, 'export-3mf');

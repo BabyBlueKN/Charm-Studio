@@ -100,7 +100,7 @@ export function ViewCube({ view, home, fit, what = 'design' }: { view: () => Tur
       </div>
       <div className="cube-buttons">
         <button type="button" className="cube-home" title={`Show the whole ${what} from the usual side`} aria-label={`Show the whole ${what} from the usual side`} data-testid="cube-home" onClick={home}><House size={16} /></button>
-        <button type="button" className="cube-home" title={`Show the whole ${what} from where you look now`} aria-label={`Show the whole ${what}`} data-testid="cube-fit" onClick={fit}><Maximize size={16} /></button>
+        <button type="button" className="cube-fit" title={`Show the whole ${what} from where you look now`} aria-label={`Show the whole ${what}`} data-testid="cube-fit" onClick={fit}><Maximize size={16} /></button>
         <button type="button" className="cube-flat" aria-pressed={flat} title={flat ? 'Show depth again: what is further away looks smaller' : 'Flat view, like a drawing: equal sizes look equal, near or far'} data-testid="cube-flat" onClick={() => setPrefs({ flatView: !flat })}>Flat</button>
       </div>
     </div>
