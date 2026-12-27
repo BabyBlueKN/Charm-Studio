@@ -259,12 +259,13 @@ describe('text on a model', () => {
     const base = sphere(60, 512), n: Vec3 = [0.6, -0.64, 0.48], t = text([60 * n[0], 60 * n[1], 60 * n[2]], n);
     expect(base.indices.length / 3).toBeGreaterThan(1_000_000);
     let from = performance.now();
-    const s = textSurface(base), ready = performance.now() - from, quick: number[] = [];
+    const s = textSurface(base), ready = performance.now() - from, quick: number[] = [], cpu: number[] = [];
     let shown = showText(s, t, { ...sizes, rounds: D.map.quickRounds });
-    for (let i = 0; i < 5; i++) { from = performance.now(); shown = showText(s, t, { ...sizes, rounds: D.map.quickRounds }); quick.push(performance.now() - from); }
+    for (let i = 0; i < 12; i++) { from = performance.now(); const at = process.threadCpuUsage(); shown = showText(s, t, { ...sizes, rounds: D.map.quickRounds }); quick.push(performance.now() - from); const c = process.threadCpuUsage(at); cpu.push((c.user + c.system) / 1000); }
+    cpu.sort((a, b) => a - b);
     from = performance.now();
     const made = makeTexts(s, [t], sizes), took = performance.now() - from, all = withTexts(base, made), h = heights(made, base, (p) => Math.hypot(...p) - 60);
-    console.info(`1M triangles: ready ${ready.toFixed(0)} ms, shown ${Math.min(...quick).toFixed(0)} to ${Math.max(...quick).toFixed(0)} ms, made ${took.toFixed(0)} ms`);
+    console.info(`1M triangles: ready ${ready.toFixed(0)} ms, shown ${Math.min(...quick).toFixed(0)} to ${Math.max(...quick).toFixed(0)} ms (${cpu[6]!.toFixed(0)} ms of work), made ${took.toFixed(0)} ms`);
     expect(shown.indices.length).toBeGreaterThan(300);
     expect(shown.frame.length).toBeGreaterThan(60);
     expect(problems(made)).toEqual([]);
@@ -273,8 +274,8 @@ describe('text on a model', () => {
     // Only the new triangles can have changed anything; the ball itself is checked elsewhere.
     const gone = new Set(made.drop), fresh = (q: number): boolean => gone.has(q) || q >= base.indices.length / 3, health = checkMesh(engine, all, fresh);
     expect(health.issues).toEqual([]);
-    // The preview has 0.2 s. The quickest of five, because other programs share the test machine.
-    expect(Math.min(...quick)).toBeLessThan(200);
+    // The preview has 0.2 s. The middle one of twelve, by the time the processor worked on it: other programs share the test machine.
+    expect(cpu[6]).toBeLessThan(200);
     expect(took).toBeLessThan(10_000);
   });
 });
