@@ -5,7 +5,7 @@ import { textSurface } from '@charm-studio/mesh';
 import { textPart } from '../text/onModel';
 
 /** The worker, in this thread: what it is asked waits for `gate`. */
-const w = vi.hoisted(() => ({ gate: null as Promise<void> | null, view: null as Promise<void> | null, made: 0, stopped: 0, bases: new Map<string, unknown>() }));
+const w = vi.hoisted(() => ({ gate: null as Promise<void> | null, view: null as Promise<void> | null, made: 0, stopped: 0, broken: false, bases: new Map<string, unknown>() }));
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker = class { constructor(_: unknown, readonly options?: { name?: string }) {} postMessage() {} addEventListener() {} removeEventListener() {} terminate() { w.stopped++; } }; });
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() {} } }));
 vi.mock('comlink', async (real) => ({ ...(await real<typeof import('comlink')>()), wrap: () => fake }));
@@ -16,7 +16,7 @@ interface Base { plain: NonNullable<ReturnType<typeof plainMesh>>; surface: Retu
 const fake = {
   mesh: (key: string, node: MeshNode) => { const own = plainMesh(node), { texts: _, ...bare } = node, plain = own ?? plainMesh(bare)!; w.bases.set(key, { plain, surface: textSurface(plain) }); return Promise.resolve(own !== null); },
   show: async () => { if (w.view) await w.view; return { positions: new Float32Array(9), indices: new Uint32Array(3), frame: new Float32Array(12), corners: [0, 1, 2, 3], problems: [] }; },
-  make: async (key: string, list: WantedText[], body: never, was: never) => { w.made++; const { plain, surface } = w.bases.get(key) as Base; if (w.gate) await w.gate; return textPart(surface, plain, list, body, was); },
+  make: async (key: string, list: WantedText[], body: never, was: never) => { w.made++; const { plain, surface } = w.bases.get(key) as Base; if (w.gate) await w.gate; if (w.broken) throw new Error('It broke.'); return textPart(surface, plain, list, body, was); },
   others: () => Promise.resolve({ positions: new Float32Array(0), indices: new Uint32Array(0), normals: new Float32Array(0) }),
   thin: () => Promise.resolve(false),
   at: () => Promise.resolve(null),
@@ -50,7 +50,7 @@ let open: () => void = () => undefined;
 const shut = () => { w.gate = new Promise((r) => { open = () => { w.gate = null; r(); }; }); };
 
 describe('changing a text on a model, with other things going on (the independent review of 2026-12-27)', () => {
-  beforeEach(() => { vi.useFakeTimers(); w.gate = w.view = null; app.docStore.load(design()); });
+  beforeEach(() => { vi.useFakeTimers(); w.gate = w.view = null; w.broken = false; app.docStore.load(design()); });
   afterEach(async () => { text.finish(); open(); await settled(); vi.useRealTimers(); });
 
   it('uses the colours the model has now, not those it had when it was read', async () => {
@@ -206,5 +206,48 @@ describe('changing a text on a model, with other things going on (the independen
     open();
     await settled(9000);
     expect(now().depthMm).toBe(1.5);
+  });
+  /** Two parts, each with a text of its own. */
+  const pair = (): Project => { const p = design(), m = p.nodes.m as MeshNode; return { ...p, nodes: { ...p.nodes, b: { ...m, id: 'b', name: 'Other box' } }, rootIds: [...p.rootIds, 'b'] }; };
+  // The fourth review: closing B let go of everything, the save of A too, and that was dropped without a word.
+  it('keeps a slow save of one text while another is opened and closed unchanged', async () => {
+    app.docStore.load(pair());
+    text.openText('m', 't1');
+    await settled(100);
+    shut();
+    text.changeText({ depthMm: 1.5 });
+    text.finish();
+    await settled(100);
+    text.openText('b', 't1');
+    await settled(100);
+    text.finish();
+    await settled(20_000);
+    open();
+    await settled(9000);
+    expect(now().depthMm).toBe(1.5);
+    expect(textsOf(app.docStore.project.nodes.b)[0]!.depthMm).toBe(1);
+  });
+  it('says so when a save fails after its text was closed, and gives the text back to go on with', async () => {
+    app.docStore.load(pair());
+    text.openText('m', 't1');
+    await settled(100);
+    shut();
+    text.changeText({ depthMm: 1.5 });
+    text.finish();
+    text.openText('b', 't1');
+    await settled(100);
+    w.broken = true;
+    open();
+    await settled(100);
+    expect(text.useModelText.getState().nodeId).toBe('b'); // the one that is open stays open
+    w.broken = false;
+    text.finish();
+    await settled(100);
+    const s = text.useModelText.getState();
+    expect([s.nodeId, s.draft?.depthMm, s.saved, s.error]).toEqual(['m', 1.5, true, 'It broke.']);
+    expect(now().depthMm).toBe(1);
+    text.changeText({ depthMm: 1.6 });
+    await settled();
+    expect(now().depthMm).toBe(1.6);
   });
 });

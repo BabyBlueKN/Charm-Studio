@@ -5,8 +5,8 @@
  */
 import { isFatal, withSolids, type Engine } from './engine';
 import { connect } from './topology';
-import { crossingDepth } from './crossings';
-import type { TriTree } from './tree';
+import { crossingDepth, type Crossing } from './crossings';
+import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 import { cross, sub } from './textOnMap';
 import { LETTER, SKIN, WALL } from './textOnCut';
@@ -115,14 +115,27 @@ export function withLetterSolid(engine: Engine, base: TriMesh, built: Built, tex
 /**
  * Coordinates are kept with about seven digits. Where a side meets the skin at a very flat angle, rounding alone can push an edge through its
  * neighbour by a millionth of a millimetre. No crossing is let be: the new corners there are moved by as little as that, by no more than
- * `most`, until nothing passes through anything. `pos` is changed. False when it cannot be done. `free`: corners that may move.
+ * `most` in all, until nothing passes through anything. `pos` is changed. `find` counts all crossings that matter on the shape as it is; it has
+ * the last word after every round, because a corner that moved can meet something new. Gives what is left, nothing when it worked, and the tree
+ * of the shape as it is now. `slight`: a crossing that may be put right this way. `free`: corners that may move.
  */
-export function settle(pos: Float32Array, idx: Uint32Array, tree: TriTree, pairs: readonly { a: number; b: number }[], free: (v: number) => boolean, most: number): boolean {
-  const at = new Map<number, number[]>(), home = new Map<number, number[]>(), todo = [...pairs];
-  let seed = 7;
+export function settle(pos: Float32Array, idx: Uint32Array, find: (tree: TriTree) => Crossing[], slight: (c: Crossing) => boolean, free: (v: number) => boolean, most: number): { left: Crossing[]; tree: TriTree } {
+  const from = pos.slice();
+  for (let go = 0; ; go++) {
+    const tree = new TriTree(pos, idx), left = find(tree);
+    if (!left.length || go === ROUNDS || !left.every(slight)) return { left, tree };
+    const was = pos.slice();
+    if (!nudge(pos, from, idx, tree, left, free, most, 7 + go)) { pos.set(was); return { left, tree }; }
+  }
+}
+const ROUNDS = 6;
+
+/** One round: every pair of `pairs` is parted. What that brings about elsewhere is not looked at. */
+function nudge(pos: Float32Array, from: Float32Array, idx: Uint32Array, tree: TriTree, pairs: readonly Crossing[], free: (v: number) => boolean, most: number, seed: number): boolean {
+  const at = new Map<number, number[]>(), todo: { a: number; b: number }[] = [...pairs];
   const random = (): number => { seed = (seed * 16807) % 2147483647; return (2 * seed) / 2147483647 - 1; };
   const round = (v: number): number[] => {
-    if (!at.size || !at.has(v)) { const l: number[] = []; for (let i = 0; i < idx.length; i++) if (idx[i] === v) l.push((i / 3) | 0); at.set(v, l); home.set(v, [...pos.subarray(3 * v, 3 * v + 3)]); }
+    if (!at.has(v)) { const l: number[] = []; for (let i = 0; i < idx.length; i++) if (idx[i] === v) l.push((i / 3) | 0); at.set(v, l); }
     return at.get(v)!;
   };
   const crossed = (v: number): [number, number][] => {
@@ -142,7 +155,7 @@ export function settle(pos: Float32Array, idx: Uint32Array, tree: TriTree, pairs
     for (let go = 0; go < 30 * corners.length && !better; go++) {
       const v = corners[go % corners.length]!, now = crossed(v), was = [...pos.subarray(3 * v, 3 * v + 3)], step = most * Math.min(1, 0.1 + go / (15 * corners.length));
       if (!now.length) continue;
-      home.get(v)!.forEach((q, d) => { pos[3 * v + d] = q + step * random(); });
+      for (let d = 0; d < 3; d++) pos[3 * v + d] = from[3 * v + d]! + step * random();
       if (crossed(v).length < now.length) better = true; else pos.set(was, 3 * v);
     }
     if (!better) return false;

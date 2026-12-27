@@ -11,7 +11,7 @@ import { across, cornersOfFace, cross, dot, faceAt, faceNormal, flatMap, pointAt
 import { LETTER, NoRoom, ringArea, SKIN, SkinCut, WALL, within, type Ring2, type Vec2 } from './textOnCut';
 import type { Engine } from './engine';
 import { letterSolid, settle, withLetterSolid, type Built, type LetterSolid } from './textOnSolid';
-import { isSliver, TOUCH_MM, closeToEdge, thinBetween, wallBehind, wallBetween, type Tri } from './textOnWalls';
+import { isSliver, TOUCH_MM, circleFits, closeToEdge, thinBetween, wallBehind, wallBetween, type Tri } from './textOnWalls';
 
 export { textSurface, type TextPlace, type TextSurface } from './textOnMap';
 
@@ -304,15 +304,15 @@ function judge(s: TextSurface, { cut, spot, maps }: Laid, { made, kind, owner }:
     for (let d = 0; d < 3 && !out; d++) { const a = pos[3 * x[t]! + d]!, b = pos[3 * x[t + 1]! + d]!, c = pos[3 * x[t + 2]! + d]!, l = lo[d]! - room, h = hi[d]! + room; out = (a < l && b < l && c < l) || (a > h && b > h && c > h); }
     if (!out && !gone.has(t / 3)) { near.push(x[t]!, x[t + 1]!, x[t + 2]!); olds.push(t / 3); }
   }
-  const idx = Uint32Array.from(near), tree = new TriTree(pos, idx), rounding = 4 * roundingOf(pos), mine = (t: number): boolean => t < n && owner[t]! >= 0;
+  const idx = Uint32Array.from(near), rounding = 4 * roundingOf(pos), mine = (t: number): boolean => t < n && owner[t]! >= 0;
   // Which triangles are the skin round a text: there its sides stand in the pleats.
   const round = maps.map((m) => new Set(m?.faces)), isOwn = (t: number, i: number): boolean => (t < n ? owner[t] === i || (owner[t]! < 0 && round[i]!.has(made.from[t]!)) : round[i]!.has(olds[t - n]!));
   // Pieces of skin that pass through each other did so before when the triangles they come from do; otherwise the cutting did it.
   const parent = (t: number): number => (t < n ? made.from[t]! : olds[t - n]!), ours = (c: { a: number; b: number }): boolean => mine(c.a) || mine(c.b) || parent(c.a) === parent(c.b) || !(crossingDepth(s.positions, x, parent(c.a), parent(c.b)) > 0);
-  let met = crossings(pos, idx, (t) => t < n, Infinity, tree).filter(ours);
   // What rounding alone did between a text and the skin it stands on is put right. Everything else that is left counts, however little it is.
-  const slight = met.filter((c) => c.depthMm <= rounding && (mine(c.a) ? isOwn(c.b, owner[c.a]!) : !mine(c.b) || isOwn(c.a, owner[c.b]!)));
-  if (slight.length && slight.length === met.length && settle(pos, idx, tree, slight, (v) => v >= base / 3, rounding / 2)) { made.points.set(pos.subarray(base)); met = []; }
+  const slight = (c: { a: number; b: number; depthMm: number }): boolean => c.depthMm <= rounding && (mine(c.a) ? isOwn(c.b, owner[c.a]!) : !mine(c.b) || isOwn(c.a, owner[c.b]!));
+  const { left: met, tree } = settle(pos, idx, (now) => crossings(pos, idx, (t) => t < n, Infinity, now).filter(ours), slight, (v) => v >= base / 3, rounding / 2);
+  if (!met.length) made.points.set(pos.subarray(base));
   for (const c of met) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t)) {
     const i = owner[t]!;
     found[i]!.add(isOwn(o, i) ? 'tangled' : texts[i]!.raised ? 'hits' : 'through');
@@ -349,7 +349,8 @@ function judge(s: TextSurface, { cut, spot, maps }: Laid, { made, kind, owner }:
     }
     const sides = cut.faces.flatMap((f) => (f.text === i && f.seat ? [{ a: spot(f.a), b: spot(f.b), deepA: spot(f.seat.lifted), deepB: spot(f.c), seat: f.seat }] : []));
     if (!found[i]!.has('edge') && closeToEdge(sides, tree, corner, least, (o) => mine(o) || (!!maps[i]?.even && isOwn(o, i)))) found[i]!.add('edge');
-    if (thinBetween(sides, ringsOf(t).map((r) => ({ round: r.reduce((a, p, k) => a + Math.hypot(r[(k + 1) % r.length]![0] - p[0], r[(k + 1) % r.length]![1] - p[1]), 0), edges: r.length, island: ringArea(r) < 0 })), least)) found[i]!.add('between');
+    const rings = ringsOf(t);
+    if (rings.some((r) => ringArea(r) < 0 && !circleFits(r, least)) || thinBetween(sides, rings.map((r) => ({ round: r.reduce((a, p, k) => a + Math.hypot(r[(k + 1) % r.length]![0] - p[0], r[(k + 1) % r.length]![1] - p[1]), 0), edges: r.length, island: ringArea(r) < 0 })), least)) found[i]!.add('between');
     // A thin rim beside a letter is worth a word only where the text is made at all. The flanks of the pleats it stands in are not one.
     if (found[i]!.has('thin') || found[i]!.has('through')) for (const p of ['edge', 'between'] as const) found[i]!.delete(p);
   });

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { modelTextDefaults as D } from '@charm-studio/defaults';
 import { checkMesh, loadEngine, makeTexts, showText, textAt, textSurface, turnFor, volume, withTexts, type Engine, type TextOn, type TextOnMade, type TextOnSizes, type TriMesh, type Vec3 } from '../src/index';
 import { crossings } from '../src/crossings';
+import { settle } from '../src/textOnSolid';
 import { toTriangle, TriTree } from '../src/tree';
 import { box, sphere } from './shapes';
 
@@ -330,9 +331,28 @@ describe('text on a model', () => {
     expect(said(n(0.9))).toEqual([]);
     expect(said([{ outer: circle(0, 0, 3), holes: [circle(0, 0, 0.25, 24, true)] }])).toEqual(['between']);
     expect(said([{ outer: circle(0, 0, 3), holes: [circle(0, 0, 0.5, 24, true)] }])).toEqual([]);
+    // Every two sides of a triangle meet: the fourth review.
+    const three = (across: number): TextOn['regions'] => [{ outer: rect(-3, -3, 6, 6), holes: [[[-across / 2, -across / 3], [0, across * 0.55], [across / 2, -across / 3]]] }];
+    for (const across of [0.5, 0.7, 1.2]) expect(said(three(across)), String(across)).toEqual(['between']);
+    expect(said(three(2))).toEqual([]); // a circle of 1.1 mm fits in
     // The tip of the skin inside a "v", pointed or round, gets thin in every letter of that kind.
     expect(said([{ outer: [[-2, 3], [-3.2, 3], [-0.6, -3], [0.6, -3], [3.2, 3], [2, 3], [0, -1.5]], holes: [] }])).toEqual([]);
     expect(said([{ outer: [[-2, 3], [-3.2, 3], [-0.6, -3], [0.6, -3], [3.2, 3], [2, 3], [0.15, -1.2], [0, -1.27], [-0.15, -1.2]], holes: [] }])).toEqual([]);
+  });
+  // The fourth review: a corner that moved parted two pairs and met a third, and that was called done.
+  it('puts crossings by rounding right without making new ones, or says what is left', () => {
+    let seed = 5, done = 0;
+    const random = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, most = 2e-5;
+    for (let go = 0; go < 400; go++) {
+      // Flat triangles, some thousandths of a millimetre wide, all within a hair of one plane.
+      const pos = new Float32Array(90), idx = Uint32Array.from({ length: 30 }, (_, i) => i);
+      for (let v = 0; v < 30; v++) pos.set([30 + 0.01 * random(), 0.01 * random(), 1e-5 * random()], 3 * v);
+      const before = pos.slice(), { left } = settle(pos, idx, (tree) => crossings(pos, idx, undefined, Infinity, tree), () => true, () => true, most);
+      expect(left.length, `go ${go}`).toBe(crossings(pos, idx).length);
+      if (!left.length) done++;
+      if (!left.length) for (let i = 0; i < 90; i++) expect(Math.abs(pos[i]! - before[i]!)).toBeLessThan(most + 4e-6);
+    }
+    expect(done).toBeGreaterThan(20);
   });
   it('says when a corner of a sunken letter comes close to an edge of the model, whichever way its sides face', () => {
     const said = (rim: number) => problems(makeTexts(box(40, 10, 20), [text([35, 0, 10], [0, -1, 0], { regions: [{ outer: [[0, -3], [5 - rim, 0], [0, 3]], holes: [] }], raised: false, depthMm: 0.6 })], sizes, engine));

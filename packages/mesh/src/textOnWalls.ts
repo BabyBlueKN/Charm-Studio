@@ -5,6 +5,7 @@
 import { TriTree } from './tree';
 import type { Vec3 } from './types';
 import { cross, dot, sub } from './textOnMap';
+import { within as inside, type Ring2 } from './textOnCut';
 
 export type Tri = readonly [Vec3, Vec3, Vec3];
 
@@ -145,4 +146,27 @@ export function closeToEdge(pieces: readonly SidePiece[], tree: TriTree, corner:
     });
   }
   return close;
+}
+
+/** Whether a circle this wide fits into an outline, to within 0.003 mm. An island of the skin in which none does is thin, whatever its shape. */
+export function circleFits(ring: Ring2, wide: number): boolean {
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], r = wide / 2;
+  if (Math.min(x1 - x0, y1 - y0) < wide) return false;
+  const free = (x: number, y: number): number => {
+    let d = Infinity;
+    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!, u = b[0] - a[0], v = b[1] - a[1], k = clamp(((x - a[0]) * u + (y - a[1]) * v) / (u * u + v * v || 1)); d = Math.min(d, Math.hypot(x - a[0] - k * u, y - a[1] - k * v)); });
+    return inside([x, y], ring) ? d : -d;
+  };
+  // Squares in which its middle could be, divided until one is found or none is left.
+  const h = Math.min(x1 - x0, y1 - y0) / 2, todo: [number, number, number][] = [];
+  for (let x = x0 + h; x < x1 + h; x += 2 * h) for (let y = y0 + h; y < y1 + h; y += 2 * h) todo.push([x, y, h]);
+  while (todo.length) {
+    const [x, y, half] = todo.pop()!, d = free(x, y);
+    if (d >= r) return true;
+    if (d + half * Math.SQRT2 < r) continue;
+    if (half < 0.002) return true;
+    const q = half / 2;
+    todo.push([x - q, y - q, q], [x + q, y - q, q], [x - q, y + q, q], [x + q, y + q, q]);
+  }
+  return false;
 }
