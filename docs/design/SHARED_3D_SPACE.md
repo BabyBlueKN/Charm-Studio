@@ -9,15 +9,36 @@ part for each part of the split. `apps/web/src/state/sharedModel.ts` joins the t
 **When something is copied.** Only when one goes to the other tab, and only when something changed since. Triangles go through a worker, so
 the page stays usable. While one works in a tab, there is no second copy that has to be kept up to date.
 
+**What both had the last time.** For each design one small record (`Both` in `sharedModel.ts`): a mark of the Splitter's steps, and for each
+part its id, name, colours, size, place, turn and mirror as a few letters. No triangles and no pictures. It is also kept after a reload.
+Each side is compared with it, never with the other side:
+
+| Changed since | What happens |
+|---|---|
+| Neither | The tab is shown |
+| Only the Splitter | The parts in the design are replaced, as one step to undo; where they were put goes along |
+| Only the Editor | Below |
+| Both, going to the Editor | The design stays in its tab, and the Splitter's parts come in a tab beside it |
+| Both, going to the Splitter | The question below |
+
+Undo in the Editor brings back parts of an earlier record, and that one is then what is compared with. Moves between the tabs come one
+after the other, and a later one ends the work of the one before.
+
+**The same model in two browser tabs.** The list of models counts how many times other steps were kept. Who writes with an old count gets
+a copy with a name of its own ("Toy (2)") and one line that says so. The check and the writing are one transaction.
+
 **From the 3D Editor to the 3D Splitter.**
 - Moved, renamed, or parts of a split laid apart: the model stays as it is. New names of parts come along.
-- Turned or resized as a whole: nine numbers in the steps (`pose` in the recipe). No triangle is copied and the picture stays sharp.
+- Turned or resized as a whole: nine numbers in the steps (`pose` in the recipe). No triangle is copied and the picture stays sharp. Such
+  a recipe has version 3, which older versions of the app refuse; without a turn nothing in a recipe is new.
 - Anything else (parts taken away or resized on their own, other colours, exact shapes added): the design is written as a new model file,
-  with one colour for each triangle, at most 16 colours, as the 3D Editor has them.
-- A GLB, OBJ or STL opened in the 3D Editor: the Splitter gets the file itself. After a reload the file is gone from memory, and the
+  with one colour for each triangle, at most 16 colours, as the 3D Editor has them. Exact shapes are worked out for it first, as finely as
+  for an export; when that fails nothing is handed over.
+- A GLB, OBJ or STL opened in the 3D Editor: the Splitter gets the file itself, unless it was repaired on opening. After a reload the file is gone from memory, and the
   design is written as a file as above.
 
-**A split is never lost silently.** When a model that has steps comes back with another shape, the app asks: "Use the changed shape" or
+**A split is never lost silently.** When a model that has steps comes back with another shape, the app asks. Steps that
+could not be made again count too: "Use the changed shape" or
 "Keep my split". With the first the changed model is opened as a new one, and the one with the split stays in Your 3D models. With the
 second nothing changes, and the question comes again only after the next change.
 

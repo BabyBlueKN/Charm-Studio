@@ -277,3 +277,24 @@ test('a reload in the middle of going to the 3D Editor leaves the model whole', 
   expect(list).toHaveLength(1);
   expect(list[0]!.cuts).toHaveLength(1);
 });
+
+test('a file that was repaired in the 3D Editor comes into the 3D Splitter repaired, not as it was', async ({ page }) => {
+  // A tetrahedron with one face twice.
+  const at = [[0, 0, 0], [20, 0, 0], [0, 20, 0], [0, 0, 20]], faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3], [0, 2, 1]];
+  const stl = ['solid tip', ...faces.map((f) => ['facet normal 0 0 0', 'outer loop', ...f.map((i) => `vertex ${at[i]!.join(' ')}`), 'endloop', 'endfacet'].join('\n')), 'endsolid tip'].join('\n');
+  await page.goto('/');
+  await id(page, 'tab-editor').click();
+  await id(page, 'open-input').setInputFiles({ name: 'tip.stl', mimeType: 'application/octet-stream', buffer: Buffer.from(stl) });
+  await expect(id(page, 'open-shapes')).toHaveText('Open repaired');
+  await id(page, 'open-shapes').click();
+  await expect.poll(() => tall(page)).toBeCloseTo(20, 0);
+  await toSplitter(page);
+  await written(page, (l) => l.length === 1);
+  const stored = await page.evaluate(() => new Promise<string>((ok, no) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => { const all = r.result.transaction('files').objectStore('files').getAll(); all.onsuccess = () => { r.result.close(); ok((all.result as { fileName: string }[]).map((f) => f.fileName).join()); }; };
+  }));
+  // The file as it was is an STL; what comes from the design is a GLB.
+  expect(stored).toMatch(/\.glb$/);
+});

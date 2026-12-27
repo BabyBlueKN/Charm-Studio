@@ -12,6 +12,11 @@
 - An OBJ file with its height along y stands upright in the 3D Editor too.
 - Cookie Cutter and the 3D Editor each have their own designs. A cookie design is in the 3D Editor only when asked for ("Show all tools",
   or "Open in the 3D Editor" on its tab).
+- Nothing is lost when both tabs were changed: the design in the 3D Editor stays in its own tab, and the split comes in one beside it.
+  Undo in the 3D Editor, names given in the 3D Splitter, a mirror and a filament colour go along too.
+- The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
+- A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
+  wrongly. Recipes without a turn are as they were.
 
 ## Test results
 
