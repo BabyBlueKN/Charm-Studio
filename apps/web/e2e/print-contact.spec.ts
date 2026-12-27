@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 import { sampleCode } from '../src/printing/layersSample';
+import { slicerSample } from '../src/printing/slicerSample';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
 
@@ -134,4 +135,25 @@ test('without such a roll it is not offered', async ({ page }) => {
   await open(page, [WHITE]);
   await expect(id(page, 'support-more')).toBeVisible();
   await expect(id(page, 'print-contact')).toHaveCount(0);
+});
+
+test('an opened file that rinses a mix of materials into its parts is shown as it is, until something is changed', async ({ page }) => {
+  await page.goto('/');
+  await id(page, 'tab-editor').click();
+  await id(page, 'open-input').setInputFiles({ name: 'blocks.3mf', mimeType: 'model/3mf', buffer: Buffer.from(slicerSample({ settings: { flush_into_infill: '1', filament_type: ['PLA', 'PETG'], filament_ids: ['GFA00', 'GFG02'], filament_settings_id: ['Bambu PLA Basic @BBL A1', 'Bambu PETG HF @BBL A1'] } })) });
+  await id(page, 'open-with-settings').check();
+  await id(page, 'open-shapes').click();
+  await expect(id(page, 'open-with-settings')).toHaveCount(0, { timeout: 60_000 });
+  await id(page, 'tab-print').click();
+  const rinse = id(page, 'set-flush_into_infill-value'), note = id(page, 'set-flush_into_infill-note'), kept = id(page, 'rinse-kept');
+  await expect(rinse).toBeChecked({ timeout: 60_000 });
+  await expect(kept).toHaveText('On, as in the file. PETG and PLA share a nozzle, and a mix of them makes a part weak.');
+  await kept.scrollIntoViewIfNeeded();
+  if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/rinse-file.png` }); }
+  await rinse.uncheck();
+  await expect(rinse).not.toBeChecked();
+  await expect(kept).toHaveCount(0);
+  await expect(note).toHaveText('Off on 1 of 2 plates: PETG and PLA share a nozzle');
+  await id(page, 'set-flush_into_infill-back').click();
+  await expect(rinse).toBeChecked();
 });

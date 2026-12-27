@@ -621,7 +621,6 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
     const marks = marksOf(f, places);
     node.filePrint = {
       object: objects.get(f.item)!, part, tallMm: top, aboveMm: Math.max(0, middle[2]! - (low.get(f.item) ?? middle[2]!)),
-      ...(p.filaments.length && { types: materialsOf(p.filaments, node) }),
       ...(Object.keys(v.settings).length && { settings: named(v.settings) }),
       ...(Object.keys(v.partSettings).length && { partSettings: named(v.partSettings) }),
       ...(v.ranges.length && { ranges: v.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: named(r.settings) })) }),
@@ -632,6 +631,8 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
     const support = fileSupport(found.settings, v.settings);
     if (support !== 'off') node.support = support;
   }
+  // Once all is there: the modifiers in a part belong to it too.
+  if (p.filaments.length) for (const { node } of made) if (node.filePrint && !node.filePrint.helper) node.filePrint.types = materialsOf(project, node);
   const kept = Object.entries(whole).filter(([, o]) => o.layers || o.ears);
   if (kept.length) p.fromFile.objects = Object.fromEntries(kept);
 }

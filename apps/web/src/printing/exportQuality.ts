@@ -11,7 +11,7 @@ import { cutterPrintDefaults, handlePrintDefaults, splitterDefaults } from '@cha
 import { brimFixed, hasFixedPrintPart, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { FileValues, PartSupport } from '@charm-studio/document';
-import { printSetting, type PlanObject, type PlanRange, type PlanResult, type Settings } from '@charm-studio/printopt';
+import { comesOff, printSetting, type PlanObject, type PlanRange, type PlanResult, type Settings } from '@charm-studio/printopt';
 
 export type ExportQuality = 'shapes' | 'fast' | 'fine' | 'ultra';
 
@@ -189,19 +189,21 @@ export const fileSupport = (project: FileValues, object: FileValues = {}): PartS
  */
 export function withFileParts(result: PlanResult, project: Project): PlanResult {
   if (!result.ok || !result.plan.fromFile) return result;
-  const { plan } = result, file = plan.fromFile!, mainOf = new Map(file.partOf), warnings = [...file.warnings];
+  const { plan } = result, file = plan.fromFile!, remade = new Set(file.remade), mainOf = new Map(file.partOf), warnings = [...file.warnings];
   const objects = plan.objects.map((o) => {
     const node = project.nodes[o.id];
     if (!node) return o;
     const mode = node.support ?? 'off';
     const { ironing_type: ironing, ...extras } = printExtras(node);
-    const chosen = { ...(mode === fileSupport(plan.globalSettings as FileValues, o.settings as FileValues) ? {} : supportSettings(mode)), ...extras };
+    const asWas = mode === fileSupport(plan.globalSettings as FileValues, o.settings as FileValues), chosen = { ...(asWas ? {} : supportSettings(mode)), ...extras };
+    // Support that the maker of the file did not ask for: whether it may lie against the part without a gap is for us to say.
+    if (!asWas && !comesOff(project, node)) remade.add(o.id);
     const main = project.nodes[mainOf.get(o.id) ?? ''];
     if (main && (mode !== (main.support ?? 'off') || node.brim !== main.brim || node.seam !== main.seam))
       warnings.push(`“${node.name}” and “${main.name}” are one object in ${project.printing.fromFile!.name}, so supports, brim and the start of each layer are saved as chosen on “${main.name}”.`);
     return { ...o, settings: { ...o.settings, ...chosen }, ...(ironing !== undefined && { partSettings: { ...o.partSettings, ironing_type: ironing } }) };
   });
-  return { ok: true, plan: { ...plan, objects, fromFile: { ...file, warnings } } };
+  return { ok: true, plan: { ...plan, objects, fromFile: { ...file, warnings, remade: [...remade] } } };
 }
 
 const KEY = 'charm-studio:export-quality';

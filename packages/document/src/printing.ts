@@ -106,7 +106,7 @@ export interface FilePrintSettings {
   flush?: { filaments: FileFilament[]; matrix: string[]; multiplier?: string[] };
   /** Schema 28. What belongs to a whole object of the file, by `FilePartSettings.source`. */
   objects?: Record<string, FileObject>;
-  /** The material of each filament when the file was opened, by its id. Absent in designs saved before 2026-12-27. */
+  /** Schema 30. The material of each filament when the file was opened, by its id. Absent in designs saved before. */
   types?: Record<string, string>;
   /** Schema 28. Short names of what the file holds and this app cannot keep, to say so again before saving. */
   left?: string[];
@@ -168,7 +168,7 @@ export interface FilePartSettings {
   tallMm: number;
   /** How far the part stood above the bottom of the object, mm. */
   aboveMm: number;
-  /** The materials it was printed with when it was opened, sorted. Absent in designs saved before 2026-12-27. */
+  /** Schema 30. The materials that came together at it when it was opened: its own, sorted, then those of its support. Absent in designs saved before. */
   types?: string[];
   /** For the whole object. */
   settings?: FileValues;

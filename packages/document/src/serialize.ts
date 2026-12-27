@@ -27,14 +27,14 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 29 only added two things that a design may remember. A design with neither is written as 28,
- * which it also is, so an app from before can still open it.
+ * Schema 30 only added the materials of an opened file (`types`), and 29 two things that a design may remember. A design
+ * without them is written as the version it also is, so an app from before can still open it.
  */
-const WITHOUT_MEMORIES = 28;
+const leastVersion = (p: Project, memories: boolean): number => (p.printing.fromFile?.types || Object.values(p.nodes).some((n) => n.filePrint?.types) ? 30 : memories ? 29 : 28);
 
 export function serializeProject(project: Project, appVersion = '0.1.0'): string {
   const { project: now, any } = withMemories(project);
-  const schemaVersion = !any && project.schemaVersion === CURRENT_SCHEMA_VERSION ? WITHOUT_MEMORIES : project.schemaVersion;
+  const schemaVersion = project.schemaVersion === CURRENT_SCHEMA_VERSION ? leastVersion(project, any) : project.schemaVersion;
   const file: ProjectFile = {
     format: FILE_FORMAT,
     schemaVersion,
@@ -219,6 +219,8 @@ export const migrations: Record<number, Migration> = {
   27: (raw) => ({ ...raw, schemaVersion: 28 }),
   // The drawing of a drawn cookie (`artwork.drawing`, W-63) and what Ungroup took apart (`design.ungrouped`, W-68). Older projects remember neither.
   28: (raw) => ({ ...raw, schemaVersion: 29 }),
+  // The materials of an opened file, to notice when one is changed (`fromFile.types`, `filePrint.types`, W-65). Older projects never said, so nothing is made up for them.
+  29: (raw) => ({ ...raw, schemaVersion: 30 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

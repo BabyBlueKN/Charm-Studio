@@ -6,7 +6,7 @@
 import { colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project } from '@charm-studio/document';
-import type { FilePlatePlan, PrintPlan } from '@charm-studio/printopt';
+import { touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
@@ -192,16 +192,16 @@ function filamentsOf(objects: readonly ObjectInput[], joined: ReadonlySet<Object
   const out = new Set<number>();
   // Parts joined from a file are printed as they are; a purge piece brings no filament of its own.
   // Of the helper shapes, only one that changes the filament inside it counts.
-  for (const o of objects.flatMap((x): Pick<ObjectInput, 'mesh' | 'filament' | 'ranges'>[] => (joined.has(x) ? [x, ...x.extra!.filter((e) => !e.kind || (e.kind === 'modifier_part' && e.filament > 0)).map((e) => ({ ...e, ranges: [] }))] : [x]))) {
-    for (const n of (o.mesh as PartMesh).within ?? []) out.add(n);
-    for (const r of o.ranges) if (r.settings.extruder !== undefined && r.settings.extruder !== '0') out.add(Number(r.settings.extruder));
-    let own = !o.mesh.paint;
+  for (const o of objects.flatMap((x): Pick<ObjectInput, 'mesh' | 'filament' | 'ranges' | 'settings' | 'partSettings'>[] => (joined.has(x) ? [x, ...x.extra!.filter((e) => !e.kind || e.kind === 'modifier_part').map((e) => ({ ...e, ranges: [] }))] : [x]))) {
+    const own = new Set<number>((o.mesh as PartMesh).within ?? []);
+    let plain = !o.mesh.paint;
     for (let t = 0; t < (o.mesh.paint?.length ?? 0); t++) {
       const n = o.mesh.paint![t]!;
-      if (n) out.add(n);
-      else own = true;
+      if (n) own.add(n);
+      else plain = true;
     }
-    if (own) out.add(o.filament);
+    if (plain && o.filament > 0) own.add(o.filament);
+    for (const n of touchingOf({ own: [...own].map(String), places: [o.settings, o.partSettings, ...o.ranges.map((r) => r.settings)], all: undefined, object: undefined }).prints) out.add(Number(n));
   }
   return [...out].sort((a, b) => a - b);
 }
@@ -348,8 +348,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // Support never lies against the same material without a gap. An opened file keeps the settings of its maker, but for parts whose materials were changed since.
   const settings = { ...plan.globalSettings }, types = slots.map((s) => s.type), again = file && new Set(file.remade.map((id) => partOf.get(id) ?? id)), looked = objects.filter((_, i) => !again || again.has(ids[i]!));
   for (const o of looked) { o.settings = { ...o.settings }; o.ranges = o.ranges.map((r) => ({ ...r, settings: { ...r.settings } })); }
-  const gapBack = keepGap(settings, looked.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: filamentsOf([o], joined) })), processPreset, types, looked.length < objects.length);
-  if (file && gapBack) issues.push({ severity: 'warning', message: `Materials were changed after ${project.printing.fromFile?.name ?? 'the file'} was opened, and support without a gap could stick to the part now. The usual gap was put back.` });
+  const gapBack = keepGap(settings, looked.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: [...filamentsOf([o], joined), ...later(objectPlate[objects.indexOf(o)]!)] })), processPreset, types, looked.length < objects.length);
+  if (file && gapBack) issues.push({ severity: 'warning', message: `Materials or supports were changed after ${project.printing.fromFile?.name ?? 'the file'} was opened, and support without a gap could stick to the part now. The usual gap was put back.` });
   /** The filament of the support, where it is another one, prints on this plate too. */
   const touching = (on: readonly ObjectInput[]): number[] => (!file && touchedHere(on, { ...processPreset, ...settings }) ? [touchNumber(settings)] : []);
   // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
@@ -465,10 +465,10 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     // What the project says for all its plates is what the first one has.
     projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);
   }
-  // What is rinsed out where two materials share a nozzle is a mix of both, and that makes a part weak: there it never goes inside one.
-  if (!file) plates.forEach((p, k) => {
-    const on = p.objects.map((i) => objects[i]!), shared = [...filamentsOf(on, joined), ...touching(on)].filter((n) => n !== outside?.[k]);
-    if (mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) if (String(o.settings[RINSE] ?? settings[RINSE] ?? '0') === '1') o.settings = { ...o.settings, [RINSE]: '0' };
+  // What is rinsed out where two materials share a nozzle is a mix of both, and that makes a part weak: there it never goes inside one. For an opened file the plan says where.
+  plates.forEach((p, k) => {
+    const on = p.objects.map((i) => objects[i]!), said = file?.rinse[k], shared = [...filamentsOf(on, joined), ...touching(on)].filter((n) => n !== outside?.[k]);
+    if (file ? said && !said.kept : mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) if (String(o.settings[RINSE] ?? settings[RINSE] ?? '0') === '1') o.settings = { ...o.settings, [RINSE]: '0' };
   });
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });

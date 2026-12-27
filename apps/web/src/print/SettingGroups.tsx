@@ -1,7 +1,8 @@
 /** The settings of the Print page in their groups (W-65), the same for a design and for a split model. All are in sight by scrolling. */
 import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { ownPrintDefaults } from '@charm-studio/defaults';
+import type { RinseSaid } from '../printing/contact';
+import { ownPrintDefaults, touchFilamentDefaults } from '@charm-studio/defaults';
 import { glossCounts, isUnchanged, NO_CHANGES, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
 import { MY_NAME_MAX, removeMine, saveMine, useOwnPrint, type MySettings } from '../printing/ownPrint';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -69,12 +70,13 @@ export const SupportRows = ({ h, contact }: { h: SettingsHost; contact?: boolean
   <details className="print-more" data-testid="support-more"><summary><span>More about support</span>{n > 0 && <small>{n} changed</small>}</summary>
     <ChoiceRow h={h} k="support_on_build_plate_only" />
     <NumberRow h={h} k="support_threshold_angle" />
-    {!contact && <><NumberRow h={h} k="support_top_z_distance" /><NumberRow h={h} k="support_interface_top_layers" /><ChoiceRow h={h} k="support_interface_spacing" /></>}
+    {!contact && <><NumberRow h={h} k="support_top_z_distance" /><NumberRow h={h} k="support_interface_top_layers" /><ChoiceRow h={h} k="support_interface_spacing" />
+      {!!h.plan.fromFile?.remade.length && Number(h.base.all.support_top_z_distance) < touchFilamentDefaults.sameLeastMm && <p className="print-hint" data-testid="support-gap-back">Parts whose material or support was changed get the usual gap, else support would stick to them.</p>}</>}
   </details>
 ) : null; };
 /** Where a plate has several colours. `tower`: whether Bambu Studio would make one, which it never does part by part. */
 /** `stops`: why nothing is rinsed out inside the parts, on some plates or on all. */
-export const ChangeRows = ({ h, tower, stops }: { h: SettingsHost; tower: boolean; stops?: { all: boolean; why: string } | null }) => (h.base && h.plan ? <>{tower && <SwitchRow h={h} k="enable_prime_tower" />}<SwitchRow h={h} k="flush_into_infill" note={stops?.why ?? null} off={!!stops?.all} /></> : null);
+export const ChangeRows = ({ h, tower, stops }: { h: SettingsHost; tower: boolean; stops?: RinseSaid | null }) => (h.base && h.plan ? <>{tower && <SwitchRow h={h} k="enable_prime_tower" />}<SwitchRow h={h} k="flush_into_infill" note={stops && !stops.kept ? stops.why : null} off={!!stops?.all} />{stops?.kept && <p className="print-hint" data-testid="rinse-kept">{stops.why}</p>}</> : null);
 
 const at = (id: string): string => `[data-testid="${id}"]`;
 /**

@@ -34,9 +34,9 @@ import type { ShownPiece } from './plates';
 import { printColourWith, useDesignPrint } from './designSource';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
-import { rinseStops } from '../printing/contact';
+import { fileRinse, rinseStops } from '../printing/contact';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
-import { useBase, type SettingsHost } from './SettingRows';
+import { useBase, valueOf, type SettingsHost } from './SettingRows';
 
 /** Short enough for a card; the whole meaning is in the standard and in the older window. */
 const COOKIE_TEXT: Record<ExportQuality, string> = { fast: 'Thick layers, you see them', fine: 'Fine where it shows', ultra: 'Takes much longer', shapes: 'Without print settings' };
@@ -50,6 +50,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const profile = useMemo(() => (shapes || handlesOnly ? null : planFor(inFile ? project : withoutExtras(project), results, catalog, NO_CHANGES)), [project, results, catalog, quality, order, inFile, shapes, handlesOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = useBase(profile, fixed), wanted = useMemo(() => (inFile ? changes : changesOf(project, changes)), [project, changes, inFile]), own = useMemo(() => (known.plan ? fitting(wanted, known.plan.machinePreset, known.process) : wanted), [wanted, known]);
   const host: SettingsHost = { ...known, own, wanted, disabled: exporting, change: (part, key, value) => void runPrinting('Print setting', () => changeDesign(part, key, value, inFile)), setAll: (next) => void runPrinting('Print settings', () => setDesignChanges(next, inFile)) };
+  // Of an opened file with the changes made here, which the saved one is made from.
+  const ofFile = rep.plan?.ok ? rep.plan.plan.fromFile : undefined, rinsing = ofFile ? fileRinse(ofFile.rinse, plates.shown.plates.map((p) => p.plate - 1), valueOf(host, 'flush_into_infill') === '1') : rinseStops(plates.shown.plates, (n) => project.printing.filaments[n - 1]?.type);
   const { costs, now: takes } = useDesignCosts(catalog, wait === null, sliced.none === undefined ? sliced.of : null), shape = usePieceShape((s) => s.shape), strategy = project.printing.optimisation.strategy;
   const subject = designSubject(project), needs = useNeeds(takes, subject);
   // Handles and locks keep the brim of their standard. Their first layer was settled there.
@@ -110,7 +112,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         </Group>
       )}
       <Group title="Order and support">
-        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} stops={rinseStops(plates.shown.plates, (n) => project.printing.filaments[n - 1]?.type)} />} />
+        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} stops={rinsing} />} />
         {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
       </Group>
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}

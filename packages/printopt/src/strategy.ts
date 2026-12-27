@@ -107,6 +107,8 @@ export interface FilePlan {
   flush: { matrix: string[]; multiplier?: string[] } | null;
   /** Parts whose material, or that of the support touching them, is another one than when the file was opened: the gap of the maker may not fit any more. */
   remade: string[];
+  /** By place of the plate: the materials that share a nozzle there though they must not mix, so nothing may be rinsed out inside its parts. `kept`: nothing was changed since, so it stays as its maker chose. */
+  rinse: ({ types: string[]; kept: boolean } | null)[];
 }
 
 export interface FilePlatePlan {
