@@ -69,14 +69,19 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
   which number its entry in My designs has everything. Time only decides for snapshots from before there were numbers.
 - **Not sure means both.** When another window or device went on with the same design, both are kept in My designs, and a line says so. A
   snapshot that is replaced by one of another design is put aside first, unless My designs has all of it.
+- **One write.** The contents of a snapshot, its number and its link to My designs are written together. A design that was only opened, perhaps
+  from another device, never gets the link into a snapshot of an earlier state. An entry that moved apart remembers which one it was, for a
+  snapshot that could not be told any more.
+- **Nothing twice.** Before something is kept beside another design, an entry with the very same contents is used instead.
 - **Not stored is said.** A change counts as stored only after a write that succeeded. When the storage is full, a copy goes to the small store of
   the browser, My designs is still tried, and a message with "Save a file" stays until a write succeeds. If even the small store is full, the
   browser asks before the page closes.
 - **Nothing is deleted while the app starts.** Closing or reloading before the design is back leaves everything that is stored as it is.
-- **Another device.** At the start the folder on the computer is asked first, for at most 1.5 seconds. When it answers later with something newer,
+- **Another device.** At the start the folder on the computer is asked first, for at most 1.5 seconds; after that only what is here is read. When it answers later with something newer,
   a message offers it. What is on screen is never replaced by itself.
 
-`state/neverLost.test.ts` tries all of it with whole windows on two devices, in random orders. A plate is only empty when it was empty before.
+`state/neverLost.test.ts` tries all of it with whole windows on two devices, in random orders, and breaks the start off before each of its writes and
+at moments in between. A plate is only empty when it was empty before.
 
 **The view.** Both tabs use the same cube, Home, Show all, Flat, six sides, plate and colours, at the same place (`ui/ViewCube.tsx`,
 `ui/SixViews.tsx`). The camera goes along with the model. A right drag turns and a middle drag moves in both. A left drag on nothing

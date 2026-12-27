@@ -26,7 +26,10 @@
 - Reloading twice quickly, or closing while the app still starts, no longer deletes the stored design.
 - At the start, a newer state from another device is opened, or offered when that device answers late.
 - A new design whose storing failed could be written over the design of the tab before it. It is kept apart now.
-- GitHub runs the app's browser tests in 7 groups instead of 6: one took 42 of its 45 minutes on main, and ran out of time here.
+- When the page ends in the middle of its start, a newer version from another device is not written over at the next start, the design that was
+  open is on screen again, and nothing is in My designs twice.
+- A folder on the computer that stops answering does not hold up the start.
+- GitHub runs the app's browser tests in 7 groups instead of 6, for at most 75 minutes instead of 45: its machines are sometimes slow.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
   wrongly. Recipes without a turn are as they were.
@@ -65,11 +68,14 @@ On GitHub's slow computers the 3D Editor was once empty after a reload. What was
 closed: a snapshot still being written as the page closes, a page of before that is still closing, and a snapshot that is not there. Each has a
 test that fails on the code before. `newest.test.ts` tries which of the two states is opened, also with another window.
 
-After a fifth review `neverLost.test.ts` runs whole windows of the app on two devices with a folder between them, in random orders: changes, a full
-storage, a clock that jumps both ways, a slow or missing connection, tabs, reloading (also twice), closing and deleting. 1,200 orders passed; 60 of
-them are in the normal run, as each needs memory. On the code before, 8 of its 10 groups and 8 of 9 direct tests fail. It found two more ways
-to lose work, both repaired: a new design written over the one of the tab before, and a copy not offered after a crash because an empty one was newer.
-The kernel and the folder on the computer are stand-ins there. A state that was undone by hand counts as given up.
+After a fifth and sixth review `neverLost.test.ts` runs whole windows of the app on two devices with a folder between them, in random orders:
+changes, a full storage, a clock that jumps both ways, a slow or missing connection, tabs, reloading, crashes, closing, deleting, and starts that
+are broken off. Every state is compared as a whole, sizes too; a warning only excuses the change it was about; and at the end nothing may be in My
+designs twice, or that somebody went on from. 1,020 orders were run here (60 in the normal run, as each needs memory): nothing was lost. In one an
+earlier state was left, rightly, after a warning; the test was corrected for that. The start was also broken off at every moment and before every
+write, in six situations. The kernel and the folder on the computer are stand-ins there. A state that was undone by hand counts as given up.
+What it found is repaired: a new design written over the one of the tab before, a copy not offered after a crash because an empty one was newer,
+a newer copy in the small store that a new window did not look at, and a design that moved apart just before the page ended.
 
 Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
