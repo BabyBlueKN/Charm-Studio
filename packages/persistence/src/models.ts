@@ -18,7 +18,8 @@ export interface ModelCard {
 }
 interface ModelsDB extends DBSchema {
   cards: { key: string; value: ModelCard };
-  files: { key: string; value: { id: string; fileName: string; data: ArrayBuffer } };
+  /** `source`: which file it is, the same for each model made from it; missing: a file of its own. */
+  files: { key: string; value: { id: string; fileName: string; data: ArrayBuffer; source?: string } };
   /** `rev`: how many times other steps were kept; missing (0) in those from before 2026-12-27. */
   recipes: { key: string; value: { id: string; recipe: unknown; rev?: number } };
 }
@@ -48,13 +49,13 @@ export class ModelLibrary {
     return (await (await this.db()).getAll('cards')).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   }
 
-  add(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
-    return withRoom(this.results, () => this.write(fileName, data, name, recipe));
+  add(fileName: string, data: ArrayBuffer, name: string, recipe: unknown, source?: string): Promise<string> {
+    return withRoom(this.results, () => this.write(fileName, data, name, recipe, source));
   }
-  private async write(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
+  private async write(fileName: string, data: ArrayBuffer, name: string, recipe: unknown, source?: string): Promise<string> {
     const id = newId(), tx = (await this.db()).transaction(['cards', 'files', 'recipes'], 'readwrite');
     await Promise.all([
-      tx.objectStore('files').put({ id, fileName, data }),
+      tx.objectStore('files').put({ id, fileName, data, ...(source && { source }) }),
       tx.objectStore('recipes').put({ id, recipe }),
       tx.objectStore('cards').put({ id, name, bytes: data.byteLength, savedAt: new Date().toISOString(), about: '', picture: null }),
       tx.done,
@@ -91,7 +92,7 @@ export class ModelLibrary {
     let name = base;
     for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
     if (card && file) await Promise.all([
-      tx.objectStore('files').put({ ...file, id: own }),
+      tx.objectStore('files').put({ ...file, id: own, source: file.source ?? id }),
       tx.objectStore('recipes').put({ id: own, recipe }),
       tx.objectStore('cards').put({ ...card, ...change, id: own, name, savedAt: new Date().toISOString() }),
     ]);
@@ -99,11 +100,11 @@ export class ModelLibrary {
     return card && file ? { id: own, name } : null;
   }
 
-  async open(id: string): Promise<{ card: ModelCard; fileName: string; data: ArrayBuffer; recipe: unknown; rev: number } | null> {
+  async open(id: string): Promise<{ card: ModelCard; fileName: string; data: ArrayBuffer; recipe: unknown; rev: number; source: string } | null> {
     const tx = (await this.db()).transaction(['cards', 'files', 'recipes']);
     const [card, file, recipe] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('files').get(id), tx.objectStore('recipes').get(id)]);
     await tx.done;
-    return card && file ? { card, fileName: file.fileName, data: file.data, recipe: recipe?.recipe, rev: recipe?.rev ?? 0 } : null;
+    return card && file ? { card, fileName: file.fileName, data: file.data, recipe: recipe?.recipe, rev: recipe?.rev ?? 0, source: file.source ?? id } : null;
   }
 
   async remove(id: string): Promise<void> {

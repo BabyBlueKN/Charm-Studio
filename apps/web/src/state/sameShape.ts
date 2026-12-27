@@ -35,6 +35,8 @@ function markOf(n: SceneNode, p: Project): string {
 }
 const ownOf = (n: SceneNode): string => short(JSON.stringify([n.role, n.filamentId ?? null, n.kind === 'mesh' ? n.paint?.colours.map((c) => c.filamentId) : null]));
 const mirrorOf = (n: SceneNode): string => n.transform.mirror.map((v) => (v ? 1 : 0)).join('');
+/** A shape, a text or a group made in the 3D Editor: in the 3D Splitter it is triangles, so it can never come back as what it was. */
+export const isExact = (s: Sent): boolean => s.mark.startsWith('exact.');
 export const sentOf = (key: string, n: SceneNode, p: Project): Sent => ({
   key, id: n.id, name: n.name, mark: markOf(n, p), own: ownOf(n), mirror: mirrorOf(n), size: n.kind === 'mesh' ? ([...meshSize(n)] as Vec3) : [1, 1, 1], at: [...n.transform.position] as Vec3, turn: [...n.transform.rotation] as Vec3,
 });
@@ -52,12 +54,12 @@ function turnOf(n: SceneNode, was: Sent): Pose {
 const SAME: Pose = [1, 0, 0, 0, 1, 0, 0, 0, 1], near = (a: Pose, b: Pose): boolean => a.every((v, i) => Math.abs(v - b[i]!) < 2e-5);
 
 export type Change = 'none' | 'other' | { pose: Pose };
-/** `apart`: the parts of a split may lie anywhere in the 3D Editor. Hidden parts that were not there before do not count. */
+/** `apart`: the parts of a split may lie anywhere in the 3D Editor. Holes, and hidden parts that were not there before, do not count: they never go along. */
 export function changeOf(project: Project, sent: readonly Sent[], apart: boolean): Change {
   const known = new Set(sent.map((s) => s.id));
-  if (project.rootIds.some((id) => !known.has(id) && project.nodes[id]!.visible)) return 'other';
+  if (project.rootIds.some((id) => !known.has(id) && project.nodes[id]!.visible && project.nodes[id]!.role !== 'hole')) return 'other';
   const nodes = sent.map((s) => project.nodes[s.id]);
-  if (nodes.some((n, i) => !n || n.parentId !== null || mirrorOf(n) !== sent[i]!.mirror || markOf(n, project) !== sent[i]!.mark)) return 'other';
+  if (nodes.some((n, i) => !n || n.parentId !== null || n.role === 'hole' || mirrorOf(n) !== sent[i]!.mirror || markOf(n, project) !== sent[i]!.mark)) return 'other';
   const list = nodes as SceneNode[], turns = list.map((n, i) => turnOf(n, sent[i]!)), pose = turns[0]!;
   if (!turns.every((t) => near(t, pose))) return 'other';
   const same = near(pose, SAME);

@@ -10,7 +10,10 @@ part for each part of the split. `apps/web/src/state/sharedModel.ts` joins the t
 the page stays usable. While one works in a tab, there is no second copy that has to be kept up to date.
 
 **What both had the last time.** For each design one small record (`Both` in `sharedModel.ts`): a mark of the Splitter's steps, and for each
-part its id, name, colours, size, place, turn and mirror as a few letters. No triangles and no pictures. It is also kept after a reload.
+part its id, name, colours, size, place, turn and mirror as a few letters. No triangles and no pictures. It also says which file the model
+was made from (`source`): steps are only ever made again on that file, and Undo in the Editor can bring back another file's shape. It is
+kept after a reload too, in a small store of its own (`LinkLibrary`), with a count for each design: a window that read an older count
+writes nothing, so one that was left open never replaces what a newer one knows.
 Each side is compared with it, never with the other side:
 
 | Changed since | What happens |
@@ -21,6 +24,11 @@ Each side is compared with it, never with the other side:
 | Both, going to the Editor | The design stays in its tab, and the Splitter's parts come in a tab beside it |
 | Both, going to the Splitter | The question below |
 
+**What a hand-over may replace.** There is one place where parts come into a design (`bringIn`). It takes out only the mesh parts that a
+hand-over brought there or took along, by their recorded ids. Just before, it looks again: the same design at the same step, the same opening,
+file, steps and names as when the work began. If anything differs, or if a shape, a text or a group of one's own went along with the
+model, the design stays as it is, and the parts come in a tab beside it as "Toy (2)". Holes and hidden parts are never taken along nor out.
+
 Undo in the Editor brings back parts of an earlier record, and that one is then what is compared with. Moves between the tabs come one
 after the other, and a later one ends the work of the one before.
 
@@ -30,7 +38,8 @@ a copy with a name of its own ("Toy (2)") and one line that says so. The check a
 **From the 3D Editor to the 3D Splitter.**
 - Moved, renamed, or parts of a split laid apart: the model stays as it is. New names of parts come along.
 - Turned or resized as a whole: nine numbers in the steps (`pose` in the recipe). No triangle is copied and the picture stays sharp. Such
-  a recipe has version 3, which older versions of the app refuse; without a turn nothing in a recipe is new.
+  a recipe has version 3, which older versions of the app refuse; without a turn nothing in a recipe is new. A turn or size that could not be
+  read again (a model made thousands of times smaller) is written as a new file instead.
 - Anything else (parts taken away or resized on their own, other colours, exact shapes added): the design is written as a new model file,
   with one colour for each triangle, at most 16 colours, as the 3D Editor has them. Exact shapes are worked out for it first, as finely as
   for an export; when that fails nothing is handed over.
@@ -49,4 +58,4 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
 `ui/SixViews.tsx`). The camera goes along with the model. A right drag turns and a middle drag moves in both. A left drag on nothing
 turns the model in the Splitter and draws a selection box in the Editor, where several parts can be chosen.
 
-**Cookie Cutter.** It has its own designs. One goes to another tab only when it is asked for.
+**Cookie Cutter.** It has its own designs. One goes to another tab only when it is asked for, also by way of the 3D Splitter.

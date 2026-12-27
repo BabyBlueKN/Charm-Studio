@@ -37,7 +37,7 @@ it('keeps the steps of two windows apart: the one that comes second gets a copy'
   expect(await l.open(id)).toMatchObject({ recipe: { cuts: [1] }, rev: 1, card: { about: '2 parts' } });
   const copy = (await l.copy(id, { cuts: [2] }, { about: 'other' }))!;
   expect(copy.name).toBe('Toy (2)');
-  expect(await l.open(copy.id)).toMatchObject({ fileName: 'a.glb', recipe: { cuts: [2] }, rev: 0, card: { about: 'other', bytes: 2 } });
+  expect(await l.open(copy.id)).toMatchObject({ fileName: 'a.glb', recipe: { cuts: [2] }, rev: 0, source: id, card: { about: 'other', bytes: 2 } });
   expect((await l.copy(copy.id, null, {}))!.name).toBe('Toy (3)');
   // Both windows made the same: no copy is needed.
   expect(await l.keep(id, { cuts: [1] }, {}, two)).toBe(true);

@@ -14,6 +14,7 @@
   or "Open in the 3D Editor" on its tab).
 - Nothing is lost when both tabs were changed: the design in the 3D Editor stays in its own tab, and the split comes in one beside it.
   Undo in the 3D Editor, names given in the 3D Splitter, a mirror and a filament colour go along too.
+- Holes, groups, texts and shapes of one's own beside a model stay in the design whatever comes back from the 3D Splitter.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
   wrongly. Recipes without a turn are as they were.
@@ -36,9 +37,14 @@ tests leave the turned sides of the cube out of the smallest-size check, as some
 After an independent review by Codex, `shared-safe.spec.ts` tries what could lose work: a part taken away and then another cut, Undo after
 the parts came over, names, a mirror, a reload after a change and in the middle of going over, a cut that cannot be made again, two browser
 tabs, an exact shape added a moment before, quick changes of tab, and a repaired file. All 14 pass, as do the 3 tests of
-`shared-model.spec.ts`. Seven of them were seen to fail on the code before, for the fault they are about.
+`shared-model.spec.ts`. Nine of them were seen to fail on the code before, for the fault they are about.
 
-Memory was measured with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
+After a second review, `sharedModel.test.ts` runs the app's own code with its workers in up to two windows, and compares corners, volume
+and number of triangles. One test for each of the faults found, all seen to fail on the code before, and 200 random orders of 12 steps (shape, hole,
+group, rename, mirror, undo, cut, change of tab, reload, a second window) with one rule: no part and no stored split goes without a question,
+and every kept design and model opens again. The code before broke that rule in three of the ten groups of orders. The kernel is a stand-in there: exact shapes are boxes.
+
+Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
 
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.

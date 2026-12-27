@@ -4,7 +4,7 @@ import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { viewportRef } from '../state/app';
 import { isModel, toEditor, toSplitter } from '../state/sharedModel';
-import { enterWorkspace, goToPlace, ownWorkspace } from '../state/tabs';
+import { goToPlace, ownWorkspace } from '../state/tabs';
 import { modelInView, viewOfModel } from '../split/model';
 import { APP_TABS, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
@@ -29,7 +29,7 @@ export function goToTab(tab: AppTab): void {
   if (along) void toEditor(seen);
   else if (bring) void toSplitter(seen);
   // Cookie Cutter and the 3D Editor have designs of their own; one is in both only when that was asked for ("Show all tools", "Open in the …").
-  else if (was !== space) (was === 'splitter' || space === 'splitter' ? enterWorkspace : ownWorkspace)(space);
+  else if (was !== space) ownWorkspace(space);
 }
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */

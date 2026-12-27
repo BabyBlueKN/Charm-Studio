@@ -8,7 +8,7 @@ import { poseInFile, type Pose } from './pose';
 import type { CameraView } from '@charm-studio/render';
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
-import type { Vec3 } from '@charm-studio/core';
+import { newId, type Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import type { FilamentSlot } from '@charm-studio/document';
@@ -264,7 +264,7 @@ let desk: Desk | null = null;
 /** Which model the app is busy with: an answer for another one is dropped. */
 let session = 0, lastSession = 0;
 /** The model that was open when another file was chosen. It comes back when that file cannot be opened. */
-let before: { desk: Desk; session: number; state: ModelState } | null = null;
+let before: { desk: Desk; session: number; state: ModelState; source: string } | null = null;
 
 /** The model's worker is gone: closed, or stopped by the browser. */
 class Lost extends Error {}
@@ -361,7 +361,7 @@ export async function openKeptModel(id: string): Promise<void> {
   const { data } = kept, recipe = readRecipe(kept.recipe);
   const problem = recipe ? null : recipeProblem(kept.recipe);
   if (!recipe) toast(`The cuts of this model cannot be read, ${problem ? `because they do not fit together. ${problem}` : 'perhaps because a newer version made them.'} It opens without them as a new copy; the one in your list stays as it is.`, 'warning', 10_000);
-  await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe, kept.rev);
+  await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe, kept.rev, kept.source);
 }
 
 /** The height of the model, ready to be typed. */
@@ -377,12 +377,16 @@ function goToHeight(): void {
 let adding: Promise<void> = Promise.resolve();
 /** Where each opening of a model is kept, and which steps it has seen there last. */
 const places = new Map<number, Seen & { id: string }>();
+/** Which file the open model was made from: the same for every model of that file, also after a reload. */
+let source = '';
+/** An opening that ended: forgotten once all of it is kept, unless it came back. */
+const retire = (ended: number): void => void Promise.all([adding, saving]).then(() => { if (ended !== session && ended !== before?.session) places.delete(ended); });
 /** What a model was when it was closed before its file was written. */
 let closedEarly: { session: number; recipe: Recipe; about: string } | null = null;
 /** While the size is being changed: the steps as they were before, which are kept if the change fails and the model is closed. */
 let lastGood: Recipe | null = null;
 
-async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, known: Recipe | null | ((info: Opened) => Recipe), rev = 0): Promise<void> {
+async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, known: Recipe | null | ((info: Opened) => Recipe), rev = 0, from: string = newId()): Promise<void> {
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
   await adding;
   clearTimeout(note);
@@ -390,12 +394,16 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
     if (!mayLose()) return;
-    before = { desk: desk!, session, state: open };
-  } else desk?.end(); // another file that was still being opened
+    before = { desk: desk!, session, state: open, source };
+  } else {
+    desk?.end(); // another file that was still being opened
+    retire(session);
+  }
   clearTimeout(looking);
   ready = null;
   const me = (session = ++lastSession), mine = (): boolean => me === session;
   desk = newDesk();
+  source = from;
   if (id) places.set(me, { id, rev });
   set({ ...NOTHING, phase: 'opening', inView: true, name, id, busy: 'Opening the model…' });
   try {
@@ -412,7 +420,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (guess) toast(guess, 'info', 12000, { label: 'Change size', run: goToHeight });
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
-    if (!id) adding = add(fileName, data, name, me);
+    if (!id) adding = add(fileName, data, name, me, from);
     remaking = me;
     held = null;
     checkedBefore = r.checked === 1;
@@ -478,14 +486,17 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   }
 }
 
-async function add(fileName: string, data: ArrayBuffer, name: string, me: number): Promise<void> {
+async function add(fileName: string, data: ArrayBuffer, name: string, me: number, from: string): Promise<void> {
   try {
-    const made = await modelLibrary.add(fileName, data, name, recipeNow());
+    const made = await modelLibrary.add(fileName, data, name, recipeNow(), from);
     places.set(me, { id: made, rev: 0 });
     if (me === session) {
       set({ id: made });
       keep(); // with its picture, and anything done while the file was being written
-    } else if (closedEarly?.session === me) await modelLibrary.keep(made, closedEarly.recipe, { about: closedEarly.about });
+    } else if (closedEarly?.session === me) {
+      await modelLibrary.keep(made, closedEarly.recipe, { about: closedEarly.about });
+      closedEarly = null;
+    }
     listChanged();
   } catch {
     if (me === session) set({ unsaved: true });
@@ -506,7 +517,9 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   if (me !== session) return false;
   // From here on this is the model; the one before it is let go.
   before?.desk.end();
+  const ended = before?.session;
   before = null;
+  if (ended !== undefined) retire(ended);
   set({ phase: 'open', tallMm, turns, now: { parts: [partOf(d, [0, 0, 0], 1)], cuts: [] }, past: [], future: [], hidden: [], selected: d.key, kept: [], busy: 'Looking for faults…' });
   const health = await ask((a) => a.check());
   if (me !== session) return false;
@@ -560,12 +573,13 @@ export async function bodiesNow(): Promise<Body[] | null> {
 /** Which opening this is: it stays the same while the model is cut, and is another one when it is opened again. */
 export const openingNow = (): number => session;
 /** Opens a file with steps that are known already, as a new model of the list. The one that was open stays in the list. Gives which opening it is, or null when it did not open. */
-export async function openWith(fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe): Promise<number | null> {
+export async function openWith(fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe, from?: string): Promise<number | null> {
   let mine: number | null = null;
   // Asked for as soon as its file is read: until then the one before is there.
-  await load(fileName, name, () => { mine = session; return Promise.resolve(data); }, null, recipe);
+  await load(fileName, name, () => { mine = session; return Promise.resolve(data); }, null, recipe, 0, from);
   return mine === session && get().phase === 'open' ? mine : null;
 }
+export const sourceNow = (): string => source;
 /** The steps that made what is shown now, without those that wait because they could not be made again (`waiting`). */
 export function stepsNow(): { steps: Recipe; waiting: number } {
   const steps = recipeNow();
@@ -581,12 +595,14 @@ async function withChange(change: Pose): Promise<Pick<Recipe, 'tallMm' | 'turns'
   const { tallMm, turns, pose: had, info } = get(), k = turns % 2 ? 1 : 2, pose = poseInFile(change, turns, had ?? undefined), size = await ask((a) => a.sizeWith(pose));
   return { tallMm: (tallMm / info!.size[k]!) * size[k]!, turns, pose, size };
 }
+/** Whether a model kept with this turn and size opens again: asked the way it is read. */
+const readable = ({ tallMm, turns, pose }: { tallMm: number; turns: number; pose: Pose | null }): boolean => !!readRecipe({ version: recipeVersion(undefined, pose), tallMm, turns, ...(pose && { pose }), cuts: [], names: {} });
 /** Turns or stretches the model that is open, before its first step. False when it did not come to that. */
 export async function reshape(change: Pose): Promise<boolean> {
   // Steps that wait to be made again are a split as well.
   if (get().busy || get().now.cuts.length || get().rest.length || !desk) return false;
   const me = session, to = await withChange(change);
-  if (me !== session || get().busy) return false;
+  if (!readable(to) || me !== session || get().busy) return false;
   await resizeModel(to.tallMm, to.turns, to);
   return me === session && get().pose === to.pose;
 }
@@ -594,24 +610,26 @@ export async function reshape(change: Pose): Promise<boolean> {
 export async function shapeAsBefore({ tallMm, turns, pose = null }: Pick<Recipe, 'tallMm' | 'turns'> & { pose?: Pose | null }): Promise<boolean> {
   if (get().busy || get().now.cuts.length || get().rest.length || !desk) return false;
   const me = session, size = await ask((a) => a.sizeWith(pose ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]));
-  if (me !== session || get().busy) return false;
+  if (!readable({ tallMm, turns, pose }) || me !== session || get().busy) return false;
   await resizeModel(tallMm, turns, { pose, size });
   return me === session && get().pose === pose;
 }
 /** The same file with other steps, as a new model. The one that is open stays in the list. */
 export async function openSteps(steps: Recipe): Promise<number | null> {
-  const was = session, name = get().name, file = await fileNow();
-  return file && was === session ? openWith(file.fileName, name, file.data, () => steps) : null;
+  const was = session, from = source, name = get().name, file = await fileNow();
+  return file && was === session ? openWith(file.fileName, name, file.data, () => steps, from) : null;
 }
 /** The same file turned or stretched, as a new model without the steps of this one, which stays in the list. Null when it did not open. */
 export async function openChanged(change: Pose): Promise<number | null> {
   const was = session, { size: _size, ...to } = await withChange(change);
-  return was === session ? openSteps({ version: 3, ...to, cuts: [], names: {} }) : null;
+  return was === session && readable(to) ? openSteps({ version: 3, ...to, cuts: [], names: {} }) : null;
 }
 /** Where the 3D view looked from, for when it comes back to the same parts. */
-let lastLook: { now: Shown; view: CameraView } | null = null;
-export function leaveLook(view: CameraView): void { lastLook = { now: get().now, view }; }
-export const lookBefore = (): CameraView | null => (lastLook?.now === get().now ? lastLook.view : null);
+let lastLook: { now: WeakRef<Shown>; view: CameraView } | null = null;
+export function leaveLook(view: CameraView): void { lastLook = get().phase === 'none' ? null : { now: new WeakRef(get().now), view }; }
+/** What is still held of models that are closed, for tests. */
+export const stillHeld = (): { look: boolean; places: number } => ({ look: !!lastLook, places: places.size });
+export const lookBefore = (): CameraView | null => (lastLook?.now.deref() === get().now ? lastLook.view : null);
 /** Shows the model from there, now or once its view is there. */
 export function lookAgain(view: CameraView): void {
   leaveLook(view);
@@ -636,10 +654,13 @@ function giveUp(): void {
   if (s.phase === 'open' && !s.id && !s.unsaved) closedEarly = { session, recipe: lastGood ?? recipeNow(), about: aboutNow() };
   lastGood = null;
   desk?.end();
-  const back = s.phase === 'opening' ? before : null;
+  const back = s.phase === 'opening' ? before : null, ended = session;
   before = null;
+  if (!back) lastLook = null;
   desk = back?.desk ?? null;
   session = back?.session ?? ++lastSession;
+  if (back) source = back.source;
+  retire(ended);
   ready = null;
   asked++;
   // A loop that was still being worked out when the model was left: its answer is gone.
