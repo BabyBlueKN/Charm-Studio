@@ -48,7 +48,8 @@ const height = async (page: Page, mm: number) => {
 const cut = async (page: Page, way: 'flat' | 'side', count: number) => {
   await side(page, 'cut', 'model-cut');
   await id(page, `model-cut-${way}`).click();
-  await expect(id(page, 'cut-place').first()).toBeVisible();
+  // A list of places is only there when there are several.
+  await expect(id(page, 'model-cut-go')).toBeEnabled({ timeout: 60_000 });
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(count, { timeout: 60_000 });
   await calm(page);
@@ -118,6 +119,22 @@ test('a split taken back with Undo in the 3D Editor asks, and both stay', async 
   await written(page, (l) => l.length === 2 && l.some((m) => m.cuts.length === 1) && l.some((m) => m.cuts.length === 0));
   await toEditor(page);
   await expect(id(page, 'doc-tab')).toHaveCount(1);
+});
+
+test('a split taken back with Undo in the 3D Editor, kept in the 3D Splitter and cut again: no part is there twice', async ({ page }) => {
+  await openToy(page);
+  await toEditor(page);
+  await toSplitter(page);
+  await cut(page, 'flat', 3);
+  await toEditor(page, 3);
+  await id(page, 'undo').click();
+  await expect.poll(async () => (await parts(page)).length).toBe(1);
+  await id(page, 'tab-splitter').click();
+  await id(page, 'shared-keep').click();
+  await id(page, 'model-part').first().click();
+  await cut(page, 'side', 4);
+  await toEditor(page, 4);
+  expect(await parts(page)).toHaveLength(4);
 });
 
 test('names given in the 3D Splitter show in the 3D Editor', async ({ page }) => {

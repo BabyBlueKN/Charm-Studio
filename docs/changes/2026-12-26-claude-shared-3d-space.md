@@ -33,4 +33,12 @@ the Splitter, and the parts of a split were laid apart on the plate when they ca
 
 Tests that went from a cookie to the 3D Editor by its tab now ask for that from the menu of the design's tab. The six-view and cutting
 tests leave the turned sides of the cube out of the smallest-size check, as some are always narrow; the six views do the same at full size.
+After an independent review by Codex, `shared-safe.spec.ts` tries what could lose work: a part taken away and then another cut, Undo after
+the parts came over, names, a mirror, a reload after a change and in the middle of going over, a cut that cannot be made again, two browser
+tabs, an exact shape added a moment before, quick changes of tab, and a repaired file. All 14 pass, as do the 3 tests of
+`shared-model.spec.ts`. Seven of them were seen to fail on the code before, for the fault they are about.
+
+Memory was measured with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
+and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
+
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.
