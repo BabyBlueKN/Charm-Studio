@@ -151,7 +151,8 @@ export interface ModelState {
   spots: { triangle: number; radiusMm: number }[] | null;
   /** While choosing spots: a loop is drawn around the place instead (`drawing around`), and the place it went around (`area`, the one place). */
   /** `finding`: a loop was drawn and what it goes around is still being worked out. */
-  around: { area: DrawnArea | null; finding?: boolean } | null;
+  /** `fresh`: the place is rebuilt, not only smoothed. */
+  around: { area: DrawnArea | null; finding?: boolean; fresh?: boolean } | null;
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
@@ -554,7 +555,7 @@ function giveUp(): void {
   // A loop that was still being worked out when the model was left: its answer is gone.
   // So are places still being found to show: no answer comes for them any more.
   const marksGone = !!back?.state.marking && back.state.places === null;
-  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area }, ...(marksGone && { marking: null }) } : NOTHING);
+  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area, fresh: back.state.around.fresh }, ...(marksGone && { marking: null }) } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
   // Nor for the line through the dots: the one shown may be for dots as they were before.
   if (back?.state.dots && !seamFits(back.state.dots)) redrawSeam();
@@ -1040,7 +1041,7 @@ export function togglePlace(id: number): void {
   if (marking === 'parts') return showFault(id);
   if (marking) return;
   // The place goes, and an answer for the loop that comes later is not taken.
-  if (around) return void (busy || (asked++, set({ around: { area: null }, places: [] })));
+  if (around) return void (busy || (asked++, set({ around: { area: null, fresh: around.fresh }, places: [] })));
   if (spots && selected) return void showSpots(selected, spots.filter((_, i) => i !== id), null);
   if (!places || (places.length < 2 && !get().mend) || busy) return;
   set({ kept: kept.includes(id) ? kept.filter((k) => k !== id) : [...kept, id], problem: null });
@@ -1331,6 +1332,11 @@ export function startSpots(): void {
   asked++;
   set({ ...IDLE, spots: [], places: [] });
 }
+/** Starts drawing around a crumpled place, to rebuild it. */
+export function startRebuild(): void {
+  startSpots();
+  if (get().spots) set({ around: { area: null, fresh: true } });
+}
 /** Works out where the spots lie. Clicks follow each other, so each waits for the one before. */
 let spotLine: Promise<void> = Promise.resolve();
 function showSpots(part: string, spots: { triangle: number; radiusMm: number }[] | null, click: { from: Vec3; way: Vec3; radiusMm: number } | null): void {
@@ -1380,22 +1386,22 @@ export function drawAround(on: boolean): void {
 export function loopStarted(): void {
   if (!get().around || get().busy) return;
   asked++;
-  set({ around: { area: null }, places: [], kept: [], problem: null });
+  set({ around: { area: null, fresh: get().around!.fresh }, places: [], kept: [], problem: null });
 }
 /** What a loop drawn around a place of a part goes around. A new loop takes the place of the last. */
 export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
   if (!get().around || get().busy) return;
   // The last loop goes at once: until the new one is worked out nothing can be made smooth, and an answer for the last one is not taken.
-  const me = session, turn = ++asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
-  set({ around: { area: null, finding: true }, places: [], kept: [], problem: null });
+  const me = session, turn = ++asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways }, { fresh } = get().around!;
+  set({ around: { area: null, finding: true, fresh }, places: [], kept: [], problem: null });
   spotLine = spotLine.then(async () => {
     if (!still()) return unfound(turn);
     try {
-      const r = await ask((a) => a.area(part, area, ...stopsNow()));
-      if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
+      const r = await ask((a) => fresh ? a.area(part, area, stopsNow()[0], true) : a.area(part, area, ...stopsNow()));
+      if (still()) set({ selected: part, places: r.places, kept: [], around: { area, fresh }, problem: null });
       else unfound(turn);
     } catch (e) {
-      if (still()) set({ around: { area: null }, problem: words(e) });
+      if (still()) set({ around: { area: null, fresh }, problem: words(e) });
       else unfound(turn);
     }
   });
@@ -1403,7 +1409,7 @@ export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
 /** The answer for the last loop came while something else was being done (a save): it is not taken, and nothing is said to be still found. */
 function unfound(turn: number): void {
   const a = get().around;
-  if (turn === asked && a?.finding) set({ around: { area: null } });
+  if (turn === asked && a?.finding) set({ around: { area: null, fresh: a.fresh } });
 }
 const stopsNow = (): [FoldSizes] | [] => (get().spotStops ? [{ ...splitterDefaults.folds }] : []);
 /** Whether smoothing stops at folds and colour lines: what was chosen is shown again so. */
@@ -1681,6 +1687,24 @@ export async function smoothModel(keepColours: boolean): Promise<void> {
     if (cutting === me) cutting = -1;
   }
 }
+/** Rebuilds the place a loop was drawn around. False when it was not done. */
+export async function rebuildModel(): Promise<boolean> {
+  const s = get(), me = session, area = s.around?.area;
+  if (!s.around?.fresh || !area || !s.selected || s.busy) return false;
+  cutting = me;
+  set({ busy: 'Rebuilding the place…', problem: null });
+  try {
+    await make({ part: s.selected, smooth: { spots: [], area, keepColours: false, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }), fresh: true } }, 0);
+    if (me !== session) return false;
+    done(s.selected);
+    return true;
+  } catch (e) {
+    if (me === session) fail(e);
+    return false;
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
 /** `fit`: the other parts make room, so that it still goes back in its place. */
 export async function repairModel(aroundMm: number, fit: boolean): Promise<void> {
   const s = get(), me = session;
@@ -1886,12 +1910,12 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     warn = n > 0;
     said = n ? `The new shape is kept, but the surface goes through itself in ${n} ${n === 1 ? 'place' : 'places'} now. Undo it, or let “Do it all for me” repair it.` : `The new shape is kept${movedWords(r.movedMm)}.`;
   } else if ('smooth' in step) {
-    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles, ...(step.smooth.stops ? [step.smooth.stops] : [])));
+    const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh } = step.smooth; return fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, true) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
     if (me !== session) return null;
     stored = step;
     const p = partOf(r.part, old.way, old.number);
     made = [old.clean ? { ...p, clean: old.clean } : p];
-    said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}${movedWords(r.movedMm)}.`;
+    said = step.smooth.fresh ? `The place is rebuilt${movedWords(r.movedMm)}.` : `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}${movedWords(r.movedMm)}.`;
     smoothMovedMm = r.movedMm;
   } else if ('seam' in step) {
     const r = await ask((a) => a.seamCut(step.part, step.seam.dots, step.seam.groove, step.cleanup !== undefined, undefined, fix)), n = r.plane.normal;
