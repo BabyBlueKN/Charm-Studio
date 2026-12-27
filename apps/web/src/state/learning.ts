@@ -1,12 +1,12 @@
 /**
- * Learning from use, in this browser (W-72a, docs/design/LEARNING.md): where the record of
- * `packages/learning` is kept, what is learned now, and the words for it. Nothing leaves the
- * computer. A learned value is a start value that is shown as one; it never changes a design that is
+ * Learning from use, in this browser (W-72, docs/design/LEARNING.md): where the record of
+ * `packages/learning` is kept, what is learned now, and the words for it. Nothing leaves the person's own
+ * devices: it stays in this browser, and in the folder on their computer where that is on (sharedLists.ts). A learned value is a start value that is shown as one; it never changes a design that is
  * already made, a default of the app or the cookie standard.
  */
 import { create } from 'zustand';
 import { contourDefaults } from '@charm-studio/defaults';
-import { learn, LearningRecord, type Decision, type Learned, type Setting, type Store } from '@charm-studio/learning';
+import { learn, LearningRecord, type Decision, type Learned, type Setting, type Shared, type Store } from '@charm-studio/learning';
 import { version } from '../../package.json';
 
 export const LEARNING_KEY = 'charm-studio:learning';
@@ -19,6 +19,15 @@ const inThisBrowser: Store = {
   },
 };
 const record = new LearningRecord(inThisBrowser);
+
+/** The same on the phone and the computer (sharedLists.ts), when that is on. */
+export const learnedOutside = { changed: (): void => undefined };
+export const learnedNow = (): Shared | null => record.mine;
+export function takeLearned(there: Shared): void {
+  const was = JSON.stringify(record.mine);
+  record.take(there);
+  if (JSON.stringify(record.mine) !== was) changed();
+}
 
 /** `rev` counts changes of the record, so that what shows it reads it again. */
 export const useLearning = create<{ on: boolean; rev: number }>(() => ({ on: record.on, rev: 0 }));
@@ -36,12 +45,13 @@ export function setLearning(on: boolean): boolean {
   // Pictures that were being watched are not any more; what was decided before stays.
   if (ok && !on) for (const f of onForget) f();
   changed();
+  if (ok) learnedOutside.changed();
   return ok;
 }
 
 export function keepDecisions(decisions: readonly Omit<Decision, 'when' | 'app'>[]): void {
   const when = Date.now();
-  if (decisions.length && record.keep(...decisions.map((d) => ({ ...d, when, app: version })))) changed();
+  if (decisions.length && record.keep(...decisions.map((d) => ({ ...d, when, app: version })))) { changed(); learnedOutside.changed(); }
 }
 
 /** What to start with, where the app would start with `rule`; that itself while learning is off. */
@@ -55,6 +65,7 @@ export function forget(about?: string): boolean {
   const ok = record.forget(about);
   if (ok) for (const f of onForget) f(about);
   changed();
+  if (ok) learnedOutside.changed();
   return ok;
 }
 

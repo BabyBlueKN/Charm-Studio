@@ -1,10 +1,11 @@
 /**
- * The filaments, My shapes and the fit tests, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
+ * The filaments, My shapes, the fit tests and what was learned, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
  * browser first, as always; when the server on the owner's computer offers it, they are joined with the files there: what is new
  * comes, and only what was changed here goes. The rule is in joinLists.ts. Nothing waits for it, and without it all works as before.
  */
 import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
+import { isEmptyShared, joinShared, newerShared, readShared, sharedFile, type Shared } from '@charm-studio/learning';
 import { FILAMENTS, type Filament } from '../inventory/filaments';
 import { JOBS } from '../inventory/jobs';
 import { stockNow, stockOutside, stockReady, takeStock } from '../inventory/stock';
@@ -13,16 +14,17 @@ import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type T
 import { fitsOutside, takeFits } from '../printing/fitResults';
 import { toast } from './app';
 import { fitsFile, isShapeId, newerFits, readFits, type Fits } from './joinLists';
+import { learnedNow, learnedOutside, takeLearned } from './learning';
 import { shapeMarks, shapesOutside, shapeText, takeShapes } from './shapeLibrary';
 import { ask, Told } from './sharedAsk';
 
-export type ListKind = 'filaments' | 'shapes' | 'fits';
+export type ListKind = 'filaments' | 'shapes' | 'fits' | 'learned';
 /** The folder gave no answer; its file cannot be read; it has no room; another program holds the file. */
 export type Trouble = 'away' | 'broken' | 'full' | 'open';
 /** What of Filaments.csv cannot be read: some lines, or all of it. */
 export interface FileFaults { bad: BadLine[]; whole: TableFault | null }
 const FINE: FileFaults = { bad: [], whole: null };
-export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null; fits: Trouble | null; file: FileFaults }>(() => ({ offered: false, filaments: null, shapes: null, fits: null, file: FINE }));
+export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null; fits: Trouble | null; learned: Trouble | null; file: FileFaults }>(() => ({ offered: false, filaments: null, shapes: null, fits: null, learned: null, file: FINE }));
 
 /** After the last change (ms), and between two tries (ms). */
 const SOON = 2000, AGAIN = 60_000;
@@ -69,6 +71,23 @@ export async function matchFits(): Promise<void> {
     const mine = newerFits(takeFits(there), there);
     if (!mine.length) return;
     there = fitsOf(await ask('/fits', fitsFile(mine)));
+  }
+}
+
+export async function matchLearned(): Promise<void> {
+  const read = (answer: unknown): Shared => { const s = readShared(answer); if (!s) throw new Error('not a list'); return s; };
+  let answer: unknown;
+  // As for the fit tests: a server from before.
+  try { answer = await ask('/learned'); } catch (e) { if (e instanceof Told && e.code === 404) return; throw e; }
+  let there = read(answer);
+  for (let i = 0; i < ROUNDS; i++) {
+    takeLearned(there);
+    const mine = learnedNow();
+    // What the file would not change by is not sent: entries it has no room for, too.
+    if (!mine || JSON.stringify(sharedFile(joinShared(there, mine))) === JSON.stringify(sharedFile(there))) return;
+    const more = newerShared(mine, there);
+    if (isEmptyShared(more)) return;
+    there = read(await ask('/learned', sharedFile(more)));
   }
 }
 
@@ -122,7 +141,7 @@ export async function matchShapes(): Promise<void> {
   }
 }
 
-const match: Record<ListKind, () => Promise<void>> = { filaments: async () => { await matchFilaments(); await matchPrints().catch(() => undefined); }, shapes: matchShapes, fits: matchFits };
+const match: Record<ListKind, () => Promise<void>> = { filaments: async () => { await matchFilaments(); await matchPrints().catch(() => undefined); }, shapes: matchShapes, fits: matchFits, learned: matchLearned };
 const running = new Map<ListKind, Promise<void>>(), once = new Set<ListKind>(), timers = new Map<ListKind, ReturnType<typeof setTimeout>>();
 function inAWhile(kind: ListKind, ms: number): void {
   clearTimeout(timers.get(kind));
@@ -172,7 +191,8 @@ export function shareLists(signal: AbortSignal): void {
   stockOutside.changed = jobsOutside.changed = () => inAWhile('filaments', SOON);
   shapesOutside.changed = () => inAWhile('shapes', SOON);
   fitsOutside.changed = () => inAWhile('fits', SOON);
-  const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); };
+  learnedOutside.changed = () => inAWhile('learned', SOON);
+  const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); void matchLists('learned'); };
   window.addEventListener('online', now, { signal });
   let last = Date.now();
   const ticks = setInterval(() => {
@@ -185,7 +205,7 @@ export function shareLists(signal: AbortSignal): void {
   signal.addEventListener('abort', () => {
     timers.forEach((t) => clearTimeout(t));
     clearInterval(ticks);
-    stockOutside.changed = jobsOutside.changed = shapesOutside.changed = fitsOutside.changed = () => undefined;
+    stockOutside.changed = jobsOutside.changed = shapesOutside.changed = fitsOutside.changed = learnedOutside.changed = () => undefined;
   });
   now();
 }
