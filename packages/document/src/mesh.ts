@@ -38,6 +38,9 @@ export function meshSize(node: MeshNode): readonly [number, number, number] {
   return size;
 }
 
+/** For a part made in a worker, which has read its size already: it is not read again here. */
+export const knownSize = (node: MeshNode, size: readonly [number, number, number]): void => void sides.set(node, size);
+
 /**
  * The points of a mesh made larger or smaller about its own origin, for each of its directions. The triangles and their
  * colours keep their order. The size is in the points themselves: there is no scale beside them that a reader could miss.

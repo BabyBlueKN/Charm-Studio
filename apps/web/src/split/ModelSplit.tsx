@@ -282,7 +282,7 @@ function View() {
   return (
     <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
-      
+
     </div>
   );
 }

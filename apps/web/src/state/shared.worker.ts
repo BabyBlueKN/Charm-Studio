@@ -1,12 +1,12 @@
 /** The heavy half of `sharedModel.ts`: parts of the 3D Splitter as parts of a design, and parts of a design as one file for the 3D Splitter. */
 import * as Comlink from 'comlink';
-import { createProject, triangles, type MeshNode, type Project } from '@charm-studio/document';
+import { createProject, meshSize, triangles, type MeshNode, type Project } from '@charm-studio/document';
 import { writeGlb, type ColouredBody } from '@charm-studio/io';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import type { Body } from '../split/worker';
 import { addMeshNodes } from './meshNodes';
 import { matchPaint } from './meshPaint';
-import { markOf } from './sameShape';
+import { trianglesMark } from './sameShape';
 import type { Shape } from './read3mf';
 
 /** A part as the 3D Editor has it. `matrix`: where it stands (column-major). A mesh goes by its node, so that its stored triangles and colours count. */
@@ -20,7 +20,7 @@ const api = {
     const project = createProject(title.slice(0, 200)), shapes = bodies.map((b, i): Shape => ({ name: names[i]!, positions: b.positions, indices: b.indices, ...(b.rgb && { rgb: b.rgb }) }));
     project.printing.filaments = [...filaments];
     const made = addMeshNodes(project, shapes, shapes, title, 1, await matchPaint(project, shapes, owned));
-    return { project, ids: made.map(({ node }) => node.id), marks: made.map(({ node }) => markOf(node)) };
+    return { project, ids: made.map(({ node }) => node.id), read: made.map(({ node }) => ({ mark: trianglesMark(node), size: meshSize(node) })) };
   },
   file(parts: Given[]): Uint8Array {
     const bytes = writeGlb(parts.map((p): ColouredBody => {

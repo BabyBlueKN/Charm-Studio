@@ -30,7 +30,7 @@ export function OpenShapes() {
   const [preview, show] = useState<Preview>();
   const [unit, choose] = useState(1);
   /** The size that was chosen, for the file that is being opened. */
-  const taken = useRef(1);
+  const taken = useRef(1), repaired = useRef(false);
   /** Use the print settings of the file, and which of its code. Off until the user says so. */
   const [use, setUse] = useState(false);
   const [code, setCode] = useState<ReadonlySet<string>>(new Set());
@@ -87,8 +87,8 @@ export function OpenShapes() {
           if (data.preview.followup) dialog.current?.showModal();
         } else if ('project' in data) {
           dialog.current?.close();
-          // Colours that came from files beside it are only in the design.
-          if (!companions.length) openedFrom(data.project, file, taken.current);
+          // Colours that came from files beside it, and what was repaired, are only in the design: the 3D Splitter must not get the file as it was.
+          if (!companions.length && !repaired.current) openedFrom(data.project, file, taken.current);
           openShapes(data.project);
           epoch = docStore.loadEpoch;
           if (!pending) stop();
@@ -142,6 +142,7 @@ export function OpenShapes() {
   function open(fix: boolean) {
     show(undefined);
     taken.current = unit;
+    repaired.current = fix;
     worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
   const L = useLengths(), plate = usePlate();

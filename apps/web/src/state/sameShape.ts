@@ -1,30 +1,43 @@
 /** What changed on parts that both the 3D Editor and the 3D Splitter show: nothing, all of it turned or resized, or something else. */
 import { quatFromEulerDeg, type Vec3 } from '@charm-studio/core';
-import { meshSize, type Project, type SceneNode } from '@charm-studio/document';
+import { meshSize, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
 import { times, type Pose } from '../split/pose';
 
-/** A part as it was when both had the same. `key`: its name in the 3D Splitter. */
-export interface Sent { key: string; id: string; name: string; mark: string; size: Vec3; at: Vec3; /** Degrees, as it stood then. */ turn: Vec3 }
+/**
+ * A part as it was when both had the same. `key`: its name in the 3D Splitter. `mark`: its shape and colours, which both sides have; `own`:
+ * what only the 3D Editor knows of it. A few letters each, never the triangles.
+ */
+export interface Sent { key: string; id: string; name: string; mark: string; own: string; size: Vec3; at: Vec3; /** Degrees, as it stood then. */ turn: Vec3; mirror: string }
 
 const marks = new WeakMap<object, string>();
-function sum(text: string, h: number): number {
+function sum(text: string, h = 0x811c9dc5): number {
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return h;
 }
-/** The triangles and the colours of a part in a few letters. Not its size: that is in `meshSize`. */
-export function markOf(n: SceneNode, all: Project['nodes'] = {}): string {
+const short = (text: string): string => (sum(text) >>> 0).toString(36);
+/** The triangles of a mesh with the colours painted on them. Not its size: that is in `meshSize`. */
+export function trianglesMark(n: MeshNode): string {
   let m = marks.get(n);
-  if (!m && n.kind !== 'mesh') {
-    // An exact shape, such as a text on the model: everything of it and of what is in it, but where it stands.
-    const parts: unknown[] = [], add = (id: string): void => { for (const c of Object.values(all)) if (c.parentId === id) { parts.push({ ...c, name: '' }); add(c.id); } };
-    parts.push({ ...n, name: '', transform: { ...n.transform, position: 0 } });
-    add(n.id);
-    return `exact.${(sum(JSON.stringify(parts), 0x811c9dc5) >>> 0).toString(36)}`;
-  }
-  if (!m && n.kind === 'mesh') marks.set(n, (m = [n.positions.length, n.indices.length, (sum(n.indices, 0x811c9dc5) >>> 0).toString(36), n.paint ? (sum(n.paint.of + n.paint.colours.map((c) => c.hex).join(), 0x811c9dc5) >>> 0).toString(36) : ''].join('.')));
-  return m!;
+  if (!m) marks.set(n, (m = [n.positions.length, n.indices.length, short(n.indices), n.paint ? short(n.paint.of + n.paint.colours.map((c) => c.hex).join()) : ''].join('.')));
+  return m;
 }
-export const sentOf = (key: string, n: SceneNode, mark = markOf(n), all?: Project['nodes']): Sent => ({ key, id: n.id, name: n.name, mark: all ? markOf(n, all) : mark, size: n.kind === 'mesh' ? ([...meshSize(n)] as Vec3) : [1, 1, 1], at: [...n.transform.position] as Vec3, turn: [...n.transform.rotation] as Vec3 });
+/** For a part made in a worker, which has read it already. */
+export const knownMark = (n: MeshNode, mark: string): void => void marks.set(n, mark);
+/** The colour a part without painted triangles shows. */
+export const colourOf = (n: SceneNode, p: Project): string => p.printing.filaments.find((f) => f.id === n.filamentId)?.hex ?? n.color;
+function markOf(n: SceneNode, p: Project): string {
+  if (n.kind === 'mesh') return n.paint ? trianglesMark(n) : `${trianglesMark(n)}${colourOf(n, p)}`;
+  // An exact shape, such as a text on the model: everything of it and of what is in it, but where it stands.
+  const parts: unknown[] = [], add = (id: string): void => { for (const c of Object.values(p.nodes)) if (c.parentId === id) { parts.push({ ...c, name: '' }); add(c.id); } };
+  parts.push({ ...n, name: '', transform: { ...n.transform, position: 0 } }, colourOf(n, p));
+  add(n.id);
+  return `exact.${short(JSON.stringify(parts))}`;
+}
+const ownOf = (n: SceneNode): string => short(JSON.stringify([n.role, n.filamentId ?? null, n.kind === 'mesh' ? n.paint?.colours.map((c) => c.filamentId) : null]));
+const mirrorOf = (n: SceneNode): string => n.transform.mirror.map((v) => (v ? 1 : 0)).join('');
+export const sentOf = (key: string, n: SceneNode, p: Project): Sent => ({
+  key, id: n.id, name: n.name, mark: markOf(n, p), own: ownOf(n), mirror: mirrorOf(n), size: n.kind === 'mesh' ? ([...meshSize(n)] as Vec3) : [1, 1, 1], at: [...n.transform.position] as Vec3, turn: [...n.transform.rotation] as Vec3,
+});
 
 const rowsOf = (deg: Vec3): Pose => {
   const [x, y, z, w] = quatFromEulerDeg(deg);
@@ -44,7 +57,7 @@ export function changeOf(project: Project, sent: readonly Sent[], apart: boolean
   const known = new Set(sent.map((s) => s.id));
   if (project.rootIds.some((id) => !known.has(id) && project.nodes[id]!.visible)) return 'other';
   const nodes = sent.map((s) => project.nodes[s.id]);
-  if (nodes.some((n, i) => !n || n.parentId !== null || (n.kind === 'mesh' && n.transform.mirror.some(Boolean)) || markOf(n, project.nodes) !== sent[i]!.mark)) return 'other';
+  if (nodes.some((n, i) => !n || n.parentId !== null || mirrorOf(n) !== sent[i]!.mirror || markOf(n, project) !== sent[i]!.mark)) return 'other';
   const list = nodes as SceneNode[], turns = list.map((n, i) => turnOf(n, sent[i]!)), pose = turns[0]!;
   if (!turns.every((t) => near(t, pose))) return 'other';
   const same = near(pose, SAME);
@@ -55,4 +68,14 @@ export function changeOf(project: Project, sent: readonly Sent[], apart: boolean
     if (off) return 'other';
   }
   return same ? 'none' : { pose };
+}
+
+/** Whether the parts can be replaced with nothing lost that was done to them in the 3D Editor: else its design has to stay. Where they were put and what they are called goes along (`placesOf`). */
+export const untouched = (project: Project, sent: readonly Sent[], apart: boolean): boolean => changeOf(project, sent, apart) === 'none' && sent.every((s) => ownOf(project.nodes[s.id]!) === s.own);
+/** How far each part of `keys` is from where it came: as far as the same part was moved in the 3D Editor. Null for a new part when the others were moved each on its own. */
+export function placesOf(project: Project, sent: readonly Sent[], keys: readonly string[]): Vec3[] | null {
+  const by = sent.map((s) => project.nodes[s.id]!.transform.position.map((v, k) => v - s.at[k]!) as Vec3);
+  const all = by.every((v) => v.every((x, k) => Math.abs(x - by[0]![k]!) < 1e-6)) ? by[0]! : null;
+  const out = keys.map((key) => all ?? by[sent.findIndex((s) => s.key === key)] ?? null);
+  return out.every((v): v is Vec3 => v !== null) ? out : null;
 }

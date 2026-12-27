@@ -264,6 +264,16 @@ export function tabOfDesign(id: string): number | null {
   return null;
 }
 
+/** The open tab that has this project. After a reload the others are only names of My designs: those called `name` are looked into. */
+export async function tabOfProject(id: string, name: string): Promise<number | null> {
+  if (docStore.project.id === id) return useTabs.getState().active;
+  for (const [key, p] of parked) if (!('designId' in p) && p.doc.project.id === id) return key;
+  for (const [key, p] of [...parked]) if ('designId' in p && p.designId && useTabs.getState().tabs.some((t) => t.key === key && t.name === name)) {
+    if ((await readDesign(p.designId).catch(() => null))?.project.id === id) return key;
+  }
+  return null;
+}
+
 /** The entry of an open design became another one, with another name (`sharedDesigns.ts`): its tab goes on with that. */
 export function movedApart(was: KeptLink, link: KeptLink, name: string): void {
   const same = (l: KeptLink | null | undefined) => l?.id === was.id && l.version === was.version;

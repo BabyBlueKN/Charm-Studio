@@ -150,12 +150,20 @@ test('a file opened in the 3D Editor is in the 3D Splitter without opening it ag
   await expect.poll(async () => (await size(page))[0]?.[1]).toBeCloseTo(was![2]!, 0);
   await toSplitter(page);
   await expect.poll(() => note(page)).toContain(`${Math.round(was![1]!)} mm`);
-  // After a reload both still belong together.
+  // After a reload both still belong together: the same part of the same size, not a new one.
   await expect(page.getByText('Kept on this computer')).toBeVisible();
+  const said = await note(page);
+  await toEditor(page);
+  const before = await page.evaluate(() => window.__charmStudio.docStore.project.rootIds), full = await size(page);
+  expect(full[0]![2]).toBeGreaterThan(10);
   await page.waitForTimeout(500);
   await page.reload();
   await toEditor(page);
   await toSplitter(page);
   await expect(id(page, 'model-tab')).toHaveText(/Toy/);
-  await expect(id(page, 'model-size-note')).toContainText(`${Math.round(was![1]!)} mm`);
+  await expect(id(page, 'model-size-note')).toHaveText(said);
+  await toEditor(page);
+  expect(await page.evaluate(() => window.__charmStudio.docStore.project.rootIds)).toEqual(before);
+  expect(await size(page)).toEqual(full);
+  await expect(id(page, 'doc-tab')).toHaveCount(1);
 });

@@ -1,6 +1,6 @@
 import { createProject, identityTransform, packed, scaledPositions, type MeshNode, type Project } from '@charm-studio/document';
 import { describe, expect, it } from 'vitest';
-import { changeOf, sentOf, type Sent } from './sameShape';
+import { changeOf, placesOf, sentOf, untouched, type Sent } from './sameShape';
 
 function mesh(id: string, x: number, h = 40): MeshNode {
   const t = identityTransform();
@@ -10,7 +10,7 @@ function mesh(id: string, x: number, h = 40): MeshNode {
 function design(...nodes: MeshNode[]): { p: Project; sent: Sent[] } {
   const p = createProject('Toy');
   for (const n of nodes) { p.nodes[n.id] = n; p.rootIds.push(n.id); }
-  return { p, sent: nodes.map((n) => sentOf(`0.${n.id}`, n)) };
+  return { p, sent: nodes.map((n) => sentOf(`0.${n.id}`, n, p)) };
 }
 const put = (p: Project, id: string, change: Partial<MeshNode>): Project => ({ ...p, nodes: { ...p.nodes, [id]: { ...(p.nodes[id] as MeshNode), ...change } } });
 
@@ -28,7 +28,7 @@ describe('what the 3D Editor changed', () => {
     (c as { pose: number[] }).pose.forEach((v, i) => expect(v).toBeCloseTo([0, -1, 0, 2, 0, 0, 0, 0, 1][i]!, 5));
   });
   it('a turn that went along already is not one again, and the next one counts from there', () => {
-    const { p } = design(mesh('a', 0)), turned = put(p, 'a', { transform: { ...identityTransform(), rotation: [0, 0, 90] } }), sent = [sentOf('0', turned.nodes['a'] as MeshNode)];
+    const { p } = design(mesh('a', 0)), turned = put(p, 'a', { transform: { ...identityTransform(), rotation: [0, 0, 90] } }), sent = [sentOf('0', turned.nodes['a']!, turned)];
     expect(changeOf(turned, sent, false)).toBe('none');
     const c = changeOf(put(turned, 'a', { transform: { ...identityTransform(), rotation: [0, 0, 180] } }), sent, false) as { pose: number[] };
     c.pose.forEach((v, i) => expect(v).toBeCloseTo([0, -1, 0, 1, 0, 0, 0, 0, 1][i]!, 5));
@@ -54,5 +54,32 @@ describe('what the 3D Editor changed', () => {
     for (const [id, x] of [['a', 0], ['b', 60]] as const) big = put(big, id, { positions: scaledPositions(p.nodes[id] as MeshNode, [2, 2, 2]), transform: { ...identityTransform(), position: [x, 0, 0] } });
     expect(changeOf(big, sent, false)).toMatchObject({ pose: [2, 0, 0, 0, 2, 0, 0, 0, 2] });
     expect(changeOf(put(big, 'b', p.nodes['b'] as MeshNode), sent, true)).toBe('other');
+  });
+  it('a mirror that went along already is not another shape each time', () => {
+    const { p } = design(mesh('a', 0)), mirrored = put(p, 'a', { transform: { ...identityTransform(), mirror: [true, false, false] } }), sent = [sentOf('0', mirrored.nodes['a']!, mirrored)];
+    expect(changeOf(mirrored, sent, false)).toBe('none');
+    expect(changeOf(p, sent, false)).toBe('other');
+    const wide = put(mirrored, 'a', { positions: scaledPositions(mirrored.nodes['a'] as MeshNode, [2, 1, 1]) });
+    expect(changeOf(wide, sent, false)).toMatchObject({ pose: [2, 0, 0, 0, 1, 0, 0, 0, 1] });
+  });
+  it('the colour of a part that has no painted triangles counts, given to it or by its filament', () => {
+    const { p } = design(mesh('a', 0)), plain = put(p, 'a', { paint: undefined }), sent = [sentOf('0', plain.nodes['a']!, plain)];
+    expect(changeOf(plain, sent, false)).toBe('none');
+    expect(changeOf(put(plain, 'a', { color: '#112233' }), sent, false)).toBe('other');
+    const slot = { id: 's', hex: '#abcdef' } as Project['printing']['filaments'][number], given: Project = { ...put(plain, 'a', { filamentId: 's' }), printing: { ...plain.printing, filaments: [slot] } }, other = { ...given, printing: { ...given.printing, filaments: [{ ...slot, hex: '#123456' }] } };
+    expect(changeOf(given, [sentOf('0', given.nodes['a']!, given)], false)).toBe('none');
+    expect(changeOf(other, [sentOf('0', given.nodes['a']!, given)], false)).toBe('other');
+  });
+  it('a part with another filament for a colour of its own is not replaced', () => {
+    const { p, sent } = design(mesh('a', 0)), n = p.nodes['a'] as MeshNode, other = put(p, 'a', { paint: { ...n.paint!, colours: n.paint!.colours.map((c) => ({ ...c, filamentId: 'z' })) } });
+    expect(untouched(p, sent, false)).toBe(true);
+    expect(changeOf(other, sent, false)).toBe('none');
+    expect(untouched(other, sent, false)).toBe(false);
+  });
+  it('new parts go where the ones before were put, and nowhere when those were laid apart', () => {
+    const { p, sent } = design(mesh('a', 0), mesh('b', 30)), at = (q: Project, id: string, x: number): Project => put(q, id, { transform: { ...identityTransform(), position: [x, 0, 0] } });
+    expect(placesOf(at(at(p, 'a', 10), 'b', 40), sent, ['0.a', '0.b.1', '0.b.2'])).toEqual([[10, 0, 0], [10, 0, 0], [10, 0, 0]]);
+    expect(placesOf(at(p, 'b', 90), sent, ['0.b', '0.a'])).toEqual([[60, 0, 0], [0, 0, 0]]);
+    expect(placesOf(at(p, 'b', 90), sent, ['0.a', '0.b.1'])).toBeNull();
   });
 });

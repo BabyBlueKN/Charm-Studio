@@ -15,7 +15,7 @@ import type { FilamentSlot } from '@charm-studio/document';
 import type { FigureWay, PieceShape } from '@charm-studio/bambu3mf';
 import type { OwnValues } from '@charm-studio/printopt';
 import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-studio/io';
-import { ModelLibrary } from '@charm-studio/persistence';
+import { ModelLibrary, type Seen } from '@charm-studio/persistence';
 import { splitResults } from './splitResults';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
@@ -361,7 +361,7 @@ export async function openKeptModel(id: string): Promise<void> {
   const { data } = kept, recipe = readRecipe(kept.recipe);
   const problem = recipe ? null : recipeProblem(kept.recipe);
   if (!recipe) toast(`The cuts of this model cannot be read, ${problem ? `because they do not fit together. ${problem}` : 'perhaps because a newer version made them.'} It opens without them as a new copy; the one in your list stays as it is.`, 'warning', 10_000);
-  await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe);
+  await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe, kept.rev);
 }
 
 /** The height of the model, ready to be typed. */
@@ -375,12 +375,14 @@ function goToHeight(): void {
 }
 /** The file being written to the browser's store, with all that follows from it. */
 let adding: Promise<void> = Promise.resolve();
+/** Where each opening of a model is kept, and which steps it has seen there last. */
+const places = new Map<number, Seen & { id: string }>();
 /** What a model was when it was closed before its file was written. */
 let closedEarly: { session: number; recipe: Recipe; about: string } | null = null;
 /** While the size is being changed: the steps as they were before, which are kept if the change fails and the model is closed. */
 let lastGood: Recipe | null = null;
 
-async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, known: Recipe | null | ((info: Opened) => Recipe)): Promise<void> {
+async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, known: Recipe | null | ((info: Opened) => Recipe), rev = 0): Promise<void> {
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
   await adding;
   clearTimeout(note);
@@ -394,6 +396,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   ready = null;
   const me = (session = ++lastSession), mine = (): boolean => me === session;
   desk = newDesk();
+  if (id) places.set(me, { id, rev });
   set({ ...NOTHING, phase: 'opening', inView: true, name, id, busy: 'Opening the model…' });
   try {
     const data = await read();
@@ -478,6 +481,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
 async function add(fileName: string, data: ArrayBuffer, name: string, me: number): Promise<void> {
   try {
     const made = await modelLibrary.add(fileName, data, name, recipeNow());
+    places.set(me, { id: made, rev: 0 });
     if (me === session) {
       set({ id: made });
       keep(); // with its picture, and anything done while the file was being written
@@ -520,7 +524,7 @@ let roughLooked: Promise<void> = Promise.resolve();
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
-export async function resizeModel(tallMm: number, turns: number, shape?: { pose: Pose; size: Vec3 }): Promise<void> {
+export async function resizeModel(tallMm: number, turns: number, shape?: { pose: Pose | null; size: Vec3 }): Promise<void> {
   if (get().busy || get().now.cuts.length || !desk) return;
   const me = session;
   lastGood = recipeNow();
@@ -555,8 +559,18 @@ export async function bodiesNow(): Promise<Body[] | null> {
 }
 /** Which opening this is: it stays the same while the model is cut, and is another one when it is opened again. */
 export const openingNow = (): number => session;
-/** Opens a file with steps that are known already, as a new model of the list. The one that was open stays in the list. */
-export const openWith = (fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe): Promise<void> => load(fileName, name, () => Promise.resolve(data), null, recipe);
+/** Opens a file with steps that are known already, as a new model of the list. The one that was open stays in the list. Gives which opening it is, or null when it did not open. */
+export async function openWith(fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe): Promise<number | null> {
+  let mine: number | null = null;
+  // Asked for as soon as its file is read: until then the one before is there.
+  await load(fileName, name, () => { mine = session; return Promise.resolve(data); }, null, recipe);
+  return mine === session && get().phase === 'open' ? mine : null;
+}
+/** The steps that made what is shown now, without those that wait because they could not be made again (`waiting`). */
+export function stepsNow(): { steps: Recipe; waiting: number } {
+  const steps = recipeNow();
+  return { steps: { ...steps, cuts: steps.cuts.slice(0, get().now.cuts.length) }, waiting: get().rest.length };
+}
 /** The place of the model in the list, once its file is written there. */
 export async function keptId(): Promise<string | null> {
   await adding;
@@ -569,18 +583,30 @@ async function withChange(change: Pose): Promise<Pick<Recipe, 'tallMm' | 'turns'
 }
 /** Turns or stretches the model that is open, before its first step. False when it did not come to that. */
 export async function reshape(change: Pose): Promise<boolean> {
-  if (get().busy || get().now.cuts.length || !desk) return false;
+  // Steps that wait to be made again are a split as well.
+  if (get().busy || get().now.cuts.length || get().rest.length || !desk) return false;
   const me = session, to = await withChange(change);
   if (me !== session || get().busy) return false;
   await resizeModel(to.tallMm, to.turns, to);
   return me === session && get().pose === to.pose;
 }
-/** The same file turned or stretched, as a new model without the steps of this one, which stays in the list. False when it did not open. */
-export async function openChanged(change: Pose): Promise<boolean> {
-  const was = session, name = get().name, file = await fileNow(), { size: _size, ...to } = await withChange(change);
-  if (!file || was !== session) return false;
-  await openWith(file.fileName, name, file.data, () => ({ version: 1, ...to, cuts: [], names: {} }));
-  return session !== was && get().phase === 'open';
+/** The same for a size and a turn it had before. */
+export async function shapeAsBefore({ tallMm, turns, pose = null }: Pick<Recipe, 'tallMm' | 'turns'> & { pose?: Pose | null }): Promise<boolean> {
+  if (get().busy || get().now.cuts.length || get().rest.length || !desk) return false;
+  const me = session, size = await ask((a) => a.sizeWith(pose ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]));
+  if (me !== session || get().busy) return false;
+  await resizeModel(tallMm, turns, { pose, size });
+  return me === session && get().pose === pose;
+}
+/** The same file with other steps, as a new model. The one that is open stays in the list. */
+export async function openSteps(steps: Recipe): Promise<number | null> {
+  const was = session, name = get().name, file = await fileNow();
+  return file && was === session ? openWith(file.fileName, name, file.data, () => steps) : null;
+}
+/** The same file turned or stretched, as a new model without the steps of this one, which stays in the list. Null when it did not open. */
+export async function openChanged(change: Pose): Promise<number | null> {
+  const was = session, { size: _size, ...to } = await withChange(change);
+  return was === session ? openSteps({ version: 3, ...to, cuts: [], names: {} }) : null;
 }
 /** Where the 3D view looked from, for when it comes back to the same parts. */
 let lastLook: { now: Shown; view: CameraView } | null = null;
@@ -2630,7 +2656,7 @@ const recipeNow = (): Recipe => {
     const { made: _now, ...plain } = c;
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
-  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
+  return { version: recipeVersion(s.pegs, s.pose), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
@@ -2647,19 +2673,33 @@ const aboutNow = (): string => {
   return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'base' in cuts[0]! ? 'With a solid base' : 'Changed' : hollowed(get()) ? 'Hollow' : 'Not cut yet';
 };
 /** The last change that was to be kept. Older ones of the same model still waiting are part of it: on a slow computer their pictures kept the last one waiting, and a page closed then lost it. */
-let lastKeep: { id: string; about: { about?: string } } | null = null;
+let lastKeep: { place: Seen & { id: string }; about: { about?: string } } | null = null;
 let saving = Promise.resolve();
 export function keep(): void {
-  const { id, now, rest } = get();
+  const { id, now, rest } = get(), me = session;
   if (!id) return;
+  const place = places.get(me) ?? { id, rev: 0 };
+  places.set(me, place);
   // While cuts are being made again, the list already says how many parts there are.
   // While a change of size is checked, what is stored stays the steps from before it: kept only once the new size is sure.
-  const recipe = lastGood ?? recipeNow(), about = rest.length ? (lastKeep?.id === id ? lastKeep.about : {}) : { about: aboutNow() }, mine = (lastKeep = { id, about });
-  const still = (): boolean => get().id === id, older = (): boolean => lastKeep !== mine && lastKeep?.id === id;
+  const recipe = lastGood ?? recipeNow(), about = rest.length ? (lastKeep?.place === place ? lastKeep.about : {}) : { about: aboutNow() }, mine: typeof lastKeep = { place, about };
+  lastKeep = mine;
+  const still = (): boolean => me === session, older = (): boolean => lastKeep !== mine && lastKeep?.place === place;
   set({ keeping: true });
   saving = saving.then(async () => {
     if (older()) return;
-    const kept = await modelLibrary.keep(id, recipe, about);
+    let kept = await modelLibrary.keep(place.id, recipe, about, place);
+    if (kept === 'changed') {
+      // Another window kept other steps of this model: both stay, this one under a name of its own from now on.
+      const own = await modelLibrary.copy(place.id, recipe, about);
+      if (own) {
+        const was = still() ? get().name : own.name;
+        Object.assign(place, { id: own.id, rev: 0 });
+        if (still()) set({ id: own.id, name: own.name });
+        toast(`“${was}” was also changed in another window. What you did here is kept as “${own.name}”.`, 'info', 10_000);
+      }
+      kept = !!own;
+    }
     if (still()) {
       set({ unsaved: !kept, ...(!older() && { keeping: false }) });
       if (!kept) toast('This model was deleted from the list, so changes to it are no longer kept.', 'warning');
@@ -2674,7 +2714,7 @@ export function keep(): void {
     } catch {
       /* a picture is only nice to have */
     }
-    if (picture) await modelLibrary.keep(id, recipe, { ...about, picture });
+    if (picture) await modelLibrary.keep(place.id, recipe, { ...about, picture }, place);
   }).catch((e: unknown) => {
     if (still()) set({ unsaved: true, ...(!older() && { keeping: false }) });
     toast(`The last change could not be kept: ${words(e)}`, 'warning');
