@@ -35,6 +35,7 @@ import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
 export interface Opened {
@@ -1947,6 +1948,8 @@ const api = {
     const mesh = part(key), { bits, thinMm } = splitterDefaults.planFix;
     return planLook(mesh, objects, await paintOn(mesh), { ...bits, thinMm });
   },
+  /** How large each part of the plan is, by its skin. */
+  planSizes: (key: string, parts: { object: string; on: boolean }[]): (Box | null)[] => skinBoxes(part(key), parts),
   /** Gets ready what the first click needs, some seconds on a large model. */
   async planReady(key: string): Promise<void> { await objectsOf(key); await paintOn(part(key)); },
   /** The dots on an edge of a part of the plan that is an area, the longest edge first, and how many edges it has. */

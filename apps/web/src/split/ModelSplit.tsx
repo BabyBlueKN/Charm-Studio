@@ -24,6 +24,8 @@ import { ReadySection, useReadyShape } from './ReadySection';
 import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
+import { PlanSize } from './PlanSize';
+import { useSizesView } from './sizesView';
 import { useWalkView } from './WalkPanel';
 import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
@@ -272,6 +274,7 @@ function View() {
   useToolView(view);
   useTouchView(view);
   useWalkView(view);
+  useSizesView(view, !!dots || !!plane || !!tool || touching || !!dividing || drawing || !!plan?.edit);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
@@ -630,7 +633,7 @@ function HollowSection() {
 }
 /** The parts, small, above every step: a click chooses one. */
 function PartsList() {
-  const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
+  const s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
   const { parts } = s.now, tints = partTints(parts);
   const list = useRef<HTMLUListElement>(null);
   // What is chosen is always in sight in it.
@@ -654,7 +657,7 @@ function PartsList() {
                 <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
                   <i style={{ background: tints.get(p.key) }} aria-hidden="true" />
                   <span>{name}</span>
-                  <small>{L.size([p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]], 0)}</small>
+                  <small><PlanSize box={p} about={false} testId="part-size" /></small>
                   {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}
                 </button>
               )}

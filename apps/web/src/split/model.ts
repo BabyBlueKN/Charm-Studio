@@ -23,6 +23,7 @@ import { touchSizes, type TouchStep } from './recipe';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
+import { sizeOf, tooLarge } from './partSize';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -341,7 +342,6 @@ export function closedWhileWorking(): string | null {
 // The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
 const BROKEN = /unreachable|aborted\(|memory access out of bounds|table index is out of bounds|allocation failed|out of memory/i;
 /** Fits on the plate lying on some side. */
-const fitsSomeWay = ([x, y, z]: Vec3, plate: PlateSize): boolean => [[x, y, z], [x, z, y], [y, z, x]].some((v) => fitsHow(v as Vec3, plate) !== null);
 const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error && BROKEN.test(e.message));
 /** Nothing more can be done after this one. */
 const stops = (e: unknown): boolean => fatal(e) || (e instanceof Error && OUT_OF_MEMORY.test(e.message));
@@ -2960,6 +2960,8 @@ let planIds = 0;
 const planId = (): string => `p${++planIds}`;
 /** The objects of the plan, blank where a part is not in it. */
 export const shownObjects = (plan: Pick<PlanState, 'items'>): string[] => plan.items.map((i) => (i.on ? seamObject(i) : ''));
+/** Each part with the skin it takes, also when it is not ticked. */
+export const plannedParts = (items: readonly PlanItem[]): { object: string; on: boolean }[] => items.map((i) => ({ object: seamObject(i), on: i.on }));
 let showing = 0, clicks: Promise<void> = Promise.resolve(), editNo = 0;
 /** The plan being drawn, so that what waits for the app to be quiet also waits for it. */
 export let planDrawn: Promise<void> = Promise.resolve();
@@ -3497,7 +3499,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
     cutsOf.set(get().now.parts, cut);
     set((n) => ({ cutPlans: n.cutPlans + 1 }));
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
-    const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
+    const big = get().now.parts.filter((p) => tooLarge(sizeOf(p), plan.plate));
     if (!quiet || skipped.length || over.length || stayed.length) toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it is' : 'they are'} tiny and held in from all around: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
     checkAfterPlan(cutOff);
     return cut;

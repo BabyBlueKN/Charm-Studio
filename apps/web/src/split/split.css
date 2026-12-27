@@ -343,3 +343,5 @@
 .walk-tools .btn { min-width: 0; margin: 0; padding-inline: 4px; white-space: nowrap; }
 .walk-foot .btn { flex: 1; margin: 0; }
 @media (pointer: coarse) { .walk .icon-btn { width: 44px; height: 44px; } }
+.too-large { color: var(--warn-text); font-weight: 600; }
+.walk-size { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }

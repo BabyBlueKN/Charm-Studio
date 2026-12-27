@@ -22,6 +22,8 @@ import { GOAL_NAMES } from './goals';
 import { layVerdict, layWords, touchWords } from './layWords';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
+import { PlanSize } from './PlanSize';
+import { usePlanSizes } from './sizesView';
 
 const GRAMS_PER_CM3 = standDefaults.filaments[splitterDefaults.filaments.type].gramsPerCm3;
 /** Less than this inside a closed room is the rounding of a roof. */
@@ -80,7 +82,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
 function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoice['all']; blocked: boolean; onCut: () => Promise<void> }) {
   const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
   const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
-  const usual = useModel((m) => m.pegs.gapMm);
+  const usual = useModel((m) => m.pegs.gapMm), boxes = usePlanSizes((p) => p.boxes);
   // What is not worth it on its own stands under one line, opened when one of it is taken (CX-68).
   const folded = items.flatMap((i, k) => (savesLittle(i) ? [k] : [])), fold = folded.length > 1, [rest, setRest] = useState(false), showAll = rest || folded.some((k) => items[k]!.on);
   let shade = 0;
@@ -101,16 +103,16 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     );
   }
   if (plan.walk || plan.cut) return <WalkPanel tints={tints} />;
-  const locks = items.filter((i) => i.locked && i.on).length;
+  const locks = items.filter((i) => i.locked && i.on).length, point = (i: number | null): void => { lightPlanItem(i); usePlanSizes.setState({ at: i === null ? null : items[i]!.id }); };
   const row = (item: PlanState['items'][number], i: number) => { const held = blocked || !!item.locked; return (
-    <li key={i} data-testid="plan-item" onPointerEnter={() => lightPlanItem(i)} onPointerLeave={() => lightPlanItem(null)} onFocus={() => lightPlanItem(i)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) lightPlanItem(null); }}>
+    <li key={i} data-testid="plan-item" onPointerEnter={() => point(i)} onPointerLeave={() => point(null)} onFocus={() => point(i)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) point(null); }}>
       <label className="plan-take">
         <input type="checkbox" checked={item.on} disabled={held} aria-label={`Cut off ${item.name || `part ${i + 1}`}`} onChange={(e) => setPlanItem(i, { on: e.target.checked })} />
         <span className="swatch" style={{ background: tints[i] }} aria-hidden />
       </label>
       <span className="plan-what">
         {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
-        {planShort(item) && <small>{planShort(item)}</small>}
+        {(planShort(item) || boxes[item.id]) && <small>{boxes[item.id] && <PlanSize box={boxes[item.id]!} />}{boxes[item.id] && planShort(item) && ' · '}{planShort(item)}</small>}
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
       <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>

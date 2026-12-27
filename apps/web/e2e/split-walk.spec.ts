@@ -16,6 +16,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/walk-${name}.png` }); };
 const id = (page: Page, i: string) => page.getByTestId(i);
+const SIZE = /^(Too large: )?about \d+\.\d × \d+\.\d × \d+\.\d mm$/, box = (page: Page) => page.locator('.parts-canvas').getAttribute('data-sizes');
 async function doll(): Promise<Buffer> {
   const { mesh: { positions: p, indices: x }, rgb } = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3 }), v: string[] = [], f: string[] = [];
   x.forEach((c, i) => {
@@ -69,10 +70,14 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   const of = async (name: string) => (await items(page)).find((i) => i.name === name)!, hair = async () => (await of('Long hair')).object, was = await hair();
 
   // The edge out by a slider, back to nothing, and by one step of Undo.
+  const size = await id(page, 'walk-size').innerText();
+  expect(size).toMatch(SIZE);
   await id(page, 'walk-edge').fill('1');
   await id(page, 'walk-edge').press('Enter');
   await settled(page);
   const wide = await hair();
+  // The size goes with the edge.
+  await expect(id(page, 'walk-size')).not.toHaveText(size);
   expect(wide).not.toBe(was);
   await id(page, 'walk-edge').fill('0');
   await id(page, 'walk-edge').press('Enter');
@@ -189,10 +194,20 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
     const name = await row.locator('.plan-name').inputValue(), box = row.getByRole('checkbox').first();
     if ((await box.isEnabled()) && (await box.isChecked()) !== /sleeve|Hair$/.test(name)) await box.click();
   }
+  // Every part says how large it is before anything is cut, and the one pointed at has a box with its measures.
+  for (const row of await id(page, 'plan-item').all()) if (await row.locator('.plan-name').evaluate((e) => e.tagName === 'INPUT')) await expect(row.getByTestId('plan-size')).toHaveText(SIZE);
+  await id(page, 'plan-item').first().hover();
+  await expect.poll(() => box(page)).toMatch(/\d mm × .*\d mm/);
+  await shot(page, 'plan-sizes');
   await id(page, 'plan-cut').click();
   await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
   const parts = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string), s = useModel.getState(); return s.now.parts.map((p: { key: string; volumeMm3: number }) => [s.names[p.key] ?? '', p.key, p.volumeMm3]) as [string, string, number][]; }), was = await parts();
+  await expect(id(page, 'part-size')).toHaveCount(was.length);
+  await expect(id(page, 'part-size').first()).toHaveText(/^\d+\.\d × \d+\.\d × \d+\.\d mm$/);
+  await id(page, 'model-part').nth(1).click();
+  await expect.poll(() => box(page)).toBe((await id(page, 'part-size').nth(1).innerText()).replace(' mm', '').split(' × ').map((v) => `${v} mm`).join(' × '));
+  await shot(page, 'part-sizes');
   await side(page, 'cut', 'model-auto');
   await id(page, 'walk-cut').click();
   await expect(id(page, 'walk')).toBeVisible();

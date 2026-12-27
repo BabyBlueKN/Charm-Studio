@@ -7,11 +7,13 @@ import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
+import { PlanSize } from './PlanSize';
+import { usePlanSizes } from './sizesView';
 import { Either } from './ToolFrame';
 
 export function WalkPanel({ tints }: { tints: readonly string[] }) {
   const plan = useModel((s) => s.plan)!, blocked = useModel((s) => !!s.busy), w = useWalk(), { edgeRangeMm, brushRangeMm, stepMm } = splitterDefaults.planFix;
-  const at = itemAt(plan, plan.walk), item = plan.items[at], stop = w.stops[w.at], doubt = stop?.id === plan.walk ? stop?.doubt : undefined, doubts = w.stops.filter((s) => s.doubt).length, head = useRef<HTMLDivElement>(null);
+  const at = itemAt(plan, plan.walk), item = plan.items[at], stop = w.stops[w.at], doubt = stop?.id === plan.walk ? stop?.doubt : undefined, doubts = w.stops.filter((s) => s.doubt).length, head = useRef<HTMLDivElement>(null), box = usePlanSizes((p) => p.boxes[plan.walk ?? '']);
   useEffect(() => { head.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
   const undo = <button type="button" className="icon-btn" title="Undo" aria-label="Undo the last correction" disabled={blocked || !(plan.back?.length || w.waiting)} data-testid="walk-undo" onClick={() => stepPlan('back')}><Undo2 aria-hidden /></button>, redo = <button type="button" className="icon-btn" title="Redo" aria-label="Redo the correction" disabled={blocked || !plan.forth?.length} data-testid="walk-redo" onClick={() => stepPlan('forth')}><Redo2 aria-hidden /></button>;
   const cancel = plan.cut ? <button type="button" className="btn" disabled={blocked} data-testid="walk-leave" title="Leaves the cut parts as they were" onClick={dropPlan}>Cancel</button> : null;
@@ -38,6 +40,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
         <input className="plan-name" value={item.name} disabled={blocked} aria-label="Name of this part" data-testid="walk-name" onChange={(e) => setPlanItem(at, { name: e.target.value })} />
         <button type="button" className="icon-btn" aria-pressed={!!item.locked} disabled={blocked} title={item.locked ? 'Locked: it stays exactly as it is' : 'Lock this part, so that it stays exactly as it is'} aria-label="Lock this part" data-testid="walk-lock" onClick={() => lockPlanItem(item.id, !item.locked)}>{item.locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}</button>
       </div>
+      {box && <p className="walk-size"><PlanSize box={box} testId="walk-size" /></p>}
       {doubt && (
         <div className="walk-doubt" data-testid="walk-doubt">
           <p><TriangleAlert aria-hidden /> {doubt.words}</p>
