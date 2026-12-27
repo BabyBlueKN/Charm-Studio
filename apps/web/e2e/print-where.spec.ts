@@ -96,14 +96,17 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await shot(id(page, 'hold-fine'), 'hold-after');
   await settle(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'hold-remove').click();
+  await expect(warning).toBeVisible({ timeout: 90_000 });
+  await id(page, 'hold-fix').click();
+  await expect(id(page, 'hold-fine')).toBeVisible({ timeout: 90_000 });
+  await laid(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
   if (SHOTS) await d.saveAs(`${SHOTS}/post.3mf`);
   const cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
   expect(cfg).toContain('value="Joined foot"');
   expect(cfg).toContain('key="brim_object_gap" value="0"');
-  await id(page, 'hold-remove').click();
-  await expect(warning).toBeVisible({ timeout: 90_000 });
 });
 
 /** Two legs with a bar across, 40 mm tall; the lower half of one leg is cut off. What is left stands on the other, with a hidden face that hangs. */
@@ -166,6 +169,11 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await split(page);
+  // With loose pegs, as splits from before 2026-12-22 have them.
+  await side(page, 'join', 'model-pegs');
+  await id(page, 'join-all-peg').click();
+  await page.evaluate(async () => { const at = '/src/split/model.ts', { useModel } = (await import(/* @vite-ignore */ at)) as { useModel: { setState: (f: (s: { pegs: object }) => object) => void } }; useModel.setState((s) => ({ pegs: { ...s.pegs, layout: 1 } })); });
+  await expect(id(page, 'pegs-found')).toContainText(/loose peg/, { timeout: 90_000 });
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
@@ -182,7 +190,8 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   };
   // Everything that is printed, the loose pegs among it: nothing may be lost or made twice.
   const whole = (await file(1))[0]!.parts.sort();
-  expect(whole.length).toBeGreaterThan(2);
+  expect(whole).toHaveLength(3);
+  expect(whole.some((n) => n.startsWith('Pegs ('))).toBe(true);
   await expect(id(page, 'goes-where')).toHaveCount(1);
   await id(page, 'two-on').check();
   const sides = id(page, 'two-side'), count = (k: number) => sides.nth(k).getByTestId('two-part').count();

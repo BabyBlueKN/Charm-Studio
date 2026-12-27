@@ -38,7 +38,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
     <>
       {lists.map(({ plates: on, rows }) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
-          <caption>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
+          <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
           <tbody>
             {rows.map((r) => {
               const f = filaments[r.filament - 1];

@@ -82,4 +82,9 @@ describe('one job for laying, checking and saving', () => {
   it('says for which plates a filament is in the AMS and for which it hangs outside', () => {
     expect(loadLists([{ filaments: [1], outside: null }, { filaments: [1, 2], outside: 1 }], 4)).toEqual([{ plates: [0, 1], rows: [{ filament: 1, slot: 1, on: [0] }, { filament: 2, slot: 2 }, { filament: 1, slot: null, on: [1] }] }]);
   });
+  it('counts on the support of Bambu Studio for what leans, unless a part has none', () => {
+    const lean = block('Lean', [12, 12, 10]), arm = box([0, 0, 9], [40, 12, 20]), n = lean.positions.length / 3, whole = { ...lean, positions: [...Array.from(lean.positions), ...arm.positions], indices: [...Array.from(lean.indices), ...arm.indices.map((i) => i + n)] };
+    const { support: _, ...held } = whole, need = (p: FigurePart) => good(make([p], { layoutOnly: true })).holds![0]!.need;
+    expect([need(held), need(whole)]).toEqual(['ok', 'foot']);
+  });
 });
