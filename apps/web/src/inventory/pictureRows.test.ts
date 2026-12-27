@@ -53,6 +53,22 @@ describe('a picture of an order', () => {
     expect(readRows([line(0, [[0, '2x Bambu PLA Matte Plum']])], cat).rows[0]!.item.rolls).toBe(2);
     expect(readRows([line(0, [[0, 'Filament'], [600, 'Qty'], [900, 'Price']]), line(40, [[0, 'Bambu PLA Matte Plum'], [780, '6'], [900, '$19.99']])], cat).rows[0]!.item.rolls).toBe(6);
   });
+  /** Rows of an order with a coloured square before each: the squares are read as high letters. */
+  const squares = (noise: number): Line[] => ([['PLA Basic', 'Jade White (10100)', '3', '$59.97'], ['PLA Matte', 'Plum (11204)', '1', '$21.99'], ['PLA Silk+', 'Baby Blue (13603)', '2', '$49.98'], ['PETG HF', 'Black (33102)', '1', '$18.99']] as const).flatMap(([name, colour, n, price], i) => {
+    const y = 93 * i, l = line(y + 9, [[80, name]]), high = (text: string, x: number, t: number) => ({ text, sure: 45, box: [x, t, x + 24, t + noise] as Box });
+    return [{ ...l, words: [high('N', 40, y), ...l.words] }, line(y + 22, [[820, `x ${n}`], [900, price]]), (() => { const c = line(y + 40, [[80, `${colour} / Filament with spool / 1 kg`]]); return { ...c, words: [high('hs', 0, y + 30), ...c.words] }; })()];
+  });
+  it('is not misled by the letters it sees in small pictures', () => {
+    expect(readRows(squares(45), cat).rows.map((r) => [r.item.colour, r.item.rolls, r.total ?? r.cost, r.unsure])).toEqual([['Jade White', 3, '$59.97', []], ['Plum', 1, '$21.99', []], ['Baby Blue', 2, '$49.98', []], ['Black', 1, '$18.99', []]]);
+  });
+  it('marks a row that has the numbers of two', () => {
+    const [r] = readRows([line(0, [[0, 'Bambu PLA Matte Plum 1kg'], [700, 'x 1'], [820, '$21.99']]), line(26, [[700, 'x 2'], [820, '$49.98']])], cat).rows;
+    expect(r!.unsure.join()).toContain('1 and 2');
+    const [two] = readRows([line(0, [[0, 'Bambu PLA Matte'], [700, 'x 1']]), line(26, [[0, 'Plum (11204) / Marine Blue (11600)']])], cat).rows;
+    expect(two!.unsure.join()).toContain('11204 and 11600');
+    // The sign before the number is easily read twice.
+    expect(readRows([line(0, [[0, 'Bambu PLA Matte Plum 1kg'], [700, 'Xx 2']])], cat).rows[0]!.item.rolls).toBe(2);
+  });
   it('reads what a roll weighs, and says when that is in doubt', () => {
     for (const [t, grams] of [['1 kg', 1000], ['1,000 g', 1000], ['1.000 g', 1000], ['0.75 kg', 750], ['0,250 kg', 250], ['250g', 250], ['1kg spool, 1000 g', 1000]] as const) expect(weightIn(t), t).toEqual({ grams, unsure: null });
     for (const [t, grams] of [['1 250 g', 250], ['1 kg and 250 g', 1000], ['5 g', 5], ['0.001 g', 1]] as const) { const w = weightIn(t)!; expect([w.grams, !!w.unsure], t).toEqual([grams, true]); }

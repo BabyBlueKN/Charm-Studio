@@ -2,6 +2,7 @@
  * Made-up pictures of filament orders for the reader (W-71): shops, people, numbers and prices do not exist. They are pages that a browser draws and
  * photographs when they are needed, so that no picture is in the repository. `what` is what has to be read from each.
  */
+import { readFileSync } from 'node:fs';
 import type { Browser } from '@playwright/test';
 
 /** `brand` and `colour` as they have to stand in the list; `product` without the brand. */
@@ -141,9 +142,18 @@ TOTAL              $139.78</pre><div style="text-align:center;margin-top:14px">T
     html: page(`<h1 style="font-size:20px">Your order has shipped</h1><p class="s">December 15, 2026</p>${[['Polymaker PolyLite PLA 1.75mm', 'Black / 1kg', 1, '22.99'], ['Overture PLA 1.75mm', 'White / 1kg', 2, '15.49']].map(([t, c, n, p], i) => `<div style="display:flex;gap:12px;padding:14px 0"><div class="pic" style="${hue(i + 3)}"></div><div class="grow"><b>${t} × ${n}</b><br><small>${c}</small></div><div>$${p}</div></div>`).join('')}`, true) },
 ];
 
-export async function drawPicture(browser: Browser, p: OrderPicture): Promise<Buffer> {
+/**
+ * The letters of every picture in another font, since a page looks otherwise on each computer: PICTURE_FONT=Verdana, or the files of one that is not installed,
+ * regular and bold: PICTURE_FONT=a.ttf,b.ttf.
+ */
+function inFont(font: string): string {
+  const files = font.split(',').filter((f) => /\.ttf$/i.test(f)), face = files.map((f, i) => `@font-face{font-family:Other;font-weight:${i ? 700 : 400};src:url(data:font/ttf;base64,${readFileSync(f).toString('base64')})}`).join('');
+  return `${face}*{font-family:${files.length ? 'Other' : `"${font}"`}!important}`;
+}
+export async function drawPicture(browser: Browser, p: OrderPicture, font = process.env.PICTURE_FONT): Promise<Buffer> {
   const c = await browser.newContext({ viewport: { width: p.width, height: p.height ?? 600 }, deviceScaleFactor: p.scale ?? 1 }), page_ = await c.newPage();
   await page_.setContent(p.html);
+  if (font) { await page_.addStyleTag({ content: inFont(font) }); await page_.evaluate(() => document.fonts.ready.then(() => undefined)); }
   const out = await page_.screenshot({ fullPage: !p.height, ...(p.jpeg ? { type: 'jpeg', quality: p.jpeg } : {}) });
   await c.close();
   return out;

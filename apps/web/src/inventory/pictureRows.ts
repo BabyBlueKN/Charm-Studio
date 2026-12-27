@@ -41,6 +41,9 @@ export function rowsOfLines(lines: readonly Line[]): Row[] {
       // Lines and pictures are read as dashes and single signs that nobody wrote.
       const good = part.filter((w) => /[\p{L}\d]/u.test(w.text) || (/^[+×]$/.test(w.text) && part.length > 1));
       part = [];
+      // The small picture of a thing is read as a letter or two before its name, far higher than print: they would move where the name begins, and join two things.
+      const print = median(good.filter((w) => w.text.replace(/[^\p{L}\d]/gu, '').length > 2).map((w) => w.box[3] - w.box[1]));
+      while (print && good[0]!.text.length < 3 && good[0]!.box[3] - good[0]!.box[1] > 1.5 * print) good.shift();
       if (!good.length) return;
       const box = span(good.map((w) => w.box)), high = median(good.map((w) => w.box[3] - w.box[1]));
       pieces.push({ words: good, text: good.map((w) => w.text).join(' '), box, high, mid: (box[1] + box[3]) / 2, slope, wide: box[2] - box[0] });
@@ -193,7 +196,7 @@ const lostPoint = (pieces: readonly Piece[]): Piece[] => pieces.map((p) => {
   return pieces.some((o) => moneyIn(o.text).some((m) => { const k = m.n / n; return Math.round(k) >= 1 && k <= 20 && Math.abs(k - Math.round(k)) < 0.002; })) ? { ...p, text: n.toFixed(2) } : p;
 });
 const rollsSaid = (s: string): number | null => {
-  const m = /^(\d{1,2}) of:/iu.exec(s) ?? /^(\d{1,2}) ?[x×] ?(?=\p{L}{2})/iu.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?@/u.exec(s) ?? new RegExp(`(?<![\\p{L}])${QTY}\\W{0,3}(\\d{1,2})(?![\\d.,])`, 'iu').exec(s) ?? /^[x×»*]\s?(\d{1,2})$/iu.exec(s) ?? /^(\d{1,2})\s?[x×]$/iu.exec(s) ?? /^[-–—−]?\s?(\d{1,2})\s?\+$/u.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?[x×]\s?[$€£]?\d+[.,]\d\d/iu.exec(s) ?? /(?<![\d.,])(\d{1,2}) (?:rolls|spools)\b/iu.exec(s) ?? /(?<=\s)[x×]\s?(\d{1,2})$/iu.exec(s);
+  const m = /^(\d{1,2}) of:/iu.exec(s) ?? /^(\d{1,2}) ?[x×] ?(?=\p{L}{2})/iu.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?@/u.exec(s) ?? new RegExp(`(?<![\\p{L}])${QTY}\\W{0,3}(\\d{1,2})(?![\\d.,])`, 'iu').exec(s) ?? /^[x×»*]{1,2}\s?(\d{1,2})$/iu.exec(s) ?? /^(\d{1,2})\s?[x×]$/iu.exec(s) ?? /^[-–—−]?\s?(\d{1,2})\s?\+$/u.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?[x×]\s?[$€£]?\d+[.,]\d\d/iu.exec(s) ?? /(?<![\d.,])(\d{1,2}) (?:rolls|spools)\b/iu.exec(s) ?? /(?<=\s)[x×]\s?(\d{1,2})$/iu.exec(s);
   const n = m ? Number(m[1]) : 0;
   return n > 0 && n <= ROLLS_MAX ? n : null;
 };
@@ -339,6 +342,10 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     const box = span(f.pieces.map((p) => p.box)), alone = f.pieces.filter((p) => /^[\dIl|]{1,2}$/.test(p.text) && p !== f.start), inColumn = alone.find((p) => under(p, heads.rolls));
     const told = f.pieces.map((p) => ({ p, n: rollsSaid(p.text) })).find((x) => x.n !== null) ?? (inColumn && { p: inColumn, n: Number(inColumn.text.replace(/[Il|]/g, '1')) || null }) ?? (!heads.rolls && alone.length === 1 && /^\d+$/.test(alone[0]!.text) ? { p: alone[0]!, n: Number(alone[0]!.text) || null } : undefined);
     if (told?.n) item.rolls = Math.min(told.n, ROLLS_MAX);
+    // The lines of two things taken for one: nothing of it is sure.
+    const counts = new Set(f.pieces.map((p) => rollsSaid(p.text)).filter((n) => n !== null)), colours = new Set(codes.map((h) => h.c.code));
+    if (counts.size > 1) unsure.push(`Two numbers of rolls stand beside it: ${[...counts].join(' and ')}. It could be two filaments.`);
+    else if (colours.size > 1) unsure.push(`Two numbers of colours stand beside it: ${[...colours].join(' and ')}. It could be two filaments.`);
     // The price of one roll beside the price of all of them says it too.
     const costs = [...new Set(f.pieces.flatMap((p) => moneyIn(p.text).map((m) => m.n)))].sort((a, b) => a - b), times = costs.length === 2 ? costs[1]! / costs[0]! : f.pieces.filter((p) => moneyIn(p.text).length).length === 2 && costs.length === 1 ? 1 : 0;
     const byPrice = !told?.n && times > 0 && times <= ROLLS_MAX && Math.abs(times - Math.round(times)) < 0.002 ? Math.round(times) : 0;
