@@ -154,7 +154,7 @@ test('a page that is closed before its design was stored has it again after the 
   await expect(id(page, 'welcome')).toHaveCount(0);
 });
 
-test('after a reload the newest is open: that of My designs when the last snapshot is from before it', async ({ page }) => {
+test('after a reload the newest is open: that of My designs when the last snapshot is from before it, also when the clock was set back', async ({ page }) => {
   test.setTimeout(240_000);
   await openToy(page);
   await toEditor(page);
@@ -178,7 +178,7 @@ test('after a reload the newest is open: that of My designs when the last snapsh
       open.onerror = () => no(open.error);
       open.onsuccess = () => {
         const tx = open.result.transaction('autosave', 'readwrite'), store = tx.objectStore('autosave'), all = store.getAll();
-        all.onsuccess = () => { for (const r of all.result) if (r.savedAt === savedAt) store.put({ ...r, savedAt: new Date(Date.now() - 60_000).toISOString() }); };
+        all.onsuccess = () => { for (const r of all.result) if (r.savedAt === savedAt) store.put({ ...r, savedAt: new Date(Date.now() + 3_600_000).toISOString() }); };
         tx.oncomplete = () => { open.result.close(); done(); };
       };
     });
@@ -187,6 +187,26 @@ test('after a reload the newest is open: that of My designs when the last snapsh
   await toEditor(page);
   await expect.poll(turn).toBe(30);
   await expect(id(page, 'doc-tab')).toHaveCount(1);
+});
+
+test('a full storage is said at once, and the last change is still there after a reload', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/');
+  await id(page, 'tab-editor').click();
+  await page.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (...a) { if (['web-cad', 'web-cad-designs'].includes(this.transaction.db.name)) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); };
+    const cs = window.__charmStudio as unknown as { docStore: unknown; commands: { addPrimitive(s: unknown, k: string, o: object): void } };
+    cs.commands.addPrimitive(cs.docStore, 'box', {});
+  });
+  const said = page.locator('.toast', { hasText: 'storage for the app is full. Your last changes are not saved. Save a file now.' });
+  await expect(said).toBeVisible();
+  await expect(said.getByRole('button', { name: 'Save a file' })).toBeVisible();
+  await shot(page, 'storage-full');
+  const before = await page.evaluate(() => window.__charmStudio.docStore.project.rootIds);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__charmStudio.docStore.project.rootIds)).toEqual(before);
+  await expect(said).toHaveCount(0);
 });
 
 test('a file opened in the 3D Editor is in the 3D Splitter without opening it again', async ({ page }) => {
