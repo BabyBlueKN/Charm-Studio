@@ -2,6 +2,7 @@
  * Room behind the seams (`withRoom` in packages/mesh), made last of all, on the finished parts. A cut leaves its parts snug and only tells which
  * joints it made (`Seat`): which side gives the room goes by how the two lie when they are printed, and that may still change, by hand, on the
  * Print page or with a further cut. So nothing is ever taken off a face that ends up on the plate, and nothing of it is part of a saved step.
+ * What a cut has to hand over for it: docs/design/SPLIT_TOOLS.md, "Room behind the seams".
  */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { laid, liesOnJoint, roomsIn, volume, withRoom, type Engine, type KeptBox, type LaidWith, type SourcedMesh, type TriMesh, type Vec3 } from '@charm-studio/mesh';

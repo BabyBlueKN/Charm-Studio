@@ -5,7 +5,7 @@ import { coloursOf, bitmapOf, decode } from '../state/modelColours';
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { contactTestDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
@@ -24,13 +24,13 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } 
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
+import { furthestMoved, looseHold, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
-import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { contactPiece, FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
@@ -52,9 +52,9 @@ export interface Opened {
   unitMm: number;
 }
 /** A part as it is printed: its filament, and those of its triangles where they differ (0 for its own). Both count from 1. */
-export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** The brim it stands with, mm. */ brimMm?: number; /** 1 for each triangle of a hidden face: one that a cut made. */ hidden: Uint8Array }
-/** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
-export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
+export interface PaintedPart { name: string; /** Its support should only touch it, but the two could not be told apart: they are one here. */ stuck?: true; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** The brim it stands with, mm. */ brimMm?: number; /** 1 for each triangle of a hidden face: one that a cut made. */ hidden: Uint8Array; /** Its support as an object by itself, which only touches it. */ beside?: TriMesh }
+/** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. `loose`: that support, turned as the part was, to be an object by itself. */
+export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loose?: TriMesh; support?: false; brimMm?: number }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
 export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
@@ -193,28 +193,35 @@ async function holding<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T
   }
 }
 /** A part as it lies, for the room behind its seams. `turned`: it is laid to print, also when `down` is not known yet. `lay` and `support`: of what holds it, when it is saved with that. */
-export interface ToRoom { key: string; turned: boolean; down?: Vec3; held?: Held; lay?: Lay; support?: TriMesh }
+export interface ToRoom { key: string; turned: boolean; down?: Vec3; held?: Held; lay?: Lay; support?: TriMesh; /** That support is to touch it only, so it is saved without; with it where they cannot be told apart. */ loose?: boolean }
 export type RoomStage = { what: 'room'; done: number; of: number };
 /** The parts that have room behind their seams, as they were asked for last, and what that was made from. */
-interface Roomy { held: Held | undefined; base: Mesh; mesh: Mesh; rooms: Rooms; asked: string; others: readonly Mesh[] }
-let roomed = new Map<string, Roomy>();
+interface Roomy { held: Held | undefined; /** The part as it was cut. */ plain: Mesh; base: Mesh; mesh: Mesh; rooms: Rooms; asked: string; others: readonly Mesh[] }
+let roomed = new Map<string, Roomy[]>();
+const roomyOf = (key: string, held: Held | undefined, base: Mesh | undefined): Roomy | undefined => roomed.get(key)?.find((r) => r.held === held && r.base === base);
 let rooming: { end(): void } | null = null;
 /** So many parts get their room at once, each in a worker of its own: large ones need memory. */
 const ROOM_LANES = (({ hardwareConcurrency: n = 1, deviceMemory: gb = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }) => (gb < 8 || n < 6 ? 1 : 2))(globalThis.navigator ?? {});
 /** The part as it was cut, when it was finished since. */
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
+const closed = (m: Mesh): { mesh: Mesh; positions: Float32Array } => { const mesh = asSaved(m); return { mesh, positions: mesh.positions }; };
+/** Never without a word: a part that gives room was asked for in a form that this was not made for. */
+function snug(key: string): void {
+  if (roomed.get(key)?.some((r) => r.plain === part(key))) throw new Error('The room behind the seams of a part is not worked out for the way it is saved now. Try again.');
+}
 /** A part as it is saved: as it lies, with what holds it. */
-function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
-  const closed = (m: Mesh): { mesh: Mesh; positions: Float32Array } => { const mesh = asSaved(m); return { mesh, positions: mesh.positions }; };
-  const mesh = finished ? pegged!.parts.get(key)! : part(key), whole = held ? heldOf.get(mesh)?.[held] : mesh, roomy = roomed.get(key);
+function toSave({ key, lay, held }: globalThis.Pick<ToSave, 'key' | 'lay' | 'held'>, finished: boolean): { mesh: Mesh; positions: Float32Array } {
+  const mesh = finished ? pegged!.parts.get(key)! : part(key), whole = held ? heldOf.get(mesh)?.[held] : mesh, roomy = roomyOf(key, held, whole);
   // With the room behind its seams, that was made for just this shape as it lies now.
-  if (roomy && roomy.held === held && roomy.base === whole) return closed(lay && !held ? { ...roomy.mesh, positions: laid(roomy.mesh.positions, lay) } : roomy.mesh);
+  if (roomy) return closed(lay && !held ? { ...roomy.mesh, positions: laid(roomy.mesh.positions, lay) } : roomy.mesh);
   if (held) {
     const made = heldOf.get(mesh)?.[held];
     if (!made) throw new Error('The support of a part is not worked out yet. Try again.');
+    snug(key);
     return closed(made);
   }
+  snug(key);
   return closed(lay ? { ...mesh, positions: laid(mesh.positions, lay) } : mesh);
 }
 /** How a part with what holds it got onto the plate: `lay` puts its middle over the origin, but it was made beside that. */
@@ -222,6 +229,12 @@ function layHeld({ positions: p }: Mesh, lay: Lay): globalThis.Pick<Lay, 'turn' 
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { const k = i % 3; min[k] = Math.min(min[k]!, p[i]!); max[k] = Math.max(max[k]!, p[i]!); }
   return { turn: lay.turn, move: [lay.move[0] + (min[0]! + max[0]!) / 2, lay.move[1] + (min[1]! + max[1]!) / 2, lay.move[2] + min[2]!] };
+}
+/** A part and its support as two objects; null: they have to stay one. */
+function looseOf(e: Engine, { mesh, positions }: { mesh: Mesh; positions: Float32Array }, loose: TriMesh, lay?: Lay): { mesh: Mesh; positions: Float32Array; beside: TriMesh } | null {
+  const turned = connect({ positions: lay ? laid(loose.positions, lay) : loose.positions.slice(), indices: loose.indices });
+  const made = looseHold(e, { ...mesh, positions }, turned, { ...looseHoldDefaults, padMm: propDefaults.sizes.padMm, firstLayerMm: standDefaults.sizes.firstLayerMm });
+  return made && { mesh: made.mesh, positions: made.mesh.positions, beside: made.support };
 }
 function dropPegs(): void {
   pegging?.end();
@@ -1286,7 +1299,7 @@ const api = {
     const mine = (checking = {});
     // As they are printed: with the room behind their seams.
     if (!(await api.rooms(list.map(({ key, down }) => ({ key, turned, ...(down && { down }) })), seats, gapMm, pegs, onStage)) || checking !== mine) return null;
-    const lies = (key: string): Mesh => { const mesh = shapeOf(key, pegs), r = roomed.get(key); return r && !r.held && r.base === mesh ? r.mesh : mesh; }, made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [];
+    const lies = (key: string): Mesh => { const mesh = shapeOf(key, pegs), r = roomyOf(key, undefined, mesh); return r ? r.mesh : mesh; }, made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [];
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
     const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));
     const work = checkParts(list.map(({ key, ways }) => ({ mesh: lies(key), ways })), joints, checkSizes());
@@ -1338,25 +1351,29 @@ const api = {
     };
     try {
       const joints = finished ? [...(pegged?.joints ?? [])] : [], at = [...(pegged?.parts.keys() ?? [])];
-      const owns = list.map(({ key, turned, down, held, lay, support }): RoomPart => {
+      const owns = list.map(({ key, turned, down, held, lay, support, loose }): RoomPart & { joined?: RoomPart['held'] } => {
         const mesh = shapeOf(key, finished), whole = held && heldOf.get(mesh)?.[held];
-        return { key, plain: part(key), mesh, down: down ?? (turned ? api.ways([key], finished)[0]!.best.down : [0, 0, -1]), ...(support && { support }), ...(whole && lay && { held: { mesh: whole, lay: layHeld(whole, lay) } }) };
+        return { key, plain: part(key), mesh, down: down ?? (turned ? api.ways([key], finished)[0]!.best.down : [0, 0, -1]), ...(support && { support }), ...(whole && lay && { [loose ? 'joined' : 'held']: { mesh: whole, lay: layHeld(whole, lay) } }) };
       }), first = beside(), plan = await Promise.race([first.gives(owns, pairs), stopped]);
       if (!plan || rooming !== mine) return null;
-      const next = new Map<string, Roomy>(), waits = [...plan.gives];
+      const next = new Map<string, Roomy[]>(), waits = [...plan.gives];
       let sum = { ...noRooms(), lies: plan.lies }, done = 0;
       onStage?.({ what: 'room', done, of: plan.gives.length });
       const lane = async (worker: Comlink.Remote<PegWorkerApi>): Promise<void> => {
         for (let g = waits.shift(); g; g = waits.shift()) {
-          const own = owns[g.from]!, { held } = list[g.from]!, base = own.held?.mesh ?? own.mesh, others = [own.plain, ...g.to.map((t) => owns[t.part]!.plain)], was = roomed.get(own.key);
-          const asked = JSON.stringify([held, own.held?.lay, own.down, gapMm, g.to.map(({ part: i, ...t }) => ({ ...t, part: keys[i] }))]);
-          if (was && was.base === base && was.asked === asked && was.others.length === others.length && others.every((m, i) => m === was.others[i])) next.set(own.key, was);
-          else {
+          const { joined, ...bare } = owns[g.from]!, { held, lay, support } = list[g.from]!, { key } = bare, others = [bare.plain, ...g.to.map((t) => owns[t.part]!.plain)];
+          const roomy = async (own: RoomPart, held: Held | undefined): Promise<Roomy> => {
+            const base = own.held?.mesh ?? own.mesh, was = roomyOf(key, held, base), asked = JSON.stringify([held, own.held?.lay, own.down, gapMm, g.to.map(({ part: i, ...t }) => ({ ...t, part: keys[i] }))]);
+            if (was && was.asked === asked && was.others.length === others.length && others.every((m, i) => m === was.others[i])) return was;
             const before = Object.fromEntries([...new Set(g.to.map((t) => t.before))].flatMap((k): [string, Mesh][] => { const m = parts.get(k); return m ? [[k, m]] : []; }));
-            const r = await worker.room(own, g.to, Object.fromEntries(g.to.map((t) => [t.part, owns[t.part]!.plain])), before, joints.filter((j) => j.parts.some((i) => at[i] === own.key)), at.indexOf(own.key), gapMm);
-            next.set(own.key, { held, base, mesh: r.mesh, rooms: r.rooms, asked, others });
-          }
-          sum = addRooms(sum, next.get(own.key)!.rooms);
+            const r = await worker.room(own, g.to, Object.fromEntries(g.to.map((t) => [t.part, owns[t.part]!.plain])), before, joints.filter((j) => j.parts.some((i) => at[i] === key)), at.indexOf(key), gapMm);
+            return { held, plain: bare.plain, base, mesh: r.mesh, rooms: r.rooms, asked, others };
+          };
+          const one = await roomy(bare, joined ? undefined : held), all = [one];
+          // Support that was to touch it only, and cannot: the part is saved in one with it after all, and has the room there as well.
+          if (joined && support && !looseOf(await ready(), closed(lay ? { ...one.mesh, positions: laid(one.mesh.positions, lay) } : one.mesh), support, lay)) all.push(await roomy({ ...bare, held: joined }, held));
+          next.set(key, all);
+          sum = addRooms(sum, all.at(-1)!.rooms);
           onStage?.({ what: 'room', done: ++done, of: plan.gives.length });
         }
       };
@@ -1630,6 +1647,11 @@ const api = {
   async fitPiece(): Promise<{ positions: Float32Array; indices: Uint32Array }[]> {
     const D = splitterDefaults, { block, plugs } = fitPiece(await ready(), D.pegs.testGapsMm, D.pegs, D.fitTest), parts = [block, ...FIT_KINDS.map((k) => plugs[k])].map(({ positions, indices }) => ({ positions, indices }));
     return Comlink.transfer(parts, parts.flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
+  },
+  /** The test piece for how our own support holds (W-65): blocks with a letter, each held in another way. */
+  async contactPiece(): Promise<{ letter: string; part: TriMesh; support: TriMesh | null }[]> {
+    const blocks = contactPiece(await ready(), { ...propDefaults.sizes, ...propDefaults.filaments.PLA }, { ...contactTestDefaults, wallMm: shellWayDefaults.wallMm, crestMm: shellWayDefaults.crestMm }).map(({ letter, part, support }) => ({ letter, part: { positions: part.positions.slice(), indices: part.indices.slice() }, support: support && { positions: support.positions.slice(), indices: support.indices.slice() } }));
+    return Comlink.transfer(blocks, blocks.flatMap((b) => [b.part, ...(b.support ? [b.support] : [])]).flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
   },
   /** A block with a hole for each gap round the one a joint has, and two pegs as thick as its own to try in them. */
   async testPiece(like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {
@@ -2126,11 +2148,11 @@ const api = {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) throw new Error('This file has no colours.');
-    const { of, colours: all } = paletteOf(placed, rgb, most), D = splitterDefaults.project, hexes = all.map((c) => hexOf(c.rgb)), filamentOf = hexes.map((h) => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; });
+    const { of, colours: all } = paletteOf(placed, rgb, most), D = splitterDefaults.project, hexes = all.map((c) => hexOf(c.rgb)), filamentOf = hexes.map((h) => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; }), withLoose = list.some((l) => l.loose) ? await ready() : null;
     if (filamentOf.includes(undefined as never) || !colours.every((h) => hexes.includes(h))) throw new Error('The colours have changed. Try again.');
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
+      const { name, support, brimMm } = one, loose = withLoose && one.loose ? looseOf(withLoose, toSave({ ...one, held: undefined }, finished), one.loose, one.lay) : null, { mesh, positions } = loose ?? toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;
@@ -2146,14 +2168,14 @@ const api = {
         withoutSpecks(mesh, paint, D.leastPatchMm2);
         paint.forEach((f, t) => { if (f === filament) paint[t] = 0; });
       }
-      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
+      return { name, filament, ...(withLoose && one.loose && !loose && { stuck: true as const }), ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: loose.beside }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
     });
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     if (pegs.length) {
       const m = pegsToPrint(await ready(), pegs, splitterDefaults.pegs);
       out.push({ name: `Pegs (${pegs.length})`, filament: largest.filament, hidden: new Uint8Array(m.indices.length / 3).fill(1), positions: m.positions, indices: m.indices });
     }
-    return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, p.hidden, ...(p.paint ? [p.paint] : [])].map((a) => a.buffer as ArrayBuffer)));
+    return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, p.hidden, ...(p.paint ? [p.paint] : []), ...(p.beside ? [p.beside.positions, p.beside.indices] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
   async save(list: ToSave[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {

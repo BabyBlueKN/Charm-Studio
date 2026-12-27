@@ -8,6 +8,7 @@ import { setInks, useInks } from '../split/inkChoice';
 import { ownWay } from '../split/holdWords';
 import { chooseHold, holdsNow, noSupportNow, partNamed, standsNow, tiltNow, useModel } from '../split/model';
 import { chooseOrder, useOrder } from '../split/plates';
+import { changeOwn } from '../printing/ownPrint';
 import { docStore, useApp } from '../state/app';
 import { setSupportOfAll, supportOf } from './designChoices';
 import { aboutWords, savedApart } from './fewer';
@@ -20,8 +21,8 @@ export type PostFix = (part: string) => LookFix | { none: string } | null;
 type Find = (row: LookRow, plate: ShownPlate) => LookFix | { none: string } | null;
 const AIR = new Set<LookRow['kind']>(['air', 'sags', 'floating', 'leans-out', 'unsupported']), STAND = new Set<LookRow['kind']>(['falls', 'wobbles', 'bare']);
 
-/** `subject`: of the layers, "model …" or "design …". `post`: only for the parts of a figure. */
-export function useLookFixes(subject: string, post?: PostFix): Find {
+/** `subject`: of the layers, "model …" or "design …". `post`: only for the parts of a figure. `ring`: the key of a part that the page knows by this name. */
+export function useLookFixes(subject: string, post?: PostFix, ring?: (part: string) => string | undefined): Find {
   const model = useModel(), noSupport = noSupportNow(useInks((s) => s.noSupport), model.lay), splitOrder = useOrder((s) => s.order), project = useApp((s) => s.project), order = usePrintOrder((s) => s.order);
   const apart = (plate: ShownPlate, run: () => void): LookFix | null => {
     const saved = savedApart(plate);
@@ -31,6 +32,7 @@ export function useLookFixes(subject: string, post?: PostFix): Find {
     if (row.kind === 'waste') return splitOrder === 'layers' && model.now.parts.length > 1 ? apart(plate, () => chooseOrder('plates')) : null;
     if (row.kind === 'hot') return (row.fault?.part && post?.(row.fault.part.id)) ?? null;
     if (AIR.has(row.kind)) return noSupport ? { label: 'Add support', run: () => setInks({ noSupport: false }) } : null;
+    if (row.kind === 'ring') { const key = row.fault?.part && ring?.(row.fault.part.id); return key ? { label: 'Add a joined foot', run: () => changeOwn(subject, key, 'joined_foot', '1') } : null; }
     const part = model.now.parts.find((p) => partNamed(model, p) === row.fault?.part?.name);
     if (!part) return null;
     if (STAND.has(row.kind)) {

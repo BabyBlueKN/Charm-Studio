@@ -103,3 +103,21 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - Someone who has never seen it can say from a picture of each step what to press next. At most about seven choices in view.
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
+
+## Room behind the seams: what a cut hands over
+
+A cut only cuts: snug, with nothing taken off for room. The room is made last, on the finished parts, by `withRoom` (packages/mesh/src/jointRoom.ts) through `apps/web/src/split/rooms.ts`. Any cut fits it, exact seams with a rim of gap 0 as well, when it gives this:
+
+| What | How it is given | Why |
+|---|---|---|
+| Hidden faces | `source` of each part: -1 for every triangle the cut made, the number of the old triangle for skin. No skin marked -1, and no cut face marked as skin. | Only faces marked -1 ever give way. |
+| Rim line | Nothing extra. It is read off as the edge between a triangle of -1 and one of skin, so these two have to share their corners exactly. A line that was worked out more exactly has to be in the mesh, not beside it. | Depth is measured from the skin that is seen: 0 at the rim. |
+| Inward direction | Nothing extra: it is the way deeper under the skin. A direction kept by the cut may be used to check, not instead. | One rule for all cuts. |
+| The joint | One `seatsOf(of, parts, cleanup, { way, withinMm, keep })` per cut. `of`: the part that was cut; `goes`: the piece that comes off; `way`: how it comes off, null when the cut has none. | Which side gives, and the check along its own way. |
+| Where the two meet | Both parts closed, in the same place as in the figure. Hidden faces that belong to the joint lie within `withinMm` of each other: 0.5 mm, or 0.05 when the cut already has a gap of its own that is to stay. | Further apart is no joint. |
+| Pegs of the cut | `keep`: a box for each peg that is part of a piece. | They keep their size and their own gap. |
+| The part before the cut | Kept under the key `of` while its cut is there. | Only by it is a flake made by the cut told from a thin sheet of the figure. |
+
+What this step then makes of a rim with gap 0: a flat joint goes on touching over the band (`bandMm`); a bent one touches at the seam itself (`ledgeMm`) and has `rimMm` behind it, also right through to the skin where the face runs along the way in, as there it would rub all the way. So `splitterDefaults.jointRoom.rimMm` alone decides the rim. A cut that adds a gap at the rim by itself would have both.
+
+Not proven by a print: `rimMm` waits for the test piece with 0.15, 0.25 and 0.38 mm. Walls that touch all round over the first 0.3 mm may bind.
