@@ -1,9 +1,11 @@
 /** What stands in an order becomes rows (W-71). The lines are written here as the reader of letters gives them; the pictures are in e2e/order-pictures.spec.ts. */
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
-import { joinPictures, NAMED_TWICE, TOO_MANY, TWICE } from './fromPictures';
+import { joinPictures, NAMED_TWICE, TOO_MANY, TWICE, TWO_PRICES } from './fromPictures';
 import { NEW_FILAMENT, type Filament } from './filaments';
-import { dayIn, readRows, weightIn, withMissed, type Box, type Line, type PictureRow } from './pictureRows';
+import { withMissed, type Box, type Line } from './lines';
+import { priceOf } from './given';
+import { dayIn, readRows, weightIn, type PictureRow } from './pictureRows';
 import { markOf } from './readBefore';
 
 /** One line of print: pieces that start at `x`, letters 10 wide and 20 high. `slope`: down for each point to the right. */
@@ -26,7 +28,8 @@ describe('a picture of an order', () => {
     const read = readRows(table(), cat);
     expect(short(read.rows)).toHaveLength(2);
     expect(read.rows.map((r) => [r.item.brand, r.item.product, r.item.colour, r.item.rolls])).toEqual([['Bambu Lab', 'PLA Basic', 'Blue', 2], ['Bambu Lab', 'PLA Matte', 'Plum', 1]]);
-    expect(read.rows.every((r) => /19[.,]99|21[.,]99/.test(r.item.price))).toBe(true);
+    // Something else is in the sum, so it does not say whether two rolls or one cost $19.99.
+    expect(read.rows.map((r) => [r.item.price, r.cost])).toEqual([['', '$19.99'], ['$21.99', undefined]]);
     expect(read.bought).toBe('2026-12-14');
     expect(read.rows.every((r) => r.item.bought === '2026-12-14')).toBe(true);
   });
@@ -44,7 +47,7 @@ describe('a picture of an order', () => {
   });
   it('reads a name that stands between the two lines beside it', () => {
     const rows = readRows([['Mandarin Orange (11300)', 'PLA Matte', 'x 2', '$17.99'], ['Beige (10201)', 'PLA Basic', 'x 5', '$16.99']].flatMap(([colour, name, n, price], i) => [line(100 * i, [[300, colour!]]), line(100 * i + 11, [[0, name!], [700, n!], [800, price!]]), line(100 * i + 23, [[300, 'Refill / 1 kg']])]), cat).rows;
-    expect(rows.map((r) => [r.item.product, r.item.colour, r.item.rolls, r.item.price])).toEqual([['PLA Matte', 'Mandarin Orange', 2, '$17.99'], ['PLA Basic', 'Beige', 5, '$16.99']]);
+    expect(rows.map((r) => [r.item.product, r.item.colour, r.item.rolls, r.cost])).toEqual([['PLA Matte', 'Mandarin Orange', 2, '$17.99'], ['PLA Basic', 'Beige', 5, '$16.99']]);
   });
   it('finds the rolls before the name, and at the right side of a wide column', () => {
     expect(readRows([line(0, [[0, '2x Bambu PLA Matte Plum']])], cat).rows[0]!.item.rolls).toBe(2);
@@ -59,7 +62,18 @@ describe('a picture of an order', () => {
   });
   it('asks whose price it is without doubting the filament', () => {
     const [r] = readRows([line(0, [[0, 'Bambu PLA Matte Plum 1kg'], [700, 'Qty: 2'], [820, '$19.99']])], cat).rows;
-    expect([r!.unsure, r!.asks]).toEqual([[], ['Is $19.99 the price of one roll, or of all 2? It is taken as one roll.']]);
+    expect([r!.unsure, r!.item.price, r!.cost]).toEqual([[], '', '$19.99']);
+    expect([priceOf({ cost: '$40.00' }, 2), priceOf({ cost: '$40.00', answer: 'one' }, 2), priceOf({ cost: '40,00 €', answer: 'all' }, 2), priceOf({ cost: '$40.00' }, 1)]).toEqual(['', '$40.00', '20,00 €', '$40.00']);
+  });
+  it('knows the price of a whole line by its heading or its words, and that of one roll too', () => {
+    const table = (head: string, at = 820) => readRows([line(0, [[0, 'Item'], [700, 'Qty'], [820, head]]), line(50, [[0, 'Bambu PLA Matte Plum 1kg'], [710, '2'], [at, '$40.00']])], cat).rows.map((r) => [r.item.rolls, r.item.price, r.cost]);
+    for (const h of ['Line total', 'Total', 'Amount', 'Gesamt']) expect(table(h), h).toEqual([[2, '$20.00', undefined]]);
+    expect(table('Unit price')).toEqual([[2, '$40.00', undefined]]);
+    // At the right side of the last column, far from its heading.
+    expect(table('Price each', 1100)).toEqual([[2, '$40.00', undefined]]);
+    expect(table('Price')).toEqual([[2, '', '$40.00']]);
+    const said = (price: string) => readRows([line(0, [[0, 'Bambu PLA Matte Plum 1kg'], [700, 'Qty: 2'], [820, price]])], cat).rows.map((r) => r.item.price);
+    expect([said('$40.00 total'), said('$20.00 each')]).toEqual([['$20.00'], ['$20.00']]);
   });
   it('has no rows for a picture without filament', () => {
     expect(readRows([line(0, [[0, 'Paper towels, 6 double rolls'], [700, '1'], [800, '$7.97']])], cat).rows).toEqual([]);
@@ -92,6 +106,14 @@ describe('several pictures', () => {
     const rows = (a: number, b: number) => joinPictures([[seen('Blue', a, 'A'), seen('Blue', b, 'A')]]).map((r) => [r.item.rolls, r.unsure]);
     expect(rows(2, 3)).toEqual([[5, [NAMED_TWICE]]]);
     expect(rows(60, 60)).toEqual([[60, [TOO_MANY]], [60, [TOO_MANY]]]);
+  });
+  it('keeps two prices apart when no order was read, and asks when one order names both', () => {
+    const at = (price: string, order: string, cost?: string) => { const s = seen('Blue', 2, order); return { ...s, item: { ...s.item, price }, ...(cost && { cost }) }; };
+    expect(joinPictures([[at('$20.00', '')], [at('$25.00', '')]]).map((r) => [r.item.rolls, r.item.price])).toEqual([[2, '$20.00'], [2, '$25.00']]);
+    expect(joinPictures([[at('', '', '$40.00')], [at('', '', '$50.00')]]).map((r) => r.cost)).toEqual(['$40.00', '$50.00']);
+    expect(joinPictures([[at('$20.00', 'A'), at('$25.00', 'A')]]).map((r) => [r.item.rolls, r.item.price, r.asks])).toEqual([[4, '', [TWO_PRICES]]]);
+    // Seen on two pictures: the clear one counts.
+    expect(joinPictures([[at('', 'A', '$40.00')], [at('$20.00', 'A')]]).map((r) => [r.item.price, r.cost])).toEqual([['$20.00', undefined]]);
   });
   it('keeps rolls of another weight apart', () => {
     expect(joinPictures([[seen('Blue', 1, 'A', 250), seen('Blue', 1, 'A', 1000)]]).map((r) => [r.item.rolls, r.item.grams, r.unsure])).toEqual([[1, 250, []], [1, 1000, []]]);

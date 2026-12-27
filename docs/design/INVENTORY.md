@@ -50,8 +50,11 @@ One number of grams for each filament: whole rolls are full, the rest is the ope
 
 - Before anything is written, the whole result is checked with the same reader that opens it (`stock.ts`, `keep`). A list with more than 2000 filaments, or a filament with more than 99 rolls, is refused in plain words and nothing changes.
 - The last good list stays beside the new one in the browser. If the list cannot be read when the app opens, that one comes back and the page says so; the unreadable one is kept too, and never shown as an empty list.
+- A list of an older version can hold more than that (120 rolls of one filament, 2100 filaments). It is opened as it stands, nothing is cut, and a line over the list says what to put right. It can only become less, and until it fits it is not joined with the computer. The original stays beside it.
+- Reading, checking and writing is one piece of work under a lock over all windows of the browser (`alone`), and so are the saved prints that take from it. A row is changed on top of what it is by then: another column changed elsewhere stays, and the same one is not written over but said. Browsers have no locks on an address without https; there it still goes without a pause within the window.
+- "Undo" puts back only the rows of that change, and only those nobody changed since.
 - Of the removed rows the newest 5000 are remembered, enough for a phone that was off for a long time.
-- Two rolls with a different full weight (250 g and 1 kg) are two rows, since one row has one weight for a roll.
+- Two rolls with a different full weight (250 g and 1 kg) are two rows, since one row has one weight for a roll. So are two purchases with another price, day or shop, and what one picture shows as two orders. Pickers and the counter add them up.
 
 ## Filaments the catalogue does not know
 
@@ -101,9 +104,9 @@ So "Tight" has a margin (`printEstimateDefaults.off`): a fifth and at least 3 g 
 
 ## From a picture
 
-A screenshot of an order, a receipt, a packing slip or a label: chosen, dropped, pasted or taken with the camera, up to ten at once. It is read on the owner's own device by tesseract.js, which is served with the app and loaded only when a picture is read. The picture is not sent anywhere and not kept. `ocr.ts` turns it into words with their places, `pictureRows.ts` turns those into rows (no browser needed, tested by itself), and the check table shows the cut-out beside each row. A row is marked and off when the filament, its colour, the number of rolls or the weight is in doubt. If only the price is ("one roll, or all three?"), the question stands beside the row and the row stays ticked.
+A screenshot of an order, a receipt, a packing slip or a label: chosen, dropped, pasted or taken with the camera, up to ten at once. It is read on the owner's own device by tesseract.js, which is served with the app and loaded only when a picture is read. The picture is not sent anywhere and not kept. `ocr.ts` turns it into words with their places, `pictureRows.ts` turns those into rows (no browser needed, tested by itself), and the check table shows the cut-out beside each row. A row is marked and off when the filament, its colour, the number of rolls or the weight is in doubt. If only the price is ("for one roll, or for all 3?"), the row stays ticked without a price, and two buttons beside it answer that. The sum of the order, a heading such as "Line total" or "Unit price", and words such as "each" answer it by themselves.
 
-The size of a picture is read from its first bytes, before it is opened: over 50 million points or 32 000 on a side is refused. The work is off the main thread (`picture.worker.ts`), and Stop ends it at once. The same picture twice counts once; the same filament twice in one order is added up, and in two orders stays two purchases.
+The size of a picture is read from its first bytes, before it is opened: over 50 million points or 32 000 on a side is refused. All of it runs in one worker (`picture.worker.ts`), so Stop, an error or a start that takes too long ends everything at once. The same picture twice counts once; the same filament twice in one order is added up, and in two orders stays two purchases.
 
 Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, dark mode, photos at an angle; `e2e/orderPictures.ts`), 2 to 7 seconds each:
 

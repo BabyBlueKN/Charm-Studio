@@ -10,7 +10,7 @@ import { commands, type MeshNode, type NodeId } from '@charm-studio/document';
 import { ownedProducts, useOwned } from '../printing/ownedFilaments';
 import { plainCatalogue, spoolOfSlot } from '../inventory/known';
 import { nameWith } from '../inventory/filaments';
-import { setRolls, whyNot } from '../inventory/stock';
+import { setRolls } from '../inventory/stock';
 import { coloursFor, searchFilaments } from '../printing/filamentSearch';
 import { loadCatalog, loadVendorCatalog, slotOf, usePrinting } from '../printing/printing';
 import { docStore, toast, useApp } from '../state/app';
@@ -37,9 +37,9 @@ function useSlot(ids: readonly NodeId[]) {
 
 function Chosen({ product, colour }: { product: FilamentProduct; colour: FilamentColour }) {
   const rolls = useOwned((s) => s.list.find((o) => o.productId === product.id && o.colour === colour.name)?.rolls ?? 0);
-  const set = (n: number) => { if (!setRolls({ productId: product.id, colour: colour.name }, n)) toast(whyNot() ?? 'This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
+  const set = async (n: number) => { const r = await setRolls({ productId: product.id, colour: colour.name }, n); if (!r.kept) toast(r.why ?? 'This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
   // The list that is shown now stays, also when the first filament is marked.
-  const mark = (on: boolean) => { useOwned.setState((s) => ({ mine: s.mine ?? s.list.length > 0 })); set(on ? 1 : 0); };
+  const mark = (on: boolean) => { useOwned.setState((s) => ({ mine: s.mine ?? s.list.length > 0 })); void set(on ? 1 : 0); };
   const note = product.vendorData?.notes[0];
   return (
     <div className="filament-chosen" data-testid="filament-chosen">
@@ -50,7 +50,7 @@ function Chosen({ product, colour }: { product: FilamentProduct; colour: Filamen
         <span><code>{colour.hex.join(' ')}</code></span>
         <div className="filament-have">
           <label className="check"><input type="checkbox" checked={rolls > 0} onChange={(e) => mark(e.target.checked)} data-testid="filament-have" /> I have this one</label>
-          {rolls > 0 && <label className="filament-rolls">Rolls <Rolls key={`${product.id} ${colour.name}`} rolls={rolls} set={set} /></label>}
+          {rolls > 0 && <label className="filament-rolls">Rolls <Rolls key={`${product.id} ${colour.name}`} rolls={rolls} set={(n) => void set(n)} /></label>}
         </div>
         {note && <p className="hint">{note.text}</p>}
       </div>

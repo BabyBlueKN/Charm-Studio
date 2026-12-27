@@ -97,14 +97,15 @@ export const NEW_FILAMENT: Filament = { brand: '', product: '', material: '', co
 export const gramsLeft = (f: Pick<Filament, 'rolls' | 'grams' | 'left'>): number => f.left ?? f.rolls * f.grams;
 /** Another number of rolls: one more is a full one; one fewer is the opened one, which is used up. */
 export function withRolls(f: Filament, n: number): Filament {
-  const to = Math.min(Math.max(Math.round(n), 0), ROLLS_MAX);
+  // One that has too many from before goes down step by step.
+  const to = Math.min(Math.max(Math.round(n), 0), Math.max(ROLLS_MAX, f.rolls));
   if (f.left === null || !Number.isFinite(to)) return Number.isFinite(to) ? { ...f, rolls: to } : f;
   const left = to > f.rolls ? f.left + (to - f.rolls) * f.grams : Math.min(f.left, to * f.grams);
   return { ...f, rolls: to, left: left === to * f.grams ? null : left };
 }
 /** Other grams left: never more than the rolls hold, so more grams are more rolls. */
 export function withLeft(f: Filament, grams: number): Filament {
-  const left = Math.min(Math.max(Math.round(grams), 0), LEFT_MOST), rolls = Math.min(Math.max(f.rolls, Math.ceil(left / f.grams)), ROLLS_MAX);
+  const left = Math.min(Math.max(Math.round(grams), 0), Math.max(LEFT_MOST, gramsLeft(f))), rolls = Math.min(Math.max(f.rolls, Math.ceil(left / f.grams)), Math.max(ROLLS_MAX, f.rolls));
   return { ...f, rolls, left: left === rolls * f.grams ? null : left };
 }
 /** "Bambu PLA Basic" by "Bambu Lab" is said once. */
@@ -112,3 +113,11 @@ export const nameWith = (brand: string, product: string): string => {
   const first = brand.split(' ')[0] ?? '';
   return !product ? brand : first && fold(product).startsWith(fold(first)) ? product : [brand, product].filter(Boolean).join(' ');
 };
+type Bought = Pick<Filament, 'price' | 'bought' | 'shop'>;
+/** The number in a price; the sign of the money counts only when both have one. */
+const samePrice = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((s) => ({ n: s.replace(/[^\d.,]/g, '').replace(',', '.'), sign: s.replace(/[\d.,\s]/g, '').toLowerCase() })) as [{ n: string; sign: string }, { n: string; sign: string }];
+  return Number(x.n) === Number(y.n) && (!x.sign || !y.sign || x.sign === y.sign);
+};
+/** Nothing that is known of the one speaks against the other: bought for as much, on the same day, in the same shop. */
+export const samePurchase = (a: Bought, b: Bought): boolean => (!a.price || !b.price || a.price === b.price || samePrice(a.price, b.price)) && (['bought', 'shop'] as const).every((id) => !a[id] || !b[id] || a[id] === b[id]);

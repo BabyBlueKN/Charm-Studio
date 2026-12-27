@@ -24,7 +24,7 @@ import { kilos, spoken, StockName, words } from './parts';
 import { forgetAdded, noteAdded } from './readBefore';
 import { Done, WaitingAll } from './SavedPrints';
 import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
-import { addRows, removeRow, setLefts, setRow, takeBack, takeList, useStock, whyNot, type Row } from './stock';
+import { addRows, removeRow, setLefts, setRow, takeList, useStock, type Change, type Row, type Undo } from './stock';
 import { writeTable } from './table';
 import { WithAssistant } from './WithAssistant';
 
@@ -32,7 +32,13 @@ const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').to
 /** PLA is always on top (owner, 2026-12-24). */
 const ease = (f: Filament): number => { const m = f.material || f.product; return /^PLA\+?$/i.test(m) ? 0 : /^PLA\b/i.test(m) ? 1 : /^PETG$/i.test(m) ? 2 : 3; };
 const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour, undefined, { numeric: true }) || (a.key < b.key ? -1 : 1);
-const kept = (ok: boolean): void => { if (!ok) toast(whyNot() ?? 'This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
+const kept = (r: Pick<Change, 'kept' | 'why'>): void => { if (!r.kept) toast(r.why ?? 'This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
+/** What was changed since stays as it is, and that is said. */
+const putBack = async (undo: Undo): Promise<void> => {
+  const r = await undo();
+  kept(r);
+  if (r.skipped && !r.why) toast(`${words(r.skipped, 'filament')} changed since then and ${r.skipped === 1 ? 'stays as it is' : 'stay as they are'}.`, 'info', 8000);
+};
 const show = (view: View): void => useInventory.setState({ view });
 const NONE: readonly File[] = [];
 
@@ -69,8 +75,8 @@ export function FilamentsPage() {
   }, [reading]);
   const back = (): void => { setReading(null); show('list'); };
   /** Grams that were approved go to exactly the rows that were shown. One that is not as it was then is asked about again, and nothing is changed yet. */
-  const change = (rows: readonly Given[]): Asked => {
-    const undo = takeBack(), r = setLefts(rows.flatMap((g) => (g.left?.was ? [{ key: g.left.key, was: g.left.was, grams: gramsLeft(g.item) }] : [])));
+  const change = async (rows: readonly Given[]): Promise<Asked> => {
+    const r = await setLefts(rows.flatMap((g) => (g.left?.was ? [{ key: g.left.key, was: g.left.was, grams: gramsLeft(g.item) }] : [])));
     if (r.changed.size) return {
       why: `${words(r.changed.size, 'filament')} changed on your list meanwhile. Look at the marked ones again. Nothing was changed yet.`,
       again: new Map(rows.flatMap((g): [number, Partial<Given>][] => {
@@ -78,18 +84,19 @@ export function FilamentsPage() {
         return now === undefined ? [] : [[g.id, { on: false, left: { key: g.left!.key, was: now }, ...(now ? { item: withLeft(now, gramsLeft(g.item)), unsure: ['It was changed meanwhile. Are these grams still right?'] } : { unsure: ['It is not on your list any more.'] }) }]];
       })),
     };
-    if (whyNot()) return { why: whyNot()! };
-    kept(r.kept);
-    tell({ text: `${words(rows.length, 'filament')} changed.`, undo: () => kept(undo()) });
+    if (r.why) return { why: r.why };
+    kept(r);
+    tell({ text: `${words(rows.length, 'filament')} changed.`, undo: () => void putBack(r.undo) });
     back();
     return null;
   };
-  const add = (items: readonly Filament[], stock: boolean, mark?: string): Asked => {
-    const undo = takeBack(), r = stock ? takeList(items) : addRows(items);
-    if (whyNot()) return { why: whyNot()! };
+  const add = async (items: readonly Filament[], stock: boolean, mark?: string): Promise<Asked> => {
+    // On a picture what belongs together has been joined: what is there twice are two purchases.
+    const r = await (stock ? takeList(items) : addRows(items, !!mark));
+    if (r.why) return { why: r.why };
     useOwned.setState({ mine: true });
-    kept(r.kept);
-    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => { kept(undo()); if (mark) forgetAdded(mark); } });
+    kept(r);
+    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => { void putBack(r.undo); if (mark) forgetAdded(mark); } });
     if (mark) noteAdded(mark);
     back();
     return null;
@@ -108,17 +115,18 @@ export function FilamentsPage() {
   if (view === 'picture') return <FromPicture first={pictures} onRead={setReading} onBack={back} />;
   if (view === 'assistant') return <WithAssistant onBack={back} />;
   if (view === 'text') return <FromText onRead={setReading} onBack={back} />;
-  if (view === 'free') return <ByHand onAdd={(f) => { const no = add([f], false); if (no) toast(no.why, 'warning', 8000); }} onBack={back} />;
+  if (view === 'free') return <ByHand onAdd={(f) => void add([f], false).then((no) => { if (no) toast(no.why, 'warning', 8000); })} onBack={back} />;
   if (view === 'catalogue') return (
     <section className="stock-hand" aria-label="Choose from the catalogue" data-testid="stock-catalogue">
       <div className="stock-say"><button type="button" className="btn" data-testid="stock-back" onClick={back}>Back to the list</button><button type="button" className="link-btn" data-testid="stock-not-listed" onClick={() => show('free')}>It is not in the catalogue</button></div>
       {cat && vendors !== 'idle' ? null : <p className="hint" role="status">Loading the filaments…</p>}
-      {cat && <FilamentPicker cat={cat} own to="your filaments" onAdd={(slot) => {
+      {cat && <FilamentPicker cat={cat} own to="your filaments" onAdd={async (slot) => {
         const p = cat.filaments.find((f) => f.id === slot.productId), c = p?.colours.find((x) => x.name === slot.colourName);
         if (!p || !c) { toast('Choose a colour.', 'warning'); return false; }
         useOwned.setState({ mine: true });
-        kept(addRows([rowOf(p, c)]).kept);
-        return !whyNot();
+        const r = await addRows([rowOf(p, c)]);
+        kept(r);
+        return !r.why;
       }} />}
     </section>
   );
@@ -139,20 +147,22 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     order.current = all.map((r) => r.key);
     return all;
   }, [some.map((r) => r.key).join(), rows, refs, text, open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (key: string, item: Filament): string | null => {
-    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
-    const r = setRow(key, item);
-    if (whyNot()) return whyNot();
-    kept(r.kept);
+  const change = async (key: string, item: Filament, was: Filament, step?: number): Promise<void> => {
+    const r = await setRow(key, item, was, step);
+    kept(r);
     if (r.key !== key) { order.current = order.current.map((k) => (k === key ? r.key : k)); setOpen((o) => (o === key ? r.key : o)); }
+  };
+  const set = (key: string, item: Filament, was: Filament, step?: number): string | null => {
+    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
+    void change(key, item, was, step);
     return null;
   };
-  const remove = (r: Row): void => {
-    const undo = takeBack();
-    kept(removeRow(r.key));
-    if (whyNot()) return;
+  const remove = async (r: Row): Promise<void> => {
+    const done = await removeRow(r.key);
+    kept(done);
+    if (done.why) return;
     setOpen(null);
-    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => kept(undo()) });
+    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => void putBack(done.undo) });
   };
   const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + gramsLeft(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
@@ -168,7 +178,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     ]} />
   );
   const input = <input ref={file} type="file" hidden accept=".csv,.txt,.tsv,.json,text/csv,text/plain" data-testid="stock-file" onChange={(e) => { onOpen(e.target.files?.[0]); e.target.value = ''; }} />;
-  const back = useStock((s) => s.back), faults = <>{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
+  const back = useStock((s) => s.back), over = useStock((s) => s.over), faults = <>{over && <Problem severity="warning" testId="stock-over" message={over} />}{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
     <Problem severity="warning" testId="stock-bad" message={`${words(bad.length, 'line')} of Filaments.csv cannot be read and ${bad.length === 1 ? 'is' : 'are'} left as ${bad.length === 1 ? 'it is' : 'they are'}.`}>
       <ul>{bad.slice(0, 3).map((b) => <li key={b.line}>Line {b.line}: {b.why}</li>)}{bad.length > 3 && <li>And {bad.length - 3} more.</li>}</ul>
     </Problem>
@@ -194,7 +204,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
       <Low low={low} only={onlyLow && low.length > 0} setOnly={setOnlyLow} />
       <div className="stock-top" aria-hidden><span>Filament</span><span>Colour</span><span>Rolls</span><span>Grams left</span></div>
       <ul className="stock-list" data-testid="stock-list">
-        {shown.map((r) => <Line key={r.key} r={r} planned={planned(r)} low={low.includes(r)} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f) => set(r.key, f)} remove={() => remove(r)} />)}
+        {shown.map((r) => <Line key={r.key} r={r} planned={planned(r)} low={low.includes(r)} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f, step) => set(r.key, f, r.item, step)} remove={() => void remove(r)} />)}
       </ul>
       {!shown.length && <p className="hint" role="status">Nothing on your list matches. Try fewer words.</p>}
     </section>
@@ -220,7 +230,7 @@ function Low({ low, only, setOnly }: { low: readonly Row[]; only: boolean; setOn
   );
 }
 
-function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; planned: number; low: boolean; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament) => string | null; remove: () => void }) {
+function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; planned: number; low: boolean; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament, step?: number) => string | null; remove: () => void }) {
   const f = r.item, name = spoken(f);
   return (
     <li className={`stock-row${f.rolls ? '' : ' used'}${open ? ' open' : ''}`} data-testid="stock-row">

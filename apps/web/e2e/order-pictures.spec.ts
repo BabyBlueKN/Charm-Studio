@@ -10,13 +10,14 @@ import { drawPicture, ORDER_PICTURES, type Bought, type OrderPicture } from './o
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 900 } });
 const OUT = process.env.PICTURES, id = (page: Page, name: string) => page.getByTestId(name), file = (p: OrderPicture) => `${p.name.replace(/[ ,]+/g, '-')}.${p.jpeg ? 'jpg' : 'png'}`;
-interface Read { name: string; colour: string; rolls: number; grams: number; price: string; bought: string; shop: string; /** The filament is in doubt, and off. */ marked: boolean; /** Its price is asked about. */ asked: boolean }
+interface Read { name: string; colour: string; rolls: number; grams: number; price: string; bought: string; shop: string; /** The filament is in doubt, and off. */ marked: boolean; /** Its price is not known, and that is said. */ asked: boolean; /** Is it for one roll or for all: the price of one after each answer. Until then there is none. */ answers: string[] }
 async function rowsOf(page: Page): Promise<Read[]> {
   const out: Read[] = [];
   for (const r of await id(page, 'check-row').all()) {
     await r.getByTestId('check-open').click();
     const of = (n: string) => r.getByTestId(n).first().inputValue();
-    out.push({ name: `${await of('stock-brand')} ${await of('stock-product')}`, colour: await of('stock-colour'), rolls: Number(await of('stock-rolls')), grams: Number(await of('stock-grams')), price: await of('stock-price'), bought: await of('stock-bought'), shop: await of('stock-shop'), marked: !(await r.getByTestId('check-on').isChecked()), asked: (await r.getByTestId('check-ask').count()) > 0 });
+    out.push({ name: `${await of('stock-brand')} ${await of('stock-product')}`, colour: await of('stock-colour'), rolls: Number(await of('stock-rolls')), grams: Number(await of('stock-grams')), price: await of('stock-price'), bought: await of('stock-bought'), shop: await of('stock-shop'), marked: !(await r.getByTestId('check-on').isChecked()), asked: (await r.getByTestId('check-ask').or(r.getByTestId('check-price')).count()) > 0, answers: [] });
+    if (await r.getByTestId('check-price').count()) for (const a of ['price-one', 'price-all']) { await r.getByTestId(a).click(); out.at(-1)!.answers.push(await of('stock-price')); }
     await r.getByTestId('check-open').click();
   }
   return out;
@@ -29,7 +30,7 @@ const money = (s: string) => Number(s.replace(/[^\d.,]/g, '').replace(',', '.'))
 /** Beyond the filament itself: what is not as the picture says. */
 const faults = (r: Read, w: Bought, p: OrderPicture): string[] => [
   r.rolls !== w.rolls && `rolls ${r.rolls} for ${w.rolls}`, r.grams !== (w.grams ?? 1000) && `grams ${r.grams} for ${w.grams ?? 1000}`,
-  !p.noPrices && (w.price ? money(r.price) !== Number(w.price) : r.price !== '') && `price ${r.price} for ${w.price ?? 'none'}`,
+  !p.noPrices && (w.price ? (r.answers.length ? r.price !== '' || !r.answers.some((a) => money(a) === Number(w.price)) : money(r.price) !== Number(w.price)) : r.price !== '') && `price ${r.price} for ${w.price ?? 'none'}`,
   r.bought !== (p.date ?? '') && `day ${r.bought} for ${p.date ?? 'none'}`, r.shop !== (p.shop ?? '') && `shop ${r.shop} for ${p.shop ?? 'none'}`,
 ].filter((x) => x !== false);
 /** A wrong value counts as said when the row is off, or for its price when that is asked about. The day and the shop are never asked about, and change no amount: counted for themselves. */
@@ -43,7 +44,7 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
   if (OUT) mkdirSync(OUT, { recursive: true });
-  const lines: string[] = [], sum = { all: 0, right: 0, part: 0, missed: 0, more: 0, hidden: 0, dayOrShop: 0, falseDayOrShop: 0, amounts: 0, ticked: 0, tickedRight: 0 };
+  const lines: string[] = [], sum = { all: 0, right: 0, part: 0, missed: 0, more: 0, hidden: 0, dayOrShop: 0, falseDayOrShop: 0, amounts: 0, /** Right, once the question about the price is answered. */ open: 0, ticked: 0, tickedRight: 0 };
   for (const [i, p] of ORDER_PICTURES.entries()) {
     if (process.env.PICTURE && !process.env.PICTURE.split(',').includes(String(i + 1))) continue;
     const bytes = await drawPicture(browser, p);
@@ -63,7 +64,7 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
       const [r] = left.splice(k, 1);
       const not = faults(r!, w, p);
       if (!r!.marked) { sum.ticked++; if (!not.length) sum.tickedRight++; }
-      if (!not.length) { right++; sum.right++; continue; }
+      if (!not.length) { right++; sum.right++; if (r!.answers.length) sum.open++; continue; }
       sum.part++;
       if (not.some((x) => /^(day|shop)/.test(x))) sum.dayOrShop++;
       if (not.some((x) => /^(day|shop) \S/.test(x))) sum.falseDayOrShop++;
@@ -107,4 +108,40 @@ for (const [theme, width] of [['light', 1280], ['dark', 768], ['dark', 390]] as 
   await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
   await expect(id(page, 'check-row')).toHaveCount(p.what.length, { timeout: 60_000 });
   await look('check');
+});
+
+test('a reader that never answers is stopped, and nothing of it goes on', async ({ page, browser }) => {
+  await page.goto('/');
+  await id(page, 'tab-inventory').click();
+  // The letters never come.
+  await page.route(/traineddata/, () => new Promise(() => undefined));
+  await id(page, 'stock-add').click();
+  await id(page, 'add-picture').click();
+  const p = ORDER_PICTURES[2]!, pictures = () => page.workers().filter((w) => /picture|tesseract|worker\.min/.test(w.url())), asked = page.waitForRequest(/traineddata/);
+  await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
+  await asked;
+  expect(pictures().length).toBeGreaterThan(0);
+  await id(page, 'picture-stop').click();
+  await expect.poll(() => pictures().length).toBe(0);
+  await expect(id(page, 'picture-choose')).toBeVisible();
+});
+
+test('whose price it is, is asked beside a row that stays ticked', async ({ page, browser }) => {
+  await page.goto('/');
+  await id(page, 'tab-inventory').click();
+  await id(page, 'stock-add').click();
+  await id(page, 'add-picture').click();
+  const p = ORDER_PICTURES[2]!;
+  await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
+  const row = id(page, 'check-row').filter({ has: page.getByTestId('check-price') }).first();
+  await expect(row).toBeVisible({ timeout: 60_000 });
+  await expect(row.getByTestId('check-on')).toBeChecked();
+  await row.getByTestId('check-open').click();
+  await expect(row.getByTestId('stock-price')).toHaveValue('');
+  await row.getByTestId('price-all').click();
+  await expect(row.getByTestId('price-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row.getByTestId('stock-price')).toHaveValue('$12.00');
+  if (OUT) await page.screenshot({ path: `${OUT}/price-answered.png` });
+  await row.getByTestId('price-one').click();
+  await expect(row.getByTestId('stock-price')).toHaveValue('$23.99');
 });

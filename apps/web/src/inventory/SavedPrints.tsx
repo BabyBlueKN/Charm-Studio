@@ -4,6 +4,7 @@ import { Check, X } from 'lucide-react';
 import { aboutGrams } from '../print/costs';
 import { gramWords } from '../print/layers';
 import { shortSpool } from '../print/words';
+import { toast } from '../state/app';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { jobGrams } from './jobs';
 import { tell, useInventory } from './open';
@@ -20,24 +21,25 @@ const Help = () => <HelpMark name="What does Printed do?">{helpLines('The app ca
 
 function One({ job: { item }, here }: { job: Waiting; /** On the page of the design itself, with little room: what it is, is known there. */ here?: string }) {
   const [open, setOpen] = useState(false), [part, setPart] = useState(50), id = useId(), all = jobGrams(item), says = (g: number): string => (item.about ? aboutGrams(g) : gramWords(g));
-  const off = (share: number): void => {
-    const r = printed(item.id, share);
+  const off = async (share: number): Promise<void> => {
+    const r = await printed(item.id, share);
     if (!r) return;
+    if (r.why) return toast(r.why, 'warning', 8000);
     const gone = r.missing.map((u) => shortSpool(u.of.name, u.of.colourName)), low = r.left.filter((l) => l.grams < useLow.getState().grams).map((l) => `${shortSpool(l.of.name, l.of.colourName)} (${Math.round(l.grams)} g left)`);
-    tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off your filaments.`, low.length > 0 && `Running low: ${low.join(' and ')}.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: r.undo });
+    tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off your filaments.`, low.length > 0 && `Running low: ${low.join(' and ')}.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: () => void r.undo() });
   };
   const failed = <button type="button" className="link-btn" aria-expanded={open} aria-controls={id} data-testid="wait-failed" onClick={() => setOpen(!open)}>Did not finish</button>;
   return (
     <li className="wait-one" data-testid="wait-one">
       <div className="wait-line">
         <span className="wait-what"><strong title={item.name}>{here ?? item.name}</strong><span><span className="wait-dots" aria-hidden>{item.uses.slice(0, 8).map((u, i) => <i key={i} style={{ background: u.of.hex }} />)}</span>{says(all)} {here && failed}</span></span>
-        <button type="button" className="btn" data-testid="wait-printed" aria-label={`Printed: ${item.name}`} onClick={() => off(1)}><Check aria-hidden /> Printed</button>
-        {!here && <>{failed}<button type="button" className="icon-btn" title="Do not print it" aria-label={`Do not print ${item.name}`} data-testid="wait-drop" onClick={() => tell({ text: `${item.name} does not wait any more.`, undo: dropJob(item.id) })}><X aria-hidden /></button></>}
+        <button type="button" className="btn" data-testid="wait-printed" aria-label={`Printed: ${item.name}`} onClick={() => void off(1)}><Check aria-hidden /> Printed</button>
+        {!here && <>{failed}<button type="button" className="icon-btn" title="Do not print it" aria-label={`Do not print ${item.name}`} data-testid="wait-drop" onClick={() => void dropJob(item.id).then((undo) => tell({ text: `${item.name} does not wait any more.`, undo: () => void undo() }))}><X aria-hidden /></button></>}
       </div>
       {open && (
         <div className="wait-part" id={id}>
           <label>How far did it get? <input type="range" min={5} max={95} step={5} value={part} data-testid="wait-share" onChange={(e) => setPart(Number(e.target.value))} /> <output>{part} %</output></label>
-          <button type="button" className="btn" data-testid="wait-part" onClick={() => off(part / 100)}>Take off {says((all * part) / 100)}</button>
+          <button type="button" className="btn" data-testid="wait-part" onClick={() => void off(part / 100)}>Take off {says((all * part) / 100)}</button>
         </div>
       )}
     </li>

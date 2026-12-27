@@ -7,8 +7,10 @@
 - Filament estimate: flushing by pairs of colours, flushing in turns on two nozzles as the slicer does it, and support. The warning "over 110 g" is gone, since figures in three or more colours now have an estimate like the others.
 - "Printed" says which roll is running low now, with the grams left.
 - The list of filaments is checked before it is written: more than 2000 filaments, or more than 99 rolls of one, is refused in plain words. The last good list is kept beside it, and comes back if the list cannot be read.
-- A row that was read stays ticked when only its price is in question ("one roll, or all three?"). It is off when the filament, the colour, the rolls or the weight is in doubt.
-- Approved grams change only the grams of that row. A row that changed meanwhile is asked about again. Rolls of another weight are a row of their own, and two orders of the same filament stay two purchases.
+- Two windows of the browser take turns: neither writes over what the other changed. Undo puts back only its own rows, and only if nobody changed them since.
+- A list of an older version with too many rolls or filaments is shown as it is, with a line that says what to put right. Nothing is cut.
+- A row that was read stays ticked when only its price is in question, without a price until "One roll" or "All 3" is pressed. Prices of a whole line are known by their heading or words. It is off when the filament, the colour, the rolls or the weight is in doubt.
+- Approved grams change only the grams of that row. A row that changed meanwhile is asked about again. Rolls of another weight are a row of their own, and two purchases with another price, day or shop stay two rows.
 - Pictures are measured before they are opened, and read off the main thread. Weights such as "1,000 g" are read right.
 - Several small uses of one spool are added before they are rounded, and "Running low" is said once.
 - New packages, served with the app and loaded only when a picture is read: tesseract.js, its core and the English data (Apache-2.0).

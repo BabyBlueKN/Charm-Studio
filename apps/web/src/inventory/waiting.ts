@@ -13,7 +13,7 @@ import { FILAMENTS, gramsLeft, type Filament } from './filaments';
 import { jobOf, JOBS, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
 import { lessGrams, levelOf, moreGrams, takeFrom, type Level, type Use, type UsedSpool } from './needs';
-import { setRows, useStock, type Row } from './stock';
+import { alone, changeNow, useStock, type Row } from './stock';
 import { join, live, readSent, sameItem, toSend, type Entries, type Entry } from './table';
 
 const KEY = 'charm-studio:inventory-prints', LOW_KEY = 'charm-studio:inventory-low';
@@ -40,6 +40,7 @@ function keep(all: Entries<Job>): void {
 function show(all: Entries<Job>): void {
   useWaiting.setState({ jobs: live(all).sort((a, b) => b.at - a.at) });
 }
+/** Only within `alone`, like the filaments that the prints take from: another window may have printed it already. */
 function change(work: (all: Map<string, Entry<Job>>) => void): void {
   const all = new Map(jobsNow());
   work(all);
@@ -48,27 +49,23 @@ function change(work: (all: Map<string, Entry<Job>>) => void): void {
   keep(all);
   jobsOutside.changed();
 }
-export function takeJobs(there: Entries<Job>): void {
+export const takeJobs = (there: Entries<Job>): Promise<void> => alone(() => {
   const now = jobsNow(), all = join(JOBS, now.values(), there.values());
   if (all.size === now.size && [...all].every(([k, e]) => { const o = now.get(k); return o && o.at === e.at && sameItem(JOBS, o.item, e.item); })) return;
   keep(all);
-}
+});
 
 /** A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. */
-export function noteJob({ subject, name, about, uses }: MadeJob, side?: string): void {
+export async function noteJob({ subject, name, about, uses }: MadeJob, side?: string): Promise<void> {
   const item = jobOf({ id: side ? `${subject} ${side}` : subject, name: side ? `${name}, ${side}` : name, about, uses: [...uses] });
-  if (!item) return;
-  change((all) => {
+  if (item) await alone(() => change((all) => {
     for (const e of [...all.values()]) if (e.item && e.key !== item.id && (side ? e.key === subject : e.key.startsWith(`${subject} `))) all.set(e.key, { key: e.key, at: later(e.at), item: null });
     all.set(item.id, { key: item.id, at: later(all.get(item.id)?.at), item });
-  });
+  }));
 }
 /** It will not be printed. */
-export function dropJob(id: string): () => void {
-  const was = jobsNow().get(id)?.item;
-  change((all) => { const e = all.get(id); if (e?.item) all.set(id, { key: id, at: later(e.at), item: null }); });
-  return () => { if (was) back(was); };
-}
+export const dropJob = (id: string): Promise<() => Promise<void>> => alone(() => { const was = jobsNow().get(id)?.item; drop(id); return () => alone(() => { if (was) back(was); }); });
+const drop = (id: string): void => change((all) => { const e = all.get(id); if (e?.item) all.set(id, { key: id, at: later(e.at), item: null }); });
 const back = (job: Job): void => change((all) => { const e = all.get(job.id); if (!e?.item) all.set(job.id, { key: job.id, at: later(e?.at), item: job }); });
 
 /** The rows of the list that are this filament. */
@@ -95,9 +92,9 @@ export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuC
   return levelOf(grams, rows.map((r) => r.item), sure, most + (planned.most.get(key) ?? 0) - sure);
 };
 
-export interface Printed { /** Filaments that are not on the list, so nothing was taken off. */ missing: Use[]; /** Taken off, g. */ grams: number; /** What is left of each now, g, of all its rows together. */ left: { of: Use['of']; grams: number }[]; undo: () => void }
+export interface Printed { /** Filaments that are not on the list, so nothing was taken off. */ missing: Use[]; /** Taken off, g. */ grams: number; /** What is left of each now, g, of all its rows together. */ left: { of: Use['of']; grams: number }[]; /** Why the grams could not be taken off; then the print still waits. */ why: string | null; undo: () => Promise<void> }
 /** Its grams go off the list. `share`: how much of it was printed, 0 to 1. */
-export function printed(id: string, share = 1): Printed | null {
+export const printed = (id: string, share = 1): Promise<Printed | null> => alone(() => {
   const job = jobsNow().get(id)?.item, cat = usePrinting.getState().catalog;
   if (!job || !cat) return null;
   const missing: Use[] = [], off = new Map<string, { was: Filament; now: Filament; grams: number }>();
@@ -112,19 +109,21 @@ export function printed(id: string, share = 1): Printed | null {
     if (!rows.length) { missing.push(u); continue; }
     takeFrom(rows.map((r) => r.item), u.grams * share).forEach((g, i) => { const r = rows[i]!; if (g > 0) { const now = lessGrams(r.item, g); off.set(r.key, { was: r.was, now, grams: gramsLeft(r.was) - gramsLeft(now) }); } });
   }
-  setRows(new Map([...off].map(([k, o]) => [k, o.now])));
-  dropJob(id);
+  const { why } = put(new Map([...off].map(([k, o]) => [k, o.now])));
+  if (!why) drop(id);
   return {
-    missing, left: uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of)).reduce((n, r) => n + gramsLeft(r.item), 0) })), grams: [...off.values()].reduce((n, o) => n + o.grams, 0),
-    undo: () => {
+    missing, why, left: uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of)).reduce((n, r) => n + gramsLeft(r.item), 0) })), grams: [...off.values()].reduce((n, o) => n + o.grams, 0),
+    undo: () => alone(() => {
       const rows = new Map(useStock.getState().rows.map((r) => [r.key, r.item])), to = new Map<string, Filament>();
       // Changed again meanwhile: then the grams come back on top of that.
       for (const [k, o] of off) { const now = rows.get(k); if (now) to.set(k, sameItem(FILAMENTS, now, o.now) ? o.was : moreGrams(now, o.grams)); }
-      setRows(to);
+      put(to);
       back(job);
-    },
+    }),
   };
-}
+});
+/** Rows that are gone by now stay gone. */
+const put = (to: ReadonlyMap<string, Filament>): { why: string | null } => (to.size ? changeNow((all) => new Map([...all].map(([k, e]) => [k, to.get(k) ?? e.item]))) : { why: null });
 
 // ---------------------------------------------------------------- running low
 
@@ -136,7 +135,7 @@ export function setLow(grams: number): void {
   try { localStorage.setItem(LOW_KEY, String(grams)); } catch { /* storage is off */ }
 }
 
-madeOutside.saved = noteJob;
+madeOutside.saved = (job, side) => void noteJob(job, side);
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) { unsaved = null; show(jobsNow()); } if (e.key === LOW_KEY || e.key === null) useLow.setState({ grams: readLow() }); });
   show(jobsNow());

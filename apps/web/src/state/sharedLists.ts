@@ -52,7 +52,7 @@ export async function matchFilaments(): Promise<void> {
   if (!(await stockReady())) throw new Error('no catalogue');
   let there = await askStock([]);
   for (let i = 0; i < ROUNDS; i++) {
-    takeStock(there);
+    await takeStock(there);
     const mine = newer(FILAMENTS, stockNow(), there);
     if (!mine.length) return;
     there = await askStock(mine);
@@ -76,9 +76,9 @@ export async function matchFits(): Promise<void> {
 async function matchPrints(): Promise<void> {
   const read = (v: unknown) => { const all = readSent(JOBS, v); if (!all) throw new Error('not a list'); return all; };
   const there = read(await ask('/prints'));
-  takeJobs(there);
+  await takeJobs(there);
   const mine = newer(JOBS, jobsNow(), there);
-  if (mine.length) takeJobs(read(await ask('/prints', { ...toSend(JOBS, mine) })));
+  if (mine.length) await takeJobs(read(await ask('/prints', { ...toSend(JOBS, mine) })));
 }
 
 interface There { shapes: { id: string; at: number; name: string }[]; removed: { id: string; at: number }[]; refused?: string[] }

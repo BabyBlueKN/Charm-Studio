@@ -265,3 +265,47 @@ for (const theme of ['light', 'dark'] as const) test.describe(`on the phone, ${t
     await fits('check-320');
   });
 });
+
+test('two windows: both changes stay, and Undo in one leaves what the other did', async ({ page, context }) => {
+  const read = () => page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:inventory-filaments')!) as { rows: { item: { colour: string; rolls: number } }[] }).rows.map((r) => `${r.item.colour} ${r.item.rolls}`).sort());
+  await page.goto('/');
+  await page.getByTestId('tab-inventory').click();
+  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Colour,Rolls\nBambu Lab,PLA Basic,Blue,1\nBambu Lab,PLA Basic,Red,1') });
+  await page.getByTestId('check-add').click();
+  await expect(page.getByTestId('stock-row')).toHaveCount(2);
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByTestId('tab-inventory').click();
+  await expect(other.getByTestId('stock-row')).toHaveCount(2);
+  // At the same moment, many times: none may be lost.
+  const press = (p: typeof page, name: string) => p.evaluate(async (n) => { const b = [...document.querySelectorAll<HTMLElement>('[data-testid="stock-row"]')].find((r) => r.textContent!.includes(n))!.querySelector<HTMLElement>('[data-testid="rolls-more"]')!; for (let i = 0; i < 20; i++) { b.click(); await new Promise((r) => setTimeout(r, 7)); } }, name);
+  await Promise.all([press(page, 'Blue'), press(other, 'Red')]);
+  await expect.poll(read).toEqual(['Blue 21', 'Red 21']);
+  await Promise.all([press(page, 'Blue'), press(other, 'Blue')]);
+  await expect.poll(read).toEqual(['Blue 61', 'Red 21']);
+  await page.getByTestId('stock-row').filter({ hasText: 'Red' }).getByTestId('stock-open').click();
+  await page.getByTestId('stock-remove').click();
+  await expect(other.getByTestId('stock-row')).toHaveCount(1);
+  await other.getByTestId('rolls-less').click();
+  await expect.poll(read).toEqual(['Blue 60']);
+  await page.getByTestId('stock-undo').click();
+  await expect.poll(read).toEqual(['Blue 60', 'Red 21']);
+});
+
+test('a list from before with too many rolls is shown as it is, said, and put right', async ({ page }) => {
+  const item = (colour: string, rolls: number) => ({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour, hex: [], code: '', rolls, grams: 1000, left: null, price: '', bought: '', shop: '', notes: '', more: {} });
+  const list = { format: 'charm-studio-inventory', version: 1, kind: 'filaments', joined: false, removed: [], rows: [{ key: 'bambu lab | pla basic | blue', at: 5, item: item('Blue', 120) }, { key: 'bambu lab | pla basic | red', at: 5, item: item('Red', 2) }] };
+  await page.addInitScript((v) => { if (!localStorage.getItem('charm-studio:inventory-filaments')) localStorage.setItem('charm-studio:inventory-filaments', v); }, JSON.stringify(list));
+  await page.goto('/');
+  await page.getByTestId('tab-inventory').click();
+  await expect(page.getByTestId('stock-over')).toContainText('Blue says 120 rolls. 99 is the most: write the right number. Nothing was cut.');
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/too-many-rolls.png` });
+  const rolls = page.getByTestId('stock-row').filter({ hasText: 'Blue' }).getByTestId('stock-rolls').first();
+  await expect(rolls).toHaveValue('120');
+  await rolls.fill('12');
+  await rolls.press('Enter');
+  await expect(page.getByTestId('stock-over')).toHaveCount(0);
+  await page.reload();
+  await page.getByTestId('tab-inventory').click();
+  await expect(rolls).toHaveValue('12');
+});

@@ -1,10 +1,11 @@
 /**
  * Pictures made ready to read (W-71), off the page itself, so that it can be used meanwhile: one picture at a time is opened, brought to a size, and made dark
- * on white. Its size is looked at before it is opened. All of it goes with this worker.
+ * on white, and its letters are read. Its size is looked at before it is opened. All of it goes with this worker.
  */
 import * as Comlink from 'comlink';
 import { pictureDefaults } from '@charm-studio/defaults';
-import type { Box } from './pictureRows';
+import { createWorker, PSM, type Worker as Tesseract } from 'tesseract.js';
+import { withMissed, type Box, type Line } from './lines';
 import { sizeOf } from './pictureSize';
 
 const D = pictureDefaults;
@@ -114,19 +115,43 @@ function numberCut({ grey, scale }: Page, box: Box): OffscreenCanvas {
   return c;
 }
 
-let page: Page | null = null;
-const png = (c: OffscreenCanvas): Promise<Blob> => c.convertToBlob({ type: 'image/png' }), open = (): Page => { if (!page) throw new Error('No picture is open.'); return page; };
+/** Where the parts of the reader are, as whole addresses. */
+export interface Places { worker: string; core: string; letters: string }
+let page: Page | null = null, letters: Tesseract | null = null;
+const png = (c: OffscreenCanvas): Promise<Blob> => c.convertToBlob({ type: 'image/png' }), opened = (): Page => { if (!page) throw new Error('No picture is open.'); return page; }, reader = (): Tesseract => { if (!letters) throw new Error('The reader has not started.'); return letters; };
 const api = {
-  /** The picture to read from, and how much larger than the file it is. */
-  async open(file: Blob): Promise<{ grey: Blob; scale: number } | 'large' | null> {
+  /** What reads the letters is a worker of this one, so it ends with it, also when it never started. */
+  async start(at: Places): Promise<void> {
+    // With an address for each file it never asks another site, and it keeps nothing in the browser. It adds "/eng.traineddata.gz" to the address of the letters, so the built name goes before a "?".
+    letters = await createWorker('eng', 1, { workerPath: at.worker, corePath: at.core, langPath: `${at.letters}?of=`, workerBlobURL: false, cacheMethod: 'none', errorHandler: () => undefined });
+  },
+  async open(file: Blob): Promise<'ready' | 'large' | null> {
     page = null;
     const p = await pageOf(file);
     if (!p || p === 'large') return p;
     page = p;
-    return { grey: await png(p.grey), scale: p.scale };
+    return 'ready';
   },
-  cut: (box: Box): Promise<Blob> => png(cutOut(open(), box)),
-  number: (box: Box): Promise<Blob> => png(numberCut(open(), box)),
+  /** Its lines, with places in its own points. */
+  async lines(): Promise<Line[]> {
+    const { grey, scale } = opened(), picture = await png(grey);
+    const read = async (mode: PSM): Promise<Line[]> => {
+      await reader().setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '', user_defined_dpi: '300' });
+      const { data } = await reader().recognize(picture, {}, { text: false, blocks: true });
+      return (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l): Line => ({
+        slope: (l.baseline.y1 - l.baseline.y0) / Math.max(1, l.baseline.x1 - l.baseline.x0),
+        words: l.words.map((w) => ({ text: w.text, sure: w.confidence, box: [w.bbox.x0 / scale, w.bbox.y0 / scale, w.bbox.x1 / scale, w.bbox.y1 / scale] })),
+      }))));
+    };
+    // Words wherever they stand, since a page taken as blocks loses whole columns of an order; then line by line, which finds the single digits that the first way passes over.
+    return withMissed(await read(PSM.SPARSE_TEXT), await read(PSM.SINGLE_BLOCK));
+  },
+  async number(box: Box): Promise<number | null> {
+    await reader().setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: '0123456789' });
+    const { data } = await reader().recognize(await png(numberCut(opened(), box))), n = /^\d{1,2}$/.exec(data.text.trim());
+    return n && data.confidence >= D.numberSure && Number(n[0]) > 0 ? Number(n[0]) : null;
+  },
+  cut: (box: Box): Promise<Blob> => png(cutOut(opened(), box)),
 };
 export type PictureApi = typeof api;
 Comlink.expose(api);

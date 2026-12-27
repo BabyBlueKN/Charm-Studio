@@ -8,14 +8,12 @@ import { inventoryDefaults } from '@charm-studio/defaults';
 import { makeIndex, norm } from '../printing/readList';
 import { ROLLS_MAX } from '../printing/ownedLimits';
 import { gramsOf, NEW_FILAMENT, type Filament } from './filaments';
+import { eachOf } from './given';
+import type { Box, Line, Word } from './lines';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText } from './table';
 
-export type Box = [left: number, top: number, right: number, bottom: number];
-export interface Word { text: string; /** 0 to 100, as the reader says. */ sure: number; box: Box }
-/** Words that stand together, and how much their line falls to the right. */
-export interface Line { words: Word[]; slope: number }
-export interface PictureRow { item: Filament; /** The filament, its colour, rolls or weight are in doubt. */ unsure: string[]; /** Only its price is. */ asks: string[]; /** All that was read for it, to cut out. */ box: Box; /** Its rolls were not seen; where they should stand, when a column says so. */ rollsAt?: Box | null }
+export interface PictureRow { item: Filament; /** The filament, its colour, rolls or weight are in doubt. */ unsure: string[]; /** Something to know that keeps nothing back. */ asks: string[]; /** A price that is for one roll or for all of them: the item has none then. */ cost?: string; /** All that was read for it, to cut out. */ box: Box; /** Its rolls were not seen; where they should stand, when a column says so. */ rollsAt?: Box | null }
 export interface PictureRead { rows: PictureRow[]; bought: string; shop: string; order: string }
 
 interface Piece { words: Word[]; text: string; box: Box; high: number; mid: number; /** Its height on the page as if taken straight. */ y: number; slope: number }
@@ -32,16 +30,7 @@ export function weightIn(text: string): { grams: number; unsure: string | null }
 }
 
 const span = (all: readonly Box[]): Box => [Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])), Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3]))];
-/** From here on a word of the second reading counts, of 100. */
-const SURE = 70;
 const median = (n: readonly number[]): number => [...n].sort((a, b) => a - b)[Math.floor(n.length / 2)] ?? 0;
-
-/** What the second reading found where the first saw nothing: only words it is sure of, each beside the others of its own line. */
-export function withMissed(first: readonly Line[], second: readonly Line[]): Line[] {
-  const had = first.flatMap((l) => l.words).filter((w) => /[\p{L}\d]/u.test(w.text) && w.sure > 30).map((w) => w.box);
-  const free = ([l, t, r, b]: Box): boolean => !had.some((h) => Math.min(r, h[2]) - Math.max(l, h[0]) > 0.2 * Math.min(r - l, h[2] - h[0]) && Math.min(b, h[3]) - Math.max(t, h[1]) > 0.2 * Math.min(b - t, h[3] - h[1]));
-  return [...first, ...second.flatMap(({ words, slope }) => { const found = words.filter((w) => w.sure >= SURE && /[\p{L}\d]/u.test(w.text) && free(w.box)); return found.length ? [{ words: found, slope }] : []; })];
-}
 
 /** Pieces of text in rows from top to bottom, as if the picture had been taken straight. */
 export function rowsOfLines(lines: readonly Line[]): Row[] {
@@ -92,7 +81,9 @@ export function rowsOfLines(lines: readonly Line[]): Row[] {
 const QTY = '(?:qty|qy\\??|oty|aty|gty|0ty|quantity|quantité|qté|qte|menge|anzahl|cantidad|quantità|aantal|pcs|count)';
 /** "2 of: " and "2 x " before a name. */
 const COUNT = /^(?:\d{1,2} (?:of:?|[x×])|\d{1,2}[x×]) /iu;
-const HEAD_QTY = new RegExp(`^${QTY}\\.?$`, 'iu'), HEAD_COLOUR = /^(?:colou?r|couleur|farbe|variant|variante)$/iu, HEAD_UNIT = /^(?:unit price|unit|each|price each|prix unitaire|einzelpreis|per roll)$/iu;
+const HEAD_QTY = new RegExp(`^${QTY}\\.?$`, 'iu'), HEAD_COLOUR = /^(?:colou?r|couleur|farbe|variant|variante)$/iu, HEAD_UNIT = /^(?:unit price|unit|each|price each|prix unitaire|einzelpreis|per roll|price per roll|price\/roll)$/iu;
+/** Over a column with the price of the whole line, and in words beside a price. */
+const HEAD_LINE = /^(?:line total|row total|total|total price|amount|subtotal|item total|extended(?: price)?|gesamt|gesamtpreis|betrag|summe|montant|prix total|importe)$/iu, FOR_ALL = /\b(?:total|in all|altogether|insgesamt|gesamt|for all|for both)\b/iu, FOR_ONE = /\b(?:each|ea|apiece|per roll|per spool|a roll|pro rolle|pro st[üu]ck|\/ ?(?:roll|spool|ea))\b/iu;
 const STOP = /^(?:sub ?total|total|totaal|summe|gesamt|shipping|tax|vat|discount|ship to|bill to|card|cash|thank you|payment|delivery|livraison|versand|recommended|you may also|frequently bought|related|save \d|order (?:date|total|number|placed)|(?:\S+ ){1,4}(?:official )?store ?>)(?!\p{L})/iu;
 const LABEL = /^(?:colou?r|couleur|farbe|size|style|variant|type|material|weight|diameter|sku|item|sold by|net weight|print|bed|nozzle temp)\b/iu;
 const OTHER = /\b(?:nozzles?|hot ?ends?|glue|dryer|drying box|dry box|plates?|sheets?|scraper|cutter|gift card|ams|extruder|stickers?|reusable spools?|desiccant|bearings?|belts?|magnets?|screws?|3d printer(?!s| filament))\b/iu;
@@ -222,11 +213,16 @@ function beside(rows: readonly Row[], named: (p: Piece) => boolean): Row[] {
 }
 export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead {
   const all = plainCatalogue(cat), names = namesOf(all), rows = beside(rowsOfLines(lines), (p) => hasMaterial(p.text, cat) || names.products.some((x) => x.test.test(norm(p.text)))), whole = rows.map((r) => r.pieces.map((p) => p.text).join(' ')).join('\n');
-  const heads = { rolls: undefined as Piece | undefined, colour: undefined as Piece | undefined, unit: undefined as Piece | undefined };
+  const heads = { rolls: undefined as Piece | undefined, colour: undefined as Piece | undefined, unit: undefined as Piece | undefined, line: undefined as Piece | undefined };
   for (const p of rows.flatMap((r) => r.pieces)) { const t = p.text.trim(); if (HEAD_QTY.test(t)) heads.rolls ??= p; else if (HEAD_COLOUR.test(t)) heads.colour ??= p; else if (HEAD_UNIT.test(t)) heads.unit ??= p; }
+  // "Total" stands in many places: it is the head of a column only beside the one of the rolls.
+  heads.line = heads.rolls && rows.find((r) => r.pieces.includes(heads.rolls!))?.pieces.find((p) => HEAD_LINE.test(p.text.trim()));
   // Numbers stand at the right side of a wide column, so it goes on as far as the next heading.
   const endOf = (h: Piece): number => Math.max(h.box[2] + 1.5 * h.high, (rows.find((r) => r.pieces.includes(h))?.pieces.find((p) => p.box[0] > h.box[2])?.box[0] ?? 0) - 0.5 * h.high);
   const under = (p: Piece, h: Piece | undefined): boolean => !!h && p.y > h.y && p.box[0] < endOf(h) && p.box[2] > h.box[0] - 1.5 * h.high;
+
+  // A price under the last heading can stand far to its right.
+  const priceUnder = (p: Piece, h: Piece | undefined): boolean => under(p, h) || (!!h && p.y > h.y && p.box[0] > h.box[0] && !rows.find((r) => r.pieces.includes(h))!.pieces.some((o) => o.box[0] > h.box[2]));
 
   const productIn = (s: string): Named | undefined => { const n = norm(s); return names.products.find((p) => p.test.test(n)); };
   const starts = (p: Piece): boolean => !LABEL.test(p.text) && !STOP.test(p.text) && (hasMaterial(p.text, cat) || !!productIn(p.text)) && !(OTHER.test(p.text) && !(productIn(p.text)?.name.includes(' ')));
@@ -287,7 +283,7 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
   // 1, 2, 3 down the left side are places in the list, not rolls.
   const places = found.map((f) => (f.start ? f.pieces.find((p) => p !== f.start && /^\d{1,2}\.?$/.test(p.text) && p.box[2] <= f.start!.box[0]) : undefined));
   if (found.length > 1 && places.every((p, i) => !p || parseInt(p.text) === i + (parseInt(places.find(Boolean)?.text ?? '1') - places.findIndex(Boolean))) && places.filter(Boolean).length > 1) for (const [i, f] of found.entries()) f.pieces = f.pieces.filter((p) => p !== places[i]);
-  const read = found.flatMap((f): (PictureRow & { prices: { text: string; n: number }[]; unit: boolean })[] => {
+  const read = found.flatMap((f): (PictureRow & { prices: { text: string; n: number }[]; unit: boolean; /** Its price is of all its rolls. */ ofLine: boolean })[] => {
     const unsure: string[] = [], text = f.pieces.map((p) => p.text).join(' \n '), flat = ` ${norm(text)} `, head = nameOf((f.start?.text ?? '').replace(COUNT, ''), cat);
     // The brand can stand alone in the line above.
     const before = rows[rows.findIndex((r) => f.start && r.pieces.includes(f.start)) - 1]?.pieces.filter((p) => f.start && Math.abs(p.box[0] - f.start.box[0]) < 3 * p.high && names.brands.some((b) => norm(p.text).trim() === norm(b.vendor).trim()));
@@ -351,11 +347,11 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     if (weak) unsure.push('The number of rolls is not clear.');
     const weight = weightIn(text);
     if (weight) { item.grams = weight.grams; if (weight.unsure) unsure.push(weight.unsure); }
-    const priced = f.pieces.flatMap((p) => moneyIn(p.text).map((m) => ({ ...m, unit: under(p, heads.unit) }))), unit = priced.find((m) => m.unit) ?? priced.find((m) => item.rolls > 1 && priced.some((o) => Math.abs(o.n - m.n * item.rolls) < 0.02));
+    const priced = f.pieces.flatMap((p) => moneyIn(p.text).map((m) => ({ ...m, unit: priceUnder(p, heads.unit) || FOR_ONE.test(p.text), line: priceUnder(p, heads.line) || FOR_ALL.test(p.text) }))), unit = priced.find((m) => m.unit) ?? priced.find((m) => item.rolls > 1 && priced.some((o) => Math.abs(o.n - m.n * item.rolls) < 0.02));
     const at = f.start ?? f.pieces[0]!, high = at.high, h = heads.rolls, middleOf = (p: Piece): number => (p.box[0] + p.box[2]) / 2;
     // How the row falls is best seen from its own two ends.
     const own = f.rows[0]!.pieces, a = own[0]!, z = own.at(-1)!, slope = middleOf(z) - middleOf(a) > 10 * high ? (z.mid - a.mid) / (middleOf(z) - middleOf(a)) : at.slope, y = h ? at.mid + slope * (middleOf(h) - middleOf(at)) : 0;
-    return [{ item, unsure, asks: [], box, prices: unit ? [unit] : priced, unit: !!unit, ...(!told?.n && !byPrice && { rollsAt: h ? [h.box[0] - high, y - 1.1 * high, endOf(h) - 0.5 * high, y + 1.1 * high] as Box : null }) }];
+    return [{ item, unsure, asks: [], box, prices: unit ? [unit] : priced, unit: !!unit, ofLine: !unit && priced.length > 0 && priced.every((m) => m.line), ...(!told?.n && !byPrice && { rollsAt: h ? [h.box[0] - high, y - 1.1 * high, endOf(h) - 0.5 * high, y + 1.1 * high] as Box : null }) }];
   });
 
   // The price of one roll, or of all of them: the sum on the picture tells.
@@ -365,14 +361,15 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
   const isSum = (n: number): boolean => sums.some((s) => Math.abs(s - n) < 0.02), lineTotals = isSum(priced.reduce((n, r) => n + one(r), 0)), eachPrices = isSum(priced.reduce((n, r) => n + one(r) * r.item.rolls, 0));
   const bought = dayIn(whole), shop = shopIn(rows), order = orderIn(rows);
   const out: PictureRow[] = [];
-  for (const { prices, unit, ...r } of read) {
+  for (const { prices, unit, ofLine, ...r } of read) {
     const p = prices.reduce<{ text: string; n: number } | null>((a, b) => (a && a.n <= b.n ? a : b), null);
     if (p) {
       // The same filament in another colour costs as much for one roll.
       const alike = !unit && r.item.rolls > 1 && !eachPrices && read.some((o) => o.item !== r.item && o.item.product === r.item.product && o.item.brand === r.item.brand && o.item.rolls === 1 && o.prices.some((q) => Math.abs(q.n * r.item.rolls - p.n) < 0.02));
-      const ofAll = !unit && r.item.rolls > 1 && !eachPrices && (lineTotals || alike);
-      r.item.price = ofAll ? p.text.replace(/\d+[.,]\d{2}/, (s) => (p.n / r.item.rolls).toFixed(2).replace('.', s.includes(',') ? ',' : '.')) : p.text;
-      if (!unit && r.item.rolls > 1 && !lineTotals && !eachPrices && !alike) r.asks.push(`Is ${p.text} the price of one roll, or of all ${r.item.rolls}? It is taken as one roll.`);
+      const ofAll = !unit && r.item.rolls > 1 && !eachPrices && (ofLine || lineTotals || alike);
+      if (ofAll) r.item.price = eachOf(p.text, r.item.rolls);
+      else if (unit || eachPrices || (r.item.rolls < 2 && r.rollsAt === undefined)) r.item.price = p.text;
+      else (r as PictureRow).cost = p.text;
     }
     else if (priced.length > read.length / 2) r.asks.push('No price could be read.');
     out.push({ ...r, item: { ...r.item, bought, shop } });

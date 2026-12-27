@@ -1,13 +1,14 @@
 /** Pictures of a purchase become rows to check (W-71): read one after another, joined, with what is not sure said. */
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { ROLLS_MAX } from '../printing/ownedLimits';
-import { FILAMENTS } from './filaments';
-import type { Given, Reading } from './given';
+import { FILAMENTS, samePurchase } from './filaments';
+import { priceOf, type Given, type Reading } from './given';
 import type { Reader } from './ocr';
-import { readRows, type Box, type PictureRow } from './pictureRows';
+import type { Box } from './lines';
+import { readRows, type PictureRow } from './pictureRows';
 import { markOf } from './readBefore';
 
-export const TWICE = 'It is on two of the pictures. It is counted once.', NAMED_TWICE = 'It is named twice. Its rolls are added together.', TOO_MANY = `Together these are more than ${ROLLS_MAX} rolls. Check the numbers.`;
+export const TWICE = 'It is on two of the pictures. It is counted once.', NAMED_TWICE = 'It is named twice. Its rolls are added together.', TWO_PRICES = 'Its price is not clear, so it has none. You can write what one roll cost.', TOO_MANY = `Together these are more than ${ROLLS_MAX} rolls. Check the numbers.`;
 const around = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 interface Seen extends PictureRow { cut: string; order: string }
 /**
@@ -18,8 +19,9 @@ export function joinPictures(pages: readonly (readonly Seen[])[]): Seen[] {
   const out: (Seen & { /** Its rolls on each picture. */ on: Map<number, number> })[] = [];
   for (const [page, rows] of pages.entries()) for (const r of rows) {
     const key = FILAMENTS.keyOf(r.item), alike = key ? out.filter((o) => FILAMENTS.keyOf(o.item) === key && o.item.grams === r.item.grams) : [];
-    // An order that was not read can be any of the others.
-    const had = alike.find((o) => o.order === r.order) ?? alike.find((o) => !o.order || !r.order), here = (had?.on.get(page) ?? 0) + r.item.rolls;
+    // An order that was not read can be any of the others, unless its day, shop or price speaks against it.
+    const bought = (x: Seen) => ({ ...x.item, price: x.item.price || (x.cost ?? '') });
+    const had = alike.find((o) => o.order === r.order && !!r.order) ?? alike.find((o) => (!o.order || !r.order) && samePurchase(bought(o), bought(r))), here = (had?.on.get(page) ?? 0) + r.item.rolls;
     if (!had || here > ROLLS_MAX) {
       const unsure = had ? [...r.unsure, TOO_MANY] : r.unsure;
       if (had && !had.unsure.includes(TOO_MANY)) had.unsure = [...had.unsure, TOO_MANY];
@@ -29,7 +31,11 @@ export function joinPictures(pages: readonly (readonly Seen[])[]): Seen[] {
     const again = had.on.has(page);
     had.on.set(page, here);
     had.order ||= r.order;
-    had.item = { ...had.item, rolls: Math.max(...had.on.values()) };
+    // Named again with another price, or one that is not clear: then it takes the person to say what one roll cost.
+    const open = again && (had.cost !== undefined || r.cost !== undefined || had.item.price !== r.item.price), price = open ? '' : had.item.price || r.item.price;
+    if (open) had.asks = [...new Set([...had.asks, TWO_PRICES])];
+    if (open || price) delete had.cost; else if (r.cost !== undefined) had.cost ??= r.cost;
+    had.item = { ...had.item, price, rolls: Math.max(...had.on.values()) };
     had.unsure = [...new Set([...had.unsure, ...r.unsure, again ? NAMED_TWICE : TWICE])];
     had.asks = [...new Set([...had.asks, ...r.asks])];
   }
@@ -68,7 +74,7 @@ export async function readPictures(files: readonly Blob[], cat: BambuCatalog, sa
       pages.push(seen);
     }
     if (bad.length === files.length) return { problem: bad.join(' ') };
-    const rows = joinPictures(pages).map(({ item, unsure, asks, cut }, id): Given => ({ id, item, unsure, asks, cut, on: !!FILAMENTS.keyOf(item) && !unsure.length }));
+    const rows = joinPictures(pages).map(({ item, unsure, asks, cost, cut }, id): Given => ({ id, item: cost === undefined ? item : { ...item, price: priceOf({ cost }, item.rolls) }, unsure, asks, ...(cost !== undefined && { cost }), cut, on: !!FILAMENTS.keyOf(item) && !unsure.length }));
     return { rows, bad: [], notes: bad, stock: false, mark: markOf(rows) };
   };
   const ended = new Promise<null>((done) => { if (stop.aborted) done(null); else stop.addEventListener('abort', () => done(null), { once: true }); });

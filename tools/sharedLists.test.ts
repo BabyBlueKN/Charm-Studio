@@ -11,7 +11,7 @@ import type { Region } from '@charm-studio/contours';
 import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { ShapeShelf } from '@charm-studio/persistence';
 import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventory/filaments';
-import { removeRow, setRow, STOCK_KEY, stockNow, stockReady, useStock } from '../apps/web/src/inventory/stock';
+import { addRows, removeRow, setRow, STOCK_KEY, stockNow, stockReady, useStock } from '../apps/web/src/inventory/stock';
 import { join as joined, newer, type Entry } from '../apps/web/src/inventory/table';
 import { OWNED_KEY } from '../apps/web/src/printing/ownedFilaments';
 import { fitOf, FITS_KEY, keepFit, type FitGaps } from '../apps/web/src/printing/fitResults';
@@ -79,7 +79,7 @@ afterEach(() => {
 
 const PLUM = 'Plum', MINT = 'Mint', SAND = 'Sand', SKY = 'Sky';
 const one = (colour: string, rolls = 1): Filament => ({ ...NEW_FILAMENT, brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour, hex: [`#${[PLUM, MINT, SAND, SKY].indexOf(colour)}0A0B0`], code: `${[PLUM, MINT, SAND, SKY].indexOf(colour)}`, rolls });
-const set = (colour: string, rolls: number) => { clock += 1000; const f = one(colour, rolls), key = FILAMENTS.keyOf(f); if (rolls) setRow(key, f); else removeRow(key); };
+const set = async (colour: string, rolls: number) => { clock += 1000; const f = one(colour, rolls), key = FILAMENTS.keyOf(f), had = stockNow().get(key)?.item; await (!rolls ? removeRow(key) : had ? setRow(key, f, had) : addRows([f])); };
 const count = (all: Iterable<Entry<Filament>>) => Object.fromEntries([...all].flatMap((e) => (e.item ? [[e.item.colour, e.item.rolls] as const] : [])).sort());
 const list = (d: Device) => { use(d); return count(stockNow().values()); };
 /** The list of a device from before the Inventory. */
@@ -92,7 +92,7 @@ describe('my filaments', () => {
     await before(phone, { [PLUM]: 1, [MINT]: 2 });
     // Taken off before the lists were ever joined: it does not reach the other device.
     use(phone);
-    set(SKY, 1); set(SKY, 0);
+    await set(SKY, 1); await set(SKY, 0);
     await before(pc, { [PLUM]: 3, [SAND]: 1, [SKY]: 4 });
     for (const d of [phone, pc, phone]) await match(d);
     expect(list(phone)).toEqual({ [PLUM]: 3, [MINT]: 2, [SAND]: 1, [SKY]: 4 });
@@ -104,24 +104,24 @@ describe('my filaments', () => {
     await before(pc, { [PLUM]: 1, [MINT]: 1 });
     await before(old, { [PLUM]: 1 });
     for (const d of [pc, phone, old]) await match(d);
-    use(phone); set(PLUM, 0); set(SKY, 2);
-    use(pc); set(SAND, 1);
+    use(phone); await set(PLUM, 0); await set(SKY, 2);
+    use(pc); await set(SAND, 1);
     for (const d of [phone, pc, phone]) await match(d);
     expect([list(phone), list(pc)]).toEqual([{ [MINT]: 1, [SAND]: 1, [SKY]: 2 }, { [MINT]: 1, [SAND]: 1, [SKY]: 2 }]);
     // Weeks later the third one still has it, and changes something else.
-    use(old); clock += 40 * 86_400_000; set(MINT, 5);
+    use(old); clock += 40 * 86_400_000; await set(MINT, 5);
     await match(old); await match(pc);
     expect(list(pc)).toEqual({ [MINT]: 5, [SAND]: 1, [SKY]: 2 });
-    use(pc); set(PLUM, 1);
+    use(pc); await set(PLUM, 1);
     for (const d of [pc, phone, old]) await match(d);
     expect([list(phone)[PLUM], list(old)[PLUM]]).toEqual([1, 1]);
   });
 
   it('a clock that is wrong does not undo what was done after seeing the other list', async () => {
     const phone = device('phone', 400 * 86_400_000), pc = device('pc', -86_400_000);
-    use(phone); set(PLUM, 2);
+    use(phone); await set(PLUM, 2);
     await match(phone); await match(pc);
-    use(pc); set(PLUM, 0);
+    use(pc); await set(PLUM, 0);
     await match(pc); await match(phone);
     expect([list(phone), list(pc)]).toEqual([{}, {}]);
   });
@@ -129,7 +129,7 @@ describe('my filaments', () => {
   it('works without the folder and catches up; an answer that got lost counts once; at rest nothing is sent or shown anew', async () => {
     const phone = device('phone'), pc = device('pc');
     lost = 'ask';
-    use(phone); set(PLUM, 1); set(PLUM, 2);
+    use(phone); await set(PLUM, 1); await set(PLUM, 2);
     await expect(matchFilaments()).rejects.toThrow();
     expect(list(phone)).toEqual({ [PLUM]: 2 });
     lost = 'answer';
@@ -147,7 +147,7 @@ describe('my filaments', () => {
     const phone = device('phone'), pc = device('pc');
     await before(pc, { [PLUM]: 1, [MINT]: 1 });
     await match(pc); await match(phone);
-    use(phone); set(PLUM, 0);
+    use(phone); await set(PLUM, 0);
     await match(phone);
     for (const name of ['Filaments.csv', 'filaments-times.json']) rmSync(join(root, 'Charm Studio', name));
     await match(phone); await match(pc);
@@ -175,7 +175,7 @@ describe('my filaments', () => {
         use(who);
         if (d.next() < 0.6) {
           const colour = d.one([PLUM, MINT, SAND, SKY]), rolls = d.upTo(4), is = list(who)[colour] ?? 0;
-          set(colour, rolls);
+          await set(colour, rolls);
           if (is !== rolls) last.set(colour, rolls);
         } else {
           lost = d.one(['no', 'no', 'ask', 'answer']);
@@ -198,13 +198,13 @@ describe('my filaments', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('off'); }, setItem: () => { throw new Error('off'); } });
     await matchFilaments();
     expect(count(stockNow().values())).toEqual({ [PLUM]: 1, [MINT]: 1 });
-    set(PLUM, 0);
+    await set(PLUM, 0);
     await matchFilaments();
     expect(count(stockNow().values())).toEqual({ [MINT]: 1 });
     expect(await folder.filaments()).toMatchObject({ rows: [{ item: { colour: MINT } }], removed: [{ key: FILAMENTS.keyOf(one(PLUM)) }] });
     // The next test starts from storage again.
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
-    set(MINT, 1);
+    await set(MINT, 1);
   });
 
   it('takes the list of before over with its times; those it cannot read are left out', async () => {
