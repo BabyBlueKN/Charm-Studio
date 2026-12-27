@@ -67,7 +67,7 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
       sum.part++;
       if (not.some((x) => /^(day|shop)/.test(x))) sum.dayOrShop++;
       if (not.some((x) => /^(day|shop) \S/.test(x))) sum.falseDayOrShop++;
-      if (not.every((x) => /^(day|shop)/.test(x))) sum.amounts++;
+      if (not.some((x) => !/^(day|shop)/.test(x))) sum.amounts++;
       if (hides(r!, not)) sum.hidden++;
       wrong.push(`${w.product} ${w.colour}: ${not.join(', ')}${hides(r!, not) ? ', NOT SAID' : ''}`);
     }

@@ -105,14 +105,16 @@ A screenshot of an order, a receipt, a packing slip or a label: chosen, dropped,
 
 The size of a picture is read from its first bytes, before it is opened: over 50 million points or 32 000 on a side is refused. The work is off the main thread (`picture.worker.ts`), and Stop ends it at once. The same picture twice counts once; the same filament twice in one order is added up, and in two orders stays two purchases.
 
-Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, dark mode, photos at an angle; `e2e/orderPictures.ts`), 2.4 to 7 seconds each:
+Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, dark mode, photos at an angle; `e2e/orderPictures.ts`), 2 to 7 seconds each:
 
 | Pictures | Rows wholly right |
 | --- | --- |
-| All 41, after the reader was improved on most of them | 140 of 148. 2 partly, 6 missed, 4 too many, none wrong without a mark |
+| All 41, after the reader was improved on most of them; filament, colour, rolls, weight, price, day and shop all compared exactly | 131 of 148. 11 partly, 6 missed, 4 too many |
 | Second set, at the first try | 21 of 40 |
 | Third set, at the first try | 5 of 14, with 2 wrong and not marked (put right since) |
 | Fourth set, at the first try | 6 of 7 |
+
+Of the 11 partly right, 7 lack only the shop, which is left empty and not said; 3 have a price that is the sum or missing (asked about), 1 a wrong number of rolls (marked). No filament, number of rolls or weight was wrong without a mark. 115 rows came out ticked. The later sets were counted before weight, day and shop were compared.
 
 The first line is therefore not what to expect of a new shop: a layout it has not met can fail, and a wrong row without a mark cannot be ruled out. Real orders have not been measured. Known to fail: handwriting, small letters photographed at a strong angle, some accents, and "3 items" as a number of rolls. For those there is the second way.
 
