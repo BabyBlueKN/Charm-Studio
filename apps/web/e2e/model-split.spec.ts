@@ -135,7 +135,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await side(page, 'ready', 'model-size');
-    await expect(page.getByTestId('model-height')).toHaveCount(0); // its size belongs to the cuts now
+    // Another height makes the cuts again, so it can still be typed; nothing changes until that is asked for.
+    await expect(page.getByTestId('model-height')).toHaveValue('100');
 
     // The slider.
     const slider = page.getByTestId('apart');

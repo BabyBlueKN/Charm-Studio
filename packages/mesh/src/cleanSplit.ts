@@ -125,7 +125,8 @@ export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ??
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
 /** Cleanup 19 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
-export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 19;
+const FLATS_FROM = 19;
+export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

@@ -109,6 +109,8 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: Pe
  * of these, the pegs of before.
  */
 export const PEG_LAYOUT = 9;
+/** The layout from which a joint goes by the real size of its smaller part. */
+const SIZED_FROM = 9;
 /** Whether made skin counts as skin with this layout; see `PEG_LAYOUT`. */
 export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PEG_LAYOUT) >= 7;
 /**
@@ -307,7 +309,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     let whole = 0;
     /** The smaller part of a joint, as it comes off, and how it is held: small ones are glued on flat (`howHeld.ts`). */
     const heldOf = ({ parts: [a, b], area }: Contact, way: Vec3): PegJoint['size'] => {
-      if (!sizes.glued || layout < 9) return undefined;
+      if (!sizes.glued || layout < SIZED_FROM) return undefined;
       whole ||= parts.reduce((s, p) => s + volumeOf(p), 0);
       const part = volumeOf(parts[a]!) <= volumeOf(parts[b]!) ? a : b, mm3 = volumeOf(parts[part]!), size = { ...sizeAlong(parts[part]!, way, mm3, mm3 / whole), faceMm2: area };
       return { part, ...size, ...howHeld(size, sizes.glued) };
@@ -440,7 +442,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!forced && !again && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds.
-      if (layout >= 9 && !over && !options.kind && !options.shape && size?.flat) {
+      if (layout >= SIZED_FROM && !over && !options.kind && !options.shape && size?.flat) {
         unite(tied, a, b);
         return { ...joint, why: 'small', ...(main.flat > SNUG_FLAT && { prints: 'flat' as const }) };
       }
@@ -601,7 +603,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     }));
     if (layout >= 8) for (const pinned of order) if (done.get(pinned)!.pins) for (const beside of order) makeWay(pinned, beside);
     leans.forEach((f) => f());
-    const joints = contacts.map((c): PegJoint => { const j = done.get(c)!, prints = layout >= 9 ? printsOf(j) : undefined; return prints ? { ...j, prints } : j; });
+    const joints = contacts.map((c): PegJoint => { const j = done.get(c)!, prints = layout >= SIZED_FROM ? printsOf(j) : undefined; return prints ? { ...j, prints } : j; });
     const out = asGiven.map((p, i): Local => {
       if (!holes[i]!.length) return p;
       const { bodies: list, originalId } = bodies(i), tool = own(engine.Manifold.union(holes[i]!.filter((h) => !h.add).map((h) => h.solid))), adds = holes[i]!.filter((h) => h.add).map((h) => h.solid);
