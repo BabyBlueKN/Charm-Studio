@@ -8,12 +8,14 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { jobGrams } from './jobs';
 import { tell, useInventory } from './open';
 import { words } from './parts';
+import { askAbout, stopAsking } from '../state/learnedUse';
+import { HowItCameOut } from './HowItCameOut';
 import { dropJob, printed, useWaiting, type Waiting } from './waiting';
 
 /** What was just done, with the way back. */
 export function Done() {
   const done = useInventory((s) => s.done);
-  return <span role="status" className="stock-done" data-testid="stock-done">{done && <>{done.text} <button type="button" className="link-btn" data-testid="stock-undo" onClick={() => { done.undo(); tell(null); }}>Undo</button></>}</span>;
+  return <><span role="status" className="stock-done" data-testid="stock-done">{done && <>{done.text} <button type="button" className="link-btn" data-testid="stock-undo" onClick={() => { done.undo(); stopAsking(); tell(null); }}>Undo</button></>}</span><HowItCameOut /></>;
 }
 
 const Help = () => <HelpMark name="What does Printed do?">{helpLines('The app cannot see what your printer does. So a saved print waits here, and its filament counts as planned.', 'Printed takes its grams off your filaments. The same design saved again takes the place of the first.', 'If you will not print it, remove it: nothing is taken off.')}</HelpMark>;
@@ -23,6 +25,7 @@ function One({ job: { item }, here }: { job: Waiting; /** On the page of the des
   const off = (share: number): void => {
     const r = printed(item.id, share);
     if (!r) return;
+    askAbout({ id: item.id, name: item.name, materials: item.uses.filter((u) => u.of.productId).map((u) => u.of.name) });
     const gone = r.missing.map((u) => shortSpool(u.of.name, u.of.colourName));
     tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: r.undo });
   };

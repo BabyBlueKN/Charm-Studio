@@ -1,0 +1,81 @@
+/** What other parts of the app ask of learning and tell it (W-72): made-up models and prints only. */
+import { beforeEach, describe, expect, it } from 'vitest';
+
+const kept = new Map<string, string>();
+Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
+const { decisionsKept, forget, setLearning } = await import('./learning');
+const { answerPrint, askAbout, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, usePrintAsk } = await import('./learnedUse');
+const { entryWords, fromWords, usedLines } = await import('./learnedLines');
+
+beforeEach(() => { setLearning(true); forget(); kept.clear(); stopAsking(); });
+const print = (id: string, grip: number, answer: Parameters<typeof answerPrint>[0], now: number) => { notePrintFacts(id, { printer: 'Test One', grip, heightMm: 20, brim: false }); askAbout({ id, name: 'Secret Name', materials: ['PLA Basic', 'PLA Basic'] }, now); return answerPrint(answer); };
+const HERE = { printer: 'test-one', material: 'pla-basic', brim: 'no' } as const;
+
+describe('how a print came out', () => {
+  it('a print that came loose without a warning raises the limit at once, one the app warned of does not', () => {
+    print('a', 4, 'came-loose', 1);
+    expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 10, learned: false, loose: 1 });
+    print('b', 12, 'came-loose', 2);
+    expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 15, learned: true, loose: 2 });
+    expect(holdLimitFor({ ...HERE, printer: 'test-two' }, 10).limit).toBe(10);
+  });
+  it('good prints never bring it below the fixed limit', () => {
+    for (let i = 0; i < 12; i++) print(`g${i}`, 7, 'well', i);
+    expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 10, learned: false, held: 12 });
+  });
+  it('without what the Print tab knows the answer is kept and moves nothing', () => {
+    askAbout({ id: 'x', name: 'Secret Name', materials: [] }, 1);
+    expect(answerPrint({ rough: 'over-support' })).toMatch(/^print-surface\|p-/);
+    expect(decisionsKept().map((d) => [d.about, d.kept, d.from])).toEqual(expect.arrayContaining([['held-on-plate', 'held', 'print'], ['print-surface', 'over-support', 'print']]));
+    expect(holdLimitFor(HERE, 10).learned).toBe(false);
+    expect([...kept.values()].join()).not.toContain('Secret');
+  });
+  it('a side of a design finds the facts of the design; nothing is asked while learning is off', () => {
+    notePrintFacts('d1', { grip: 3 });
+    askAbout({ id: 'd1 stamps', name: '', materials: [] });
+    expect(usePrintAsk.getState().ask?.situation.grip).toBe(3);
+    stopAsking();
+    setLearning(false);
+    askAbout({ id: 'd1', name: '', materials: [] });
+    expect(usePrintAsk.getState().ask).toBeNull();
+  });
+});
+
+describe('cuts and colours', () => {
+  it('takes a part from its name only when it is one part it knows', () => {
+    expect(['Left arm colour', 'Face', 'Hair band colour', 'Hair', 'Face and arms colour', 'Rosalind', 'Pink, left 4 colour'].map(partCode)).toEqual(['left-arm', 'head', 'hair-band', 'hair', null, null, null]);
+  });
+  it('three figures that agree against the plan make a habit; names stay out', () => {
+    for (const figure of ['One', 'Two']) noteCut({ figure, a: 'Arms', b: 'Face', was: 'one-piece', now: 'apart' });
+    expect(cutHabits()).toEqual([]);
+    noteCut({ figure: 'Three', a: 'Face', b: 'Arms', was: 'one-piece', now: 'apart' }, { figure: 'Three', a: 'Rosalind', b: 'Arms', was: 'one-piece', now: 'apart' });
+    expect(cutHabits()).toMatchObject([{ a: 'arms', b: 'head', choice: 'apart', figures: 3 }]);
+    setLearning(false);
+    expect(cutHabits()).toEqual([]);
+  });
+  it('offers the filament taken for that colour on other models', () => {
+    const rule = { productId: 'T1', colour: 'White' }, beige = { productId: 'T2', colour: 'Beige' }, all = [rule, beige];
+    for (const m of ['1', '2', '3']) noteColour(m, [240, 200, 170], rule, beige);
+    expect(filamentFor([238, 201, 172], all)).toBe(beige);
+    expect(filamentFor([10, 20, 200], all)).toBeNull();
+    expect(filamentFor([240, 200, 170], [rule])).toBeNull();
+  });
+});
+
+describe('results from outside', () => {
+  const line = (n: number, usual: number, turnedOut: number, more = {}) => JSON.stringify({ about: 'print-grams', situation: { case: `m-${n}`, printer: 'x2d', colours: 'more', estimate: 1 }, usual, turnedOut, from: 'slice', source: 'made up', ...more });
+  it('are used for the same way of estimating only, once they are nearer, and read twice they count once', () => {
+    const text = [line(1, 10, 13), line(2, 20, 27), line(3, 5, 6.4), line(4, 5, 9, { from: 'guess' })].join('\n');
+    expect(bringIn(text)).toMatchObject({ kept: true, refused: [{ line: 4, why: 'not-measured' }] });
+    bringIn(text);
+    expect(decisionsKept()).toHaveLength(3);
+    const at = { printer: 'x2d', colours: 'more', estimate: 1 } as const;
+    expect(estimateFactor('grams', at).factor).toBeGreaterThan(1.1);
+    expect(estimateFactor('grams', { ...at, estimate: 2 }).factor).toBe(1);
+    expect(usedLines(decisionsKept())[0]!.text).toMatch(/^X2D: \d+ % more with three or more colours than the app works out\. From 3 models\.$/);
+    const d = decisionsKept().find((e) => e.usual === 10)!;
+    expect([entryWords(d, String), fromWords(d)]).toEqual(['Filament: 13 g, worked out 10 g', 'A sliced file']);
+    forget(d.about, d.of);
+    expect(decisionsKept()).toHaveLength(2);
+  });
+});

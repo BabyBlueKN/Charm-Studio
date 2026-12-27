@@ -51,9 +51,9 @@ function factorOf(cases: readonly Fact[][]): number {
 }
 const error = (c: readonly Fact[], factor: number): number => c.reduce((n, d) => n + Math.abs(Math.log((d.usual * factor) / d.kept)), 0) / c.length;
 
-/** `about`: 'print-minutes' or 'print-grams'. A real print of a case takes the place of its slice. */
+/** `about`: 'print-minutes' or 'print-grams'. `situation`: `printer`, `colours`, and `estimate`, which way of working it out the estimate is from: a factor for one is wrong for another. A real print of a case takes the place of its slice. */
 export function learnFactor(decisions: readonly Decision[], about: string, situation: Readonly<Record<string, Value>>): Factor {
-  const same = decisions.filter((d) => d.about === about).filter(isFact).filter((d) => ['printer', 'colours'].every((k) => d.situation[k] === situation[k]));
+  const same = decisions.filter((d) => d.about === about).filter(isFact).filter((d) => ['printer', 'colours', 'estimate'].every((k) => d.situation[k] === situation[k]));
   const cases = byCase(same).map((c) => (c.some((d) => d.from === 'print') ? c.filter((d) => d.from === 'print') : c));
   const none: Factor = { factor: 1, learned: false, cases: cases.length, from: same.length, test: null };
   if (cases.length < 2) return none;

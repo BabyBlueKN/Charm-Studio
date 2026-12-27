@@ -1,0 +1,39 @@
+/** Photos of prints (W-72g), only in this browser: made small, which also takes the place and time out of them. `of` is `about|of` of the entry a photo belongs to. */
+const DB = 'charm-studio-print-photos', STORE = 'photos', SIDE = 1280, MOST = 100;
+
+function work<T>(mode: IDBTransactionMode, what: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((ok, no) => {
+    const open = indexedDB.open(DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(STORE);
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(STORE, mode), r = what(tx.objectStore(STORE));
+      tx.oncomplete = () => ok(r.result);
+      tx.onabort = () => no(tx.error);
+      db.close();
+    };
+  });
+}
+
+/** False when it is no picture, or could not be stored. */
+export async function keepPhoto(of: string, file: Blob): Promise<boolean> {
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, SIDE / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const small = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', 0.85));
+    if (!small || (await photosKept()).length >= MOST) return false;
+    await work('readwrite', (s) => s.put(small, of));
+    return true;
+  } catch { return false; }
+}
+export const photosKept = async (): Promise<string[]> => { try { return (await work('readonly', (s) => s.getAllKeys())).map(String); } catch { return []; } };
+export const photoOf = async (of: string): Promise<Blob | null> => { try { return ((await work('readonly', (s) => s.get(of))) as Blob | undefined) ?? null; } catch { return null; } };
+/** Takes away the photos of entries that are gone, also when the other device forgot them. */
+export async function tidyPhotos(entries: ReadonlySet<string>): Promise<string[]> {
+  const left: string[] = [];
+  for (const k of await photosKept()) if (entries.has(k)) left.push(k); else await work('readwrite', (s) => s.delete(k)).catch(() => undefined);
+  return left;
+}

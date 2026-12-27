@@ -39,6 +39,11 @@ export const LINE_WIDTH: Setting = { about: 'picture-line-width', min: contourDe
 /** In percent. */
 export const LINE_SMOOTH: Setting = { about: 'picture-line-smooth', min: 0, max: 100, step: 5 };
 
+/** What it goes by: nothing while learning is off. */
+export const decisionsInUse = (): readonly Decision[] => (record.on ? record.decisions() : []);
+/** All that is kept, also while learning is off. */
+export const decisionsKept = (): readonly Decision[] => record.decisions();
+
 export const isLearning = (): boolean => record.on;
 export function setLearning(on: boolean): boolean {
   const ok = record.setOn(on);
@@ -49,9 +54,11 @@ export function setLearning(on: boolean): boolean {
   return ok;
 }
 
-export function keepDecisions(decisions: readonly Omit<Decision, 'when' | 'app'>[]): void {
-  const when = Date.now();
-  if (decisions.length && record.keep(...decisions.map((d) => ({ ...d, when, app: version })))) { changed(); learnedOutside.changed(); }
+export const APP_VERSION: string = version;
+export function keepDecisions(decisions: readonly Omit<Decision, 'when' | 'app'>[]): boolean {
+  const when = Date.now(), ok = decisions.length > 0 && record.keep(...decisions.map((d) => ({ ...d, when, app: version })));
+  if (ok) { changed(); learnedOutside.changed(); }
+  return ok;
 }
 
 /** What to start with, where the app would start with `rule`; that itself while learning is off. */
@@ -61,9 +68,10 @@ export function startValue(setting: Setting, situation: Decision['situation'], r
 
 /** Told what was forgotten, so that a design made before does not bring it back. */
 export const onForget = new Set<(about?: string) => void>();
-export function forget(about?: string): boolean {
-  const ok = record.forget(about);
-  if (ok) for (const f of onForget) f(about);
+/** `of`: only that one entry. */
+export function forget(about?: string, of?: string): boolean {
+  const ok = record.forget(about, of);
+  if (ok && of === undefined) for (const f of onForget) f(about);
   changed();
   if (ok) learnedOutside.changed();
   return ok;

@@ -36,7 +36,7 @@ describe('the record of two devices', () => {
     // Decided again it is there again, also with a clock that runs behind.
     now = 10;
     phone.keep(one({ when: 10, kept: 1.7 }));
-    folder = meet(folder, phone, pc);
+    meet(folder, phone, pc);
     expect(pc.decisions().map((d) => d.kept)).toEqual([1.7]);
   });
 
