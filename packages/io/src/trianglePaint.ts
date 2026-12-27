@@ -64,3 +64,63 @@ export function renumberPaint(text: string, to: readonly number[]): string {
   if (!ok || out.some((d) => !(d >= 0 && d < 16))) throw new Error('This painting cannot be read.');
   return out.reverse().map((d) => d.toString(16).toUpperCase()).join('');
 }
+
+type Share = readonly [number, number, number];
+/** A piece of a painted triangle: its corners as shares of the triangle's three, and what it is painted with. */
+export interface PaintPiece { corners: readonly [Share, Share, Share]; state: number }
+const middle = (a: Share, b: Share): Share => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+
+/**
+ * Where the pieces lie. The two high bits of a digit that cuts name the corner to begin with, a. One cut goes from there to the middle of the
+ * side across. Two leave the point at a whole; three leave a middle piece. The pieces are written with the last one first.
+ */
+export function paintPieces(text: string, most: number): PaintPiece[] | null {
+  const out: PaintPiece[] = [], open: PaintPiece['corners'][] = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]];
+  const ok = walk(text, most, (d) => {
+    const [p, q, r] = open.pop()!, s = d >> 2, [a, b, c] = s === 1 ? [q, r, p] : s === 2 ? [r, p, q] : [p, q, r], ab = middle(a, b), bc = middle(b, c), ca = middle(c, a), cuts = d & 3;
+    // The last is taken first.
+    open.push(...(cuts === 1 ? [[a, b, bc], [bc, c, a]] : cuts === 2 ? [[a, ab, ca], [ab, b, ca], [b, c, ca]] : [[a, ab, ca], [ab, b, bc], [bc, c, ca], [ab, bc, ca]]) as unknown as PaintPiece['corners'][]);
+  }, (state) => { out.push({ corners: open.pop()!, state }); });
+  return ok ? out : null;
+}
+
+/** How much of triangle `t` lies in `of`, both flat, as a share of `of`'s own measure. */
+function overlap(t: readonly Share[], of: readonly Share[]): number {
+  const side = (a: Share, b: Share, p: Share): number => (b[1] - a[1]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[1] - a[1]), way = Math.sign(side(of[0]!, of[1]!, of[2]!));
+  let ring = [...t];
+  for (let i = 0; i < 3 && ring.length; i++) {
+    const a = of[i]!, b = of[(i + 1) % 3]!, next: Share[] = [];
+    ring.forEach((p, k) => {
+      const q = ring[(k + 1) % ring.length]!, f = way * side(a, b, p), g = way * side(a, b, q);
+      if (f >= 0) next.push(p);
+      if (f * g < 0) { const w = f / (f - g); next.push([p[0] + w * (q[0] - p[0]), p[1] + w * (q[1] - p[1]), p[2] + w * (q[2] - p[2])]); }
+    });
+    ring = next;
+  }
+  let sum = 0;
+  for (let i = 1; i + 1 < ring.length; i++) sum += Math.abs(side(ring[0]!, ring[i]!, ring[i + 1]!));
+  return sum;
+}
+
+/**
+ * The painting of a triangle on a smaller one that lies in it: `corners`, as shares of its three. Where a border runs through, it is cut again
+ * until its sides are at most `leastMm`; `longMm` is its longest side. Empty when nothing there is painted.
+ */
+export function paintWithin(text: string, most: number, corners: PaintPiece['corners'], longMm: number, leastMm: number): string {
+  const all = paintPieces(text, most);
+  if (!all) throw new Error('This painting cannot be read.');
+  const digits: number[] = [];
+  const put = (t: PaintPiece['corners'], long: number, from: readonly PaintPiece[]): void => {
+    const own = overlap(t, t), share = new Map<number, number>(), here = from.filter((p) => { const o = overlap(t, p.corners); if (o > 1e-6 * own) share.set(p.state, (share.get(p.state) ?? 0) + o); return o > 1e-6 * own; });
+    if (share.size > 1 && long > leastMm) {
+      const [a, b, c] = t, ab = middle(a, b), bc = middle(b, c), ca = middle(c, a);
+      digits.push(3);
+      for (const q of [[ab, bc, ca], [bc, c, ca], [ab, b, bc], [a, ab, ca]] as const) put(q, long / 2, here);
+      return;
+    }
+    const state = [...share].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0;
+    if (state < 3) digits.push(state << 2); else digits.push(12, state - 3);
+  };
+  put(corners, longMm, all);
+  return digits.some((d) => d !== 0 && d !== 3) ? digits.reverse().map((d) => d.toString(16).toUpperCase()).join('') : '';
+}
