@@ -128,12 +128,12 @@ function longer<T extends Float32Array | Uint8Array | Uint16Array>(a: T): T {
 /** The head going from one place to another, for measuring (tools/bambu/even-check.ts). `kind`: what it draws, by `LINE_KINDS`; -1 when it draws nothing. A curve is one, as if it were straight. */
 export interface Move { layer: number; kind: number; part: number; x0: number; y0: number; x1: number; y1: number; mm: number; /** mm/s. */ speed: number }
 
-/** Of the changes of filament, the share for which one has to be loaded: all with one nozzle. `nozzle`: of each filament, counted from 1. */
-export function loadedShare(order: readonly (readonly number[])[], nozzle: readonly number[]): number {
+/** `turns`: the filaments one after another as they print. Of the changes of filament, the share for which one has to be loaded: all with one nozzle. `nozzle`: of each filament, counted from 1. */
+export function loadedShare(turns: readonly number[], nozzle: readonly number[]): number {
   if (new Set(nozzle).size < 2) return 1;
   const holds = new Map<number, number>();
   let now = -1, changes = 0, loads = 0;
-  for (const f of order.flat()) {
+  for (const f of turns) {
     if (f === now) continue;
     const e = nozzle[f] ?? 1, has = holds.get(e);
     if (now >= 0) { changes++; if (has !== undefined && has !== f) loads++; }
@@ -155,6 +155,8 @@ export class LayerReader {
   private widthOf = new Uint16Array(1 << 16);
   private heightOf = new Uint16Array(1 << 16);
   private n = 0;
+  /** The filaments as they really follow each other on the plate, also when one comes back in the same layer. */
+  private readonly turns: number[] = [];
   private readonly found: { z: number; height: number; from: number; to: number; at: number; e: Float64Array; flushed: Float64Array; changes: number; order: number[] }[] = [];
   private readonly parts = new Map<number, number>([[0, 0]]);
   private readonly unknown = new Set<string>();
@@ -388,6 +390,7 @@ export class LayerReader {
       if (this.pieces.length && !NOT_PIECE.has(own) && this.pieces.some((q) => inArea(q, this.x, this.y) && inArea(q, x, y))) this.kind = PIECE;
       this.drawn[this.filament * LINE_KINDS.length + this.kind]! += e;
       this.timed[this.kind]! += took;
+      if (this.turns.at(-1) !== this.filament) this.turns.push(this.filament);
       if (layer.order.at(-1) !== this.filament && !layer.order.includes(this.filament)) layer.order.push(this.filament);
       if (r > 0) {
         const step = r > this.limits.curveMm ? 2 * Math.acos(1 - this.limits.curveMm / r) : Math.PI / 2, k = Math.max(1, Math.min(720, Math.ceil(turn / step)));
@@ -443,7 +446,7 @@ export class LayerReader {
     const layers = found.slice(0, last).map((l, k): SlicedLayer => ({ z: l.z, heightMm: l.height, from: l.from, to: l.to, seconds: Math.max(0, time(found[k + 1]?.at ?? this.clock) - time(l.at)), grams: gramsOf(l.e), flushedGrams: gramsOf(l.flushed).reduce((s, g) => s + g, 0), changes: l.changes, order: l.order }));
     const pairs = [...this.pairs], changes = pairs.reduce((s, [, p]) => s + p.count, 0), one = (name: string): number => within(numbers(has(name))[0], 0, 600, 0);
     // With two nozzles some changes only go over to the other one, whose filament is there already.
-    const share = loadedShare(layers.map((l) => l.order), numbers(has('filament_map'))), loading = share * (one('machine_load_filament_time') + one('machine_unload_filament_time')) + (1 - share) * one('machine_switch_extruder_time');
+    const share = loadedShare(this.turns, numbers(has('filament_map'))), loading = share * (one('machine_load_filament_time') + one('machine_unload_filament_time')) + (1 - share) * one('machine_switch_extruder_time');
     const hex = (c: string | undefined): string => (/^#[0-9a-f]{6}/i.exec(c?.trim() ?? '')?.[0] ?? '#808080').toUpperCase();
     return {
       layers, count: n, xy: this.xy.slice(0, 4 * n), kind: this.kindOf.slice(0, n), filament: this.filamentOf.slice(0, n), part: this.partOf.slice(0, n), width: this.widthOf.slice(0, n), height: this.heightOf.slice(0, n),

@@ -41,9 +41,9 @@ describe('minutes for each change of colour', () => {
     expect(change('N2S', 0.4, 2).all.swaps).toBe(0);
   });
   it('knows from a sliced file for which changes a filament was loaded', () => {
-    expect(loadedShare([[0, 1], [1, 0]], [1, 1])).toBe(1);
-    expect(loadedShare([[0, 1], [1, 0], [0, 1]], [1, 2])).toBe(0);
+    expect(loadedShare([0, 1, 1, 0], [1, 1])).toBe(1);
+    expect(loadedShare([0, 1, 1, 0, 0, 1], [1, 2])).toBe(0);
     // 0 and 2 share a nozzle: of 0 1 2 | 2 1 0 only the two changes between them load one.
-    expect(loadedShare([[0, 1, 2], [2, 1, 0]], [1, 2, 1])).toBe(0.5);
+    expect(loadedShare([0, 1, 2, 2, 1, 0], [1, 2, 1])).toBe(0.5);
   });
 });
