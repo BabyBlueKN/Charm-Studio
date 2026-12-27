@@ -1196,6 +1196,60 @@ export const textDefaults = {
   limits: { maxFontBytes: 30_000_000, maxChars: 2_000, maxLines: 50 },
 } as const;
 
+/**
+ * Text on a 3D model (docs/design/TEXT_ON_MODEL.md). All start values are lead defaults, NOT TESTED in print.
+ * - `lineWidths`: a stroke narrower than this many lines of the printer's nozzle is said to be too thin; a line is `lineRatio` nozzles wide,
+ *   as in Bambu Studio's own presets (0.42 mm for 0.4).
+ * - `map`: the surface is laid flat this far round the text, evened out so often (less while it is dragged), from so many triangles at most.
+ * - `smoothMm`: the letters stand square to the surface as it is over this distance, not to each bump. `creaseDeg`: past such an edge the
+ *   surface is another one, and does not tilt letters beside it.
+ * - Folds deeper than `roughMm` to either side are evened out over the size of a letter: the letters stand on the highest folds near them (or
+ *   sink from the lowest). Folds up to `foldMm`, or `foldShare` of the letter height if that is more, to either side can be bridged that way.
+ * - A place is too sharply bent where letters go over an edge of `sharpDeg` that is longer than `sharpEdgeMm`, or where more than `sharpShare`
+ *   of them does not follow the surface. Letters made `stretch` times longer or shorter over more than `stretchShare` of them are said.
+ * - `leastWallMm`: less than this left behind a sunken text is said, two lines of a 0.4 mm nozzle.
+ */
+export const modelTextDefaults = {
+  capHeightMm: 8,
+  fontId: 'baloo-2',
+  fontName: 'Baloo 2',
+  depthMm: { raised: 0.8, sunken: 0.6 },
+  /** A drawing instead of words: how tall it starts, and the size of the folds that are evened out under it at most (a letter's own size for words). */
+  drawing: { heightMm: 18, evenMm: 10 },
+  limits: { capHeightMm: [1, 200], depthMm: [0.1, 20], spacingMm: [-5, 20], arcDeg: [10, 350], textsPerPart: 30 },
+  sliders: { capHeightMm: [3, 40], depthMm: [0.2, 3], spacingMm: [-1, 5], arcDeg: [20, 300], turnDeg: [-180, 180] },
+  /** The bend that "Arc up" and "Arc down" start with; several lines share one middle, and more would crush the inner ones. */
+  arcDeg: 90,
+  arcManyLinesDeg: 40,
+  lineWidths: 1,
+  lineRatio: 1.05,
+  /** Taken when the design has no printer yet. */
+  nozzleMm: 0.4,
+  map: { marginMm: 2.5, rounds: 12, quickRounds: 3, most: 400_000, mostPoints: 60_000 },
+  smoothMm: 1.2,
+  roughMm: 0.12,
+  foldMm: 1.5,
+  foldShare: 0.25,
+  /** More than `leanLeastMm2` of the letters further than `leanMm` beside the skin they stand on: over a fold that turns under itself, and said. */
+  leanMm: 0.5,
+  leanLeastMm2: 0.5,
+  creaseDeg: 40,
+  sharpDeg: 48,
+  sharpEdgeMm: 2,
+  sharpShare: 0.04,
+  stretch: 1.25,
+  stretchShare: 0.1,
+  coveredShare: 0.02,
+  /** In a tight pleat the letters are made as a solid that reaches this far under the deepest fold, or over the highest for sunken ones, mm. */
+  rootMm: 0.2,
+  /** Less than this behind a sunken text is not made; less than this beside it is said. Measured exactly, from triangle to triangle. */
+  leastWallMm: 0.8,
+  /** What was painted on a model is kept round the letters; a border inside a triangle is as exact as this there, mm. */
+  paintMm: 0.1,
+  /** Work that nobody waits for any more is stopped when it goes on for this long. */
+  stopAfterMs: 8000,
+} as const;
+
 /** Stamp backing shapes (spec §13). Sizes are filled in by auto fit unless the user sets them. */
 export const backingDefaults = {
   shape: 'auto' as const,
