@@ -349,15 +349,24 @@ export async function openModelFile(file: File): Promise<void> {
   await load(file.name, file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Model', () => file.arrayBuffer(), null, null);
 }
 
+export type KeptModel = NonNullable<Awaited<ReturnType<ModelLibrary['open']>>>;
+/** A model of the list as it is stored now. */
+export async function readKeptModel(id: string): Promise<KeptModel | null> {
+  await Promise.all([adding, saving]); // what was just done to it has to be there
+  return modelLibrary.open(id);
+}
 export async function openKeptModel(id: string): Promise<void> {
-  let kept: Awaited<ReturnType<ModelLibrary['open']>>;
+  let kept: KeptModel | null;
   try {
-    await Promise.all([adding, saving]); // what was just done to it has to be there
-    kept = await modelLibrary.open(id);
+    kept = await readKeptModel(id);
   } catch (e) {
     return toast(`This model could not be read: ${words(e)}`, 'error');
   }
   if (!kept) return toast('This model is no longer on this computer.', 'warning');
+  await openAsRead(id, kept);
+}
+/** Opens just what was read: another window may have kept something else since, and then what is done here becomes a copy. */
+export async function openAsRead(id: string, kept: KeptModel): Promise<void> {
   const { data } = kept, recipe = readRecipe(kept.recipe);
   const problem = recipe ? null : recipeProblem(kept.recipe);
   if (!recipe) toast(`The cuts of this model cannot be read, ${problem ? `because they do not fit together. ${problem}` : 'perhaps because a newer version made them.'} It opens without them as a new copy; the one in your list stays as it is.`, 'warning', 10_000);

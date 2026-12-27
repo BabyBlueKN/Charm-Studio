@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { triangles, transformToMatrix, validateProject, type Project } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
-import { LinkLibrary } from '@charm-studio/persistence';
+import { LinkLibrary, ModelLibrary } from '@charm-studio/persistence';
 import { readRecipe } from '../split/recipe';
 import { boxMesh, browserHere, openWindow, type Win } from './windows.testing';
 
@@ -30,7 +30,7 @@ function apart(a: Shape, b: Shape): number {
   return Math.max(far(a, b), far(b, a), a.triangles === b.triangles && Math.abs(a.volume - b.volume) < 1e-4 * Math.abs(a.volume) + 0.01 ? 0 : 1);
 }
 const alike = (a: Shape, b: Shape): void => expect(apart(a, b)).toBeLessThan(0.001);
-const inEditor = (p: Project, ids = p.rootIds): Shape => shapeOf(ids.flatMap((id) => {
+const inEditor = (p: Project, ids = p.rootIds.filter((id) => p.nodes[id]!.visible)): Shape => shapeOf(ids.flatMap((id) => {
   const n = p.nodes[id]!;
   if (n.kind !== 'mesh') return [];
   const m = transformToMatrix(n.transform), { positions, indices } = triangles(n), at = new Float32Array(positions.length);
@@ -89,6 +89,71 @@ async function show(w: Win, design: string | null, model: string | null): Promis
   await rest(w);
 }
 const box = (w: Win, at: Vec): string => w.doc.commands.addPrimitive(w.app.docStore, 'box', { offset: at });
+
+/** Another window keeps another size of the first uncut model that is read here, in the moment after it was read. */
+function savedMeanwhile(w: Win): void {
+  const lib = w.model.modelLibrary, read = lib.open.bind(lib), other = new ModelLibrary();
+  lib.open = async (id) => {
+    const kept = await read(id), recipe = kept?.recipe as { tallMm: number; cuts: unknown[] } | undefined;
+    if (kept && recipe && !recipe.cuts.length) {
+      lib.open = read;
+      await other.keep(id, { ...recipe, tallMm: recipe.tallMm * 0.7 }, {}, { rev: kept.rev });
+    }
+    return kept;
+  };
+}
+/** The model a second time in the design, beside it. */
+const again = (w: Win): string => w.doc.commands.duplicate(w.app.docStore, [doc(w).rootIds[0]!], [80 * doc(w).rootIds.length, 0, 0])[0]!;
+
+describe('what the third review found', () => {
+  for (const [how, change] of [['cut', (w: Win) => cut(w, 0.3)], ['resized', async (w: Win) => { await w.model.resizeModel(40, 0); await rest(w); }]] as const) {
+    it(`two models of the 3D Editor, ${how} in the 3D Splitter, come back once`, async () => {
+      const w = await openWindow();
+      await toy(w);
+      await go(w, 'editor');
+      again(w);
+      await go(w, 'splitter');
+      await change(w);
+      await go(w, 'editor');
+      alike(inEditor(doc(w)), await inSplitter(w));
+    });
+    for (const [what, step] of [['renamed', (n: Project['nodes'][string]) => { n.name = 'Mine'; }], ['hidden', (n: Project['nodes'][string]) => { n.visible = false; }]] as const) for (const which of [0, 1]) {
+      it(`two models, number ${which + 1} ${what} since and both ${how}: the design stays, and what comes is beside it`, async () => {
+        const w = await openWindow();
+        await toy(w);
+        await go(w, 'editor');
+        again(w);
+        await go(w, 'splitter');
+        await go(w, 'editor');
+        const id = doc(w).rootIds[which]!, both = doc(w).rootIds;
+        w.app.docStore.transact('Change', (d) => step(d.nodes[id]!));
+        const node = structuredClone(doc(w).nodes[id]!);
+        await go(w, 'splitter');
+        await change(w);
+        await go(w, 'editor');
+        alike(inEditor(doc(w)), await inSplitter(w));
+        const stays = (await kept(w)).find((p) => p.nodes[id])!;
+        expect(stays.rootIds).toEqual(both);
+        expect(stays.nodes[id]).toEqual(node);
+      });
+    }
+  }
+  it('another window keeps another size while the model of before is opened again', async () => {
+    const w = await openWindow();
+    await toy(w);
+    await go(w, 'editor');
+    const plain = inEditor(doc(w));
+    w.app.docStore.transact('Mirror', (d) => { d.nodes[d.rootIds[0]!]!.transform.mirror = [true, false, false]; });
+    await go(w, 'splitter');
+    await go(w, 'editor');
+    w.app.docStore.undo();
+    savedMeanwhile(w);
+    await go(w, 'splitter', true);
+    alike(await inSplitter(w), plain);
+    await go(w, 'editor');
+    alike(inEditor(doc(w)), await inSplitter(w));
+  });
+});
 
 describe('what the second review found', () => {
   it('a group of own shapes beside the model is not taken apart by what comes back', async () => {
@@ -223,8 +288,8 @@ describe('what the second review found', () => {
     }
   });
 });
-/** The model that is written down for each design, and how often that was written. */
-const links = async (): Promise<Record<string, { model: string; rev: number }>> => Object.fromEntries((await new LinkLibrary().all()).map((l) => [l.project, { model: (l.link as { model: string }).model, rev: l.rev }]));
+/** The model that is written down for each design, and the mark of that writing. */
+const links = async (): Promise<Record<string, { model: string; rev: string }>> => Object.fromEntries((await new LinkLibrary().all()).map((l) => [l.project, { model: (l.link as { model: string }).model, rev: l.rev }]));
 
 /** The same numbers each time for the same `seed`. */
 function dice(seed: number): (n: number) => number {
@@ -238,7 +303,7 @@ function dice(seed: number): (n: number) => number {
 }
 const seenAs = (n: Project['nodes'][string]): string => `${n.id} ${n.transform.mirror.join()}`;
 /** What is kept in the browser: each design by its place in My designs, and how many cuts each model has. */
-async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<string, number>; revs: Map<string, number> }> {
+async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<string, number> }> {
   if (doc(w).rootIds.length) await w.designs.keepDesign();
   await w.designs.allKept();
   const designs = new Map<string, Project>(), cuts = new Map<string, number>();
@@ -249,7 +314,7 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
     expect(r, 'a kept model that cannot be read').not.toBeNull();
     cuts.set(c.id, r!.cuts.length);
   }
-  return { designs, cuts, revs: new Map(Object.entries(await links()).map(([p, l]) => [p, l.rev])) };
+  return { designs, cuts };
 }
 
 describe('any order of steps', () => {
@@ -258,6 +323,10 @@ describe('any order of steps', () => {
     for (let order = part * (ORDERS / 10); order < (part + 1) * (ORDERS / 10); order++) {
       browserHere();
       const roll = dice(order + 1), told: string[] = [], windows = [await openWindow()], agreed = new Set<string>();
+      // Designs with a change that the 3D Splitter has not been given, or that was not wanted there.
+      const unsent = new Set<string>();
+      // What only shows after several steps in the right order comes first in some, so that it is not left to chance.
+      const first = [['to editor', 'mirror', 'to splitter', 'to editor', 'undo', 'to splitter meanwhile', 'to editor'], ['to editor', 'again', 'to splitter'], [], []][order % 4]!;
       const fail = (what: string): never => { throw new Error(`Order ${order}: ${what}\n${told.join(', ')}`); };
       try {
         await toy(windows[0]!);
@@ -266,21 +335,25 @@ describe('any order of steps', () => {
           let w = windows[at]!, handed = false;
           const tab = w.ui.useUiMode.getState().tab, p = doc(w), store = w.app.docStore, meshes = p.rootIds.filter((id) => p.nodes[id]!.kind === 'mesh'), own = p.rootIds.filter((id) => p.nodes[id]!.kind !== 'mesh');
           const can: [string, () => Promise<void> | void][] = [];
-          const to = (next: 'cookie' | 'editor' | 'splitter'): [string, () => Promise<void>] => [`to ${next}`, async () => {
+          const to = (next: 'cookie' | 'editor' | 'splitter', meanwhile = false): [string, () => Promise<void>] => [`to ${next}${meanwhile ? ' meanwhile' : ''}`, async () => {
             handed = true;
+            if (meanwhile) savedMeanwhile(w);
             asked = 0;
             const use = roll(2) === 1, bring = tab === 'editor' && next === 'splitter' && w.shared.isModel();
             await go(w, next, use);
             if (asked) told.push(use ? '(use)' : '(keep)');
-            if (bring && (!asked || use)) for (const id of meshes) agreed.add(seenAs(p.nodes[id]!));
+            if (bring && (!asked || use)) { for (const id of meshes) agreed.add(seenAs(p.nodes[id]!)); unsent.delete(p.id); }
+            if (bring && asked && !use) unsent.add(p.id);
           }];
-          can.push(...(['cookie', 'editor', 'splitter', 'editor', 'splitter'] as const).filter((t) => t !== tab).map(to));
+          can.push(...(['cookie', 'editor', 'splitter', 'editor', 'splitter'] as const).filter((t) => t !== tab).map((t) => to(t)));
+          if (tab === 'editor') can.push(to('splitter', true));
           if (tab !== 'splitter') {
             can.push(['shape', () => void box(w, [100 + 15 * roll(9), 15 * roll(9), 0])], ['hole', () => w.doc.commands.setRole(store, [box(w, [100 + 15 * roll(9), 15 * roll(9), 0])], 'hole')]);
             if (own.length > 1) can.push(['group', () => void w.doc.commands.group(store, own.slice(0, 2))]);
             if (meshes.length) {
               const id = meshes[roll(meshes.length)]!;
-              can.push(['rename', () => w.doc.commands.rename(store, id, `Mine ${i}`)], ['mirror', () => { store.transact('Mirror', (d) => { const m = d.nodes[id]!.transform.mirror; m[0] = !m[0]; }); }]);
+              can.push(['rename', () => w.doc.commands.rename(store, id, `Mine ${i}`)], ['mirror', () => { store.transact('Mirror', (d) => { const m = d.nodes[id]!.transform.mirror; m[0] = !m[0]; }); }], ['hide', () => { store.transact('Hide', (d) => { d.nodes[id]!.visible = !d.nodes[id]!.visible; }); }]);
+              if (meshes.length < 3) can.push(['again', () => void w.doc.commands.duplicate(store, [id], [80 * meshes.length, 0, 0])]);
             }
             can.push(['undo', () => { store.undo(); }]);
           } else if (model(w).phase === 'open' && model(w).health?.ready && model(w).now.cuts.length < 3) {
@@ -294,6 +367,7 @@ describe('any order of steps', () => {
               await w.model.cutModel();
             }]);
           }
+          if (tab === 'splitter' && model(w).phase === 'open' && !model(w).now.cuts.length) can.push(['size', () => w.model.resizeModel(model(w).tallMm * 0.8, model(w).turns)]);
           can.push(['reload', async () => {
             handed = true;
             await all(w);
@@ -308,7 +382,7 @@ describe('any order of steps', () => {
             windows.push((w = await openWindow()));
             await show(w, cards[roll(cards.length)]!, null);
           }]);
-          const [name, step] = can[roll(can.length)]!;
+          const [name, step] = can.find(([n]) => n === first[i]) ?? can[roll(can.length)]!;
           told.push(windows.length > 1 ? `${name}/${at}` : name);
           const before = await all(w);
           await step();
@@ -316,7 +390,6 @@ describe('any order of steps', () => {
           validateProject(structuredClone(doc(w)));
           const now = await all(w);
           for (const [id, n] of before.cuts) if ((now.cuts.get(id) ?? -1) < n) fail(`the split of ${id} had ${n} cuts and has ${now.cuts.get(id)}`);
-          for (const [id, n] of before.revs) if ((now.revs.get(id) ?? n) < n) fail('an older link was written over a newer one');
           if (handed) for (const [id, d] of before.designs) {
             const then = now.designs.get(id) ?? fail(`the design “${d.name}” is gone`);
             for (const n of Object.values(d.nodes)) {
@@ -327,8 +400,13 @@ describe('any order of steps', () => {
           const came = name === 'to editor' && tab === 'splitter' ? doc(w).rootIds.filter((id) => ![...before.designs.values()].some((d) => d.nodes[id])) : [];
           for (const id of came) agreed.add(seenAs(doc(w).nodes[id]!));
           if (came.length) alike(inEditor(doc(w), came), await inSplitter(w));
+          // Nothing is there twice, and nothing passes for the same that is not.
+          if (!handed && doc(w) !== p) unsent.add(doc(w).id);
+          const shown = Object.values(doc(w).nodes).filter((n) => n.parentId === null);
+          if (came.length) unsent.delete(doc(w).id);
+          if (name === 'to editor' && tab === 'splitter' && model(w).phase === 'open' && !unsent.has(doc(w).id) && shown.length && shown.every((n) => (n.kind === 'mesh' ? n.visible : n.role === 'hole'))) alike(inEditor(doc(w)), await inSplitter(w));
           // And what was chosen in the 3D Editor over a split is what the 3D Splitter has then.
-          if (told.at(-1) === '(use)' && !own.some((id) => p.nodes[id]!.role !== 'hole')) alike(await inSplitter(w), inEditor(p));
+          if (told.at(-1) === '(use)' && !own.some((id) => p.nodes[id]!.role !== 'hole') && meshes.every((id) => p.nodes[id]!.visible)) alike(await inSplitter(w), inEditor(p));
         }
       } catch (e) {
         if (e instanceof Error && !e.message.startsWith('Order')) e.message = `Order ${order}: ${told.join(', ')}\n${e.message}`;

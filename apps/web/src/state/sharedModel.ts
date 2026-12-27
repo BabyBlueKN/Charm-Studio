@@ -9,7 +9,7 @@ import { knownSize, transformToMatrix, type MeshNode, type Project } from '@char
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { bodiesNow, keptId, lookAgain, modelLibrary, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { bodiesNow, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
 import { isPose } from '../split/pose';
 import { readRecipe, stampOf, type Recipe } from '../split/recipe';
 import { fitWhenReady } from './actions';
@@ -55,8 +55,8 @@ const MOST = 20, EARLIER = 8;
 let links: Link[] = [];
 /** Written down for after a reload, and for the other windows. */
 const library = new LinkLibrary(undefined, MOST);
-/** Which count of each this window has read or written last: with an older one than is there nothing is written. */
-const revs = new Map<string, number>();
+/** Which `rev` of each this window has read or written last: with another one than is there nothing is written. */
+const revs = new Map<string, string>();
 type Stored = Pick<Link, 'project' | 'source' | 'model' | 'stamp' | 'size' | 'sent' | 'parts'>;
 const isStored = (l: Stored | null): l is Stored => !!l && typeof l === 'object' && [l.project, l.source, l.model, l.stamp, l.size].every((v) => typeof v === 'string') && Array.isArray(l.sent) && l.sent.length > 0 && l.sent.every((x) => typeof x?.id === 'string' && Array.isArray(x.turn) && Array.isArray(x.at) && Array.isArray(x.size) && typeof x.own === 'string');
 let writing: Promise<unknown> = Promise.resolve();
@@ -78,7 +78,7 @@ function writeDown(link: Link): void {
   if (!model) return;
   const put: Stored = structuredClone({ project, source, model, stamp, size, sent, parts });
   // Without room, or in private mode, the two go together until the page closes.
-  writing = writing.then(() => library.put(project, put, revs.get(project) ?? 0)).then((rev) => { if (rev !== null) revs.set(project, rev); }, () => undefined);
+  writing = writing.then(() => library.put(project, put, revs.get(project) ?? null)).then((rev) => { if (rev !== null) revs.set(project, rev); }, () => undefined);
 }
 function remember(link: Link): void {
   links = [link, ...links.filter((l) => l !== link && l.project !== link.project)].slice(0, MOST);
@@ -189,6 +189,8 @@ interface Place { base: Both; by: Vec3[] }
 function placeIn(p: Project, link: Link, keys: readonly string[]): Place | null {
   const { base } = atThatTime(link, p), roots = base.sent.map((x) => p.nodes[x.id]);
   if (base.source !== sourceNow() || roots.some((n) => n?.kind !== 'mesh' || !p.rootIds.includes(n.id))) return null;
+  // Several that became one there: it can only take the place of all of them while they are alike, and still have the names they went with.
+  if (base.sent.some((x, i) => { const n = roots[i]!, k = base.sent.findIndex((y) => y.key === x.key), first = roots[k]!; return base.sent.filter((y) => y.key === x.key).length > 1 && (n.name !== x.name || n.visible !== first.visible || n.locked !== first.locked); })) return null;
   const by = untouched(p, base.sent, base.parts) ? placesOf(p, base.sent, keys) : null;
   return by && { base, by };
 }
@@ -205,9 +207,9 @@ function bringIn(made: { project: Project; ids: string[] }, keys: readonly strin
     useApp.setState({ selection: [], fileName: null });
     return false;
   }
-  const p = docStore.project, old = new Map(into.base.sent.map((x) => [x.key, x.id])), gone = new Set(old.values());
+  const p = docStore.project, gone = new Set(into.base.sent.map((x) => x.id));
   ids.forEach((x, i) => {
-    const n = project.nodes[x]!, was = p.nodes[old.get(keys[i]!) ?? ''];
+    const n = project.nodes[x]!, was = p.nodes[into.base.sent.find((q) => q.key === keys[i])?.id ?? ''];
     n.transform.position = n.transform.position.map((v, k) => v + into.by[i]![k]!) as typeof n.transform.position;
     if (was) Object.assign(n, { visible: was.visible, locked: was.locked });
     handPlaced.add(x); // the parts of a split touch each other: not laid apart as parts just added are
@@ -302,11 +304,12 @@ async function given(p: Project): Promise<Given[]> {
 async function asThen({ source, model, steps, stamp }: Both): Promise<number | null> {
   if (!steps) return null;
   if (source === sourceNow()) return openSteps(steps);
-  const kept = model !== null ? await modelLibrary.open(model) : null, recipe = kept && readRecipe(kept.recipe);
+  // Read once: what is looked at is what is opened, whatever another window keeps meanwhile.
+  const kept = model !== null ? await readKeptModel(model) : null, recipe = kept && readRecipe(kept.recipe);
   if (!kept || kept.source !== source) return null;
   // It is in the list just so: no second one is made of it.
   if (!recipe || stampOf(recipe) !== stamp) return openWith(kept.fileName, kept.card.name, kept.data, () => steps, source);
-  await openKeptModel(model!);
+  await openAsRead(model!, kept);
   const s = useModel.getState();
   return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;
 }
