@@ -2,7 +2,7 @@ import { crossings } from '../src/crossings';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, expect, it } from 'vitest';
 import { smallGapDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, loadEngine, smallGaps, volume, TriTree, likeOf, type TriMesh, type Engine } from '../src';
+import { checkMesh, connect, neighboursOf, loadEngine, smallGaps, volume, TriTree, likeOf, type TriMesh, type Engine } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -169,7 +169,7 @@ it('continues a curved shoulder across the hidden skin and keeps a band at a sho
   }
 });
 
-it.each([0.4, 0.55])('frees a winding strip over folds at %s mm', gapMm => {
+it.each([[0.4, 1], [0.55, 1], [0.4, 2], [0.55, 2]] as const)('frees a winding strip at %s mm over folds of frequency %s', (gapMm, frequency) => {
   const box = engine.Manifold.cube;
   const body = box([44, 20, 5], true).translate([0, 0, -2.5]);
   const strip = box([36, 4, 4], true).translate([0, 0, 2]);
@@ -181,13 +181,35 @@ it.each([0.4, 0.55])('frees a winding strip over folds at %s mm', gapMm => {
     const x = p[i]!, y = p[i + 1]!;
     if (!p[i + 2] && ((Math.abs(y) === 2 && Math.abs(x) <= 18) || (Math.abs(x) === 18 && Math.abs(y) <= 2))) rim++;
     p[i + 1] = y + 2.5 * Math.sin(x / 4);
-    p[i + 2]! += Math.sin(x / 3) + 0.5 * Math.cos(y);
+    p[i + 2]! += Math.sin(x / 3) + (frequency === 1 ? 0.5 : 0.35) * Math.cos(frequency * y);
   }
   expect(rim).toBeGreaterThanOrEqual(300);
   const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm }, { triangles: stays });
   expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
   const { roof, floor } = air(result.mesh)(0, 0);
   expect(roof - floor).toBeGreaterThanOrEqual(gapMm);
+  if (frequency === 1) return;
+  const out = result.mesh, near = neighboursOf(out.indices, out.positions.length / 3);
+  const normal = (m: TriMesh, t: number) => {
+    const [a, b, c] = Array.from(m.indices.slice(3 * t, 3 * t + 3), v => 3 * v) as [number, number, number];
+    const u = [0, 1, 2].map(k => m.positions[b + k]! - m.positions[a + k]!);
+    const v = [0, 1, 2].map(k => m.positions[c + k]! - m.positions[a + k]!);
+    const n = u.map((_, k) => u[(k + 1) % 3]! * v[(k + 2) % 3]! - u[(k + 2) % 3]! * v[(k + 1) % 3]!);
+    return n.map(x => x / Math.hypot(...n));
+  };
+  const cosine = (a: number[], b: number[]) => a.reduce((sum, x, i) => sum + x * b[i]!, 0);
+  let worst = 1, checked = 0;
+  for (let i = 0; i < near.length; i++) {
+    const t = Math.floor(i / 3), u = near[i]!, v = 3 * out.indices[i]!;
+    if (result.chosen[t] || result.chosen[u] || out.source[t]! < 0 || out.source[u]! < 0) continue;
+    const x = p[v]!, y = p[v + 1]! - 2.5 * Math.sin(x / 4);
+    if (Math.abs(x) > 18 || Math.abs(y) > 2.6 || p[v + 2]! < -2) continue;
+    if (cosine(normal(mesh, out.source[t]!), normal(mesh, out.source[u]!)) < Math.cos(10 * Math.PI / 180)) continue;
+    checked++;
+    worst = Math.min(worst, cosine(normal(out, t), normal(out, u)));
+  }
+  expect(checked).toBeGreaterThan(300);
+  expect(Math.acos(worst) * 180 / Math.PI).toBeLessThanOrEqual(35);
 });
 
 it('refuses a newly thin fair fill without changing the model', () => {
@@ -243,4 +265,16 @@ it('keeps both an end and a held object joined and opens only the remaining cont
   expect(measure(-10, 0).roof).toBe(Infinity);
   expect(measure(10, 0).roof).toBe(Infinity);
   expect(measure(0, 0).roof).toBeCloseTo(smallGapDefaults.gapMm);
+});
+
+it('explains a branching outline without changing the input', () => {
+  const { mesh, chosen } = arm();
+  const before = structuredClone(mesh);
+  const first = mesh.indices.slice(0, 3);
+  const other = chosen.findIndex((_, t) => mesh.indices.slice(3 * t, 3 * t + 3).filter(v => first.includes(v)).length === 1);
+  expect(other).toBeGreaterThan(0);
+  chosen.fill(0);
+  chosen[0] = chosen[other] = 1;
+  expect(() => smallGaps(mesh, chosen, smallGapDefaults)).toThrow(/outline branches at one point/);
+  expect(mesh).toEqual(before);
 });

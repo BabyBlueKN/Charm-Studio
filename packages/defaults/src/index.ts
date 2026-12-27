@@ -1739,6 +1739,10 @@ export const lookDefaults = {
 
 /** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
 export const smallGapDefaults = {
+  /** Ignore smaller losses on existing wall samples only. NOT TESTED in print. */
+  wallLossMm: 0.05,
+  /** Fraction of a local wall deficit to restore per pass. NOT TESTED in print. */
+  wallRecovery: 0.8,
   /** Air between the skins, one and a half nozzle widths to allow for spreading. NOT TESTED in print. */
   gapMm: 0.6,
   /** Keep at least two line widths of material at the joint and through the detail. NOT TESTED in print. */

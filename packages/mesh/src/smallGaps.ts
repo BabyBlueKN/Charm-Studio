@@ -9,6 +9,8 @@ import { TriTree, toTriangle } from './tree';
 import { madeLike, MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface SmallGapSizes {
+  wallLossMm: number;
+  wallRecovery: number;
   outline: EvenSeamSizes;
   detailCorrection: number;
   bodyCorrection: number;
@@ -78,7 +80,7 @@ function contacts(mesh: TriMesh, chosen: Uint8Array, wallMm: number, pin?: GapAt
       const i = 3 * part + k, body = near[i]!;
       if (chosen[body]) continue;
       const a = x[i]!, b = x[3 * part + (k + 1) % 3]!;
-      if (next.has(a)) throw rough();
+      if (next.has(a)) throw new MeshError('bad-pick', 'The outline branches at one point. Choose a single path around the part.');
       const keep = !pin ? false : 'edge' in pin ? (pin.edge.includes(a) && pin.edge.includes(b)) : !!(pin.triangles[part] || pin.triangles[body]);
       next.set(a, { a, b, part, body, keep });
     }
@@ -226,7 +228,8 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
     p.length % 3 || !p.every(Number.isFinite) || x.some(i => i >= p.length / 3)) throw new MeshError('bad-pick', 'Choose faces on one closed model.');
   if (![gapMm, wallMm, variationMm, blendMm, maxTurnDeg].every(Number.isFinite) || !(gapMm > eps && wallMm > eps && blendMm > eps && variationMm >= 0 && maxTurnDeg > 0 && maxTurnDeg < 90)) throw room();
   if (![sizes.patchMm, sizes.detailBandMm, sizes.bodyBandMm, sizes.narrowBandMm, sizes.jointMm, sizes.reachMm, sizes.falloff, sizes.tension].every(v => Number.isFinite(v) && v > 0)) throw room();
-  if (![sizes.bodyCorrection, sizes.detailCorrection, sizes.correctionFloor].every(v => v > 0 && v <= 1) ||
+  if (!(sizes.wallLossMm >= 0 && sizes.wallLossMm < wallMm)) throw room();
+  if (![sizes.wallRecovery, sizes.bodyCorrection, sizes.detailCorrection, sizes.correctionFloor].every(v => v > 0 && v <= 1) ||
     !(sizes.outline?.stepMm > 0 && sizes.outline.evenMm > 0 && sizes.outline.mostMm > 0)) throw room();
   closed(mesh);
   const { open, attachment, confidence } = contacts(mesh, chosen, wallMm, pin);
@@ -561,7 +564,7 @@ function closeSides(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: R
   for (let i = 0; i < mesh.indices.length; i++) if (chosen[Math.floor(i / 3)]) idx[i] = twin.get(idx[i]!) ?? idx[i]!;
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx), source: Int32Array.from(source), ...(shown && { shown: Int32Array.from(shown) }) };
   closed(out);
-  return { out, side, seeds, fixed, pressure:s.outline.foldMm*4, contacts: cuts.length };
+  return { out, side, seeds, fixed, pressure: s.wallRecovery, loss: s.wallLossMm, contacts: cuts.length };
 }
 
 type ClosedSides = ReturnType<typeof closeSides>;
@@ -742,6 +745,36 @@ function separate(sides: ClosedSides, s: SmallGapSizes, narrow: boolean, roots: 
     }
   }
   correct();
+  // Reduce sharp turns across each edge, including edges on the fixed
+  // boundary. Project the four corners towards a common plane, distributing
+  // the correction by barycentric weight among movable corners only.
+  const near = neighboursOf(out.indices, p.length / 3), x = out.indices;
+  const hinges: Vec3[] = [];
+  for (let i = 0; i < x.length; i++) {
+    const t = Math.floor(i / 3), u = near[i]!;
+    if (u <= t || sides.side[t] !== sides.side[u]) continue;
+    if (at(x, t).concat(at(x, u)).some(v => local[v]! >= 0 && local[v]! < fair)) hinges.push([i, t, u]);
+  }
+  const limit = Math.cos(s.maxTurnDeg * Math.PI / 180);
+  for (let pass = 0; pass < 30; pass++) for (const [i, t, u] of hinges) {
+    const n = unit(face(out, t)), m = unit(face(out, u));
+    if (dot(n, m) >= limit) continue;
+    const a = x[i]!, b = x[3 * t + (i + 1) % 3]!, c = x[3 * t + (i + 2) % 3]!;
+    const d = at(x, u).find(v => v !== a && v !== b)!;
+    const q = at(p, a), edge = sub(at(p, b), q), r = sub(at(p, c), q), w = sub(at(p, d), q);
+    const area = length(cross(edge, r)), ratio = length(cross(edge, w)) / area;
+    const along = dot(plus(w, r, ratio), edge) / dot(edge, edge);
+    const ids = [a, b, c, d], weights = [along - 1 - ratio, -along, ratio, 1];
+    const dir = unit(plus(n, m));
+    let sum = 0;
+    for (const [j, v] of ids.entries()) {
+      if (local[v]! < 0 || local[v]! >= fair) weights[j] = 0;
+      sum += weights[j]! ** 2;
+    }
+    if (!(sum >= Math.min(1, ratio ** 2) / 4)) continue;
+    const delta = -dot(plus(w, r, ratio), dir) / (2 * sum);
+    ids.forEach((v, j) => { if (weights[j]) p.set(plus(at(p, v), dir, delta * weights[j]!), 3 * v); });
+  }
   return { liftMm, movable: new Set(verts.slice(0, free)) };
 }
 
@@ -876,17 +909,16 @@ function trim(mesh: TriMesh, sides: ClosedSides, movable: Set<number>, wall: num
     }
     for (let i = 0; i < live.size; i++) {
       const t = list[i]!, d = thickness(local, i, tree, u => hits.set(t, list[u]!), fixed, wall);
-      if (d < wall && (rebuilt.has(t) || t >= old || d < thickness(mesh, t, original ??= new TriTree(mesh.positions, mesh.indices)))) bad.add(t);
+      if (d < wall && (rebuilt.has(t) || t >= old || d + sides.loss <= thickness(mesh, t, original ??= new TriTree(mesh.positions, mesh.indices)))) bad.add(t);
     }
-    if(pass>28)console.log("outgoing",Array.from(bad).slice(0,8));
     const pressure = new Map<number,Vec3>();
     for (const t of incoming) {
       let opposite = -1;
       const d = thickness(out,t,tree,i=>opposite=list[i]!,undefined,wall);
       if (d >= wall || !live.has(opposite)) continue;
       const before = thickness(mesh,t,original ??= new TriTree(mesh.positions,mesh.indices));
-      if (d < before) {
-        guards.set(t,Math.min(before,wall));
+      if (d + sides.loss <= before) {
+        guards.set(t, Math.min(before - sides.loss, wall));
         bad.add(opposite);
         if (side[opposite] || pass > 3) continue;
         const inward=scale(unit(face(out,t)),-1), outward=unit(face(out,opposite));
@@ -894,7 +926,6 @@ function trim(mesh: TriMesh, sides: ClosedSides, movable: Set<number>, wall: num
         for(const v of at(x,opposite))if(movable.has(v)&&length(push)>length(pressure.get(v)??[0,0,0]))pressure.set(v,push);
       }
     }
-    console.log("remaining",pass,bad.size,guards.size);if(bad.size<3)console.log([...bad].slice(0,10).map(t=>[t, ...at(p,x[3*t]!).map(x=>x.toFixed(2)),at(x,t).map(v=>movable.has(v))]));
     // Bound the local search. Larger failures go directly to the refusal gates.
     if (!bad.size || bad.size > 250) break;
     if (!pass && coverContact(bad)) continue;
@@ -932,7 +963,7 @@ function trim(mesh: TriMesh, sides: ClosedSides, movable: Set<number>, wall: num
           if (!zone.has(f)) continue;
           if (!length(face(m, i))) return Infinity;
           const d = thickness(m, i, index, undefined, fixed, wall,tree,j=>env.has(list[j]!)||removed.has(list[j]!));
-          if (d < wall && (rebuilt.has(f) || f >= old || d < thickness(mesh, f, original ??= new TriTree(mesh.positions, mesh.indices)))) penalty += 2 - d / wall;
+          if (d < wall && (rebuilt.has(f) || f >= old || d + sides.loss <= thickness(mesh, f, original ??= new TriTree(mesh.positions, mesh.indices)))) penalty += 2 - d / wall;
         }
         return penalty;
       };
@@ -945,7 +976,8 @@ function trim(mesh: TriMesh, sides: ClosedSides, movable: Set<number>, wall: num
         const here = at(p, a);
         const goals = Array.from(na, v => at(p, v));
         if (3 * a < mesh.positions.length) goals.push(at(mesh.positions, a));
-        if(bad.size<6) {
+        // A final isolated thin sample may need a direction off the mesh edges.
+        if (bad.size < 6) {
           for(let i=0;i<48;i++){
             const h=2*(i+0.5)/48-1,r=Math.sqrt(1-h*h),az=(i+pass)*Math.PI*(3-Math.sqrt(5));
             goals.push(plus(here,[r*Math.cos(az),r*Math.sin(az),h],wall/3));
@@ -1021,8 +1053,8 @@ function fairGaps(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: Rim
     const prev = prior[t]!;
     const d = changed[t] ? thickness(out, t, tree) : thickness(out,t,altered,undefined,undefined,s.wallMm);
     if (!changed[t] && d >= s.wallMm) continue;
-    if (!Number.isFinite(d) || d < s.wallMm && (prev >= chosen.length || d < thickness(mesh, prev, original ??= new TriTree(mesh.positions, mesh.indices)))) {
-      console.log("rejected",prev,d,at(out.indices,t)); thickness(out,t,tree,(u)=>console.log("opposite",prior[u],at(out.indices,t).map(v=>at(p,v)),at(out.indices,u).map(v=>at(p,v)),unit(face(out,t))));throw thin();
+    if (!Number.isFinite(d) || d < s.wallMm && (prev >= chosen.length || d + sides.loss <= thickness(mesh, prev, original ??= new TriTree(mesh.positions, mesh.indices)))) {
+      throw thin();
     }
   }
   for (let t = 0; t < side.length; t++) if (!length(face(out, t))) throw rough();
