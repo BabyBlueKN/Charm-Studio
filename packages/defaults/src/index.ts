@@ -80,6 +80,12 @@ export const splitterDefaults = {
    * nowhere wider than three lines of a 0.4 mm nozzle is said to be thin (NOT TESTED in print). `line`: a line drawn for an edge (`LineSizes`).
    * `rejoin`: putting parts back together to cut them again (`RejoinSizes`); a step keeps those it was made with.
    */
+  /**
+   * The same split at another size (`newSize.ts`). `slackMm`: how far a side of a part may be from where it would be at the new size, as plugs and gaps keep
+   * their mm (the deepest plug is 4 mm). `farShare`: a place of a part is found again within this much of the part. `usPerTriangle`: how long a cut takes for each triangle, to say
+   * how long all will take (measured on a busy computer; a rough number).
+   */
+  newSize: { slackMm: 6, farShare: 0.02, usPerTriangle: 40 },
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2 } },
   /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on

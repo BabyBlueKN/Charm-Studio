@@ -1,0 +1,88 @@
+/**
+ * The same split at another size. What belongs to the shape of the figure goes with it: lines, planes, places, how far into it something goes. What is
+ * made for the printer and for fingers stays in mm: gaps, pegs and pins, tapers, seats, walls, magnets, and the band in which a seam is made even.
+ */
+import type { Vec3 } from '@charm-studio/core';
+import { isMagnet, uncutSteps, type CutStep, type JointChoice, type PegChoice, type Plane, type Recipe, type Tune } from './recipe';
+import type { PlanItem, PlanState } from './model';
+
+const by = (v: readonly number[], k: number): Vec3 => [v[0]! * k, v[1]! * k, v[2]! * k];
+const plane = (p: Plane, k: number): Plane => ({ normal: p.normal, point: by(p.point, k) });
+
+/** One step at `k` times the size. What it made is left out: that is known once it is made again. */
+export function stepAt(step: CutStep, k: number): CutStep {
+  const { made: _, ...s } = step;
+  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && s.at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k })) };
+  if ('object' in s) return { ...s, ...(s.deeper && { deeper: { ...s.deeper, depthMm: s.deeper.depthMm * k } }), ...(s.stand && { stand: { ...s.stand, at: s.stand.at * k } }), ...(s.end && { end: plane(s.end, k) }) };
+  if ('base' in s) return { ...s, base: { at: s.base.at * k, upTo: s.base.upTo * k } };
+  if ('repair' in s) return { ...s, repair: { ...s.repair, aroundMm: s.repair.aroundMm * k } };
+  if ('smooth' in s) return { ...s, smooth: { ...s.smooth, spots: s.smooth.spots.map((q) => ({ ...q, radiusMm: q.radiusMm * k })), ...(s.smooth.area && { area: { ...s.smooth.area, eye: by(s.smooth.area.eye, k) } }) } };
+  if ('seam' in s) return { ...s, seam: { ...s.seam, dots: s.seam.dots.map((q) => by(q, k)) } };
+  if ('loop' in s) return { ...s, loop: { ...s.loop, points: s.loop.points.map((q) => by(q, k)), ...(s.loop.foot && { foot: s.loop.foot.map((q) => by(q, k)) }), ...(s.loop.footStop && { footStop: plane(s.loop.footStop, k) }) } };
+  if ('band' in s) return { ...s, band: { ...s.band, points: s.band.points.map((q) => by(q, k)) } };
+  if ('outline' in s) return { ...s, outline: { ...s.outline, line: s.outline.line.map((q) => by(q, k)) } };
+  if ('divide' in s) return { ...s, divide: { ...s.divide, line: s.divide.line.map((q) => by(q, k)) } };
+  return s as CutStep;
+}
+
+/** Where a connector sits and how far two are from one another go with the figure; how thick and deep it is, and its gap, do not. */
+const tuneAt = <T extends Tune>(t: T, k: number): T => ({ ...t, ...(t.at && { at: [t.at[0] * k, t.at[1] * k] as const }), ...(t.betweenMm !== undefined && { betweenMm: t.betweenMm * k }) });
+export const pegsAt = (pegs: PegChoice, k: number): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => [key, isMagnet(c) ? c : tuneAt(c, k)])) } : pegs);
+
+/** How tall the model is now: a size step makes it another height than it was opened at. */
+export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.reduce((mm, c) => ('size' in c ? mm * c.size.factor : mm), r.tallMm);
+
+/**
+ * All steps for a model `k` times as large. What was done to the whole model before the first cut (made ready, lighter, touched up) is done at the size it was
+ * done at, as the cuts are kept by the triangles that came of it, and the size is changed after that. `from`: the first step that is another one.
+ */
+export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number } {
+  const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), pegs = r.pegs && { pegs: pegsAt(r.pegs, k) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
+  if (!whole.length) return { recipe: { ...r, ...pegs, tallMm: r.tallMm * k, cuts }, from: 0 };
+  const last = whole.at(-1)!, before = 'size' in last ? whole.slice(0, -1) : whole, factor = ('size' in last ? last.size.factor : 1) * k;
+  // Back at the size it was made ready at: then there is nothing to say of the size.
+  const same = Math.abs(factor - 1) < 1e-9, part = partAfter(last);
+  return { recipe: { ...r, ...pegs, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length };
+}
+/** What the whole model is called after a step that changed all of it. */
+const partAfter = (c: CutStep): string => ('size' in c ? c.part : `${c.part}.${'touch' in c ? c.touch.marks.length : 1}`);
+
+/** The parts of a plan at `k` times the size. */
+export function itemAt(i: PlanItem, k: number): PlanItem {
+  const two = k * k, three = two * k, more = i as PlanItem & { mm2?: number };
+  return {
+    ...i,
+    ...(i.plane && { plane: plane(i.plane, k) }),
+    ...(i.edge && { edge: { ...i.edge, loop: i.edge.loop.map((q) => by(q, k)), offMm: i.edge.offMm * k, flat: plane(i.edge.flat, k), ...(i.edge.foot && { foot: i.edge.foot.map((q) => by(q, k)) }), ...(i.edge.footStop && { footStop: plane(i.edge.footStop, k) }) } }),
+    ...(i.widest && { widest: { ...i.widest, loop: i.widest.loop.map((q) => by(q, k)), offMm: i.widest.offMm * k, marksMm2: [i.widest.marksMm2[0] * two, i.widest.marksMm2[1] * two] as [number, number] } }),
+    ...(i.band && { band: { ...i.band, loop: i.band.loop.map((q) => by(q, k)) } }),
+    ...(i.stand && { stand: { ...i.stand, at: i.stand.at * k } }),
+    ...(i.end && { end: plane(i.end, k) }),
+    ...(i.drawn && { drawn: { ...i.drawn, points: i.drawn.points.map((q) => by(q, k)) } }),
+    ...(i.tune && { tune: tuneAt(i.tune, k) }),
+    ...(i.standsMm3 !== undefined && { standsMm3: i.standsMm3 * three }), ...(i.touchesMm2 !== undefined && { touchesMm2: i.touchesMm2 * two }), ...(i.lies && { lies: { onFaceMm3: i.lies.onFaceMm3 * three } }),
+    ...(i.line && { line: { offMm: i.line.offMm * k, farMm: i.line.farMm * k, beforeMm: i.line.beforeMm === null ? null : i.line.beforeMm * k } }),
+    ...(i.shell && { shell: { leftMm2: i.shell.leftMm2 * two, biteMm2: i.shell.biteMm2 * two, unevenMm: i.shell.unevenMm * k, offMm: i.shell.offMm * k, farMm: i.shell.farMm * k } }),
+    ...(i.notFlat && { notFlat: { biteMm2: i.notFlat.biteMm2 * two, unevenMm: i.notFlat.unevenMm * k } }),
+    ...(more.mm2 !== undefined && { mm2: more.mm2 * two }),
+    supportSavedMm3: i.supportSavedMm3 * three,
+  };
+}
+export function planAt(p: PlanState, k: number): PlanState {
+  const { lit: _, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
+  return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
+}
+
+interface Boxed { key: string; min: Vec3; max: Vec3 }
+/**
+ * The first part that is not what it was, at `k` times the size: another place or another size than its connectors can account for (`slackMm` on a side, they keep
+ * their mm). Null: all are there, under the same names.
+ */
+export function otherPart(was: readonly Boxed[], is: readonly Boxed[], k: number, slackMm: number): string | null {
+  const now = new Map(is.map((p) => [p.key, p]));
+  for (const p of was) {
+    const q = now.get(p.key);
+    if (!q || [0, 1, 2].some((c) => Math.abs(q.min[c]! - k * p.min[c]!) > slackMm || Math.abs(q.max[c]! - k * p.max[c]!) > slackMm)) return p.key;
+  }
+  return is.find((p) => !was.some((w) => w.key === p.key))?.key ?? null;
+}

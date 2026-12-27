@@ -928,6 +928,32 @@ const api = {
     return Comlink.transfer(d, buffersOf(d));
   },
 
+  /** The whole model another size, after it was made ready at the one it had (`SizeStep`). It keeps its name, and all that is known of it but for places. */
+  resize(key: string, factor: number): PartData {
+    const mesh = part(key), at = (m: TriMesh): Float32Array => m.positions.map((v) => v * factor), as = (m: Mesh): Mesh => { const made = { ...m, positions: at(m) }; if (fixed.has(m)) fixed.add(made); return made; };
+    if (mesh.source.includes(-1) || !placed) throw new Error('Only the whole model can be made another size.');
+    dropCutter();
+    objects = touchPaint = null;
+    const made = as(mesh), under = planned.get(mesh), health = checked.get(mesh);
+    if (under) planned.set(made, as(under));
+    if (health) checked.set(made, { ...health, volumeMm3: health.volumeMm3 * factor ** 3, issues: health.issues.map((i) => ({ ...i, at: i.at.map((q) => q.map((v) => v * factor) as Vec3) })) });
+    placed = { positions: at(placed), indices: placed.indices };
+    found = new Map([...found].map(([k, l]) => [k, l.map((q) => q.map((v) => v * factor) as Vec3)]));
+    parts.set(key, made);
+    const d = dataOf(key);
+    return Comlink.transfer(d, buffersOf(d));
+  },
+  /** Where these triangles of a part are, in its middle. */
+  middles(key: string, triangles: number[]): Vec3[] {
+    const { positions: p, indices: x } = part(key);
+    return triangles.map((t) => [0, 1, 2].map((c) => (p[3 * x[3 * t]! + c]! + p[3 * x[3 * t + 1]! + c]! + p[3 * x[3 * t + 2]! + c]!) / 3) as Vec3);
+  },
+  /** The triangles of a part at these places, each once; -1 where there is none within `farMm`. */
+  trianglesAt(key: string, at: Vec3[], farMm: number): number[] {
+    const m = part(key), tree = new TriTree(m.positions, m.indices);
+    return at.map((q) => tree.nearestTriangle(...q, farMm));
+  },
+
   async check(): Promise<Health> {
     const mesh = part('0'), h = checkMesh(await ready(), mesh);
     checked.set(mesh, h);
