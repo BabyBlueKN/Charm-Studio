@@ -1,0 +1,22 @@
+## Changelog
+
+### 2026-12-26: The Print tab does more by itself
+
+- **Two printers:** a figure in parts can be shared over two printers, so that both are ready at about the same time and few colours are needed on both. One click moves a part. Each printer gets a file of its own.
+- **What goes where:** for each plate, which slot of the AMS or the outside roll holds which colour, from the own filaments. On an X2D the colour that saves the most flushing hangs outside.
+- **Will it hold on the plate?** The first layer of every part is measured against its height. One button adds a brim, or a joined foot where a brim is not enough. The limits come from one real print that failed, and careful guesses.
+- **Our own support** under hidden faces of figure parts, with a joined foot and a brim, chosen for each part or for all. Where a face that shows has to be touched, the support only touches it, by itself, also when parts are printed one after another. A test piece can be saved from the same place.
+- **Layers follow the shape:** thinner on gentle slopes, thicker on steep walls, with the time it takes.
+- **Lines under the part:** how close the support's top lines lie, for a smoother face.
+- **Fixed:** the layer view showed wrong colours when a plate did not start with filament 1.
+- All of this is a choice, apart from the list and the check. None of it has been proven by a print yet. Cookie designs keep their settings.
+
+## Test results
+
+### 2026-12-26: The Print tab does more by itself
+
+- **In the G-code of Bambu Studio 02.09.02.65**, the piece with lettered blocks, 8 necks on a slope: with necks as before a line runs through from part to support in 32 of 32 layers; where the support only touches, in 0 of 32, printed together and one after another, at 0.5 and at 0.25 mm. Also 0 on the round underside of a ball and on one real leaning part, in both orders.
+- **Layers that follow the shape** on one real part: 215 layers worked out here, 215 sliced, at most 0.017 mm apart; 51 minutes in place of 33.
+- **A real figure part that had come off the plate** (about 100 mm² for 21 mm of height): with our support it stands on 314 mm² in one piece. Sliced, not printed.
+- **Cookie sets** (`tools/bambu/check-cookie-set.ts`, 4 files): every value as before; the two open decisions on first-layer speed are the known ones.
+- **Not tested:** any print.
