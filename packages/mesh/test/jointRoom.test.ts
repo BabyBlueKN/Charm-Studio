@@ -2,7 +2,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { BAND_CUT_SIZES, checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutAtPlane, cutBand, cutLargeSeat, cutPull, gapAt, insideFirst, jointFace, loadEngine, measureJoint, pegBoxes, roomFor, sealed, volume, withRoom, type Engine, type JointMeasure, type RoomAsk, type SourcedMesh, type TriMesh, type Vec3 } from '../src';
+import { BAND_CUT_SIZES, checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutAtPlane, cutBand, cutLargeSeat, cutPull, gapAt, insideFirst, jointFace, loadEngine, measureJoint, pegBoxes, roomFor, sealed, TriTree, volume, withRoom, type Engine, type JointMeasure, type RoomAsk, type SourcedMesh, type TriMesh, type Vec3 } from '../src';
 
 const D = splitterDefaults, S = D.jointRoom;
 let engine: Engine;
@@ -129,9 +129,11 @@ describe('room behind the seam', () => {
 });
 
 describe('the check before printing', () => {
-  const look = (list: Parameters<typeof insideFirst>[0]) => { const run = insideFirst(list, S); let r = run.next(); while (!r.done) r = run.next(); return r.value; };
+  type Parts = { mesh: SourcedMesh; ways: Vec3[] }[];
+  /** `ways[k]`: how the part comes off part `k` of those after it. */
+  const look = (list: Parts) => { const run = insideFirst(list, (i, k) => (k > i ? (list[i]!.ways[k - i - 1] ?? null) : null), S); let r = run.next(); while (!r.done) r = run.next(); return r.value; };
   /** A post on a post, cut through by hand: the lower one may have a boss in the middle that stands up. */
-  const posts = (bossMm: number): Parameters<typeof insideFirst>[0] => {
+  const posts = (bossMm: number): Parts => {
     const { Manifold: M } = engine, low = 20 + bossMm, cut = (m: Manifold): SourcedMesh => { const q = meshOf(m.refineToLength(1.5)), hidden = pick(q, ([x, y, z]) => z > 19.9 && z < low + 0.01 && Math.hypot(x, y) < 14.9); return { ...q, source: Int32Array.from(hidden, (h, t) => (h ? -1 : t)) }; };
     const foot = M.cylinder(20, 15, 15, 96), rest = bossMm ? foot.add(M.cylinder(low, 8, 8, 64)) : foot;
     return [{ mesh: cut(M.cylinder(15, 15, 15, 96).translate([0, 0, low])), ways: [[0, 0, 1]] }, { mesh: cut(rest), ways: [] }];
@@ -148,6 +150,13 @@ describe('the check before printing', () => {
     expect(look(posts(0))).toEqual([]);
     const { part, rest, way } = flat(), { mesh } = withRoom(engine, rest, part, S, { way });
     expect(look([{ mesh: part, ways: [way] }, { mesh, ways: [] }])).toEqual([]);
+  });
+  it('tries each joint along its own way on, whatever was cut after it', () => {
+    // Beside the two posts a third part, that a later cut took off the upper one sideways.
+    const [top, foot] = posts(0.2) as [Parts[number], Parts[number]], chip = { mesh: { ...meshOf(engine.Manifold.cube([4, 4, 4]).translate([15, 0, 25])), source: new Int32Array(12) }, ways: [] };
+    expect(look([{ ...top, ways: [[1, 0, 0], [0, 0, 1]] }, chip, foot])).toMatchObject([{ kind: 'inside-first', part: 0, other: 2 }]);
+    // A pair whose way is not known is not guessed at.
+    expect(look([{ ...top, ways: [] }, foot])).toEqual([]);
   });
 });
 
@@ -170,8 +179,10 @@ describe('what lies behind the face of a cut', () => {
     }
     return top;
   });
-  it('a flake thinner than a printer can lay down is no wall: the room goes on evenly over it', () => {
-    const r = make(slit(0.02, 0.05));
+  /** What that joint was cut from: solid. */
+  const whole = (): TriMesh => meshOf(engine.Manifold.cylinder(40, 15, 15, 96));
+  it('a flake that the cut made is no wall: the room goes on evenly over it', () => {
+    const joint = slit(0.02, 0.05), r = make({ ...joint, ask: { before: whole() } });
     expect(r.why).toBeNull();
     const all = heights(r.mesh);
     expect([Math.max(...all) < 20 - S.flatMm + 0.02, Math.min(...all) > 20 - S.flatMm - 0.02]).toEqual([true, true]);
@@ -185,4 +196,82 @@ describe('what lies behind the face of a cut', () => {
     // Every quarter of a millimetre, and nowhere a step.
     for (let i = 1; i < all.length; i++) expect(Math.abs(all[i]! - all[i - 1]!)).toBeLessThan(0.1);
   });
+  it('a thin sheet that was there before is one: it is never carved, nor is any where that is not known', () => {
+    // The sheet, over a slit that the model had: 0.25 mm, and as thin as a flake.
+    for (const under of [0.25, 0.02]) {
+      const joint = slit(under, 0.05), { positions, indices } = joint.rest, before = meshOf(engine.Manifold.union(new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })), engine.Manifold.cylinder(20, 15, 15, 96).translate([0, 0, 20])));
+      for (const ask of [{ before }, {}]) {
+        const r = make({ ...joint, ask });
+        expect(r.why).toBeNull();
+        expect(Math.min(...heights(r.mesh).slice(28, 53))).toBeGreaterThan(19.99);
+      }
+    }
+    // Over a slit that is not solid before, 0.25 mm is a wall even when the cut made it.
+    expect(Math.min(...heights(make({ ...slit(0.25, 0.05), ask: { before: whole() } }).mesh).slice(28, 53))).toBeGreaterThan(19.99);
+  });
+});
+
+describe('the least wall', () => {
+  /** A square plug in a square socket, 20 mm wide, whose walls are so thick: the plug fits without any room. `half`: only one of the two triangles of each side of the plug is of the cut, so that the joint ends in the middle of a wall. */
+  const socket = (wallMm: number, half = false): Joint => {
+    const { Manifold: M } = engine, cut = (m: Manifold, hidden: (c: Vec3) => boolean): SourcedMesh => { const q = meshOf(m), made = pick(q, hidden); return { ...q, source: Int32Array.from(made, (h, t) => (h ? -1 : t)) }; };
+    const inside = ([x, y, z]: Vec3): boolean => Math.abs(x) < 10.001 && Math.abs(y) < 10.001 && z > 1.999 && z < 11.999;
+    const block = M.cube([20 + 2 * wallMm, 20 + 2 * wallMm, 12], true).translate([0, 0, 6]), plug = M.cube([20, 20, 20], true).translate([0, 0, 12]);
+    return { part: cut(plug, ([, , z]) => z < (half ? 11.999 : 21)), rest: cut(block.subtract(plug), inside), way: [0, 0, 1] };
+  };
+  /** The thinnest place of the wall on one side, away from the corners. */
+  const thinnest = (m: TriMesh): number => {
+    const tree = new TriTree(m.positions, m.indices);
+    let least = Infinity;
+    for (let z = 3; z < 11.9; z += 0.3) for (let y = -8; y <= 8; y += 0.5) { const at: number[] = []; tree.ray([20, y, z], [-1, 0, 0], (_, s) => { at.push(s); }, 15); at.sort((a, b) => a - b); least = Math.min(least, at.find((s) => s > at[0]! + 0.01)! - at[0]!); }
+    return least;
+  };
+  it.each([[0.85, false], [1, false], [0.85, true]])('a wall of %s mm never gets thinner than it may be, at the seam as well (joint ends in the middle of it: %s)', (wallMm, half) => {
+    const joint = socket(wallMm, half), r = make(joint);
+    expect(thinnest(joint.rest)).toBeCloseTo(wallMm, 3);
+    expect(thinnest(r.mesh)).toBeGreaterThan(S.wallMm - 0.005);
+    // The floor has 2 mm under it, and gets its room; the sides have it only where they can spare what the band wants.
+    expect(r.why).toBeNull();
+    expect('thin' in r).toBe(wallMm < 1);
+  });
+  it('a wall with enough to spare has all its room, and nothing is said', () => {
+    const r = make(socket(3));
+    expect(r.why).toBeNull();
+    expect('thin' in r).toBe(false);
+    expect(thinnest(r.mesh)).toBeLessThan(3 - S.rimMm + 0.02);
+  });
+});
+
+describe('large joints', () => {
+  /** About the x axis. */
+  const tilted = ([x, y, z]: Vec3, deg: number): Vec3 => { const a = (deg * Math.PI) / 180; return [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]; };
+  /** Two blocks on each other, or leaning. Each face is two triangles, as on a plain box. */
+  const blocks = (acrossMm: number, deg = 0): Joint => {
+    const one = (z: number): SourcedMesh => { const m = meshOf(engine.Manifold.cube([acrossMm, acrossMm, 20], true).translate([0, 0, z]).rotate([deg, 0, 0])), hidden = pick(m, (c) => Math.abs(tilted(c, -deg)[2]) < 0.001); return { ...m, source: Int32Array.from(hidden, (h, t) => (h ? -1 : t)) }; };
+    return { part: one(10), rest: one(-10), way: tilted([0, 0, 1], deg) };
+  };
+  /** The height of a face at many places away from its edge. */
+  const depths = (m: TriMesh, acrossMm: number, many: number, deg = 0): number[] => {
+    const p = m.positions, tree = new TriTree(p.map((_, i) => tilted([p[i - (i % 3)]!, p[i - (i % 3) + 1]!, p[i - (i % 3) + 2]!], -deg)[i % 3]!), m.indices), half = acrossMm / 2 - 6;
+    return Array.from({ length: many ** 2 }, (_, i) => { let s = Infinity; tree.ray([-half + (2 * half * ((i % many) + 0.37)) / many, -half + (2 * half * (Math.floor(i / many) + 0.41)) / many, 5], [0, 0, -1], (_t, far) => { s = Math.min(s, far); }, 40); return s - 5; });
+  };
+  it('a face of 150 mm has the same room everywhere, however few triangles it is made of', () => {
+    const joint = blocks(150), r = make(joint), all = depths(r.mesh, 150, 120);
+    expect(r.why).toBeNull();
+    expect(Math.min(...all)).toBeGreaterThan(S.flatMm - 0.02);
+    expect(Math.max(...all)).toBeLessThan(S.flatMm + 0.02);
+  }, 180000);
+  it('one that needs more than one grid is worked on in tiles, and closes without a step between them', () => {
+    const joint = blocks(170, 45), real = engine.Manifold.levelSet, sizes: number[] = [];
+    // Only how large each is gets kept: a spy would keep the grids themselves.
+    engine.Manifold.levelSet = (field, bounds, step, ...more) => { sizes.push([0, 1, 2].reduce((n, k) => n * ((bounds.max[k]! - bounds.min[k]!) / step + 2), 1)); return real(field, bounds, step, ...more); };
+    let r: ReturnType<typeof make>;
+    try { r = make(joint); } finally { engine.Manifold.levelSet = real; }
+    expect(r.why).toBeNull();
+    expect(sizes.length).toBeGreaterThan(20);
+    expect(Math.max(...sizes)).toBeLessThan(1e6);
+    expect([checkMesh(engine, r.mesh).ready, sealed(r.mesh)]).toEqual([true, true]);
+    const all = depths(r.mesh, 170, 150, 45);
+    expect([Math.min(...all) > S.flatMm - 0.04, Math.max(...all) < S.flatMm + 0.02]).toEqual([true, true]);
+  }, 300000);
 });

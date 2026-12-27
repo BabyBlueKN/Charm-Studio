@@ -4,11 +4,13 @@
 
 Parts that were cut from one another had the same room everywhere, so a large curved joint could touch deep inside while its visible seam still stood open. New cuts of every kind (flat, along a line, round a limb, pulled off, tapered, band) now have a narrow band along the seam that is snug, and a little more room behind it: 0.2 mm on flat joints, up to 0.38 mm in large bowls. The room is taken from the hidden face of the part that stays. Skin that is seen does not change.
 
-Joints under 6 mm across, pressed-in parts and thin walls stay as they were. Where no safe place for room is found, the joint stays snug all over and the message after the cut counts it. Peg tips of parts pulled straight off are bevelled. Splits and connectors saved before keep their numbers and come out as they did (cleanup 19 for new ones).
+The room is made last, when parts are checked, saved or sent to Print, and it goes by how each part lies then. A part that is printed on the face of its joint keeps that face flat and the other part gives the room. When a part is turned, laid another way or cut again, this is worked out anew by itself. Where both parts lie on the joint it stays snug. It can be stopped while it works, and nothing is worked out twice.
+
+No wall gets thinner than 0.8 mm for it, at the seam as well. Thin sheets that belong to the model are never touched. Joints under 6 mm across and pressed-in parts stay as they were. The message after saving counts the joints that stayed snug and says why. Large joints are worked on piece by piece, so that figures up to 1500 mm fit into memory. Peg tips of parts pulled straight off are bevelled. Splits and connectors saved before keep their numbers and come out as they did (cleanup 19 for new ones).
 
 Behind "?" in the connector section one line and a small drawing say how the parts close.
 
-"Check before printing" also tries where two parts touch first while they are pushed together, and names a joint that would touch inside before its seam closes.
+"Check before printing" also tries where two parts touch first while they are pushed together, and names a joint that would touch inside before its seam closes. Each joint is tried along the way its own cut comes apart, whatever was cut later.
 
 All sizes are in `packages/defaults` (`splitter.jointRoom`) and are NOT TESTED in print.
 

@@ -90,8 +90,7 @@ describe('Click a part', () => {
     const cutOf = (p: typeof has): Float32Array => p.shape.cut.positions;
     expect(join!.on).toBe(plug!.on);
     expect(farthest(plug!.plug!, cutOf(has))).toBeLessThan(0.02);
-    // Its hole has a little more room behind the seam than is shown: at a corner, both walls stand back.
-    expect(farthest(plug!.hole!, cutOf(other))).toBeLessThan(Math.SQRT2 * splitterDefaults.jointRoom.bowlMm);
+    expect(farthest(plug!.hole!, cutOf(other))).toBeLessThan(0.02);
     expect(farthest(plug!.hole!, cutOf(has))).toBeGreaterThan(0.1);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeGreaterThan(0);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeLessThan(0.02 * whole);

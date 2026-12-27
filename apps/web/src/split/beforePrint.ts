@@ -5,11 +5,11 @@
  */
 import { magnetName, type PartsCheckStage } from '@charm-studio/mesh';
 import { plural } from '../state/wording';
-import type { PartsFault } from './worker';
+import type { PartsFault, RoomStage } from './worker';
 
 /** How far it is, for the line under the model. */
-export function checkStage({ what, done, of }: PartsCheckStage): string {
-  return what === 'thin' ? `Looking for thin walls… ${Math.floor((100 * done) / (of || 1))} %` : what === 'overlap' ? 'Looking for parts that run into each other…' : 'Trying to put the parts together…';
+export function checkStage({ what, done, of }: PartsCheckStage | RoomStage): string {
+  return what === 'room' ? `Making room behind the seams… ${Math.min(of, done + 1)} of ${of}` : what === 'thin' ? `Looking for thin walls… ${Math.floor((100 * done) / (of || 1))} %` : what === 'overlap' ? 'Looking for parts that run into each other…' : 'Trying to put the parts together…';
 }
 
 export interface Verdict { tone: 'ok' | 'warn' | 'fail'; text: string }

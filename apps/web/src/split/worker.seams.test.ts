@@ -10,7 +10,8 @@ import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
 import { CLEANUP, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
-import { ROOM_CLEANUP, roomsIn } from '@charm-studio/mesh';
+import { ROOM_CLEANUP } from '@charm-studio/mesh';
+import type { Seat } from './rooms';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 let api!: ModelWorkerApi;
@@ -59,7 +60,7 @@ const two = (parts: PartData[]): [PartData, PartData] => { expect(parts).toHaveL
 const ring = (n: number): Vec3[] => Array.from({ length: n }, (_, i): Vec3 => [12 * Math.cos((2 * Math.PI * i) / n), 12 * Math.sin((2 * Math.PI * i) / n), 29.4]);
 const line: Vec3[] = [[-20, 0, 29.4], [20, 0, 29.4]];
 
-const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seams?: Seams }>][] = [
+const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seams?: Seams; seats?: Seat[] }>][] = [
   ['a straight cut', (fix) => api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, fix)],
   ['a line drawn with dots', (fix) => api.seamCut('0', ring(8), false, true, undefined, fix)],
   ['a line worked out for a limb', (fix) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, fix)],
@@ -74,27 +75,23 @@ it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((num
   expect(before).toBeGreaterThan(20);
   expect(skin(now[0], CREAM)).toBeLessThan(0.02 * before);
   expect(skin(now[1], RED)).toBeLessThan(0.5);
+  // The joint is told, for the room behind its seam that is made last, and gets none in a cut from before there was any.
+  expect(r.seats).toEqual([expect.objectContaining({ of: '0', goes: expect.stringMatching(/^0\.[12]$/), stays: expect.stringMatching(/^0\.[12]$/) })]);
+  expect(!!r.seats![0]!.room).toBe(number >= ROOM_CLEANUP);
   expect(r.seams!.even).toBe(false);
   expect(r.seams!.fixedMm2).toBeGreaterThan(0.8 * before);
   // The stripe the cut runs through stays on both, and nothing moved.
   for (const i of [0, 1]) expect(skin(now[i]!, BLUE) / skin(was[i]!, BLUE)).toBeCloseTo(1, 1);
   const reach = Math.max(...now.flatMap((p, i) => (['min', 'max'] as const).flatMap((end) => p[end].map((v, k) => Math.abs(v - was[i]![end][k]!)))));
   const moved = now.map((p, i) => p.volumeMm3 - was[i]!.volumeMm3) as [number, number];
-  // From cleanup 19 one of the two, over the whole of the post at most, has a little room behind the seam. The other does not change with that.
-  const room = roomsIn(number) ? 1.1 * splitterDefaults.jointRoom.flatMm * Math.PI * 12 ** 2 : 0;
-  if (room && !name.startsWith('a line')) {
-    expect([Math.max(...moved), reach]).toEqual([0, 0]);
-    expect(Math.min(...moved)).toBeLessThan(-0.5 * room);
-    expect(Math.min(...moved)).toBeGreaterThan(-room);
-  } else if (number < 13 || !name.startsWith('a line')) expect([...moved, reach]).toEqual([0, 0, 0]);
+  if (number < 13 || !name.startsWith('a line')) expect([...moved, reach]).toEqual([0, 0, 0]);
   else {
     // From cleanup 13 the piece takes the hairs of skin that the other part had left beside the line: no more than a bead along it.
     expect(moved[0] * moved[1]).toBeLessThan(0);
     // And what the one gains is what the other loses: nothing is taken out of the gap between them, and no new gap is left.
-    expect(moved[0] + moved[1]).toBeLessThan(1e-3);
-    expect(moved[0] + moved[1]).toBeGreaterThan(-room - 1e-3);
+    expect(Math.abs(moved[0] + moved[1])).toBeLessThan(1e-3);
     expect(reach).toBeLessThan(splitterDefaults.seamBeadMm);
-    for (const mm3 of moved) expect(mm3 > 0 ? mm3 : -mm3 - room).toBeLessThan(2 * Math.PI * 12 * splitterDefaults.seamBeadMm ** 2);
+    for (const mm3 of moved) expect(Math.abs(mm3)).toBeLessThan(2 * Math.PI * 12 * splitterDefaults.seamBeadMm ** 2);
   }
 }, 120_000);
 
