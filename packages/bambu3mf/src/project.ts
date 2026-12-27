@@ -64,6 +64,8 @@ export interface BambuExportInput {
   extra?: ReadonlyMap<string, readonly PartInput[]>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
   inTurn?: ReadonlySet<number>;
+  /** The layers of an object where they are not even: height and thickness by turns, from its foot up. */
+  profiles?: ReadonlyMap<string, string>;
   /** Project values that describe the fitted hotends; not print settings, so not listed as changes to a preset. */
   machineState?: Readonly<Record<string, string | readonly string[]>>;
   /** Checks and lays out all that a file needs, without writing it: `bytes` is empty. For looking at the plates before saving. */
@@ -316,7 +318,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ...(po?.partSettings && { partSettings: po.partSettings }),
       ...(extra.length && { extra }),
       ...(copy !== undefined && { copyOf: copy }),
-      ...(mesh.origin && file?.layers[id] && { layers: file.layers[id] }),
+      ...(mesh.origin && file?.layers[id] ? { layers: file.layers[id] } : inp.profiles?.has(id) && { layers: inp.profiles.get(id)! }),
       ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
     });
     if (copy === undefined) firsts.set(id, objects.length - 1);

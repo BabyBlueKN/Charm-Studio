@@ -4,6 +4,7 @@
  * speeds, flows and accelerations of the profile. What cannot be read from a profile is in `printEstimateDefaults`, fitted to sliced files
  * (tools/bambu/estimate-check.ts). The slicer's own figures replace these as soon as there are any.
  */
+import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E } from '@charm-studio/defaults';
 import type { Config, Mesh, ObjectInput, PlateInput } from './writer';
 
@@ -52,6 +53,7 @@ interface Work {
 
 function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: number; of: Of }[] {
   const out: { top: number; h: number; of: Of }[] = [], usual = of('layer_height', 0.2), start = of('initial_layer_print_height', usual), at = (z: number): Of => { const r = o.ranges.find((q) => z >= q.minZ - 1e-6 && z < q.maxZ - 1e-6); return r ? (k, or) => (r.settings[k] !== undefined ? num(r.settings[k], or) : of(k, or)) : of; };
+  if (o.layers) { let z = 0; for (const top of topsOfProfile(o.layers, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
   for (let z = 0; ;) {
     const here = at(z), h = z ? here('layer_height', usual) : start;
     if (!(h > 0) || (z && z + h / 2 > heightMm)) return out;

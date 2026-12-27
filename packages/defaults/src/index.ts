@@ -1424,7 +1424,7 @@ export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10,
  * "High Quality" profiles of Bambu Studio for 0.2 and 0.4 mm. No value away from a profile was tested in print.
  */
 export const ownPrintDefaults = {
-  walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5],
+  walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5], contactSpacings: ['0.5', '0.2', '0'],
   speed: { slower: 0.7, faster: 1.24 }, glossMmS: 60, firstSpeedMmS: 5, firstFill: 1.75,
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
   /** The most designs whose changes are remembered, and the most settings of one's own. */
@@ -1490,6 +1490,13 @@ export const holdDefaults = {
   ringShare: 0.7,
   foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
 } as const;
+
+/**
+ * Layers that follow the shape of a part (packages/bambu3mf/src/shapeLayers.ts). `thin`, `thick`: in nozzle widths, within what the printer allows. `stepMm`: how wide a step may look
+ * across a slope; the thickness is that divided by how flat the face lies, `leastNz` at the steepest. `share`: the gentlest faces of a slab that count, of its area. `flatNz`: flatter is one
+ * layer anyway. `changeMm`: from one slab of `slabMm` to the next at most. Sizes of one file made by hand that sliced well; how it looks has not been seen on a print.
+ */
+export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
 
 /**
  * Cradles of our own under the hidden faces of a part that leans or hangs (W-65, packages/bambu3mf/src/cradle.ts): solid from the plate up to just below them, with thin

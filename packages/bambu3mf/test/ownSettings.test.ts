@@ -44,7 +44,7 @@ describe('settings changed on the Print page', () => {
     expect(made({ nozzleMm }, undefined, printerId).config.printer_settings_id).toBe(mp.name);
   });
   it('writes every choice of every list', () => {
-    for (const key of OWN_KEYS) for (const v of ownChoices(key) ?? []) if (key !== 'speed' && key !== 'even_gloss' && key !== 'thin_post' && key !== 'joined_foot' && key !== 'own_cradle') {
+    for (const key of OWN_KEYS) for (const v of ownChoices(key) ?? []) if (key !== 'speed' && key !== 'even_gloss' && key !== 'thin_post' && key !== 'joined_foot' && key !== 'own_cradle' && key !== 'follow_layers') {
       const { config, changed } = made({ own: { [key]: v } });
       expect(config[key], `${key} ${v}`).toBe(v);
       expect(changed).toContain(key);

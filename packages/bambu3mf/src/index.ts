@@ -16,3 +16,4 @@ export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, 
 export { brimRound, holdOf, joinedFoot, notOnPlate, type Hold, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
 export { cradleFor, TOUCHES, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
+export { shapeLayers, topsOfProfile, type ShapeLayers, type ShapeLayerRules } from './shapeLayers';

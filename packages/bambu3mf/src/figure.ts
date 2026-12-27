@@ -3,13 +3,14 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { cradleDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { cradleDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { cradleFor, hangingHidden, TOUCHES, type Cradled, type CradleSaid } from './cradle';
 import { holdOf, joinedFoot } from './hold';
 import { headRoom, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
+import { shapeLayers, type ShapeLayers } from './shapeLayers';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED } from './writer';
@@ -100,7 +101,7 @@ function cradled(p: FigurePart): { part: FigurePart; said: CradleSaid } {
 }
 
 export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts: given, inTurn, alone: apart, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
-  const own = given.map((p) => cradled(standsAlone(inTurn ? inside(p) : p))), parts = own.map((o) => o.part), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
+  const own = given.map((p) => cradled(standsAlone(inTurn || way.own?.follow_layers === '1' ? inside(p) : p))), parts = own.map((o) => o.part), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
@@ -140,8 +141,18 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   if (!planned.ok) return fail(planned.error);
   const { plan } = planned;
 
+  // On a plate with a prime tower all parts need the same layers: there they stay even.
+  const several = usedBy.filter((u) => u.length > 1).length, follows = (i: number): boolean => way.own?.follow_layers === '1' && (!!inTurn || !!apart || usedBy[i]!.length === 1 || several === 1), shaped = new Map<number, ShapeLayers>();
+  const shapedOf = (i: number): ShapeLayers | null => {
+    if (!follows(i)) return null;
+    const p = footed[i]!, evenTops = layersOfPart(presets, plan, boxes[i]!), made = shaped.get(i) ?? shapeLayers([p, ...(p.with ?? []).map((w) => w.mesh)], p.hidden, evenTops[0]!, setup.nozzles[0]!.diameterMm, plan.machinePreset.layerHeightMm, shapeLayerDefaults);
+    shaped.set(i, made);
+    return made;
+  };
   /** One height where all layers have it, else the top of each. */
   const layersOf = (i: number): number | number[] => {
+    const follow = shapedOf(i);
+    if (follow) return follow.tops;
     const tops = layersOfPart(presets, plan, boxes[i]!), first = tops[0]!;
     return tops.every((z, k) => Math.abs(z - (k + 1) * first) < 1e-6) ? first : tops;
   };
@@ -155,6 +166,8 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   if (needPost && parts.some((p, i) => p.own?.thin_post === '1' && !posts[i])) return fail('A thin post would not help here.');
   const withPosts = footed.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
   const boxesWith = boxes.map((b, i) => { const q = posts[i], m = q ? brimOf(parts[i]!) : 0; return q ? { ...b, min: [Math.min(b.min[0], q.x0 - m), Math.min(b.min[1], q.y0 - m), b.min[2]] as typeof b.min, max: [Math.max(b.max[0], q.x1 + m), Math.max(b.max[1], q.y1 + m), b.max[2]] as typeof b.max } : b; });
+  // A post beside a part must not be taller than its list of heights reaches.
+  const profiles = new Map(boxes.flatMap((b, i) => { const s = shapedOf(i); return s ? [[b.id, s.profile] as const] : []; }));
   const room = headRoom(presets, plan.machinePreset.name), build = (alone: boolean, posted: boolean): FigureResult => {
     const around = posted ? boxesWith : boxes, laid = layOut({ parts: posted ? withPosts : footed, boxes: around, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
     if (!laid.ok) {
@@ -179,9 +192,9 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
       },
-      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
+      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
     });
-    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), holds: footed.map((p) => holdOf([p, ...(p.beside ? [p.beside] : []), ...(p.with ?? []).map((w) => w.mesh), ...(p.with && p.foot ? [p.foot.part.mesh] : [])], { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (follows(i) ? [] : [i])) }), holds: footed.map((p) => holdOf([p, ...(p.beside ? [p.beside] : []), ...(p.with ?? []).map((w) => w.mesh), ...(p.with && p.foot ? [p.foot.part.mesh] : [])], { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const saved = (posted: boolean): FigureResult => {
     const together = build(!!apart && !inTurn, posted);

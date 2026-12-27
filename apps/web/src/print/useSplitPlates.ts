@@ -45,7 +45,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
         }
         if (!look && !gone) {
           // The plates look the same however the support holds.
-          const r = await partsToPrint({ ...job, painted: true, touch: false }, () => gone);
+          const r = await partsToPrint({ ...job, painted: true, touch: false, touchSeen: false }, () => gone);
           if (!r || gone) return;
           own = r.list.filter((l) => l.held || l.brimMm).length;
           keys = r.list.map((l) => l.key);

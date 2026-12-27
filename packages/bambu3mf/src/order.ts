@@ -72,6 +72,8 @@ export interface Ordered {
   holds?: Hold[];
   /** Support of our own for each part, in the same order. */
   cradles?: CradleSaid[];
+  /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
+  even?: number[];
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */
   headMm?: number;
 }
