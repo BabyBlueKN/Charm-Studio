@@ -8,11 +8,12 @@
  * both ends. What is left hangs in the air.
  */
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
-import { lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
+import { brimRound } from '@charm-studio/bambu3mf/hold';
+import { holdDefaults, lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { growthOf, judge } from '@charm-studio/mesh/stand';
 
-/** `air`: starts in the air. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. */
-export type FaultKind = 'air' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot';
+/** `air`: starts in the air. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. */
+export type FaultKind = 'air' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring';
 export interface Place {
   /** The layer to look at, counted from 0. */
   layer: number;
@@ -42,6 +43,8 @@ export interface LookPart {
   by: [number, number, number];
   /** 1 for each triangle that is a hidden face of a cut. Absent: not known. */
   hidden?: Uint8Array;
+  /** It was given a brim this wide, and nothing else holds it. */
+  ringMm?: number;
 }
 export interface Looked {
   faults: Fault[];
@@ -339,7 +342,7 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
   // How low the support begins to carry it.
   const lies = new Float64Array(n);
   for (const m of marks) if ((lies[m.part]! += m.much) >= S.carriedMm2) propped[m.part] = Math.min(propped[m.part]!, m.z);
-  const area = new Float64Array(n);
+  const area = new Float64Array(n), ring: [number, number, number, number, number][] = [];
   p.layers.forEach((l, k) => {
     area.fill(0);
     const plate = l.z - l.heightMm < 0.02;
@@ -351,7 +354,8 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
         high[q] = Math.max(high[q]!, l.z);
         last[q] = k;
         if (plate) { foot[q]! += mm2; feet[q] = k; grow(low[q]!, x, y); }
-      } else if (what === BRIM) for (const q of mine) if (inside(boxes[q]!, x, y)) brim[q]! += mm2;
+      } else if (what === BRIM && plate) ring.push([x, y, p.xy[4 * i + 2]!, p.xy[4 * i + 3]!, p.width[i]! / 1000]);
+      if (what === BRIM) for (const q of mine) if (inside(boxes[q]!, x, y)) brim[q]! += mm2;
     }
     for (const q of mine) widest[q] = Math.max(widest[q]!, area[q]!);
   });
@@ -364,6 +368,10 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
     done.add(i);
     const middle = (b: Box): [number, number] => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], onPlate = low[k]!.x1 >= low[k]!.x0;
     const touches: Place = { layer: Math.max(0, feet[k]!), at: [...middle(onPlate ? low[k]! : boxes[k]!), 0], mm: Math.max(1, Math.hypot(low[k]!.x1 - low[k]!.x0, low[k]!.y1 - low[k]!.y0) / 2 || 1) };
+    if (q?.ringMm && onPlate) {
+      const share = brimRound(q, q.by, q.ringMm, ring, holdDefaults);
+      if (share < holdDefaults.ringShare) out.push({ kind: 'ring', part: called(k), much: share, places: [touches] });
+    }
     if (q && onPlate && high[k]! > 1) {
       const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
       const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
