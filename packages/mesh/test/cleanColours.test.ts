@@ -67,6 +67,10 @@ describe('the colours of the parts after a cut', () => {
     expect(a!.one).toBe(false);
     expect(a!.colours.map((c) => c.rgb)).toHaveLength(2);
   });
+  it('leaves a colour that runs softly into another one as it is', () => {
+    const run = (x: number): Rgb => mix(WHITE, RED, Math.max(0, Math.min(1, (x + 6) / 12))), m = new Model(), part = m.sheet(12, () => true, (x) => run(x)), [a] = m.clean(part, m.sheet(3, () => true, () => BLUE));
+    for (let x = -7; x <= 7; x += 0.5) near(m.at(part, a!, x, 0), run(x), 8);
+  });
   it('keeps blush beside the cut', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y + 7) < 2.6 ? BLUSH : null)), [a] = m.clean(face, eye);
     near(m.at(face, a!, 0, -7), BLUSH);

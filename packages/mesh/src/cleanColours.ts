@@ -244,6 +244,12 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     }
     return long ? (180 / Math.PI) * (sum / long) : 90;
   };
+  /** How much the colour jumps where a patch ends: hardly where one colour runs into the other. */
+  const stepOf = (p: Patch): number => {
+    let step = 0, long = 0;
+    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
+    return long ? step / long : 0;
+  };
   const light = (c: Vec3): number => (c[0] + c[1] + c[2]) / 3;
   // Twice: what lies behind a rim is only seen once the rim is gone.
   for (let round = 0; round < 2; round++) {
@@ -271,8 +277,10 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
         if (goes) { to.push([p, [h]]); continue; }
       }
       if (w > D.rimMm) continue;
+      // A band in the middle of a soft run of colours is no blurred edge: moved to one side it would make a hard, ragged line of it.
+      const soft = w >= D.leastMm;
       const meets = [...p.round].filter(([, v]) => v >= 0.12 * p.border).map(([k]) => k);
-      const two = meets.flatMap((a, i) => meets.slice(i + 1).map((b) => [a, b])).find(([a, b]) => far(colours[a!]!, colours[b!]!) >= 2 * D.differs && mixOf(p.rgb, colours[a!]!, colours[b!]!, D) >= 0);
+      const two = meets.flatMap((a, i) => meets.slice(i + 1).map((b) => [a, b])).find(([a, b]) => far(colours[a!]!, colours[b!]!) >= 2 * D.differs && mixOf(p.rgb, colours[a!]!, colours[b!]!, D) >= 0 && (!soft || stepOf(p) > D.step * Math.min(far(p.rgb, colours[a!]!), far(p.rgb, colours[b!]!))));
       if (two) to.push([p, two as number[]]);
     }
     for (const [p, list] of to) for (const i of p.list) {
@@ -285,10 +293,7 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
   /** Light and shade of a colour go over into each other; another colour starts with a step. */
   const shaded = (p: Patch): boolean => {
     if (apart(p.label, main) > D.shade || Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) return false;
-    if (wide(p) <= D.shadeMm) return true;
-    let step = 0, long = 0;
-    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
-    return !long || step / long <= D.step * far(p.rgb, colours[main]!);
+    return wide(p) <= D.shadeMm || stepOf(p) <= D.step * far(p.rgb, colours[main]!);
   };
   // What is left apart from the main colour.
   const left = patchesOf(s, now, D.besideMm), kept = new Set<number>([main, ...own]), dots = new Map<number, number>();
