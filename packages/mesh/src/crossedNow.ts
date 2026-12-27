@@ -14,16 +14,16 @@ export interface StrokeMoved {
   /** Every triangle that was moved since `tree` was made, those of this stroke too: the tree does not know where they are. */
   moved: ReadonlySet<number>;
   tree: TriTree;
-  /** The triangles round a point, as `Net` has them. */
-  net: { start: ArrayLike<number>; at: ArrayLike<number> };
+  /** The triangles round a point, from `start` to `end`. */
+  net: { start: ArrayLike<number>; end: ArrayLike<number>; at: ArrayLike<number> };
   /** Crossings no deeper than this are rounding, mm. */
   leastMm: number;
 }
 
-/** A place that ran through itself before may stay so, but no more triangles may cross than did, and none away from it. */
-export function crossesNow({ positions: p, indices: x, was, moved, tree, net: { start, at }, leastMm }: StrokeMoved): boolean {
+/** A place that ran through itself before may stay so, but no more triangles may cross than did, and only the same two pieces of skin: at a triangle that crossed already another one may not come through. */
+export function crossesNow({ positions: p, indices: x, was, moved, tree, net: { start, end, at }, leastMm }: StrokeMoved): boolean {
   const own = new Set<number>(), near = new Set<number>(), all = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], b = [0, 0, 0, 0, 0, 0];
-  for (const v of was.keys()) for (let j = start[v]!; j < start[v + 1]!; j++) own.add((at[j]! / 3) | 0);
+  for (const v of was.keys()) for (let j = start[v]!; j < end[v]!; j++) own.add((at[j]! / 3) | 0);
   const boxOf = (t: number, before: boolean): void => {
     for (let k = 0; k < 3; k++) { b[k] = Infinity; b[k + 3] = -Infinity; }
     for (let i = 0; i < 3; i++) {
@@ -57,8 +57,9 @@ export function crossesNow({ positions: p, indices: x, was, moved, tree, net: { 
   if (!now.length) return false;
   const old = p.slice();
   for (const [v, q] of was) old.set(q, 3 * v);
-  const then = met(old), bad = new Set(then.flat());
-  return now.length > then.length || now.some(([a, c]) => !bad.has(a) && !bad.has(c));
+  const then = met(old), touch = (a: number, c: number): boolean => { for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (x[3 * a + i] === x[3 * c + k]) return true; return false; };
+  // The line where they cross may go on to the triangle beside it.
+  return now.length > then.length || now.some(([a, c]) => !then.some(([e, f]) => (touch(a, e) && touch(c, f)) || (touch(a, f) && touch(c, e))));
 }
 
 const OFF_MM = 1e-3, THROUGH_MM = 4e-3;

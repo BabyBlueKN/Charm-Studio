@@ -17,6 +17,21 @@ export interface PartShape {
   uv?: Float32Array;
   indices: Uint32Array;
   cut: { positions: Float32Array; indices: Uint32Array };
+  /** While it is brushed there may be room for more: so many points and triangles of it are in use. */
+  used?: { points: number; triangles: number };
+}
+/** What changed on the skin of a part that is brushed. `at`: which points, in order, and what is known of each of them. */
+export interface SkinMoved {
+  at: Uint32Array;
+  positions: Float32Array;
+  normals: Float32Array;
+  /** A 1 for each that is protected, shown in stripes. */
+  kept?: Uint8Array;
+  colours?: Uint8Array;
+  uv?: Float32Array;
+  /** How many points and triangles there are now, and the corners of the triangles that are others than before. */
+  used?: { points: number; triangles: number };
+  faces?: { at: Uint32Array; corners: Uint32Array };
 }
 export interface PartItem {
   id: string;
@@ -263,35 +278,68 @@ export class PartsView {
 
   /**
    * Points of the skin of a part go to other places, while it is brushed: only these are sent to the graphics card. The numbers of its shape are
-   * changed with it, so it has to be a shape of its own. `at`: which points, in order. `kept`: a 1 for each that is protected, shown in stripes.
+   * changed with it, so it has to be a shape of its own. Triangles may be divided as well, and be whole again.
    */
-  movePoints(id: string, at: Uint32Array, positions: Float32Array, normals: Float32Array, kept?: Uint8Array): void {
+  movePoints(id: string, { at, positions, normals, kept, colours, uv, used, faces }: SkinMoved): void {
     const s = this.shown.get(id);
-    if (!s || !at.length) return;
-    const g = s.skin.geometry, striped = g.hasAttribute('kept') || !!kept?.includes(1);
+    if (!s || (!at.length && !faces?.at.length)) return;
+    const g = s.skin.geometry, { shape } = s.item;
+    if (used) this.roomFor(s, used);
+    if (faces?.at.length) {
+      const index = g.getIndex()!, all = index.array as Uint32Array;
+      faces.at.forEach((t, i) => { for (let k = 0; k < 3; k++) all[3 * t + k] = faces.corners[3 * i + k]!; });
+      sendAt(index, faces.at, 3);
+    }
+    if (!at.length) return this.draw();
+    if (colours && shape.colours) at.forEach((v, i) => { for (let k = 0; k < 3; k++) shape.colours![3 * v + k] = colours[3 * i + k]!; });
+    const striped = g.hasAttribute('kept') || !!kept?.includes(1);
     if (striped && !g.hasAttribute('kept')) {
       g.setAttribute('kept', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count), 1, false));
       stripeKept(s.skin.material);
     }
-    for (const [name, to, w] of [['position', positions, 3], ['normal', normals, 3], ...(striped && kept ? [['kept', kept, 1] as const] : [])] as const) {
+    for (const [name, to, w] of [['position', positions, 3], ['normal', normals, 3], ...(striped && kept ? [['kept', kept, 1] as const] : []), ...(colours && shape.colours ? [['color', linear(colours), 3] as const] : []), ...(uv && shape.uv ? [['uv', uv, 2] as const] : [])] as const) {
       const a = g.getAttribute(name) as THREE.BufferAttribute, all = a.array as Float32Array;
       for (let i = 0; i < at.length; i++) for (let k = 0; k < w; k++) all[w * at[i]! + k] = to[w * i + k]!;
-      // Points near each other go in one piece: many small ones take longer than a few with some that did not move.
-      let from = at[0]!, last = from, pieces = 0;
-      const send = (): void => { a.addUpdateRange(w * from, w * (last - from + 1)); pieces++; };
-      for (const v of at) { if (v - last > 2000 && pieces < 60) { send(); from = v; } last = v; }
-      send();
-      a.needsUpdate = true;
+      sendAt(a, at, w);
     }
     s.skin.geometry.boundingSphere = s.skin.geometry.boundingBox = null;
     this.draw();
   }
+  /** Makes room for that many points and triangles, with some to spare: the shape that is shown keeps its numbers in larger lists from then on. */
+  private roomFor(s: Shown, used: { points: number; triangles: number }): void {
+    const g = s.skin.geometry, { shape } = s.item, have = shape.positions.length / 3;
+    shape.used = used;
+    if (used.points > have || 3 * used.triangles > shape.indices.length) {
+      // What the graphics card holds goes with it, and is sent anew.
+      g.dispose();
+      const n = Math.max(have, Math.ceil(1.3 * used.points) + 5000), larger = <A extends Float32Array | Uint8Array>(a: A, w: number, fill: boolean): A => {
+        const b = new (a.constructor as new (n: number) => A)(w * n);
+        b.set(a);
+        // Those not in use lie on the first one, so that the part does not look larger than it is.
+        if (fill) for (let i = a.length; i < b.length; i++) b[i] = a[i % w]!;
+        return b;
+      };
+      shape.positions = larger(shape.positions, 3, true);
+      shape.normals = larger(shape.normals, 3, false);
+      g.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(shape.normals, 3));
+      if (shape.colours) { shape.colours = larger(shape.colours, 3, false); g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true)); }
+      if (shape.uv) { shape.uv = larger(shape.uv, 2, false); g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2)); }
+      if (g.hasAttribute('kept')) g.setAttribute('kept', new THREE.BufferAttribute(larger(g.getAttribute('kept').array as Uint8Array, 1, false), 1, false));
+      const x = new Uint32Array(Math.max(shape.indices.length, 3 * (Math.ceil(1.3 * used.triangles) + 10000)));
+      x.set(shape.indices);
+      shape.indices = x;
+      g.setIndex(new THREE.BufferAttribute(x, 1));
+    }
+    g.setDrawRange(0, 3 * used.triangles);
+  }
   /** Shows in stripes which corners of a part are protected, a 1 for each; null for none. Not when it is of another picture of the part. */
   setKept(id: string, kept: Uint8Array | null): void {
-    const s = this.shown.get(id), g = s?.skin.geometry, n = g?.getAttribute('position').count;
-    if (!s || !g || (kept && kept.length !== n) || (!kept && !g.hasAttribute('kept'))) return;
-    const first = !g.hasAttribute('kept');
-    g.setAttribute('kept', new THREE.BufferAttribute(kept ? kept.slice() : new Uint8Array(n!), 1, false));
+    const s = this.shown.get(id), g = s?.skin.geometry, n = g?.getAttribute('position').count, used = s?.item.shape.used;
+    if (!s || !g || (kept && kept.length !== (used?.points ?? n)) || (!kept && !g.hasAttribute('kept'))) return;
+    const first = !g.hasAttribute('kept'), marks = new Uint8Array(n!);
+    if (kept) marks.set(kept);
+    g.setAttribute('kept', new THREE.BufferAttribute(marks, 1, false));
     if (first) stripeKept(s.skin.material);
     this.draw();
   }
@@ -979,6 +1027,7 @@ export class PartsView {
     if (shape.colours) g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true));
     if (shape.uv) g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2));
     g.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+    if (shape.used) g.setDrawRange(0, 3 * shape.used.triangles);
     const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: shape.indices.length / 3 < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
@@ -1696,6 +1745,14 @@ function stripeKept(m: THREE.Material): void {
 }
 /** Screen colours to the linear light the shader works with, still one byte each. */
 const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
+/** Sends these places of a list to the graphics card. Those near each other go in one piece: many small ones take longer than a few with some that did not change. */
+function sendAt(a: THREE.BufferAttribute, at: Uint32Array, w: number): void {
+  let from = at[0]!, last = from, pieces = 0;
+  const send = (): void => { a.addUpdateRange(w * from, w * (last - from + 1)); pieces++; };
+  for (const v of at) { if (v - last > 2000 && pieces < 60) { send(); from = v; } last = v; }
+  send();
+  a.needsUpdate = true;
+}
 export function linear(c: Uint8Array): Uint8Array {
   return c.map((v) => LINEAR[v]!);
 }

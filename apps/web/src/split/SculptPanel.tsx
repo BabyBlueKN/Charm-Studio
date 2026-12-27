@@ -74,7 +74,7 @@ export function useSculptView(view: RefObject<PartsView | null>): void {
   useEffect(() => { if (on) view.current?.setBrush(wideMm, undefined, true); }, [on, wideMm, view]);
   useEffect(() => {
     if (!shape || !key) return;
-    sculptView.move = (p) => view.current?.movePoints(key, p.at, p.positions, p.normals, p.kept);
+    sculptView.move = (p) => view.current?.movePoints(key, p);
     return () => { sculptView.move = null; };
   }, [shape, key, view]);
   // What is protected, on whatever is shown: looked at again for another step, and when the model before was looked at.

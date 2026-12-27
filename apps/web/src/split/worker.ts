@@ -1503,7 +1503,7 @@ const api = {
 
   /** Brushes on the shape. */
   ...sculptDesk({
-    part, engine: ready, paint: () => paintToTouch(touchSizes()), picture: (mesh) => partPicture(mesh, placed!, look), buffers: buffersOf, kept: keptDesk,
+    part, paint: () => paintToTouch(touchSizes()), picture: (mesh) => partPicture(mesh, placed!, look), buffers: buffersOf, kept: keptDesk,
     keep: (name, mesh, from) => { if (fixed.has(from)) fixed.add(mesh); parts.set(name, mesh); return dataOf(name); },
   }),
   /** The splitting tools (CX-56). */

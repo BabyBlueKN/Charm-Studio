@@ -5,6 +5,7 @@
 import { longestSide } from './alongPicture';
 import { roundingOf } from './bodies';
 import { otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
+import type { Halved } from './brushSkin';
 import type { Local } from './cut';
 import { crossesNow } from './crossedNow';
 import type { Folds, Net } from './folds';
@@ -26,6 +27,16 @@ export type BrushWhy = 'crosses' | 'many' | 'long';
 /** To a thousandth of a mm: what is kept is what was done. */
 const kept = (v: number): number => Math.round(v * 1000) / 1000;
 
+/** Whether all strokes together made the surface run through itself where it did not before. */
+export function brushedThrough({ skin }: Sculptor): boolean {
+  const positions = skin.p.subarray(0, 3 * skin.points), rest = skin.rest.subarray(0, 3 * skin.points), indices = skin.x.subarray(0, 3 * skin.triangles), was = new Map<number, Vec3>(), moved = new Set<number>();
+  for (let v = 0; v < skin.points; v++) if (positions[3 * v] !== rest[3 * v] || positions[3 * v + 1] !== rest[3 * v + 1] || positions[3 * v + 2] !== rest[3 * v + 2]) {
+    was.set(v, [rest[3 * v]!, rest[3 * v + 1]!, rest[3 * v + 2]!]);
+    for (let j = skin.start[v]!; j < skin.end[v]!; j++) moved.add((skin.at[j]! / 3) | 0);
+  }
+  return was.size > 0 && crossesNow({ positions, indices, was, moved, tree: new TriTree(rest, indices), net: skin, leastMm: 4 * roundingOf(rest) });
+}
+
 export class BrushSession {
   readonly sculptor: Sculptor;
   private readonly tree: TriTree;
@@ -40,19 +51,31 @@ export class BrushSession {
   why: BrushWhy | null = null;
   private readonly leastMm: number;
 
-  constructor(readonly mesh: TriMesh, private readonly net: Net, folds: Folds, sizes: BrushSizes, private readonly apart: BrushLimits, kept?: Uint8Array | null) {
+  constructor(readonly mesh: TriMesh & { source?: Int32Array }, net: Net, folds: Folds, sizes: BrushSizes, private readonly apart: BrushLimits, kept?: Uint8Array | null) {
     this.sculptor = new Sculptor(mesh, net, folds, sizes, kept);
     this.tree = new TriTree(mesh.positions, mesh.indices);
+    const { skin } = this.sculptor;
+    skin.tell = (h, back) => {
+      const [t, , o] = h;
+      this.halved?.(h, back);
+      // The tree has the whole ones.
+      this.moved.add(t);
+      if (o >= 0) this.moved.add(o);
+      const n = o >= 0 ? 2 : 1;
+      for (let i = 0; i < n; i++) if (back) this.moved.delete(skin.triangles + i); else this.moved.add(skin.triangles - 1 - i);
+    };
     // As the check of a model has it.
     this.leastMm = 4 * roundingOf(mesh.positions);
   }
+  /** Is told of the triangles whose side was halved, or is whole again: the new ones are the last. */
+  halved: ((now: Halved, back: boolean) => void) | null = null;
   /** What was done, stroke after stroke: `Sculptor.stroke` makes the same of it again. */
   get strokes(): readonly BrushStroke[] { return this.done; }
   get steps(): { back: number; forth: number } { return { back: this.done.length, forth: this.undone.length }; }
 
   /** The first triangle a ray meets on the surface as it is now, and where. */
   meet(eye: Vec3, way: Vec3): { triangle: number; at: Vec3 } | null {
-    const { positions: p } = this.sculptor, { indices: x } = this.mesh, { moved } = this;
+    const { p, x } = this.sculptor.skin, { moved } = this;
     let far = Infinity, triangle = -1;
     this.tree.ray(eye, way, (t, d) => { if (d < far && !moved.has(t)) { far = d; triangle = t; } });
     const [ex, ey, ez] = eye, [wx, wy, wz] = way;
@@ -119,9 +142,9 @@ export class BrushSession {
   }
   /** The stroke is done; false when it changed nothing, or was taken back because the surface would run through itself (`why`). */
   end(): boolean {
-    const { now } = this, { strokeWas: was, positions } = this.sculptor;
+    const { now } = this, { strokeWas: was, positions, indices, skin } = this.sculptor;
     this.now = null;
-    if (now && was.size && crossesNow({ positions, indices: this.mesh.indices, was, moved: this.moved, tree: this.tree, net: this.net, leastMm: this.leastMm })) {
+    if (now && was.size && crossesNow({ positions, indices, was, moved: this.moved, tree: this.tree, net: skin, leastMm: this.leastMm })) {
       this.why = 'crosses';
       this.sculptor.dropStroke();
       return false;
@@ -142,8 +165,8 @@ export class BrushSession {
 
   private plain({ kind, radiusMm, strength, free }: BrushHow): Omit<BrushStroke, 'dabs' | 'by'> { return { kind, radiusMm, strength, ...(free && { free: true as const }) }; }
   private noted(moved: number[]): number[] {
-    const { start, at } = this.net;
-    for (const v of moved) for (let j = start[v]!; j < start[v + 1]!; j++) this.moved.add((at[j]! / 3) | 0);
+    const { start, end, at } = this.sculptor.skin;
+    for (const v of moved) for (let j = start[v]!; j < end[v]!; j++) this.moved.add((at[j]! / 3) | 0);
     return moved;
   }
   private both(dab: Dab, { mirror, radiusMm }: BrushHow): Dab[] {
@@ -151,14 +174,14 @@ export class BrushSession {
     this.middle ??= middleOf(this.mesh, this.tree);
     // Right on the middle both sides are the same place.
     if (Math.abs(dab[1] - this.middle) < 0.1 * radiusMm) return [dab];
-    const { indices: x } = this.mesh, w: Vec3 = [0, 0, 0];
+    const { x } = this.sculptor.skin, w: Vec3 = [0, 0, 0];
     for (let k = 0; k < 3; k++) this.sculptor.pointWay(x[3 * dab[0] + k]!).forEach((v, i) => { w[i]! += v; });
     const other = otherSide(dab, this.middle, radiusMm, (q, within) => { const t = this.nearNow(q, within, [-w[0], w[1], w[2]]); return t < 0 ? null : { triangle: t, at: q }; });
     return other ? [dab, [other[0], kept(other[1]), kept(other[2]), kept(other[3])]] : [dab];
   }
   /** The nearest triangle of the surface as it is now that faces this way, -1 when there is none so near. */
   private nearNow([x, y, z]: Vec3, within: number, way: Vec3): number {
-    const { positions: p } = this.sculptor, { indices } = this.mesh, l = Math.sqrt(way[0] ** 2 + way[1] ** 2 + way[2] ** 2), at = [x, y, z];
+    const { p, x: indices } = this.sculptor.skin, l = Math.sqrt(way[0] ** 2 + way[1] ** 2 + way[2] ** 2), at = [x, y, z];
     let best = within * within, found = -1;
     const look = (t: number): void => {
       const [a, b, c] = [3 * indices[3 * t]!, 3 * indices[3 * t + 1]!, 3 * indices[3 * t + 2]!];
