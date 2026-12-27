@@ -254,15 +254,24 @@ function lay(s: TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): Laid
     const rings = ringsOf(t);
     normals.push(new Map()); flats.push(new Map());
     if (!rings.length) return void maps.push(null);
-    const map = flatMap(s, t, boxOf(rings), mapSizes(t, sizes));
-    maps.push(map);
-    try {
-      if (!map) throw new NoRoom('end');
-      cut.cut(map, rings, i);
-    } catch (e) {
-      if (!(e instanceof NoRoom)) throw e;
-      return void problems.push({ text: i, problem: 'no-room' });
+    // The way over folds depends on how the clicked spot faces. Without room, once more from how the even skin faces there, and from between the two.
+    let map: FlatMap | null = null, way = t.normal, room = false;
+    for (let go = 0; go < 3 && !room; go++) {
+      const next = flatMap(s, { ...t, normal: way }, boxOf(rings), mapSizes(t, sizes));
+      if (go === 0 || next) map = next;
+      try {
+        if (!next) throw new NoRoom('end');
+        cut.cut(next, rings, i);
+        room = true;
+      } catch (e) {
+        if (!(e instanceof NoRoom)) throw e;
+        const n = next?.even?.at(0, 0).n;
+        if (!n || !(dot(n, t.normal) > 0.3)) break;
+        way = go ? unit([n[0] + t.normal[0], n[1] + t.normal[1], n[2] + t.normal[2]]) : n;
+      }
     }
+    maps.push(map);
+    if (!map || !room) return void problems.push({ text: i, problem: 'no-room' });
     if (map.even) { map.points.forEach((v, k) => flats[i]!.set(v, [map.uv[2 * k]!, map.uv[2 * k + 1]!])); fairFaces(cut, i, spot); }
     else normals[i] = normalsUnder(s, map, new Set(cut.faces.filter((f) => f.kind === LETTER && f.text === i).map((f) => f.from)), sizes);
     for (const problem of look(s, map, cut, i, spot, t, sizes)) problems.push({ text: i, problem });
