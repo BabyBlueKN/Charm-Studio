@@ -28,7 +28,7 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
   const out: LearnedLine[] = [];
   if (held.length) {
     const loose = held.filter((d) => d.kept === 'came-loose'), blind = loose.filter((d) => d.situation.grip === undefined && d.situation.gripLeast === undefined).length;
-    out.push({ about: HELD, title: 'Holding on the plate', from: held.length, text: `${cap(loose.length ? count(loose.length, 'print') : 'no print')} came loose, ${held.length - loose.length} held. ${!loose.length ? 'The usual warning stays.' : blind === loose.length ? 'How it stood on the plate is not known, so the usual warning stays.' : 'It makes the warning before a print more careful where that is needed.'}` });
+    out.push({ about: HELD, title: 'Holding on the plate', from: held.length, text: `${cap(loose.length ? count(loose.length, 'print') : 'no print')} came loose, ${held.length - loose.length} held. ${!loose.length ? 'The usual warning stays.' : blind === loose.length ? 'How it stood on the plate is not known, so the usual warning stays.' : 'Nothing is changed by it yet.'}` });
   }
   if (surface.length) {
     const rough = surface.filter((d) => d.kept !== 'smooth'), where = [...new Set(rough.map((d) => ROUGH[String(d.kept)] ?? words(d.kept)))];

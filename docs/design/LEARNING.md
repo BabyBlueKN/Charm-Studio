@@ -1,6 +1,6 @@
 # Learning from use (W-72)
 
-Status: **proposal of the lead, asked for by the owner on 2026-12-24**: "I would like to incorporate machine learning throughout the software so it gets better and smarter as I use it instead of relying on a set of static rules". Step a is built (2026-12-24), the rest is not.
+Status: **proposal of the lead, asked for by the owner on 2026-12-24**: "I would like to incorporate machine learning throughout the software so it gets better and smarter as I use it instead of relying on a set of static rules". Step a is built (2026-12-24). Of b, c, e, f and g the learners, the record they share and the question after a print are built (2026-12-26); the other tabs do not call them yet. h is not started.
 
 ## What it means
 
@@ -50,9 +50,46 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 - What the import gives without learning is another value then, so the kind of decision gets a new name (`picture-line-width-2`): thicknesses kept on uneven lines are not mixed with it.
 - Pictures that the pen does not draw (thick lines, photos, SVG files) keep the way of today.
 
-**The folder on the computer (later, nothing built).** The record asks only for a `Store` that reads and writes a text, and every entry has `about`, `of` and `when`. The folder would hold the same text as one file, beside My filaments. Two devices are joined by taking the entries of both, the newest for each `about` and `of`, and then the limits. Forgetting has to reach the other device: the file then also needs when each kind was forgotten last, and older entries of it are dropped (a new version of the record). The switch stays with each device.
+## The folder, evidence and the next uses (2026-12-26)
+
+**The folder on the computer.** The same record as one file, `what-i-learned.json`, beside `Filaments.csv`, through the host like My filaments (switch `CHARM_DESIGNS_LISTS`). Devices are joined by the newest entry for each `about` and `of`. What was forgotten travels with its time (`forgotten`), so it stays gone on both. The switch stays with each device; one that is off sends only what was forgotten. The record is version 2 once it has a source or is shared, and stays version 1 otherwise.
+
+**Evidence** (`evidence.ts`). A text file, one fact as JSON on each line: `about`, `situation`, `usual` (the fixed rule), `turnedOut`, `from` (`print`, `slice`, `hand-made`, `used in the app`), `source`. A real print counts 4, a sliced file and a cut by hand 2, a decision in the app 1. Refused, and said: a guess, a line without a source, a result that is not known, words that are no codes. `source` is needed but not kept, because it can hold names. `situation.case` is the model or print: a guess is never tested on the case it learned from. Evidence files are private and never go into the repository.
+
+**The page What I learned** says one sentence for each kind, and under "What it goes by" each entry with its source and Remove. "Bring in results" reads an evidence file.
+
+**The question** (`inventory/HowItCameOut.tsx`) comes after Printed or Did not finish: came out well, came off the plate, rough (and where), parts too tight, parts too loose. A photo is made small, kept in this browser only and removed with its entry.
+
+| Use | Learner | Used when |
+|---|---|---|
+| Hold on the plate (g) | `hold.ts`: the limit of first layer (mm2) for each mm of height | A print that came loose without a warning raises it at once, to 1.25 times what came loose. Three good prints below it bring it half the way back. Never below the fixed limit |
+| Minutes, grams (c) | `ratio.ts`: a factor for each printer, one, two or more colours, and version of the estimate | At least 3 models, 10 % less error on models it has not seen, better for most of them |
+| Where to cut (e) | `parts.ts`: a vote over figures for each pair of parts | At least 3 figures agree, three quarters of all, and it guesses more unseen figures right than the plan |
+| Colours (f) | `colour.ts`: the nearest colour of an earlier model | At least 3 models, more guessed right than by the rule |
+| Fit (b) | Only the answers are kept | No answers yet, so no value |
+
+**Measured on 2026-12-26**, each model guessed from the others only. 99 plates of six figures that were already sliced; error is the typical distance from the slicer.
+
+| | Fixed rule | Learned | Used |
+|---|---|---|---|
+| Grams, X2D, one colour | 19 % | 17 % | yes, x 1.11 |
+| Grams, X2D, two colours | 23 % | 14 % | yes, x 1.18 |
+| Grams, X2D, three or more | 38 % | 19 % | yes, x 1.26 |
+| Minutes, X2D, one / two / more | 19 / 12 / 12 % | 20 / 13 / 13 % | no, the rule is as good |
+| Grams with the new estimate of `claude/filaments-next` at 2f4c0149, one / two / more | 18 / 18 / 18 % | 17 / 12 / 12 % | no / x 1.13 / x 1.09 |
+| Arms and head apart (3 figures with both) | 1 of 3 right | 3 of 3 | yes |
+| Eyes and head, hair and head apart (6 figures each) | 6 of 6 | 6 of 6 | no, the plan does it already |
+| Body and sleeves in one piece (3 figures) | 1 of 3 | 0 of 3 | no |
+
+A factor belongs to one version of the estimate, so `estimate` is part of the situation: when the estimate gets better, the old factor is not used with it.
+
+**What this does not show.** A sliced file is not a print: no real minutes or grams were measured. Three figures cut by one hand are few, and the names of the parts were matched by hand. The A1 has plates of one figure only. One part came loose, with 1 to 5 mm2 for each mm of height (which of two files was printed is not known); the limits of the Print tab (10 and 6) were chosen after that print and warn of it already, so it changes nothing and proves nothing. Filaments on today's plates were mostly picked by the assistant, so they do not count as choices.
+
+**What the other tabs call** (`apps/web/src/state/learnedUse.ts`): `holdLimitFor`, `notePrintFacts`, `estimateFactor`, `noteCut`, `cutHabits`, `noteColour`, `filamentFor`. Each gives the fixed rule while learning is off or not better.
 
 ## Open
 
 - Pictures brought in on the phone page or in the 3D Editor are not learned from yet, and do not start at learned values.
-- Phone and computer learn together only when the shared folder is on.
+- Phone and computer learn together only when the shared folder is on. Photos of prints stay on the device they were added on.
+- Needs use: real minutes and grams of prints, answers about fit, more figures cut or corrected in the app, prints on the A1.
+- An entry that was removed comes back when the same evidence file is brought in again.
