@@ -32,6 +32,7 @@ import { isTurns, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } f
 import { SHAPE_WORDS } from './pieceShapes';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
+import { HoldTouch } from './HoldTouch';
 import { PartWay, PartWays } from './PartWays';
 import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
@@ -62,7 +63,7 @@ function Joined({ words }: { words: string }) {
   return <p className="print-hint" role="status" data-testid="print-joined">{words} <button type="button" className="link-btn" data-testid="print-join-undo" onClick={undoJoin}>Undo</button></p>;
 }
 export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; failed: boolean }) {
-  const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, most } = useInks(), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), owned = useOwned((o) => o.list);
+  const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, touch, most } = useInks(), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), owned = useOwned((o) => o.list);
   const found = useFoundInks(), plan = useInkPlan(), said = useSaid(plan), plates = useSplitPlates(catalog, plan), [open, setOpen] = useState<string | null>(null), [saving, setSaving] = useState(false);
   useOwnedData();
   const subject = splitSubject(s.id), changes = useOwnOf(subject), chosenWay = useSplitWay(), way = useMemo(() => splitWayFor(catalog, printer, chosenWay), [catalog, printer, chosenWay]);
@@ -71,7 +72,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   useEffect(() => { if (phase === 'open') setInks({ on: true }); }, [phase]);
   const back = () => goToTab('splitter'), many = now.parts.length, painted = paintedNow(chosen, many), several = painted && many > 1, inTurn = isTurns(order);
   // What the file is made from: also what its layers are of.
-  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, most, printer, order, shape, chosenWay, changes, plates.places];
+  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, touch, most, printer, order, shape, chosenWay, changes, plates.places];
   // Each order, and each profile in the order that is chosen: what it takes, before one chooses.
   const row: OrderId = !painted ? 'plain' : inTurn ? 'normal' : order as 'layers' | 'plates', orders: readonly OrderId[] = many > 1 && !!plan && plan.length > left.length + 1 ? ['layers', 'normal', 'plates', 'plain'] : [];
   // One after another with the purge piece that was chosen last.
@@ -202,7 +203,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <Pick<Support> label="Support" value={support} options={[...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours where needed' }] : []), { id: 'studio', name: 'From Bambu Studio' }, { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />
         {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. Bambu Studio supports the rest. Not tested in print yet.` : 'No part needs ours. Bambu Studio supports them.'}</p>}
         {!looking && postRows}
-        {/* Room for how our own support holds (HoldTouch of claude/no-marks), which waits for a print: `support === 'own' && !!plates.own`. */}
+        {support === 'own' && !!plates.own && <HoldTouch disabled={off} inTurn={several && inTurn} />}
         {printer && support !== 'none' && <SupportRows h={host} />}
         <button type="button" className="link-btn print-fit" data-testid="print-fit" onClick={openFitTest}>Test how tight it fits</button>
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}

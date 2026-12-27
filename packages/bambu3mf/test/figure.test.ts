@@ -47,6 +47,21 @@ describe('a figure as a Bambu Studio project', () => {
     expect((JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, unknown>)['enable_support']).toBe('1');
     expect(objects.map((o) => [/key="name" value="([^"]+)"/.exec(o)![1], /key="enable_support" value="([^"]+)"/.exec(o)?.[1]])).toEqual([['Shell', '0'], ['Body', undefined]]);
   });
+  it('writes a support that only touches as an object of its own, where it stands beside the part', () => {
+    const post = block('', 4, 1), beside = { positions: post.positions as number[], indices: post.indices };
+    // It ends exactly where the part begins, and is painted by nothing.
+    const support = { ...beside, positions: beside.positions.map((v, i) => (i % 3 === 0 ? v - 4 : v)) }, r = make([{ ...block('Shell', 20, 1), support: false, beside: support }, block('Body', 20, 1)]);
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    expect(r.summary.plates.map((p) => p.objects)).toEqual([['Shell', 'Shell, support', 'Body']]);
+    const z = unzipSync(r.bytes), objects = strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1);
+    expect(objects.map((o) => /key="enable_support" value="([^"]+)"/.exec(o)?.[1])).toEqual(['0', '0', undefined]);
+    // The middles of both: 12 mm apart along x, 8 along y.
+    const at = [...strFromU8(z['3D/3dmodel.model']!).matchAll(/transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) (\S+)"/g)].slice(-3).map((m) => m.slice(1).map(Number));
+    expect(at[0]!.map((v, k) => Number((v - at[1]![k]!).toFixed(4)))).toEqual([12, 8, 0]);
+    // It counts for the room on the plate.
+    expect(make([{ ...block('Wide', 252, 1), beside: { ...support, positions: support.positions.map((v, i) => (i % 3 === 0 ? 4 * v : v)) } }]).ok).toBe(false);
+    expect(buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, inTurn: true, parts: [{ ...block('Shell', 20, 1), beside: support }] }).ok).toBe(false);
+  });
   it('gives a part its brim, and leaves room for it', () => {
     const r = make([{ ...block('Arm', 20, 1), brimMm: 5 }, block('Body', 20, 1)]);
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));

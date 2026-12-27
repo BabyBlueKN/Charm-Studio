@@ -19,6 +19,11 @@ export interface OrderPart extends PartMesh {
   filament: number;
   /** `false`: Bambu Studio makes no support for this one, as it brings its own. */
   support?: false;
+  /**
+   * Its own support as an object by itself, where it stands beside the part as it lies. The slicer then closes the lines of both, so that they only touch; in one object it
+   * draws them through where they meet. Not for parts printed one after another.
+   */
+  beside?: { positions: ArrayLike<number>; indices: ArrayLike<number> };
   /** It stands with a brim this wide, mm. */
   brimMm?: number;
   /** Where its purge piece should stand: the front left corner, from the lowest corner of the part, mm. Without: where the two take the least room. */

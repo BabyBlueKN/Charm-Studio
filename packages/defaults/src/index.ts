@@ -1532,6 +1532,17 @@ export const braceDefaults = {
 export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm: 4, wallMm: 6, nearMm: 0.03, tipMm2: 1.5, leftMm2: 8, anchors: 8, ribShare: 0.15, ribMm: [3, 12] as readonly [number, number] } as const;
 
 /**
+ * The test piece for the places where our own support holds a part (packages/mesh/src/contactPiece.ts). `offMm`: as far as the strip of the brace stays off (`clearMm` of the props).
+ * `pressMm`: a quarter of a line; lines are round at the edge, so lines that only touch by their edges may hardly hold. To be found out: NOTHING HERE HAS BEEN PRINTED.
+ */
+export const contactTestDefaults = { offMm: 0.5, pressMm: 0.1 } as const;
+/**
+ * Our own support as an object that only touches its part (packages/mesh/src/looseHold.ts). `aroundMm`: the foot this far around the place where the part stands stays one with it: some
+ * seven lines, as a small brim. Measured on real parts: without it Bambu Studio refused 2 of 6 for lines that cross, with it none. Not printed.
+ */
+export const looseHoldDefaults = { aroundMm: 3 } as const;
+
+/**
  * How the parts should lie: best looking, simple or strong (W-65, packages/mesh/src/goalWay.ts, where each number is explained). Lead defaults,
  * chosen on two real figures by looking at them: NOTHING HERE HAS BEEN PRINTED.
  * - `flatDeg`: as in `shellWayDefaults`.

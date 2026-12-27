@@ -1,5 +1,6 @@
 /** "How should the parts lie?" on the Print page (W-65, slice 6): one choice for all parts of a split, one part by hand, one step to undo, and kept with the split. */
 import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
@@ -161,6 +162,32 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
     await laid(page);
     same(await file(page, 'print-save'), looks);
   }
+});
+
+test('our own support that only touches is an object by itself, and only when it is asked for', async ({ page }) => {
+  test.setTimeout(400_000);
+  const objects = (bytes: Buffer) => strFromU8(unzipSync(new Uint8Array(bytes))['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ name: /key="name" value="([^"]+)"/.exec(o)![1]!, support: /key="enable_support" value="([^"]+)"/.exec(o)?.[1] }));
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  // Nothing of ours is there to hold by anything.
+  await expect(id(page, 'print-touch')).toHaveCount(0);
+  await known(page);
+  await way(page, 'looks').click();
+  await laid(page);
+  await expect(id(page, 'print-touch')).toHaveValue('necks');
+  const necks = await file(page, 'print-save');
+  expect(objects(necks.bytes).map((o) => o.name)).not.toContain('Part 1, support');
+  await id(page, 'print-touch').selectOption('touch');
+  await expect(id(page, 'print-touch-note')).toContainText('not yet proven by a print');
+  await whole(page, 'touching only');
+  await id(page, 'print-touch-note').scrollIntoViewIfNeeded();
+  await shot(page, 'touch', 'Print tab: our own support only touches the parts (a try-out)');
+  const touch = objects((await file(page, 'print-save')).bytes), with1 = touch.findIndex((o) => o.name === 'Part 1, support');
+  expect(with1).toBeGreaterThan(0);
+  expect([touch[with1 - 1], touch[with1]]).toEqual([{ name: 'Part 1', support: '0' }, { name: 'Part 1, support', support: '0' }]);
+  await id(page, 'print-touch').selectOption('necks');
+  same(await file(page, 'print-save'), necks);
 });
 
 for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a small window and with wide letters, ${theme}`, async ({ page }) => {
