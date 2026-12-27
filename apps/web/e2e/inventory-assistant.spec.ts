@@ -1,6 +1,7 @@
 /** W-71: "With Claude or Codex", and what Printed says about a roll that is running low. The companion is a stand-in here; nothing leaves the page. SHOTS=<folder> saves pictures. */
 import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { storedList, storeList } from './inventoryStore';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(180_000);
@@ -65,7 +66,9 @@ test('approved grams go to that row only, and a row that changed meanwhile is as
   await expect(id(page, 'check-left')).toContainText('1000 g now', { timeout: 60_000 });
   await expect(id(page, 'check-open')).toHaveCount(0);
   // Another window uses some of it before the button is pressed.
-  await page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)!) as typeof list; Object.assign(v.rows[1]!, { at: 6, item: { ...v.rows[1]!.item, left: 800 } }); localStorage.setItem(k, JSON.stringify(v)); }, KEY);
+  const now = (await storedList(page))!;
+  Object.assign(now.rows[1]!, { at: 6, item: { ...now.rows[1]!.item, left: 800 } });
+  await storeList(page, now);
   await id(page, 'check-add').click();
   await expect(id(page, 'check-why')).toContainText('Nothing was changed yet');
   await expect(id(page, 'check-on')).not.toBeChecked();
@@ -75,7 +78,7 @@ test('approved grams go to that row only, and a row that changed meanwhile is as
   await id(page, 'check-on').click();
   await id(page, 'check-add').click();
   await expect(id(page, 'stock-list')).toBeVisible();
-  const rows = await page.evaluate((k) => (JSON.parse(localStorage.getItem(k)!) as typeof list).rows.map((r) => [r.item.notes, r.item.left]), KEY);
+  const rows = (await storedList(page))!.rows.map((r) => [r.item.notes, r.item.left]);
   expect(rows).toEqual([['first', null], ['second', 300]]);
 });
 

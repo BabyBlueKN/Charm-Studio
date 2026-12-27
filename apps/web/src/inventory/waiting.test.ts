@@ -6,7 +6,8 @@ import { gramsLeft } from './filaments';
 import type { Use, UsedSpool } from './needs';
 import { addRows, setRow, useStock } from './stock';
 import { rowOf } from './known';
-import { dropJob, jobsNow, levelFor, noteJob, plannedFor, plannedOf, printed, takeJobs, useWaiting } from './waiting';
+import { useApp } from '../state/app';
+import { dropJob, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
 
 vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -76,7 +77,7 @@ describe('saved prints that wait', () => {
   });
   it('are the same on both devices: printed on one, gone on the other', async () => {
     const now = Date.now() + 60_000;
-    vi.useFakeTimers({ now });
+    vi.useFakeTimers({ now, toFake: ['Date'] });
     await save('design a', [use(one, 84)]);
     const phone = new Map(jobsNow());
     vi.setSystemTime(now + 100);
@@ -87,6 +88,36 @@ describe('saved prints that wait', () => {
     await takeJobs(new Map([['design a', { ...phone.get('design a')!, at: now + 200 }]]));
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']);
     vi.useRealTimers();
+  });
+  it('one that was saved before and is noted late changes nothing, also after the newer one was printed', async () => {
+    const job = (grams: number) => ({ subject: 'design a', name: 'Bunny', about: true, uses: [{ of: of(one), grams }] }), first = savedNow(), second = savedNow();
+    expect(await noteJob(job(20), undefined, second)).toBe(true);
+    expect(await noteJob(job(10), undefined, first)).toBe(false);
+    // Nor as one of its sides.
+    expect(await noteJob(job(10), 'stamps', first)).toBe(false);
+    expect(useWaiting.getState().jobs.map((j) => [j.key, j.item.uses[0]!.grams])).toEqual([['design a', 20]]);
+    await printed('design a');
+    expect(await noteJob(job(10), undefined, first)).toBe(false);
+    expect(useWaiting.getState().jobs).toEqual([]);
+    expect(await noteJob(job(30))).toBe(true);
+  });
+  it('that cannot be noted is said, with a way to try again that keeps its time', async () => {
+    const broken = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('no', 'QuotaExceededError'); });
+    await noteSaved({ subject: 'design a', name: 'Bunny', about: true, uses: [use(one, 10)] });
+    broken.mockRestore();
+    const said = useApp.getState().toasts.at(-1)!;
+    expect(said.text).toMatch(/Your file for Bunny is saved, but it is not noted as waiting/);
+    expect(useWaiting.getState().jobs).toEqual([]);
+    said.action!.run();
+    await vi.waitFor(() => expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']));
+  });
+  it('taking off and waiting no more are one: when it cannot be stored, neither happened', async () => {
+    await save('design a', [use(one, 100)]);
+    const broken = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('no', 'QuotaExceededError'); });
+    expect((await printed('design a'))!.why).toMatch(/Nothing was changed/);
+    expect((await dropJob('design a'))!.why).toMatch(/Nothing was changed/);
+    broken.mockRestore();
+    expect([left(one), useWaiting.getState().jobs.length]).toEqual([[1, 1000], 1]);
   });
   it('printed in two windows at once is taken off once', async () => {
     await save('design a', [use(one, 100)]);
