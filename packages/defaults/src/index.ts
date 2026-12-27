@@ -568,6 +568,19 @@ export const splitterDefaults = {
   strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
   /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
   fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, lowMm: 0.04, islandShare: 0.02, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1, /** All stripes of a ring by turns (CX-69, `stripes.ts`): chosen on the two sleeves of one figure. */ stripes: { alike: 6, shares: 0.34, painted: 1, ours: 0.7, offBy: 32, most: 24 } },
+  /**
+   * Lines that a repair does not run over (packages/mesh/src/folds.ts, where each number is explained; owner, 2026-12-26). Chosen on made-up
+   * folds and on two figures of 150 mm, whose triangles are 0.3 to 0.4 mm. NOT TESTED on prints.
+   */
+  folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4 },
+  /**
+   * Brushes on the shape (packages/mesh/src/brush.ts explains `sizes`). A dab every `apartShare` of the half width. A model of larger triangles than
+   * `fineMm` is divided first, up to `mostTriangles`. `undoMost` strokes can be taken back while the tool is open.
+   */
+  brush: {
+    wideMm: 6, wideRangeMm: [1, 30] as const, wideStepMm: 0.5, strength: 0.5, strengthRange: [0.05, 1] as const, apartShare: 0.25, fineMm: 0.8, mostTriangles: 1_200_000, strokeMost: 4000, mostStrokes: 5000,
+    sizes: { rounds: 8, roundSteps: 6, keep: 0.9, lift: 0.04, crispWide: 1.6, crispCalm: 0.25, crispLeast: 0.2, crispMost: 0.5, mostPull: 1 },
+  },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
   thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
   /**
