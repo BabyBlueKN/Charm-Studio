@@ -32,13 +32,26 @@ No solid is joined or subtracted. The outlines are cut into the skin itself, the
 2. **Evened skin** (`textOnEven`). Text projected straight on a pleated skirt sinks in half its letters. So where the skin is rougher than 0.12 mm the letters follow a copy of it that is smoothed at about half a letter: raised ones stand the full height over the highest fold near them, sunken ones go the full depth under the lowest. The walls go down to the real skin, so nothing floats or opens. The line is laid level over its whole length, whichever way the fold that was clicked faces.
 3. **Cut** (`textOnCut`). Outlines are cut into the triangles under them, letter faces are moved, walls added, slivers turned.
 
-It stops, says why and keeps the last good state when the surface ends or folds back under the text (`no-room`), bends too sharply (`sharp`), or the text would come out at the other side (`through`). It warns about little left behind sunken text, letters out of shape on very round places, letters that touch something beside them, a letter that hangs over a fold which turns under itself (`fold`: its side reaches in there and is uneven), and thin lines.
+4. **Best of a few** (`lay`). Which way the clicked fold faces decides how the map runs. When a letter leans over a fold, or there is no room, the letters are laid once more from how the evened skin faces on the whole, and the straightest is taken.
+5. **Judged when finished** (`judge`). The new triangles of all texts together are tested against everything round them, and what is left behind each sunken floor is measured every 0.4 mm. Judging the wall as it was before is not enough: two texts from both sides can meet in it.
+
+It stops, says why and keeps the last good state when the surface ends or folds back under the text (`no-room`), bends too sharply (`sharp`), a sunken text comes out at the other side or cuts into anything (`through`), less than 0.8 mm would be left behind it (`thin`), or raised letters would run into something in front of them (`hits`). It warns about letters out of shape on very round places, letters very close to something beside them, a letter that hangs over a fold which turns under itself (`fold`), and thin lines.
+
+One thing is let be, and said as `fold`: in a tight pleat the sides of a letter may touch themselves or the skin at their own foot by up to 0.05 mm (`ownCrossMm`), a quarter of a layer. Refusing that would leave no place for a name on such a skirt. A thin spot behind a text smaller than 0.4 mm across can be missed; a hole cannot.
 
 All numbers are in `modelTextDefaults` (packages/defaults).
 
 ## Quick and exact
 
-A worker (apps/web/src/text/onModel.worker.ts) keeps the part read, so a model of a million triangles is not sent again for every letter. While a text is dragged the letters move along at once as one stiff piece, and the wrapped ones follow when the worker has them. After a pause of 0.45 s the part itself changes, as one undo step.
+A worker (apps/web/src/text/onModel.worker.ts) keeps the part read, so a model of a million triangles is not sent again for every letter. While a text is dragged the letters move along at once as one stiff piece, and the wrapped ones follow when the worker has them. New words are there at once as flat letters over the place, until the wrapped ones are ready. After a pause of 0.45 s the part itself changes, as one undo step.
+
+Work on the part takes a while, and the design can change meanwhile (apps/web/src/state/modelText.ts, `make`). Undo, redo and another design raise `turn`: what was planned before that is dropped. Everything a text is made from (triangles, painting, colours, other texts) is compared just before writing; when it changed, the text is made again on the part as it is then. Moving the part changes nothing. Work that nobody waits for is stopped when it goes on for 8 s, and the even skin has at most 60,000 points.
+
+## Resizing, painting
+
+A resize in all directions takes the letters along, as long as every value of the text is still one that can be saved. Otherwise the letters are made again in their own size, as part of the same undo step, or of one of their own when something else was done since. The solid of the editor in `was` is resized too, so deleting the text gives it back in its new size; a solid that cannot have that size (a round tube stretched to one side) comes back as its triangles. When the triangles were changed after the text, a resize lets go of the texts instead of trusting the old ones again.
+
+Painting from a 3MF (colour, support, seam, fuzzy skin) stays round the letters: what is left of a painted triangle gets the painting it had there (apps/web/src/export/marksOnText.ts), exact to 0.1 mm where a border runs through it. The letters themselves have none.
 
 ## Limits
 

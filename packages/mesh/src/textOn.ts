@@ -55,7 +55,7 @@ export interface TextOn extends TextPlace {
  * bend. The next three are found on the finished shape: `through`: a sunken text comes out on the other side, or cuts into something there;
  * `thin`: less than `leastWallMm` is left behind it; `hits`: raised letters pass through something else. Those five are not made.
  * `stretched`, `covered` (the letters come close to something beside them) and `fold` (a letter hangs over a fold that turns under itself, so
- * that its side has to reach in there and is uneven) are made, and said.
+ * that its side has to reach in there, is uneven, or touches itself by less than `ownCrossMm`) are made, and said.
  */
 export type TextProblem = 'no-room' | 'sharp' | 'through' | 'thin' | 'hits' | 'stretched' | 'covered' | 'fold';
 export const TEXT_STOPS: readonly TextProblem[] = ['no-room', 'sharp', 'through', 'thin', 'hits'];
@@ -303,7 +303,10 @@ function judge(s: TextSurface, { made, kind, owner }: Built, maps: Laid['maps'],
   const idx = Uint32Array.from(near), tree = new TriTree(pos, idx), rounding = 4 * roundingOf(pos), mine = (t: number): boolean => t < n && owner[t]! >= 0;
   // Which triangles are the skin round a text: there its sides stand in the pleats, and may touch by `ownCrossMm`.
   const round = maps.map((m) => new Set(m?.faces)), isOwn = (t: number, i: number): boolean => (t < n ? owner[t] === i || (owner[t]! < 0 && round[i]!.has(made.from[t]!)) : round[i]!.has(olds[t - n]!));
-  for (const c of crossings(pos, idx, mine, Infinity, tree)) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t) && c.depthMm > (isOwn(o, owner[t]!) ? sizes.ownCrossMm : rounding)) { found[owner[t]!]!.add(texts[owner[t]!]!.raised ? 'hits' : 'through'); }
+  for (const c of crossings(pos, idx, mine, Infinity, tree)) if (c.depthMm > rounding) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t)) {
+    const i = owner[t]!;
+    found[i]!.add(c.depthMm <= sizes.ownCrossMm && isOwn(o, i) ? 'fold' : texts[i]!.raised ? 'hits' : 'through');
+  }
 
   const P = (v: number): Vec3 => [pos[3 * v]!, pos[3 * v + 1]!, pos[3 * v + 2]!];
   texts.forEach((t, i) => {
@@ -355,7 +358,7 @@ export function makeTexts(mesh: TriMesh | TextSurface, texts: readonly TextOn[],
   left();
   if (!laid.cut.faces.length) return { ...nothing(), problems };
   let built = build(s, laid, texts);
-  problems.push(...judge(s, built, laid.maps, texts, sizes));
+  problems.push(...judge(s, built, laid.maps, texts, sizes).filter((p) => !problems.some((q) => q.text === p.text && q.problem === p.problem)));
   if (left()) built = build(s, laid, texts);
   if (!laid.cut.faces.length) return { ...nothing(), problems };
   return { ...built.made, problems };
