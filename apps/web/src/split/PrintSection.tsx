@@ -132,7 +132,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   );
   return (
     <>
-      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}</p>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (fold && folded.includes(i) ? null : row(item, i)))}
         {fold && <li className="plan-rest"><button type="button" className="btn" aria-expanded={showAll} disabled={folded.some((k) => items[k]!.on)} data-testid="plan-rest" onClick={() => setRest(!rest)}><ChevronDown aria-hidden /> {folded.length} {folded.every((k) => items[k]!.kind === 'colour') ? 'small ones' : 'more, worth little'}</button><HelpMark name="Why are these apart?">Taking them off saves little: each costs a seam and a part to glue. They stay in one piece with what they lie on, in their own colour. Tick any you want off all the same.</HelpMark></li>}

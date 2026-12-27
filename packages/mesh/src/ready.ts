@@ -15,6 +15,7 @@ import { lighten, type LightenSizes, type LightenStage } from './lighten';
 import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 import { mend, type Mended, type MendSizes } from './mend';
 import { neighboursOf } from './regions';
+import { evenOut, type EvenLimit } from './evenOut';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
 import { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
@@ -27,6 +28,8 @@ export const READY_JOBS = ['repair', 'through', 'loose', 'smooth', 'picture', 'c
 export type ReadyJob = (typeof READY_JOBS)[number];
 export interface ReadySizes {
   mend: MendSizes;
+  /** How far a rough place may move when it is made smooth (`evenOut`). Missing in a step from before there was any limit: it is made again without one. */
+  even?: EvenLimit;
   /** Missing in a step from before there was any: bodies that share space are joined by `mend` then, and a surface that passes through itself stays. */
   through?: ThroughSizes;
   loose: LooseSizes;
@@ -72,7 +75,8 @@ export interface ReadyDone {
   repair?: { holes: number; doubled: number; turned: number; joined: number };
   through?: { places: number; joined: number; left: number };
   loose?: { crumbs: number; hollows: number };
-  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number };
+  /** `stayed`: rough places that kept their skin, as smoothing would have taken part of the shape along. */
+  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number; stayed?: number };
   /** So many triangles more, divided along the picture. */
   picture?: { triangles: number };
   colours?: { lines: number; specks: number; mm2: number };
@@ -277,23 +281,33 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     if (wants('smooth')) {
       onStage?.('smooth');
       const rough = findRough(now);
-      let places = 0;
+      let places = 0, stayed = 0;
       const smooth = (triangles: readonly number[]): boolean => {
         const chosen = new Uint8Array(now.source.length);
         for (const t of triangles) chosen[t] = 1;
         const r = tried(() => smoothArea(engine, now, { chosen, keepColours: true }, paint?.rgb));
         return !!r && take('smooth', r.mesh);
       };
-      if (rough.length && smooth(rough.flatMap((r) => r.triangles))) places = rough.length;
+      /** With the limit: how many of these were made smooth; the others keep their skin. */
+      const even = (list: typeof rough): number => {
+        const r = tried(() => evenOut(engine, now, list, sizes.even!, paint?.rgb));
+        return r?.made && take('smooth', r.made.mesh) ? r.places.filter((p) => p.made).length : 0;
+      };
+      if (sizes.even) {
+        if (rough.length) places = even(rough);
+        if (!places && rough.length > 1) for (let i = 0, k = 0; i < rough.length; i++) { const next = findRough(now)[k]; if (!next) break; if (even([next])) places++; else k++; }
+        stayed = Math.max(0, rough.length - places);
+      } else if (rough.length && smooth(rough.flatMap((r) => r.triangles))) places = rough.length;
       // All at once did not come out sound: one after the other, each found anew as the triangles change.
       else if (rough.length > 1) for (let i = 0, k = 0; i < rough.length; i++) { const next = findRough(now)[k]; if (!next) break; if (smooth(next.triangles)) places++; else k++; }
       if (places) left.splice(0, left.length, ...left.filter((j) => j !== 'smooth'));
+      else if (stayed && !left.includes('smooth')) left.push('smooth');
       let levels = 0;
       if (again?.smooth ? again.smooth.levels > 0 : facetsShow(now, sizes)) {
         const r = enhance(now, { ...sizes.enhance, ...(again?.smooth && { levels: again.smooth.levels }) });
         if (take('smooth', r.mesh)) levels = r.levels;
       }
-      if (places || levels) done.smooth = { places, levels };
+      if (places || levels) done.smooth = { places, levels, ...(stayed && { stayed }) };
     }
     before = now;
     let edged: Uint8Array | undefined;

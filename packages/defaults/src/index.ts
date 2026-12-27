@@ -586,6 +586,13 @@ export const splitterDefaults = {
    * curl and goes, pieces thinner than `splinterMm` beside the new line go to their neighbours. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
    * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
    */
+  /**
+   * Rough places are made smooth by laying new skin across them, which can cut a corner. The skin of a place may move by its own
+   * roughness, `times` over, and `overMm` more, real mm; a place that would move further keeps its old skin (2026-12-27: a knob of 5 mm was taken off that way).
+   * `times`: the roughness of a place is that of its skin on the whole; its highest points stand out some 3 times as far (measured on skin made rough by 0.2 and 0.4 mm).
+   * `mostMm`: never further than this, however rough it is, so that no real detail goes.
+   */
+  even: { times: 3.5, overMm: 0.1, mostMm: 0.6 },
   ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
