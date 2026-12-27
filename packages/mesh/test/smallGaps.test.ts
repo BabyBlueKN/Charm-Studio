@@ -576,6 +576,15 @@ it('stops up a tunnel finer than a printed line that runs right behind the conta
   expect(side.length).toBe(out.indices.length / 3);
 }, 120_000);
 
+it.each([0.2, 0.3, 0.5, 1])('stops up a tunnel of %s mm whose mouths lie close to each other', (long) => {
+  const box = engine.Manifold.cube, ridge = box([6, 6, 2], true).translate([0, 0, -1]).add(box([long, 4, 1.5], true).translate([0, 0, 0.7])).subtract(box([3, 0.16, 0.16], true).translate([0, 0, 0.5])).refineToLength(0.1).getMesh();
+  const mesh = connect({ positions: Float32Array.from(ridge.vertProperties), indices: ridge.triVerts }), near = new TriTree(Float32Array.of(0, 0, 0.7), Uint32Array.of(0, 0, 0)), holes = (m: { indices: Uint32Array }) => 1 - (new Set(m.indices).size - m.indices.length / 6) / 2;
+  expect(holes(mesh)).toBe(1);
+  const out = plugPores(mesh, new Uint8Array(mesh.indices.length / 3), near, smallGapDefaults, () => {})!;
+  expect(holes(out)).toBe(0);
+  expect(checkMesh(engine, out)).toMatchObject({ ready: true, shells: 1 });
+});
+
 it('does not take a thin strut for a tunnel', () => {
   const box = engine.Manifold.cube, arch = box([0.2, 2, 2], true).subtract(box([1, 1.6, 1.6], true)).translate([0, 0, 0.9]).add(box([6, 6, 2], true).translate([0, 0, -1])).refineToLength(0.2).getMesh();
   const mesh = connect({ positions: Float32Array.from(arch.vertProperties), indices: arch.triVerts }), near = new TriTree(Float32Array.of(0, 0, 1.8), Uint32Array.of(0, 0, 0));

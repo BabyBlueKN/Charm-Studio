@@ -133,7 +133,9 @@ export function plugPores(mesh: { positions: Float32Array; indices: Uint32Array 
       again.push(v); best = ring ?? best;
     }
     if (!best) break;
-    const { points } = best, [left, right] = steps(points), before = stretch(points, left, right), behind = stretch(points, right, left);
+    const { points } = best, [left, right] = steps(points), before = stretch(points, left, right), other = stretch(points, right, left);
+    // Where the two mouths lie so close that both ends meet, one end is taken out only.
+    const met = new Set([...before?.out ?? []].flatMap(t => at(idx, t)).filter(v => !points.includes(v))), behind = other && [...other.out].some(t => at(idx, t).some(v => met.has(v))) ? undefined : other;
     const list = Array.from(idx), spots = Array.from(pos), out = new Set([...before?.out ?? [], ...behind?.out ?? []]), beside = Math.floor(left[0]! / 3), side = one[points[0]!]!, added: number[] = [];
     /** Closes the skin that is left at a ring; it goes the way the skin taken out went. */
     const cap = (ring: number[]) => {

@@ -1821,6 +1821,8 @@ export const smallGapDefaults = {
   bendMm: 2,
   /** Keep at least two line widths of material at the joint and behind the new skin. NOT TESTED in print. */
   wallMm: 0.8,
+  /** Skin that was there before and stood just at that limit may come this much nearer; new skin may not. NOT TESTED in print. */
+  hairMm: 0.005,
   /** The air runs out to nothing within this distance of a joint. NOT TESTED in print. */
   jointMm: 3,
   /** Round this much of the thing's skin on either side of its new edge. NOT TESTED in print. */

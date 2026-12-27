@@ -20,6 +20,8 @@ export interface SmallGapSizes {
   mostMm: number;
   bendMm: number;
   wallMm: number;
+  /** Old skin that stood at that limit may come this much nearer. */
+  hairMm: number;
   jointMm: number;
   thingBandMm: number;
   thingShare: number;
@@ -591,8 +593,15 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
   const turned = x.map((_, i) => { const t = i - i % 3, f = [rank[x[t]!]!, rank[x[t + 1]!]!, rank[x[t + 2]!]!]; return f[(f.indexOf(Math.min(...f)) + i % 3) % 3]!; });
   const order = sorted(count, triple(turned));
   const triples = <T extends Float32Array | Uint32Array>(list: T, by: Uint32Array) => list.map((_, i) => list[3 * by[Math.floor(i / 3)]! + i % 3]!) as T;
-  const { mesh: out, chosen: side, ...rest } = opened({ positions: triples(p, byPoint), indices: triples(turned, order), source: Int32Array.from(order, t => mesh.source ? mesh.source[t]! : t), ...(mesh.shown && { shown: Int32Array.from(order, t => mesh.shown![t]!) }) },
-    Uint8Array.from(order, t => chosen[t]!), sizes, pin && ('edge' in pin ? { edge: [rank[pin.edge[0]] ?? -1, rank[pin.edge[1]] ?? -1] } : { triangles: Uint8Array.from(order, t => pin.triangles[t]!) }), options);
+  const work = (plug: boolean) => opened({ positions: triples(p, byPoint), indices: triples(turned, order), source: Int32Array.from(order, t => mesh.source ? mesh.source[t]! : t), ...(mesh.shown && { shown: Int32Array.from(order, t => mesh.shown![t]!) }) },
+    Uint8Array.from(order, t => chosen[t]!), sizes, pin && ('edge' in pin ? { edge: [rank[pin.edge[0]] ?? -1, rank[pin.edge[1]] ?? -1] } : { triangles: Uint8Array.from(order, t => pin.triangles[t]!) }), options, plug);
+  let done: ReturnType<typeof opened> | undefined;
+  try { done = work(false); } catch (e) {
+    if (!(e instanceof MeshError) || e.code !== 'too-deep' && e.code !== 'held') throw e;
+    // A fine tunnel behind the contact may be to blame. Without one, or if that does not help, the first answer counts.
+    try { done = work(true); } catch (again) { throw again instanceof MeshError ? e : again; }
+  }
+  const { mesh: out, chosen: side, ...rest } = done;
   const name = (v: number) => v < points ? byPoint[v]! : v, home = Uint32Array.from(side, (_, t) => t < rest.from.length ? order[rest.from[t]!]! : count), back = sorted(side.length, (a, b) => home[a]! - home[b]!);
   const positions = triples(out.positions, Uint32Array.from({ length: out.positions.length / 3 }, (_, v) => v < points ? rank[v]! : v));
   const { from: _, attachment, ...told } = rest;
@@ -600,8 +609,8 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
     chosen: Uint8Array.from(back, t => side[t]!), attachment: attachment.map(([a, b]) => [name(a), name(b)]) };
 }
 
-/** `smallGaps` on a model in its fixed order. `from`: the triangle each one of the result was before; the new skin comes after them. */
-function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: GapAttachment, { colours, tick = () => {} }: SmallGapOptions = {}): SmallGapResult & { from: number[] } {
+/** `smallGaps` on a model in its fixed order. `plug`: tunnels finer than a printed line right behind the contact are stopped up first. `from`: the triangle each one of the result was before; the new skin comes after them. */
+function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapAttachment | undefined, { colours, tick = () => {} }: SmallGapOptions, plug: boolean): SmallGapResult & { from: number[] } {
   const { positions: p0 } = mesh, { gapMm, marginMm, wallMm, jointMm } = sizes;
   const rounding = roundingOf(p0), eps = 4 * rounding;
   sound(sizes, eps);
@@ -630,8 +639,8 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   tick();
   const kept = new Set(attachment.map(([a, b]) => edgeKey(a, b))), uncut = finer(base, thingSide, kept, sharp, sizes, tick);
   const openLines = (m: TriMesh & { from: number[] }) => outlines(m, m.from.map(t => thingSide[t]!), (a, b) => kept.has(edgeKey(a, b))).filter(l => l.some(e => !e.keep));
-  // A tunnel finer than a printed line right behind the contact is stopped up first.
-  const plugged = plugPores(uncut, uncut.from.map(t => thingSide[t]!), new TriTree(uncut.positions, Uint32Array.from(openLines(uncut).flatMap(l => l.flatMap(e => [e.a, e.b, e.b])))), sizes, tick), halved = new Set(uncut.halved);
+  const plugged = plug ? plugPores(uncut, uncut.from.map(t => thingSide[t]!), new TriTree(uncut.positions, Uint32Array.from(openLines(uncut).flatMap(l => l.flatMap(e => [e.a, e.b, e.b])))), sizes, tick) : undefined, halved = new Set(uncut.halved);
+  if (plug && !plugged) throw room();
   const fine = plugged ? { ...plugged, from: plugged.from.map(t => uncut.from[t]!), halved: plugged.from.flatMap((t, i) => halved.has(t) ? [i] : []) } : { ...uncut, caps: 0, plugs: [] };
   const open = openLines(fine);
   const { out, side, count: old, pairs, rim, lips, patch } = closeSides(fine, base, thingSide, like, open, sizes, tick);

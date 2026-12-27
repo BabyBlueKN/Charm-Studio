@@ -41,10 +41,16 @@ it('looks for crossings along the whole of a long triangle of which one corner m
   expect([...crossed(state, changed, around).bad].sort()).toEqual([0, 1]);
 });
 
-it.each([[0.81, 0.77, true], [0.81, 0.805, false], [0.75, 0.71, false], [0.75, 0.68, true], [1.5, 0.79, true]])('judges a wall that goes from %s to %s mm: too thin %s', (was, now, expected) => {
+it.each([[0.81, 0.77, true], [0.81, 0.805, false], [0.75, 0.71, false], [0.75, 0.68, true], [1.5, 0.79, true], [0.803, 0.798, false], [0.803, 0.79, true]])('judges a wall that goes from %s to %s mm: too thin %s', (was, now, expected) => {
   const { vertProperties: p, triVerts: x } = engine.Manifold.cube([6, 6, was]).refineToLength(2).getMesh(), before = Float32Array.from(p);
   const mesh = { positions: before.map((v, i) => i % 3 === 2 && v > was / 2 ? now : v), indices: x };
   const state = opened(mesh, { before }), { changed, around } = region(state, x, 1);
+  expect(thin(state, changed, around, neighboursOf(x, p.length / 3), smallGapDefaults).size > 0).toBe(expected);
+});
+
+it.each([[0.797, true], [0.803, false]])('judges a new wall of %s mm, without any allowance: too thin %s', (thick, expected) => {
+  const { vertProperties: p, triVerts: x } = engine.Manifold.cube([6, 6, thick]).refineToLength(2).getMesh(), mesh = { positions: Float32Array.from(p), indices: x };
+  const state = opened(mesh, { old: 0 }), { changed, around } = region(state, x, 1);
   expect(thin(state, changed, around, neighboursOf(x, p.length / 3), smallGapDefaults).size > 0).toBe(expected);
 });
 

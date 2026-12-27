@@ -12,6 +12,8 @@ export interface GapCheckSizes {
   gapMm: number;
   marginMm: number;
   wallMm: number;
+  /** Old skin that stood at the limit may come this much nearer. */
+  hairMm: number;
   jointMm: number;
   /** A wedge sharper than this cosine is looked at as one of it, so its point has to be near. */
   flat: number;
@@ -161,12 +163,12 @@ const anywhere = (points: Corners, mm: number, bad: (q: Vec3) => boolean): boole
 
 /**
  * Triangles with less than `wallMm` of material straight behind them, and the ones there, where it or what lies behind it changed. Two things are allowed: old
- * skin that was already that near, and no more than `marginMm` nearer now; and an edge or corner of the model, where every solid is thin.
+ * skin that was already that near, and no more than `marginMm` nearer now, or that stood at the limit and moved by no more than `hairMm`; and an edge or corner of the model, where every solid is thin.
  * That is one where the skin of the two triangles, each bent only a little, meets at one edge no further off than the point of such a
  * wedge can lie, now or before the new edge was rounded; or both reach a joint or an edge of the new skin there.
  * A side between them, however low, makes it a wall; only at a blunt corner, it does not.
  */
-export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby, near: Int32Array, { wallMm, marginMm, flat, blunt, alike }: GapCheckSizes) {
+export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby, near: Int32Array, { wallMm, marginMm, hairMm, flat, blunt, alike }: GapCheckSizes) {
   const { positions: p, indices: x } = mesh, ways = ids.map(t => unit(face(mesh, t)));
   const from = (list: Float32Array, t: number, q: Vec3) => Math.sqrt(toTriangle(list, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, ...q));
   const key = (a: number, b: number) => Math.min(a, b) * 2 ** 26 + Math.max(a, b), lines = new Set(Array.from({ length: edge.idx.length / 3 }, (_, i) => key(edge.idx[3 * i]!, edge.idx[3 * i + 1]!)));
@@ -174,7 +176,7 @@ export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Ui
   const shapes = [{ p, way: facing(mesh) }, { p: before, way: facing(old3) }];
   /** Whether the faces of a wedge that `t` and `u` belong to meet within `reach` of `a`. */
   const meets = ({ p, way }: typeof shapes[number], t: number, u: number, a: Vec3, deep: number, known: { edge?: number }) => {
-    const facing = -dot(way(t), way(u)), reach = deep / Math.sqrt(1 - Math.min(flat, Math.max(0, facing)) ** 2) + marginMm, least = facing < blunt ? -1 : alike;
+    const facing = -dot(way(t), way(u)), reach = deep / Math.sqrt(1 - Math.min(flat, Math.max(0, facing)) ** 2) + marginMm, same = facing < blunt ? -1 : alike;
     const off = (i: number) => toTriangle(p, 3 * x[i]!, 3 * x[after(i)]!, 3 * x[i]!, ...a);
     if (known.edge !== undefined && off(known.edge) <= reach ** 2) return true;
     // Round a point they share they always do.
@@ -187,7 +189,7 @@ export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Ui
         if (!there && own.has(g) || off(i) > reach ** 2) continue;
         line ||= there;
         beside.set(g, i);
-        if (dot(way(g), way(first)) >= least) own.add(g);
+        if (dot(way(g), way(first)) >= same) own.add(g);
       }
       return { own, beside, line };
     });
@@ -217,8 +219,10 @@ export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Ui
       if (!part.length) continue;
       const known = shapes.map(() => ({})), weak = (w: Vec3) => {
         const a = plus(w, n, deep(w)), a0 = was(a);
-        if (t < old && o < old) { const far = from(before, o, a0); if (far < wallMm && from(p, o, a) >= far - marginMm) return false; }
-        return !shapes.some((shape, k) => meets(shape, t, o, k ? a0 : a, deep(w), known[k]!));
+        // The lip at a sound edge gets sharper where the skin below is rounded off, so before counts how thick it was there.
+        const kept = t < old && o < old, far = kept ? from(before, o, a0) : deep(w);
+        if (kept && from(p, o, a) >= far - (far < wallMm ? marginMm : hairMm)) return false;
+        return !meets(shapes[0]!, t, o, a, deep(w), known[0]!) && !meets(shapes[1]!, t, o, a0, Math.min(far, wallMm), known[1]!);
       };
       if (part.slice(2).some((c, k) => anywhere([part[0]!, part[k + 1]!, c], wallMm / 4, weak))) bad.add(t).add(o);
     }
