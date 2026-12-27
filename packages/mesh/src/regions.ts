@@ -273,8 +273,8 @@ function clean(tree: RegionTree, chosen: Uint8Array): Uint8Array {
   }
   const { island, sizes, kinds } = islands(tree, now);
   const largest = [0, 1].map((kind) => sizes.reduce((m, v, i) => (kinds[i] === kind ? Math.max(m, v) : m), 0));
-  // A spot inside, up to a quarter of the choice. Loose bits of the choice itself: only specks, since two arms are two islands.
-  const swap = sizes.map((v, i) => (kinds[i] ? v < 0.02 * largest[1]! : v < largest[0]! && v < 0.25 * largest[1]!));
+  // A spot inside, up to an eighth of the choice, as the shine on an apple. It was a quarter, and hair took the face that looks out of it along. Loose bits of the choice itself: only specks, since two arms are two islands.
+  const swap = sizes.map((v, i) => (kinds[i] ? v < 0.02 * largest[1]! : v < largest[0]! && v < largest[1]! / 8));
   return now.map((v, t) => (swap[island[t]!] ? 1 - v : v));
 }
 

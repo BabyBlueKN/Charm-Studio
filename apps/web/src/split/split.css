@@ -327,3 +327,19 @@
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }
+
+/* Go over the parts of a plan (WalkPanel.tsx). */
+.walk { display: grid; gap: 8px; }
+.walk-head, .walk-name, .walk-foot { display: flex; align-items: center; gap: 6px; }
+.walk-head { justify-content: space-between; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.walk-name .swatch { flex: none; width: 18px; height: 18px; border-radius: 4px; }
+.walk-name .plan-name { flex: 1; min-width: 0; height: 32px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; font-size: var(--fs-sm); }
+.walk-name [aria-pressed='true'] { color: var(--accent); }
+.walk-doubt { padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.walk-doubt p { display: flex; gap: 6px; margin: 0 0 6px; font-size: var(--fs-sm); }
+.walk-doubt svg { flex: none; width: 17px; height: 17px; color: #b35c00; }
+.walk-doubt .btn { flex: 1; }
+.walk-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.walk-tools .btn { min-width: 0; margin: 0; padding-inline: 4px; white-space: nowrap; }
+.walk-foot .btn { flex: 1; margin: 0; }
+@media (pointer: coarse) { .walk .icon-btn { width: 44px; height: 44px; } }

@@ -47,6 +47,10 @@ describe('taking skin off a part', () => {
     const gone = ownersOf(takeFrom(ball, near, [eye, cap], eye, 0), n);
     for (let t = 0; t < n; t++) if (eye[t]) expect(gone[t]).toBe(1);
   });
+  it('gives what lies in the middle of the part to the body', () => {
+    const spot = where(about([0, 0, R], 3)), owner = ownersOf(takeFrom(ball, near, [eye, cap], spot, 1), n);
+    for (let t = 0; t < n; t++) expect(owner[t]).toBe(spot[t] ? -1 : eye[t] ? 0 : cap[t] ? 1 : -1);
+  });
   it('leaves what other parts have', () => {
     const out = takeFrom(ball, near, [eye, cap], new Uint8Array(n).fill(1), 0);
     expect(same(out[1]!, cap)).toBe(true);

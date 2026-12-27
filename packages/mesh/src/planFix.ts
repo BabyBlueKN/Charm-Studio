@@ -74,13 +74,12 @@ function beside(mesh: Skin, near: Int32Array, bit: readonly number[], owner: Int
   }
   return long;
 }
-/** An area taken off a part: each bit of it goes to what lies beside it, the one it has the longest border with. A bit with nothing beside it stays. */
+/** An area taken off a part: each bit of it goes to what lies beside it, the one it has the longest border with. A bit in the middle of the part, with nothing else beside it, goes to the body. */
 export function takeFrom(mesh: Skin, near: Int32Array, masks: Masks, area: Uint8Array, from: number): (Uint8Array | null)[] {
   const owner = ownersOf(masks, area.length), mine = Uint8Array.from(area, (v, t) => (v && owner[t] === from ? 1 : 0));
   let out = masks.map((m) => m);
   for (const bit of bitsOf(near, mine)) {
-    const [to] = [...beside(mesh, near, bit, owner, mine)].filter(([i]) => i !== from).sort((a, b) => b[1] - a[1])[0] ?? [null];
-    if (to === null) continue;
+    const [to] = [...beside(mesh, near, bit, owner, mine)].filter(([i]) => i !== from).sort((a, b) => b[1] - a[1])[0] ?? [-1];
     const one = new Uint8Array(area.length);
     for (const t of bit) one[t] = 1;
     out = giveTo(near, out, one, to);

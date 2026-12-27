@@ -24,6 +24,8 @@ import { ReadySection, useReadyShape } from './ReadySection';
 import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
+import { useWalkView } from './WalkPanel';
+import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
@@ -138,8 +140,8 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (_, eye, ways) => touchStroke(eye, ways),
+        onSpot: (id, from, way) => { if (!walkSpot(from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onBrush: (_, eye, ways) => { if (!walkStroke(eye, ways)) touchStroke(eye, ways); },
         onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
@@ -269,6 +271,7 @@ function View() {
   }, [phase, tallMm, turns]);
   useToolView(view);
   useTouchView(view);
+  useWalkView(view);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
