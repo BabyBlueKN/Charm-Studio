@@ -1,7 +1,8 @@
 /** Corrections to a plan of parts, on a ball: a cap with a spot in it as hair with an eye, and the body under them. */
 import { describe, expect, it } from 'vitest';
 import { connect, neighboursOf, TriTree, type Vec3 } from '../src/index';
-import { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, lookAt, ownersOf, patchAt, planBits, seen, takeFrom } from '../src/planFix';
+import { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom } from '../src/planFix';
+import { regionTree } from '../src/regions';
 import { sphere } from './shapes';
 
 const R = 20, ball = connect(sphere(R, 80)), n = ball.indices.length / 3, near = neighboursOf(ball.indices, ball.positions.length / 3), tree = new TriTree(ball.positions, ball.indices);
@@ -143,4 +144,35 @@ it('looks at a part from the side it faces', () => {
   expect((way[0] * FRONT[0] + way[1] * FRONT[1] + way[2] * FRONT[2]) / R).toBeGreaterThan(0.99);
   expect(radiusMm).toBeLessThan(5);
   expect(lookAt(ball, new Uint8Array(n))).toBeNull();
+});
+
+describe('an edge that settles', () => {
+  // A groove all round the ball at 30 degrees up, and paint above it; as a sleeve on an arm, or hair on a head.
+  const grooved = connect((() => { const m = sphere(R, 120), p = m.positions; for (let i = 0; i < p.length; i += 3) { const up = Math.asin(Math.max(-1, Math.min(1, p[i + 2]! / R))), in0 = 1 - 0.03 * Math.exp(-(((up - 0.52) * R) ** 2) / 0.18); for (let k = 0; k < 3; k++) p[i + k]! *= in0; } return m; })());
+  const count2 = grooved.indices.length / 3, tree2 = new TriTree(grooved.positions, grooved.indices), middle2 = (t: number): Vec3 => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + grooved.positions[3 * grooved.indices[3 * t + c]! + k]! / 3, 0)) as Vec3;
+  const up = (t: number): number => { const c = middle2(t); return Math.asin(c[2] / Math.hypot(...c)) * R; }, area2 = (is: (t: number) => boolean): Uint8Array => Uint8Array.from({ length: count2 }, (_, t) => (is(t) ? 1 : 0));
+  const LINE = 0.52 * R, eyeAt: Vec3 = [0, -R * Math.cos(0.75), R * Math.sin(0.75)], isEye = (t: number): boolean => Math.hypot(...middle2(t).map((v, k) => v - eyeAt[k]!)) < 1.25;
+  const paint = Uint8Array.from({ length: 3 * count2 }, (_, i) => { const t = Math.floor(i / 3); return (isEye(t) ? [20, 20, 20] : up(t) > LINE ? [120, 60, 30] : [240, 200, 170])[i % 3]!; });
+  const regions = regionTree(grooved, paint), SETTLE = { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 };
+  const mm2 = (is: (t: number) => boolean): number => { let s = 0; for (let t = 0; t < count2; t++) if (is(t)) s += regions.triangleMm2[t]!; return s; };
+  it.each([0.7, 1.5])('goes to the groove from %d mm beside it, on both sides', (off) => {
+    for (const side of [-1, 1]) {
+      // Painted too far, or not far enough, over the front; the part had its right edge elsewhere.
+      const front = (t: number): boolean => middle2(t)[1] < 0, was = area2((t) => up(t) > LINE + (front(t) ? side * off : 0)), stroke = area2((t) => front(t) && Math.abs(up(t) - LINE) < 3);
+      const wrong = (on: Uint8Array): number => mm2((t) => (on[t] === 1) !== up(t) > LINE), out = settle(grooved, regions, [was], stroke, 0, SETTLE)[0]!;
+      expect(wrong(out)).toBeLessThan(wrong(was) / 3);
+      for (let t = 0; t < count2; t++) if (middle2(t)[1] > 4) expect(out[t]).toBe(was[t]);
+    }
+  });
+  it('never takes an eye away that lies beside the stroke', () => {
+    const spot = area2(isEye), hair = area2((t) => up(t) > LINE), stroke = area2((t) => Math.hypot(...middle2(t).map((v, k) => v - eyeAt[k]!)) < 3), size = mm2((t) => spot[t] === 1);
+    for (const part of [0, 1]) { const owner = ownersOf(settle(grooved, regions, [spot, hair], stroke, part, SETTLE), count2); expect(mm2((t) => owner[t] === 0)).toBeGreaterThan(size / 2); }
+  });
+  it('leaves a locked part as it is', () => {
+    const was = area2((t) => up(t) > LINE + 1.5), low = area2((t) => up(t) <= LINE + 1.5), stroke = area2((t) => Math.abs(up(t) - LINE) < 3), out = settle(grooved, regions, [was, low], stroke, 0, SETTLE, [1]);
+    expect(ownersOf(out, count2).every((o, t) => (o === 1) === (low[t] === 1))).toBe(true);
+  });
+  it('takes a stroke of the brush on it', () => {
+    expect(brushed(grooved, regions.neighbours, tree2, [0, -100, 0], [[0, 1, 0]], 2).includes(1)).toBe(true);
+  });
 });

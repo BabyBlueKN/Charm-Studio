@@ -6,6 +6,7 @@
  * the face has the skin under it as well. So what is taken off an eye goes to the face by itself.
  */
 import type { Vec3 } from './types';
+import { scaleOf, snapEdge, type RegionTree } from './regions';
 import type { TriTree } from './tree';
 
 interface Skin { positions: Float32Array; indices: Uint32Array }
@@ -119,6 +120,33 @@ export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, 
   });
   return on;
 }
+export interface SettleSizes { /** How far a hand slips, mm: the edge moves so far at most. */ slipMm: number; /** And at most this share of how wide a part is. */ widthShare: number; /** A part that would keep less than this share of itself is left as it was painted. */ keepShare: number }
+/**
+ * After a stroke of the brush, the edge of the part it was for settles into the groove or on the line of colour beside it (`snapEdge`): only where was
+ * painted, `area`, and a little round it. How far it may go follows from how wide the parts there are, so that an eye does not go under. The parts as
+ * they are then; as they were painted where nothing is found, or where a part would lose too much.
+ */
+export function settle(mesh: Skin, tree: RegionTree, masks: Masks, area: Uint8Array, part: number, { slipMm, widthShare, keepShare }: SettleSizes, locked: readonly number[] = []): (Uint8Array | null)[] {
+  const near = tree.neighbours, n = area.length, owner = ownersOf(masks, n), round = fromEdge(mesh, near, area, slipMm), may = Uint8Array.from(area, (v, t) => (v || round[t]! <= slipMm ? 1 : 0));
+  const there = new Set<number>([part]);
+  may.forEach((v, t) => { if (v && owner[t]! >= 0) there.add(owner[t]!); });
+  let band = slipMm;
+  for (const i of there) band = Math.min(band, widthShare * widthOf(mesh, near, Uint8Array.from(owner, (o) => (o === i ? 1 : 0)), slipMm / widthShare));
+  owner.forEach((o, t) => { if (locked.includes(o)) may[t] = 0; });
+  const on = Uint8Array.from(owner, (o) => (o === part ? 1 : 0)), now = snapEdge(tree, on, band * scaleOf(mesh.positions), may);
+  let out = giveTo(near, masks, Uint8Array.from(now, (v, t) => (v && !on[t] ? 1 : 0)), part);
+  out = takeFrom(mesh, near, out, Uint8Array.from(on, (v, t) => (v && !now[t] ? 1 : 0)), part);
+  const after = ownersOf(out, n), size = (of: Int32Array, i: number): number => of.reduce((s, o, t) => (o === i ? s + areaOf(mesh, t) : s), 0);
+  return [...there].some((i) => size(after, i) < keepShare * size(owner, i)) || locked.some((i) => after.some((o, t) => (o === i) !== (owner[t] === i))) ? masks.map((m) => m) : out;
+}
+/** How wide an area is where it is widest, mm; no more than `mostMm` is told. */
+export function widthOf(mesh: Skin, near: Int32Array, on: Uint8Array, mostMm: number): number {
+  let wide = 0;
+  const far = fromEdge(mesh, near, on, mostMm / 2, true);
+  for (let t = 0; t < on.length; t++) if (on[t]) { if (far[t] === Infinity) return mostMm; wide = Math.max(wide, far[t]!); }
+  return 2 * wide;
+}
+
 /** The triangle a ray meets first, from its outside; -1 for none. */
 export function seen(tree: TriTree, eye: Vec3, way: Vec3): number {
   let first = Infinity, hit = -1;
@@ -136,7 +164,7 @@ export function fromEdge(mesh: Skin, near: Int32Array, on: Uint8Array, mostMm: n
   const step = Math.max(mostMm / 200, 1e-3), rows: number[][] = Array.from({ length: Math.ceil(mostMm / step) + 2 }, () => []);
   const put = (t: number, edge: number): void => {
     const d = far(middle(mesh, t), onStretch(middle(mesh, t), corner(mesh, Math.floor(edge / 3), edge % 3), corner(mesh, Math.floor(edge / 3), (edge % 3) + 1)));
-    if (d > mostMm || d >= out[t]!) return;
+    if (d > mostMm || d >= out[t]! - 1e-5) return; // kept in 32 bits: without the margin the same way seemed shorter again and again
     out[t] = d;
     its[t] = edge;
     rows[Math.floor(d / step)]!.push(t);
