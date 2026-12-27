@@ -17,6 +17,7 @@ import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
+import { keepGap, touchedHere, touchNumber } from './touchFilament';
 
 /**
  * Prime tower footprint reserved when placing it. Bambu Studio sizes the real tower when slicing
@@ -342,11 +343,19 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // An opened file stays as its maker laid it, sunk into the plate on purpose or not: it is said, never moved or refused.
   for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
   if (off.length && !file) return { ok: false, issues };
+  // An opened file keeps the settings of its maker; in ours support never lies against the same material without a gap.
+  const settings = file ? plan.globalSettings : { ...plan.globalSettings };
+  if (!file) {
+    for (const o of objects) { o.settings = { ...o.settings }; o.ranges = o.ranges.map((r) => ({ ...r, settings: { ...r.settings } })); }
+    keepGap(settings, objects.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: filamentsOf([o], joined) })), processPreset, slots.map((s) => s.type));
+  }
+  /** The filament of the support, where it is another one, prints on this plate too. */
+  const touching = (on: readonly ObjectInput[]): number[] => (!file && touchedHere(on, { ...processPreset, ...settings }) ? [touchNumber(settings)] : []);
   // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
-    if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...later(k)]).size < 2) continue;
+    if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...touching(on), ...later(k)]).size < 2) continue;
     // Without a tower every part may have its own layers.
     if (noTower) continue;
     if (file) {
@@ -388,7 +397,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     process: processPreset,
     processName: plan.process.name,
     // From an opened file come all its settings; one that is as the profile has it is not a change.
-    processOverrides: file ? Object.fromEntries(Object.entries(plan.globalSettings).filter(([k, v]) => !sameSetting(v, processPreset[k]) && String(v) !== `${String(processPreset[k])}%`)) : plan.globalSettings,
+    processOverrides: file ? Object.fromEntries(Object.entries(plan.globalSettings).filter(([k, v]) => !sameSetting(v, processPreset[k]) && String(v) !== `${String(processPreset[k])}%`)) : settings,
     filaments: fil,
     bedType: printer.bedType,
     bambuVersion: BAMBU_STUDIO_VERSION,
@@ -424,7 +433,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const towerX: string[] = [], towerY: string[] = [];
   for (let k = 0; k < plates.length; k++) {
     const pf = footprints.filter((_, i) => objectPlate[i] === k);
-    const multi = !noTower && !inTurn?.has(k) && new Set([...filamentsOf(objects.filter((_, i) => objectPlate[i] === k), joined), ...later(k)]).size > 1;
+    const here = objects.filter((_, i) => objectPlate[i] === k), multi = !noTower && !inTurn?.has(k) && new Set([...filamentsOf(here, joined), ...touching(here), ...later(k)]).size > 1;
     const def: [number, number] = bed ? [bed.x0 + (fx ?? 0.644) * (bed.x1 - bed.x0), bed.y0 + (fy ?? 0.977) * (bed.y1 - bed.y0)] : [15, 220];
     const own = file?.plates[k]?.tower;
     let pos: [number, number] | null = own ? [...own] : def;
@@ -449,6 +458,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   let outside: (number | null)[] | undefined;
   if (second !== null) {
     outside = outsideFilaments(plates, forEstimate.filaments, works!);
+    // Where the parts leave the second nozzle free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
+    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && filamentsOf(on, joined).length === 1) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
     // What the project says for all its plates is what the first one has.
     projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);

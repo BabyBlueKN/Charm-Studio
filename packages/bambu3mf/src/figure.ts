@@ -14,6 +14,7 @@ import { boundsOf, holdOf, joinedFoot } from './hold';
 import { headRoom, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { shapeLayers, type ShapeLayers } from './shapeLayers';
+import { mayTouch, touchSettings } from './touchFilament';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED, type PartInput } from './writer';
@@ -36,6 +37,8 @@ export interface FigureInput extends FigureWay {
   alone?: boolean;
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
+  /** Of `filaments`, the one for the layers of Bambu Studio's support that a part lies on: of another material, so that no gap is needed. Not for parts printed one after another. */
+  touch?: number;
   /** What the purge pieces are; without, plain blocks. */
   shape?: PieceShape;
   /** One after another, but without purge pieces. */
@@ -46,7 +49,7 @@ export interface FigureInput extends FigureWay {
   /** It is a problem when a post that is asked for (`thin_post`) would not help or has no room. Without, the part is laid without it. */
   needPost?: boolean;
 }
-export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[] });
+export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null });
 
 const fail = (message: string): FigureResult => ({ ok: false, issues: [{ severity: 'error', message }] });
 
@@ -115,7 +118,7 @@ function tinyOf(p: FigurePart): TinyColour[] {
   return known;
 }
 
-export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
+export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, touch, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
   const hexes = filaments.map((f) => f.hex), given = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
   const own = given.map((p) => cradled(standsAlone(inTurn || way.own?.follow_layers === '1' ? inside(p) : p))), parts = own.map((o) => o.part), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
@@ -127,6 +130,13 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
     return [...used].sort((a, b) => a - b);
   });
   const used = [...new Set(usedBy.flat())].sort((a, b) => a - b);
+  // Support that a part brings itself is printed with the part.
+  const touched = parts.map((p) => !!touch && p.support !== false), touching = touched.some(Boolean);
+  if (touch) {
+    if (inTurn) return fail('Support with a contact of another filament needs the parts printed layer by layer.');
+    if (!mayTouch(filaments[touch - 1]?.type ?? '', used.map((f) => filaments[f - 1]?.type ?? ''))) return fail('That filament would stick to the parts. Choose another one for the contact of the support.');
+    if (touching) used.push(touch);
+  }
   if (used.some((f) => !filaments[f - 1])) return fail('A part has a colour without a filament.');
   if (used.length > MOST_PAINTED) return fail(`Bambu Studio takes at most ${MOST_PAINTED} colours. Choose fewer colours.`);
   const numberOf = (f: number): number => used.indexOf(f) + 1, slots = used.map((f, i) => ({ ...filaments[f - 1]!, id: `colour-${i + 1}` }));
@@ -144,10 +154,12 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   });
   const planned = planFigure(catalog, printerId, way, features, parts.flatMap((p): Pick<FigurePart, 'support' | 'brimMm' | 'own'>[] => (p.beside ? [p, { support: false, ...(p.brimMm && { brimMm: p.brimMm }) }] : [p])));
   if (!planned.ok) return fail(planned.error);
-  const { plan } = planned;
+  // These belong together, so nothing that was changed by hand is left among them.
+  const forced = touching ? touchSettings(numberOf(touch!)) : {}, without = <T extends object>(s: T): T => Object.fromEntries(Object.entries(s).filter(([k]) => !(k in forced))) as T;
+  const plan = touching ? { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...forced }, objects: planned.plan.objects.map((o) => ({ ...o, settings: without(o.settings), ranges: o.ranges.map((r) => ({ ...r, settings: without(r.settings) })) })) } : planned.plan;
 
   // On a plate with a prime tower all parts need the same layers: there they stay even.
-  const several = usedBy.filter((u) => u.length > 1).length, follows = (i: number): boolean => way.own?.follow_layers === '1' && (!!inTurn || !!apart || usedBy[i]!.length === 1 || several === 1), shaped = new Map<number, ShapeLayers>();
+  const several = usedBy.filter((u) => u.length > 1).length, follows = (i: number): boolean => way.own?.follow_layers === '1' && !touching && (!!inTurn || !!apart || usedBy[i]!.length === 1 || several === 1), shaped = new Map<number, ShapeLayers>();
   const shapedOf = (i: number): ShapeLayers | null => {
     const p = footed[i]!, evenTops = layersOfPart(presets, plan, boxes[i]!);
     // What is one layer high has nothing to follow.
@@ -174,7 +186,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   const withPosts = footed.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
   const boxesWith = withPosts.map(boxOfAll);
   const room = headRoom(presets, plan.machinePreset.name), build = (alone: boolean, posted: boolean): FigureResult => {
-    const around = posted ? boxesWith : boxes, laid = layOut({ parts: posted ? withPosts : footed, boxes: around, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
+    const around = posted ? boxesWith : boxes, laid = layOut({ parts: posted ? withPosts : footed, boxes: around, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }) });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);
@@ -182,7 +194,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       return fail(laid.why === 'piece' ? `${names.join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${model.name} together with the purge piece. Save it layer by layer, or cut ${one ? 'it' : 'them'} smaller first.`
         : `${names.join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${model.name}. Cut ${one ? 'it' : 'them'} smaller first.`);
     }
-    const { plateOf, meshes, extra, plates, turns, order, info } = laid;
+    const { plateOf, meshes, extra, turns, order, info } = laid, plates = laid.plates.map((l, k) => (parts.some((_, i) => touched[i] && plateOf.get(boxes[i]!.id) === k) ? [...l, touch!] : l));
     // As tall as all that is printed in it now: its post or purge piece may end a little above the part.
     const profiles = new Map(boxes.flatMap(({ id }, i) => { const s = shapedOf(i); if (!s) return []; const { lo, hi } = boundsOf([meshes.get(id)!, ...(extra.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)]); return [[id, endAt(s.profile, hi[2]! - lo[2]!)] as const]; }));
     // Printed one after another, the parts go in the order of the project.
@@ -201,12 +213,12 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       },
       catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
     });
-    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), tiny: given.map(tinyOf), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (shapedOf(i) ? [] : [i])) }), holds: footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults, p.support !== false && !p.with)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, given: used, ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), tiny: given.map(tinyOf), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (shapedOf(i) ? [] : [i])) }), holds: footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults, p.support !== false && !p.with)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const saved = (posted: boolean): FigureResult => {
     const together = build(!!apart && !inTurn, posted);
     // A plate with several colours also needs room for a prime tower: then each has a plate, and lies in its corner where the middle leaves none.
-    return together.ok || inTurn || apart || !usedBy.some((u) => u.length > 1) ? together : build(true, posted);
+    return together.ok || inTurn || apart || !(touching || usedBy.some((u) => u.length > 1)) ? together : build(true, posted);
   };
   // A post without room does not keep its part from being printed.
   const r = saved(true);

@@ -19,5 +19,6 @@ export { cradleFor, TOUCHES, hangingHidden, type Cradled, type CradleRules, type
 export { shapeLayers, topsOfProfile, type ShapeLayers, type ShapeLayerRules } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';
+export { materialOf, mayTouch } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
 export { liesFlat } from './cradle';

@@ -1507,6 +1507,21 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
 
 /**
+ * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
+ * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
+ * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.
+ * - `sameLeastMm`: with the same material no gap may be smaller, else the support is welded on; `sameUsualMm` is taken where the profile has none.
+ */
+export const touchFilamentDefaults = {
+  pairs: [['PLA', 'PETG']],
+  settings: {
+    support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
+    support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',
+  },
+  sameLeastMm: 0.05, sameUsualMm: '0.2',
+} as const;
+
+/**
  * Hidden faces of a figure's parts in a colour that shows at their own height (packages/bambu3mf/src/hiddenColour.ts). `keepMm`: so much of its own colour
  * is left under a lighter skin, three walls of a 0.4 mm nozzle: a careful guess (owner's project, 2026-12-27). NOT TESTED in print; what it saves was sliced.
  */
