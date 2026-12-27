@@ -181,3 +181,43 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   expect(again.filter((i) => /hair/i.test(i.name) && i.on)).toHaveLength(1);
   expect(first.length).toBeGreaterThan(3);
 });
+
+test('after the cut one part is changed and only that is cut again; Undo brings the old one back', async ({ page }) => {
+  await plan(page);
+  // Three parts, to keep it short.
+  for (const row of await id(page, 'plan-item').all()) {
+    const name = await row.locator('.plan-name').inputValue(), box = row.getByRole('checkbox').first();
+    if ((await box.isEnabled()) && (await box.isChecked()) !== /sleeve|Hair$/.test(name)) await box.click();
+  }
+  await id(page, 'plan-cut').click();
+  await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  const parts = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string), s = useModel.getState(); return s.now.parts.map((p: { key: string; volumeMm3: number }) => [s.names[p.key] ?? '', p.key, p.volumeMm3]) as [string, string, number][]; }), was = await parts();
+  await side(page, 'cut', 'model-auto');
+  await id(page, 'walk-cut').click();
+  await expect(id(page, 'walk')).toBeVisible();
+  await settled(page);
+  await expect(id(page, 'walk-recut')).toHaveText(/Done/);
+  await goTo(page, 'Left sleeve');
+  await id(page, 'walk-edge').fill('-0.6');
+  await id(page, 'walk-edge').press('Enter');
+  await settled(page);
+  await expect(id(page, 'walk-recut')).toHaveText(/Cut 1 again/);
+  // Escape does not throw the correction away.
+  await page.locator('.parts-canvas').focus();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'walk')).toBeVisible();
+  await shot(page, 'recut');
+  await id(page, 'walk-recut').click();
+  await expect(id(page, 'walk')).toHaveCount(0, { timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 300_000 });
+  await expect(id(page, 'model-problem')).toHaveCount(0);
+  const now = await parts(), of = (l: typeof was, n: string) => l.find((p) => p[0] === n)!;
+  expect(now).toHaveLength(was.length);
+  for (const n of ['Hair', 'Right sleeve']) expect(of(now, n)).toEqual(of(was, n));
+  expect(of(now, 'Left sleeve')).not.toEqual(of(was, 'Left sleeve'));
+  await shot(page, 'recut-done');
+  await page.locator('.parts-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
+});
