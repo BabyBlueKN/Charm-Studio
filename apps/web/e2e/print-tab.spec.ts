@@ -159,6 +159,7 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   await id(page, 'project-order').selectOption('layers');
   same(await file(page, 'project-save'), together);
   // What is chosen there is what the page has.
+  await expect(id(page, 'project-unchecked')).toHaveText('Not checked for parts that begin in the air.');
   await id(page, 'project-save').scrollIntoViewIfNeeded();
   await id(page, 'to-print').last().click();
   await expect(id(page, 'print-order-layers')).toHaveAttribute('aria-checked', 'true');

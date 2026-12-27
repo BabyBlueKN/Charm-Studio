@@ -4,6 +4,7 @@
 
 - **Save on the Print page checks the layers first**, on the computer with Bambu Studio: every plate, and with two printers the plates of both. Nothing found: the very file that was looked at is saved, without another press. Something that may spoil the print or a place: that is said first, with the button that puts it right and "Save anyway". Support marks, tips that may stay soft and waste are in the list but hold up nothing. A result counts only for exactly the same choices.
 - Where the check cannot run (no Bambu Studio here, too large, too long), the file is saved and it says **"This file was not checked"** and why. Stopped by hand, it waits for "Save anyway".
+- The save step on the phone and the older window "Colours and filaments" save without this check. Both now say so in one line, **"Not checked for parts that begin in the air."**, with a way to the Print page.
 - **Two printers** can now show their layers too, each with its own time.
 - **"Look at these"** on the Print page now also finds small pieces of a layer that begin with nothing below them, or as a speck on support alone, and stay alone for several layers. The line names the part and says what to do: "Eye starts in the air: lay it flat or hold it". On a small part, up to 20 mm, it is among the worst faults, since the nozzle can pull all of it along.
 - For a split model there is one button, **Lay it flat**, where the part does not lie like that already. It turns the very part that is meant, also where two have the same name.
@@ -22,5 +23,5 @@
 - **A label of ours comes back:** a plate with the numbers 1001 and 1002 written into it was sliced with Bambu Studio 02.09.02.65, and its lines carry exactly these.
 - `packages/bambu3mf/test/labels.test.ts`, `writer.test.ts`, `sliceClient.test.ts`, `lookFor.test.ts`, `looks.test.ts`: the name by label also where another part is in that place, two of one name, none on the page, no label.
 - `e2e/print-look.spec.ts`: Save looks first, one and two printers, "Save anyway", stopped, and what cannot be looked at.
-- **Not looked at:** the save step on the phone and the older window "Colours and filaments" still save without this check.
+- `e2e/phone-print.spec.ts`, `e2e/print-tab.spec.ts`: the line in both places, the way to the Print page, and that it goes once the layers are shown.
 - **Not tested:** a print that shows the limits are right.

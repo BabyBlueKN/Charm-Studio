@@ -13,7 +13,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
 import { noSupportNow, partNamed, useModel } from './model';
-import { ToPrint } from '../ui/ToPrint';
+import { NOT_LOOKED, ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { pieceSentence } from '../print/pieceShapes';
 import { chooseOrder, useOrder, usePieceShape, useSplitPrinter, type Order } from './plates';
@@ -68,6 +68,7 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
       )}
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
       <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : said ?? ''}</p>
+      <p className="hint" data-testid="project-unchecked">{NOT_LOOKED}</p>
       <ToPrint />
     </>
   );
