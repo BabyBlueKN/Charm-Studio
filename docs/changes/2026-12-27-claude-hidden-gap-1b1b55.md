@@ -4,7 +4,7 @@
 
 Parts that were cut from one another had the same room everywhere, so a large curved joint could touch deep inside while its visible seam still stood open. New cuts of every kind (flat, along a line, round a limb, pulled off, tapered, band) now have a narrow band along the seam that is snug, and a little more room behind it: 0.2 mm on flat joints, up to 0.38 mm in large bowls. The room is taken from the hidden face of the part that stays. Skin that is seen does not change.
 
-The room is made last, when parts are checked, saved or sent to Print, and it goes by how each part lies then. A part that is printed on the face of its joint keeps that face flat and the other part gives the room. When a part is turned, laid another way or cut again, this is worked out anew by itself. Where both parts lie on the joint it stays snug. It can be stopped while it works, and nothing is worked out twice.
+The room is made last, when parts are checked, saved or sent to Print, and it goes by how each part lies then. A part that is printed on the face of its joint keeps that face flat and the other part gives the room. When a part is turned, laid another way or cut again, this is worked out anew by itself. Where both parts lie on the joint it stays snug. It can be stopped while it works, and nothing is worked out twice. A part has the same room whether its support is joined to it or only touches it.
 
 No wall gets thinner than 0.8 mm for it, at the seam as well; only the pointed edge of a part, right at the seam, may give a hair. Thin sheets that belong to the model are never touched. Joints under 6 mm across and pressed-in parts stay as they were. The message after saving counts the joints that stayed snug and says why. Large joints are worked on piece by piece, so that figures up to 1500 mm fit into memory. Peg tips of parts pulled straight off are bevelled. Splits and connectors saved before keep their numbers and come out as they did (cleanup 19 for new ones).
 
@@ -27,6 +27,8 @@ Even room: a flat face of 150 mm made of two triangles touched inside at 0.12 mm
 On six local figures at print size, 105 joints were measured before and after. 42 got room, 2 had nowhere for it, and the rest were too small or are pressed in, both as before. None failed. On the one figure measured with both versions, spots thinner than 0.8 mm that were carved fell from 10.2 to 0.3 mm2. On all six together 10 mm2 are left, at most 1.5 mm2 in one joint and 0.03 to 0.1 mm deep where looked at: nearly all of it the pointed edge right at a seam, where skin and joint face run together and every part tapers to nothing. The check leaves that edge out; elsewhere at most 0.05 mm2 is left in a joint, or it gets no room.
 
 A part that lies on its joint while it prints keeps that face flat, and the other part gives the room. On one local figure the first layer of that part stays 950 mm2, as split; with the room cut out of that part instead it would shrink to 304 mm2 (calculated, not sliced).
+
+Support that only touches: one part printed both ways has the same hidden faces to 0.03 mm, with 0.20 mm of room either way, also where the support has to be joined after all. A part asked for in a form the room was not made for is refused, not saved snug. Both tests fail without the fix.
 
 The added processor time is 33 to 190 s for a figure, measured joint by joint on finished parts; the cuts of such a figure take 850 to 3,500 s.
 
