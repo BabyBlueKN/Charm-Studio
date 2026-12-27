@@ -5,7 +5,7 @@ import { coloursOf, bitmapOf, decode } from '../state/modelColours';
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { looseHoldDefaults, magnetDefaults, propDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { contactTestDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
@@ -29,7 +29,7 @@ import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, sna
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
-import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { contactPiece, FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
@@ -1544,6 +1544,11 @@ const api = {
   async fitPiece(): Promise<{ positions: Float32Array; indices: Uint32Array }[]> {
     const D = splitterDefaults, { block, plugs } = fitPiece(await ready(), D.pegs.testGapsMm, D.pegs, D.fitTest), parts = [block, ...FIT_KINDS.map((k) => plugs[k])].map(({ positions, indices }) => ({ positions, indices }));
     return Comlink.transfer(parts, parts.flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
+  },
+  /** The test piece for how our own support holds (W-65): blocks with a letter, each held in another way. */
+  async contactPiece(): Promise<{ letter: string; part: TriMesh; support: TriMesh | null }[]> {
+    const blocks = contactPiece(await ready(), { ...propDefaults.sizes, ...propDefaults.filaments.PLA }, { ...contactTestDefaults, wallMm: shellWayDefaults.wallMm, crestMm: shellWayDefaults.crestMm }).map(({ letter, part, support }) => ({ letter, part: { positions: part.positions.slice(), indices: part.indices.slice() }, support: support && { positions: support.positions.slice(), indices: support.indices.slice() } }));
+    return Comlink.transfer(blocks, blocks.flatMap((b) => [b.part, ...(b.support ? [b.support] : [])]).flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
   },
   /** A block with a hole for each gap round the one a joint has, and two pegs as thick as its own to try in them. */
   async testPiece(like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {

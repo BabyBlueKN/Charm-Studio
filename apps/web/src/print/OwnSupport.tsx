@@ -16,7 +16,7 @@ export function comesOff({ asked, made }: CradleSaid): string {
     ...(slicerToo ? ['Bambu Studio supports the rest.'] : []),
   ].join(' ');
 }
-export function OwnSupport({ parts, disabled, onSet }: { parts: readonly AidedPart[]; disabled: boolean; onSet: (keys: readonly string[], on: boolean) => void }) {
+export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly AidedPart[]; disabled: boolean; onSet: (keys: readonly string[], on: boolean) => void; /** Saves the test piece for how support holds. */ onTest: () => void }) {
   const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.said.asked);
   if (!list.length) return null;
   return (
@@ -24,7 +24,7 @@ export function OwnSupport({ parts, disabled, onSet }: { parts: readonly AidedPa
       'Solid support from the plate up, only under faces that are hidden once the parts are together. It keeps clear of faces that show.',
       'It stands on one wide foot with a brim, and thin necks hold the part. A part that would hold badly stands on it a little above the plate.',
       'Only a part that would tip over is also touched where it shows, by a few tips that are not joined to it.',
-      'Not yet proven by a print.',
+      'The test piece has blocks with letters, each held in another way: about 23 g and 70 minutes in PLA. It shows which way comes off cleanly.',
     )}</HelpMark>}>
       {off.length > 1 && <button type="button" className="btn" disabled={disabled} data-testid="own-support-all" onClick={() => onSet(off.map((p) => p.key), true)}>Use it for {off.length === list.length ? `all ${off.length}` : `the other ${off.length}`}</button>}
       <ul className="hold-rows">
@@ -34,7 +34,7 @@ export function OwnSupport({ parts, disabled, onSet }: { parts: readonly AidedPa
           </li>
         ))}
       </ul>
-      <p className="print-hint">Not yet proven by a print.</p>
+      <p className="print-hint">Not yet proven by a print. <button type="button" className="link-btn" disabled={disabled} data-testid="own-support-test" onClick={onTest}>Save a test piece</button></p>
     </Group>
   );
 }

@@ -123,6 +123,8 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!).split('<object ').find((o) => o.includes('Support of our own'))!;
   expect(cfg).toContain('Joined foot of the support');
   expect(cfg).toContain('key="brim_type" value="outer_only"');
+  const [piece] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'own-support-test').click()]);
+  expect(strFromU8(unzipSync(readFileSync((await piece.path())!))['Metadata/model_settings.config']!)).toContain('value="G, support"');
   await row.getByRole('checkbox').uncheck();
   await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '0', { timeout: 90_000 });
 });
