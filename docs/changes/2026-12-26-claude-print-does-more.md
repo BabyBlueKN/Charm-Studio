@@ -11,7 +11,7 @@
 - **Learned from a real print:** the tab warns of a colour in thin stripes or spots, which may print with holes and blobs, and advises parts of their own. Our own support is not offered for small pieces that can lie flat, and it says so where a small piece is hard to free from support.
 - **One job for everything:** room on the plate and for the print head, the prime tower, the list of layers, the picture, the figures and the file now all count the parts with their supports, feet, brims, posts and purge pieces. What would reach over the edge of the plate is no longer saved; in an opened file it is said.
 - **Never joined without asking:** where our support should only touch a part but cannot, the tab names the part and asks how to hold it.
-- **Show it:** the warning about a part that may come off has a button that brings the part and its plate, near and marked. With several, each press goes to the next. What was said once about joined support ends when the support, the cut or the way it holds changes.
+- **Show it:** the warning about a part that may come off has a button that brings the part and its plate, near and marked. With several, each press goes to the next; the only part on a plate is marked too, and where the browser shows no 3D there is no such button. What was said once about joined support ends when the support, the cut or the way it holds changes.
 - **Opened files:** a part that would start in the air is named before the file is saved, as one below the plate was already.
 - **Less to scroll:** the list of slots is near the top, details of support are closed, and "Before you print" is closed once it was read.
 - **Fixed:** the layer view showed wrong colours when a plate did not start with filament 1.

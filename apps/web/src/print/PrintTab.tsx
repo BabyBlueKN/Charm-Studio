@@ -78,7 +78,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   /** The part that was asked for: on its plate, near and marked. */
-  const [seen, setSeen] = useState<{ part: string } | null>(null);
+  const [seen, setSeen] = useState<{ part: string } | null>(null), [noView, setNoView] = useState(false);
   const showPart = (part: string | null): void => {
     const on = part !== null && plates.find((p) => p.parts.some((q) => q.id === part));
     setSeen(on ? { part } : null);
@@ -122,7 +122,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         <div className="print-stage">
           {layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} />}
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} onLost={() => setNoView(true)} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
         </div>
@@ -151,7 +151,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
               {!fresh && before}</div>
           )}
           {!saving.said && <NeedWarning needs={needs} />}
-          {!saving.said && <ShowPart.Provider value={showPart}>{saving.warn}</ShowPart.Provider>}
+          {!saving.said && <ShowPart.Provider value={noView ? null : showPart}>{saving.warn}</ShowPart.Provider>}
           <WaitingHere subject={subject} />
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <div className="print-buttons">

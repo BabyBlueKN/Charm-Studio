@@ -7,8 +7,8 @@ import { Problem } from '../ui/Problem';
 /** `feet`: whether a joined foot can be made for it: only a figure's parts have a place for one. */
 /** `part`: its id on the plates that are drawn. */
 export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean }
-/** Shows a part on its plate, by its id there; null: none any more. */
-export const ShowPart = createContext<(part: string | null) => void>(() => {});
+/** Shows a part on its plate, by its id there; null: none any more. Without it there is no picture to show it in. */
+export const ShowPart = createContext<((part: string | null) => void) | null>(null);
 export const weakOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => !p.hold.fine);
 /** Those that something can still be added to. */
 export const helpable = (weak: readonly HeldPart[]): HeldPart[] => weak.filter((p) => !p.hold.has.brimMm || (p.feet && p.hold.need === 'foot' && !p.hold.has.foot));
@@ -27,9 +27,9 @@ export function HoldCheck({ parts, disabled, onFix, onRemove }: { parts: readonl
   const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok');
   if (weak.length) return (
     <Problem severity="warning" testId="hold-warning" message={weakWords(weak)}>
-      {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
+      {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
       {/* With several, each press goes to the next one. */}
-      <button type="button" className="link-btn" data-testid="hold-show" onClick={() => { setLast(next!.key); show(next!.part); }}>{weak.length > 1 ? `Show ${next!.name}` : 'Show it'}</button>{' '}
+      {show && <button type="button" className="link-btn" data-testid="hold-show" onClick={() => { setLast(next!.key); show(next!.part); }}>{weak.length > 1 ? `Show ${next!.name}` : 'Show it'}</button>}{' '}
       <HelpMark name="Why may it come off?" testId="hold-why">{helpLines(
         ...weak.map(whyWords),
         'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
