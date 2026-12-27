@@ -1,9 +1,10 @@
 /** What other parts of the app ask of learning and tell it (W-72): made-up models and prints only. */
 import { beforeEach, describe, expect, it } from 'vitest';
+import { joinShared, LearningRecord, noShared, type Decision, type Shared } from '@charm-studio/learning';
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
-const { decisionsKept, forget, LINE_SMOOTH, setLearning, startValue } = await import('./learning');
+const { decisionsKept, forget, learnedAnswer, LINE_SMOOTH, photoKey, setLearning, startValue, takeLearned } = await import('./learning');
 const { answerPrint, askAbout, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
 const { entryWords, fromWords, usedLines } = await import('./learnedLines');
 
@@ -39,9 +40,73 @@ describe('how a print came out', () => {
     print('a', 12, 'well', 2);
     expect(decisionsKept()).toHaveLength(5);
     takeBack(askAbout({ id: 'a', name: '', materials: [], at: 2 }));
+    // The one the last answer took the place of is about another print, so it stays.
     expect([decisionsKept().length, usePrintAsk.getState().ask]).toEqual([3, null]);
     takeBack(null);
     expect(decisionsKept()).toHaveLength(3);
+  });
+  /** The phone, joined with this computer through `folder`. */
+  const phone = () => {
+    let text: string | null = null, folder: Shared = noShared;
+    const r = new LearningRecord({ read: () => text, write: (t) => { text = t; } });
+    const via = (take: (s: Shared) => boolean, answer: (s: Shared) => Shared | null) => { take(folder); const a = answer(folder); if (a) folder = joinShared(folder, a)!; };
+    return { r, meet: () => { for (let i = 0; i < 2; i++) { via((s) => r.take(s), (s) => r.answer(s)); via(takeLearned, learnedAnswer); } } };
+  };
+  const said = (of: string, kept: string, when: number): Decision => ({ about: 'print-surface', of, when, app: '1.0.0', situation: { case: of }, usual: 'smooth', proposed: 'smooth', kept, from: 'print' });
+  it('Undo takes back only what was answered here: the answer of the phone that won stays', () => {
+    const p = phone();
+    print('a', 12, 'came-loose', 1);
+    const { of } = decisionsKept()[0]!;
+    p.meet();
+    p.r.keep(said(of, 'on-top', Date.now() + 5000));
+    p.meet();
+    expect(decisionsKept().map((d) => d.kept)).toEqual(['on-top']);
+    takeBack(of);
+    p.meet();
+    expect([decisionsKept().map((d) => d.kept), p.r.decisions().map((d) => d.kept)]).toEqual([['on-top'], ['on-top']]);
+  });
+  it('Undo brings back what stood there before, on both, whether or not the phone heard of it', () => {
+    for (const heard of [false, true]) {
+      forget();
+      const p = phone(), of = askAbout({ id: 'a', name: '', materials: [], at: 1 })!;
+      p.r.keep(said(of, 'on-top', 1000));
+      p.meet();
+      expect(answerPrint('came-loose')).not.toBeNull();
+      if (heard) p.meet();
+      takeBack(of);
+      expect(decisionsKept().map((d) => d.kept)).toEqual(['on-top']);
+      p.meet();
+      expect([decisionsKept().map((d) => d.kept), p.r.decisions().map((d) => d.kept)]).toEqual([['on-top'], ['on-top']]);
+    }
+  });
+  it('Undo finds its own answer also when the record was shared after it was given', () => {
+    const p = phone(), of = askAbout({ id: 'a', name: '', materials: [], at: 1 })!;
+    answerPrint('well');
+    p.meet();
+    expect(p.r.decisions()).toHaveLength(2);
+    takeBack(of);
+    p.meet();
+    expect([decisionsKept(), p.r.decisions()]).toEqual([[], []]);
+  });
+  it('a photo is for one answer: not for a newer one of the phone', () => {
+    const p = phone(), of = askAbout({ id: 'a', name: '', materials: [], at: 1 })!, key = answerPrint('well');
+    p.meet();
+    expect(decisionsKept().map(photoKey)).toContain(key);
+    p.r.keep(said(of, 'on-top', Date.now() + 5000));
+    p.meet();
+    expect(decisionsKept().map(photoKey)).toEqual([null]);
+  });
+  it('one figure for two printers waits twice, and each has its own answer', () => {
+    notePrintFacts('fig a1', { printer: 'Test One' });
+    notePrintFacts('fig x2', { printer: 'Test Two' });
+    const [one, two] = ['fig a1', 'fig x2'].map((id) => { const of = askAbout({ id, name: 'Same figure', materials: [], at: 7 })!; answerPrint(id === 'fig a1' ? 'came-loose' : 'well'); return of; });
+    expect(one).not.toBe(two);
+    const now = () => decisionsKept().map((d) => `${d.situation.printer} ${d.kept}`).sort();
+    expect(now()).toEqual(['test-one came-loose', 'test-two held', 'test-two smooth']);
+    // The question about the second one is still open when the first is taken back.
+    askAbout({ id: 'fig x2', name: 'Same figure', materials: [], at: 7 });
+    takeBack(one!);
+    expect([now(), usePrintAsk.getState().ask?.of]).toEqual([['test-two held', 'test-two smooth'], two]);
   });
   it('a side of a design finds the facts of the design; nothing is asked while learning is off', () => {
     notePrintFacts('d1', { grip: 3 });

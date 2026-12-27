@@ -14,7 +14,7 @@ import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type T
 import { fitsOutside, takeFits } from '../printing/fitResults';
 import { toast } from './app';
 import { fitsFile, isShapeId, newerFits, readFits, type Fits } from './joinLists';
-import { canShareLearned, learnedAnswer, learnedOutside, takeLearned } from './learning';
+import { canShareLearned, fitsLearned, learnedAnswer, learnedOutside, takeLearned } from './learning';
 import { shapeMarks, shapesOutside, shapeText, takeShapes } from './shapeLibrary';
 import { ask, Told } from './sharedAsk';
 
@@ -39,6 +39,7 @@ const PART = 4 * 2 ** 20;
 let seen: { mark: string; there: Entries<Filament> } | null = null;
 class Unreadable extends Error {}
 class Unsaved extends Error {}
+class Overfull extends Error {}
 async function askStock(mine: Entry<Filament>[]): Promise<Entries<Filament>> {
   const a = await ask<{ mark: string; same?: true; bad?: BadLine[] } & Partial<TableFault>>('/filaments', { ...toSend(FILAMENTS, mine), ...(seen && !mine.length && { mark: seen.mark }) });
   if (a.same && seen) return seen.there;
@@ -83,6 +84,7 @@ export async function matchLearned(): Promise<void> {
   let there = read(answer);
   for (let i = 0; i < ROUNDS; i++) {
     if (!canShareLearned()) return;
+    if (!fitsLearned(there)) throw new Overfull();
     // What this browser could not note must not be sent: it would not know later what it shared, and could not remove it for the others.
     if (!takeLearned(there)) throw new Unsaved();
     const more = learnedAnswer(there);
@@ -161,7 +163,7 @@ export function matchLists(kind: ListKind): Promise<void> {
       await match[kind]();
     } catch (e) {
       // A window that keeps no shapes has none to join; My shapes says so itself.
-      trouble = e instanceof ShapesBlockedError ? null : e instanceof Unsaved ? 'unsaved' : e instanceof ShapesFullError || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
+      trouble = e instanceof ShapesBlockedError ? null : e instanceof Unsaved ? 'unsaved' : e instanceof ShapesFullError || e instanceof Overfull || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
     }
     if (useLists.getState()[kind] !== trouble) useLists.setState({ [kind]: trouble });
     if (trouble) once.delete(kind);

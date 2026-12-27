@@ -6,14 +6,14 @@ const one = (over: Partial<Decision> = {}): Decision => ({ about: 'line-width', 
 /** Of one device, numbered in this order. `more`: what it saw beside them. */
 const from = (by: string, decisions: Decision[], more: Record<string, number> = {}): Shared => ({ decisions: decisions.map((d, i): Entry => ({ ...d, by, n: i + 1 })), seen: { ...more, [by]: decisions.length } });
 /** What two devices do when they meet at the folder. */
-const meet = (there: Shared, ...devices: LearningRecord[]): Shared => devices.reduce((at, r) => { r.take(at); const more = r.answer(at); return more ? joinShared(at, more) : at; }, there);
+const meet = (there: Shared, ...devices: LearningRecord[]): Shared => devices.reduce((at, r) => { r.take(at); const more = r.answer(at); return more ? joinShared(at, more)! : at; }, there);
 
 describe('the record of two devices', () => {
   it('takes the entries of both, the newest of each thing, in whatever order they come', () => {
     const a = from('d-a', [one(), one({ of: 'p-2', when: 5 })]), b = from('d-b', [one({ when: 2000, kept: 2 }), one({ about: 'print-minutes', from: 'print' })]);
-    const all = joinShared(a, b);
+    const all = joinShared(a, b)!;
     expect(all.decisions.map((d) => [d.about, d.of, d.kept])).toEqual([['line-width', 'p-2', 1.4], ['print-minutes', 'p-1', 1.4], ['line-width', 'p-1', 2]]);
-    expect(joinShared(joinShared(b, a), b)).toEqual(all);
+    expect(joinShared(joinShared(b, a)!, b)).toEqual(all);
     // At the same time the same one wins on both devices.
     const x = from('d-a', [one({ kept: 3 })]), y = from('d-b', [one({ kept: 4 })]);
     expect(joinShared(x, y)).toEqual(joinShared(y, x));

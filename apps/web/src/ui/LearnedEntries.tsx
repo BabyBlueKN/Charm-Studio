@@ -1,7 +1,7 @@
 /** Under What I learned (W-72): results from outside, and each entry it goes by with where it is from, one by one to remove. */
 import { useEffect, useRef, useState } from 'react';
 import { EVIDENCE_MAX } from '@charm-studio/learning';
-import { decisionsKept, forget, isLearning, useLearning } from '../state/learning';
+import { decisionsKept, forget, isLearning, photoKey, useLearning } from '../state/learning';
 import { bringIn } from '../state/learnedUse';
 import { entryWords, fromWords } from '../state/learnedLines';
 import { photoOf, tidyPhotos } from '../state/printPhotos';
@@ -51,10 +51,10 @@ export function LearnedEntries({ say }: { say: Say }) {
       {open && (
         <ul className="learned-each" data-testid="learned-entries">
           {shown.map((d) => {
-            const key = `${d.about}|${d.of}`, text = entryWords(d, (mm) => lengths.len(mm));
+            const key = `${d.about}|${d.of}`, photo = photoKey(d), text = entryWords(d, (mm) => lengths.len(mm));
             return (
               <li key={key}>
-                {photos.includes(key) && <Photo of={key} />}
+                {photo !== null && photos.includes(photo) && <Photo of={photo} />}
                 <span title={text}>{text}</span><small>{fromWords(d)}</small>
                 <button type="button" className="link-btn" aria-label={`Remove: ${text}`} onClick={() => { const ok = forget(d.about, d.of); say(ok ? 'Removed.' : 'This browser could not store that. Nothing was changed.', !ok); toggle.current?.focus(); }}>Remove</button>
               </li>

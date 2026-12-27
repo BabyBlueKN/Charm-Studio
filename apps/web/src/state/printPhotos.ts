@@ -1,5 +1,5 @@
 /**
- * Photos of prints (W-72g), only in this browser: made small, which also takes the place and time out of them. `of` is `about|of` of the entry a photo belongs to.
+ * Photos of prints (W-72g), only in this browser: made small, which also takes the place and time out of them. `of` is the `photoKey` of the entry a photo belongs to: a later answer about the same print, also from the other device, does not take the photo over.
  * A photo goes with its entry, whoever removed that: this window, another one, or the other device. So this is watched all the time (App.tsx), not only on a page.
  */
 import { keptKeys, useLearning } from './learning';

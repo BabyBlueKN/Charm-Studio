@@ -20,7 +20,7 @@ import { applyLayout, deleteLayout, LAYOUT_NAME_MAX, refuseLayoutName, saveLayou
 import { openPage } from '../state/pages';
 import { resetRibbon, RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
 import { applySettings, parseSettingsFile, SETTINGS_FILE_MAX_BYTES, settingsFileName, settingsFileText } from '../state/settingsFile';
-import { decisionsKept, forget, learnedLines, setLearning, useLearning } from '../state/learning';
+import { decisionsKept, forget, isAlways, learnedLines, setAlways, setLearning, useLearning } from '../state/learning';
 import { usedLines } from '../state/learnedLines';
 import { BringIn, LearnedEntries } from './LearnedEntries';
 import { SharedLine } from './SharedLine';
@@ -262,7 +262,7 @@ function useOptions(say: Say): Option[] {
     { id: 'learn', section: 'learned', title: 'Learn from what I do', text: 'Off keeps nothing new and uses nothing. What is below stays until you forget it.', words: 'machine learning smart private history', control: <Switch id="learn" on={learning} set={(on) => { if (!setLearning(on)) say(NOT_STORED, true); }} /> },
     ...learned.map((l): Option => ({
       id: l.about, section: 'learned', title: l.title, text: l.text, says: true, words: 'learned remember forget',
-      control: <button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button>,
+      control: <>{isAlways(l.about) && <button type="button" className="btn" aria-label={`Ask first: ${l.title}`} onClick={() => { const ok = setAlways(false, l.about); say(ok ? 'From now on the app asks first.' : NOT_STORED, !ok); document.querySelector<HTMLElement>(`[data-testid="forget-${l.about}"]`)?.focus(); }} data-testid={`ask-${l.about}`}>Ask first</button>}<button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button></>,
     })),
     // Whatever is kept can be seen and removed, also a kind this version has no sentence for.
     ...(decisionsKept().length

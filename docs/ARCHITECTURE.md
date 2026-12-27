@@ -53,6 +53,7 @@ Phase 2 added `contours` (PNG/SVG import, tracing, smoothing, width analysis, th
 Dependency direction (enforced by package.json deps and, since Phase 10, by `npm run lint`: `eslint.config.js` lets a package's source import only the workspace packages it declares, Three.js only in `render` and the app, React only in the app):
 
     core <- defaults <- document <- kernel
+            defaults <- learning (used by apps/web and tools)
                  contours ---------------^
                  contours <- typography (used by apps/web only)
        sketch <- document, kernel, apps/web

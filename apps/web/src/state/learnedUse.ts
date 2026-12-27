@@ -2,9 +2,9 @@
  * What other parts of the app ask of learning and tell it (W-72, docs/design/LEARNING.md), and how a print came out. Each answer is the fixed rule
  * until learning beats that rule on cases it has not seen, and while learning is off. Names of designs and parts are never kept, only codes.
  */
-import { codeOf, COLOUR, HELD, holdLimit, learnColour, learnFactor, habits, PARTS, pairOf, readEvidence, type Decision, type Evidence, type Factor, type Habit, type HoldLimit, type Together, type Value } from '@charm-studio/learning';
+import { codeOf, COLOUR, HELD, holdLimit, learnColour, learnFactor, habits, PARTS, pairOf, readEvidence, type Change, type Decision, type Evidence, type Factor, type Habit, type HoldLimit, type Together, type Value } from '@charm-studio/learning';
 import { create } from 'zustand';
-import { APP_VERSION, decisionsInUse, decisionsKept, forget, isLearning, keepDecisions } from './learning';
+import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, photoKey, takeBackChange } from './learning';
 
 type New = Omit<Decision, 'when' | 'app'>;
 /** Words of the catalogue as a code: 'PLA Basic' is 'pla-basic'. */
@@ -98,10 +98,15 @@ export function askAbout({ id, name, materials, at }: { id: string; name: string
   return of;
 }
 export const stopAsking = (): void => usePrintAsk.setState({ ask: null });
-/** It was not printed after all: the question goes, and what was answered. */
+/** What was answered here since the page was loaded, by the code of the print. */
+const answered = new Map<string, Change>();
+/** It was not printed after all: the question goes, and what was answered to it here. An answer from the other device stays, and one that this one took the place of is back. */
 export function takeBack(of: string | null): void {
-  stopAsking();
-  for (const d of decisionsKept().filter((e) => e.from === 'print' && e.of === of)) forget(d.about, d.of);
+  if (usePrintAsk.getState().ask?.of === of) stopAsking();
+  const done = of === null ? undefined : answered.get(of);
+  if (!done) return;
+  answered.delete(of!);
+  takeBackChange(done);
 }
 
 export const SURFACE = 'print-surface', FIT = 'connector-fit';
@@ -120,8 +125,10 @@ export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'>, a: Answ
 export function answerPrint(a: Answer): string | null {
   const { ask } = usePrintAsk.getState();
   if (!ask) return null;
-  const entries = entriesOf(ask, a);
-  return keepDecisions(entries) ? `${entries.at(-1)!.about}|${ask.of}` : null;
+  const done = keepChange(entriesOf(ask, a));
+  if (!done) return null;
+  answered.set(ask.of, done);
+  return photoKey(done.made.at(-1)!);
 }
 
 // ---------------------------------------------------------------- results from outside

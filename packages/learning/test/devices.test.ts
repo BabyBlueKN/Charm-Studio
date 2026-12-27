@@ -1,14 +1,18 @@
 /** Faults an independent review found in the record, the evidence and the learners, and random changes on several devices that meet now and then. */
 import { describe, expect, it } from 'vitest';
-import { COLOUR, joinShared, learn, learnColour, learnFactor, LearningRecord, noShared, readEvidence, readShared, recordLimits, sharedFile, type Decision, type Shared, type Store, type Value } from '../src';
+import { COLOUR, joinShared, learn, learnColour, learnFactor, LearningRecord, noShared, readEvidence, readShared, recordLimits, sharedFile, type Change, type Decision, type Shared, type Store, type Value } from '../src';
 
 const memory = (text: string | null = null): Store & { text: string | null; full: boolean } => ({ text, full: false, read() { return this.text; }, write(t) { if (this.full) throw Error('full'); this.text = t; } });
 const one = (over: Partial<Decision> = {}): Decision => ({ about: 'line-width', of: 'p-1', when: 1000, app: '1.0.0', situation: { kind: 'photo' }, usual: 1, proposed: 1, kept: 1.4, ...over });
+/** As it comes out of a file. */
+const again = (s: Shared): Shared => { const r = readShared(JSON.parse(JSON.stringify(sharedFile(s)))); expect(r, 'can be read again').toEqual(JSON.parse(JSON.stringify(s))); return r!; };
 /** One device meets the folder: it takes what is there, and the folder joins what the device answers. */
 function meet(there: Shared, r: LearningRecord): Shared {
   if (!r.take(there)) return there;
   const answer = r.answer(there);
-  return answer ? joinShared(there, readShared(JSON.parse(JSON.stringify(sharedFile(answer))))!) : there;
+  if (!answer) return there;
+  // What is written can be read, by the folder and by the next device.
+  return again(joinShared(there, again(answer))!);
 }
 const words = (r: { decisions: readonly Decision[] } | LearningRecord): string[] => (r instanceof LearningRecord ? r.decisions() : r.decisions).map((d) => `${d.about} ${d.of} ${d.kept}`).sort();
 
@@ -114,39 +118,52 @@ describe('random changes on devices that meet now and then', () => {
    * What is right is worked out beside it: every entry has a value of its own, and it is dead from the moment one device that had it forgot it or
    * decided the same thing again. `same`: both may decide the same thing, then one of the two stays.
    */
-  function play(seed: number, same: boolean): void {
+  function play(seed: number, same: boolean, crowded = 0): void {
     const roll = dice(seed), clocks = [0, 0, 0].map(() => roll(100_000)), stores = clocks.map(() => memory()), devices = stores.map((s, i) => new LearningRecord(s, () => ++clocks[i]!));
     const made = new Map<number, string>(), dead = new Set<number>(), keys = new Map<string, number>();
-    let folder: Shared = noShared, next = 0;
+    // Devices that were here once, long ago, and have nothing left.
+    let folder: Shared = { decisions: [], seen: Object.fromEntries(Array.from({ length: crowded }, (_, i) => [`x-${i}`, i])) }, next = 0;
     const had = (i: number) => devices[i]!.decisions();
+    // Back again on one device; removed on another one that still had the earlier copy, it may be either.
+    const revived = new Set<number>(), either = new Set<number>(), goes = (v: number) => { dead.add(v); if (revived.has(v)) either.add(v); };
+    const undo: { i: number; value: number; done: Change }[] = [];
     for (let step = 0; step < 120; step++) {
       const i = roll(3), r = devices[i]!, what = roll(100);
       if (what < 45) {
         const about = `kind-${roll(3)}`, of = same ? `k-${roll(6)}` : `d${i}-${roll(6)}`, value = ++next, before = had(i).filter((d) => d.about === about && d.of === of);
         // Clocks are wrong now and then.
         if (roll(8) === 0) clocks[i] = roll(100_000);
-        if (r.keep(one({ about, of, when: ++clocks[i]!, kept: value }))) { made.set(value, `${about}|${of}`); keys.set(`${about}|${of}`, (keys.get(`${about}|${of}`) ?? 0) + 1); before.forEach((d) => dead.add(Number(d.kept))); }
+        const done = r.keepFor([one({ about, of, when: ++clocks[i]!, kept: value })]);
+        if (done) { undo.push({ i, value, done }); made.set(value, `${about}|${of}`); keys.set(`${about}|${of}`, (keys.get(`${about}|${of}`) ?? 0) + 1); before.forEach((d) => goes(Number(d.kept))); }
       } else if (what < 62) {
-        const all = had(i), d = all[roll(all.length || 1)], scope = roll(10), goes = !d ? [] : scope < 7 ? [d] : scope < 9 ? all.filter((o) => o.about === d.about) : all;
-        if (d && (scope < 7 ? r.forget(d.about, d.of) : scope < 9 ? r.forget(d.about) : r.forget())) goes.forEach((o) => dead.add(Number(o.kept)));
+        const all = had(i), d = all[roll(all.length || 1)], scope = roll(10), gone = !d ? [] : scope < 7 ? [d] : scope < 9 ? all.filter((o) => o.about === d.about) : all;
+        if (d && (scope < 7 ? r.forget(d.about, d.of) : scope < 9 ? r.forget(d.about) : r.forget())) gone.forEach((o) => goes(Number(o.kept)));
       } else if (what < 66) r.setOn(!r.on);
       else if (what < 70) stores[i]!.full = !stores[i]!.full;
       else if (what < 74) r.take(folder); // The answer never arrives.
+      else if (what < 80 && undo.length) {
+        const { i: at, value, done } = undo.splice(roll(undo.length), 1)[0]!, r2 = devices[at]!, there = had(at).some((d) => d.kept === value && r2.isMine(d));
+        // Exactly that one goes, and what it took the place of lives again.
+        expect(r2.takeBack(done) && there, `seed ${seed}: undo`).toBe(there && !stores[at]!.full);
+        if (there && !stores[at]!.full) { goes(value); done.before.forEach((d) => { dead.delete(Number(d.kept)); revived.add(Number(d.kept)); }); }
+      }
       else folder = meet(folder, r);
     }
     stores.forEach((s) => { s.full = false; });
     devices.forEach((r) => r.setOn(true));
     for (let round = 0; round < 2; round++) for (const r of devices) folder = meet(folder, r);
+    stores.forEach((s, i) => expect(words(new LearningRecord(memory(s.text))), `seed ${seed}: stored`).toEqual(words(devices[i]!)));
     const end = words(folder);
     for (const r of devices) expect(words(r), `seed ${seed}: all the same`).toEqual(end);
     const left = folder.decisions.map((d) => Number(d.kept));
-    expect(left.filter((v) => dead.has(v)), `seed ${seed}: brought back`).toEqual([]);
+    expect(left.filter((v) => dead.has(v) && !either.has(v)), `seed ${seed}: brought back`).toEqual([]);
     expect(new Set(folder.decisions.map((d) => `${d.about}|${d.of}`)).size, `seed ${seed}: doubled`).toBe(left.length);
-    if (!same) expect(left.sort((a, b) => a - b), `seed ${seed}: lost`).toEqual([...made.keys()].filter((v) => !dead.has(v)));
-    const again = meet(folder, devices[0]!);
-    expect(JSON.stringify(again), `seed ${seed}: settled`).toBe(JSON.stringify(folder));
+    if (!same) expect(left.filter((v) => !either.has(v)).sort((a, b) => a - b), `seed ${seed}: lost`).toEqual([...made.keys()].filter((v) => !dead.has(v) && !either.has(v)));
+    const settled = meet(folder, devices[0]!);
+    expect(JSON.stringify(settled), `seed ${seed}: settled`).toBe(JSON.stringify(folder));
   }
   it('nothing is lost, doubled or brought back, 1000 orders', () => { for (let s = 1; s <= 1000; s++) play(s, false); });
+  it('the same in a folder that knows nearly as many devices as it can, 300 orders', () => { for (let s = 1; s <= 300; s++) play(s, s % 2 === 0, recordLimits.devices - s % 3); });
   it('the same when both decide the same things: one of two stays, and what is dead stays dead, 1000 orders', () => { for (let s = 1; s <= 1000; s++) play(s, true); });
   it('two answers about one print end as one of them, whole', () => {
     const answer = (when: number, came: string, ...more: [string, string][]) => [one({ about: 'held-on-plate', of: 'p-1', when, situation: { case: 'p-1' }, usual: 'held', proposed: 'held', kept: came, from: 'print' }), ...more.map(([about, kept]) => one({ about, of: 'p-1', when, situation: { case: 'p-1' }, usual: 'smooth', proposed: 'smooth', kept, from: 'print' }))];
@@ -168,5 +185,39 @@ describe('random changes on devices that meet now and then', () => {
     expect(folder.decisions).toHaveLength(recordLimits.perKind);
     expect(words(devices[0]!)).toEqual(words(folder));
     expect(Math.min(...folder.decisions.map((d) => d.when))).toBe(recordLimits.perKind);
+  });
+});
+
+describe('what is written can be read again', () => {
+  /** A folder that knows this many devices; those from `live` on have an entry. */
+  const crowd = (live: number): Shared => {
+    const names = Array.from({ length: recordLimits.devices }, (_, i) => `x-${i}`);
+    return { seen: Object.fromEntries(names.map((by, i) => [by, 1_000_000 + i])), decisions: names.slice(0, live).map((by, i) => ({ ...one({ about: `line-${i % 2 ? 'width' : 'smooth'}`, of: `c-${i}`, when: 10 + i }), by, n: 1_000_000 + i })) };
+  };
+  it('an old device that meets 200 others keeps the number of its own entries, and what it removes stays gone', () => {
+    const old = new LearningRecord(memory(), () => 50);
+    old.keep(one({ of: 'mine' }));
+    let folder = meet(noShared, old);
+    folder = meet(again(joinShared(folder, crowd(5))!), old);
+    folder = meet(folder, old);
+    expect(words(folder)).toContain('line-width mine 1.4');
+    expect(words(old)).toEqual(words(folder));
+    old.forget('line-width', 'mine');
+    old.keep(one({ of: 'next' }));
+    for (let i = 0; i < 2; i++) folder = meet(folder, old);
+    expect(words(folder).filter((w) => !w.includes(' c-'))).toEqual(['line-width next 1.4']);
+  });
+  it('entries of more devices than may be known are refused before anything is changed', () => {
+    const s = memory(), r = new LearningRecord(s, () => 50), folder = crowd(recordLimits.devices);
+    r.keep(one({ of: 'mine' }));
+    const text = s.text;
+    expect([r.fits(folder), r.take(folder), s.text === text]).toEqual([false, false, true]);
+    expect(joinShared(folder, { decisions: [{ ...one({ of: 'y', when: 9999 }), by: 'y-1', n: 1 }], seen: { 'y-1': 1 } })).toBeNull();
+    expect(words(r)).toEqual(['line-width mine 1.4']);
+  });
+  it.each([['picture-line-smooth', 130], ['picture-line-smooth', -5], ['picture-line-width', 40], ['picture-line-width', 0.1]])('%s at %d, which its control cannot have, is refused with the whole file', (about, kept) => {
+    const ok = about === 'picture-line-smooth' ? 0 : 1, d = one({ about, usual: ok, proposed: ok, kept });
+    expect(readShared(JSON.parse(JSON.stringify(sharedFile({ seen: { 'd-1': 5 }, decisions: [{ ...d, by: 'd-1', n: 5 }] }))))).toBeNull();
+    expect(new LearningRecord(memory()).keep(d)).toBe(false);
   });
 });

@@ -363,7 +363,10 @@ export class DesignFolder {
     const more = readShared(given);
     if (!more) throw new Refused(422, 'not-a-design');
     return this.alone(async () => {
-      const there = await this.known(), all = joinShared(there, more), text = `${JSON.stringify(sharedFile(all), null, 1)}\n`;
+      const there = await this.known(), all = joinShared(there, more);
+      // Entries of more devices than may be known: nothing is changed.
+      if (!all) throw new Refused(507, 'full');
+      const text = `${JSON.stringify(sharedFile(all), null, 1)}\n`;
       if (text !== `${JSON.stringify(sharedFile(there), null, 1)}\n`) await this.keep(LISTS.learned, this.limits.learned, text, all);
       return sharedFile(all);
     });
