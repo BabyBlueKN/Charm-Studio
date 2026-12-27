@@ -1799,6 +1799,8 @@ export const smallGapDefaults = {
   leastAreaMm2: 0.002,
   /** Two neighbours count as folded onto each other when they face opposite ways to within this cosine. NOT TESTED in print. */
   fold: 0.98,
+  /** Beside an edge of the new skin a wall may taper to that edge: both sides reach it within its own distance and this share more. NOT TESTED in print. */
+  taper: 0.1,
   /** Refuse beyond so many triangles, before the memory is asked for. NOT TESTED in print. */
   mostTriangles: 4000000,
   /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
