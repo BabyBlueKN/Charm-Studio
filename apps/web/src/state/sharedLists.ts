@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
 import { FILAMENTS, type Filament } from '../inventory/filaments';
 import { JOBS } from '../inventory/jobs';
-import { stockNow, stockOutside, stockReady, takeStock } from '../inventory/stock';
+import { StockRefused, stockNow, stockOutside, stockReady, takeStock } from '../inventory/stock';
 import { jobsNow, jobsOutside, takeJobs } from '../inventory/waiting';
 import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type TableFault } from '../inventory/table';
 import { fitsOutside, takeFits } from '../printing/fitResults';
@@ -142,7 +142,7 @@ export function matchLists(kind: ListKind): Promise<void> {
       await match[kind]();
     } catch (e) {
       // A window that keeps no shapes has none to join; My shapes says so itself.
-      trouble = e instanceof ShapesBlockedError ? null : e instanceof ShapesFullError || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
+      trouble = e instanceof ShapesBlockedError ? null : e instanceof ShapesFullError || e instanceof StockRefused || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
     }
     if (useLists.getState()[kind] !== trouble) useLists.setState({ [kind]: trouble });
     if (trouble) once.delete(kind);

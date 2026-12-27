@@ -8,22 +8,18 @@ export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export const inventoryDefaults = {
-  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
-  rollGrams: 1000,
-  rollGramsRange: [1, 20_000] as const,
-  /** A filament is running low below this, g, until the person sets another number: four cookie sets in one colour (proposed by Claude, docs/design/INVENTORY.md). */
-  lowGrams: 100,
-} as const;
+export * from './inventory';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
  * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
  * stood on: `field` is the side of the squares, points, in which the ground is looked for; a difference of up to `grain` (0 to 255) is paper, the rest counts `stronger`
  * times. `numberHigh`: a single number is looked at again that high, points; `numberSure`: from this on it counts (the right ones had 95 and more).
+ * Before a picture is opened its size is read from the first `headBytes` of its file: more than `mostPoints` points, or a side above `longestSide`, may not fit into a
+ * phone, so it is refused (a phone's 48-megapixel photo is 48.8e6).
  * `startSeconds`: the reader is given up when it has not started by then.
  */
-export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, stronger: 2, numberHigh: 106, numberSure: 70, cutWide: 1000, mostPictures: 10, mostBytes: 40e6, startSeconds: 60 } as const;
+export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, stronger: 2, numberHigh: 106, numberSure: 70, cutWide: 1000, mostPictures: 10, mostBytes: 40e6, headBytes: 2e6, mostPoints: 50e6, longestSide: 32_000, startSeconds: 60 } as const;
 
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these

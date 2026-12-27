@@ -12,19 +12,19 @@ import { HelpMark } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { SharedLine } from '../ui/SharedLine';
 import { useAssistant } from './assistant';
-import { CheckTable } from './CheckTable';
+import { CheckTable, type Asked } from './CheckTable';
 import { Draft, Fields, GramsLeft, Rolls } from './Fields';
 import { decodeText } from './csv';
-import { FILAMENTS, gramsLeft, NEW_FILAMENT, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, NEW_FILAMENT, withLeft, type Filament } from './filaments';
 import { FromPicture, picturesIn } from './FromPicture';
-import { readGiven, type Reading } from './given';
+import { readGiven, type Given, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
 import { tell, useInventory, type View } from './open';
 import { kilos, spoken, StockName, words } from './parts';
 import { forgetAdded, noteAdded } from './readBefore';
 import { Done, WaitingAll } from './SavedPrints';
 import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
-import { addRows, removeRow, setRow, takeBack, takeList, useStock, type Row } from './stock';
+import { addRows, removeRow, setLefts, setRow, takeBack, takeList, useStock, whyNot, type Row } from './stock';
 import { writeTable } from './table';
 import { WithAssistant } from './WithAssistant';
 
@@ -32,7 +32,7 @@ const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').to
 /** PLA is always on top (owner, 2026-12-24). */
 const ease = (f: Filament): number => { const m = f.material || f.product; return /^PLA\+?$/i.test(m) ? 0 : /^PLA\b/i.test(m) ? 1 : /^PETG$/i.test(m) ? 2 : 3; };
 const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour, undefined, { numeric: true }) || (a.key < b.key ? -1 : 1);
-const kept = (ok: boolean): void => { if (!ok) toast('This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
+const kept = (ok: boolean): void => { if (!ok) toast(whyNot() ?? 'This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
 const show = (view: View): void => useInventory.setState({ view });
 const NONE: readonly File[] = [];
 
@@ -68,13 +68,31 @@ export function FilamentsPage() {
     return () => { window.removeEventListener('drop', drop); window.removeEventListener('dragover', over); window.removeEventListener('paste', paste); };
   }, [reading]);
   const back = (): void => { setReading(null); show('list'); };
-  const add = (items: readonly Filament[], stock: boolean, mark?: string): void => {
+  /** Grams that were approved go to exactly the rows that were shown. One that is not as it was then is asked about again, and nothing is changed yet. */
+  const change = (rows: readonly Given[]): Asked => {
+    const undo = takeBack(), r = setLefts(rows.flatMap((g) => (g.left?.was ? [{ key: g.left.key, was: g.left.was, grams: gramsLeft(g.item) }] : [])));
+    if (r.changed.size) return {
+      why: `${words(r.changed.size, 'filament')} changed on your list meanwhile. Look at the marked ones again. Nothing was changed yet.`,
+      again: new Map(rows.flatMap((g): [number, Partial<Given>][] => {
+        const now = g.left && r.changed.get(g.left.key);
+        return now === undefined ? [] : [[g.id, { on: false, left: { key: g.left!.key, was: now }, ...(now ? { item: withLeft(now, gramsLeft(g.item)), unsure: ['It was changed meanwhile. Are these grams still right?'] } : { unsure: ['It is not on your list any more.'] }) }]];
+      })),
+    };
+    if (whyNot()) return { why: whyNot()! };
+    kept(r.kept);
+    tell({ text: `${words(rows.length, 'filament')} changed.`, undo: () => kept(undo()) });
+    back();
+    return null;
+  };
+  const add = (items: readonly Filament[], stock: boolean, mark?: string): Asked => {
     const undo = takeBack(), r = stock ? takeList(items) : addRows(items);
+    if (whyNot()) return { why: whyNot()! };
     useOwned.setState({ mine: true });
     kept(r.kept);
     tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => { kept(undo()); if (mark) forgetAdded(mark); } });
     if (mark) noteAdded(mark);
     back();
+    return null;
   };
   const open = async (f: File | undefined): Promise<void> => {
     if (!f) return;
@@ -86,11 +104,11 @@ export function FilamentsPage() {
     setReading(r);
   };
   if (failed) return <p className="hint">The list of filaments did not load. Reload the page to try again.</p>;
-  if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(items) => add(items, reading.stock, reading.mark)} />;
+  if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(rows) => (rows.some((r) => r.left) ? change(rows) : add(rows.map((r) => r.item), reading.stock, reading.mark))} />;
   if (view === 'picture') return <FromPicture first={pictures} onRead={setReading} onBack={back} />;
   if (view === 'assistant') return <WithAssistant onBack={back} />;
   if (view === 'text') return <FromText onRead={setReading} onBack={back} />;
-  if (view === 'free') return <ByHand onAdd={(f) => add([f], false)} onBack={back} />;
+  if (view === 'free') return <ByHand onAdd={(f) => { const no = add([f], false); if (no) toast(no.why, 'warning', 8000); }} onBack={back} />;
   if (view === 'catalogue') return (
     <section className="stock-hand" aria-label="Choose from the catalogue" data-testid="stock-catalogue">
       <div className="stock-say"><button type="button" className="btn" data-testid="stock-back" onClick={back}>Back to the list</button><button type="button" className="link-btn" data-testid="stock-not-listed" onClick={() => show('free')}>It is not in the catalogue</button></div>
@@ -100,7 +118,7 @@ export function FilamentsPage() {
         if (!p || !c) { toast('Choose a colour.', 'warning'); return false; }
         useOwned.setState({ mine: true });
         kept(addRows([rowOf(p, c)]).kept);
-        return true;
+        return !whyNot();
       }} />}
     </section>
   );
@@ -124,6 +142,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   const set = (key: string, item: Filament): string | null => {
     if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
     const r = setRow(key, item);
+    if (whyNot()) return whyNot();
     kept(r.kept);
     if (r.key !== key) { order.current = order.current.map((k) => (k === key ? r.key : k)); setOpen((o) => (o === key ? r.key : o)); }
     return null;
@@ -131,6 +150,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   const remove = (r: Row): void => {
     const undo = takeBack();
     kept(removeRow(r.key));
+    if (whyNot()) return;
     setOpen(null);
     tell({ text: `Removed ${spoken(r.item)}.`, undo: () => kept(undo()) });
   };
@@ -148,11 +168,11 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     ]} />
   );
   const input = <input ref={file} type="file" hidden accept=".csv,.txt,.tsv,.json,text/csv,text/plain" data-testid="stock-file" onChange={(e) => { onOpen(e.target.files?.[0]); e.target.value = ''; }} />;
-  const faults = bad.length > 0 && (
+  const back = useStock((s) => s.back), faults = <>{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
     <Problem severity="warning" testId="stock-bad" message={`${words(bad.length, 'line')} of Filaments.csv cannot be read and ${bad.length === 1 ? 'is' : 'are'} left as ${bad.length === 1 ? 'it is' : 'they are'}.`}>
       <ul>{bad.slice(0, 3).map((b) => <li key={b.line}>Line {b.line}: {b.why}</li>)}{bad.length > 3 && <li>And {bad.length - 3} more.</li>}</ul>
     </Problem>
-  );
+  )}</>;
   if (!rows.length) return (
     <div className="stock-none" data-testid="stock-none">
       <h2>No filaments yet</h2>

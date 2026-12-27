@@ -51,6 +51,13 @@ describe('saved prints that wait', () => {
     expect([left(one), left(two)]).toEqual([[1, 1000], [1, 520]]);
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']);
   });
+  it('takes one filament that is used twice off in one sum', () => {
+    save('design a', [use(one, 0.4), use(one, 0.4)]);
+    const r = printed('design a')!;
+    expect([r.grams, left(one), r.left.map((l) => l.grams)]).toEqual([1, [1, 999], [999]]);
+    r.undo();
+    expect(left(one)).toEqual([1, 1000]);
+  });
   it('a whole file takes the place of its two sides, and the other way round', () => {
     save('design a', [use(one, 30)], 'stamps');
     save('design a', [use(two, 20)], 'cutters');

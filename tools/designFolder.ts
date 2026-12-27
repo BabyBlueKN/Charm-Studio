@@ -271,6 +271,8 @@ export class DesignFolder {
     }
     const before = old.mark === 'none' ? null : await this.before();
     if (before) all = joinRows(FILAMENTS, all.values(), before.values());
+    // A file that could not be opened again is never written.
+    if (before && live(all).length > FILAMENTS.most) throw new Refused(507, 'full');
     // Whatever was taken out by hand can be found again for a while.
     if (live(known).some((e) => !all.get(e.key)?.item)) await this.write('Filaments', join('deleted', `Filaments.${this.now()}.csv`), Buffer.from(writeTable(FILAMENTS, known, null)));
     this.stock = { mark, all, table, text, fault: null };

@@ -10,7 +10,7 @@ import { commands, type MeshNode, type NodeId } from '@charm-studio/document';
 import { ownedProducts, useOwned } from '../printing/ownedFilaments';
 import { plainCatalogue, spoolOfSlot } from '../inventory/known';
 import { nameWith } from '../inventory/filaments';
-import { setRolls } from '../inventory/stock';
+import { setRolls, whyNot } from '../inventory/stock';
 import { coloursFor, searchFilaments } from '../printing/filamentSearch';
 import { loadCatalog, loadVendorCatalog, slotOf, usePrinting } from '../printing/printing';
 import { docStore, toast, useApp } from '../state/app';
@@ -37,7 +37,7 @@ function useSlot(ids: readonly NodeId[]) {
 
 function Chosen({ product, colour }: { product: FilamentProduct; colour: FilamentColour }) {
   const rolls = useOwned((s) => s.list.find((o) => o.productId === product.id && o.colour === colour.name)?.rolls ?? 0);
-  const set = (n: number) => { if (!setRolls({ productId: product.id, colour: colour.name }, n)) toast('This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
+  const set = (n: number) => { if (!setRolls({ productId: product.id, colour: colour.name }, n)) toast(whyNot() ?? 'This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
   // The list that is shown now stays, also when the first filament is marked.
   const mark = (on: boolean) => { useOwned.setState((s) => ({ mine: s.mine ?? s.list.length > 0 })); set(on ? 1 : 0); };
   const note = product.vendorData?.notes[0];

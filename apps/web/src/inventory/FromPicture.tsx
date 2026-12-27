@@ -26,7 +26,8 @@ export function FromPicture({ first, onRead, onBack }: { first: readonly File[];
     // What reads them is loaded now, not with the app. Without the other brands their filaments would be read as something else.
     const [cat, pictures] = await Promise.all([loadVendorCatalog(), import('./fromPictures').catch(() => null)]);
     const r = !cat || !pictures ? { problem: 'What reads the pictures did not load. Reload the page and try again.' } : mine.signal.aborted ? null : await pictures.readPictures(files, cat, setNow, mine.signal);
-    if (stop.current !== mine) return;
+    // Stopped, or closed, while it came.
+    if (stop.current !== mine) return void pictures?.letGo(r);
     stop.current = null;
     setNow(null);
     if (!r) return;

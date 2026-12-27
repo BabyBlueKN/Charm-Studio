@@ -10,13 +10,13 @@ import { drawPicture, ORDER_PICTURES, type Bought, type OrderPicture } from './o
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 900 } });
 const OUT = process.env.PICTURES, id = (page: Page, name: string) => page.getByTestId(name), file = (p: OrderPicture) => `${p.name.replace(/[ ,]+/g, '-')}.${p.jpeg ? 'jpg' : 'png'}`;
-interface Read { name: string; colour: string; rolls: number; price: string; marked: boolean }
+interface Read { name: string; colour: string; rolls: number; grams: number; price: string; bought: string; shop: string; /** The filament is in doubt, and off. */ marked: boolean; /** Its price is asked about. */ asked: boolean }
 async function rowsOf(page: Page): Promise<Read[]> {
   const out: Read[] = [];
   for (const r of await id(page, 'check-row').all()) {
     await r.getByTestId('check-open').click();
     const of = (n: string) => r.getByTestId(n).first().inputValue();
-    out.push({ name: `${await of('stock-brand')} ${await of('stock-product')}`, colour: await of('stock-colour'), rolls: Number(await of('stock-rolls')), price: await of('stock-price'), marked: (await r.getByTestId('check-unsure').count()) > 0 });
+    out.push({ name: `${await of('stock-brand')} ${await of('stock-product')}`, colour: await of('stock-colour'), rolls: Number(await of('stock-rolls')), grams: Number(await of('stock-grams')), price: await of('stock-price'), bought: await of('stock-bought'), shop: await of('stock-shop'), marked: !(await r.getByTestId('check-on').isChecked()), asked: (await r.getByTestId('check-ask').count()) > 0 });
     await r.getByTestId('check-open').click();
   }
   return out;
@@ -24,8 +24,16 @@ async function rowsOf(page: Page): Promise<Read[]> {
 /** The catalogue says Gray and PLA-Meta, the shop Grey and PLA Meta: the same thing. */
 const plain = (s: string) => s.toLowerCase().replace(/grey/g, 'gray').replace(/-/g, ' ').trim();
 const is = (r: Read, w: Bought) => plain(r.name) === plain(`${w.brand} ${w.product}`) && plain(r.colour) === plain(w.colour);
-/** Beyond the filament itself: its rolls, and the price of one of them. */
-const whole = (r: Read, w: Bought, p: OrderPicture) => r.rolls === w.rolls && (!w.price || !!p.noPrices || r.price.replace(',', '.').includes(w.price));
+/** "21,99 €" as 21.99. */
+const money = (s: string) => Number(s.replace(/[^\d.,]/g, '').replace(',', '.'));
+/** Beyond the filament itself: what is not as the picture says. */
+const faults = (r: Read, w: Bought, p: OrderPicture): string[] => [
+  r.rolls !== w.rolls && `rolls ${r.rolls} for ${w.rolls}`, r.grams !== (w.grams ?? 1000) && `grams ${r.grams} for ${w.grams ?? 1000}`,
+  !p.noPrices && (w.price ? money(r.price) !== Number(w.price) : r.price !== '') && `price ${r.price} for ${w.price ?? 'none'}`,
+  r.bought !== (p.date ?? '') && `day ${r.bought} for ${p.date ?? 'none'}`, r.shop !== (p.shop ?? '') && `shop ${r.shop} for ${p.shop ?? 'none'}`,
+].filter((x) => x !== false);
+/** A wrong value counts as said when the row is off, or for its price when that is asked about. The day and the shop are never asked about, and change no amount: counted for themselves. */
+const hides = (r: Read, wrong: readonly string[]): boolean => !r.marked && wrong.some((w) => /^(rolls|grams)/.test(w) || (/^price/.test(w) && !r.asked));
 
 test('made-up orders, receipts and labels', async ({ page, browser }) => {
   test.setTimeout(600_000);
@@ -35,7 +43,7 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
   if (OUT) mkdirSync(OUT, { recursive: true });
-  const lines: string[] = [], sum = { all: 0, right: 0, part: 0, missed: 0, more: 0, hidden: 0 };
+  const lines: string[] = [], sum = { all: 0, right: 0, part: 0, missed: 0, more: 0, hidden: 0, dayOrShop: 0, falseDayOrShop: 0, amounts: 0, ticked: 0, tickedRight: 0 };
   for (const [i, p] of ORDER_PICTURES.entries()) {
     if (process.env.PICTURE && !process.env.PICTURE.split(',').includes(String(i + 1))) continue;
     const bytes = await drawPicture(browser, p);
@@ -53,7 +61,15 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
       const k = left.findIndex((r) => is(r, w));
       if (k < 0) { sum.missed++; wrong.push(`missed ${w.product} ${w.colour}`); continue; }
       const [r] = left.splice(k, 1);
-      if (whole(r!, w, p)) { right++; sum.right++; } else { sum.part++; if (!r!.marked) sum.hidden++; wrong.push(`${w.product} ${w.colour}: ${r!.rolls} x ${r!.price} for ${w.rolls} x ${w.price}${r!.marked ? ', marked' : ', NOT MARKED'}`); }
+      const not = faults(r!, w, p);
+      if (!r!.marked) { sum.ticked++; if (!not.length) sum.tickedRight++; }
+      if (!not.length) { right++; sum.right++; continue; }
+      sum.part++;
+      if (not.some((x) => /^(day|shop)/.test(x))) sum.dayOrShop++;
+      if (not.some((x) => /^(day|shop) \S/.test(x))) sum.falseDayOrShop++;
+      if (not.every((x) => /^(day|shop)/.test(x))) sum.amounts++;
+      if (hides(r!, not)) sum.hidden++;
+      wrong.push(`${w.product} ${w.colour}: ${not.join(', ')}${hides(r!, not) ? ', NOT SAID' : ''}`);
     }
     for (const r of left) { sum.more++; if (!r.marked) sum.hidden++; wrong.push(`read as ${r.name} ${r.colour}${r.marked ? ', marked' : ', NOT MARKED'}`); }
     lines.push(`${p.name}: ${right} of ${p.what.length} right, ${rows.filter((r) => r.marked).length} marked, ${seconds.toFixed(1)} s${wrong.length ? `; ${wrong.join('; ')}` : ''}`);
@@ -67,7 +83,8 @@ test('made-up orders, receipts and labels', async ({ page, browser }) => {
   expect(kept.local).not.toMatch(/Testville|EX-204817|EX-5521/);
   if (process.env.PICTURE) return;
   expect(sum.hidden, 'wrong and not marked').toBe(0);
-  expect(sum.right / sum.all).toBeGreaterThan(0.9);
+  expect(sum.falseDayOrShop, 'a day or a shop that the picture does not say').toBe(0);
+  expect((sum.right + sum.part - sum.amounts) / sum.all, 'filament, rolls, weight and price').toBeGreaterThan(0.9);
 });
 
 for (const [theme, width] of [['light', 1280], ['dark', 768], ['dark', 390]] as const) test(`the page and its table are readable (${theme}, ${width} px)`, async ({ page, browser }) => {

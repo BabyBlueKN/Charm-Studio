@@ -43,18 +43,19 @@ function added(r: ProposedRow, cat: BambuCatalog): Pick<Given, 'item' | 'unsure'
 export function readingOf({ kind, rows }: Proposal, cat: BambuCatalog, list: readonly Row[]): Reading {
   const taken = new Set<string>();
   const out = rows.map((r, id): Given => {
-    let of: Pick<Given, 'item' | 'unsure'>;
+    let of: Pick<Given, 'item' | 'unsure' | 'left'>;
     if (kind === 'left') {
-      const had = r.id !== undefined ? list.find((x) => x.key === r.id) : sameRow(added(r, cat).item, list);
+      const base = added(r, cat).item, had = r.id !== undefined ? list.find((x) => x.key === r.id) : sameRow(base, list);
+      if (r.id === undefined && had && sameRow(base, list.filter((x) => x !== had))) return no(`There are several of row ${id + 1} on the list. Give its id from filament_list.`);
       if (!had) return no(`Row ${id + 1} is not on the list. Take its id from filament_list.`);
       if (r.gramsLeft === undefined) return no(`Row ${id + 1} needs "gramsLeft".`);
       if (taken.has(had.key)) return no(`Row ${id + 1} is there twice.`);
       taken.add(had.key);
-      of = { item: withLeft(had.item, r.gramsLeft), unsure: [] };
+      of = { item: withLeft(had.item, r.gramsLeft), unsure: [], left: { key: had.key, was: had.item } };
     } else of = added(r, cat);
     if (!FILAMENTS.keyOf(of.item)) return no(`Row ${id + 1} needs a product and a colour.`);
     const unsure = [...of.unsure, ...(r.unsure ?? []).map((u) => plainText(u, NOTE_MAX)).filter(Boolean)];
-    return { id, item: of.item, unsure, on: !unsure.length };
+    return { id, item: of.item, unsure, on: !unsure.length, ...(of.left && { left: of.left }) };
   });
   return { rows: out, bad: [], stock: kind === 'left' };
 }

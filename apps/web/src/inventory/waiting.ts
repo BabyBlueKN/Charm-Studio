@@ -101,15 +101,21 @@ export function printed(id: string, share = 1): Printed | null {
   const job = jobsNow().get(id)?.item, cat = usePrinting.getState().catalog;
   if (!job || !cat) return null;
   const missing: Use[] = [], off = new Map<string, { was: Filament; now: Filament; grams: number }>();
+  // One filament that is used twice is taken off once, in one sum: small grams would be lost one by one.
+  const uses: Use[] = [];
   for (const u of job.uses) {
+    const key = (x: Use): string => { const k = spoolOfSlot(cat, x.of); return k ? keyOfSpool(k) : JSON.stringify(x.of); }, had = uses.findIndex((x) => key(x) === key(u));
+    if (had < 0) uses.push(u); else uses[had] = { ...uses[had]!, grams: uses[had]!.grams + u.grams };
+  }
+  for (const u of uses) {
     const rows = rowsOf(spoolOfSlot(cat, u.of)).map((r) => ({ key: r.key, item: off.get(r.key)?.now ?? r.item, was: off.get(r.key)?.was ?? r.item }));
     if (!rows.length) { missing.push(u); continue; }
-    takeFrom(rows.map((r) => r.item), u.grams * share).forEach((g, i) => { const r = rows[i]!; if (g > 0) off.set(r.key, { was: r.was, now: lessGrams(r.item, g), grams: (off.get(r.key)?.grams ?? 0) + g }); });
+    takeFrom(rows.map((r) => r.item), u.grams * share).forEach((g, i) => { const r = rows[i]!; if (g > 0) { const now = lessGrams(r.item, g); off.set(r.key, { was: r.was, now, grams: gramsLeft(r.was) - gramsLeft(now) }); } });
   }
   setRows(new Map([...off].map(([k, o]) => [k, o.now])));
   dropJob(id);
   return {
-    missing, left: job.uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of)).reduce((n, r) => n + gramsLeft(r.item), 0) })), grams: [...off.values()].reduce((n, o) => n + o.grams, 0),
+    missing, left: uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of)).reduce((n, r) => n + gramsLeft(r.item), 0) })), grams: [...off.values()].reduce((n, o) => n + o.grams, 0),
     undo: () => {
       const rows = new Map(useStock.getState().rows.map((r) => [r.key, r.item])), to = new Map<string, Filament>();
       // Changed again meanwhile: then the grams come back on top of that.

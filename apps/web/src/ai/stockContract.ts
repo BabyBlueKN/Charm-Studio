@@ -1,6 +1,8 @@
-/** The Inventory's tools for an assistant (W-71). Pure (no workspace packages), so the preview server and the MCP adapter can load it in Node. */
+/** The Inventory's tools for an assistant (W-71). Pure, so the preview server and the MCP adapter can load it in Node: the limits come from a file without imports. */
+import { inventoryDefaults } from '@charm-studio/defaults/inventory';
 import { checkArgs } from './splitContract.ts';
 
+const [LEAST, MOST] = inventoryDefaults.rollGramsRange, ROLLS = inventoryDefaults.mostRolls;
 /** `rows` of one proposal; `unsure` remarks on one of them. Together they stay under what one request may be long. */
 export const STOCK_LIMITS = { rows: 60, unsure: 4 } as const;
 export interface ProposedRow {
@@ -20,7 +22,7 @@ export const stockTools = [
     name: 'filament_propose',
     description: [
       'Propose filaments to add, or grams that are left. Nothing is changed by this: the rows are shown to the user in the app under "Check before adding", and only the user can add them. One proposal at a time.',
-      'kind "add": rolls that were bought. Give brand, product (its name, such as PLA Matte), material and colour as they are written, and rolls; from an order also price (of one roll, with its currency), bought (YYYY-MM-DD) and shop. gramsPerRoll only when it is not 1000, gramsLeft only for opened rolls.',
+      `kind "add": rolls that were bought. Give brand, product (its name, such as PLA Matte), material and colour as they are written, and rolls; from an order also price (of one roll, with its currency), bought (YYYY-MM-DD) and shop. gramsPerRoll only when it is not ${inventoryDefaults.rollGrams}, gramsLeft only for opened rolls.`,
       'kind "left": what is left of filaments on the list. Give the id from filament_list and gramsLeft, on all its rolls together.',
       'From a picture of an order, take every filament and nothing else (no nozzles, plates or glue, no person, address or order number). Never guess: leave out what you cannot read, and say in `unsure` what the user should look at. Such a row is marked and not chosen.',
     ].join('\n'),
@@ -33,8 +35,8 @@ export const stockTools = [
           items: {
             type: 'object', additionalProperties: false, required: [],
             properties: {
-              id: text, brand: text, product: text, material: text, colour: text, hex: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, code: text, rolls: { type: 'integer', minimum: 1, maximum: 99 }, gramsPerRoll: { type: 'integer', minimum: 1, maximum: 20000 },
-              gramsLeft: { type: 'integer', minimum: 0, maximum: 1000000 }, price: text, bought: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, shop: text, unsure: { type: 'array', maxItems: STOCK_LIMITS.unsure, items: text },
+              id: text, brand: text, product: text, material: text, colour: text, hex: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, code: text, rolls: { type: 'integer', minimum: 1, maximum: ROLLS }, gramsPerRoll: { type: 'integer', minimum: LEAST, maximum: MOST },
+              gramsLeft: { type: 'integer', minimum: 0, maximum: ROLLS * MOST }, price: text, bought: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, shop: text, unsure: { type: 'array', maxItems: STOCK_LIMITS.unsure, items: text },
             },
           },
         },

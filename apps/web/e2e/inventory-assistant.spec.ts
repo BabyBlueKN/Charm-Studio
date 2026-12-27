@@ -53,6 +53,32 @@ for (const theme of ['light', 'dark'] as const) test(`what an assistant proposes
   await expect(id(page, 'stock-none')).toBeVisible();
 });
 
+test('approved grams go to that row only, and a row that changed meanwhile is asked about again', async ({ page }) => {
+  const KEY = 'charm-studio:inventory-filaments', item = (more: object) => ({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour: 'Blue', hex: ['#0A2989'], code: '10601', rolls: 1, grams: 1000, left: null, price: '', bought: '', shop: '', notes: '', more: {}, ...more });
+  const list = { format: 'charm-studio-inventory', version: 1, kind: 'filaments', joined: false, removed: [], rows: [{ key: 'bambu lab | pla basic | blue', at: 5, item: item({ notes: 'first' }) }, { key: 'bambu lab | pla basic | blue\n2', at: 5, item: item({ notes: 'second' }) }] };
+  const asks: object[] = [{ id: '1', name: 'filament_propose', args: { kind: 'left', rows: [{ id: 'bambu lab | pla basic | blue\n2', gramsLeft: 300 }] } }];
+  await page.addInitScript(([k, v]) => { localStorage.setItem('charm.mcp.pairing', 'p'.repeat(40)); if (!localStorage.getItem(k!)) localStorage.setItem(k!, v!); }, [KEY, JSON.stringify(list)]);
+  await page.route('**/__charm_status', (r) => r.fulfill({ json: { chat: false, mcp: true, redraw: false, providers: [] } }));
+  await page.route('**/__charm_inventory', async (r) => { if ((r.request().postDataJSON() as { answer?: object }).answer) return r.fulfill({ json: {} }); const next = asks.shift(); if (next) await r.fulfill({ json: next }); });
+  await open(page);
+  await id(page, 'stock-link').click();
+  await expect(id(page, 'check-left')).toContainText('1000 g now', { timeout: 60_000 });
+  await expect(id(page, 'check-open')).toHaveCount(0);
+  // Another window uses some of it before the button is pressed.
+  await page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)!) as typeof list; Object.assign(v.rows[1]!, { at: 6, item: { ...v.rows[1]!.item, left: 800 } }); localStorage.setItem(k, JSON.stringify(v)); }, KEY);
+  await id(page, 'check-add').click();
+  await expect(id(page, 'check-why')).toContainText('Nothing was changed yet');
+  await expect(id(page, 'check-on')).not.toBeChecked();
+  await expect(id(page, 'check-left')).toContainText('800 g now');
+  await shot(page, 'assistant-asked-again');
+  await axe(page, 'asked again');
+  await id(page, 'check-on').click();
+  await id(page, 'check-add').click();
+  await expect(id(page, 'stock-list')).toBeVisible();
+  const rows = await page.evaluate((k) => (JSON.parse(localStorage.getItem(k)!) as typeof list).rows.map((r) => [r.item.notes, r.item.left]), KEY);
+  expect(rows).toEqual([['first', null], ['second', 300]]);
+});
+
 test('without the companion it says how to start it', async ({ page }) => {
   await open(page);
   await id(page, 'stock-link').click();

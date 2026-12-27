@@ -88,3 +88,15 @@ describe('the line to it', () => {
     expect((await post('/__charm_inventory', { wait: true }, 'x'.repeat(43))).status).toBe(403);
   });
 });
+
+describe('grams that are proposed', () => {
+  const two = [row({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour: 'Blue', rolls: 1 }), { ...row({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour: 'Blue', rolls: 2, price: '9' }), key: 'bambu lab | pla basic | blue\n2' }];
+  it('keep the row they are for, also when another one has the same name', () => {
+    const [r] = readingOf({ kind: 'left', rows: [{ id: two[1]!.key, gramsLeft: 700 }] }, cat, two).rows;
+    expect(r!.left).toEqual({ key: two[1]!.key, was: two[1]!.item });
+    expect(gramsLeft(r!.item)).toBe(700);
+  });
+  it('need the id when there are several of that name', () => {
+    expect(() => readingOf({ kind: 'left', rows: [{ brand: 'Bambu Lab', product: 'PLA Basic', colour: 'Blue', gramsLeft: 700 }] }, cat, two)).toThrow(/several/);
+  });
+});

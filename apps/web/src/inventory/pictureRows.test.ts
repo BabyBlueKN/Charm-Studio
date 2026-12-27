@@ -1,9 +1,9 @@
 /** What stands in an order becomes rows (W-71). The lines are written here as the reader of letters gives them; the pictures are in e2e/order-pictures.spec.ts. */
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
-import { TWICE, joinPictures } from './fromPictures';
+import { joinPictures, NAMED_TWICE, TOO_MANY, TWICE } from './fromPictures';
 import { NEW_FILAMENT, type Filament } from './filaments';
-import { dayIn, readRows, withMissed, type Box, type Line, type PictureRow } from './pictureRows';
+import { dayIn, readRows, weightIn, withMissed, type Box, type Line, type PictureRow } from './pictureRows';
 import { markOf } from './readBefore';
 
 /** One line of print: pieces that start at `x`, letters 10 wide and 20 high. `slope`: down for each point to the right. */
@@ -50,6 +50,17 @@ describe('a picture of an order', () => {
     expect(readRows([line(0, [[0, '2x Bambu PLA Matte Plum']])], cat).rows[0]!.item.rolls).toBe(2);
     expect(readRows([line(0, [[0, 'Filament'], [600, 'Qty'], [900, 'Price']]), line(40, [[0, 'Bambu PLA Matte Plum'], [780, '6'], [900, '$19.99']])], cat).rows[0]!.item.rolls).toBe(6);
   });
+  it('reads what a roll weighs, and says when that is in doubt', () => {
+    for (const [t, grams] of [['1 kg', 1000], ['1,000 g', 1000], ['1.000 g', 1000], ['0.75 kg', 750], ['0,250 kg', 250], ['250g', 250], ['1kg spool, 1000 g', 1000]] as const) expect(weightIn(t), t).toEqual({ grams, unsure: null });
+    for (const [t, grams] of [['1 250 g', 250], ['1 kg and 250 g', 1000], ['5 g', 5], ['0.001 g', 1]] as const) { const w = weightIn(t)!; expect([w.grams, !!w.unsure], t).toEqual([grams, true]); }
+    expect(weightIn('PLA Matte 1.75 mm')).toBeNull();
+    const [r] = readRows([line(0, [[0, 'Bambu PLA Matte Plum 1,000 g'], [700, 'Qty: 1'], [820, '$19.99']])], cat).rows;
+    expect([r!.item.grams, r!.unsure]).toEqual([1000, []]);
+  });
+  it('asks whose price it is without doubting the filament', () => {
+    const [r] = readRows([line(0, [[0, 'Bambu PLA Matte Plum 1kg'], [700, 'Qty: 2'], [820, '$19.99']])], cat).rows;
+    expect([r!.unsure, r!.asks]).toEqual([[], ['Is $19.99 the price of one roll, or of all 2? It is taken as one roll.']]);
+  });
   it('has no rows for a picture without filament', () => {
     expect(readRows([line(0, [[0, 'Paper towels, 6 double rolls'], [700, '1'], [800, '$7.97']])], cat).rows).toEqual([]);
     expect(readRows([], cat)).toMatchObject({ rows: [], bought: '' });
@@ -65,15 +76,25 @@ describe('a picture of an order', () => {
 });
 
 describe('several pictures', () => {
-  const seen = (colour: string, rolls: number, order: string) => ({ item: { ...NEW_FILAMENT, more: {}, brand: 'Bambu Lab', product: 'PLA Basic', colour, rolls } as Filament, unsure: [] as string[], box: [0, 0, 1, 1] as Box, cut: '', order });
+  const seen = (colour: string, rolls: number, order: string, grams = 1000) => ({ item: { ...NEW_FILAMENT, more: {}, brand: 'Bambu Lab', product: 'PLA Basic', colour, rolls, grams } as Filament, unsure: [] as string[], asks: [] as string[], box: [0, 0, 1, 1] as Box, cut: '', order });
   it('counts a filament on two pictures of one order once, and says so', () => {
     const [r, ...none] = joinPictures([[seen('Blue', 2, 'A1')], [seen('Blue', 2, 'A1')]]);
     expect([r!.item.rolls, r!.unsure, none]).toEqual([2, [TWICE], []]);
   });
-  it('adds it up from two orders', () => {
-    const all = joinPictures([[seen('Blue', 2, 'A1')], [seen('Blue', 1, 'B7'), seen('Red', 1, 'B7')]]);
-    expect(all.map((r) => r.item.rolls)).toEqual([3, 1]);
-    expect(all[0]!.unsure).toHaveLength(1);
+  it('keeps two orders as two purchases, and counts each once however many pictures there are', () => {
+    const rolls = (pages: string[]) => joinPictures(pages.map((o) => [seen('Blue', 1, o)])).map((r) => [r.order, r.item.rolls, r.unsure]);
+    expect(rolls(['A', 'B', 'B'])).toEqual([['A', 1, []], ['B', 1, [TWICE]]]);
+    expect(rolls(['B', 'A', 'B'])).toEqual([['B', 1, [TWICE]], ['A', 1, []]]);
+    // One whose order was not read can be any of them.
+    expect(rolls(['', 'A', 'B'])).toEqual([['A', 1, [TWICE]], ['B', 1, []]]);
+  });
+  it('adds up what one picture names twice, but not beyond what a filament can have', () => {
+    const rows = (a: number, b: number) => joinPictures([[seen('Blue', a, 'A'), seen('Blue', b, 'A')]]).map((r) => [r.item.rolls, r.unsure]);
+    expect(rows(2, 3)).toEqual([[5, [NAMED_TWICE]]]);
+    expect(rows(60, 60)).toEqual([[60, [TOO_MANY]], [60, [TOO_MANY]]]);
+  });
+  it('keeps rolls of another weight apart', () => {
+    expect(joinPictures([[seen('Blue', 1, 'A', 250), seen('Blue', 1, 'A', 1000)]]).map((r) => [r.item.rolls, r.item.grams, r.unsure])).toEqual([[1, 250, []], [1, 1000, []]]);
   });
   it('knows the same order again in any order of its rows, and not another one', () => {
     const rows = (l: readonly [string, number][]) => l.map(([c, n], id) => ({ id, item: seen(c, n, '').item, unsure: [], on: true }));

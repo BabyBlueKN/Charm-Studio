@@ -8,28 +8,61 @@ import { later, UNTIMED } from '@charm-studio/persistence';
 import { OWNED_KEY, storedOwned, useOwned } from '../printing/ownedFilaments';
 import { same, type OwnedFilament } from '../printing/ownedList';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
+import { ROLLS_MAX } from '../printing/ownedLimits';
 import type { Roll } from '../state/joinLists';
-import { FILAMENTS, gramsLeft, withLeft, withRolls, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, nameWith, withLeft, withRolls, type Filament } from './filaments';
 import { fromRolls, plainCatalogue, canChoose, resolve, rowOf, withOwn, type Known, type Ref } from './known';
-import { freeKey, join, live, readSent, sameItem, toSend, type Entries, type Entry } from './table';
+import { freeKey, join, live, readSent, sameItem, toSend, type Entries, type Entry, type Sent } from './table';
 
 export const STOCK_KEY = 'charm-studio:inventory-filaments';
+/** The list before its last change, and one that could not be read. */
+const BEFORE_KEY = `${STOCK_KEY}-before`, UNREAD_KEY = `${STOCK_KEY}-unread`;
 /** When each roll of the list before last changed. */
 const OLD_TIMES_KEY = 'charm-studio:my-filaments-times';
 
 export type Row = Entry<Filament> & { item: Filament };
-export const useStock = create<{ rows: Row[]; /** What each row is in the catalogue, or beside it; missing while that is not known yet. */ refs: ReadonlyMap<string, Ref> }>(() => ({ rows: [], refs: new Map() }));
+export const useStock = create<{ rows: Row[]; /** What each row is in the catalogue, or beside it; missing while that is not known yet. */ refs: ReadonlyMap<string, Ref>; /** The stored list could not be read: what was done about it, in words. */ back: string | null }>(() => ({ rows: [], refs: new Map(), back: null }));
 
 interface Kept { all: Entries<Filament>; /** It has been joined with the file on the computer. */ joined: boolean }
-/** Null: this browser has only the list of before, or none. */
-function stored(): Kept | null {
+/** A list that could not be opened again is never written. The message is for the person. */
+export class StockRefused extends Error {}
+const MANY = `The list holds ${FILAMENTS.most} filaments at most. Nothing was changed.`;
+function opened(raw: string | null): Kept | null {
   try {
-    const raw = localStorage.getItem(STOCK_KEY);
-    if (raw === null) return null;
-    const v = JSON.parse(raw) as { joined?: unknown }, all = readSent(FILAMENTS, v);
-    return all && { all, joined: v.joined === true };
+    const v = JSON.parse(raw ?? 'null') as { joined?: unknown } | null, all = readSent(FILAMENTS, v);
+    return all && { all, joined: v!.joined === true };
   } catch {
     return null;
+  }
+}
+/** Null: this browser has only the list of before, or none. */
+function stored(): Kept | null {
+  let raw: string | null;
+  try { raw = localStorage.getItem(STOCK_KEY); } catch { return null; }
+  return raw === null ? null : opened(raw) ?? broughtBack(raw);
+}
+/** What is stored cannot be read. The list before the last change comes back; without one, every row that can be read. What was there is kept aside. */
+function broughtBack(raw: string): Kept {
+  const was = opened(localStorage.getItem(BEFORE_KEY)), k = was ?? rowsIn(raw), n = live(k.all).length;
+  try {
+    localStorage.setItem(UNREAD_KEY, raw);
+    localStorage.setItem(STOCK_KEY, JSON.stringify({ ...toSend(FILAMENTS, k.all.values()), joined: k.joined }));
+  } catch { unsaved = k; }
+  useStock.setState({ back: was ? 'The list could not be read. It was brought back as it was before the last change. Check what you did last.' : n ? `A part of the list could not be read. ${n} ${n === 1 ? 'filament was' : 'filaments were'} brought back. Check that all are here.` : 'The list could not be read. Open your last CSV to have it back.' });
+  return k;
+}
+function rowsIn(raw: string): Kept {
+  const out = new Map<string, Entry<Filament>>();
+  try {
+    const v = JSON.parse(raw) as { rows?: unknown; joined?: unknown };
+    for (const r of Array.isArray(v.rows) ? (v.rows as { item?: { rolls?: number } }[]) : []) {
+      if (out.size >= FILAMENTS.most) break;
+      const rolls = r?.item?.rolls, one = Number.isInteger(rolls) && rolls! > ROLLS_MAX ? { ...r, item: { ...r.item, rolls: ROLLS_MAX } } : r;
+      for (const e of readSent(FILAMENTS, { ...toSend(FILAMENTS, []), rows: [one] } as Sent<unknown>)?.values() ?? []) out.set(e.key, e);
+    }
+    return { all: out, joined: v.joined === true };
+  } catch {
+    return { all: out, joined: false };
   }
 }
 /** The last change could not be stored, so what is here is the newer one. */
@@ -56,16 +89,23 @@ export function stockReady(): Promise<boolean> {
     const old = before(), cat = await (old.rolls.some((r) => r.productId.startsWith('v:')) ? loadVendorCatalog() : loadCatalog());
     taking = null;
     if (!cat) return false;
-    if (isOld()) keep({ all: fromRolls(before().rolls, plainCatalogue(cat)), joined: old.joined });
+    try { if (isOld()) keep({ all: fromRolls(before().rolls, plainCatalogue(cat)), joined: old.joined }); } catch { return false; }
     return true;
   })();
   return taking;
 }
 
 const inUse = (): Kept => unsaved ?? stored() ?? NONE;
+/** False when this browser keeps nothing. The whole list is looked at first: what could not be opened again is refused. */
 function keep(k: Kept): boolean {
+  if (live(k.all).length > FILAMENTS.most) throw new StockRefused(MANY);
+  const text = JSON.stringify({ ...toSend(FILAMENTS, k.all.values()), joined: k.joined });
+  if (!opened(text)) throw new StockRefused('One of the values cannot be kept. Nothing was changed.');
   try {
-    localStorage.setItem(STOCK_KEY, JSON.stringify({ ...toSend(FILAMENTS, k.all.values()), joined: k.joined }));
+    const was = localStorage.getItem(STOCK_KEY);
+    try { if (was !== null && was !== text && opened(was)) localStorage.setItem(BEFORE_KEY, was); localStorage.setItem(STOCK_KEY, text); }
+    // No room for both: the newer one counts.
+    catch { localStorage.removeItem(BEFORE_KEY); localStorage.setItem(STOCK_KEY, text); }
     unsaved = null;
   } catch {
     unsaved = k;
@@ -77,9 +117,22 @@ function keep(k: Kept): boolean {
 /** The same list on the phone and the computer (sharedLists.ts), when that is on. */
 export const stockOutside = { changed: (): void => undefined };
 
-/** Change the rows, starting from what is stored: another window may have changed them. False when it could not be kept. */
+let refused: string | null = null;
+/** Why the last change was refused, for the person; null when it was made, also when this browser does not keep it. */
+export const whyNot = (): string | null => refused;
+/** Change the rows, starting from what is stored: another window may have changed them. False when it could not be kept, or was refused (`whyNot`). */
 function change(work: (all: ReadonlyMap<string, Row>) => Map<string, Filament>): boolean {
+  refused = null;
   if (isOld()) return false;
+  try {
+    return changed(work);
+  } catch (e) {
+    if (!(e instanceof StockRefused)) throw e;
+    refused = e.message;
+    return false;
+  }
+}
+function changed(work: (all: ReadonlyMap<string, Row>) => Map<string, Filament>): boolean {
   const { all: was, joined } = inUse(), next = work(new Map(live(was).map((e) => [e.key, e]))), all = new Map<string, Entry<Filament>>();
   for (const [key, item] of next) { const old = was.get(key); all.set(key, old && sameItem(FILAMENTS, old.item, item) ? old : { key, at: later(old?.at), item }); }
   // Until the first joining a removal is not noted: that one keeps everything.
@@ -101,10 +154,17 @@ export function setRow(key: string, item: Filament): { key: string; kept: boolea
     if (!next.has(to)) next.set(to, item);
     return next;
   });
-  return { key: to, kept };
+  return { key: refused ? key : to, kept };
 }
 /** Several at once; rows that are gone by now stay gone. */
 export const setRows = (to: ReadonlyMap<string, Filament>): boolean => !to.size || change((all) => new Map([...items(all)].map(([k, i]) => [k, to.get(k) ?? i])));
+/** Grams that someone approved, for exactly this row as it was shown. */
+export interface Left { key: string; was: Filament; grams: number }
+/** Only the grams, and all of them or none. `changed`: rows that are not as they were shown any more, as they are now; null for one that is gone. */
+export function setLefts(list: readonly Left[]): { kept: boolean; changed: Map<string, Filament | null> } {
+  const { all } = inUse(), changed = new Map(list.map((l) => [l.key, all.get(l.key)?.item ?? null] as const).filter(([, now], i) => !sameItem(FILAMENTS, now, list[i]!.was)));
+  return { changed, kept: !changed.size && setRows(new Map(list.map((l) => [l.key, withLeft(all.get(l.key)!.item!, l.grams)]))) };
+}
 export const removeRow = (key: string): boolean => change((all) => { const next = items(all); next.delete(key); return next; });
 /** The list as it was before, to take back what was just done. */
 export function takeBack(): () => boolean {
@@ -117,7 +177,7 @@ export function takeList(list: readonly Filament[]): Added {
   const kept = change((all) => {
     const next = items(all), rows = [...all.values()], done = new Set<string>();
     for (const item of list) {
-      const had = sameRow(item, rows.filter((r) => !done.has(r.key))), key = had?.key ?? freeKey(FILAMENTS.keyOf(item), next);
+      const free = rows.filter((r) => !done.has(r.key)), had = sameRow(item, free.filter((r) => r.item.grams === item.grams)) ?? sameRow(item, free), key = had?.key ?? freeKey(FILAMENTS.keyOf(item), next);
       done.add(key);
       next.set(key, item);
       (had ? more : added).push(key);
@@ -128,6 +188,8 @@ export function takeList(list: readonly Filament[]): Added {
 }
 
 export interface Added { /** The rows of the list that were there before and have more rolls now. */ more: string[]; added: string[]; kept: boolean }
+/** Which row new rolls go to: one of the same filament whose rolls weigh as much, or are used up. Else they are a row of their own. */
+export const rowFor = (item: Filament, among: readonly Row[] = useStock.getState().rows): Row | undefined => sameRow(item, among.filter((r) => r.item.grams === item.grams || !r.item.rolls));
 /** Which row of the list a new one is: the same filament, whatever it is called. */
 export function sameRow(item: Filament, among: readonly Row[] = useStock.getState().rows): Row | undefined {
   const cat = usePrinting.getState().catalog, base = FILAMENTS.keyOf(item);
@@ -136,6 +198,7 @@ export function sameRow(item: Filament, among: readonly Row[] = useStock.getStat
 }
 /** New rolls of a filament that is on the list: its number goes up, and what was not known of it is filled in. */
 function withMore(was: Filament, item: Filament): Filament {
+  if (was.rolls + item.rolls > ROLLS_MAX) throw new StockRefused(`That would be more than ${ROLLS_MAX} rolls of ${nameWith(item.brand, item.product)} ${item.colour}. Check the number. Nothing was changed.`);
   const full = was.left === null && item.left === null && (was.grams === item.grams || !was.rolls), left = gramsLeft(was) + gramsLeft(item), rolls = withRolls({ ...was, left: null }, was.rolls + item.rolls).rolls;
   const out = { ...was, grams: was.rolls ? was.grams : item.grams, rolls };
   for (const id of ['material', 'code', 'price', 'bought', 'shop', 'notes'] as const) if (!out[id]) out[id] = item[id];
@@ -147,7 +210,7 @@ export function addRows(list: readonly Filament[]): Added {
   const kept = change((all) => {
     const next = items(all), rows = [...all.values()].map((e) => ({ ...e }));
     for (const item of list) {
-      const had = sameRow(item, rows);
+      const had = rowFor(item, rows);
       if (had) { had.item = withMore(had.item, item); next.set(had.key, had.item); if (!added.includes(had.key) && !more.includes(had.key)) more.push(had.key); continue; }
       const key = freeKey(FILAMENTS.keyOf(item), next);
       next.set(key, item);

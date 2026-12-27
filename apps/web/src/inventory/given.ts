@@ -12,10 +12,14 @@ export interface Given {
   said?: string;
   /** What to look at, in words. */
   unsure: string[];
+  /** A question that does not keep it from being added, such as whose price it is. */
+  asks?: string[];
   /** It is added. */
   on: boolean;
   /** The piece of the picture it was read from, as an address to show. */
   cut?: string;
+  /** Only the grams left are approved, for this row of the list as it was then. Null: it is gone from the list. */
+  left?: { key: string; was: Filament | null };
 }
 /** `stock`: its numbers are what someone has, not more rolls. */
 export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean; /** What could not be read at all, in words. */ notes?: string[]; /** Read from pictures: what stands for this order. */ mark?: string }
