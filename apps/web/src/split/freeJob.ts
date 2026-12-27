@@ -123,7 +123,7 @@ export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: 
     onThing?.(i);
     const { on, joined } = masks[i]!;
     try {
-      const { positions, indices } = mesh, r = smallGaps({ positions, indices, source: Int32Array.from(mesh.source.keys()) }, on, sizes, joined ? { triangles: joined } : undefined), from = r.mesh.source, was = mesh.source;
+      const { positions, indices } = mesh, r = smallGaps({ positions, indices, source: Int32Array.from(mesh.source.keys()) }, on, sizes, joined ? { triangles: joined } : undefined, paint ? { colours: paint } : {}), from = r.mesh.source, was = mesh.source;
       const carried = (m: Uint8Array): Uint8Array => Uint8Array.from(from, (s) => m[parent(s)]!);
       mesh = { positions: r.mesh.positions, indices: r.mesh.indices, source: Int32Array.from(from, (s) => (s >= 0 ? was[s]! : madeLike(Math.max(0, parent(was[parent(s)]!))))) };
       masks = masks.map((m) => ({ on: carried(m.on), joined: m.joined && carried(m.joined) }));

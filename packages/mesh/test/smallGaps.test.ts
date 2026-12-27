@@ -2,7 +2,7 @@ import { crossings } from '../src/crossings';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, expect, it } from 'vitest';
 import { smallGapDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, neighboursOf, loadEngine, smallGaps, TriTree, likeOf, type TriMesh, type Engine } from '../src';
+import { checkMesh, connect, neighboursOf, loadEngine, smallGaps, TriTree, likeOf, MeshError, type TriMesh, type Engine } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -44,6 +44,9 @@ function air(mesh: TriMesh) {
     return { floor, roof };
   };
 }
+
+/** The code of the refusal, or `none`. */
+const refusal = (run: () => unknown): string => { try { run(); } catch (e) { return e instanceof MeshError ? e.code : String(e); } return 'none'; };
 
 /** One closed solid; the body keeps its points and every colour stays on its own side. Below a flat thing the air is even away from the joint. */
 function verify(input: ReturnType<typeof fixture>, result: ReturnType<typeof smallGaps>, gap: number) {
@@ -167,8 +170,14 @@ it.each([[0.4, 1], [0.55, 2]] as const)('frees a winding strip at %s mm over fol
   expect(rim).toBeGreaterThanOrEqual(300);
   const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm }, { triangles: stays });
   expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
-  const { roof, floor } = air(result.mesh)(0, 0);
-  expect(roof - floor).toBeGreaterThanOrEqual(gapMm);
+  const tree = new TriTree(result.mesh.positions, result.mesh.indices);
+  for (let x = -13; x <= 17; x += 1.5) for (const y of [-1.2, 0, 1.2]) {
+    const heights: number[] = [];
+    tree.ray([x, y + 2.5 * Math.sin(x / 4), -12], [0, 0, 1], (_, d) => heights.push(d));
+    heights.sort((a, b) => a - b);
+    expect(heights).toHaveLength(4);
+    expect(heights[2]! - heights[1]!).toBeGreaterThanOrEqual(gapMm);
+  }
   if (frequency === 1) return;
   const out = result.mesh, near = neighboursOf(out.indices, out.positions.length / 3);
   const normal = (m: TriMesh, t: number) => {
@@ -256,7 +265,7 @@ it('refuses two loose triangles that share one corner without changing the input
   expect(other).toBeGreaterThan(0);
   chosen.fill(0);
   chosen[0] = chosen[other] = 1;
-  expect(() => smallGaps(mesh, chosen, smallGapDefaults)).toThrow();
+  expect(refusal(() => smallGaps(mesh, chosen, smallGapDefaults))).toBe('falls-apart');
   expect(mesh).toEqual(before);
 });
 
@@ -300,4 +309,149 @@ it('refuses a shift of more than 1.2 mm in plain words', () => {
   const before = structuredClone(mesh);
   expect(() => smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm: 1.4 }, { triangles: stays })).toThrow(/too far/);
   expect(mesh).toEqual(before);
+});
+
+/** A plate under z = 0 with a thing on it; the thing stays joined where every corner of a triangle passes `stay`. */
+function pinned(solid: Manifold, stay: (x: number, y: number, z: number) => boolean) {
+  const { mesh, chosen } = fixture(solid), p = mesh.positions;
+  return { mesh, chosen, stays: chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => stay(...(Array.from(p.slice(3 * mesh.indices[3 * t + k]!, 3 * mesh.indices[3 * t + k]! + 3)) as [number, number, number]))))) };
+}
+
+it('measures the plate behind a contact that is narrower than the least wall', () => {
+  const box = engine.Manifold.cube;
+  const place = (high: number) => pinned(box([30, 12, high], true).translate([0, 0, -high / 2]).add(box([20, 3, 3], true).translate([0, 0, 4]))
+    .add(box([4, 3, 5], true).translate([-8, 0, 2.5])).add(box([1, 1, 5], true).translate([5, 0, 2.5])), x => x < -5);
+  const thin = place(0.3), thick = place(3);
+  expect(refusal(() => smallGaps(thin.mesh, thin.chosen, smallGapDefaults, { triangles: thin.stays }))).toBe('too-deep');
+  expect(smallGaps(thick.mesh, thick.chosen, smallGapDefaults, { triangles: thick.stays }).contacts).toBe(1);
+});
+
+/** A coarse bar of 12 mm, held at one of its short ends. */
+function shortEnd(wide = 1, fine = Infinity) {
+  const box = engine.Manifold.cube, solid = box([24, 12, 4], true).translate([0, 0, -2]).add(box([12, wide, 4], true).translate([0, 0, 2]));
+  return pinned(fine < 99 ? solid.refineToLength(fine) : solid, x => x < -5.9);
+}
+
+it.each([0.4, 0.6])('frees a coarse bar along its whole length when only its short end is held, at %s mm', (gapMm) => {
+  const { mesh, chosen, stays } = shortEnd();
+  const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm }, { triangles: stays }), measure = air(result.mesh);
+  expect(checkMesh(engine, result.mesh)).toMatchObject({ ready: true, shells: 1, issues: [] });
+  for (const x of [-2, 0, 2, 5]) expect(measure(x, 0).roof).toBeGreaterThanOrEqual(gapMm);
+  for (const [a, b] of result.attachment) for (const v of [a, b]) expect(result.mesh.positions[3 * v]).toBeLessThan(-4);
+});
+
+it('refuses a contact that lies wholly beside what stays joined, instead of calling it opened', () => {
+  const box = engine.Manifold.cube;
+  const { mesh, chosen, stays } = pinned(box([24, 12, 4], true).translate([0, 0, -2]).add(box([1.2, 3, 4], true).translate([0, 0, 2])).refineToLength(0.4), x => x < -0.5);
+  expect(refusal(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }))).toBe('falls-apart');
+});
+
+it.each([[0.1, 3.02], [0.25, 3.1]])('looks at the far part of a large triangle that begins near the joint: a beam %s mm beside it, %s mm along', (near, along) => {
+  const box = engine.Manifold.cube, x = -7 + along + 0.05, sizes = { ...smallGapDefaults, coarseMm: 2.5 };
+  const place = (beam: boolean) => {
+    const plain = box([24, 12, 4], true).translate([0, 0, -2]).add(box([14, 3, 4], true).translate([0, 0, 2])).add(box([1, 1, 5], true).translate([x, 4.4, 2.4]));
+    const { mesh, chosen } = fixture(beam ? plain.add(box([0.1, 2.5 - near, 0.1], true).translate([x, (5.5 + near) / 2, 1.5])) : plain, 1.55), p = mesh.positions;
+    const stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => p[3 * mesh.indices[3 * t + k]!]! < -6.9)));
+    return refusal(() => smallGaps(mesh, chosen, sizes, { triangles: stays }));
+  };
+  expect(place(false)).toBe('none');
+  expect(place(true)).toBe('held');
+});
+
+it('turns no edge between two colours and keeps each colour line where it was', () => {
+  const { mesh, chosen, stays } = bar(), p = mesh.positions, x = mesh.indices;
+  // Stripes across the bar.
+  const stripe = chosen.map((_, t) => Math.floor(((p[3 * x[3 * t]!]! + p[3 * x[3 * t + 1]!]! + p[3 * x[3 * t + 2]!]!) / 3 + 20) / 0.7) % 3), colours = Uint8Array.from({ length: 3 * chosen.length }, (_, i) => 200 * Number(i % 3 === stripe[Math.floor(i / 3)]));
+  const round = (m: TriMesh, of: ArrayLike<number>) => { const list: Set<number>[] = []; m.indices.forEach((v, i) => { const s = of[Math.floor(i / 3)]!; (list[v] ??= new Set()).add(stripe[s < 0 ? likeOf(s) : s]!); }); return list; };
+  const was = round(mesh, mesh.source);
+  for (const options of [{}, { colours }]) {
+    const { mesh: out } = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }, options), now = round(out, out.shown ?? out.source);
+    // A point with one colour round it keeps that one, and only that one.
+    expect(was.every((s, v) => s.size !== 1 || p[3 * v + 2]! <= 0 || now[v]!.size === 1 && now[v]!.has([...s][0]!))).toBe(true);
+  }
+});
+
+it('takes the colour of skin that changes sides from its own contact, not from one that lies nearer', () => {
+  // Two bars close together, each with the body's colour up its wall on the inside.
+  const box = engine.Manifold.cube, one = box([18, 4, 4], true);
+  const { mesh, chosen } = fixture(box([24, 16, 5], true).translate([0, 0, -2.5]).add(one.translate([0, -2.35, 2])).add(one.translate([0, 2.35, 2])).refineToLength(0.35)), p = mesh.positions, x = mesh.indices;
+  const high = (t: number, k: 0 | 1 | 2) => [0, 1, 2].map(c => p[3 * x[3 * t + c]! + k]!), middle = (t: number) => high(t, 1).reduce((a, b) => a + b) / 3;
+  const stays = chosen.map((yes, t) => Number(yes && high(t, 0).every(v => v < -8.9)));
+  chosen.forEach((yes, t) => { if (yes && !stays[t] && high(t, 2).every(z => z <= 0.8) && high(t, 0).some(v => v > -6) && Math.abs(middle(t)) < 1) chosen[t] = 0; });
+  const { mesh: out, chosen: side } = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
+  let changed = 0;
+  side.forEach((yes, t) => {
+    if (out.source[t]! < 0 || chosen[out.source[t]!] === yes) return;
+    changed++;
+    const donor = likeOf(out.shown![t]!);
+    expect(chosen[donor]).toBe(yes);
+    expect(Math.sign(middle(donor))).toBe(Math.sign(middle(out.source[t]!)));
+  });
+  expect(changed).toBeGreaterThan(50);
+});
+
+it.each([[4, 4, 0.5], [6, 1.5, Infinity], [2, 1.5, 0.4]])('leaves no triangle folded onto its neighbour and no hollow under a bar %s mm wide and %s mm high', (wide, high, fine) => {
+  const box = engine.Manifold.cube, solid = box([24, 14, 5], true).translate([0, 0, -2.5]).add(box([18, wide, high], true).translate([0, 0, high / 2]));
+  const { mesh, chosen, stays } = pinned(fine < 9 ? solid.refineToLength(fine) : solid, x => x < -8.95), { mesh: out } = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
+  const { positions: p, indices: x } = out, way = (t: number) => {
+    const [a, b, c] = [0, 1, 2].map(k => 3 * x[3 * t + k]!) as [number, number, number], u = [0, 1, 2].map(k => p[b + k]! - p[a + k]!), v = [0, 1, 2].map(k => p[c + k]! - p[a + k]!);
+    const n = u.map((_, k) => u[(k + 1) % 3]! * v[(k + 2) % 3]! - u[(k + 2) % 3]! * v[(k + 1) % 3]!);
+    return n.map(q => q / Math.hypot(...n));
+  };
+  const ways = Array.from({ length: x.length / 3 }, (_, t) => way(t));
+  expect(Math.min(...ways.flat())).toBeGreaterThanOrEqual(-1);
+  let least = 1;
+  neighboursOf(x, p.length / 3).forEach((u, i) => { least = Math.min(least, ways[u]!.reduce((s, v, k) => s + v * ways[Math.floor(i / 3)]![k]!, 0)); });
+  expect(least).toBeGreaterThan(-0.98);
+  const measure = air(out);
+  for (const at of [-3, 0, 4]) for (const y of [-0.25, 0, 0.25]) expect(measure(at + 0.013, y * wide + 0.007).roof).toBeLessThan(0.65);
+});
+
+it('refuses a broken model and lists of the wrong length by name', () => {
+  const { mesh, chosen, stays } = shortEnd(4), run = (m: TriMesh, on = chosen, pin = stays) => refusal(() => smallGaps(m, on, smallGapDefaults, { triangles: pin }));
+  const p = mesh.positions.slice();
+  p[4] = NaN;
+  expect(run({ ...mesh, positions: p })).toBe('bad-pick');
+  expect(run({ ...mesh, indices: mesh.indices.map((v, i) => i ? v : 9999) })).toBe('bad-pick');
+  expect(run(mesh, chosen.slice(1))).toBe('bad-pick');
+  expect(run(mesh, chosen, stays.slice(1))).toBe('falls-apart');
+  expect(run({ positions: mesh.positions, indices: mesh.indices.slice(3) }, chosen.slice(1), stays.slice(1))).toBe('not-closed');
+  expect(run({ positions: mesh.positions, indices: mesh.indices.map((_, i) => mesh.indices[i - i % 3 + (3 - i % 3) % 3]!) })).toBe('not-closed');
+});
+
+it('says how far any old point moved, rounded edges included, and stays within that', () => {
+  const { mesh, chosen, stays } = shortEnd(4, 0.35), result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
+  let most = 0;
+  for (let i = 0; i < mesh.positions.length; i += 3) most = Math.max(most, Math.hypot(...[0, 1, 2].map(k => result.mesh.positions[i + k]! - mesh.positions[i + k]!)));
+  expect(result.movedMm).toBeCloseTo(most, 5);
+  expect(result.movedMm).toBeGreaterThanOrEqual(result.liftMm);
+  expect(refusal(() => smallGaps(mesh, chosen, { ...smallGapDefaults, bendMm: 0.5 }, { triangles: stays }))).toBe('held');
+});
+
+it('works the same far from the origin, and names the precision where that runs out', () => {
+  const { mesh, chosen, stays } = shortEnd(4), far = (by: number) => ({ ...mesh, positions: mesh.positions.map((v, i) => i % 3 ? v : v + by) });
+  expect(smallGaps(far(2200), chosen, smallGapDefaults, { triangles: stays }).liftMm).toBeCloseTo(smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }).liftMm, 2);
+  expect(() => smallGaps(far(2 ** 21), chosen, smallGapDefaults, { triangles: stays })).toThrow(/far from the origin/);
+});
+
+it('guesses the same joint whatever the order of the triangles', () => {
+  const { mesh, chosen } = shortEnd(4), n = chosen.length, places = new Set<string>();
+  for (const order of [(t: number) => t, (t: number) => n - 1 - t, (t: number) => (t + 7) % n]) {
+    const indices = mesh.indices.map((_, i) => mesh.indices[3 * order(Math.floor(i / 3)) + i % 3]!), result = smallGaps({ positions: mesh.positions, indices }, chosen.map((_, t) => chosen[order(t)]!), smallGapDefaults);
+    expect(result.confidence).toBe('low');
+    places.add(result.attachment.map(([a]) => result.mesh.positions[3 * a]!.toFixed(3) + ',' + result.mesh.positions[3 * a + 1]!.toFixed(3)).sort().join(' '));
+  }
+  expect(places.size).toBe(1);
+});
+
+it('refuses settings that make no sense, each in its own units', () => {
+  const { mesh, chosen, stays } = shortEnd(4);
+  for (const wrong of [{ turns: 2.5 }, { turns: 0 }, { gapMm: NaN }, { wallMm: -1 }, { flat: 2 }]) expect(refusal(() => smallGaps(mesh, chosen, { ...smallGapDefaults, ...wrong }, { triangles: stays }))).toBe('bad-pick');
+});
+
+it('refuses a model that would become too large, before it does, and stops when asked', () => {
+  const { mesh, chosen, stays } = shortEnd(4);
+  expect(() => smallGaps(mesh, chosen, { ...smallGapDefaults, mostTriangles: 1000, coarseMm: 0.1, fineMm: 0.1 }, { triangles: stays })).toThrow(/too many triangles/);
+  let calls = 0;
+  expect(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }, { tick: () => { if (++calls > 3) throw new Error('stopped'); } })).toThrow('stopped');
 });

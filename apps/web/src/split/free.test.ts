@@ -94,7 +94,8 @@ describe('colours where it came free', () => {
       if (c > -1e-6 && c < 1e-6 && out > 0 && out < 0.6) bled.set([185, 95, 95], 3 * t);
       if (c > -1e-6 && c < 1e-6 && Math.abs(a) < 1 && Math.abs(b + 0.5) < 1) bled.set([40, 180, 60], 3 * t);
     }
-    const [plain, clean] = [await freeJob(mesh, [thing(-5)], freeSizes(0.4), null), await freeJob(mesh, [thing(-5)], freeSizes(0.4), bled)], paintOf = (m: Mesh, t: number): string => { const s = m.source[t]!; return bled.subarray(3 * (s < 0 ? -2 - s : s), 3 * (s < 0 ? -2 - s : s) + 3).join(); };
+    // With every colour as good as the same, nothing is cleaned.
+    const [plain, clean] = [await freeJob(mesh, [thing(-5)], { ...freeSizes(0.4), sameColour: 1e6 }, bled), await freeJob(mesh, [thing(-5)], freeSizes(0.4), bled)], paintOf = (m: Mesh, t: number): string => { const s = m.source[t]!; return bled.subarray(3 * (s < 0 ? -2 - s : s), 3 * (s < 0 ? -2 - s : s) + 3).join(); };
     expect(clean.mesh!.positions).toEqual(plain.mesh!.positions);
     // Beside the joint nothing opened, so nothing there changes.
     const count = (m: Mesh, paint: string): number => m.source.reduce((n, _, t) => n + Number(paintOf(m, t) === paint && mid(m, t)[0]! > -4), 0);
