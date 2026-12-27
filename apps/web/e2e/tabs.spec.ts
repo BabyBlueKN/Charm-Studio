@@ -48,6 +48,7 @@ test('going to another workspace or place changes nothing in the design; the las
 
   // Arrow keys move between the workspaces, and only that. The design is open in both here.
   await openIn(page, 'cookie');
+  await tab(page, 'editor').click();
   await tab(page, 'editor').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'cookie')).toBeFocused();

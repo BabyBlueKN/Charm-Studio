@@ -1,0 +1,31 @@
+## Changelog
+
+### One 3D model in the 3D Editor and the 3D Splitter, with the same view controls (2026-12-26)
+
+- A model opened in one of the two is there in the other, under the same name, without opening it again. Moving, turning, resizing or
+  editing it goes along; after a split the 3D Editor shows the parts. When a split would have to be made again, the app asks first and
+  keeps the old one (`docs/design/SHARED_3D_SPACE.md`).
+- Every 3D view has the same view cube with Home, Show all and Flat, the same six side views and the same plate, at the same place. The
+  camera goes along with the model. In the 3D Splitter the right button now turns and the middle button moves, as in the 3D Editor.
+- A model whose file gives no usable size (AI model sites write everything 1 to 2 units long, which reads as 1 to 2 m) opens with its
+  longest side at 150 mm, and one short line says so, with a button to change it. Same rule in both tabs.
+- An OBJ file with its height along y stands upright in the 3D Editor too.
+- Cookie Cutter and the 3D Editor each have their own designs. A cookie design is in the 3D Editor only when asked for ("Show all tools",
+  or "Open in the 3D Editor" on its tab).
+
+## Test results
+
+### One 3D model in the 3D Editor and the 3D Splitter
+
+A new browser test opens a made-up figure in the 3D Splitter, finds it in the 3D Editor from the same side, halves its height there and
+finds that in the Splitter, and goes on the other way round, with Undo. A second one splits it, finds the parts in their places in the
+Editor, and checks that a change there asks before the split is made again, that "Keep my split" loses nothing, and that the split model
+is still in the list after "Use the changed shape". A third opens a file in the Editor, turns it, and still finds both the same after a
+reload. A fourth compares the cube, the six views and their places in both tabs.
+
+Two faults were found by these and by real figures of about 700,000 triangles, and repaired: a turn was applied again the next time one went to
+the Splitter, and the parts of a split were laid apart on the plate when they came into a design that was open.
+
+Tests that went from a cookie to the 3D Editor by its tab now ask for that from the menu of the design's tab. The six-view and cutting
+tests leave the turned sides of the cube out of the smallest-size check, as some are always narrow; the six views do the same at full size.
+NOT TESTED: touch on a real tablet, and a browser other than Chrome.
