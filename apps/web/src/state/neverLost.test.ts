@@ -1,8 +1,9 @@
 /**
  * Work is never lost without a word. Whole windows of the app on two devices with a folder between them, in random orders of: changing,
  * waiting, undoing, tabs, a full storage, a clock that jumps, a slow or missing connection, reloading (also twice, and with the last writes of
- * the page dropped), closing, opening the same design twice and deleting. After every step, everything that was ever on screen can still be
- * opened, or it was deleted by hand, or the person was told.
+ * the page dropped), closing, a crash, starts that are broken off anywhere, opening the same design twice and deleting. After every step, every
+ * state that was ever on screen can still be opened exactly as it was, sizes too, unless the person went on from it, deleted it, or was told of
+ * this very change. And at the end My designs has nothing twice and nothing that was gone on from.
  */
 import 'fake-indexeddb/auto';
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
@@ -14,12 +15,12 @@ vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() 
 
 class Box implements Storage {
   readonly m = new Map<string, string>();
-  constructor(private readonly full: () => boolean = () => false) {}
+  constructor(private readonly full: () => boolean = () => false, private readonly stored = false) {}
   get length(): number { return this.m.size; }
   key(i: number): string | null { return [...this.m.keys()][i] ?? null; }
   getItem(k: string): string | null { return this.m.get(k) ?? null; }
-  setItem(k: string, v: string): void { if (this.full()) throw new DOMException('no room', 'QuotaExceededError'); this.m.set(k, v); }
-  removeItem(k: string): void { this.m.delete(k); }
+  setItem(k: string, v: string): void { if (this.stored) writing(); if (this.full()) throw new DOMException('no room', 'QuotaExceededError'); this.m.set(k, v); }
+  removeItem(k: string): void { if (this.stored) writing(); this.m.delete(k); }
   clear(): void { this.m.clear(); }
 }
 /** The locks of one browser. Those of a page go when the page goes, whatever it was doing. */
@@ -47,15 +48,29 @@ class Locks {
     for (const [name, by] of [...this.held]) if (by === p) this.free(name);
   }
 }
-interface Device { phone: boolean; locks: Locks; idb: IDBFactory; box: Box; /** Nothing goes into the database; nor into the small store. */ full: boolean; boxFull: boolean; net: 'on' | 'slow' | 'off' }
-interface Page { device: Device; session: Box; /** The page is gone: its code can do nothing any more. */ dead: boolean }
+interface Device { phone: boolean; locks: Locks; idb: IDBFactory; box: Box; /** Nothing goes into the database; nor into the small store. */ full: boolean; boxFull: boolean; net: 'on' | 'slow' | 'stuck' | 'off' }
+interface Page { /** Ends just before this write to anything that is stored. */ writes?: number; busy?: Set<IDBTransaction>; device: Device; session: Box; /** The page is gone: its code can do nothing any more. */ dead: boolean }
 const here = new AsyncLocalStorage<Page>();
+/** What still fails in a page that is gone is nobody's. Everything else that nobody handles fails the test as ever. */
+const others = process.listeners('unhandledRejection');
+process.removeAllListeners('unhandledRejection').on('unhandledRejection', (e, p) => { if (!(e instanceof DOMException && ['AbortError', 'InvalidStateError'].includes(e.name) && here.getStore()?.dead !== false)) for (const f of others) f(e, p); });
+/** The page is gone, in the middle of whatever it did: what was not written completely is not written. */
+function end(p: Page): void {
+  p.dead = true;
+  for (const t of p.busy ?? []) try { t.abort(); } catch { /* it was just finished */ }
+  p.device.locks.gone(p);
+}
+function writing(): void {
+  const p = here.getStore();
+  if (p && !p.dead && p.writes !== undefined && p.writes-- <= 0) end(p);
+  if (p?.dead) throw new DOMException('gone', 'InvalidStateError');
+}
 const page = (): Page => { const p = here.getStore(); if (!p) throw Error('outside of a page'); return p; };
 
 const load = async () => ({
   app: await import('./app'), tabs: await import('./tabs'), designs: await import('./designs'), start: await import('./startUp'), actions: await import('./actions'), sharing: await import('./sharedDesigns'), doc: await import('@charm-studio/document'),
 });
-interface Win extends Page { code: Awaited<ReturnType<typeof load>>; stop: () => void; /** Error messages that were shown. */ told: string[]; said: string[]; /** What was last seen in each tab of this page. */ seen: Map<number, Set<string>> }
+interface Win extends Page { code: Awaited<ReturnType<typeof load>>; stop: () => void; said: string[]; /** Warnings that a change is not stored, not looked at yet. */ warned: number; /** What was last seen in each tab of this page. */ seen: Map<number, State> }
 
 /** The folder on the computer (tools/designFolder.ts): a save names the version it replaces. */
 class Folder {
@@ -82,7 +97,7 @@ class Folder {
   }
 }
 
-const real = { put: IDBObjectStore.prototype.put, transaction: IDBDatabase.prototype.transaction };
+const real = { put: IDBObjectStore.prototype.put, delete: IDBObjectStore.prototype.delete, transaction: IDBDatabase.prototype.transaction };
 let folder = new Folder();
 beforeEach(() => {
   folder = new Folder();
@@ -93,17 +108,29 @@ beforeEach(() => {
   for (const [name, of] of [['indexedDB', (p: Page) => p.device.idb], ['localStorage', (p: Page) => p.device.box], ['sessionStorage', (p: Page) => p.session]] as const) {
     Object.defineProperty(globalThis, name, { configurable: true, get: () => { const p = page(); if (p.dead) throw Error('gone'); return of(p); } });
   }
-  IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...a: Parameters<typeof real.transaction>) { if (here.getStore()?.dead) throw new DOMException('gone', 'InvalidStateError'); return real.transaction.apply(this, a); };
+  IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...a: Parameters<typeof real.transaction>) {
+    if (here.getStore()?.dead) throw new DOMException('gone', 'InvalidStateError');
+    const p = here.getStore(), t = real.transaction.apply(this, a);
+    if (p) {
+      const { busy } = Object.assign(p, { busy: p.busy ?? new Set<IDBTransaction>() });
+      busy.add(t);
+      for (const e of ['complete', 'abort']) t.addEventListener(e, () => busy.delete(t));
+    }
+    return t;
+  };
+  IDBObjectStore.prototype.delete = function (this: IDBObjectStore, ...a: Parameters<typeof real.delete>) { writing(); return real.delete.apply(this, a); };
   IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<typeof real.put>) {
-    const p = here.getStore();
-    if (p?.dead) throw new DOMException('gone', 'InvalidStateError');
-    if (p?.device.full) throw new DOMException('no room', 'QuotaExceededError');
+    writing();
+    if (here.getStore()?.device.full) throw new DOMException('no room', 'QuotaExceededError');
     return real.put.apply(this, a);
   };
   vi.stubGlobal('fetch', async (path: string, init?: { body?: string }) => {
     const { net } = page().device;
     if (net === 'off') throw new TypeError('no connection');
     if (net === 'slow') await new Promise<void>((done) => { setTimeout(done, 4000); });
+    // The list comes, a design does not.
+    if (net === 'stuck' && /^\/__charm_designs\/./.test(path) && !init?.body) await new Promise(() => undefined);
+    if (init?.body) writing();
     const { status, json } = folder.answer(path, init?.body);
     return { ok: status === 200, status, json: () => Promise.resolve(structuredClone(json)) };
   });
@@ -118,6 +145,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   IDBObjectStore.prototype.put = real.put;
+  IDBObjectStore.prototype.delete = real.delete;
   IDBDatabase.prototype.transaction = real.transaction;
   for (const n of ['indexedDB', 'localStorage', 'sessionStorage']) Reflect.deleteProperty(globalThis, n);
   vi.unstubAllGlobals();
@@ -136,20 +164,22 @@ async function done<T>(work: Promise<T>): Promise<T> {
   for (let i = 0; !end; i++) { if (i > 20_000) throw Error('it never ends'); await breath(); if (i % 10 === 9) await vi.advanceTimersByTimeAsync(i < 1000 ? 20 : 200); }
   return work;
 }
-const device = (phone: boolean): Device => { const d: Device = { phone, locks: new Locks(), idb: new IDBFactory(), box: new Box(() => d.boxFull), full: false, boxFull: false, net: 'on' }; return d; };
+const device = (phone: boolean): Device => { const d: Device = { phone, locks: new Locks(), idb: new IDBFactory(), box: new Box(() => d.boxFull, true), full: false, boxFull: false, net: 'on' }; return d; };
 const as = <T>(w: Page, f: () => T): T => here.run(w, f);
 const doc = (w: Win): Project => w.code.app.docStore.project;
-const inside = (p: Project): Set<string> => new Set(Object.keys(p.nodes));
-const holds = (all: ReadonlySet<string>, some: ReadonlySet<string>): boolean => [...some].every((x) => all.has(x));
-const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && holds(a, b);
+/** All that a person made in a design, as text: every part with its sizes and its place. Empty for an empty plate. */
+type State = string;
+const state = (p: Project): State => p.rootIds.map((id) => p.nodes[id]!).map((n) => `${n.id} ${JSON.stringify((n as { params?: object }).params)} ${JSON.stringify(n.transform)}`).sort().join('; ');
+const on = (w: Win): State => state(doc(w));
 
+const UNSAVED = /not saved|could not be kept/;
 /** A page that has begun to start. */
 async function begin(of: Device, session = new Box()): Promise<{ w: Win; started: Promise<void> }> {
   const p: Page = { device: of, session, dead: false };
   return as(p, async () => {
     vi.resetModules();
-    const w = Object.assign(p, { code: await load(), stop: () => undefined, told: [], said: [], seen: new Map() }) as Win;
-    w.code.app.useApp.subscribe((s, was) => { for (const t of s.toasts) if (!was.toasts.includes(t)) { w.said.push(t.text); if (t.kind === 'error' || t.kind === 'warning') w.told.push(t.text); } });
+    const w = Object.assign(p, { code: await load(), stop: () => undefined, said: [], warned: 0, seen: new Map() }) as Win;
+    w.code.app.useApp.subscribe((s, was) => { for (const t of s.toasts) if (!was.toasts.includes(t)) { w.said.push(t.text); if (UNSAVED.test(t.text)) w.warned++; } });
     w.stop = w.code.sharing.startSharing();
     return { w, started: w.code.start.startUp(() => w.dead) };
   });
@@ -167,16 +197,32 @@ async function leave(w: Win, drop: boolean): Promise<boolean> {
   as(w, () => w.code.start.leavePage());
   if (!drop) await pass(0);
   w.device.full = full;
-  w.dead = true;
-  w.device.locks.gone(w);
+  end(w);
   await pass(0);
   return asked;
 }
+/** Another start of the app that ends early: after so many moments, or just before so many writes. `crash`: without a last word. */
+async function partly(of: Device, session: Box, cut: { moments: number } | { writes: number }, crash: boolean): Promise<boolean> {
+  const { w, started } = await begin(of, session);
+  let finished = false;
+  void started.then(() => { finished = true; }, () => { finished = true; });
+  if ('writes' in cut) w.writes = cut.writes;
+  // Also a while after the start, until everything it began is written.
+  let after = 0;
+  for (let i = 0; !w.dead && after < 60 && ('writes' in cut || i < cut.moments); i++) { await breath(); if (i % 10 === 9) await vi.advanceTimersByTimeAsync(finished ? 100 : 20); if (finished) after++; }
+  const whole = !w.dead && after >= 60;
+  if (!w.dead) if (crash) end(w); else await leave(w, false);
+  await pass(0);
+  return whole;
+}
+let size = 0;
 const change = (w: Win): void => as(w, () => void w.code.doc.commands.addPrimitive(w.code.app.docStore, 'box', {}));
+/** Another size for a part that is there, one that no part ever had. */
+const resize = (w: Win, k = 0): void => as(w, () => { const { docStore } = w.code.app, ids = docStore.project.rootIds; w.code.doc.commands.setParams(docStore, ids[k % ids.length]!, { width: 10 + ++size / 100 }); });
 
 /** Everything that is stored on a device. */
-async function stored(of: Device): Promise<Set<string>[]> {
-  const out: Set<string>[] = [];
+async function stored(of: Device): Promise<State[]> {
+  const out: State[] = [];
   const texts = await as({ device: of, session: new Box(), dead: false }, async () => {
     const { openDB } = await import('idb'), found: string[] = [], there = (await of.idb.databases()).map((d) => d.name);
     for (const [name, store, field] of [['web-cad', 'autosave', 'data'], ['web-cad-designs', 'data', 'text']] as const) {
@@ -188,7 +234,7 @@ async function stored(of: Device): Promise<Set<string>[]> {
     return found;
   });
   for (const [k, v] of of.box.m) if (k.startsWith('web-cad:last:')) texts.push((JSON.parse(v) as { data: string }).data);
-  for (const t of texts) out.push(inside(parseProject(t)));
+  for (const t of texts) out.push(state(parseProject(t)));
   return out;
 }
 
@@ -202,12 +248,12 @@ describe('what the fifth review found', () => {
     change(w);
     // The snapshot is written, and the page ends before My designs has it.
     await done(as(w, () => w.code.app.storage.saveNow(doc(w))));
-    const last = inside(doc(w));
+    const last = on(w);
     await leave(w, true);
     w = await open(pc, w.session);
-    expect(inside(doc(w))).toEqual(last);
+    expect(on(w)).toEqual(last);
     await pass(1500);
-    expect((await stored(pc)).filter((s) => holds(s, last)).length).toBeGreaterThan(1);
+    expect((await stored(pc)).filter((s) => s === last).length).toBeGreaterThan(1);
   });
   it('a full storage is said at once, and what is on screen is still there after closing', async () => {
     const pc = device(false);
@@ -222,10 +268,10 @@ describe('what the fifth review found', () => {
     // It stays until they are stored.
     await pass(60_000);
     expect(as(w, () => w.code.app.useApp.getState().toasts)).toHaveLength(1);
-    const last = inside(doc(w));
+    const last = on(w);
     await leave(w, false);
     w = await open(pc, w.session);
-    expect(inside(doc(w))).toEqual(last);
+    expect(on(w)).toEqual(last);
     pc.full = false;
     change(w);
     await pass(1500);
@@ -244,35 +290,34 @@ describe('what the fifth review found', () => {
     let w = await open(pc);
     change(w);
     await pass(1500);
-    const first = inside(doc(w));
+    const first = on(w);
     as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); });
     pc.full = true;
     change(w);
-    const next = inside(doc(w));
+    const next = on(w);
     await leave(w, false);
     pc.full = false;
     w = await open(pc, w.session);
-    expect(inside(doc(w))).toEqual(next);
+    expect(on(w)).toEqual(next);
     await pass(3000);
     const all = await stored(pc);
-    for (const x of [first, next]) expect(all.some((s) => holds(s, x))).toBe(true);
+    for (const x of [first, next]) expect(all.includes(x)).toBe(true);
   });
   it('a copy with a design in it is offered after a crash, also when an emptied one is newer', async () => {
     const pc = device(false);
     let w = await open(pc);
     pc.full = true;
     change(w);
-    const first = inside(doc(w));
+    const first = on(w);
     as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); });
     await pass(1500);
     pc.full = false;
     change(w);
     as(w, () => w.code.app.docStore.undo());
     await pass(1500);
-    w.dead = true; // without a last word
-    pc.locks.gone(w);
+    end(w); // without a last word
     w = await open(pc);
-    expect(inside(as(w, () => w.code.app.useApp.getState().recovery)!.project)).toEqual(first);
+    expect(state(as(w, () => w.code.app.useApp.getState().recovery)!.project)).toEqual(first);
   });
   it('a second reload before the first has brought the design back leaves it stored', async () => {
     for (let wait = 0; wait < 40; wait += 3) {
@@ -281,12 +326,12 @@ describe('what the fifth review found', () => {
       change(w);
       await pass(1500);
       change(w);
-      const last = inside(doc(w));
+      const last = on(w);
       await leave(w, false);
       const { w: quick } = await begin(pc, w.session);
       for (let i = 0; i < wait; i++) await breath();
       await leave(quick, false);
-      expect(inside(doc(await open(pc, w.session))), `after ${wait}`).toEqual(last);
+      expect(on(await open(pc, w.session)), `after ${wait}`).toEqual(last);
     }
   });
   it.each(['on', 'slow'] as const)('what another device did since is opened, or offered when it comes late (%s)', async (net) => {
@@ -294,23 +339,128 @@ describe('what the fifth review found', () => {
     let w = await open(pc);
     change(w);
     await pass(6000);
-    const mine = inside(doc(w)), other = await open(phone), id = [...folder.all.keys()][0]!;
+    const mine = on(w), other = await open(phone), id = [...folder.all.keys()][0]!;
     await leave(w, false);
     await done(as(other, () => other.code.actions.openDesign(id)));
     change(other);
     await pass(6000);
-    const theirs = inside(doc(other));
+    const theirs = on(other);
     pc.net = net;
     w = await open(pc, w.session);
     if (net === 'slow') {
-      expect(inside(doc(w))).toEqual(mine);
+      expect(on(w)).toEqual(mine);
       await pass(15_000);
-      expect(inside(doc(w))).toEqual(mine);
+      expect(on(w)).toEqual(mine);
       as(w, () => w.code.app.useApp.getState().toasts.find((t) => t.action?.label === 'Open the newer one')!.action!.run());
       await pass(1000);
     }
-    expect(inside(doc(w))).toEqual(theirs);
+    expect(on(w)).toEqual(theirs);
   });
+  it('a newer design whose download stalls does not hold up the start', async () => {
+    const pc = device(false);
+    const w = await open(pc);
+    change(w);
+    await pass(6000);
+    const last = on(w);
+    const phone = await open(device(true)), id = [...folder.all.keys()][0]!;
+    await done(as(phone, () => phone.code.actions.openDesign(id)));
+    resize(phone);
+    await pass(6000);
+    // The tab is known, and no snapshot has what was in it.
+    as(w, () => w.code.tabs.leaveTabs());
+    await as(w, () => w.code.app.storage.clearAutosave());
+    end(w);
+    pc.net = 'stuck';
+    const { w: next, started } = await begin(pc, w.session);
+    let finished = false;
+    void started.then(() => { finished = true; });
+    await pass(3000);
+    expect(finished).toBe(true);
+    expect(on(next)).toBe(last);
+  });
+});
+
+/** The same device once more, with everything that is stored on it. */
+async function copyOf(of: Device): Promise<Device> {
+  const to = device(of.phone);
+  for (const [k, v] of of.box.m) to.box.m.set(k, v);
+  await as({ device: of, session: new Box(), dead: false }, async () => {
+    const { openDB } = await import('idb');
+    for (const { name, version } of await of.idb.databases()) {
+      const from = await openDB(name!), names = [...from.objectStoreNames], all = await Promise.all(names.map(async (n) => ({ n, keyPath: from.transaction(n).store.keyPath, rows: await from.getAll(n) })));
+      from.close();
+      const db = await as({ device: to, session: new Box(), dead: false }, () => openDB(name!, version, { upgrade(d) { for (const { n, keyPath } of all) d.createObjectStore(n, { keyPath }); } }));
+      for (const { n, rows } of all) for (const x of rows) await db.put(n, x);
+      db.close();
+    }
+  });
+  return to;
+}
+/** What My designs of a device has. */
+const inMyDesigns = (of: Device): Promise<State[]> => as({ device: of, session: new Box(), dead: false }, async () => {
+  const { DesignLibrary } = await import('@charm-studio/persistence'), lib = new DesignLibrary();
+  return Promise.all((await lib.list()).map(async (c) => state((await lib.open(c.id))!.project)));
+});
+/** Everything works again: what was left comes back into My designs by itself, or when it is offered. */
+async function settle(x: Device): Promise<void> {
+  for (let i = 0; i < 12; i++) {
+    const w = await open(x), offered = as(w, () => w.code.app.useApp.getState().recovery);
+    if (offered) await done(as(w, () => w.code.actions.recover(true)));
+    await pass(3000);
+    await leave(w, false);
+    if (!offered) return;
+  }
+}
+
+describe('a start that is broken off, and a second one after it', () => {
+  interface Situation { pc: Device; session: Box; /** On screen after the second start; null: one of several, and that is said. */ screen: State | null; kept: State[] }
+  /** A design that is stored everywhere, in an open page. */
+  const begun = async (): Promise<{ pc: Device; w: Win; a: State }> => { const pc = device(false), w = await open(pc); change(w); await pass(6000); return { pc, w, a: on(w) }; };
+  const onPhone = async (): Promise<State> => {
+    const phone = await open(device(true)), id = [...folder.all.keys()][0]!;
+    await done(as(phone, () => phone.code.actions.openDesign(id)));
+    resize(phone);
+    await pass(6000);
+    const s = on(phone);
+    await leave(phone, false);
+    return s;
+  };
+  /** Changed, and the page ends when only its snapshot has that. */
+  const onlySnapshot = async (w: Win): Promise<State> => { resize(w); await done(as(w, () => w.code.app.storage.saveNow(doc(w)))); const s = on(w); end(w); await pass(0); return s; };
+  const situations: Record<string, () => Promise<Situation>> = {
+    'another device went on with it': async () => { const { pc, w } = await begun(); await leave(w, false); const b = await onPhone(); return { pc, session: w.session, screen: b, kept: [b] }; },
+    'the snapshot is newer': async () => { const { pc, w } = await begun(), b = await onlySnapshot(w); return { pc, session: w.session, screen: b, kept: [b] }; },
+    'both went on with it': async () => { const { pc, w } = await begun(), b = await onlySnapshot(w), c = await onPhone(); return { pc, session: w.session, screen: null, kept: [b, c] }; },
+    'only the small store has the last change': async () => { const { pc, w } = await begun(); pc.full = true; resize(w); await pass(1500); const b = on(w); await leave(w, false); pc.full = false; return { pc, session: w.session, screen: b, kept: [b] }; },
+    'a new window after one that was closed': async () => { const { pc, w } = await begun(); resize(w); const b = on(w); await leave(w, false); return { pc, session: new Box(), screen: b, kept: [b] }; },
+    'the snapshot is gone': async () => { const { pc, w, a } = await begun(); as(w, () => w.code.tabs.leaveTabs()); await as(w, () => w.code.app.storage.clearAutosave()); end(w); return { pc, session: w.session, screen: a, kept: [a] }; },
+  };
+  // CUTS=all: at every moment. Else every write, and the moments in turn.
+  const every = process.env.CUTS === 'all' ? 1 : 12;
+  it.each(Object.keys(situations))('%s', async (name) => {
+    const s = await situations[name]!(), shared = structuredClone([...folder.all]), now = Date.now();
+    const one = async (cut: { moments: number } | { writes: number }, crash: boolean): Promise<boolean> => {
+      const pc = await copyOf(s.pc), session = new Box(), at = `${crash ? 'crash' : 'closed'} at ${JSON.stringify(cut)}`;
+      for (const [k, v] of s.session.m) session.m.set(k, v);
+      folder = new Folder();
+      for (const [k, v] of shared) folder.all.set(k, structuredClone(v));
+      vi.clearAllTimers();
+      vi.setSystemTime(now);
+      const whole = await partly(pc, session, cut, crash), w = await open(pc, session);
+      if (as(w, () => w.code.app.useApp.getState().recovery)) await done(as(w, () => w.code.actions.recover(true)));
+      if (s.screen === null) expect(s.kept, at).toContain(on(w)); else expect(on(w), at).toBe(s.screen);
+      await pass(6000);
+      await leave(w, false);
+      await settle(pc);
+      expect((await inMyDesigns(pc)).sort(), at).toEqual([...s.kept].sort());
+      expect([...folder.all.values()].map((d) => state(parseProject(d.design))).sort(), at).toEqual([...s.kept].sort());
+      return whole;
+    };
+    let writes = 0;
+    while (!(await one({ writes }, true))) writes++;
+    expect(writes).toBeGreaterThan(0);
+    for (const crash of [true, false]) for (let moments = crash ? 1 : 5; !(await one({ moments }, crash)); moments += every);
+  }, 600_000);
 });
 
 /** The same row of numbers for the same start. */
@@ -327,93 +477,119 @@ function dice(seed: number): (n: number) => number {
 describe('any order of steps', () => {
   // Every page loads the whole app and is not freed until the end: about 20 MB for an order. FIRST_ORDER and ORDERS try others.
   const FIRST = Number(process.env.FIRST_ORDER ?? 0), ORDERS = Number(process.env.ORDERS ?? 60), STEPS = 16;
-  it.each(Array.from({ length: 10 }, (_, k) => k))('everything that was on screen can be opened, was deleted by hand, or the person was told (%i)', async (part) => {
+  it.each(Array.from({ length: 10 }, (_, k) => k))('every state that was on screen can be opened as it was, was given up by hand, or the person was told of it (%i)', async (part) => {
     for (let order = FIRST + part * (ORDERS / 10); order < FIRST + (part + 1) * (ORDERS / 10); order++) {
       const roll = dice(order + 1), log: string[] = [], pc = device(false), phone = device(true), devices = [pc, phone];
       folder = new Folder();
       vi.clearAllTimers(); // those of the pages of the order before
       vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
       const wins: Win[] = [await open(pc)];
-      /** What was on screen, until it is deleted, undone or given up after a warning. */
-      let needed: Set<string>[] = [];
-      /** Deleted or undone by hand. When it is still on screen, also in another window, it comes back with the next change, not before. */
-      const deleted: Set<string>[] = [], undone: Set<string>[] = [];
+      /** What was on screen and nobody went on from, deleted or was told to be unsaved. */
+      const needed = new Set<State>();
+      /** Gone on from, undone or deleted by hand. Another window can still show it; it only counts again when somebody makes it again. */
+      const given = new Set<State>(), by = new Map<State, Set<Box>>();
+      /** Which states a state was made from, by a change or by Undo. */
+      const from = new Map<State, Set<State>>();
+      /** Lost, but the person was told of just that. What it was made from may then still be there. */
+      const excused = new Set<State>();
+      const spared = (s: State): void => { if (excused.has(s)) return; excused.add(s); from.get(s)?.forEach(spared); };
+      const excuse = (s: State): void => { needed.delete(s); given.add(s); spared(s); };
       const fail = (what: string): never => { throw new Error(`Order ${order}: ${what}\n${log.join(', ')}`); };
-      const look = (w: Win): void => { const s = inside(doc(w)), key = as(w, () => w.code.tabs.useTabs.getState().active); w.seen.set(key, s); if (s.size && !deleted.some((x) => holds(x, s)) && ![...undone, ...needed].some((n) => same(n, s))) needed.push(s); };
-      const everywhere = async (): Promise<Set<string>[]> => {
-        const open = wins.flatMap((w) => { const keys = as(w, () => w.code.tabs.useTabs.getState().tabs.map((t) => t.key)); return keys.flatMap((k) => w.seen.get(k) ?? []); });
-        return [...open, ...(await Promise.all(devices.map(stored))).flat(), ...[...folder.all.values()].map((d) => inside(parseProject(d.design)))];
-      };
-      const check = async (what: string): Promise<void> => { const all = await everywhere(), lost = needed.find((n) => !all.some((s) => holds(s, n))); if (lost) fail(`${what}: ${[...lost].join(' ')} is gone`); };
-      /** The page is gone. What was only in it is given up when the person knew. */
-      const gone = async (w: Win, drop: boolean): Promise<void> => {
-        const asked = await leave(w, drop), knew = asked || w.told.length > 0, mine = [...w.seen.values()];
-        wins.splice(wins.indexOf(w), 1);
-        if (!knew) return;
-        const all = await everywhere();
-        needed = needed.filter((n) => all.some((s) => holds(s, n)) || !mine.some((m) => holds(m, n)));
-      };
-      const reopened = async (w: Win, was: Set<string>, knew: boolean): Promise<void> => {
-        wins.push(w);
-        const now = inside(doc(w));
-        if (!holds(now, was) && !knew && !w.said.length && needed.some((n) => holds(n, was))) fail(`after a reload ${[...was].join(' ')} is not on screen, and nothing was said`);
+      const look = (w: Win): void => { const s = on(w); w.seen.set(as(w, () => w.code.tabs.useTabs.getState().active), s); if (s && !given.has(s)) needed.add(s); };
+      /** The person does something to the design on screen. */
+      const work = (w: Win, f: () => void): void => {
+        const a = on(w);
+        f();
+        const b = on(w);
+        if (a === b) return;
+        if (a) { needed.delete(a); given.add(a); by.set(a, (by.get(a) ?? new Set()).add(w.session)); }
+        // Back at a state from before by Undo: it counts again, unless another window went on from it too.
+        if (b) { if ([...(by.get(b) ?? [])].every((x) => x === w.session)) given.delete(b); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
         look(w);
       };
+      const alter = (w: Win): void => work(w, () => { if (on(w) && roll(2)) resize(w, roll(5)); else change(w); });
+      const inStores = async (): Promise<State[]> => [...(await Promise.all(devices.map(stored))).flat(), ...[...folder.all.values()].map((d) => state(parseProject(d.design)))];
+      const inTabs = (w: Win): State[] => as(w, () => w.code.tabs.openProjects()).map(state);
+      /** Changes a window warned about just now, or still does: those that are only on its screen. */
+      const warnings = async (w: Win, also: State[] = []): Promise<State[]> => {
+        const open = w.warned > 0 || as(w, () => w.code.app.useApp.getState().toasts).some((t) => UNSAVED.test(t.text));
+        w.warned = 0;
+        const all = new Set(await inStores());
+        return [...(open ? inTabs(w) : []), ...also].filter((s) => s && !all.has(s));
+      };
+      const told = new Map<Win, Set<State>>();
+      const note = async (w: Win): Promise<void> => { const t = told.get(w) ?? new Set<State>(); for (const s of await warnings(w)) t.add(s); told.set(w, t); };
+      const check = async (what: string): Promise<void> => { const all = new Set([...wins.flatMap(inTabs), ...(await inStores())]), lost = [...needed].find((n) => !all.has(n)); if (lost) fail(`${what}: ${lost} is gone`); };
+      /** The page is gone. What was only in it is given up when the person was told of it. */
+      const gone = async (w: Win, how: 'closed' | 'dropped' | 'crash'): Promise<void> => {
+        await note(w);
+        const last = on(w);
+        if (how === 'crash') { end(w); await pass(0); } else if (await leave(w, how === 'dropped')) told.get(w)!.add(last);
+        wins.splice(wins.indexOf(w), 1);
+        const all = new Set([...wins.flatMap(inTabs), ...(await inStores())]);
+        for (const s of told.get(w)!) if (!all.has(s)) excuse(s);
+      };
+      /** Starts that do not come to an end. */
+      const broken = async (d: Device, session: Box): Promise<void> => {
+        for (let k = roll(3); k > 0; k--) { const cut = roll(2) ? { moments: roll(150) } : { writes: roll(8) }, crash = roll(2) === 0; log.push(`start broken off ${JSON.stringify(cut)}${crash ? ' by a crash' : ''}`); await partly(d, session, cut, crash); }
+      };
+      const start = async (d: Device, session = new Box()): Promise<Win> => { await broken(d, session); const w = await open(d, session); wins.push(w); look(w); return w; };
+      const again = async (w: Win, how: 'closed' | 'dropped' | 'crash'): Promise<void> => {
+        const was = on(w);
+        await gone(w, how);
+        const x = await start(w.device, w.session);
+        if (x.said.some((t) => t.includes('An earlier copy of it was kept too'))) spared(on(x));
+        if (on(x) !== was && needed.has(was) && !x.said.length && !as(x, () => x.code.app.useApp.getState().recovery)) fail(`after a reload ${was} is not on screen but ${on(x)}, and nothing was said`);
+      };
       for (let i = 0; i < STEPS; i++) {
-        if (!wins.length) { log.push('open'); const w = await open(devices[roll(2)]!); wins.push(w); look(w); }
+        if (!wins.length) { log.push('open'); await start(devices[roll(2)]!); }
         const w = wins[roll(wins.length)]!, n = `${w.device.phone ? 'phone' : 'pc'}${wins.indexOf(w)}`, d = w.device, others = wins.filter((x) => x !== w);
         const { tabs, active } = as(w, () => w.code.tabs.useTabs.getState()), cards = await as(w, () => w.code.designs.designs.list());
-        const steps: [string, () => Promise<void> | void][] = [
-          ['change', () => change(w)], ['change', () => change(w)], ['change', () => change(w)], ['change and wait', async () => { change(w); await pass(1500); }], ['wait', () => pass(1500)], ['wait long', () => pass(8000)],
+        const steps: [string, () => Promise<unknown> | void][] = [
+          ['change', () => alter(w)], ['change', () => alter(w)], ['change', () => alter(w)], ['change and wait', async () => { alter(w); await pass(1500); }], ['wait', () => pass(1500)], ['wait long', () => pass(8000)],
           ['clock back', () => void vi.setSystemTime(Date.now() - 3_600_000 * (1 + roll(48)))], ['clock on', () => void vi.setSystemTime(Date.now() + 3_600_000 * (1 + roll(48)))],
           [d.full ? 'storage free' : 'storage full', () => { d.full = !d.full; d.boxFull = d.full && roll(3) === 0; }],
           ['connection', () => { d.net = (['on', 'slow', 'off'] as const)[roll(3)]!; }],
           ['new tab', () => as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); })],
-          ...(tabs.length > 1 ? [['other tab', () => done(as(w, () => w.code.tabs.showTab(tabs.find((t) => t.key !== active)!.key)))] as [string, () => Promise<void>]] : []),
-          ['undo', () => { const was = inside(doc(w)); as(w, () => w.code.app.docStore.undo()); if (inside(doc(w)).size < was.size) { undone.push(was); needed = needed.filter((x) => !same(x, was)); } }],
-          ...[0, 1].map(() => ['reload', async () => {
-            const was = inside(doc(w)), drop = roll(2) === 0, knew = w.told.length > 0;
-            await gone(w, drop);
-            for (let k = roll(3); k > 0; k--) { const { w: quick } = await begin(d, w.session); for (let b = roll(60); b > 0; b--) await breath(); await leave(quick, roll(2) === 0); }
-            await reopened(await open(d, w.session), was, knew);
-          }] as [string, () => Promise<void>]),
-          ['close', () => gone(w, roll(2) === 0)],
-          ...(others.length < 2 ? [['open', async () => { const x = await open(devices[roll(2)]!); wins.push(x); look(x); }] as [string, () => Promise<void>]] : []),
-          ...(cards.length ? [['open from My designs', () => done(as(w, () => w.code.actions.openDesign(cards[roll(cards.length)]!.id)))], ['delete', async () => {
-            const c = cards[roll(cards.length)]!, was = await as(w, () => w.code.designs.designs.open(c.id));
-            await done(as(w, () => w.code.sharing.deleteDesign(c)));
-            const it = inside(was!.project);
-            deleted.push(it);
-            needed = needed.filter((x) => !holds(it, x));
-          }]] as [string, () => Promise<void>][] : []),
-          ...(as(w, () => w.code.app.useApp.getState().recovery) ? [['bring back', () => done(as(w, () => w.code.actions.recover(true)))] as [string, () => Promise<void>]] : []),
+          ['undo', () => work(w, () => as(w, () => void w.code.app.docStore.undo()))],
+          ['reload', () => again(w, roll(2) ? 'closed' : 'dropped')], ['reload', () => again(w, roll(2) ? 'closed' : 'dropped')],
+          ['wait and crash', async () => { await pass(1500); await again(w, 'crash'); }],
+          ['close', () => gone(w, roll(2) ? 'closed' : 'dropped')],
         ];
+        if (tabs.length > 1) steps.push(['other tab', async () => {
+          const key = tabs.find((t) => t.key !== active)!.key, was = w.seen.get(key);
+          await done(as(w, () => w.code.tabs.showTab(key)));
+          if (as(w, () => w.code.tabs.useTabs.getState().active) === key && was !== undefined && on(w) !== was && needed.has(was) && !w.said.length) fail(`the other tab has ${on(w)} and not ${was}`);
+        }]);
+        if (others.length < 2) steps.push(['open', () => start(devices[roll(2)]!)]);
+        if (cards.length) {
+          const c = cards[roll(cards.length)]!;
+          steps.push(['open from My designs', () => done(as(w, () => w.code.actions.openDesign(c.id)))], ['delete', async () => {
+            const it = state((await as(w, () => w.code.designs.designs.open(c.id)))!.project);
+            await done(as(w, () => w.code.sharing.deleteDesign(c)));
+            excuse(it);
+          }]);
+        }
+        if (as(w, () => w.code.app.useApp.getState().recovery)) steps.push(['bring back', () => done(as(w, () => w.code.actions.recover(true)))]);
         const [name, step] = steps[roll(steps.length)]!;
         log.push(`${name} ${n}`);
         try { await step(); } catch (e) { fail(e instanceof Error ? e.stack ?? e.message : String(e)); }
         await pass(0);
-        // Another tab of a page that is still open has what it had.
-        if (wins.includes(w)) { const key = as(w, () => w.code.tabs.useTabs.getState().active), was = w.seen.get(key); if (name === 'other tab' && was && !holds(inside(doc(w)), was) && !w.said.length) fail('the other tab has something else'); look(w); }
+        if (wins.includes(w)) look(w);
+        for (const x of wins) await note(x);
         await check(name);
       }
-      // At the end everything works again: all of it comes back into My designs by itself, or when it is offered.
       for (const x of devices) { x.full = x.boxFull = false; x.net = 'on'; }
-      for (const w of [...wins]) await gone(w, false);
-      for (const x of devices) for (let i = 0; i < 12; i++) {
-        const w = await open(x);
-        const offered = as(w, () => w.code.app.useApp.getState().recovery);
-        if (offered) await done(as(w, () => w.code.actions.recover(true)));
-        await pass(3000);
-        await leave(w, false);
-        if (!offered) break;
+      for (const w of [...wins]) await gone(w, 'closed');
+      await check('all closed');
+      for (const x of [...devices, pc]) await settle(x);
+      const kept = await Promise.all(devices.map(inMyDesigns)), all = new Set(kept.flat()), lost = [...needed].find((x) => !all.has(x));
+      if (lost) fail(`at the end ${lost} is not in My designs`);
+      for (const k of kept) {
+        const twice = k.find((s, i) => k.indexOf(s) !== i), old = k.find((s) => !needed.has(s) && !excused.has(s));
+        if (twice) fail(`at the end ${twice} is twice in My designs`);
+        if (old) fail(`at the end ${old} is in My designs, though somebody went on from it`);
       }
-      const kept: Set<string>[] = [];
-      for (const x of devices) kept.push(...await as({ device: x, session: new Box(), dead: false }, async () => {
-        const { DesignLibrary } = await import('@charm-studio/persistence'), lib = new DesignLibrary();
-        return Promise.all((await lib.list()).map(async (c) => inside((await lib.open(c.id))!.project)));
-      }));
-      const lost = needed.find((x) => !kept.some((s) => holds(s, x)));
-      if (lost) fail(`at the end ${[...lost].join(' ')} is not in My designs`);
     }
   }, 600_000);
 });
