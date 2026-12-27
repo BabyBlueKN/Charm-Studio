@@ -23,6 +23,7 @@ import { LookAtThese } from './LookAtThese';
 import { looksOf } from './looks';
 import type { PostFix } from './lookFixes';
 import { PlatePicture, PlateStage } from './PlateStage';
+import { ShowPart } from './HoldCheck';
 import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
 import { SplitPrint } from './SplitPrint';
@@ -61,17 +62,28 @@ export interface Saving {
   /** Why nothing can be saved now, in words; null when it can. */
   wait: string | null;
   busy: boolean;
+  /** On the button, where one file is not all. */
+  label?: string | undefined;
   said: string | null;
+  /** What to see to before it is saved. It never stops saving. */
+  warn?: ReactNode;
   /** `made`: the very file whose layers are shown, when there is one; else it is made now. */
   save: (made: Made | null) => void;
 }
 /** What the layers would be of; or `none`: why this has no layers, in words. */
-export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix }) | { none: string };
+export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix; /** The key of a part of a figure, by its name on the page. */ ring?: (part: string) => string | undefined }) | { none: string };
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
 export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
+  /** The part that was asked for: on its plate, near and marked. */
+  const [seen, setSeen] = useState<{ part: string } | null>(null), [noView, setNoView] = useState(false);
+  const showPart = (part: string | null): void => {
+    const on = part !== null && plates.find((p) => p.parts.some((q) => q.id === part));
+    setSeen(on ? { part } : null);
+    if (on) { setKey(on.key); openLayers(false); }
+  };
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
   // What it works on is no longer what is printed: the answer would be of no use.
   useEffect(() => { if (stale) stopLayers(); }, [stale]);
@@ -94,8 +106,8 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
           <div className="print-from"><strong title={name}>{name}</strong>{on && <span>{on}</span>}<button type="button" className="link-btn" data-testid="print-back" onClick={() => goToTab(from.id)}>Change it in {from.label}</button></div>
           <div role="radiogroup" aria-label="Plate to show" className="plate-list" data-testid="print-plates">
             {shown && plates.map((p) => (
-              <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => setKey(p.key)}>
-                <PlatePicture shown={shown} plate={p} />
+              <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => { setKey(p.key); setSeen(null); }}>
+                <PlatePicture shown={p.size ?? shown} plate={p} />
                 <span><strong>{p.name}</strong><span>{plateWords(p.parts.length, p.filaments)}</span>
                   {fresh && plates.length > 1 && kept.plates.has(p.key) && <span>{timeWords(kept.plates.get(p.key)!.seconds)}, {gramWords(kept.plates.get(p.key)!.grams)}</span>}</span>
               </button>
@@ -110,7 +122,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         <div className="print-stage">
           {layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }} plate={plate ?? NO_PLATE} purge={purge} />}
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} onLost={() => setNoView(true)} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
         </div>
@@ -121,7 +133,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
             <div className="layers-side" data-testid="layers-side" data-old={!fresh}>
               {layers && sliced.none === undefined ? (
                 <>
-                  <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
+                  <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} ring={sliced.ring} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
                     others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l, sliced.own).length : 0; return count ? [{ name: p.name, count }] : []; })} />
                   <LayersBin plate={layers} own={sliced.own === true} />
                 </>
@@ -139,11 +151,12 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
               {!fresh && before}</div>
           )}
           {!saving.said && <NeedWarning needs={needs} />}
+          {!saving.said && <ShowPart.Provider value={noView ? null : showPart}>{saving.warn}</ShowPart.Provider>}
           <WaitingHere subject={subject} />
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <div className="print-buttons">
             {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
-            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy} data-testid="print-save" onClick={() => saving.save(fresh ? kept.made : null)}><Download aria-hidden /> {busy && !run ? 'Saving…' : 'Save for Bambu Studio'}</button>
+            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy} data-testid="print-save" onClick={() => saving.save(fresh ? kept.made : null)}><Download aria-hidden /> {busy && !run ? 'Saving…' : saving.label ?? 'Save for Bambu Studio'}</button>
             {fresh && before}
           </div>
         </div>
