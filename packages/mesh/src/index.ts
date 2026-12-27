@@ -81,9 +81,10 @@ export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, ty
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { TriTree } from './tree';
-export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
+export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
 export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
-export { brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
+export { strokeInside, brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
-export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { plateAt, groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';

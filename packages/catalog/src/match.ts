@@ -41,3 +41,15 @@ export function findSpool(products: readonly FilamentProduct[], productId: strin
 export function nearestSpools(hex: string, spools: readonly Spool[], most: number): SpoolMatch[] {
   return spools.map((spool) => ({ spool, distance: colourDistance(hex, spool.hex) })).sort((a, b) => a.distance - b.distance || a.spool.product.localeCompare(b.spool.product)).slice(0, most);
 }
+
+export type ColourTurn = 'darker' | 'lighter' | 'paler' | 'stronger' | 'redder' | 'yellower' | 'greener' | 'bluer';
+/** In which way `other` looks different from `hex`: the largest share of the difference. */
+export function colourTurn(hex: string, other: string): ColourTurn {
+  const [l1, a1, b1] = labOf(hex), [l2, a2, b2] = labOf(other), c1 = Math.hypot(a1, b1), c2 = Math.hypot(a2, b2), C = (c1 + c2) / 2, da = a2 - a1, db = b2 - b1;
+  // Weighed as CIEDE2000 does, without its small corrections.
+  const light = Math.abs(l2 - l1) / (1 + (0.015 * ((l1 + l2) / 2 - 50) ** 2) / Math.sqrt(20 + ((l1 + l2) / 2 - 50) ** 2)), strong = Math.abs(c2 - c1) / (1 + 0.045 * C), hue = Math.sqrt(Math.max(0, da * da + db * db - (c2 - c1) ** 2)) / (1 + 0.015 * C);
+  if (light >= strong && light >= hue) return l2 < l1 ? 'darker' : 'lighter';
+  // Out of grey every step is towards a colour; between two colours only less or more of it.
+  if (strong >= hue && Math.min(c1, c2) > 8) return c2 < c1 ? 'paler' : 'stronger';
+  return Math.abs(da) >= Math.abs(db) ? (da > 0 ? 'redder' : 'greener') : db > 0 ? 'yellower' : 'bluer';
+}

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { plainSpools } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
-import { planInks, spoolsToPrint, toBuy } from './spools';
+import { mergeVendors } from '@charm-studio/catalog';
+import { vendorData } from '@charm-studio/catalog/vendors';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { likeness, matchColour, nextToJoin, planInks, sameSpool, spoolFor, spoolsToPrint, toBuy, type PaintWay } from './spools';
 
 const all = plainSpools(cat.filaments), of = (product: string, i = 0) => all.filter((s) => s.product === product)[i]!;
 
@@ -44,3 +47,73 @@ describe('spools at hand', () => {
     expect(planInks(['#ff0000'], [{ productId: 'gone', colour: 'Red' }], cat, null)[0]!.own).toBeNull();
   });
 });
+
+describe('painting with filaments', () => {
+  const brands = mergeVendors(cat, vendorData), D = splitterDefaults.filaments;
+  const all = (bambu: boolean): PaintWay => ({ from: 'all', bambu, auto: true }), mine = (auto = true, bambu = true): PaintWay => ({ from: 'mine', bambu, auto });
+  const made = (vendor: string, hex: string, colour = hex) => ({ productId: vendor, vendor, product: `${vendor} PLA`, type: 'PLA', finish: 'Standard', colour, code: '', hex });
+  const as = (s: { productId: string; colour: string }) => ({ productId: s.productId, colour: s.colour });
+
+  it('gives the best match and three others, all plain PLA', () => {
+    for (const hex of ['#d08a3c', '#7b2f9a', '#e8c4a8', '#204080']) {
+      const [p] = planInks([hex], [], brands, null, {}, all(false)), best = spoolFor(p!)!;
+      expect(p!.others).toHaveLength(D.paint.more);
+      for (const m of [best, ...p!.others!]) { expect(m.spool.type).toBe('PLA'); expect(D.paint.finishes).toContain(m.spool.finish); }
+      expect(p!.others!.every((m) => m.distance >= best.distance)).toBe(true);
+      expect(new Set([best, ...p!.others!].map((m) => `${m.spool.productId} ${m.spool.colour}`)).size).toBe(4);
+    }
+  });
+  it('puts Bambu first as long as it is close enough, and shows another brand that is much closer', () => {
+    const bambu = made(D.brand, '#c02020'), near = made('Other', '#ff0000'), like = made('Other', '#c82424');
+    expect(matchColour('#ff0000', [bambu, near], false).list[0]!.spool).toBe(near);
+    const far = matchColour('#ff0000', [bambu, near], true);
+    // This red is much too dark: then the brand does not count.
+    expect(far.list[0]!.spool).toBe(near);
+    const close = matchColour('#d42828', [bambu, near, like], true);
+    expect(close.list[0]!.spool).toBe(bambu);
+    expect(close.closer).toBeUndefined();
+    const right = made('Other', '#d42828'), much = matchColour('#d42828', [made(D.brand, '#b81c1c'), right], true);
+    expect(much.list.map((m) => m.spool.vendor)).toEqual([D.brand, 'Other']);
+    expect(much.closer!.spool).toBe(right);
+  });
+  it('says how close a filament is in plain words', () => {
+    const say = (hex: string, other: string) => likeness(hex, matchColour(hex, [made('x', other)], false).list[0]!);
+    expect(say('#808080', '#818181')).toBe('very close');
+    expect(say('#808080', '#6a6a6a')).toBe('a bit darker');
+    expect(say('#808080', '#202020')).toBe('much darker');
+    expect(say('#808080', '#f0f0f0')).toBe('much lighter');
+    expect(say('#c04040', '#a87070')).toMatch(/paler$/);
+    expect(say('#4040c0', '#c04040')).toMatch(/^much/);
+  });
+  it('takes the nearest at home, and says what to buy when nothing at home is close enough', () => {
+    const red = of('Bambu PLA Basic', 3), have = [as(red)], wish = '#20a040';
+    const [a, b] = planInks([red.hex, wish], have, brands, null, {}, mine());
+    expect(a).toMatchObject({ has: true, buy: [], own: { spool: as(red) } });
+    expect(b).toMatchObject({ has: false, own: { spool: as(red) } });
+    expect(b!.buy[0]!.spool.vendor).toBe(D.brand);
+    expect(toBuy([a!, b!])).toHaveLength(1);
+  });
+  it('works with an empty inventory', () => {
+    const [p] = planInks(['#ffffff'], [], brands, null, {}, mine());
+    expect(p).toMatchObject({ own: null, has: false, others: [] });
+    expect(p!.buy.length).toBeGreaterThan(0);
+  });
+  it('leaves the choice open without automatic matching, and keeps what was chosen by hand with it', () => {
+    const [red, green] = [of('Bambu PLA Basic', 3), of('Bambu PLA Basic', 5)], have = [as(red), as(green)];
+    expect(planInks([red.hex], have, brands, null, {}, mine(false))[0]).toMatchObject({ open: true, own: { spool: as(red) } });
+    for (const way of [mine(), mine(false), all(true), all(false)]) {
+      const [p] = planInks([red.hex], have, brands, null, { [red.hex]: as(green) }, way);
+      expect(p).toMatchObject({ chosen: true, has: true, own: { spool: as(green) } });
+      expect(p!.open).toBeUndefined();
+      expect(p!.others!.some((m) => m.spool.productId === green.productId && m.spool.colour === green.colour)).toBe(false);
+    }
+  });
+  it('tells which colours end on one filament, and which two would be joined next', () => {
+    const [white, black] = [all0('#ffffff'), all0('#000000')], have = [as(white), as(black)], plan = planInks(['#ffffff', '#fafafa', '#000000'], have, brands, null, {}, mine());
+    expect(sameSpool(plan)).toEqual([[0, 1]]);
+    const next = nextToJoin(plan, [], [0.5, 0.1, 0.4])!;
+    expect(next).toMatchObject({ from: as(black), into: as(white), hexes: ['#000000'] });
+    expect(nextToJoin(plan.slice(0, 2), [], [0.5, 0.5])).toBeNull();
+  });
+});
+function all0(hex: string) { return all.find((s) => s.hex.toLowerCase() === hex && s.type === 'PLA' && s.finish === 'Standard')!; }

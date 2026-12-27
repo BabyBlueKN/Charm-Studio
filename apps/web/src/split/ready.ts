@@ -41,7 +41,7 @@ useModel.subscribe((s, p) => {
 /** The model before anything was done to make it ready. */
 export function modelBefore(s: ModelState): ModelPart | null {
   const i = s.now.cuts.findIndex((c) => 'ready' in c || 'touch' in c);
-  return i < 0 || s.now.parts.length !== 1 ? null : s.past.find((p) => !p.choices && p.cuts.length === i && p.parts.length === 1)?.parts[0] ?? null;
+  return i < 0 || s.now.parts.length !== 1 ? null : s.past.find((p) => !p.choices && !p.paint && p.cuts.length === i && p.parts.length === 1)?.parts[0] ?? null;
 }
 export const showBefore = (was: boolean): void => {
   const s = useModel.getState();
