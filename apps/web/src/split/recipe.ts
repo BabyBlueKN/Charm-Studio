@@ -310,32 +310,32 @@ export type FileSize = Pick<Opened, 'size' | 'up' | 'unitMm'>;
 const highOf = (o: FileSize): number => o.size[o.up === 'y' ? 1 : 2]!;
 /** Millimetres for each unit of the file that give a size one can believe, or null. By the height; of something flat, such as a sign, by its longest side. */
 function likelyUnit(o: FileSize): number | null {
-  const { shortestMm, tallestMm } = splitterDefaults.height, fits = (v: number): boolean => v >= shortestMm && v <= tallestMm;
+  const { shortestMm, tallestMm, metresMostMm } = splitterDefaults.height, fits = (v: number): boolean => v >= shortestMm && v <= tallestMm;
+  const high = highOf(o), long = Math.max(...o.size), flat = high > 0 ? long : 0;
   // Some programs write millimetres where the file kind says metres.
-  const units = [o.unitMm, 1], high = highOf(o), flat = high > 0 ? Math.max(...o.size) : 0;
+  const units = [o.unitMm, 1].filter((u) => u < 1000 || long * u <= metresMostMm);
   return units.find((u) => fits(high * u)) ?? units.find((u) => high * u < shortestMm && fits(flat * u)) ?? null;
 }
+/**
+ * The one rule for the first size of an opened model, in the 3D Splitter and the 3D Editor. Sites that make models by AI write a figure
+ * 1 to 2 units long whatever its size, which a GLB file means as metres: such a size says nothing, so the longest side gets the usual one.
+ */
 export const defaultRecipe = (o: FileSize): Recipe => {
-  const unit = likelyUnit(o);
-  return { version: 1, tallMm: unit === null ? splitterDefaults.height.usualMm : highOf(o) * unit, turns: o.up === 'y' ? 1 : 0, cuts: [], names: {} };
+  const unit = likelyUnit(o), high = highOf(o), { usualMm } = splitterDefaults.height;
+  return { version: 1, tallMm: unit !== null ? high * unit : high > 0 ? (usualMm * high) / Math.max(...o.size) : usualMm, turns: o.up === 'y' ? 1 : 0, cuts: [], names: {} };
 };
 /**
  * Where the first size of a model comes from: the file as it is written; its numbers taken as millimetres though its kind says metres
- * (`as-mm`); or neither, and the model starts at the usual height. The last two are guesses, and the person is told when the model opens.
+ * (`as-mm`); or neither, and the model starts at the usual size. The last two are guesses, and the person is told when the model opens.
  */
 export function sizeSource(o: FileSize): { from: 'file' | 'as-mm' | 'usual'; /** How tall the file says it is, mm. */ saysMm: number } {
   const unit = likelyUnit(o);
   return { from: unit === null ? 'usual' : unit === o.unitMm ? 'file' : 'as-mm', saysMm: highOf(o) * o.unitMm };
 }
-/** What is said about a size that is a guess, or null for one that is in the file. `tall`: a length in words. */
-export function sizeGuessWords(o: Opened, tall: (mm: number) => string): string | null {
-  const { from, saysMm } = sizeSource(o), is = saysMm > 0 && Number.isFinite(saysMm) ? ` (${saysMm >= 1000 ? `${+(saysMm / 1000).toPrecision(3)} m` : `${+saysMm.toPrecision(3)} mm`} tall)` : '';
-  if (from === 'usual') return `The size in this file cannot be right${is}, so the model is set to ${tall(splitterDefaults.height.usualMm)} tall. Change the height under Size.`;
-  if (from === 'as-mm') return `This file says the model is ${+(saysMm / 1000).toPrecision(3)} m tall. Its numbers are taken as millimetres: ${tall(saysMm / o.unitMm)} tall. Change the height under Size if that is wrong.`;
-  return null;
-}
+/** The one short line about a size that is a guess, or null for one that is in the file. `tall`: a length in words. */
+export const sizeGuessWords = (o: FileSize, tall: (mm: number) => string): string | null => (sizeSource(o).from === 'file' ? null : `Opened at ${tall(defaultRecipe(o).tallMm)} tall.`);
 /** Whether the size comes from the file, or is only the usual one. */
-export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tallMm - defaultRecipe(o).tallMm) < 1e-6 && defaultRecipe(o).tallMm !== splitterDefaults.height.usualMm;
+export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tallMm - defaultRecipe(o).tallMm) < 1e-6 && sizeSource(o).from !== 'usual';
 
 /** A recipe as it was kept, or null when any of it cannot be understood: a newer version may have written it. Never a part of it without saying so. */
 /**

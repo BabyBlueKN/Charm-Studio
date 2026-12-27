@@ -3,6 +3,7 @@
  * are what those steps give, so a model is kept as its file and its steps, and opening it again makes the cuts again.
  */
 import { goFor, partTints } from './apart';
+import { goToStep } from './side';
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
@@ -359,6 +360,15 @@ export async function openKeptModel(id: string): Promise<void> {
   await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe);
 }
 
+/** The height of the model, ready to be typed. */
+function goToHeight(): void {
+  goToStep('ready');
+  requestAnimationFrame(() => {
+    const field = (): HTMLInputElement | null => document.querySelector('[data-testid="model-height"]');
+    if (!field()) document.querySelector<HTMLElement>('[data-testid="section-model-size"]')?.click();
+    requestAnimationFrame(() => { field()?.focus(); field()?.select(); });
+  });
+}
 /** The file being written to the browser's store, with all that follows from it. */
 let adding: Promise<void> = Promise.resolve();
 /** What a model was when it was closed before its file was written. */
@@ -390,7 +400,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (!(await settle(r.tallMm, r.turns))) return;
     // A first size that is a guess is said aloud; a model kept before has the size it was given.
     const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
-    if (guess) toast(guess, 'warning', 10000);
+    if (guess) toast(guess, 'info', 12000, { label: 'Change size', run: goToHeight });
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me);

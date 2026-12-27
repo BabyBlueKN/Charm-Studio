@@ -32,13 +32,20 @@ describe('first size of a model', () => {
     expect(sizeSource(file([0.1, 0.12, 0.1])).from).toBe('file');
     expect(sizeGuessWords(file([0.1, 0.12, 0.1]), mm)).toBeNull();
     expect(sizeGuessWords(file([30, 40, 61], 'z'), mm)).toBeNull();
-    // 1.9 m tall: no figure for a printer. The usual height, and why.
+    // 1.9 units: what AI model sites write. The usual size, in one short line.
     expect(sizeSource(file([1.2, 1.9, 1.1]))).toMatchObject({ from: 'usual', saysMm: 1900 });
-    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('The size in this file cannot be right (1.9 m tall), so the model is set to 150 mm tall. Change the height under Size.');
-    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toMatch(/cannot be right \(1\.5 mm tall\).*150 mm/);
+    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('Opened at 150 mm tall.');
+    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toBe('Opened at 112.5 mm tall.');
     // A GLB whose numbers are millimetres, though its kind says metres.
     expect(sizeSource(file([40, 80, 30])).from).toBe('as-mm');
-    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('This file says the model is 80 m tall. Its numbers are taken as millimetres: 80 mm tall. Change the height under Size if that is wrong.');
+    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('Opened at 80 mm tall.');
+  });
+  it('does not believe a GLB that is 0.6 to 2 units long: its longest side gets the usual size', () => {
+    for (const long of [0.6, 1, 1.9, 2]) expect(defaultRecipe(file([long / 2, long, long / 3])).tallMm).toBe(150);
+    expect(defaultRecipe(file([2, 0.5, 1])).tallMm).toBe(37.5); // a car
+    expect(defaultRecipe(file([0.05, 0.1, 0.05])).tallMm).toBe(100);
+    // Files in millimetres may be as large as they say.
+    expect(defaultRecipe(file([300, 200, 800], 'z')).tallMm).toBe(800);
   });
 });
 

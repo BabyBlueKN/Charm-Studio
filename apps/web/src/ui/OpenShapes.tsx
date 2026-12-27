@@ -150,7 +150,7 @@ export function OpenShapes() {
       {ask && <div className="shape-height">
         <NumberField label={size[2] > 0 ? 'Height' : 'Longest side'} value={Number(side.toFixed(3))} min={0.1} max={splitterDefaults.heightRangeMm[1]} step={5} testId="shape-height"
           onCommit={(v) => choose(v / (side / unit))} />
-        <span data-testid="shape-in-file">In the file: {preview.unitMm === null ? `${Number((side / unit).toPrecision(6))}, no unit` : L.len(side / unit * preview.unitMm, 2)}</span>
+        <span data-testid="shape-in-file">{preview.guess && preview.unitMm !== null ? 'We chose this size. Change it here.' : <>In the file: {preview.unitMm === null ? `${Number((side / unit).toPrecision(6))}, no unit` : L.len(side / unit * preview.unitMm, 2)}</>}</span>
       </div>}
       {preview.unitMm === null && <div className="shape-units">
         <span>Read it as</span>
