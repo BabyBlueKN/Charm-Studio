@@ -81,7 +81,7 @@ export function skinOf(grid: Grid, s: TextSurface, map: FlatMap, letterMm: numbe
     const a: Vec3 = [x[1]!, y[1]!, z[1]!], b: Vec3 = [x[2]!, y[2]!, z[2]!], n: Vec3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...n) || 1;
     return { point: [x[0]!, y[0]!, z[0]!], u: a, v: b, n: [n[0] / l, n[1] / l, n[2] / l] };
   };
-  let high = new Float64Array(0), low = high;
+  let high: Float64Array = new Float64Array(0), low = high;
   const heights = (m: FlatMap): Float64Array => Float64Array.from(m.points, (v, i) => {
     const u = m.uv[2 * i]!, w = m.uv[2 * i + 1]!;
     if (cell(u, w) < 0) return NaN;

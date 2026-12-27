@@ -3,7 +3,7 @@
  * the triangles of the document and everything that was painted on them. Runs in the export worker.
  */
 import { MOST_PAINTED, type PartMesh } from '@charm-studio/bambu3mf';
-import { transformToMatrix, triangles, type MeshNode, type Project } from '@charm-studio/document';
+import { fromBase64, transformToMatrix, triangles, type MeshNode, type Project } from '@charm-studio/document';
 import { paintStates, renumberPaint } from '@charm-studio/io';
 import type { FilePlan } from '@charm-studio/printopt';
 import { unpackMarks, type MarkKind } from '../state/marks';
@@ -35,6 +35,8 @@ function saved(project: Project, n: MeshNode, turn: readonly number[], shift: Po
   for (const kind of Object.keys(ATTRIBUTE) as MarkKind[]) {
     if (!said?.[kind] || (kind === 'colour' && !n.paint)) continue;
     let of = unpackMarks(kind, said[kind], indices.length / 3);
+    // Where letters are, the triangles are others than the painted ones.
+    if (n.texts) { const gone = new Uint32Array(fromBase64(n.texts.plain.drop).buffer); of = new Map(of); for (let i = 0; i < gone.length; i += 4) of.delete(gone[i]!); }
     if (kind === 'colour') {
       const to = [0, ...n.paint!.colours.map((c) => project.printing.filaments.findIndex((f) => f.id === c.filamentId) + 1)], known = new Map<string, string>();
       if (to.slice(1).some((k) => k < 1 || k > MOST_PAINTED)) throw Error(`Choose one of the first ${MOST_PAINTED} filaments for each colour on ${n.name}.`);

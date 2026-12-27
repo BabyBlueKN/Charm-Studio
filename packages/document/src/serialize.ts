@@ -1,5 +1,6 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
+import { validateMeshTexts } from './modelText';
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
@@ -27,14 +28,15 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 29 only added two things that a design may remember. A design with neither is written as 28,
- * which it also is, so an app from before can still open it.
+ * Schema 29 only added two things that a design may remember, schema 30 only texts on models. A design with none of
+ * them is written as the older one, which it also is, so an app from before can still open it.
  */
-const WITHOUT_MEMORIES = 28;
+const WITHOUT_MEMORIES = 28, WITH_MEMORIES = 29;
 
 export function serializeProject(project: Project, appVersion = '0.1.0'): string {
   const { project: now, any } = withMemories(project);
-  const schemaVersion = !any && project.schemaVersion === CURRENT_SCHEMA_VERSION ? WITHOUT_MEMORIES : project.schemaVersion;
+  const texts = Object.values(project.nodes).some((n) => n.kind === 'mesh' && n.texts);
+  const schemaVersion = !texts && project.schemaVersion === CURRENT_SCHEMA_VERSION ? (any ? WITH_MEMORIES : WITHOUT_MEMORIES) : project.schemaVersion;
   const file: ProjectFile = {
     format: FILE_FORMAT,
     schemaVersion,
@@ -219,6 +221,8 @@ export const migrations: Record<number, Migration> = {
   27: (raw) => ({ ...raw, schemaVersion: 28 }),
   // The drawing of a drawn cookie (`artwork.drawing`, W-63) and what Ungroup took apart (`design.ungrouped`, W-68). Older projects remember neither.
   28: (raw) => ({ ...raw, schemaVersion: 29 }),
+  // Texts on the surface of a model (`texts` on a mesh). Older projects have none.
+  29: (raw) => ({ ...raw, schemaVersion: 30 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -228,6 +232,16 @@ const isStr = (v: unknown, max = 1000): v is string => typeof v === 'string' && 
 
 function fail(msg: string): never {
   throw new CadError(`Invalid project file: ${msg}`, 'project/invalid');
+}
+
+/** Whether a part that a text keeps beside it, the part first, could stand in a project. */
+function soundPart(project: Project, was: SceneNode[]): boolean {
+  try {
+    if (was.some((n) => n.kind === 'mesh' && n.texts)) return false;
+    const nodes = Object.fromEntries(was.map((n) => [n.id, { ...n, filamentId: null }]));
+    validateProject({ ...project, nodes, rootIds: [was[0]!.id], fitResults: undefined, printing: defaultPrintingSettings() });
+    return Object.keys(nodes).length === was.length;
+  } catch { return false; }
 }
 
 /** Structural validation. Never trusts input shape; rejects anything unexpected. */
@@ -370,6 +384,10 @@ export function validateProject(raw: unknown): Project {
             (c.filamentId !== null && !slots.has(c.filamentId))) ||
           typeof paint.of !== 'string' || paint.of.length !== node.indices.length / 16 ||
           new RegExp('[^' + '0123456789abcdef'.slice(0, paint.colours.length) + ']').test(paint.of)) fail('Invalid mesh paint');
+    }
+    if (node.kind === 'mesh' && node.texts !== undefined) {
+      const e = validateMeshTexts(node, (was) => soundPart(raw as unknown as Project, was));
+      if (e) fail(e);
     }
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);

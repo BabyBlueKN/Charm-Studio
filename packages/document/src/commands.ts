@@ -36,6 +36,7 @@ import {
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
 import { scaledPositions } from './mesh';
+import { resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
@@ -1017,7 +1018,9 @@ export const commands = {
       const positions = scaledPositions(n, f);
       store.transact(`Resize ${n.name}`, (d) => {
         const dn = d.nodes[id];
-        if (dn?.kind === 'mesh') dn.positions = positions;
+        if (dn?.kind !== 'mesh') return;
+        dn.positions = positions;
+        if (n.texts) dn.texts = resizedTexts(n.texts, f, { positions, indices: n.indices });
       });
       return;
     }
