@@ -1227,6 +1227,9 @@ export const modelTextDefaults = {
   roughMm: 0.12,
   foldMm: 1.5,
   foldShare: 0.25,
+  /** More than `leanLeastMm2` of the letters further than `leanMm` beside the skin they stand on: over a fold that turns under itself, and said. */
+  leanMm: 0.5,
+  leanLeastMm2: 0.5,
   creaseDeg: 40,
   sharpDeg: 48,
   sharpEdgeMm: 2,

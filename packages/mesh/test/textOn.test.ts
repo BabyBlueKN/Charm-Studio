@@ -108,6 +108,20 @@ describe('text on a model', () => {
     for (let i = 0; i < n; i++) { const o = (i + 1) % n; for (let j = 0; j < m; j++) { const a = j * n + i, b = j * n + o; x.push(a, b, b + n, a, b + n, a + n); } x.push((m + 1) * n, o, i, (m + 1) * n + 1, m * n + i, m * n + o); }
     return { positions: Float32Array.from(p), indices: Uint32Array.from(x) };
   }
+  // Seen on a real skirt, 2026-12-26: the corner of a letter over a pleat that turns under itself got a ragged side, and nothing said so.
+  it('says when a letter hangs over a pleat that turns under itself, and only then', () => {
+    const leaning = (middle: number): TriMesh => {
+      const m = skirt(0), p = m.positions.slice();
+      for (let i = 0; i < p.length - 6; i += 3) {
+        const a = Math.atan2(p[i]!, -p[i + 1]!), r = Math.hypot(p[i]!, p[i + 1]!), w = Math.exp(-(((a - middle) / 0.06) ** 2)), q = a + (4 * w) / r, l = r + 2 * w;
+        p[i] = l * Math.sin(q); p[i + 1] = -l * Math.cos(q);
+      }
+      return { positions: p, indices: m.indices };
+    };
+    const said = (m: TriMesh) => problems(makeTexts(m, [text([0, -30 + 0.35 * 18, 18], [0, -0.94, 0.33])], sizes));
+    expect(said(leaning(0.6))).toEqual([]);
+    expect(said(leaning(-0.1))).toEqual(['fold']);
+  });
   // The trial of 2026-12-26: letters laid straight on such folds sank by half and crossed the skin over 9,000 times.
   it.each([[1, true], [1, false], [1.5, true], [2, true], [2, false]])('runs evenly over folds %s mm deep (raised: %s), and nothing crosses', (deep, raised) => {
     const base = skirt(deep), z = 18, r = 30 - 0.35 * z, line = [0, 1, 2, 3].flatMap((k) => LETTERS.map((g) => ({ outer: g.outer.map(([x, y]): [number, number] => [x + 10.5 * (k - 1.5), y]), holes: g.holes.map((h) => h.map(([x, y]): [number, number] => [x + 10.5 * (k - 1.5), y])) })));

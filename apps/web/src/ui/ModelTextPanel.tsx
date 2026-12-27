@@ -21,6 +21,7 @@ const PROBLEMS: Record<Exclude<TextProblem, 'thin'>, string> = {
   sharp: 'The surface bends too sharply here. Move the text to a smoother place, or make it smaller.',
   through: 'The text would go right through the part. Make it less deep, or move it.',
   stretched: 'The surface is very round here, so the letters are a little out of shape. Smaller letters help.',
+  fold: 'A letter hangs over a deep fold, so its side is uneven there. Move the text a little.',
   covered: 'Some letters touch something beside them. Move the text a little.',
 };
 const STOP: readonly TextProblem[] = ['no-room', 'sharp', 'through'];

@@ -20,6 +20,8 @@ export interface TextOnSizes {
   roughMm: number;
   foldMm: number;
   foldShare: number;
+  leanMm: number;
+  leanLeastMm2: number;
   creaseDeg: number;
   sharpDeg: number;
   sharpEdgeMm: number;
@@ -45,9 +47,10 @@ export interface TextOn extends TextPlace {
 /**
  * What is wrong with a place. `no-room`: the surface ends or closes on itself under the text. `sharp`: it goes over a sharp edge or a tight
  * bend. `through`: a sunken text would come out on the other side. Those three are not made. `stretched`, `covered` (the letters run into
- * something beside them) and `thin` (little is left behind a sunken text) are made, and said.
+ * something beside them), `thin` (little is left behind a sunken text) and `fold` (a letter hangs over a fold that turns under itself, so
+ * that its side has to reach in there and is uneven) are made, and said.
  */
-export type TextProblem = 'no-room' | 'sharp' | 'through' | 'stretched' | 'covered' | 'thin';
+export type TextProblem = 'no-room' | 'sharp' | 'through' | 'stretched' | 'covered' | 'thin' | 'fold';
 export const TEXT_STOPS: readonly TextProblem[] = ['no-room', 'sharp', 'through'];
 
 export interface TextOnMade {
@@ -142,7 +145,7 @@ function look(s: TextSurface, map: FlatMap, cut: SkinCut, text: number, spot: (v
   // Over folds the letters stand off the skin more or less by plan; only a skin that nearly stands on edge there, or folds too deep to even out, will not do.
   const deepest = map.even ? depthMm + 2 * Math.max(sizes.foldMm, sizes.foldShare * letterMm) : Infinity;
   const out: TextProblem[] = [], sharp = Math.cos((map.even ? 75 : sizes.sharpDeg) * DEG), turned = map.even ? 0 : 0.2, at = new Map(Array.from(map.faces, (t, i) => [t, i])), letter = new Set<number>();
-  let all = 0, bent = 0, stretched = 0;
+  let all = 0, bent = 0, stretched = 0, leaning = 0;
   for (const f of cut.faces) {
     if (f.kind !== LETTER || f.text !== text) continue;
     letter.add(f.from);
@@ -152,6 +155,7 @@ function look(s: TextSurface, map: FlatMap, cut: SkinCut, text: number, spot: (v
     all += area;
     const skin = unit(faceNormal(s, f.from)), way = unit([over[0][0] - under[0][0], over[0][1] - under[0][1], over[0][2] - under[0][2]]);
     if (Math.abs(dot(way, skin)) < sharp || dot(m, skin) < turned * area || Math.hypot(over[0][0] - under[0][0], over[0][1] - under[0][1], over[0][2] - under[0][2]) > deepest) bent += area;
+    if (map.even) { const u = unit(m), d = sub(over[0], under[0]), h = dot(d, u); if (Math.hypot(d[0] - h * u[0], d[1] - h * u[1], d[2] - h * u[2]) > sizes.leanMm) leaning += area; }
     const i = at.get(f.from);
     if (i !== undefined && (map.stretch[2 * i]! > sizes.stretch || map.stretch[2 * i + 1]! < 1 / sizes.stretch)) stretched += area;
   }
@@ -166,6 +170,7 @@ function look(s: TextSurface, map: FlatMap, cut: SkinCut, text: number, spot: (v
   }
   if (edge || bent > sizes.sharpShare * all) out.push('sharp');
   if (stretched > sizes.stretchShare * all) out.push('stretched');
+  if (leaning > sizes.leanLeastMm2) out.push('fold');
   return out;
 }
 

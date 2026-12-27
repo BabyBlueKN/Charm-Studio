@@ -28,7 +28,7 @@ No solid is joined or subtracted. The outlines are cut into the skin itself, the
 2. **Evened skin** (`textOnEven`). Text projected straight on a pleated skirt sinks in half its letters. So where the skin is rougher than 0.12 mm the letters follow a copy of it that is smoothed at about half a letter: raised ones stand the full height over the highest fold near them, sunken ones go the full depth under the lowest. The walls go down to the real skin, so nothing floats or opens.
 3. **Cut** (`textOnCut`). Outlines are cut into the triangles under them, letter faces are moved, walls added, slivers turned.
 
-It stops, says why and keeps the last good state when the surface ends or folds back under the text (`no-room`), bends too sharply (`sharp`), or the text would come out at the other side (`through`). It warns about little left behind sunken text, letters out of shape on very round places, letters that touch something beside them, and thin lines.
+It stops, says why and keeps the last good state when the surface ends or folds back under the text (`no-room`), bends too sharply (`sharp`), or the text would come out at the other side (`through`). It warns about little left behind sunken text, letters out of shape on very round places, letters that touch something beside them, a letter that hangs over a fold which turns under itself (`fold`: its side reaches in there and is uneven), and thin lines.
 
 All numbers are in `modelTextDefaults` (packages/defaults).
 
