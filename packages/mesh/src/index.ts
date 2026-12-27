@@ -23,6 +23,7 @@ export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
 export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
+export { joinShapes, type Joined, type JoinShape, type JoinWay } from './joinShapes';
 export { findScars, loopArea, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
