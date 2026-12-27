@@ -49,6 +49,7 @@ export interface SmallGapSizes {
   mostWeight: number;
   leastAreaMm2: number;
   fold: number;
+  blunt: number;
   alike: number;
   mostTriangles: number;
   mostRim: number;
@@ -82,8 +83,8 @@ type Rim = { a: number; b: number; part: number; body: number; keep: boolean; fa
 const edgeKey = (a: number, b: number) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
 /** Of lists of any length: `Math.max(...list)` runs out of room on a long one. */
 const largest = (list: Iterable<number>) => { let most = -Infinity; for (const v of list) most = Math.max(most, v); return most; };
-const thinWall = () => new MeshError('too-deep', 'The part, or the body behind it, is too thin to print here. Choose another piece or a thicker place to keep joined.');
-const room = () => new MeshError('held', 'There is no room for an even gap here without touching another surface. Try a smaller gap or a different edge.');
+const thinWall = (at?: Vec3) => new MeshError('too-deep', 'The part, or the body behind it, is too thin to print here. Choose another piece or a thicker place to keep joined.', at);
+const room = (at?: Vec3) => new MeshError('held', 'There is no room for an even gap here without touching another surface. Try a smaller gap or a different edge.', at);
 const far = () => new MeshError('held', 'The part would have to move too far to come free here. Try a smaller gap or split it off instead.');
 const rough = () => new MeshError('bad-pick', 'The surface folds back or bends too sharply to fill smoothly. Choose a clearer contact.');
 const covered = () => new MeshError('falls-apart', 'The place that stays joined takes up a whole contact, so nothing would come free there. Mark a smaller one.');
@@ -496,7 +497,7 @@ function narrowest(pos: number[], line: Rim[], reachMm: number, tick: () => void
   const left = ends(points.slice(0, half)), right = ends(points.slice(-half || points.length).reverse()), across = new TriTree(Float32Array.from(right.flatMap(v => at(pos, v))), Uint32Array.from(right.flatMap((_, j) => [j, j, j])));
   let best = Infinity, from = 0, to = line.length;
   left.forEach((a, i) => {
-    if (i % 100 === 0) tick();
+    tick();
     const [d, j] = across.near(...at(pos, a), best);
     if (j >= 0 && d < best) { best = d; from = i; to = line.length - j; }
   });
@@ -564,8 +565,8 @@ function closeSides(mesh: TriMesh & { from: number[]; caps: number }, input: Sol
 
 /** Each length in its own units: a gap finer than the coordinates can tell apart is a matter of where the model lies, not of room. */
 function sound(sizes: SmallGapSizes, eps: number) {
-  const { turns, poreFaces, mostTriangles, mostRim, mostPatch, flat, plane, fold, alike, leastWeight, mostWeight, fineMm, coarseMm, marginMm, gapMm } = sizes;
-  if (!Object.values(sizes).every(v => Number.isFinite(v) && v > 0) || ![turns, poreFaces, mostTriangles, mostRim, mostPatch].every(Number.isInteger) || mostRim < 3 || flat >= 1 || plane >= 1 || fold >= 1 || alike >= 1 || leastWeight > mostWeight || fineMm > coarseMm)
+  const { turns, poreFaces, mostTriangles, mostRim, mostPatch, flat, plane, fold, blunt, alike, leastWeight, mostWeight, fineMm, coarseMm, marginMm, gapMm } = sizes;
+  if (!Object.values(sizes).every(v => Number.isFinite(v) && v > 0) || ![turns, poreFaces, mostTriangles, mostRim, mostPatch].every(Number.isInteger) || mostRim < 3 || flat >= 1 || plane >= 1 || fold >= 1 || blunt >= 1 || alike >= 1 || leastWeight > mostWeight || fineMm > coarseMm)
     throw new MeshError('bad-pick', 'These sizes for the gap do not fit together.');
   if (Math.min(marginMm, gapMm, fineMm / 4) <= eps) throw new MeshError('bad-pick', 'The model lies too far from the origin for a gap this fine. Move it to the middle first.');
 }
@@ -740,7 +741,7 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   const state: Opened = { mesh: out, before, side, old, roots, edge: new TriTree(p, Uint32Array.from([...lips, ...joints])), eps, tick };
   const look = () => region(state, started.indices, Math.max(want, wallMm));
   // A thin place first shows as one without room.
-  const stuck = ({ changed, around } = look()) => thin(state, changed, around, neighboursOf(x, n), sizes).size ? thinWall() : room();
+  const stuck = ({ changed, around } = look()) => { for (const t of thin(state, changed, around, neighboursOf(x, n), sizes)) return thinWall(middle(...corners(out, t))); return room(); };
   // Where it is still too near, it is shifted further, smoothly as well.
   const whole = net(thing, 1);
   for (let turn = 0, last = Infinity; turn < sizes.turns; turn++) {
@@ -790,7 +791,7 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   if (free.size < many) throw covered();
   // The finished model is judged on its own, whatever was done above.
   const fault = gapFault(state, now, near, sizes);
-  if (fault) throw { rough, thin: thinWall, room }[fault]();
+  if (fault) throw { rough, thin: thinWall, room }[fault.kind](fault.at);
   const liftMm = furthest(thing.filter(v => !band.has(v) && !goal.has(v))), movedMm = furthest(Array(n).keys());
   if (liftMm > sizes.mostMm || movedMm > sizes.bendMm) throw far();
   return { mesh: out, chosen: side, attachment, confidence: confidence ?? found.confidence, contacts: many, liftMm, movedMm, from: fine.from.slice(0, old).map(t => first0 ? first0[t]! : t) };

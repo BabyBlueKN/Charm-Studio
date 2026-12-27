@@ -15,6 +15,8 @@ export interface GapCheckSizes {
   jointMm: number;
   /** A wedge sharper than this cosine is looked at as one of it, so its point has to be near. */
   flat: number;
+  /** A corner blunter than this cosine may be rounded or cut off; under a sharper one that would leave a wall. */
+  blunt: number;
   /** Skin belongs to one face of a wedge down to this cosine. */
   alike: number;
   fold: number;
@@ -161,32 +163,36 @@ const anywhere = (points: Corners, mm: number, bad: (q: Vec3) => boolean): boole
  * Triangles with less than `wallMm` of material straight behind them, and the ones there, where it or what lies behind it changed. Two things are allowed: old
  * skin that was already that near, and no more than `marginMm` nearer now; and an edge or corner of the model, where every solid is thin.
  * That is one where the skin of the two triangles, each bent only a little, meets at one edge no further off than the point of such a
- * wedge can lie, now or before the new edge was rounded; or both reach a joint or an edge of the new skin there. A side between them, however low, makes it a wall.
+ * wedge can lie, now or before the new edge was rounded; or both reach a joint or an edge of the new skin there.
+ * A side between them, however low, makes it a wall; only at a blunt corner, it does not.
  */
-export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby, near: Int32Array, { wallMm, marginMm, flat, alike }: GapCheckSizes) {
+export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby, near: Int32Array, { wallMm, marginMm, flat, blunt, alike }: GapCheckSizes) {
   const { positions: p, indices: x } = mesh, ways = ids.map(t => unit(face(mesh, t)));
   const from = (list: Float32Array, t: number, q: Vec3) => Math.sqrt(toTriangle(list, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, ...q));
   const key = (a: number, b: number) => Math.min(a, b) * 2 ** 26 + Math.max(a, b), lines = new Set(Array.from({ length: edge.idx.length / 3 }, (_, i) => key(edge.idx[3 * i]!, edge.idx[3 * i + 1]!)));
   const old3 = { positions: before, indices: x }, facing = (m: TriMesh) => { const known = new Map<number, Vec3>(); return (t: number) => known.get(t) ?? known.set(t, unit(face(m, t))).get(t)!; };
   const shapes = [{ p, way: facing(mesh) }, { p: before, way: facing(old3) }];
   /** Whether the faces of a wedge that `t` and `u` belong to meet within `reach` of `a`. */
-  const meets = ({ p, way }: typeof shapes[number], t: number, u: number, a: Vec3, deep: number) => {
-    const reach = deep / Math.sqrt(1 - Math.min(flat, Math.max(0, -dot(way(t), way(u)))) ** 2) + marginMm;
+  const meets = ({ p, way }: typeof shapes[number], t: number, u: number, a: Vec3, deep: number, known: { edge?: number }) => {
+    const facing = -dot(way(t), way(u)), reach = deep / Math.sqrt(1 - Math.min(flat, Math.max(0, facing)) ** 2) + marginMm, least = facing < blunt ? -1 : alike;
+    const off = (i: number) => toTriangle(p, 3 * x[i]!, 3 * x[after(i)]!, 3 * x[i]!, ...a);
+    if (known.edge !== undefined && off(known.edge) <= reach ** 2) return true;
     // Round a point they share they always do.
     for (let i = 3 * t; i < 3 * t + 3; i++) if (at(x, u).includes(x[i]!) && length(sub(at(p, x[i]!), a)) <= reach) return true;
     const sides = [t, u].map(first => {
-      const own = new Set([first]), beside = new Set<number>();
+      const own = new Set([first]), beside = new Map<number, number>();
       let line = false;
       for (const f of own) for (let i = 3 * f; i < 3 * f + 3; i++) {
         const g = near[i]!, there: boolean = !line && lines.has(key(x[i]!, x[after(i)]!));
-        if (!there && own.has(g) || toTriangle(p, 3 * x[i]!, 3 * x[after(i)]!, 3 * x[i]!, ...a) > reach ** 2) continue;
+        if (!there && own.has(g) || off(i) > reach ** 2) continue;
         line ||= there;
-        beside.add(g);
-        if (dot(way(g), way(first)) >= alike) own.add(g);
+        beside.set(g, i);
+        if (dot(way(g), way(first)) >= least) own.add(g);
       }
       return { own, beside, line };
     });
-    return sides.every(s => s.line) || [...sides[0]!.beside].some(g => sides[1]!.own.has(g));
+    for (const [g, i] of sides[0]!.beside) if (sides[1]!.own.has(g)) { known.edge = i; return true; }
+    return sides.every(s => s.line);
   };
   const bad = new Set<number>();
   ids.forEach((t, i) => {
@@ -205,13 +211,14 @@ export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Ui
     const was = (a: Vec3) => { const w = sub(a, q[0]), wu = dot(w, u), wv = dot(w, v); return plus(plus(had[0], sub(had[1], had[0]), (vv * wu - uv * wv) / all), sub(had[2], had[0]), (uu * wv - uv * wu) / all); };
     for (const j of behind) {
       const o = ids[j]!;
+      if (bad.has(t) && bad.has(o)) continue;
       let part: Vec3[] = corners(mesh, o);
       for (const inside of within) if (part.length) part = clip(part, inside);
       if (!part.length) continue;
-      const weak = (w: Vec3) => {
+      const known = shapes.map(() => ({})), weak = (w: Vec3) => {
         const a = plus(w, n, deep(w)), a0 = was(a);
         if (t < old && o < old) { const far = from(before, o, a0); if (far < wallMm && from(p, o, a) >= far - marginMm) return false; }
-        return !shapes.some((shape, k) => meets(shape, t, o, k ? a0 : a, deep(w)));
+        return !shapes.some((shape, k) => meets(shape, t, o, k ? a0 : a, deep(w), known[k]!));
       };
       if (part.slice(2).some((c, k) => anywhere([part[0]!, part[k + 1]!, c], wallMm / 4, weak))) bad.add(t).add(o);
     }
@@ -247,10 +254,11 @@ export function region({ mesh: { positions: p, indices: x, ...rest }, before, ol
   return { changed, around: nearby({ positions: p, indices: x, ...rest }, changed, mm) };
 }
 
-/** The first fault of the finished model, or none. */
-export function gapFault(opened: Opened, { changed, around }: ReturnType<typeof region>, near: Int32Array, sizes: GapCheckSizes): 'rough' | 'thin' | 'room' | undefined {
+/** The first fault of the finished model, or none; `at` is one place of it. */
+export function gapFault(opened: Opened, { changed, around }: ReturnType<typeof region>, near: Int32Array, sizes: GapCheckSizes): { kind: 'rough' | 'thin' | 'room'; at?: Vec3 } | undefined {
   const { mesh } = opened;
-  if (!fans(mesh.indices, mesh.positions.length / 3, near) || folded(opened, changed, near, sizes.fold).size) return 'rough';
-  if (thin(opened, changed, around, near, sizes).size) return 'thin';
-  return crossed(opened, changed, around).bad.size || tight(opened, around, sizes) ? 'room' : undefined;
+  if (!fans(mesh.indices, mesh.positions.length / 3, near) || folded(opened, changed, near, sizes.fold).size) return { kind: 'rough' };
+  for (const t of thin(opened, changed, around, near, sizes)) return { kind: 'thin', at: middle(...corners(mesh, t)) };
+  for (const t of crossed(opened, changed, around).bad) return { kind: 'room', at: middle(...corners(mesh, t)) };
+  return tight(opened, around, sizes) ? { kind: 'room' } : undefined;
 }

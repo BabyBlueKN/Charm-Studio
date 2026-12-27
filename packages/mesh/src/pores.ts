@@ -5,18 +5,20 @@
 import { neighboursOf } from './regions';
 import type { TriTree } from './tree';
 import type { Vec3 } from './types';
-import { after, at, dot, length, normal, plus, scale, sub } from './vectors';
+import { after, at, dot, length, middle, normal, plus, scale, sub } from './vectors';
 
 export interface PoreSizes {
   /** The longest way round a tunnel that is stopped up. */
   poreMm: number;
   /** How far beside the lines they are looked for. */
   wallMm: number;
-  /** Look at this many triangles on each side of a ring to see whether it goes round a tunnel. */
+  /** Take out no more triangles than this on either side. */
   poreFaces: number;
 }
 /** The end of a tunnel is looked for in steps of this share of the way round it. */
 const STEP = 0.1;
+/** The skin there ends in a zigzag along its triangles, so many times as long as the way round. */
+const JAGGED = 1.5;
 
 type Ring = { points: number[]; round: number };
 export interface Plugged {
@@ -42,7 +44,7 @@ export function plugPores(mesh: { positions: Float32Array; indices: Uint32Array 
   };
   link();
   const corners = (v: number) => { const list: number[] = []; for (let i = first[v]!; i >= 0; i = next[i]!) list.push(i); return list; };
-  const middleOf = (ring: number[]) => scale(ring.reduce<Vec3>((s, v) => plus(s, at(pos, v)), [0, 0, 0]), 1 / ring.length), span = (a: number, b: number) => length(sub(at(pos, a), at(pos, b)));
+  const middleOf = (ring: number[], list = pos) => scale(ring.reduce<Vec3>((s, v) => plus(s, at(list, v)), [0, 0, 0]), 1 / ring.length), span = (a: number, b: number) => length(sub(at(pos, a), at(pos, b)));
 
   /** The corners where a step along the ring begins on its left, and those of the same steps back on its right. */
   const steps = (ring: number[]) => {
@@ -54,35 +56,42 @@ export function plugPores(mesh: { positions: Float32Array; indices: Uint32Array 
     const [left, right] = steps(ring), walls = new Set([...left, ...right]), mid = middleOf(ring);
     if ([...walls].reduce((s, i) => s + dot(normal(...(at(idx, Math.floor(i / 3)).map(v => at(pos, v)) as [Vec3, Vec3, Vec3])), sub(mid, at(pos, idx[i]!))), 0) <= 0) return false;
     const skins = [left, right].map(side => new Set([Math.floor(side[0]! / 3)])), lists = skins.map(s => s.values());
-    for (let k = 0; k < poreFaces; k++) for (const [s, list] of lists.entries()) {
+    for (let k = 0; ; k++) for (const [s, list] of lists.entries()) {
       const t = list.next();
       if (t.done) return false;
+      if (k % 5000 === 0) tick();
       for (let i = 3 * t.value; i < 3 * t.value + 3; i++) if (!walls.has(i)) {
         if (skins[1 - s]!.has(near[i]!)) return true;
         skins[s]!.add(near[i]!);
       }
     }
-    return false;
   };
   /** How far the tunnel goes on one side of the ring before it gets wider: what is taken out there, and the ring round the end. */
   const stretch = (ring: number[], begin: readonly number[], other: readonly number[]) => {
-    const walls = new Set([...begin, ...other]), away = (t: number) => Math.max(...at(idx, t).map(v => Math.min(...ring.map(r => span(r, v))))), side = one[ring[0]!]!;
+    const walls = new Set([...begin, ...other]), side = one[ring[0]!]!, out = new Set<number>(), centre = (t: number) => middle(...(at(idx, t).map(v => at(pos, v)) as [Vec3, Vec3, Vec3]));
+    const edge = new Map(begin.map(i => [Math.floor(i / 3), 0]));
     let best: { out: Set<number>; ring: number[] } | undefined;
-    for (let reach = STEP * poreMm, last = 0; reach <= last + poreMm; reach += STEP * poreMm) {
-      const out = new Set(begin.map(i => Math.floor(i / 3))), rim = new Map<number, number>();
-      for (const t of out) for (let i = 3 * t; i < 3 * t + 3; i++) if (!walls.has(i) && away(near[i]!) <= reach) out.add(near[i]!);
-      if (out.size > poreFaces) break;
+    // Along the skin, step by step, until it has not been this narrow again for a while.
+    for (let reach = 0, last = 0; reach <= last + poreMm && out.size < poreFaces; reach += STEP * poreMm) {
+      for (;;) {
+        let t = -1, d = reach;
+        for (const [u, far] of edge) if (far <= d) { t = u; d = far; }
+        if (t < 0) break;
+        edge.delete(t); out.add(t);
+        for (let i = 3 * t; i < 3 * t + 3; i++) { const g = near[i]!, far = d + length(sub(centre(t), centre(g))); if (!walls.has(i) && !out.has(g) && far < (edge.get(g) ?? Infinity)) edge.set(g, far); }
+      }
+      const rim = new Map<number, number>();
       let good = true, count = 0;
       for (const t of out) for (let i = 3 * t; i < 3 * t + 3; i++) if (!walls.has(i) && !out.has(near[i]!)) { count++; rim.set(idx[i]!, idx[after(i)]!); good &&= one[idx[i]!] === side && !ring.includes(idx[i]!); }
       if (!good || rim.size < 3 || rim.size < count) continue;
       const end = [rim.keys().next().value!];
       while (end.length <= count && rim.get(end.at(-1)!) !== end[0]) end.push(rim.get(end.at(-1)!)!);
-      if (end.length === count && end.reduce((s, v, k) => s + span(v, end[(k + 1) % count]!), 0) <= poreMm) { best = { out, ring: end }; last = reach; }
+      if (end.length === count && end.reduce((s, v, k) => s + span(v, end[(k + 1) % count]!), 0) <= JAGGED * poreMm) { best = { out: new Set(out), ring: end }; last = reach; }
     }
     return best;
   };
-  /** The shortest ring through a point that goes round a tunnel. */
-  const ringAt = (v: number): Ring | undefined => {
+  /** The shortest ring through a point that goes round a tunnel and is shorter than `best`; `none` where the skin has no hole to go round. */
+  const ringAt = (v: number, best: number): Ring | 'none' | undefined => {
     const far = new Map([[v, 0]]), back = new Map<number, number>(), branch = new Map<number, number>(), done = new Set<number>();
     for (;;) {
       let a = -1, d = poreMm / 2;
@@ -105,25 +114,30 @@ export function plugPores(mesh: { positions: Float32Array; indices: Uint32Array 
       const round = far.get(a)! + far.get(b)! + span(a, b);
       if (a < b && a !== v && b !== v && branch.get(a) !== branch.get(b) && round <= poreMm) found.push({ a, b, round });
     }
-    if (done.size - ends / 2 + thirds / 3 === 1) return;
+    if (done.size - ends / 2 + thirds / 3 === 1) return 'none';
     const way = (a: number) => { const list = [a]; while (list.at(-1) !== v) list.push(back.get(list.at(-1)!)!); return list; };
     for (const { a, b, round } of found.sort((e, f) => e.round - f.round || e.a - f.a || e.b - f.b)) {
       const points = [...way(a).reverse(), ...way(b).slice(0, -1)];
-      if (points.length > 2 && tunnel(points)) return { points, round };
+      if (round < best && points.length > 2 && tunnel(points)) return { points, round };
     }
   };
 
-  let seeds = new Set(one.flatMap((s, v) => (s === 0 || s === 1) && lines.nearest(...at(pos, v), wallMm) < wallMm ? [v] : []));
+  let seeds = one.flatMap((s, v) => (s === 0 || s === 1) && lines.nearest(...at(pos, v), wallMm) < wallMm ? [v] : []);
   for (;;) {
-    const rings: Ring[] = [], again = new Set<number>();
-    let count = 0;
-    for (const v of seeds) { if (count++ % 100 === 0) tick(); const ring = first![v]! >= 0 && ringAt(v); if (ring) { rings.push(ring); again.add(v); } }
-    if (!rings.length) break;
-    const { points } = rings.reduce((a, b) => b.round < a.round ? b : a), [left, right] = steps(points), before = stretch(points, left, right), behind = stretch(points, right, left);
+    let best: Ring | undefined, count = 0;
+    const again: number[] = [];
+    for (const v of seeds) {
+      if (count++ % 100 === 0) tick();
+      const ring = first![v]! < 0 ? 'none' : ringAt(v, best?.round ?? Infinity);
+      if (ring === 'none') continue;
+      again.push(v); best = ring ?? best;
+    }
+    if (!best) break;
+    const { points } = best, [left, right] = steps(points), before = stretch(points, left, right), behind = stretch(points, right, left);
     const list = Array.from(idx), spots = Array.from(pos), out = new Set([...before?.out ?? [], ...behind?.out ?? []]), beside = Math.floor(left[0]! / 3), side = one[points[0]!]!, added: number[] = [];
     /** Closes the skin that is left at a ring; it goes the way the skin taken out went. */
     const cap = (ring: number[]) => {
-      const m = spots.push(...middleOf(ring)) / 3 - 1;
+      const m = spots.push(...middleOf(ring, spots)) / 3 - 1;
       ring.forEach((v, k) => added.push(v, ring[(k + 1) % ring.length]!, m));
       one.push(side); plugs.push(...ring, m);
     };
