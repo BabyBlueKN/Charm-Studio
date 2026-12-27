@@ -20,7 +20,9 @@ New tests cover flat, bent, tapered, pulled and band cuts: gap at the rim and in
 
 On six local figures at print size, 105 joints were measured before and after. 44 got room, 47 were too small and 14 are pressed in, both as before. None failed. Every part that came off before still does, with no more overlap on the way. The closed seams look the same from outside. Along a seam that runs along the way in, the edge of the skin stands back by about 0.13 mm, more where that edge is feather-thin; one flake 0.3 mm thin on the underside of a hem was dropped.
 
-A part that lies on its joint while it prints keeps that face flat, and the other part gives the room; two halves that both lie on it stay as they were. Tested on made-up parts and on one local figure, where 944 mm2 of the lying face stayed on the plate.
+A part that lies on its joint while it prints keeps that face flat, and the other part gives the room; two halves that both lie on it stay as they were. Tested on made-up parts and on one local figure, where 944 mm2 of the lying face stayed on the plate. With the room cut out of that part instead, its first layer would shrink from 950 to 304 mm2.
+
+The room goes on evenly over flakes that a cut leaves on its face, thinner than a printer can lay down; before, they were taken for thin walls and the room stopped there with an edge. Beside a wall that really is thin the room begins gently. Both have a test.
 
 The added processor time is 17 to 81 s for a figure whose cuts take 850 to 3,500 s, measured joint by joint on finished parts: 2 to 5 %.
 

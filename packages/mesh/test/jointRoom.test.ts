@@ -150,3 +150,39 @@ describe('the check before printing', () => {
     expect(look([{ mesh: part, ways: [way] }, { mesh, ways: [] }])).toEqual([]);
   });
 });
+
+describe('what lies behind the face of a cut', () => {
+  /** The flat joint, with a slit in the part that stays from side to side, `under` mm below its face and as high as `high`. */
+  const slit = (under: number, high: number): Joint => {
+    const j = flat(), { positions, indices } = j.rest, cut = new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices })).subtract(engine.Manifold.cube([40, 8, high], true).translate([0, 0, 20 - under - high / 2])), m = meshOf(cut), { positions: p, indices: x } = m;
+    const source = Int32Array.from({ length: x.length / 3 }, (_, t) => { const c = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3); return c[2]! > 20 - under - high - 0.001 && Math.hypot(c[0]!, c[1]!) < 14.9 ? -1 : t; });
+    return { ...j, rest: { ...m, source } };
+  };
+  /** The height of the hidden face of a part at places along a line across the slit. */
+  const heights = (m: TriMesh): number[] => Array.from({ length: 81 }, (_, i) => {
+    const x = 0.37, y = -10 + i / 4;
+    let top = -Infinity;
+    for (let t = 0; 3 * t < m.indices.length; t++) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => m.positions[3 * m.indices[3 * t + k]! + d]!)) as [Vec3, Vec3, Vec3], area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (Math.abs(area) < 1e-9) continue;
+      const g = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area, h = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+      if (g >= 0 && h >= 0 && g + h <= 1) top = Math.max(top, a[2] + g * (b[2] - a[2]) + h * (c[2] - a[2]));
+    }
+    return top;
+  });
+  it('a flake thinner than a printer can lay down is no wall: the room goes on evenly over it', () => {
+    const r = make(slit(0.02, 0.05));
+    expect(r.why).toBeNull();
+    const all = heights(r.mesh);
+    expect([Math.max(...all) < 20 - S.flatMm + 0.02, Math.min(...all) > 20 - S.flatMm - 0.02]).toEqual([true, true]);
+  });
+  it('a sheet that is a wall stays as thick as it was, and the room beside it begins gently', () => {
+    const r = make(slit(0.7, 0.05));
+    expect(r.why).toBeNull();
+    const all = heights(r.mesh);
+    expect(Math.min(...all.slice(28, 53))).toBeGreaterThan(19.98);
+    expect(Math.min(...all)).toBeLessThan(20 - S.flatMm + 0.02);
+    // Every quarter of a millimetre, and nowhere a step.
+    for (let i = 1; i < all.length; i++) expect(Math.abs(all[i]! - all[i - 1]!)).toBeLessThan(0.1);
+  });
+});

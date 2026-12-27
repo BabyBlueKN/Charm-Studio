@@ -70,6 +70,10 @@ const BESIDE_MM = 1.6, CELL_MM = 0.5;
 const STEEP = 0.7;
 /** The steps of the tool, and those tried when the rest does not come out closed or in one piece; then a wall between two hidden faces also stays so many times as thick. */
 const AGAIN: readonly (readonly [step: number, wall: number])[] = [[1, 1], [0.9, 1.5], [0.8, 2.5]];
+/** Behind a flake on the face of a cut, an opening narrower than this is a slit, mm. */
+const SLIT_MM = 0.15;
+/** Where thin walls hold the gap back it changes no faster than this, rise over run: no step in the hidden face, and no bite. */
+const GENTLE = 0.4;
 /** So far two corners at one place are moved apart, mm. */
 const HAIR_MM = 0.002;
 /** Thicker than any room needs, mm. */
@@ -267,11 +271,23 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
   const most = Math.max(room.rimMm, room.roomMm), pad = INTO_MM + 2 * CELL_MM, box = contact.box.map((v, i) => (i < 3 ? v - pad : v + pad)) as Box, deep = sizes.bandMm + sizes.rampMm + sizes.wallMm;
   const near = only(part, within(part, box.map((v, i) => (i < 3 ? v - 2 : v + 2)) as Box, () => true)), wide = box.map((v, i) => (i < 3 ? v - 3 : v + 3)) as Box, back = within(rest, wide, () => true), behind = only(rest, back), wall = new TriTree(behind.positions, behind.indices);
   const thick = (from: Vec3, out: Vec3): number => {
-    // From the first way in to the way out of it; without a way in within the reach of a joint it is none of this one's. A way out through skin that is seen: how far that is under it tells (`gapAt`).
-    let into = Infinity, end = Infinity, last = -1;
-    wall.ray(from.map((v, k) => v - 0.02 * out[k]!), out, (t, s, side) => { if (side < 0) into = Math.min(into, s); else if (s < end) { end = s; last = t; } }, 3);
-    if (last >= 0 && rest.source[back[last]!] !== -1) return PLENTY_MM;
-    return into > withinMm + 0.5 && end === Infinity ? PLENTY_MM : end === Infinity ? 3 : Math.max(0, end - (into < end ? into : 0));
+    const met: { s: number; t: number; side: number }[] = [];
+    wall.ray(from.map((v, k) => v - 0.02 * out[k]!), out, (t, s, side) => { met.push({ s, t, side }); }, 3);
+    met.sort((a, b) => a.s - b.s);
+    // From the first way in to the way out of it; without a way in within the reach of a joint it is none of this one's. A cut leaves flakes on
+    // its face, thinner than a printer can lay down, with a slit behind: what lies behind that is what has to hold.
+    let first = met.findIndex((m) => m.side < 0), end = met.findIndex((m) => m.side >= 0);
+    for (let next = 0; end >= 0; ) {
+      next = met.findIndex((m, i) => i > end && m.side < 0);
+      const into = first >= 0 && first < end ? met[first]!.s : 0;
+      if (next < 0 || met[end]!.s - into >= FLAKE_MM || met[next]!.s - met[end]!.s >= SLIT_MM) break;
+      first = next;
+      end = met.findIndex((m, i) => i > next && m.side >= 0);
+    }
+    if (end < 0) return !met.length || (first >= 0 && met[first]!.s <= withinMm + 0.5) ? 3 : PLENTY_MM;
+    // A way out through skin that is seen: how far that is under it tells (`gapAt`).
+    if (rest.source[back[met[end]!.t]!] !== -1) return PLENTY_MM;
+    return Math.max(0, met[end]!.s - (first >= 0 && first < end ? met[first]!.s : 0));
   };
   const solid = new Signed(near.positions, near.indices, way, sizes.alongCos);
   const seen = within(rest, box.map((v, i) => (i < 3 ? v - deep : v + deep)) as Box, (t) => rest.source[t] !== -1), skin = only(rest, seen), under = new TriTree(skin.positions, skin.indices);
@@ -299,18 +315,21 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     const q: Vec3 = [box[0] + a * CELL_MM, box[1] + b * CELL_MM, box[2] + c * CELL_MM], found = solid.at(q, 2 * INTO_MM);
     if (found) wished[o] = Math.min(wished[o]!, gapAt(under.nearest(q[0], q[1], q[2], deep), found[1], room, sizes));
   }
-  const before = [-1, 0, 1].flatMap((c) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => [a, b, c] as Vec3))).slice(0, 13).map((q) => ({ o: q[2] * slab + q[1] * line + q[0], mm: STEEP * CELL_MM * Math.hypot(...q) }));
-  /** The gap wanted at each corner where a wall between two hidden faces keeps `wallMm`: both faces may give way, each half of what it can spare. */
-  const gaps = (wallMm: number): Float32Array => {
-    const out = wished.map((v, o) => Math.min(v, Math.max(0, (walls[o]! - wallMm) / 2) - 0.05));
-    // There and back over the grid, each corner from the 13 beside it that were there before.
+  const before = [-1, 0, 1].flatMap((c) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => [a, b, c] as Vec3))).slice(0, 13).map((q) => ({ o: q[2] * slab + q[1] * line + q[0], mm: CELL_MM * Math.hypot(...q) }));
+  /** Nowhere rising faster than `steep`. There and back over the grid, each corner from the 13 beside it that were there before. */
+  const eased = (out: Float32Array, steep: number): Float32Array => {
     for (const to of [1, -1]) for (let c = 1; c < n[2] - 1; c++) for (let b = 1; b < n[1] - 1; b++) for (let a = 1; a < n[0] - 1; a++) {
       const o = to > 0 ? c * slab + b * line + a : out.length - 1 - (c * slab + b * line + a);
       let v = out[o]!;
-      for (const w of before) v = Math.min(v, out[o + to * w.o]! + w.mm);
+      for (const w of before) v = Math.min(v, out[o + to * w.o]! + steep * w.mm);
       out[o] = v;
     }
     return out;
+  };
+  /** The gap wanted at each corner where a wall between two hidden faces keeps `wallMm`: both faces may give way, each half of what it can spare. */
+  const gaps = (wallMm: number): Float32Array => {
+    const spare = eased(walls.map((v) => Math.max(0, (v - wallMm) / 2) - 0.05), GENTLE);
+    return eased(wished.map((v, o) => Math.min(v, spare[o]!)), STEEP);
   };
   let wanted = gaps(sizes.wallMm);
   let step = first;
