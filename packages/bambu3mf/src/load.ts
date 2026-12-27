@@ -1,0 +1,71 @@
+/**
+ * What goes where before a print (W-65): for each plate the slot of the AMS for each filament of the file, and the one that comes from a roll outside.
+ * On a printer whose second nozzle is fed from outside (X2D) the AMS feeds the main nozzle, so one filament can be there without any flushing.
+ */
+import type { PrinterModel } from '@charm-studio/catalog';
+
+/** The nozzle that a roll outside feeds, counted from 0; null: the printer has none, or an AMS feeds both. */
+export const outsideNozzle = (model: Pick<PrinterModel, 'extruders'> | undefined): number | null => { const k = model?.extruders.findIndex((e) => e.name === 'Auxiliary') ?? -1; return k > 0 ? k : null; };
+
+export interface PlateLoad {
+  /** The numbers of the filaments in the file, counted from 1. */
+  filaments: readonly number[];
+  /** The one from the roll outside. */
+  outside: number | null;
+}
+export interface LoadRow {
+  /** Its number in the file: Bambu Studio shows the same. */
+  filament: number;
+  /** Counted from 1; null: the roll outside. `over`: there is no slot left for it. */
+  slot: number | null;
+  over?: true;
+  /** It was not there for the plate before, and could not have been. */
+  fresh?: true;
+}
+/** In the order of the slots, the roll outside last. A filament keeps its slot from plate to plate, and its slot is its number in the file as long as that is one of the AMS. */
+export function loadsOf(plates: readonly PlateLoad[], slots: number): LoadRow[][] {
+  const inside = [...new Set(plates.flatMap((p) => p.filaments.filter((f) => f !== p.outside)))].sort((a, b) => a - b), all = Array.from({ length: slots }, (_, k) => k + 1);
+  /** With one place for each there is nothing to change between plates. */
+  const kept = new Map<number, number>();
+  if (inside.length <= slots) {
+    for (const f of inside) if (f <= slots) kept.set(f, f);
+    for (const f of inside) if (!kept.has(f)) kept.set(f, all.find((s) => ![...kept.values()].includes(s))!);
+  }
+  let has = new Map<number, number>(), out: number | null = null;
+  return plates.map((p, k) => {
+    const mine = p.filaments.filter((f) => f !== p.outside).sort((a, b) => a - b), rows: LoadRow[] = [], now = new Map(has);
+    const next = (s: number): number => { const f = [...now].find(([, at]) => at === s)?.[0], when = f === undefined ? Infinity : plates.findIndex((q, j) => j > k && q.outside !== f && q.filaments.includes(f)); return when < 0 ? Infinity : when; };
+    const put = (f: number, s: number): void => { for (const [g, at] of now) if (at === s) now.delete(g); now.set(f, s); };
+    for (const f of mine) {
+      let s = kept.get(f) ?? now.get(f);
+      if (s === undefined) {
+        // An empty one, its own number if it can be; else the one whose filament is needed last again.
+        const taken = new Set(mine.flatMap((g) => now.get(g) ?? [])), free = all.filter((v) => !taken.has(v)), empty = free.filter((v) => ![...now.values()].includes(v));
+        s = empty.includes(f) ? f : empty[0] ?? [...free].sort((a, b) => next(b) - next(a) || a - b)[0];
+      }
+      if (s === undefined) { rows.push({ filament: f, slot: null, over: true }); continue; }
+      const fresh = k > 0 && !kept.has(f) && has.get(f) !== s;
+      put(f, s);
+      rows.push({ filament: f, slot: s, ...(fresh && { fresh }) });
+    }
+    rows.sort((a, b) => (a.slot ?? Infinity) - (b.slot ?? Infinity));
+    if (p.outside !== null) rows.push({ filament: p.outside, slot: null, ...(k > 0 && out !== p.outside && { fresh: true as const }) });
+    has = now;
+    out = p.outside ?? out;
+    return rows;
+  });
+}
+export interface LoadList { /** Counted from 0. */ plates: number[]; rows: (LoadRow & { /** Only for these of the plates. */ on?: number[] })[] }
+/** As few lists as there can be: one for all plates when the AMS has room for all their filaments at once, else one for each different set. */
+export function loadLists(plates: readonly PlateLoad[], slots: number): LoadList[] {
+  const loads = loadsOf(plates, slots), out: LoadList[] = [], place = (r: LoadRow): number => r.slot ?? (r.over ? slots + 1 : slots + 2);
+  if (!loads.flat().some((r) => r.slot !== null && r.fresh) && !loads.flat().some((r) => r.over)) {
+    const rows = new Map<string, LoadList['rows'][number]>();
+    loads.forEach((l, k) => l.forEach(({ filament, slot }) => { const key = `${filament} ${slot}`, r = rows.get(key) ?? { filament, slot, on: [] }; r.on!.push(k); rows.set(key, r); }));
+    const several = [...rows.values()].filter((r) => r.slot === null).length > 1;
+    return [{ plates: plates.map((_, k) => k), rows: [...rows.values()].sort((a, b) => place(a) - place(b) || a.on![0]! - b.on![0]!).map(({ on, ...r }) => (several && r.slot === null ? { ...r, on: on! } : r)) }];
+  }
+  const of = (rows: readonly LoadRow[]): string => rows.map((r) => `${r.filament} ${r.slot}`).join();
+  loads.forEach((rows, k) => { const same = out.find((o) => of(o.rows) === of(rows)); if (same) same.plates.push(k); else out.push({ plates: [k], rows }); });
+  return out;
+}

@@ -40,7 +40,7 @@ export interface FigureInput extends FigureWay {
   /** It is a problem when a post that is asked for (`thin_post`) would not help or has no room. Without, the part is laid without it. */
   needPost?: boolean;
 }
-export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered);
+export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[] });
 
 const fail = (message: string): FigureResult => ({ ok: false, issues: [{ severity: 'error', message }] });
 
@@ -136,9 +136,9 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
       },
-      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }),
+      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
     });
-    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const saved = (posted: boolean): FigureResult => {
     const together = build(!!apart && !inTurn, posted);

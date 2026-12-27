@@ -90,7 +90,7 @@ const api = {
     const r = buildFigureProject({ ...job, layoutOnly: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     if (!r.ok) return { ok: false, issues: r.issues };
     const parts = job.parts.map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, job.filaments.map((f) => f.hex)), ...(p.hidden && { hidden: p.hidden }) }));
-    return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], ...(r.headMm && { headMm: r.headMm }) }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
+    return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.headMm && { headMm: r.headMm }) }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. */
   async figureCost({ key, plain, post, ...job }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'title' | 'needPost'> & { key: string; plain: boolean; post?: number }): Promise<PrintCost | null> {

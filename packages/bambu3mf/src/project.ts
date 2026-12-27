@@ -11,7 +11,8 @@ import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
 import { BAMBU_STUDIO_VERSION } from './version';
-import { estimatePlates, type PlateEstimate } from './estimate';
+import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
+import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
 
@@ -68,6 +69,8 @@ export interface BambuExportInput {
   layoutOnly?: boolean;
   /** Also says about how long each plate takes and what it weighs. */
   estimate?: boolean;
+  /** Where a roll outside feeds the second nozzle: which filament that is, is chosen here for each plate, so that least is flushed. Else Bambu Studio chooses the nozzles. */
+  chooseOutside?: boolean;
 }
 
 export interface FilamentUse {
@@ -93,7 +96,7 @@ export interface BambuExportSummary {
 }
 
 export type BambuExportResult =
-  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[] }
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[]; /** Of each plate, with `chooseOutside`: the filament from the roll outside. */ outside?: (number | null)[] }
   | { ok: false; issues: ExportIssue[] };
 
 const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
@@ -425,9 +428,18 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   projectSettings.wipe_tower_x = towerX;
   projectSettings.wipe_tower_y = towerY;
   if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
+  const forEstimate = { objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) };
+  const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
+  let outside: (number | null)[] | undefined;
+  if (second !== null) {
+    outside = outsideFilaments(plates, forEstimate.filaments, works!);
+    plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
+    // What the project says for all its plates is what the first one has.
+    projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);
+  }
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
-  const estimate = inp.estimate && estimatePlates({ objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) });
+  const estimate = inp.estimate && estimatePlates(forEstimate, works);
   return {
     ok: true,
     bytes,
@@ -441,6 +453,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       triangles,
     },
+    ...(outside && { outside }),
     ...(estimate && { estimate, needs: needsOf(slots, estimate, plates, Array.isArray(projectSettings.nozzle_diameter) ? projectSettings.nozzle_diameter.length : 1) }),
   };
 }
