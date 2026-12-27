@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
+import { side } from './side';
 import { axe, reach, settle } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -52,4 +53,50 @@ test('the slots of the A1 and the roll outside of the X2D are those of the saved
   await settle(page);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+});
+
+/** A post of 6 by 6 by 60 mm, its lower half blue and its upper half red. */
+function post(): string {
+  const v: string[] = [], f: string[] = [], N = 6;
+  const quad = (c: number[][], colour: string): void => { const o = v.length; for (const [x, y, z] of c) v.push(`v ${x} ${z} ${-y!} ${colour}`); f.push(`f ${o + 1} ${o + 2} ${o + 3}`, `f ${o + 1} ${o + 3} ${o + 4}`); };
+  const ring = [[0, 0], [6, 0], [6, 6], [0, 6]] as const;
+  for (let k = 0; k < N; k++) { const a = 10 * k, b = a + 10; ring.forEach(([x, y], i) => { const [u, w] = ring[(i + 1) % 4]!; quad([[x, y, a], [u, w, a], [u, w, b], [x, y, b]], k < N / 2 ? '0.2 0.3 0.8' : '0.9 0.1 0.1'); }); }
+  quad([[0, 6, 0], [6, 6, 0], [6, 0, 0], [0, 0, 0]], '0.2 0.3 0.8');
+  quad([[0, 0, 60], [6, 0, 60], [6, 6, 60], [0, 6, 60]], '0.9 0.1 0.1');
+  return [...v, ...f].join('\n');
+}
+test('a part that is tall on little is named, and one button gives it a brim and a joined foot', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('60');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await expect(id(page, 'hold-weak')).toContainText('may come off the plate', { timeout: 90_000 });
+  await expect(id(page, 'hold-row')).toContainText('36 mm² for 60 mm of height');
+  await expect(id(page, 'hold-warning')).toBeVisible();
+  await shot(id(page, 'hold-check'), 'hold-before');
+  await id(page, 'hold-fix').click();
+  await expect(id(page, 'hold-fine')).toContainText('Every part has what it needs.', { timeout: 90_000 });
+  await laid(page);
+  await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '1');
+  await expect(id(page, 'hold-warning')).toHaveCount(0);
+  await shot(id(page, 'hold-check'), 'hold-after');
+  await settle(page);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
+  if (SHOTS) await d.saveAs(`${SHOTS}/post.3mf`);
+  const cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
+  expect(cfg).toContain('value="Joined foot"');
+  expect(cfg).toContain('key="brim_object_gap" value="0"');
+  await id(page, 'hold-remove').click();
+  await expect(id(page, 'hold-weak')).toBeVisible({ timeout: 90_000 });
 });

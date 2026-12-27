@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { holdDefaults as R } from '@charm-studio/defaults';
+import { brimRound, holdOf, joinedFoot, notOnPlate } from '../src';
+
+type M = { positions: number[]; indices: number[]; filament: number };
+/** Boxes: from, to. */
+const boxes = (...all: [number[], number[]][]): M => ({
+  filament: 1,
+  positions: all.flatMap(([[x, y, z], [u, v, w]]) => [x, y, z, u, y, z, u, v, z, x, v, z, x, y, w, u, y, w, u, v, w, x, v, w] as number[]),
+  indices: all.flatMap((_, b) => [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7].map((i) => i + 8 * b)),
+});
+/** Every edge is used once each way, and it is not inside out. */
+function closed({ positions: p, indices: t }: { positions: ArrayLike<number>; indices: ArrayLike<number> }): number {
+  const edges = new Map<string, number>();
+  let v = 0;
+  for (let q = 0; q < t.length; q += 3) {
+    const [a, b, c] = [t[q]!, t[q + 1]!, t[q + 2]!];
+    for (const [i, j] of [[a, b], [b, c], [c, a]]) edges.set(`${i} ${j}`, (edges.get(`${i} ${j}`) ?? 0) + 1);
+    const at = (i: number): [number, number, number] => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!], [A, B, C] = [at(a), at(b), at(c)];
+    v += (A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0])) / 6;
+  }
+  for (const [e, n] of edges) { expect(n, e).toBe(1); expect(edges.has(e.split(' ').reverse().join(' ')), e).toBe(true); }
+  return v;
+}
+const none = { brimMm: 0, foot: false };
+
+describe('will it hold on the plate', () => {
+  it('measures the first layer, shapes that overlap once, and says in how many places it stands', () => {
+    expect(holdOf([boxes([[0, 0, 0], [10, 10, 10]], [[5, 0, 0], [15, 10, 10]])], none, R).areaMm2).toBeCloseTo(150, -1);
+    const two = holdOf([boxes([[0, 0, 3], [5, 10, 24]], [[20, 0, 3], [25, 10, 24]])], none, R);
+    expect(two.areaMm2 / 100).toBeCloseTo(1, 1);
+    expect([two.heightMm, two.places]).toEqual([21, 2]);
+  });
+  it('asks for a joined foot where a real print came off, for a brim where it is close, and for nothing under a wide part', () => {
+    // 21 mm tall on 104 mm², without a brim: this came off.
+    const fell = (has = none) => holdOf([boxes([[0, 0, 0], [5.2, 10, 21]], [[20, 0, 0], [25.2, 10, 21]])], has, R);
+    expect([fell().need, fell().fine]).toEqual(['foot', false]);
+    expect(fell({ brimMm: 6, foot: false }).fine).toBe(false);
+    expect(fell({ brimMm: 6, foot: true }).fine).toBe(true);
+    const near = (has = none) => holdOf([boxes([[0, 0, 0], [13, 13, 21]])], has, R);
+    expect([near().need, near().fine, near({ brimMm: 5, foot: false }).fine]).toEqual(['brim', false, true]);
+    expect(holdOf([boxes([[0, 0, 0], [40, 40, 21]])], none, R)).toMatchObject({ need: 'ok', fine: true });
+    // Low and small: no lever.
+    expect(holdOf([boxes([[0, 0, 0], [4, 4, 6]])], none, R).need).toBe('brim');
+  });
+});
+describe('the joined foot', () => {
+  it('is one closed sheet round both places, and holds by the rule', () => {
+    const part = boxes([[0, 0, 0], [5.2, 10, 21]], [[30, 0, 0], [35.2, 10, 21]]), foot = joinedFoot(part, R)!;
+    const v = closed(foot.part.mesh);
+    expect(v).toBeCloseTo(foot.areaMm2 * R.foot.thickMm, 1);
+    expect([foot.x0, foot.y0, foot.x1, foot.y1].map((n) => Math.round(n))).toEqual([-5, -5, 40, 15]);
+    const both = holdOf([part, foot.part.mesh], { brimMm: 6, foot: true }, R);
+    expect(both.places).toBe(1);
+    expect(both.areaMm2).toBeGreaterThan(R.brimBelow * 21);
+  });
+  it('stays clear of what leans out just above it', () => {
+    // A foot 10 mm wide with a plate over it that begins 0.5 mm up on one side.
+    const part = boxes([[0, 0, 0], [10, 10, 10]], [[9, 0, 0.5], [30, 10, 10]]), foot = joinedFoot(part, R)!, p = foot.part.mesh.positions;
+    closed(foot.part.mesh);
+    for (let i = 0; i < p.length; i += 3) if (p[i + 1]! > 0.5 && p[i + 1]! < 9.5) expect(p[i]!).toBeLessThan(10.01);
+  });
+  it('is printed in the colour of the bottom', () => {
+    const part = { ...boxes([[0, 0, 0], [5, 5, 30]]), paint: [2, 2, ...Array<number>(10).fill(0)] };
+    expect(joinedFoot(part, R)!.part.filament).toBe(2);
+  });
+});
+describe('standing on the plate', () => {
+  const size = { widthMm: 256, depthMm: 256 }, box = (z: number, x = 100): { name: string; positions: number[] } => ({ name: 'Box', positions: boxes([[x, 100, z], [x + 10, 110, z + 10]]).positions });
+  const check = (...pieces: { name: string; positions: number[] }[]) => notOnPlate([{ name: 'Part', plate: 1, at: [0, 0, 0], pieces }], size).map((s) => s.why);
+  it('finds pieces under the plate, cut by it, over the edge, and objects in the air', () => {
+    expect(check(box(0))).toEqual([]);
+    expect(check(box(0), box(-10))).toEqual(['under']);
+    expect(check(box(0), box(-3))).toEqual(['cut']);
+    expect(check(box(0, 250))).toEqual(['edge']);
+    expect(check(box(2))).toEqual(['air']);
+    // A part held up by its support, which stands on the plate.
+    expect(check(box(2), box(0))).toEqual([]);
+  });
+});
+
+describe('the brim in the sliced file', () => {
+  it('counts how much of the ring is there', () => {
+    const part = boxes([[0, 0, 0], [10, 10, 10]]), ring = (sides: number): [number, number, number, number, number][] => [0.25, 0.75, 1.25, 1.75, 2.25].flatMap((d) => ([[-d, -d, 10 + d, -d], [10 + d, -d, 10 + d, 10 + d], [10 + d, 10 + d, -d, 10 + d], [-d, 10 + d, -d, -d]] as const).slice(0, sides).map(([a, b, c, e]): [number, number, number, number, number] => [a + 50, b + 60, c + 50, e + 60, 0.5]));
+    expect(brimRound(part, [50, 60, 0], 6, ring(4), R)).toBeGreaterThan(0.95);
+    expect(brimRound(part, [50, 60, 0], 6, ring(2), R)).toBeCloseTo(0.5, 1);
+    expect(brimRound(part, [50, 60, 0], 6, [], R)).toBe(0);
+  });
+});

@@ -215,3 +215,7 @@
 .goes-name > i { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1px solid var(--border-strong, var(--border)); border-radius: 50%; }
 .goes-note { display: block; color: var(--text-2); font-size: var(--fs-xs); }
 .goes-note strong { color: var(--warn-text); }
+/* Will it hold on the plate? */
+.hold-rows { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.hold-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 5px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.hold-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }

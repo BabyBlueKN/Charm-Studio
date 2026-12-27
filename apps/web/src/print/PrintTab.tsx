@@ -62,11 +62,13 @@ export interface Saving {
   wait: string | null;
   busy: boolean;
   said: string | null;
+  /** What to see to before it is saved. It never stops saving. */
+  warn?: ReactNode;
   /** `made`: the very file whose layers are shown, when there is one; else it is made now. */
   save: (made: Made | null) => void;
 }
 /** What the layers would be of; or `none`: why this has no layers, in words. */
-export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix }) | { none: string };
+export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix; /** The key of a part of a figure, by its name on the page. */ ring?: (part: string) => string | undefined }) | { none: string };
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
 export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
@@ -121,7 +123,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
             <div className="layers-side" data-testid="layers-side" data-old={!fresh}>
               {layers && sliced.none === undefined ? (
                 <>
-                  <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
+                  <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} ring={sliced.ring} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
                     others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l, sliced.own).length : 0; return count ? [{ name: p.name, count }] : []; })} />
                   <LayersBin plate={layers} own={sliced.own === true} />
                 </>
@@ -139,6 +141,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
               {!fresh && before}</div>
           )}
           {!saving.said && <NeedWarning needs={needs} />}
+          {!saving.said && saving.warn}
           <WaitingHere subject={subject} />
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <div className="print-buttons">

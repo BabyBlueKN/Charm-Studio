@@ -1,0 +1,250 @@
+/**
+ * Whether a part holds on the plate while it is printed (W-65): the area of its first layer against its height, as printed. A part printed 21 mm tall on about
+ * 104 mm² came off a real plate; the limits in `holdDefaults` lie round that one print and are careful guesses. And the joined foot for a part that a brim alone
+ * does not hold: a thin sheet round all places where it stands, one shape with it in the file, so that no support of the slicer can take it away.
+ * NOTHING HERE HAS BEEN PROVEN by a print.
+ */
+import type { Mesh, PartInput } from './writer';
+
+export interface HoldRules {
+  /** First layer against height, mm² for each mm: below `brimBelow` it needs a brim, below `footBelow` a joined foot as well. */
+  brimBelow: number;
+  footBelow: number;
+  /** A part as low as this is hardly pulled at: a brim is enough for it. */
+  lowMm: number;
+  /** Where the first layer is measured, mm above the plate, and in squares of which size. */
+  atMm: number;
+  cellMm: number;
+  foot: {
+    thickMm: number;
+    /** So far out from the part on all sides, and so far under its edge, where the two are one. */
+    outMm: number;
+    intoMm: number;
+    /** The strips between places that stand apart: half their width, and the longest there can be. */
+    barMm: number;
+    joinMm: number;
+    /** It stays this far away from what leans out over it, up and down. */
+    clearMm: number;
+  };
+}
+export type HoldNeed = 'ok' | 'brim' | 'foot';
+export interface Hold {
+  /** Of the first layer, without brim or foot. */
+  areaMm2: number;
+  heightMm: number;
+  /** In how many separate places it stands. */
+  places: number;
+  /** What it needs by the rule. */
+  need: HoldNeed;
+  /** What it has in the file. */
+  has: { brimMm: number; foot: boolean };
+  /** It has what it needs. */
+  fine: boolean;
+}
+
+interface Grid { x0: number; y0: number; w: number; h: number; cell: number }
+const boundsOf = (m: readonly Pick<Mesh, 'positions'>[]): { lo: number[]; hi: number[] } => {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const { positions: p } of m) for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
+  return { lo, hi };
+};
+/** Which squares are inside at this height. Shapes that overlap count once. */
+function sectionAt(meshes: readonly Pick<Mesh, 'positions' | 'indices'>[], z: number, g: Grid): Uint8Array {
+  const rows: [number, number][][] = Array.from({ length: g.h }, () => []), out = new Uint8Array(g.w * g.h);
+  for (const { positions: p, indices: t } of meshes) for (let q = 0; q < t.length; q += 3) {
+    const v = [t[q]!, t[q + 1]!, t[q + 2]!], up = v.map((i) => p[3 * i + 2]! > z);
+    if (up[0] === up[1] && up[1] === up[2]) continue;
+    // From where it goes up to where it goes down, seen from outside always the same way round.
+    let from: [number, number] | null = null, to: [number, number] | null = null;
+    for (let k = 0; k < 3; k++) {
+      const a = v[k]!, b = v[(k + 1) % 3]!, ua = up[k]!, ub = up[(k + 1) % 3]!;
+      if (ua === ub) continue;
+      // Always worked out from the same end, so that neighbours meet exactly.
+      const [c, d] = a < b ? [a, b] : [b, a], s = (z - p[3 * c + 2]!) / (p[3 * d + 2]! - p[3 * c + 2]!), at: [number, number] = [p[3 * c]! + s * (p[3 * d]! - p[3 * c]!), p[3 * c + 1]! + s * (p[3 * d + 1]! - p[3 * c + 1]!)];
+      if (ub) from = at; else to = at;
+    }
+    if (!from || !to || from[1] === to[1]) continue;
+    const turn = from[1] < to[1] ? 1 : -1, [y0, y1] = turn > 0 ? [from[1], to[1]] : [to[1], from[1]];
+    for (let r = Math.max(0, Math.ceil((y0 - g.y0) / g.cell - 0.5)); r < g.h; r++) {
+      const y = g.y0 + (r + 0.5) * g.cell;
+      if (y >= y1) break;
+      rows[r]!.push([from[0] + ((y - from[1]) / (to[1] - from[1])) * (to[0] - from[0]), turn]);
+    }
+  }
+  rows.forEach((cross, r) => {
+    cross.sort((a, b) => a[0] - b[0]);
+    let n = 0;
+    cross.forEach(([x, turn], k) => {
+      n += turn;
+      const next = cross[k + 1];
+      if (!n || !next) return;
+      for (let c = Math.max(0, Math.ceil((x - g.x0) / g.cell - 0.5)); c < g.w && g.x0 + (c + 0.5) * g.cell < next[0]; c++) out[r * g.w + c] = 1;
+    });
+  });
+  return out;
+}
+const gridOf = (lo: readonly number[], hi: readonly number[], pad: number, cell: number): Grid => ({ x0: lo[0]! - pad, y0: lo[1]! - pad, w: Math.ceil((hi[0]! - lo[0]! + 2 * pad) / cell) + 1, h: Math.ceil((hi[1]! - lo[1]! + 2 * pad) / cell) + 1, cell });
+
+/** The separate places in it: the number of each square, from 1, and how many there are. Corners touch. */
+function placesIn(on: Uint8Array, { w, h }: Grid): { of: Int32Array; count: number } {
+  const of = new Int32Array(on.length), todo: number[] = [];
+  let count = 0;
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i] || of[i]) continue;
+    of[i] = ++count;
+    todo.push(i);
+    while (todo.length) {
+      const j = todo.pop()!, x = j % w, y = (j - x) / w;
+      for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const k = b * w + a; if (on[k] && !of[k]) { of[k] = count; todo.push(k); } }
+    }
+  }
+  return { of, count };
+}
+/** How far each square is from the nearest one that is on, mm (Felzenszwalb and Huttenlocher, 2012). */
+function farFrom(on: (i: number) => boolean, { w, h, cell }: Grid): Float64Array {
+  const d = Float64Array.from({ length: w * h }, (_, i) => (on(i) ? 0 : 1e12)), size = Math.max(w, h), f = new Float64Array(size), v = new Int32Array(size), z = new Float64Array(size + 1);
+  const line = (n: number, start: number, step: number): void => {
+    for (let q = 0; q < n; q++) f[q] = d[start + q * step]!;
+    let k = 0;
+    v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+    for (let q = 1; q < n; q++) {
+      let s = (f[q]! + q * q - f[v[k]!]! - v[k]! * v[k]!) / (2 * q - 2 * v[k]!);
+      while (s <= z[k]!) { k--; s = (f[q]! + q * q - f[v[k]!]! - v[k]! * v[k]!) / (2 * q - 2 * v[k]!); }
+      v[++k] = q; z[k] = s; z[k + 1] = Infinity;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) { while (z[k + 1]! < q) k++; d[start + q * step] = (q - v[k]!) ** 2 + f[v[k]!]!; }
+  };
+  for (let x = 0; x < w; x++) line(h, x, w);
+  for (let y = 0; y < h; y++) line(w, y * w, 1);
+  return d.map((s) => Math.sqrt(s) * cell);
+}
+
+/** `all`: the part and what is printed with it as one, such as its own support. */
+export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has: Hold['has'], r: HoldRules): Hold {
+  const { lo, hi } = boundsOf(all), heightMm = hi[2]! - lo[2]!, g = gridOf(lo, hi, r.cellMm, r.cellMm), on = sectionAt(all, lo[2]! + Math.min(r.atMm, heightMm / 2), g), areaMm2 = on.reduce((n, v) => n + v, 0) * r.cellMm ** 2;
+  const per = areaMm2 / Math.max(heightMm, 1e-6), need: HoldNeed = per >= r.brimBelow ? 'ok' : per >= r.footBelow || heightMm <= r.lowMm ? 'brim' : 'foot';
+  return { areaMm2, heightMm, places: placesIn(on, g).count, need, has, fine: need === 'ok' || (need === 'brim' ? has.brimMm > 0 || has.foot : has.foot) };
+}
+
+export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }
+/** The joined foot round a part as it lies, in its coordinates; null when there is nothing on the plate. `thickMm`: another thickness, as under a support of our own. */
+export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm): JoinedFoot | null {
+  const F = r.foot, { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
+  if (!count) return null;
+  // What stands over the sheet without standing on the plate: a belly that curves up, the arch of a foot.
+  const over = new Uint8Array(w * h);
+  for (let z = z0 + r.atMm; z < z0 + thickMm + F.clearMm + 1e-9; z += r.atMm) { const at = sectionAt([part], z, g); for (let i = 0; i < over.length; i++) if (at[i]) over[i] = 1; }
+  const out = farFrom((i) => !!on[i], g), into = farFrom((i) => !on[i], g), away = farFrom((i) => !!over[i] && !on[i], g), at = (i: number): [number, number] => [g.x0 + ((i % w) + 0.5) * cell, g.y0 + (Math.floor(i / w) + 0.5) * cell];
+  // The strips that join the places: always the shortest one that is left.
+  const strips: [number, number, number, number][] = [];
+  if (count > 1) {
+    const edge: number[][] = Array.from({ length: count + 1 }, () => []);
+    for (let i = 0; i < on.length; i++) if (on[i] && into[i]! <= 1.5 * cell) edge[of[i]!]!.push(i);
+    const group = Array.from({ length: count + 1 }, (_, k) => k), root = (k: number): number => (group[k] === k ? k : root(group[k]!)), pairs: { a: number; b: number; d: number; line: [number, number, number, number] }[] = [];
+    for (let a = 1; a <= count; a++) for (let b = a + 1; b <= count; b++) {
+      let best = Infinity, line: [number, number, number, number] | null = null;
+      const step = (l: number[]): number => Math.max(1, Math.floor(l.length / 400));
+      for (let i = 0; i < edge[a]!.length; i += step(edge[a]!)) { const [x, y] = at(edge[a]![i]!); for (let j = 0; j < edge[b]!.length; j += step(edge[b]!)) { const [u, v] = at(edge[b]![j]!), d = Math.hypot(x - u, y - v); if (d < best) { best = d; line = [x, y, u, v]; } } }
+      if (line && best <= F.joinMm) pairs.push({ a, b, d: best, line });
+    }
+    for (const { a, b, line } of pairs.sort((p, q) => p.d - q.d)) if (root(a) !== root(b)) { group[root(a)] = root(b); strips.push(line); }
+  }
+  const inStrip = (x: number, y: number): number => strips.reduce((far, [a, b, c, d]) => { const l = (c - a) ** 2 + (d - b) ** 2, s = l ? Math.min(1, Math.max(0, ((x - a) * (c - a) + (y - b) * (d - b)) / l)) : 0; return Math.min(far, Math.hypot(x - a - s * (c - a), y - b - s * (d - b))); }, Infinity);
+  // Above 0 inside the sheet, 0 on its edge: the edge is then drawn between the squares, not along them.
+  const f = Float64Array.from({ length: w * h }, (_, i) => {
+    const wide = out[i]! < F.outMm ? F.outMm - out[i]! : Math.max(F.outMm - out[i]!, F.barMm - inStrip(...at(i))), under = on[i] ? F.intoMm - into[i]! : Infinity, free = away[i]! >= 1e5 ? Infinity : away[i]! - F.clearMm;
+    const v = Math.min(wide, under, on[i] ? Infinity : free);
+    return Math.abs(v) < 1e-6 ? 1e-6 : v;
+  });
+  const mesh = sheetOf(f, g, z0, thickMm);
+  if (!mesh) return null;
+  const { lo: a, hi: b } = boundsOf([mesh]);
+  return { part: { name: 'Joined foot', mesh, filament: bottomFilament(part, z0, r.atMm), settings: {} }, x0: Math.min(a[0]!, lo[0]!), y0: Math.min(a[1]!, lo[1]!), x1: Math.max(b[0]!, hi[0]!), y1: Math.max(b[1]!, hi[1]!), areaMm2: mesh.areaMm2 };
+}
+/** The filament that most of the bottom is painted with, so that the first layer needs no other one. */
+function bottomFilament({ positions: p, indices: t, paint, filament }: Mesh & { filament: number }, z0: number, atMm: number): number {
+  if (!paint) return filament;
+  const all = new Map<number, number>();
+  for (let q = 0; q < t.length; q += 3) {
+    const v = [t[q]!, t[q + 1]!, t[q + 2]!];
+    if (v.some((i) => p[3 * i + 2]! > z0 + atMm)) continue;
+    const [a, b, c] = v as [number, number, number], area = Math.abs((p[3 * b]! - p[3 * a]!) * (p[3 * c + 1]! - p[3 * a + 1]!) - (p[3 * c]! - p[3 * a]!) * (p[3 * b + 1]! - p[3 * a + 1]!)), f = paint[q / 3] || filament;
+    all.set(f, (all.get(f) ?? 0) + area);
+  }
+  return [...all].sort((a, b) => b[1] - a[1])[0]?.[0] ?? filament;
+}
+/** A flat closed shape where `f` is above 0 (marching squares, the squares with two ways joined). */
+function sheetOf(f: Float64Array, { x0, y0, w, h, cell }: Grid, z0: number, thickMm: number): (Mesh & { positions: number[]; indices: number[]; areaMm2: number }) | null {
+  const positions: number[] = [], indices: number[] = [], made = new Map<number, number>();
+  let areaMm2 = 0;
+  /** Two points for each: below at 2k, above at 2k + 1. */
+  const point = (key: number, x: number, y: number): number => { let k = made.get(key); if (k === undefined) { k = positions.length / 6; positions.push(x, y, z0, x, y, z0 + thickMm); made.set(key, k); } return k; };
+  const corner = (i: number): number => point(3 * i, x0 + ((i % w) + 0.5) * cell, y0 + (Math.floor(i / w) + 0.5) * cell);
+  const between = (i: number, j: number): number => { const a = Math.min(i, j), b = Math.max(i, j), s = f[a]! / (f[a]! - f[b]!), side = b - a === 1; return point(3 * a + (side ? 1 : 2), x0 + ((a % w) + 0.5 + (side ? s : 0)) * cell, y0 + (Math.floor(a / w) + 0.5 + (side ? 0 : s)) * cell); };
+  for (let y = 0; y + 1 < h; y++) for (let x = 0; x + 1 < w; x++) {
+    const at = [y * w + x, y * w + x + 1, (y + 1) * w + x + 1, (y + 1) * w + x], ring: { k: number; cut: boolean }[] = [];
+    if (!at.some((i) => f[i]! > 0)) continue;
+    at.forEach((i, k) => { const j = at[(k + 1) % 4]!; if (f[i]! > 0) ring.push({ k: corner(i), cut: false }); if (f[i]! > 0 !== f[j]! > 0) ring.push({ k: between(i, j), cut: true }); });
+    for (let k = 1; k + 1 < ring.length; k++) {
+      const [a, b, c] = [ring[0]!.k, ring[k]!.k, ring[k + 1]!.k], X = (n: number): number => positions[6 * n]!, Y = (n: number): number => positions[6 * n + 1]!;
+      areaMm2 += ((X(b) - X(a)) * (Y(c) - Y(a)) - (X(c) - X(a)) * (Y(b) - Y(a))) / 2;
+      indices.push(2 * a, 2 * c, 2 * b, 2 * a + 1, 2 * b + 1, 2 * c + 1);
+    }
+    // The outside: from where the ring leaves the square to where it comes back.
+    ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]!; if (a.cut && b.cut && leaves(ring, k, at, f)) indices.push(2 * a.k, 2 * b.k, 2 * b.k + 1, 2 * a.k, 2 * b.k + 1, 2 * a.k + 1); });
+  }
+  return indices.length ? { positions, indices, areaMm2 } : null;
+}
+/** Of two cuts in a row, whether what lies between them is outside: they came from a corner that is on and go to one that is on. */
+function leaves(ring: readonly { cut: boolean }[], k: number, at: readonly number[], f: Float64Array): boolean {
+  // Cuts and corners come in the order of the square: a cut after a corner that is on goes out.
+  let n = 0;
+  for (let c = 0, i = 0; c < 4; c++) {
+    const on = f[at[c]!]! > 0, next = f[at[(c + 1) % 4]!]! > 0;
+    if (on) i++;
+    if (on !== next) { if (i === k) n = on ? 1 : 0; i++; }
+  }
+  return n === 1 && ring[k]!.cut;
+}
+
+/**
+ * How much of the ring round a part the slicer really printed, 0 to 1: it leaves the brim out where supports are in the way. Looked at next to the part only, 0.5 to 2.5 mm
+ * out: that is what holds. `lines`: the brim of the first layer, four numbers for each, on the plate. `by`: from the corners of the part to the plate.
+ */
+export function brimRound(part: Pick<Mesh, 'positions' | 'indices'>, by: readonly [number, number, number], ringMm: number, lines: readonly (readonly [number, number, number, number, number])[], r: Pick<HoldRules, 'atMm' | 'cellMm'>): number {
+  const wide = Math.min(ringMm, 2.5), { lo, hi } = boundsOf([part]), g = gridOf(lo, hi, wide + 1, r.cellMm), on = sectionAt([part], lo[2]! + r.atMm, g), out = farFrom((i) => !!on[i], g), has = new Uint8Array(on.length);
+  for (const [ax, ay, bx, by_, w] of lines) {
+    const long = Math.hypot(bx - ax, by_ - ay), n = Math.max(1, Math.ceil(long / g.cell)), reach = Math.ceil(w / 2 / g.cell);
+    for (let k = 0; k <= n; k++) {
+      const x = Math.floor((ax + (k / n) * (bx - ax) - by[0] - g.x0) / g.cell), y = Math.floor((ay + (k / n) * (by_ - ay) - by[1] - g.y0) / g.cell);
+      for (let b = y - reach; b <= y + reach; b++) for (let a = x - reach; a <= x + reach; a++) if (a >= 0 && b >= 0 && a < g.w && b < g.h) has[b * g.w + a] = 1;
+    }
+  }
+  // Holes in the part have no brim: only the outside counts.
+  const outside = new Uint8Array(on.length), todo = [0];
+  outside[0] = 1;
+  while (todo.length) { const j = todo.pop()!, x = j % g.w; for (const k of [x > 0 ? j - 1 : -1, x + 1 < g.w ? j + 1 : -1, j - g.w, j + g.w]) if (k >= 0 && k < on.length && !on[k] && !outside[k]) { outside[k] = 1; todo.push(k); } }
+  let all = 0, there = 0;
+  for (let i = 0; i < on.length; i++) if (outside[i] && out[i]! >= 0.5 && out[i]! <= wide) { all++; there += has[i]!; }
+  return all ? there / all : 1;
+}
+
+export interface Standing { name: string; /** The plate, counted from 1. */ plate: number; why: 'under' | 'cut' | 'air' | 'edge' }
+/** What of these would not come out whole: printed pieces under the plate, cut off by it, over its edge, or an object that starts in the air. The slicer says nothing about the first two. */
+export function notOnPlate(objects: readonly { name: string; plate: number; /** Where it lies on its plate, from its front left corner. */ at: readonly [number, number, number]; pieces: readonly { name: string; positions: ArrayLike<number> }[] }[], size: { widthMm: number; depthMm: number }): Standing[] {
+  const E = 1e-4, out: Standing[] = [];
+  for (const { name, plate, at, pieces } of objects) {
+    let lowest = Infinity;
+    for (const p of pieces) {
+      const { lo, hi } = boundsOf([p]), [x0, y0, z0, x1, y1, z1] = [...lo.map((v, k) => v + at[k]!), ...hi.map((v, k) => v + at[k]!)] as [number, number, number, number, number, number], say = (why: Standing['why']): void => void out.push({ name: p.name || name, plate, why });
+      if (!p.positions.length) continue;
+      lowest = Math.min(lowest, z0);
+      if (z1 < E) say('under');
+      else if (z0 < -E) say('cut');
+      if (x0 < -E || y0 < -E || x1 > size.widthMm + E || y1 > size.depthMm + E) say('edge');
+    }
+    if (lowest > E && lowest < Infinity) out.push({ name, plate, why: 'air' });
+  }
+  return out;
+}

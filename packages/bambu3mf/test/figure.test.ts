@@ -80,4 +80,21 @@ describe('a figure as a Bambu Studio project', () => {
     expect(make([block('A', 10, 9)]).issues[0]!.message).toContain('without a filament');
     expect(make([block('A', 10, 1)], 'nothing').issues[0]!.message).toBe('Choose your printer first.');
   });
+  it('gives a tall part on little a joined foot in its own object, and a ring without a gap', () => {
+    const tall: FigurePart = { ...block('Arm', 4, 2), positions: (block('', 4, 1).positions as number[]).map((v, i) => (i % 3 === 2 ? 6 * v : v)) }, other = block('Body', 30, 1);
+    const at = (own?: FigurePart['own'], layoutOnly = true) => buildFigureProject({ title: 'F', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [own ? { ...tall, own } : tall, other], layoutOnly }), read = (r: ReturnType<typeof at>) => { if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+    expect(read(at()).holds!.map((h) => [h.need, h.fine])).toEqual([['foot', false], ['ok', true]]);
+    const own = { joined_foot: '1', brim_type: 'outer_only', brim_width: '6' }, r = read(at(own));
+    expect(r.holds![0]).toMatchObject({ need: 'foot', fine: true, has: { brimMm: 6, foot: true } });
+    expect(r.feet!.map((f) => f.part)).toEqual([0]);
+    const z = unzipSync(read(at(own, false)).bytes), arm = strFromU8(z['Metadata/model_settings.config']!).split('<object ').find((o) => o.includes('value="Arm"'))!;
+    expect(arm).toContain('value="Joined foot"');
+    for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', '6'], ['brim_object_gap', '0']]) expect(arm).toContain(`key="${k}" value="${v}"`);
+    expect(arm).not.toContain('joined_foot');
+  });
+  it('makes one object of a part and its support when the support reaches lower', () => {
+    const post = block('', 4, 1), beside = { indices: post.indices, positions: (post.positions as number[]).map((v, i) => (i % 3 === 2 ? v - 2 : i % 3 ? v : v - 5)) }, r = make([{ ...block('Shell', 20, 1), support: false, beside }]);
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    expect(r.summary.plates.map((p) => p.objects)).toEqual([['Shell']]);
+  });
 });

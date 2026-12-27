@@ -1477,6 +1477,21 @@ export const standDefaults = {
 } as const;
 
 /**
+ * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): the area of its first layer against its height.
+ * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin parts 21 mm tall on 104 mm² of first layer at most, without a brim, came off the plate, 5 mm² for each mm.
+ * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:
+ * - `footBelow`: a little above what came off. `brimBelow`: a cube of 10 mm is just fine without.
+ * - `lowMm`: the nozzle pulls with little leverage on a part as low as this.
+ * - `foot`: two layers, about eight times as stiff as a brim of one, and still easy to cut off; under supports of our own 1.2 mm thick, as in the file that answers the failed print.
+ */
+export const holdDefaults = {
+  brimBelow: 10, footBelow: 6, lowMm: 8, atMm: 0.1, cellMm: 0.3, brimMm: 6,
+  /** With less than this share of the ring printed next to the part, the brim is said to be missing. */
+  ringShare: 0.7,
+  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
+} as const;
+
+/**
  * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting
  * values, NOTHING HERE HAS BEEN PRINTED:
  * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in

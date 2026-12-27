@@ -12,6 +12,7 @@ import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type Plat
 
 import { BAMBU_STUDIO_VERSION } from './version';
 import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
+import { notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
@@ -325,6 +326,12 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     footprints.push({ x0: mx - (x1 - x0) / 2, y0: my - (y1 - y0) / 2, x1: mx + (x1 - x0) / 2, y1: my + (y1 - y0) / 2 });
     for (const m of [mesh, ...members.map((x) => inp.meshes.get(x)!)]) triangles += m.indices.length / 3;
   }
+  // The slicer leaves out what is under the plate without a word, so it is looked at here. An opened file is as its maker laid it.
+  const off = notOnPlate(objects.flatMap((o, i) => {
+    const k = objectPlate[i]!, [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
+    return inp.plan.fromFile ? [] : [{ name: o.name, plate: k + 1, at: [o.position[0] - gx, o.position[1] - gy, o.position[2]] as const, pieces: [{ name: o.name, positions: o.mesh.positions }, ...(o.extra ?? []).filter((e) => !e.kind || e.kind === 'normal_part').map((e) => ({ name: `${o.name}, ${e.name}`, positions: e.mesh.positions }))] }];
+  }), geometry).filter((s) => s.why !== 'edge');
+  if (off.length) return { ok: false, issues: [...issues, ...off.map((s) => ({ severity: 'error' as const, message: s.why === 'air' ? `"${s.name}" would start in the air on plate ${s.plate}.` : `"${s.name}" would lie under plate ${s.plate} and not be printed whole.` }))] };
   // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
