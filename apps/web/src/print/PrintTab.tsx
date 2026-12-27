@@ -23,6 +23,7 @@ import { LookAtThese } from './LookAtThese';
 import { looksOf } from './looks';
 import type { PostFix } from './lookFixes';
 import { PlatePicture, PlateStage } from './PlateStage';
+import { ShowPart } from './HoldCheck';
 import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
 import { SplitPrint } from './SplitPrint';
@@ -76,6 +77,13 @@ const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 
 export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
+  /** The part that was asked for: on its plate, near and marked. */
+  const [seen, setSeen] = useState<{ part: string } | null>(null);
+  const showPart = (part: string | null): void => {
+    const on = part !== null && plates.find((p) => p.parts.some((q) => q.id === part));
+    setSeen(on ? { part } : null);
+    if (on) { setKey(on.key); openLayers(false); }
+  };
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
   // What it works on is no longer what is printed: the answer would be of no use.
   useEffect(() => { if (stale) stopLayers(); }, [stale]);
@@ -98,7 +106,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
           <div className="print-from"><strong title={name}>{name}</strong>{on && <span>{on}</span>}<button type="button" className="link-btn" data-testid="print-back" onClick={() => goToTab(from.id)}>Change it in {from.label}</button></div>
           <div role="radiogroup" aria-label="Plate to show" className="plate-list" data-testid="print-plates">
             {shown && plates.map((p) => (
-              <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => setKey(p.key)}>
+              <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => { setKey(p.key); setSeen(null); }}>
                 <PlatePicture shown={p.size ?? shown} plate={p} />
                 <span><strong>{p.name}</strong><span>{plateWords(p.parts.length, p.filaments)}</span>
                   {fresh && plates.length > 1 && kept.plates.has(p.key) && <span>{timeWords(kept.plates.get(p.key)!.seconds)}, {gramWords(kept.plates.get(p.key)!.grams)}</span>}</span>
@@ -114,7 +122,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         <div className="print-stage">
           {layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} />}
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
         </div>
@@ -143,7 +151,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
               {!fresh && before}</div>
           )}
           {!saving.said && <NeedWarning needs={needs} />}
-          {!saving.said && saving.warn}
+          {!saving.said && <ShowPart.Provider value={showPart}>{saving.warn}</ShowPart.Provider>}
           <WaitingHere subject={subject} />
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <div className="print-buttons">

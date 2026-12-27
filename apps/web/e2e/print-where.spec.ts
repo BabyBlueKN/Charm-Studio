@@ -244,6 +244,19 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await expect(id(page, 'two-side').getByTestId('goes-where').first()).toBeVisible({ timeout: 120_000 });
   await laid(page);
   await shot(id(page, 'two-printers'), `panel-two-${name}`);
+  // Whichever plate is on view, the warning brings the part it names and its plate.
+  const plates = id(page, 'print-plate'), view = id(page, 'print-view');
+  await expect(plates).toHaveCount(2);
+  for (const k of [0, 1]) {
+    await plates.nth(k).click();
+    await expect(view).not.toHaveAttribute('data-seen', /.*/);
+    await id(page, 'hold-show').click();
+    await expect(view).toHaveAttribute('data-seen', /./);
+    const seen = (await view.getAttribute('data-seen'))!;
+    await expect(id(page, 'hold-warning')).toContainText(seen);
+    await expect(id(page, 'print-plates').getByRole('radio', { checked: true })).toHaveAttribute('title', new RegExp(seen));
+  }
+  await shot(id(page, 'hold-warning'), `hold-show-${name}`);
   await settle(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);

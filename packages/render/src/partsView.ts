@@ -141,6 +141,7 @@ export class PartsView {
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
   private selected: string | null = null;
+  private glow = 0.07;
   private cutting: { id: string; plane: CutPlane } | null = null;
   private single = false;
   private surface: THREE.Texture | null = null;
@@ -299,8 +300,10 @@ export class PartsView {
     this.restyle();
   }
 
-  select(id: string | null): void {
+  /** `glow`: how strongly it is marked among the others. */
+  select(id: string | null, glow = 0.07): void {
     this.selected = id;
+    this.glow = glow;
     this.restyle();
   }
 
@@ -759,12 +762,12 @@ export class PartsView {
     this.draw();
   }
 
-  /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. */
-  fitPlate(least = 0.4): void {
+  /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. `only`: to this one part. */
+  fitPlate(least = 0.4, only?: string): void {
     const on = this.laid?.plates[0];
     if (!on) return this.fit(true);
     const box = new THREE.Box3(), half = new THREE.Vector2(on.widthMm, on.depthMm).multiplyScalar(least / 2);
-    for (const s of this.shown.values()) if (s.group.visible) {
+    for (const [id, s] of this.shown) if (s.group.visible && (only === undefined || id === only)) {
       s.group.updateMatrixWorld();
       box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
     }
@@ -973,7 +976,7 @@ export class PartsView {
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
       const chosen = several && id === this.selected;
       m.emissive.set(chosen ? '#2f6fed' : '#000000');
-      m.emissiveIntensity = chosen ? 0.07 : 0;
+      m.emissiveIntensity = chosen ? this.glow : 0;
       s.cut.material.color.set(s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;

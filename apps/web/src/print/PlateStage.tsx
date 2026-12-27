@@ -10,10 +10,12 @@ const AS_IT_IS: [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const nothing = (): void => {};
 /** What is broken off after printing, in one colour that no filament has by chance: as in the picture of the layers. */
 const AID = '#e8890c';
+/** How strongly the part that was asked for glows, and how much of the plate is seen round it. */
+const MARK = 0.35, NEAR = 0.2;
 const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [];
 
-/** `purge`: what can be done with the purge pieces, where there can be some. */
-export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined }) {
+/** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. */
+export function PlateStage({ shown, plate, purge, seen = null }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; seen?: { part: string } | null }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false);
   const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES, posts = NO_POSTS, feet = NO_POSTS } = plate;
   /** A piece that is dragged, or was and waits for the plates to be laid out with it. */
@@ -52,9 +54,16 @@ export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate:
   // Another plate or printer, or one more part on it: from the front again. A new colour or place leaves the view as it was turned.
   const on = `${parts.map((p) => p.id).join()} ${pieces.length} ${posts.length}`;
   useEffect(() => view.current?.fitPlate(), [key, on, widthMm, depthMm]);
+  const marked = seen && parts.some((p) => p.id === seen.part) ? seen : null, was = useRef(marked);
+  useEffect(() => {
+    const v = view.current, id = marked && `${key} ${marked.part}`;
+    v?.select(id, MARK);
+    if (id) { v?.fitPlate(NEAR, id); host.current?.scrollIntoView({ block: 'nearest' }); } else if (was.current) v?.fitPlate();
+    was.current = marked;
+  }, [marked, key]);
   return (
     <>
-      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`), ...feet.map((p) => `support and foot of ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length} data-feet={feet.length}>
+      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`), ...feet.map((p) => `support and foot of ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length} data-feet={feet.length} data-seen={marked ? parts.find((p) => p.id === marked.part)!.name : undefined}>
         {lost && <p className="print-note">This browser shows no 3D here. Saving works all the same.</p>}
       </div>
       {purge && pieces.length > 0 && <PurgeCard pieces={pieces} room={shown} host={purge} />}

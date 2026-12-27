@@ -11,6 +11,8 @@
 - **Learned from a real print:** the tab warns of a colour in thin stripes or spots, which may print with holes and blobs, and advises parts of their own. Our own support is not offered for small pieces that can lie flat, and it says so where a small piece is hard to free from support.
 - **One job for everything:** room on the plate and for the print head, the prime tower, the list of layers, the picture, the figures and the file now all count the parts with their supports, feet, brims, posts and purge pieces. What would reach over the edge of the plate is no longer saved; in an opened file it is said.
 - **Never joined without asking:** where our support should only touch a part but cannot, the tab names the part and asks how to hold it.
+- **Show it:** the warning about a part that may come off has a button that brings the part and its plate, near and marked. With several, each press goes to the next. What was said once about joined support ends when the support, the cut or the way it holds changes.
+- **Opened files:** a part that would start in the air is named before the file is saved, as one below the plate was already.
 - **Less to scroll:** the list of slots is near the top, details of support are closed, and "Before you print" is closed once it was read.
 - **Fixed:** the layer view showed wrong colours when a plate did not start with filament 1.
 - All of this is a choice, apart from the list and the check. None of it has been proven by a print yet. Cookie designs keep their settings.
@@ -26,4 +28,5 @@
 - **The new warnings** on the parts of one real figure: the part whose stripes came out badly is named, the large plain ones are not. Flat small pieces have 0.4 or more of their outline on one plane, all others 0.1 or less.
 - **An independent review** named 11 faults. Five were shown first by a failing test (`packages/bambu3mf/test/finalJob.test.ts`), the others from the code; all are fixed.
 - **The plate check** on the parts of real figures: the thin arms that came off have 3.0 (height against width), a block of 10 × 12 × 20 mm has 2. Named from 2.5 on.
+- **A second review** found 8 of the 11 fixed; the other three are fixed too. Two have tests that fail without the fix (`apps/web/src/split/inkChoice.test.ts`, `apps/web/src/printing/onPlate.test.ts`), the third moved numbers to the defaults. A part below the plate was already named, and such a file is not saved (measured).
 - **Not tested:** any print of what is new here.
