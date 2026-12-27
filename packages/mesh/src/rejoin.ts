@@ -117,13 +117,13 @@ function withoutNothing(m: Local): Local {
 /**
  * Whether all of the outside of a model is still where it was, but for what the cuts that stay took. `now`: the result, whose `source` is the triangle of the
  * model each of its own is a piece of, or -1. Where a piece of a triangle is gone, a cut must have taken that very place: it is on the part before that cut,
- * and on nothing that was left of it. A petal that hangs over the place is not taken, however near it lies: it looks another way.
+ * and on nothing that was left of it. Where the outside is still there but for the rounding, as a face of the cut, nothing is gone. A petal that hangs over the place is not taken, however near it lies: it looks another way.
  */
 function intact(whole: Local, now: Local, gaps: readonly Gap[], { hairMm, filmRoundings, sampleMm }: RejoinSizes): boolean {
   const { positions: p, indices: x } = whole, { positions: o, indices: y, source } = now, count = x.length / 3, first = new Int32Array(count + 1), rounding = roundingOf(p), farMm = filmRoundings * rounding, off = 8 * hairMm;
   for (const w of source) if (w >= 0) first[w + 1]!++;
   for (let w = 0; w < count; w++) first[w + 1]! += first[w]!;
-  const next = first.slice(), pieces = new Int32Array(first[count]!), skins = once(() => gaps.map(({ before, left }) => ({ before: skinOf(before), left: left.map(skinOf) })));
+  const next = first.slice(), pieces = new Int32Array(first[count]!), there = once(() => skinOf(now)), skins = once(() => gaps.map(({ before, left }) => ({ before: skinOf(before), left: left.map(skinOf) })));
   source.forEach((w, t) => { if (w >= 0) pieces[next[w]!++] = t; });
   for (let w = 0; w < count; w++) {
     const a = cornerOf(p, 3 * x[3 * w]!), b = cornerOf(p, 3 * x[3 * w + 1]!), c = cornerOf(p, 3 * x[3 * w + 2]!), n = across(a, b, c), twice = Math.hypot(...n), around = Math.hypot(...less(b, a)) + Math.hypot(...less(c, b)) + Math.hypot(...less(a, c));
@@ -134,7 +134,7 @@ function intact(whole: Local, now: Local, gaps: readonly Gap[], { hairMm, filmRo
     const up = n.map((v) => v / twice) as Vec3;
     /** How far inside a triangle in this plane a point is, mm; less than 0 outside. */
     const within = (q: Vec3, of: readonly [Vec3, Vec3, Vec3]): number => Math.min(...of.map((from, k) => { const to = of[(k + 1) % 3]!, e = less(to, from), long = Math.hypot(...e); return long ? dot(across(from, to, q), up) / long : Infinity; }));
-    const gone = (q: Vec3): boolean => !mine.some((m) => within(q, m) >= -off / 2), taken = (q: Vec3): boolean => skins().some(({ before, left }) => before.holds(q, up, farMm) && !left.some((l) => l.holds(q, up, 4 * rounding)));
+    const gone = (q: Vec3): boolean => !mine.some((m) => within(q, m) >= -off / 2) && !there().at(q, 4 * rounding, up), taken = (q: Vec3): boolean => skins().some(({ before, left }) => before.holds(q, up, farMm) && !left.some((l) => l.holds(q, up, 4 * rounding)));
     // All over it, and just beyond every edge of what is there: no gap in it is so small that it is not asked.
     const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil(around / 3 / sampleMm)));
     for (let i = 0; i < steps; i++) for (let j = 0; i + j < steps; j++) {

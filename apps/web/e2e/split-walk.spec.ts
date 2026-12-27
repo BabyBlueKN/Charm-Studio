@@ -209,6 +209,14 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await id(page, 'model-part').nth(1).click();
   await expect.poll(() => box(page)).toBe((await id(page, 'part-size').nth(1).innerText()).replace(' mm', '').split(' × ').map((v) => `${v} mm`).join(' × '));
   await shot(page, 'part-sizes');
+  // In a small window too, and with large text, neither the name nor the size is cut.
+  await page.setViewportSize({ width: 768, height: 800 });
+  for (const size of ['', '125%']) {
+    await page.evaluate((v) => { document.documentElement.style.fontSize = v; }, size);
+    await expect.poll(() => id(page, 'model-part').evaluateAll((rows) => rows.flatMap((r) => [r, ...r.querySelectorAll('span, small, bdi')]).filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => `${e.tagName} ${e.textContent} ${e.scrollWidth} in ${e.clientWidth}`))).toEqual([]);
+    await shot(page, `part-sizes-small${size.replace('%', '')}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await side(page, 'cut', 'model-auto');
   await id(page, 'walk-cut').click();
   await expect(id(page, 'walk')).toBeVisible();
