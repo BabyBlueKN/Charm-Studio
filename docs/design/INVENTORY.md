@@ -1,6 +1,6 @@
 # The Inventory: what someone has at home
 
-Status 2026-12-24 (W-71, branch `claude/inventory`): the tab, the list as a CSV, the pickers and the counter with its warnings are built. Reading a picture and the assistant's tool come in later slices, described at the end.
+Status 2026-12-26 (W-71): the tab, the list as a CSV, the pickers, the counter with its warnings, reading a picture and the assistant's tool are built.
 
 The owner asked for it on 2026-12-24: a main tab "Inventory", with "Filaments" as its first sub tab; the list as a CSV that can be changed by hand and in the app; PLA on top wherever a filament is chosen; brand, hex code and grams left with every filament; and adding what was bought from a picture. Other things than filaments will follow.
 
@@ -8,7 +8,7 @@ The owner asked for it on 2026-12-24: a main tab "Inventory", with "Filaments" a
 
 - The tab comes after Print. On the phone it is in the menu and opens over the page.
 - One row for each filament: a dot in its colour, product, brand and material, colour with hex, rolls with − and +, grams left. The arrow opens the rest. PLA is first, then PLA mixtures, PETG and the others. A row is 40 px high; 17 are visible at 1440 x 900.
-- "Add filaments" is the one main button: "From a list", "By hand" (from the catalogue, or written freely), "Open a CSV", "Save as CSV".
+- "Add filaments" is the one main button: "From a picture", "From a list", "By hand" (from the catalogue, or written freely), "With Claude or Codex", "Open a CSV", "Save as CSV".
 - Everything that is read goes through one table, "Check before adding". What was not sure is marked and off, every value can be put right, and nothing is added before the button is pressed. A filament that is on the list already gets more rolls, and the row says so.
 - What was just done stands above the list with "Undo", for 20 seconds. It covers nothing.
 
@@ -92,7 +92,25 @@ So "Tight" has a margin (`printEstimateDefaults.off`): a fifth and at least 3 g 
 
 **Running low.** Below 100 g a filament is marked, and named over the list. 100 g is four cookie sets in one colour (the largest of the sliced ones took 24 g): time to order before it stops a print. It is a proposal of Claude's; the number stands beside the line and can be changed there, on each device by itself. Planned grams count as gone. What is used up is not running low.
 
-## Next slices
+## From a picture
 
-1. **From a picture**, read on the owner's own device, into the same table, with the cut-out beside each row.
-2. **The assistant** proposes rows into the same table.
+A screenshot of an order, a receipt, a packing slip or a label: chosen, dropped, pasted or taken with the camera, up to ten at once. It is read on the owner's own device by tesseract.js, which is served with the app and loaded only when a picture is read. The picture is not sent anywhere and not kept. `ocr.ts` turns it into words with their places, `pictureRows.ts` turns those into rows (no browser needed, tested by itself), and the check table shows the cut-out beside each row. Every row with a doubt is marked and off.
+
+Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, dark mode, photos at an angle; `e2e/orderPictures.ts`), 2.4 to 7 seconds each:
+
+| Pictures | Rows wholly right |
+| --- | --- |
+| All 41, after the reader was improved on most of them | 140 of 148. 2 partly, 6 missed, 4 too many, none wrong without a mark |
+| Second set, at the first try | 21 of 40 |
+| Third set, at the first try | 5 of 14, with 2 wrong and not marked (put right since) |
+| Fourth set, at the first try | 6 of 7 |
+
+The first line is therefore not what to expect of a new shop: a layout it has not met can fail, and a wrong row without a mark cannot be ruled out. Real orders have not been measured. Known to fail: handwriting, small letters photographed at a strong angle, some accents, and "3 items" as a number of rolls. For those there is the second way.
+
+## With Claude or Codex
+
+The assistant on the owner's computer has two tools (`filament_list`, `filament_propose`; [CHARM_ASSISTANT.md](../CHARM_ASSISTANT.md), "The Inventory"). It reads the names, colours, rolls and grams, not the prices, shops or notes, and only while "Let it read my list and propose filaments" is on. What it proposes, new filaments or other grams, opens in the same check table. It cannot change the list. It works in the window of `npm run mcp`, not in the hosted app, which has no assistant; that window keeps its own list.
+
+## After printing
+
+"Printed" says what came off and which roll is running low now: "23 g taken off your filaments. Running low: PLA Tough+, White (87 g left)."
