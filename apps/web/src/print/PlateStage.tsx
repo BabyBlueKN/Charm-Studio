@@ -8,15 +8,19 @@ import { pieceTo, plateFromAbove, type PlatePart, type PlatesShown, type PrintPl
 
 const AS_IT_IS: [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const nothing = (): void => {};
-const PIECE = 'purge ', POST = 'post ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [];
+/** What is broken off after printing, in one colour that no filament has by chance: as in the picture of the layers. */
+const AID = '#e8890c';
+/** How strongly the part that was asked for glows, and how much of the plate is seen round it. */
+const MARK = 0.35, NEAR = 0.2;
+const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [];
 
-/** `purge`: what can be done with the purge pieces, where there can be some. */
-export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined }) {
+/** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. `onLost`: this browser draws nothing. */
+export function PlateStage({ shown, plate, purge, seen = null, onLost }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; seen?: { part: string } | null; onLost?: () => void }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false);
-  const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES, posts = NO_POSTS } = plate;
+  const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES, posts = NO_POSTS, feet = NO_POSTS } = plate;
   /** A piece that is dragged, or was and waits for the plates to be laid out with it. */
-  const [held, setHeld] = useState<{ piece: ShownPiece; to: [number, number] } | null>(null), now = useRef({ pieces, purge, widthMm, depthMm });
-  now.current = { pieces, purge, widthMm, depthMm };
+  const [held, setHeld] = useState<{ piece: ShownPiece; to: [number, number] } | null>(null), now = useRef({ pieces, purge, widthMm, depthMm, onLost });
+  now.current = { pieces, purge, widthMm, depthMm, onLost };
   useLayoutEffect(() => {
     let v: PartsView;
     try {
@@ -31,6 +35,7 @@ export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate:
       } });
     } catch {
       setLost(true); // no graphics in this browser
+      now.current.onLost?.();
       return;
     }
     view.current = v;
@@ -42,17 +47,24 @@ export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate:
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => {
     const id = (p: { id: string }): string => `${key} ${p.id}`;
-    const blocks = [...pieces.map((p) => ({ ...p, id: `${PIECE}${p.id}` })), ...posts.map((p) => ({ ...p, id: `${POST}${p.id}` }))], move = (p: ShownPiece): Vec3 => (held?.piece === p ? [held.to[0] - p.corner[0], held.to[1] - p.corner[1], 0] : p.at);
+    const blocks = [...pieces.map((p) => ({ ...p, id: `${PIECE}${p.id}` })), ...posts.map((p) => ({ ...p, id: `${POST}${p.id}` })), ...feet.map((p) => ({ id: `${FOOT}${p.id}`, shape: { positions: p.shape.positions, normals: p.shape.normals, indices: p.shape.indices, cut: p.shape.cut }, tint: AID }))], move = (p: ShownPiece): Vec3 => (held?.piece === p ? [held.to[0] - p.corner[0], held.to[1] - p.corner[1], 0] : p.at);
     view.current?.setParts([...parts, ...blocks].map((p): PartItem => ({ id: id(p), shape: p.shape, way: [0, 0, 0], visible: true, tint: p.tint, ...('zones' in p && { movable: true }) })));
-    view.current?.setLaid({ parts: Object.fromEntries([...parts.map((p) => [id(p), { turn: AS_IT_IS, at: p.at }] as const), ...pieces.map((p) => [id({ id: `${PIECE}${p.id}` }), { turn: AS_IT_IS, at: move(p) }] as const), ...posts.map((p) => [id({ id: `${POST}${p.id}` }), { turn: AS_IT_IS, at: p.at }] as const)]), plates: [{ x: 0, y: 0, widthMm, depthMm }], filled: true });
-  }, [key, parts, pieces, posts, held, widthMm, depthMm]);
+    view.current?.setLaid({ parts: Object.fromEntries([...parts.map((p) => [id(p), { turn: AS_IT_IS, at: p.at }] as const), ...pieces.map((p) => [id({ id: `${PIECE}${p.id}` }), { turn: AS_IT_IS, at: move(p) }] as const), ...posts.map((p) => [id({ id: `${POST}${p.id}` }), { turn: AS_IT_IS, at: p.at }] as const), ...feet.map((p) => [id({ id: `${FOOT}${p.id}` }), { turn: AS_IT_IS, at: p.at }] as const)]), plates: [{ x: 0, y: 0, widthMm, depthMm }], filled: true });
+  }, [key, parts, pieces, posts, feet, held, widthMm, depthMm]);
   useEffect(() => setHeld(null), [pieces]);
   // Another plate or printer, or one more part on it: from the front again. A new colour or place leaves the view as it was turned.
   const on = `${parts.map((p) => p.id).join()} ${pieces.length} ${posts.length}`;
   useEffect(() => view.current?.fitPlate(), [key, on, widthMm, depthMm]);
+  const marked = seen && parts.some((p) => p.id === seen.part) ? seen : null, was = useRef(marked);
+  useEffect(() => {
+    const v = view.current, id = marked && `${key} ${marked.part}`;
+    v?.select(id, MARK, true);
+    if (id) { v?.fitPlate(NEAR, id); host.current?.scrollIntoView({ block: 'nearest' }); } else if (was.current) v?.fitPlate();
+    was.current = marked;
+  }, [marked, key]);
   return (
     <>
-      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length}>
+      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`), ...feet.map((p) => `support and foot of ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length} data-feet={feet.length} data-seen={marked ? parts.find((p) => p.id === marked.part)!.name : undefined}>
         {lost && <p className="print-note">This browser shows no 3D here. Saving works all the same.</p>}
       </div>
       {purge && pieces.length > 0 && <PurgeCard pieces={pieces} room={shown} host={purge} />}
@@ -76,7 +88,7 @@ function around(parts: PrintPlate['parts'], widthMm: number, depthMm: number): {
   return { mm: Math.min(Math.max(widthMm, depthMm), Math.max(1.1 * Math.max(x1 - x0, y1 - y0), LEAST * widthMm)), parts: parts.map((p) => ({ ...p, at: [p.at[0] - by[0], p.at[1] - by[1], p.at[2]] })) };
 }
 /** The parts of a plate from above, small. */
-export function PlatePicture({ shown, plate }: { shown: PlatesShown; plate: PrintPlate }) {
+export function PlatePicture({ shown, plate }: { shown: Pick<PlatesShown, 'widthMm' | 'depthMm'>; plate: PrintPlate }) {
   const canvas = useRef<HTMLCanvasElement>(null), { widthMm, depthMm } = shown, { parts, pieces = NO_PIECES, posts = NO_POSTS } = plate;
   useEffect(() => {
     // After the page is on screen: the picture is only nice to have.

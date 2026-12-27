@@ -70,6 +70,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   support_on_build_plate_only: { label: 'Stands on', help: 'Support that stands on the part itself leaves marks there.', slicer: 'On build plate only', names: { '0': 'Plate and parts', '1': 'Plate only' } },
   support_threshold_angle: { label: 'Slopes below', help: 'Slopes flatter than this get support. 0° lies flat, 90° stands upright.', slicer: 'Threshold angle', unit: 'deg' },
   support_top_z_distance: { label: 'Gap to the part', help: 'A wide gap comes off easily. A narrow one leaves a smoother underside and holds on harder.', slicer: 'Top Z distance', unit: 'mm' },
+  support_interface_spacing: { label: 'Lines under the part', help: 'How close the last lines of support lie. Close lines leave a smoother face on the part and are harder to take off. Not yet proven by a print.', slicer: 'Top interface spacing', names: { '0.5': 'Apart', '0.2': 'Close', '0': 'Closed' } },
   support_interface_top_layers: { label: 'Dense layers', help: 'Close layers of support right under the part. More of them leave a smoother underside.', slicer: 'Top interface layers', unit: 'count' },
   enable_prime_tower: { label: 'Prime tower', help: 'A small tower that takes the first plastic after every change of colour. Without it colours may smear into each other.', slicer: 'Prime tower', names: YES },
   flush_into_infill: { label: 'Rinse inside the parts', help: 'What is flushed at a change of colour goes into the filling where it can, so less is thrown away. It may show through thin walls.', slicer: 'Flush into objects\' infill', names: YES },
@@ -79,6 +80,9 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   reduce_crossing_wall: { label: 'Go around walls', help: 'When the nozzle moves without printing it goes around the outside walls where it can, not across them. That leaves fewer strings and marks, for hardly any more time.', slicer: 'the page Quality, Avoid crossing walls', names: YES },
   // No row: its button stands where the tip is named (LookAtThese.tsx).
   thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
+  follow_layers: { label: 'Layers follow the shape', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colours that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: YES },
+  own_cradle: { label: 'Our support', help: 'Solid support under the faces that are hidden later, held by thin necks that snap off. Not yet proven by a print.', slicer: 'the list of objects, inside its part', names: YES },
+  joined_foot: { label: 'Joined foot', help: 'A thin sheet round all places where this part stands.', slicer: 'the list of objects, inside its part', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
 };
 /** A value as it is said beside the way back. */
