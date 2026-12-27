@@ -1,0 +1,103 @@
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { checkMesh, connect, loadEngine, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { freeJob, TouchFinder } from './freeJob';
+import { PickJob } from './pickJob';
+import { freeSizes, readRecipe, uncutSteps, type FreeThing } from './recipe';
+
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+
+type Mesh = TriMesh & { source: Int32Array };
+let engine: Engine, mesh: Mesh, finder: TouchFinder;
+/** Two bars of their own colour that lie on a grey plate, one to the front and one behind it, and a painted patch in the plate that lies against nothing. */
+beforeAll(async () => {
+  engine = await loadEngine();
+  const box = engine.Manifold.cube, bar = (y: number): Manifold => box([12, 4, 4], true).translate([0, y, 2]);
+  const raw = box([18, 27, 4], true).translate([0, 4.5, -2]).add(bar(-5)).add(bar(5)).refineToLength(0.5).getMesh();
+  mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts });
+  const { positions: p, indices: x } = mesh, colours = new Uint8Array(x.length);
+  mesh.source.forEach((_, t) => {
+    const q = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + p[3 * x[3 * t + c]! + k]! / 3, 0)), high = [0, 1, 2].some((c) => p[3 * x[3 * t + c]! + 2]! > 1e-6);
+    colours.set(high ? (q[1]! < 0 ? [220, 40, 40] : [40, 80, 220]) : q[2]! > -1e-6 && Math.abs(q[0]!) < 5 && Math.abs(q[1]! - 13) < 3 ? [240, 220, 60] : [150, 150, 150], 3 * t);
+  });
+  finder = new TouchFinder(new PickJob(mesh, colours));
+}, 60_000);
+const down: Vec3 = [0, 0, -1];
+/** The air between a bar and the plate half way along it. */
+function air(m: TriMesh, x: number, y: number): number {
+  const at: { d: number; out: boolean }[] = [];
+  new TriTree(m.positions, m.indices).ray([x, y, 20], down, (_, d, sign) => { at.push({ d, out: sign > 0 }); }, 60);
+  const ds = at.map((q) => q.d).sort((a, b) => a - b);
+  return ds.length > 2 ? ds[2]! - ds[1]! : 0;
+}
+const thing = (y: number, x = -5.9): FreeThing => {
+  const t = finder.click([0, y, 20], down)!, j = finder.joinAt(t.object, [x, y, 20], down)!;
+  return { name: t.name, object: t.object, joined: j.joined };
+};
+
+describe('what touches', () => {
+  it('finds what lies against something else, and not what is only painted on', () => {
+    const all = finder.all();
+    expect(all).toHaveLength(2);
+    for (const t of all) expect(t.touchMm).toBeGreaterThan(20);
+    // Nothing says where a bar on a plate hangs on, so it is not ticked by itself.
+    expect(all.map((t) => t.sure)).toEqual([false, false]);
+  });
+  it('takes what is clicked, and knows a painted patch lies against nothing', () => {
+    expect(finder.click([0, -5, 20], down)!.touchMm).toBeGreaterThan(20);
+    expect(finder.click([0, 13, 20], down)?.touchMm ?? 0).toBeLessThan(splitterDefaults.free.leastTouchMm);
+    expect(finder.click([100, 100, 20], down)).toBeNull();
+  });
+  it('puts the place where it stays joined on its edge, however far inside the click was', () => {
+    const t = finder.click([0, -5, 20], down)!, j = finder.joinAt(t.object, [-5.2, -5, 20], down)!;
+    expect(j.at[2]).toBeCloseTo(0, 3);
+    expect(j.at[0]).toBeCloseTo(-6, 3);
+    expect(unpackChoice(mesh, j.joined).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+  });
+});
+
+describe('freeing', () => {
+  it('frees two things one after the other, with the gap that was asked for, and leaves the model it was given', async () => {
+    const before = structuredClone(mesh), seen: number[] = [], gap = 0.5, r = await freeJob(mesh, [thing(-5), thing(5)], freeSizes(gap), (i) => seen.push(i));
+    expect(r.results).toEqual([null, null]);
+    expect(seen).toEqual([0, 1]);
+    expect(mesh).toEqual(before);
+    expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 1 });
+    for (const y of [-5, 5]) { expect(air(mesh, 2, y)).toBe(0); expect(air(r.mesh!, 2, y)).toBeGreaterThanOrEqual(gap); }
+    // Each triangle still knows which one of the file it looks like.
+    expect(r.mesh!.source.every((s) => s !== -1 && s < mesh.source.length)).toBe(true);
+  }, 60_000);
+  it('goes on with the others when one is refused, and says why', async () => {
+    const lost: FreeThing = { ...thing(5), joined: null, object: 'AA' }, r = await freeJob(mesh, [lost, thing(-5)], freeSizes(0.4));
+    expect(r.results[0]).toMatch(/joined|surface/);
+    expect(r.results[1]).toBeNull();
+    expect(air(r.mesh!, 2, -5)).toBeGreaterThanOrEqual(0.4);
+    expect(air(r.mesh!, 2, 5)).toBe(0);
+  }, 60_000);
+  it('makes nothing when nothing came free', async () => {
+    expect(await freeJob(mesh, [{ name: 'x', object: 'AA', joined: null }], freeSizes(0.4))).toMatchObject({ mesh: null, health: null });
+  });
+  it('comes out the same each time, so that a saved model opens as it was', async () => {
+    const things = [thing(-5)], a = await freeJob(mesh, things, freeSizes(0.4)), b = await freeJob(mesh, things, freeSizes(0.4));
+    expect(b.mesh).toEqual(a.mesh);
+  }, 60_000);
+});
+
+describe('the step that is kept', () => {
+  const step = (change: object = {}, sizes: object = {}) => ({ version: 1, checked: 1, tallMm: 100, turns: 1, names: {}, cuts: [{ part: '0', made: [1000], free: { things: [{ name: 'Arms', object: 'AA', joined: null }], sizes: { ...freeSizes(0.4), ...sizes }, ...change } }] });
+  it('is read back as it was, and the model still counts as whole', () => {
+    const r = readRecipe(step());
+    expect(r?.cuts).toEqual(step().cuts);
+    expect(uncutSteps(r!.cuts)).toBe(true);
+  });
+  it('is refused when it is damaged', () => {
+    for (const bad of [step({ things: [] }), step({ things: [{ name: 'Arms', object: 5, joined: null }] }), step({}, { gapMm: -1 }), step({}, { gapMm: 50 }), step({}, { turns: 'many' })]) expect(readRecipe(bad)).toBeNull();
+  });
+  it('begins with a gap of 0.4 mm, within the range of the slider', () => {
+    const { gapMm, gapRangeMm: [least, most] } = splitterDefaults.free;
+    expect(gapMm).toBe(0.4);
+    expect(gapMm).toBeGreaterThanOrEqual(least);
+    expect(most).toBeLessThan(smallGapDefaults.mostMm);
+  });
+});

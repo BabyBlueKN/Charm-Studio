@@ -14,6 +14,7 @@ import { keptResults, type Finished } from './keptResults';
 import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
 import { loopTried, toolDesk } from './toolDesk';
+import { freeDesk } from './freeDesk';
 import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
@@ -1483,6 +1484,9 @@ const api = {
   forget(keys: string[]): void {
     for (const k of keys) parts.delete(k);
   },
+
+  /** Free what touches, before any cut. */
+  ...freeDesk({ part, dataOf, buffersOf, keep: (key, mesh, health, from) => { checked.set(mesh, health); if (fixed.has(from)) fixed.add(mesh); parts.set(key, mesh); } }),
 
   /** The splitting tools (CX-56). */
   ...toolDesk({

@@ -7,6 +7,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { acrossOf, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, isFatal, loopPlan, MeshError, plugPreview, reachOf, readyForLoops, taperFace, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
+import type { Touching } from './freeJob';
 import { outlineSizes, type OutlineStep, type Plane } from './recipe';
 import type { FaceShown, SeamCutData } from './worker';
 
@@ -146,6 +147,10 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       const r = await asked(key, (a) => a.under(from, way, had) as Promise<{ thing: number; shape: PickShape | null }>);
       return Comlink.transfer(r, r.shape ? [r.shape.positions, r.shape.indices, r.shape.edge].map((a) => a.buffer as ArrayBuffer) : []);
     },
+    /** Free what touches (`freeJob.ts`), on the same looked-over part. */
+    freeFind: (key: string): Promise<Touching[]> => asked(key, (a) => a.touching() as Promise<Touching[]>),
+    freeAt: (key: string, from: Vec3, way: Vec3): Promise<Touching | null> => asked(key, (a) => a.touchingAt(from, way) as Promise<Touching | null>),
+    freeJoin: (key: string, object: string, from: Vec3, way: Vec3): Promise<{ joined: string; at: Vec3 } | null> => asked(key, (a) => a.joinAt(object, from, way) as Promise<{ joined: string; at: Vec3 } | null>),
     pickTouch: (key: string, from: Vec3, way: Vec3): Promise<PickTouch | null> => asked(key, (a) => a.touch(from, way)),
     /** The middle of a triangle: where a thing chosen by its name is marked. */
     pickMiddle(key: string, triangle: number): Vec3 { const { positions: p, indices: x } = part(key); return [0, 1, 2].map((i) => (p[3 * x[3 * triangle]! + i]! + p[3 * x[3 * triangle + 1]! + i]! + p[3 * x[3 * triangle + 2]! + i]!) / 3) as Vec3; },

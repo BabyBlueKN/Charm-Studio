@@ -19,7 +19,7 @@ import { figureInWorker } from '../export/client';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
-import { touchSizes, type TouchStep } from './recipe';
+import { touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
@@ -1507,6 +1507,41 @@ export async function readyModel(asks: readonly ReadyJob[] | Promise<readonly Re
     if (cutting === me) cutting = -1;
   }
 }
+/** Work on the whole model that changes nothing and can be stopped at once (Free what touches). Null when it was stopped or went wrong, which is said. */
+export async function tryAside<T>(says: string, job: (a: Comlink.Remote<ModelWorkerApi>, say: (words: string) => void) => Promise<T | null>): Promise<T | null> {
+  const s = get(), me = session;
+  if (s.busy || !uncut(s)) return null;
+  const mine = (stopping = {}), on = (): boolean => me === session && stopping === mine;
+  set({ busy: says, stoppable: true, problem: null });
+  try {
+    const r = await Promise.race([ask((a) => job(a, (busy) => { if (on()) set({ busy }); })), new Promise<null>((go) => { endTry = () => go(null); })]);
+    return on() ? r : null;
+  } catch (e) {
+    if (me === session && (on() || fatal(e))) fail(e);
+    return null;
+  } finally {
+    if (stopping === mine) stopping = null;
+    if (me === session) { endTry = null; set({ stoppable: false, busy: null }); }
+  }
+}
+/** Gives things of the whole model a little air: what was tried and looked at (`freeTry`), kept as one step to undo. False when it was not made. */
+export async function freeModel(free: FreeStep['free']): Promise<boolean> {
+  const s = get(), me = session, key = s.now.parts[0]?.key;
+  if (!key || s.busy || !uncut(s)) return false;
+  cutting = me;
+  asked++;
+  set({ busy: 'Keeping it…', problem: null });
+  try {
+    await make({ part: key, free }, 0);
+    if (me === session) done(key);
+    return me === session;
+  } catch (e) {
+    if (me === session) fail(e);
+    return false;
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
 /** The step was stopped by the user: nothing was made, and that is no problem to show. */
 class Stopped extends Error {}
 /** Nothing was made, as there was nothing to do or nothing could be done without harm: said, and no problem either. */
@@ -1766,6 +1801,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = [partOf(r.part, old.way, old.number)];
     health = r.health;
     said = `${doneLines(r.done, step.ready.from).join('. ')}. Undo takes it back.`;
+  } else if ('free' in step) {
+    const r = await ask((a) => a.free(step.part, step.free)), n = step.free.things.length;
+    if (me !== session) return null;
+    if (!r) throw new Stopped();
+    stored = step;
+    made = [partOf(r.part, old.way, old.number)];
+    health = r.health;
+    said = `${n === 1 ? `${step.free.things[0]!.name}: free now` : `${n} parts are free now`}, with a gap of ${step.free.sizes.gapMm} mm. Undo takes it back.`;
   } else if ('touch' in step) {
     const r = await ask((a) => a.touch(step.part, step.touch.marks, step.touch.sizes, goesOn ? old.key : undefined));
     if (me !== session) return null;
@@ -1942,7 +1985,7 @@ export const stopSplitting = (): void => { if (get().splitting) set({ splitting:
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
+  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last || 'free' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
   // Touched up again it is called by how many places were (`0.1`, `0.2`): not a part of the one before.
   const again = 'touch' in last ? now.parts[0]!.key : null, onto = (k: string): string => again ?? `${k}.1`, changed = again !== null ? [again] : [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.

@@ -104,11 +104,15 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
 
-## Prepare · Small gaps (engine only, 2026-12-26)
+## Prepare · Free what touches (small gaps, 2026-12-26)
 
-Proposed interaction — click the detail, then **Apply** after checking the highlighted attachment and the air in a section view. Reuse Click a part and its corrections. If the guess is uncertain, ask for one click at **Keep joined here**. Offer the width under More options. Preview in the worker, keep the original on refusal and make Apply one undoable step. Leave existing plans alone.
+**In the app.** Prepare has the button **Free what touches**, for a whole model before cutting. A click takes a thing as **Click a part** does; **Find them for me** lists what lies against something else, with ticks. Only those where it is known how they hang on are ticked by themselves; for the others **Joined where?** asks for one click at the place that stays joined. **Gap** is in mm (0.4 at first, 0.2 to 0.8). **Free it** works in a worker of its own, one thing after the other; Cancel ends that worker. What comes out is only looked at, **Before** and **After**, until **Keep it** makes it one step to undo; **Put it back** leaves the model as it was, with the choice still there. A refusal stands beside its thing and the others go on.
 
-Call `smallGaps(mesh, chosen, smallGapDefaults, attachment)` with a connected indexed solid. Pass the neighbouring triangles to keep as `{ triangles }`. The selection can contain several pieces. Keep each marked arc welded, including when a rim continues from the joint onto a surface to free. An explicit edge on one of several rims marks that whole rim. Without a mark, the largest footprint wins (medium confidence only if over twice the next area). A single outline uses the highest edge, preferring an end on ties, with low confidence. Show the returned attachment, including any widening at short edges.
+- Files: `free.ts` (state), `FreePanel.tsx`, `freeJob.ts` (what touches, where it stays joined, one thing after the other), `free.worker.ts`, `freeDesk.ts` (in the model's worker). The step is `free` in `recipe.ts`: the things as choices of triangles, where they stay joined, and all sizes of the engine, so a saved model comes out the same. If one of them can not be freed again on opening, that is said, never skipped.
+- What stays joined, when no click says it: arms, sleeves, gloves and what is smaller than the thing; hair stays on face and head. What comes free: the body, the dress, hair and what is larger. This goes by names and sizes and can be wrong, hence the unticked ones.
+- Sizes: `splitterDefaults.free` and `smallGapDefaults`. NOT TESTED in print.
+
+**The engine.** Call `smallGaps(mesh, chosen, smallGapDefaults, attachment)` with a connected indexed solid. Pass the neighbouring triangles to keep as `{ triangles }`. The selection can contain several pieces. Keep each marked arc welded, including when a rim continues from the joint onto a surface to free. An explicit edge on one of several rims marks that whole rim. Without a mark, the largest footprint wins (medium confidence only if over twice the next area). A single outline uses the highest edge, preferring an end on ties, with low confidence. Show the returned attachment, including any widening at short edges.
 
 When opening a gap under a limb, include both the joint and anything held in the attachment mask. When opening a gap behind the held detail, include the gripping surfaces. The operation does not infer a grip from colour. The mask must come from the caller.
 

@@ -327,3 +327,12 @@
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }
+
+/* Free what touches: the list of what to free, and why something did not come free. */
+.free-list { list-style: none; margin: 0; padding: 0; max-height: 210px; overflow-y: auto; }
+.free-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; min-height: 36px; }
+.free-list .check { flex: 1; min-width: 0; }
+.free-list .check span { overflow-wrap: anywhere; }
+.free-why, .free-done { display: flex; gap: 6px; margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
+.free-list .free-why { flex: 1 0 100%; padding-bottom: 6px; }
+.free-why svg, .free-done svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }

@@ -692,6 +692,20 @@ export const splitterDefaults = {
    * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed.
    */
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
+  /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
+  free: {
+    gapMm: 0.4, gapRangeMm: [0.2, 0.8], gapStepMm: 0.05,
+    /** Only what touches something larger for at least this long is named by "Find them for me", mm. */
+    leastTouchMm: 8,
+    /** The skin goes inward there: how far the two sides face each other, 0 flat and 2 for a closed fold; evened over so many rings of triangles. */
+    leastValley: 0.35, facingTurns: 2,
+    /** Where it stays joined is known when that is at least this long, mm. */
+    leastJoinMm: 3,
+    /** A click on "stays joined here" takes the skin this far round it, mm. */
+    joinMm: 1.5,
+    /** So many things at most in one go. */
+    most: 12,
+  },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
    * runs out first. What it holds is only given back after a step (`restBytes`); the next steps reuse the rest. A step is refused, in words,
