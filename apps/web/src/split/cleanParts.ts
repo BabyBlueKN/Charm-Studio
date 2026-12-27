@@ -1,8 +1,9 @@
 /** The parts in view with their colours clean: asked for whenever the parts, their pegs or the choice change, a moment later and beside everything else. */
 import { create } from 'zustand';
 import type { PartPicture } from '@charm-studio/mesh';
-import { colourAsk, inOneColour, withOneColour, type TidyColours } from './colourAsk';
+import { colourAsk, type TidyColours } from './colourAsk';
 import { ask, chooseTidy, cleanShape, useModel, type ModelState } from './model';
+import { inOneColour, withOneColour } from './partColour';
 import type { PartColours } from './partPaint';
 
 interface Clean { now: ModelState['now']; joined: ModelState['joined']; tidy: TidyColours; shapes: Record<string, PartPicture> }

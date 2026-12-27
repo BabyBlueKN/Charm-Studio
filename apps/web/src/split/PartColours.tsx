@@ -2,7 +2,7 @@
 import { Droplet } from 'lucide-react';
 import { helpLines, HelpMark } from '../ui/HelpMark';
 import { cleanShapes, setCleanColours, setOneColour, useClean } from './cleanParts';
-import { inOneColour } from './colourAsk';
+import { inOneColour } from './partColour';
 import { partNamed, selectPart, useModel } from './model';
 
 export function CleanColoursBox() {

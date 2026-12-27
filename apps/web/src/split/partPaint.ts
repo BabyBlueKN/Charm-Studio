@@ -2,6 +2,7 @@
 import { splitterDefaults } from '@charm-studio/defaults';
 import { carryColours, cleanColours, type CleanedPart, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { ColourAsk } from './colourAsk';
+import { shownPart } from './partColour';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What the screen says of a part: its colours, the largest first, and pieces of other parts the cut left on it. */
@@ -32,10 +33,11 @@ export class PartPaint {
     return (key, mesh, moved = false) => {
       const i = at.get(key), f = i === undefined ? undefined : found[i];
       if (!f) return mesh;
-      if (one.has(key)) return f.main < -1 ? { ...mesh, source: mesh.source.map((s) => (s === -1 ? s : f.main)) } : mesh;
-      if (!ask.on || !f.shown) return mesh;
-      const from = this.last!.meshes[i!]!;
-      return { ...mesh, source: from === mesh ? f.shown : carryColours(from, f.shown, mesh, moved) };
+      return shownPart(mesh, one.has(key) ? f.main : null, () => {
+        if (!ask.on || !f.shown) return mesh;
+        const from = this.last!.meshes[i!]!;
+        return { ...mesh, source: from === mesh ? f.shown : carryColours(from, f.shown, mesh, moved) };
+      });
     };
   }
 

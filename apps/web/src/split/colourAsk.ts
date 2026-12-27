@@ -3,19 +3,13 @@
  * one colour. It is no step of the split: the parts stay as they are, only what they show changes, in the view, the filaments and the files.
  */
 import { splitterDefaults } from '@charm-studio/defaults';
+import { inOneColour } from './partColour';
 
 /** `one`: names of parts; one that is cut again gives it on to its pieces. */
 export interface TidyColours { on: boolean; one: string[] }
 /** The same for the worker, with all parts of the split: what lies beside a cut is seen on the parts on both sides of it. */
 export interface ColourAsk extends TidyColours { keys: string[] }
 
-const isOf = (key: string, from: string): boolean => key === from || key.startsWith(`${from}.`);
-export const inOneColour = ({ one }: TidyColours, key: string): boolean => one.some((o) => isOf(key, o));
-/** One part in one colour, or back in its own. `keys`: all parts there are now; pieces of one that was chosen before keep it. */
-export function withOneColour(tidy: TidyColours, key: string, on: boolean, keys: readonly string[]): TidyColours {
-  const others = tidy.one.filter((o) => !isOf(key, o)), kept = tidy.one.filter((o) => isOf(key, o)).flatMap((o) => keys.filter((k) => k !== key && isOf(k, o)));
-  return { ...tidy, one: [...new Set([...others, ...kept, ...(on ? [key] : [])])] };
-}
 /** Null when nothing is to be changed: off and no part chosen, or not cut. */
 export const colourAsk = (tidy: TidyColours, keys: readonly string[]): ColourAsk | null => (keys.length > 1 && (tidy.on || keys.some((k) => inOneColour(tidy, k))) ? { on: tidy.on, one: keys.filter((k) => inOneColour(tidy, k)), keys: [...keys] } : null);
 

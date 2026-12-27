@@ -7,7 +7,8 @@ vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof imp
 
 import { redoModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
 import { cleanShapes, setCleanColours, setOneColour, useClean } from './cleanParts';
-import { colourAsk, inOneColour, readTidy, usualTidy, withOneColour, type ColourAsk } from './colourAsk';
+import { colourAsk, readTidy, usualTidy, type ColourAsk } from './colourAsk';
+import { inOneColour, shownPart, withOneColour } from './partColour';
 import { readRecipe } from './recipe';
 
 const part = (key: string): ModelPart => ({ key, shape: { raw: key } as never, volumeMm3: 1, min: [0, 0, 0], max: [1, 1, 1], way: [0, 0, 0], number: 1 });
@@ -72,4 +73,11 @@ it('a split from before has no such choice, a damaged one is left out, and the c
   expect(bad).not.toHaveProperty('clean');
   expect(readTidy(null)).toBeUndefined();
   expect(usualTidy()).toEqual({ on: true, one: [] });
+});
+
+it('lets a color chosen by hand win over the cleaning, and leaves cut faces alone', () => {
+  const mesh = { positions: new Float32Array(9), indices: Uint32Array.of(0, 1, 2, 0, 1, 2, 0, 1, 2), source: Int32Array.of(4, -1, 7) }, cleaned = { ...mesh, source: Int32Array.of(-6, -1, -6) };
+  expect([...shownPart(mesh, -9, () => cleaned).source]).toEqual([-9, -1, -9]);
+  expect(shownPart(mesh, null, () => cleaned)).toBe(cleaned);
+  expect(shownPart(mesh, -1, () => cleaned)).toBe(mesh);
 });
