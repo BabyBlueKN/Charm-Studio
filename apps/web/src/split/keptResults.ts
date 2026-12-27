@@ -33,6 +33,8 @@ export interface Desk {
   planned: { get(mesh: Mesh): Mesh | undefined; set(mesh: Mesh, before: Mesh): unknown };
   /** Puts back what goes with a model whose colours were touched up (`wasTouched` in worker.ts). What a plan is made on is not kept: it is worked out when a plan asks for it. */
   touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes, protect?: Spared): Promise<void>;
+  /** Where the skin of a brushed model was before (`LookPlaces`). `key`: of the part it was brushed on. */
+  brushed: { was(mesh: Mesh): Float32Array | undefined; set(key: string, mesh: Mesh, was: Float32Array): void };
   held: WeakMap<TriMesh, Partial<Record<Held, Mesh>>>;
   ways: WeakMap<TriMesh, PartWay>;
   /** False when the colours of the model could not be read: what is made then is not what it should be. */
@@ -40,7 +42,7 @@ export interface Desk {
 }
 
 /** What goes with a mesh beside its triangles. `under`: what a plan is made on (`planned` in worker.ts): the part it was made from, what that had, or `own`. */
-interface Aside { health?: MeshHealth; fixed?: true; under?: 'from' | 'same' | { own: Mesh; fixed?: true } }
+interface Aside { /** Of a model that was brushed: where its points were. */ was?: Float32Array; health?: MeshHealth; fixed?: true; under?: 'from' | 'same' | { own: Mesh; fixed?: true } }
 interface KeptStep { answer: unknown; meshes: { name: string; mesh: Mesh; aside: Aside }[] }
 /** Null: the part is as it was before the pegs. */
 interface KeptPegs { answer: Omit<PegData, 'parts'>; changed: number[]; parts: (Mesh | null)[]; holed: (Mesh | null)[] }
@@ -174,6 +176,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
       kept.meshes.forEach(({ name, mesh, aside }, i) => {
         desk.parts.set(name, mesh);
         names.set(mesh, `${key}/${i}`);
+        if (aside.was) desk.brushed.set(keys[0]!, mesh, aside.was);
         if (aside.health) desk.checked.set(mesh, aside.health);
         if (aside.fixed) desk.fixed.add(mesh);
         const under = aside.under === 'from' ? origin : aside.under === 'same' ? desk.planned.get(origin!) : aside.under?.own;
@@ -193,7 +196,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
       const mesh = desk.parts.get(p.key)!, health = desk.checked.get(mesh), under = what === 'touch' ? undefined : desk.planned.get(mesh);
       names.set(mesh, `${later}/${meshes.length}`);
       meshes.push({ name: p.key, mesh: plain(mesh), aside: {
-        ...(health && { health }), ...(desk.fixed.has(mesh) && { fixed: true }),
+        ...(desk.brushed.was(mesh) && { was: desk.brushed.was(mesh)! }), ...(health && { health }), ...(desk.fixed.has(mesh) && { fixed: true }),
         ...(under && { under: under === origin ? 'from' : under === desk.planned.get(origin!) ? 'same' : { own: plain(under), ...(desk.fixed.has(under) && { fixed: true }) } }),
       } });
       return without(p, 'picture');

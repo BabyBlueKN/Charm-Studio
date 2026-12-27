@@ -5,7 +5,7 @@ import { BrushSkin } from '../src/brushSkin';
 import { foldLengths, foldsOf, netOf } from '../src/folds';
 import { Sculptor, type BrushStroke } from '../src/brush';
 import { volume } from '../src/topology';
-import { slab } from './brushShapes';
+import { noise, slab } from './brushShapes';
 import { box } from './shapes';
 import { TriTree } from '../src/tree';
 import type { TriMesh, Vec3 } from '../src/types';
@@ -79,4 +79,20 @@ it('goes smoothly on where the skin turns away from the brush: in a steep groove
   // One dab goes 0.15 mm.
   // One dab goes 0.15 mm. Left out by turns, neighbours were 0.14 mm apart.
   expect(worst).toBeLessThan(0.08);
+});
+it('sharpens without throwing a point back beside one that goes: it goes less there', () => {
+  // A worn crest of long thin triangles, rubbed eight times ten times as hard as the brush does: some of them would be turned over.
+  const m = slab((x, y) => -0.5 * Math.sqrt(x * x + 0.05) + 0.05 * noise(Math.round(5 * x), Math.round(5 * y), 4), 8, 0.4, 0.45), net = netOf(m), s = new Sculptor(m, net, foldsOf(m, net, splitterDefaults.folds), { ...splitterDefaults.brush.sizes, crisp: 3, crispMost: 0.12 });
+  let worst = 0;
+  for (let round = 0; round < 8; round++) for (const y of [-2, 0, 2]) {
+    const near = new TriTree(s.positions, s.indices), at: Vec3 = [0, y, -0.1], was = s.positions.slice(), beside = new Map<number, number[]>();
+    s.dab({ kind: 'sharpen', radiusMm: 3, strength: 1 }, [near.nearestTriangle(...at, 5), ...at]);
+    const p = s.positions, i = s.indices, n = was.length / 3, went = (v: number): number => p[3 * v + 2]! - was[3 * v + 2]!;
+    for (let c = 0; c < i.length; c++) { const a = i[c]!, b = i[c % 3 === 2 ? c - 2 : c + 1]!, l = beside.get(a) ?? []; if (b < n) l.push(b); beside.set(a, l); }
+    for (const [v, l] of beside) if (v < n && l.length > 3) worst = Math.max(worst, Math.abs(went(v) - l.reduce((sum, o) => sum + went(o), 0) / l.length));
+    s.endStroke();
+  }
+  // How far a point goes otherwise than those round it, in one dab: 0.15 mm when they were thrown back.
+  expect(worst).toBeGreaterThan(0.02);
+  expect(worst).toBeLessThan(0.1);
 });

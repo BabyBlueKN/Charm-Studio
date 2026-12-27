@@ -148,9 +148,12 @@ describe('what is protected', () => {
       s.stroke({ kind: 'protect', radiusMm: 2, strength: 1, dabs: [dab(0)] });
       const kept = [...s.kept.keys()].filter((v) => s.kept[v]);
       expect(kept.length).toBeGreaterThan(30);
+      // Protect divides triangles at its rim, and moves nothing.
+      const then = s.positions.slice();
+      expect(then.slice(0, m.positions.length)).toEqual(m.positions);
       s.stroke({ kind, radiusMm: 4, strength: 1, dabs: [dab(0), dab(2.4)], ...(kind === 'move' && { by: [[0, 0, 1], [0, 0, 1]] as [number, number, number][] }) });
-      for (const v of kept) for (let k = 0; k < 3; k++) expect(s.positions[3 * v + k]).toBe(m.positions[3 * v + k]);
-      if (kind !== 'sharpen') expect(s.positions).not.toEqual(m.positions);
+      for (const v of kept) for (let k = 0; k < 3; k++) expect(s.positions[3 * v + k]).toBe(then[3 * v + k]);
+      if (kind !== 'sharpen') expect(s.positions.slice(0, then.length)).not.toEqual(then);
       while (s.steps.back) s.step('back');
       expect(s.kept.includes(1)).toBe(false);
       s.step('forth');

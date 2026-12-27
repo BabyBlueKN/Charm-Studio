@@ -1,31 +1,35 @@
 /** Brushing in the worker (sculptDesk.ts): what is sent back, and that the kept step makes the same again. */
 import { expect, it, vi } from 'vitest';
-import { fromStretches, partPicture, Sculptor, triangleArea, type PartPicture, type TriMesh } from '@charm-studio/mesh';
+import { fromStretches, LookPlaces, madeFine, partPicture, Sculptor, triangleArea, type Look, type PartPicture, type TriMesh } from '@charm-studio/mesh';
 import { slab } from '../../../../packages/mesh/test/brushShapes';
 import { box } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { KeptDesk } from './keptDesk';
+import { KeptDesk, type Spared } from './keptDesk';
 import { readRecipe } from './recipe';
 import { sculptDesk, type MovedPoints } from './sculptDesk';
 import type { PartData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
 const whole = (m: TriMesh): Mesh => ({ positions: m.positions, indices: m.indices, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) });
-function desk(mesh: Mesh) {
-  const parts = new Map([['0', mesh]]);
-  return { parts, d: sculptDesk({ part: (k) => parts.get(k)!, paint: () => Promise.resolve(null), picture: (m) => partPicture(m, mesh), keep: (name, m) => { parts.set(name, m); return { key: name } as PartData; }, buffers: () => [], kept: new KeptDesk(() => mesh) }) };
+function desk(mesh: Mesh, look?: Look, sound = true) {
+  const parts = new Map([['0', mesh]]), looks = new Map<string, LookPlaces>();
+  return { parts, looks, d: sculptDesk({ part: (k) => parts.get(k)!, paint: () => Promise.resolve(null), picture: (m, key) => partPicture(m, mesh, look, looks.get(key)), keep: (key, m, was) => { parts.set(`${key}.1`, m); looks.set(`${key}.1`, new LookPlaces(m, was, looks.get(key))); return { key: `${key}.1` } as PartData; }, sound: () => Promise.resolve(sound), buffers: () => [], kept: new KeptDesk(() => mesh) }) };
 }
 /** The screen: the picture, with what is sent put in as the view does it. */
-function screen(shape: PartPicture) {
-  const positions = [...shape.positions], indices = [...shape.indices];
+function screen(shape: PartPicture & { used?: { points: number; triangles: number } }) {
+  const { points, triangles } = shape.used ?? { points: shape.positions.length / 3, triangles: shape.indices.length / 3 }, positions = [...shape.positions.slice(0, 3 * points)], indices = [...shape.indices.slice(0, 3 * triangles)], uv = [...(shape.uv?.slice(0, 2 * points) ?? [])];
   return {
     put: (p: MovedPoints | null): void => {
       p!.at.forEach((v, i) => { for (let k = 0; k < 3; k++) positions[3 * v + k] = p!.positions[3 * i + k]!; });
       p!.faces!.at.forEach((t, i) => { for (let k = 0; k < 3; k++) indices[3 * t + k] = p!.faces!.corners[3 * i + k]!; });
+      p!.at.forEach((v, i) => { for (let k = 0; k < 2 && p!.uv; k++) uv[2 * v + k] = p!.uv[2 * i + k]!; });
+      uv.length = shape.uv ? 2 * p!.used!.points : 0;
       positions.length = 3 * p!.used!.points;
       indices.length = 3 * p!.used!.triangles;
     },
     now: () => ({ positions: positions.slice(), indices: indices.slice() }),
+    /** Of each corner of each triangle: its place in the picture of the surface. */
+    looks: () => indices.flatMap((v) => [uv[2 * v]!, uv[2 * v + 1]!]),
     /** Each triangle by the places of its corners. */
     faces: () => Array.from({ length: indices.length / 3 }, (_, t) => [0, 1, 2].map((k) => positions.slice(3 * indices[3 * t + k]!, 3 * indices[3 * t + k]! + 3).join()).join(' ')),
   };
@@ -63,15 +67,15 @@ it('keeps what is protected after it is closed, for the other tools and the next
   expect((await d.sculptOpen('0')).some).toBe(false);
   expect(d.sculptGo({ ...how, kind: 'protect' }, eye, down(0), 'end')!.some).toBe(true);
   d.sculptClose();
-  const { faces, id } = d.keptOn('0')!, shown = d.keptShown('0')!;
+  const { id, ...places } = d.keptOn('0')!, { faces } = places, shown = d.keptShown('0');
   expect(faces.length).toBeGreaterThan(1);
-  expect(shown).toContain(1);
+  expect(shown.corners).toContain(1);
   // Opened again it holds from the start, and the step that is kept knows of it.
   expect((await d.sculptOpen('0')).some).toBe(true);
   expect(d.sculptGo(how, eye, down(0), 'end')!.at).toHaveLength(0);
   d.sculptGo({ ...how, free: true, radiusMm: 3 }, eye, down(4.5), 'end');
   const step = JSON.parse(JSON.stringify(d.sculptSteps()));
-  expect(step.protect).toEqual({ faces });
+  expect(step.protect).toEqual(places);
   await d.sculpt('0', step);
   d.sculptClose();
   const one = parts.get('0.1')!, other = desk(m);
@@ -79,13 +83,14 @@ it('keeps what is protected after it is closed, for the other tools and the next
   expect(other.parts.get('0.1')!.positions).toEqual(one.positions);
   // On the model after the step, and on the one before it when that is taken back.
   // Its large sides were divided for the brush, so the triangles are others there: the same place all in all.
-  const area = (mesh: Mesh, list: number[]): number => fromStretches(list, mesh.source.length).reduce((sum, on, t) => sum + (on ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0);
-  expect(area(one, d.keptOn('0.1')!.faces)).toBeCloseTo(area(m, faces), 4);
+  const area = (mesh: Mesh, { faces: list, pieces }: Spared): number => (pieces ? pieces.corners.reduce((sum, _, i) => sum + (i % 3 ? 0 : triangleArea(Float32Array.from(pieces.points), Uint32Array.from(pieces.corners), i / 3)), 0) : 0) + fromStretches(list, mesh.source.length).reduce((sum, on, t) => sum + (on ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0);
+  expect(places.fineMm).toBe(d.keptOn('0')!.fineMm);
+  expect(area(one, d.keptOn('0.1')!)).toBeCloseTo(area(places.fineMm ? (madeFine(m, places.fineMm) as Mesh) : m, places), 2);
   expect(d.keptOn('0')!.faces).toEqual(faces);
   expect(d.keptOn('0')!.id).toBeGreaterThan(id);
   d.keptClear();
   expect(d.keptOn('0')).toBeNull();
-  expect(d.keptShown('0')).toBeNull();
+  expect(d.keptShown('0')).toEqual({ corners: null, pieces: null });
 });
 it('says so when strokes belong to another model', async () => {
   const { d } = desk(whole(box(20, 20, 20)));
@@ -124,4 +129,60 @@ it('takes a stroke back on the screen too when it goes through the surface or ca
   expect(view.now()).toEqual(still);
   // The next one goes as ever.
   expect(d.sculptGo(how, eye, down(0), 'end')).toMatchObject({ back: 1 });
+});
+it('what is on the screen after Done is what the step makes, whatever was given up or undone before', async () => {
+  let seed = 5;
+  const random = (): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; }, one = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!, eye: [number, number, number] = [0, 0, 50];
+
+  for (let round = 0; round < 6; round++) {
+    const m = whole(slab((x) => -0.5 * Math.abs(x), 8, 0.8)), { parts, d } = desk(m), { picture } = await d.sculptOpen('0'), view = screen(picture);
+    for (let i = 0; i < 12; i++) {
+      const at = 5 * (2 * random() - 1), kind = one(['puff', 'press', 'smooth', 'move', 'sharpen', 'protect'] as const), after = one(['end', 'end', 'end', 'drop', null] as const);
+      view.put(d.sculptGo({ ...how, kind, radiusMm: 2 + random(), free: random() < 0.5 }, eye, down(at), null));
+      view.put(d.sculptGo(null, eye, [...down(at + 0.6), ...down(at + 1.2)], after));
+      if (random() < 0.3) view.put(d.sculptBack(one(['back', 'forth'])));
+
+    }
+    // Always with one that is still under way.
+    view.put(d.sculptGo({ ...how, kind: 'puff', free: true }, eye, down(1), null));
+    const steps = d.sculptSteps();
+    if (!steps) continue;
+    const step = JSON.parse(JSON.stringify(steps)), other = desk(m);
+    await d.sculpt('0', step);
+    await other.d.sculpt('0', step);
+    const [a, b] = [parts.get('0.1')!, other.parts.get('0.1')!];
+    expect(a.positions).toEqual(b.positions);
+    expect(a.indices).toEqual(b.indices);
+    expect(a.source).toEqual(b.source);
+  }
+}, 60_000);
+it('the picture of the surface stays where it was on the skin, on the screen and after Done', async () => {
+  // Triangles of 2 mm, divided under the brush, and moved sideways.
+  const m = whole(slab(() => 0, 8, 2, 0)), uv = Float32Array.from({ length: (2 * m.positions.length) / 3 }, (_, i) => (m.positions[3 * (i >> 1) + (i % 2)]! + 8) / 16), { parts, looks, d } = desk(m, { uv }), { picture } = await d.sculptOpen('0'), view = screen(picture), still = view.now().positions, eye: [number, number, number] = [0, 0, 50];
+  view.put(d.sculptGo({ ...how, kind: 'move', radiusMm: 4, strength: 1, free: true }, eye, down(0), null));
+  view.put(d.sculptGo(null, eye, down(1.5), 'end'));
+  const live = view.looks(), made = await d.sculpt('0', JSON.parse(JSON.stringify(d.sculptSteps()))), done = screen(partPicture(parts.get('0.1')!, m, { uv }, looks.get('0.1')));
+  // Along the face, so it is as flat as it was.
+  expect(made.movedMm).toBeLessThan(0.01);
+  expect(view.now().positions.slice(0, still.length).reduce((far, v, i) => Math.max(far, Math.abs(v - still[i]!)), 0)).toBeGreaterThan(0.8);
+  expect(done.faces()).toEqual(view.faces());
+  expect(done.looks().reduce((far, v, i) => Math.max(far, Math.abs(v - live[i]!)), 0)).toBeLessThan(1e-5);
+  // Opened again it is so from the start.
+  d.sculptClose();
+  const again = screen((await d.sculptOpen('0.1')).picture).looks();
+  expect(again.reduce((far, v, i) => Math.max(far, Math.abs(v - live[i]!)), 0)).toBeLessThan(1e-5);
+});
+it('nothing is kept when the last look at the whole model finds a fault', async () => {
+  const { parts, d } = desk(whole(slab(() => 0)), undefined, false);
+  await d.sculptOpen('0');
+  d.sculptGo(how, [0, 0, 50], down(0), 'end');
+  await expect(d.sculpt('0', d.sculptSteps()!)).rejects.toThrow('go through itself');
+  expect(parts.has('0.1')).toBe(false);
+});
+it('comes with room for all that a brush can divide, so that the page never copies the model meanwhile', async () => {
+  const m = whole(box(20, 20, 20)), { d } = desk(m), { picture } = await d.sculptOpen('0'), shape = picture as PartPicture & { used: { points: number; triangles: number } }, { mostHalved } = splitterDefaults.brush.sizes;
+  expect(shape.positions.length / 3).toBeGreaterThanOrEqual(shape.used.points + 2 * mostHalved);
+  expect(shape.indices.length / 3).toBeGreaterThanOrEqual(shape.used.triangles + 2 * mostHalved);
+  const p = d.sculptGo(how, [2, 0, 50], down(0), 'end')!;
+  expect(p.used!.points).toBeLessThan(shape.positions.length / 3);
 });

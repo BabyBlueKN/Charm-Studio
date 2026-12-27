@@ -66,6 +66,8 @@ function close(): void {
 export function leaveSculpt(): boolean {
   if (!get().open) return false;
   if (leaving) return true;
+  // A stroke that is still under way is given up: only whole ones are kept. First, as `leaving` takes no more.
+  if (get().shape) ask({ how: null, eye: [0, 0, 0], ways: [], after: 'drop' });
   leaving = true;
   void (async () => {
     const mine = turn;

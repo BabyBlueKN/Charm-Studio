@@ -7,6 +7,7 @@ import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { LightUp, LIT, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { linear, reached, roomFor } from './skinRoom';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
 export interface PartShape {
@@ -115,7 +116,7 @@ export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
 const PICKS = 25;
 
-interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> }
+interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; /** What is protected on large triangles. */ pieces?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
 /** The pointer has to stay about this long before what is under it is looked up, ms. */
 const HOVER_MS = 40;
@@ -287,7 +288,7 @@ export class PartsView {
     const s = this.shown.get(id);
     if (!s || (!at.length && !faces?.at.length)) return;
     const g = s.skin.geometry, { shape } = s.item;
-    if (used) this.roomFor(s, used);
+    if (used) roomFor(g, shape, used);
     if (faces?.at.length) {
       const index = g.getIndex()!, all = index.array as Uint32Array;
       faces.at.forEach((t, i) => { for (let k = 0; k < 3; k++) all[3 * t + k] = faces.corners[3 * i + k]!; });
@@ -305,45 +306,32 @@ export class PartsView {
       for (let i = 0; i < at.length; i++) for (let k = 0; k < w; k++) all[w * at[i]! + k] = to[w * i + k]!;
       sendAt(a, at, w);
     }
-    s.skin.geometry.boundingSphere = s.skin.geometry.boundingBox = null;
+    reached(g, positions);
     this.draw();
   }
-  /** Makes room for that many points and triangles, with some to spare: the shape that is shown keeps its numbers in larger lists from then on. */
-  private roomFor(s: Shown, used: { points: number; triangles: number }): void {
-    const g = s.skin.geometry, { shape } = s.item, have = shape.positions.length / 3;
-    shape.used = used;
-    if (used.points > have || 3 * used.triangles > shape.indices.length) {
-      // What the graphics card holds goes with it, and is sent anew.
-      g.dispose();
-      const n = Math.max(have, Math.ceil(1.3 * used.points) + 5000), larger = <A extends Float32Array | Uint8Array>(a: A, w: number, fill: boolean): A => {
-        const b = new (a.constructor as new (n: number) => A)(w * n);
-        b.set(a);
-        // Those not in use lie on the first one, so that the part does not look larger than it is.
-        if (fill) for (let i = a.length; i < b.length; i++) b[i] = a[i % w]!;
-        return b;
-      };
-      shape.positions = larger(shape.positions, 3, true);
-      shape.normals = larger(shape.normals, 3, false);
-      g.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(shape.normals, 3));
-      if (shape.colours) { shape.colours = larger(shape.colours, 3, false); g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true)); }
-      if (shape.uv) { shape.uv = larger(shape.uv, 2, false); g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2)); }
-      if (g.hasAttribute('kept')) g.setAttribute('kept', new THREE.BufferAttribute(larger(g.getAttribute('kept').array as Uint8Array, 1, false), 1, false));
-      const x = new Uint32Array(Math.max(shape.indices.length, 3 * (Math.ceil(1.3 * used.triangles) + 10000)));
-      x.set(shape.indices);
-      shape.indices = x;
-      g.setIndex(new THREE.BufferAttribute(x, 1));
-    }
-    g.setDrawRange(0, 3 * used.triangles);
-  }
-  /** Shows in stripes which corners of a part are protected, a 1 for each; null for none. Not when it is of another picture of the part. */
-  setKept(id: string, kept: Uint8Array | null): void {
+  /** Shows in stripes which corners of a part are protected, a 1 for each; null for none. Not when it is of another picture of the part. `pieces`: places on larger triangles, three points for each. */
+  setKept(id: string, kept: Uint8Array | null, pieces: Float32Array | null = null): void {
     const s = this.shown.get(id), g = s?.skin.geometry, n = g?.getAttribute('position').count, used = s?.item.shape.used;
+    if (s) this.keptPieces(s, pieces);
     if (!s || !g || (kept && kept.length !== (used?.points ?? n)) || (!kept && !g.hasAttribute('kept'))) return;
     const first = !g.hasAttribute('kept'), marks = new Uint8Array(n!);
     if (kept) marks.set(kept);
     g.setAttribute('kept', new THREE.BufferAttribute(marks, 1, false));
     if (first) stripeKept(s.skin.material);
+    this.draw();
+  }
+  private keptPieces(s: Shown, pieces: Float32Array | null): void {
+    if (s.pieces) { s.pieces.removeFromParent(); s.pieces.geometry.dispose(); s.pieces.material.dispose(); delete s.pieces; this.draw(); }
+    if (!pieces?.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pieces, 3));
+    // Only the dark stripes, laid just over the skin.
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.02, 0.09, 0.35), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) >= 5.0) discard;'); };
+    s.pieces = new THREE.Mesh(g, m);
+    // Not there for a click, which means the skin.
+    s.pieces.raycast = () => undefined;
+    s.skin.add(s.pieces);
     this.draw();
   }
   /** 0: together, 1: fully apart. */
@@ -1034,7 +1022,7 @@ export class PartsView {
     if (shape.uv) g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2));
     g.setIndex(new THREE.BufferAttribute(shape.indices, 1));
     if (shape.used) g.setDrawRange(0, 3 * shape.used.triangles);
-    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: shape.indices.length / 3 < FLAT_BELOW, side: THREE.DoubleSide }));
+    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: (shape.used?.triangles ?? shape.indices.length / 3) < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
       shader.uniforms['cutPlane'] = this.plane;
@@ -1058,6 +1046,7 @@ export class PartsView {
   }
 
   private free(s: Shown): void {
+    this.keptPieces(s, null);
     s.group.removeFromParent();
     for (const m of [s.skin, s.cut]) {
       m.geometry.dispose();
@@ -1752,8 +1741,6 @@ function stripeKept(m: THREE.Material): void {
   m.customProgramCacheKey = () => 'kept';
   m.needsUpdate = true;
 }
-/** Screen colours to the linear light the shader works with, still one byte each. */
-const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
 /** Sends these places of a list to the graphics card. Those near each other go in one piece: many small ones take longer than a few with some that did not change. */
 function sendAt(a: THREE.BufferAttribute, at: Uint32Array, w: number): void {
   let from = at[0]!, last = from, pieces = 0;
@@ -1762,6 +1749,4 @@ function sendAt(a: THREE.BufferAttribute, at: Uint32Array, w: number): void {
   send();
   a.needsUpdate = true;
 }
-export function linear(c: Uint8Array): Uint8Array {
-  return c.map((v) => LINEAR[v]!);
-}
+export { linear };

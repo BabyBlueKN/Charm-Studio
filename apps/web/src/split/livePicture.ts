@@ -5,6 +5,15 @@
 import type { BrushSkin, Halved, PartPicture } from '@charm-studio/mesh';
 
 const NEXT = [1, 2, 0] as const;
+/** A picture with room for as many halved sides as there can be, so that the page never has to copy it while it is brushed. */
+export function withRoom(shape: PartPicture, halvings: number): PartPicture & { used: { points: number; triangles: number } } {
+  // A side between two colours has a point of the picture for each, and two triangles beside it.
+  const points = shape.positions.length / 3, n = points + 2 * halvings, larger = <A extends Float32Array | Uint8Array | Uint32Array>(a: A, length: number): A => { const b = new (a.constructor as new (n: number) => A)(length); b.set(a); return b; };
+  const positions = larger(shape.positions, 3 * n);
+  // Those not in use lie on the first one, so that the part does not look larger than it is.
+  if (points) for (let i = 3 * points; i < positions.length; i++) positions[i] = positions[i % 3]!;
+  return { ...shape, positions, normals: larger(shape.normals, 3 * n), indices: larger(shape.indices, shape.indices.length + 6 * halvings), ...(shape.colours && { colours: larger(shape.colours, 3 * n) }), ...(shape.uv && { uv: larger(shape.uv, 2 * n) }), used: { points, triangles: shape.indices.length / 3 } };
+}
 export class LivePicture {
   /** For each corner of the triangles of the model the point of the picture, and for each triangle the one of the picture, -1 for a face of a cut. */
   private corner: Int32Array;

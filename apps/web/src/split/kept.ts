@@ -1,6 +1,6 @@
 /** Protected places, on the page: whether there are any, and letting go of them. They are kept in the worker (`keptDesk.ts`). */
 import { create } from 'zustand';
-import { askModel, setSpared, useModel } from './model';
+import { askModel, placesOf, setSpared, useModel } from './model';
 
 /** `turn` grows each time something may have changed, so that the view looks again. */
 export const useKept = create<{ some: boolean; turn: number }>(() => ({ some: false, turn: 0 }));
@@ -13,7 +13,7 @@ export async function lookKept(): Promise<void> {
   held ||= !!kept;
   useKept.setState((s) => ({ some: !!kept, turn: s.turn + 1 }));
   // In parts it has none to show, but Undo brings the whole model back: what was saved for that one stays.
-  if (key) setSpared(kept && { faces: kept.faces, ...(kept.fineMm && { fineMm: kept.fineMm }) });
+  if (key) setSpared(kept && placesOf(kept));
 }
 export async function letGo(): Promise<void> {
   await askModel((a) => a.keptClear()).catch(() => undefined);

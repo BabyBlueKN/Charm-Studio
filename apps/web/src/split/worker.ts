@@ -37,6 +37,7 @@ import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fi
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -411,6 +412,14 @@ function fitMark(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, s
 /** Protected places of the model that is open. */
 const keptDesk = new KeptDesk(() => placed);
 const KEPT_WOULD_CHANGE = 'This would change the places you protected, so nothing was changed. Clear them first.';
+/** With triangles of their own for what is protected on large ones: a triangle has one colour, and moves as a whole. */
+const roomForKept = (mesh: Mesh, kept?: Protection | null): Mesh => fittedTo(mesh, kept, splitterDefaults.brush.sizes.sideMm) as Mesh;
+/** These triangles without what is protected: of those that are so only in part, the pieces that are not. */
+function besideKept(mesh: Mesh, triangles: readonly number[], guard: Protection): { on: TriMesh; triangles: number[] } {
+  const on = roomForKept({ ...mesh, source: mesh.source.map((_, t) => t) }, guard), own = guard.within(on), wanted = new Set(triangles), out: number[] = [];
+  on.source.forEach((s, t) => { if (own[t]! < 0 && wanted.has(s)) out.push(t); });
+  return { on, triangles: out };
+}
 /** One mark on a model. */
 function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, kept?: Protection | null): { mesh: Mesh; why?: HealWhy } {
   const its = finer(sizes.fill, m.fine), r = m.fill === undefined ? heal(mesh, paint, m, sizes) : m.radiusMm !== undefined ? brushWithin(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines, sizes.picture.stepMm, sizes.mostMm2) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines);
@@ -428,7 +437,7 @@ function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly He
   touchedFrom.set(mesh, touchedFrom.get(from) ?? from);
   if (fixed.has(from)) fixed.add(mesh);
   if (planned.has(from)) planned.set(mesh, () => {
-    const was = planned.get(from)!, under = marks.reduce((u, m) => touchUp(u, paint, m, sizes, kept).mesh, was);
+    const was = planned.get(from)!, under = marks.reduce((u, m) => touchUp(u, paint, m, sizes, kept).mesh, roomForKept(was, kept));
     if (fixed.has(was)) fixed.add(under);
     return under;
   });
@@ -573,8 +582,16 @@ function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   return { min, max };
 }
 
+/** Models that were brushed: where their points were before, and how a place on them is found on the model as it was opened. */
+const brushed = new WeakMap<Mesh, { was: Float32Array; places: LookPlaces }>();
+/** For a part: of itself, or of the last one it comes from that was brushed. */
+function lookPlaces(key: string): LookPlaces | undefined {
+  for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('.')))) { const mesh = parts.get(k), its = mesh && brushed.get(mesh); if (its) return its.places; }
+  return undefined;
+}
+function setBrushed(key: string, mesh: Mesh, was: Float32Array): void { brushed.set(mesh, { was, places: new LookPlaces(mesh, was, lookPlaces(key)) }); }
 function dataOf(key: string, m = part(key)): PartData {
-  return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look) };
+  return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look, lookPlaces(key)) };
 }
 const buffersOf = ({ picture: p }: PartData): Transferable[] => [p.positions, p.normals, p.indices, p.cut.positions, p.cut.indices, ...(p.colours ? [p.colours] : []), ...(p.uv ? [p.uv] : [])].map((a) => a.buffer as ArrayBuffer);
 
@@ -1253,15 +1270,15 @@ const api = {
    * the last left it. The result is called by how many marks there are. No part when the last one changes nothing.
    */
   async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string, protect?: Spared): Promise<{ part: PartData | null; why?: HealWhy }> {
-    const from = part(key), start = on === undefined ? from : part(on), paint = await paintToTouch(sizes);
+    const from = part(key), paint = await paintToTouch(sizes);
     if (!paint) throw new Error('The colours of this model could not be read, so nothing was changed.');
     if (from.source.includes(-1)) throw new Error('Only the colours of the whole model can be touched up, before it is cut.');
-    const all = on === undefined ? marks : marks.slice(-1), kept = keptDesk.of(from, protect);
+    const all = on === undefined ? marks : marks.slice(-1), kept = keptDesk.of(from, protect), before = on === undefined ? from : part(on), start = roomForKept(before, kept);
     let mesh = start, why: HealWhy | undefined;
     for (const m of all) ({ mesh, why } = { why: undefined, ...touchUp(mesh, paint, m, sizes, kept) });
     if (why || mesh === start) return { part: null, why: why ?? 'same' };
-    wasTouched(mesh, start, paint, all, sizes, kept);
-    const health = checked.get(start), name = `${key}.${marks.length}`;
+    wasTouched(mesh, before, paint, all, sizes, kept);
+    const health = checked.get(before), name = `${key}.${marks.length}`;
     if (health) checked.set(mesh, { ...health, triangles: mesh.source.length });
     parts.set(name, mesh);
     const d = dataOf(name);
@@ -1346,11 +1363,11 @@ const api = {
       if (triangle >= 0 && mesh.source[triangle] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
       if (triangle >= 0) spots.push({ triangle, radiusMm: click.radiusMm });
     }
-    const paint = stops ? await paintToTouch(touchSizes()) : null;
+    const paint = stops ? await paintToTouch(touchSizes()) : null, { guard } = keptDesk;
     return { spots, places: spots.map((s, id) => {
-      const { centre, triangles: all } = spotAround(mesh, s), stay = stops && staysFor(mesh, paint, stops, [s]), spare = keptDesk.guard?.faces(mesh), triangles = stay || spare ? all.filter((t) => !stay?.[t] && !spare?.[t]) : all, positions = new Float32Array(9 * triangles.length);
-      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) positions.set(mesh.positions.subarray(3 * mesh.indices[3 * t + c]!, 3 * mesh.indices[3 * t + c]! + 3), 9 * i + 3 * c); });
-      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
+      const { centre, triangles: all } = spotAround(mesh, s), stay = stops && staysFor(mesh, paint, stops, [s]), free = stay ? all.filter((t) => !stay[t]) : all, { on, triangles } = guard ? besideKept(mesh, free, guard) : { on: mesh, triangles: free }, positions = new Float32Array(9 * triangles.length);
+      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) positions.set(on.positions.subarray(3 * on.indices[3 * t + c]!, 3 * on.indices[3 * t + c]! + 3), 9 * i + 3 * c); });
+      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(on.positions, on.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
     }) };
   },
   /** What a loop drawn on a part goes around, as one place. */
@@ -1458,12 +1475,12 @@ const api = {
     const chosen = triangles && new Uint8Array(mesh.source.length);
     for (const t of triangles ?? []) chosen![t] = 1;
     const paint = (stops && !chosen) || fresh ? await paintToTouch(touchSizes()) : null, stay = stops && !chosen ? staysFor(mesh, paint, stops, area ? null : spots) : undefined;
-    const guard = keptDesk.of(mesh, protect), spare = guard ? (area ? guard.within(mesh).map((v) => (v >= 0 ? 1 : 0)) : guard.faces(mesh)).map((v, t) => (v || stay?.[t] ? 1 : 0)) : stay;
-    // A large triangle with something protected on it is divided under a loop, and only what is protected stays.
+    const guard = keptDesk.of(mesh, protect), spare = guard ? guard.within(mesh).map((v, t) => (v >= 0 || stay?.[t] ? 1 : 0)) : stay;
+    // A large triangle with something protected on it is divided, and only what is protected stays.
     const kept = guard && ((m: TriMesh) => guard.faces(m));
     if (guard && chosen) guard.faces(mesh).forEach((v, t) => { if (v) chosen[t] = 0; });
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
-    const r = fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare }, colours);
+    const r = fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare, ...(kept && { kept }) }, colours);
     if (fixed.has(mesh)) fixed.add(r.mesh);
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;
@@ -1511,8 +1528,9 @@ const api = {
 
   /** Brushes on the shape. */
   ...sculptDesk({
-    part, paint: () => paintToTouch(touchSizes()), picture: (mesh) => partPicture(mesh, placed!, look), buffers: buffersOf, kept: keptDesk,
-    keep: (name, mesh, from) => { if (fixed.has(from)) fixed.add(mesh); parts.set(name, mesh); return dataOf(name); },
+    part, paint: () => paintToTouch(touchSizes()), picture: (mesh, key) => partPicture(mesh, placed!, look, lookPlaces(key)), buffers: buffersOf, kept: keptDesk,
+    keep: (key, mesh, was) => { if (fixed.has(part(key))) fixed.add(mesh); setBrushed(key, mesh, was); parts.set(`${key}.1`, mesh); return dataOf(`${key}.1`); },
+    sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },
   }),
   /** The splitting tools (CX-56). */
   ...toolDesk({
@@ -2121,7 +2139,7 @@ const api = {
 export type ModelWorkerApi = typeof api;
 /** What was worked out before comes from what is kept in this browser (W-12). */
 Comlink.expose(resting(keptResults(api, {
-  parts, dataOf, buffersOf, checked, fixed, planned, held: heldOf, ways: waysOf,
+  parts, dataOf, buffersOf, checked, fixed, brushed: { was: (mesh) => brushed.get(mesh)?.was, set: setBrushed }, planned, held: heldOf, ways: waysOf,
   finished: () => pegged,
   finish: (f) => { pegged = f; },
   touched: async (mesh, from, marks, sizes, protect) => { const paint = await paintToTouch(sizes); if (paint) wasTouched(mesh, from, paint, marks, sizes, keptDesk.of(from, protect)); },

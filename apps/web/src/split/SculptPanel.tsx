@@ -84,7 +84,7 @@ export function useSculptView(view: RefObject<PartsView | null>): void {
     if (!v || !key) return;
     if (was || (!shape && !some)) return void v.setKept(key, null);
     let gone = false;
-    askModel((a) => a.keptShown(key)).then((kept) => { if (!gone) v.setKept(key, kept); }, () => undefined);
+    askModel((a) => a.keptShown(key)).then(({ corners, pieces }) => { if (!gone) v.setKept(key, corners, pieces); }, () => undefined);
     return () => { gone = true; };
   }, [shape, was, key, some, turn, view]);
 }

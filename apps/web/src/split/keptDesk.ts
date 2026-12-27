@@ -3,18 +3,19 @@
  * opened. It is saved with the design (`Recipe.kept`). Part of the worker's own API (`worker.ts`); how a place is found again is in packages/mesh/src/protect.ts.
  */
 import * as Comlink from 'comlink';
-import { fromStretches, madeFine, Protection, stretches, type TriMesh } from '@charm-studio/mesh';
+import { fromStretches, madeFine, Protection, stretches, type Pieces, type TriMesh } from '@charm-studio/mesh';
 
 type Mesh = TriMesh & { source: Int32Array };
 /**
  * Protected triangles of a part, as a step and a design keep them: stretches of them, the first of each and how many. `fineMm`: they are those of
- * the part divided as finely as this, as a brush had it: a part of a few large triangles has none that lie in the place alone.
+ * the part divided as finely as this, as a brush had it: a part of a few large triangles has none that lie in the place alone. `pieces`: what lies on
+ * larger triangles, by its places.
  */
-export interface Spared { faces: number[]; fineMm?: number }
+export interface Spared { faces: number[]; fineMm?: number; pieces?: Pieces }
 const fineOf = (mesh: Mesh, mm: number | undefined): Mesh => (mm ? madeFine(mesh, mm) as Mesh : mesh);
 /** Null when they do not fit the part. */
-export function guardOf(mesh: Mesh, { faces, fineMm }: Spared): Protection | null {
-  const on = fineOf(mesh, fineMm), guard = faces.length && faces.at(-2)! + faces.at(-1)! <= on.source.length ? new Protection(on, fromStretches(faces, on.source.length)) : null;
+export function guardOf(mesh: Mesh, { faces, fineMm, pieces }: Spared): Protection | null {
+  const on = fineOf(mesh, fineMm), guard = (faces.length || pieces) && (!faces.length || faces.at(-2)! + faces.at(-1)! <= on.source.length) ? new Protection(on, fromStretches(faces, on.source.length), pieces) : null;
   return guard?.none ? null : guard;
 }
 export class KeptDesk {
@@ -42,8 +43,8 @@ export class KeptDesk {
     if (!guard) return null;
     let had = this.found.get(mesh);
     if (had?.id !== id) {
-      const divided = !!fineMm && !guard.allOn(mesh), faces = stretches(guard.faces(divided ? fineOf(mesh, fineMm) : mesh));
-      this.found.set(mesh, had = { id, spared: faces.length ? { faces, ...(divided && { fineMm }) } : null });
+      const divided = !!fineMm && !guard.allOn(mesh), on = divided ? fineOf(mesh, fineMm) : mesh, faces = stretches(guard.within(on).map((t) => (t >= 0 ? 1 : 0))), pieces = guard.pieces(on);
+      this.found.set(mesh, had = { id, spared: faces.length || pieces ? { faces, ...(divided && { fineMm }), ...(pieces && { pieces }) } : null });
     }
     return had.spared && { ...had.spared, id };
   }
@@ -51,7 +52,7 @@ export class KeptDesk {
   of(mesh: Mesh, spared: Spared | null | undefined): Protection | null {
     if (!spared) return null;
     // Always from what is kept, and not from the one in use, so that a step comes out the same when it is made again. Most steps ask for the last one.
-    const as = JSON.stringify([spared.faces, spared.fineMm]);
+    const as = JSON.stringify([spared.faces, spared.fineMm, spared.pieces]);
     if (this.last?.mesh === mesh && this.last.as === as) return this.last.guard;
     const guard = guardOf(mesh, spared);
     if (!guard) throw new Error('What was protected does not fit this model any more, so nothing was changed.');

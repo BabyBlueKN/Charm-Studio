@@ -115,9 +115,9 @@ export function spotAround({ positions: p, indices: x }: TriMesh, { triangle, ra
 /**
  * Makes spots of the surface smooth: bumps, dents and scribbles go, and the surface around is carried on over them. `keepColours`: what
  * was painted there stays, instead of taking the colours from around the spot. `stay`: a 1 for each triangle that is left as it is, as
- * beyond a fold (`staysOf`).
+ * beyond a fold (`staysOf`). `kept`: those of the divided part that stay as well.
  */
-export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, stay }: { spots: readonly SmoothSpot[]; keepColours: boolean; stay?: ArrayLike<number> }, colours?: Uint8Array | null): RepairResult {
+export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, stay, kept }: { spots: readonly SmoothSpot[]; keepColours: boolean; stay?: ArrayLike<number>; kept?: Kept }, colours?: Uint8Array | null): RepairResult {
   if (!spots.length) throw new MeshError('bad-pick', 'Choose a spot to make smooth.');
   // Cut faces stay as they are.
   const mark = Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : 0)), near = neighboursOf(part.indices, part.positions.length / 3), around = (1 - CORE) * Math.min(...spots.map((s) => s.radiusMm));
@@ -129,10 +129,12 @@ export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, s
   if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold or a protected place here. Choose a spot beside it, or turn off “Stop at folds and colours”.');
   if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'That is a face made by a cut. Click on the surface of the model itself.');
   // Only now are the triangles small enough to say which lie within.
-  const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine;
+  const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine, hard = kept?.(fine);
   fine.mark.forEach((m, t) => {
     if (m === FILL && !centres.some(({ centre, most }) => Math.hypot(...centre.map((c, k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3 - c)) <= most)) fine.mark[t] = 0;
+    if (hard?.[t]) fine.mark[t] = KEEP;
   });
+  if (hard && !fine.mark.includes(FILL)) throw new MeshError('bad-pick', 'All of this place is protected.');
   return renew(engine, part, fine, around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this spot');
 }
 

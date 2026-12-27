@@ -24,7 +24,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./sculpt');
 const { leaveSculpt, openSculpt, sculptStroke, useSculpt } = await import('./sculpt'), { letGo, useKept } = await import('./kept'), { goRebuild, keepRebuilt, useRebuilt } = await import('./rebuilt');
-const { keep, modelLibrary, openKeptModel, loopAround, quiet, resizeModel, saveParts, startRebuild, undoModel, useModel } = await import('./model');
+const { keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, saveParts, startRebuild, undoModel, useModel } = await import('./model');
 
 
 const stored = (): Recipe => run.kept as Recipe, settle = async (): Promise<void> => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!useModel.getState().busy && !useSculpt.getState().opening && i > 6) break; } await quiet(); await new Promise((r) => setTimeout(r, 90)); };
@@ -99,6 +99,11 @@ it('a rebuilt place is saved once it is kept, and not before', async () => {
   undoModel();
   await settle();
   expect(stored()?.cuts ?? []).toEqual([]);
+  // What was not wanted does not come back by Redo either, where nobody would be asked again.
+  expect(useModel.getState().future).toEqual([]);
+  redoModel();
+  await settle();
+  expect(useModel.getState().now.cuts).toEqual([]);
   await rebuilt();
   // Until that is answered nothing else is done to it, and no files are made of it.
   await resizeModel(20, 0);
@@ -106,6 +111,12 @@ it('a rebuilt place is saved once it is kept, and not before', async () => {
   expect(run.saved).toEqual([]);
   expect(useModel.getState().problem).toContain('rebuilt place');
   keepRebuilt();
+  await settle();
+  expect(stored().cuts).toHaveLength(1);
+  // Once it is kept it is a step like any other.
+  undoModel();
+  await settle();
+  redoModel();
   await settle();
   expect(stored().cuts).toHaveLength(1);
 }, 60_000);

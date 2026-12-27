@@ -131,15 +131,25 @@ export class Sculptor {
     // Move takes along what it comes to as well.
     this.sides = true;
     this.up = kind === 'smooth' || kind === 'protect' || crisp ? null : this.about(dab, radiusMm / 3);
-    const reach = (): void => this.reach(dab, radiusMm + (kind === 'move' ? pull : 0), crisp || !!free, kind === 'protect', kind === 'smooth' ? this.sizes.smoothWrinkle : this.sizes.wrinkle);
+    let on = dab;
+    const reach = (): void => this.reach(on, radiusMm + (kind === 'move' ? pull : 0), crisp || !!free, kind === 'protect', kind === 'smooth' ? this.sizes.smoothWrinkle : this.sizes.wrinkle);
     reach();
-    if (kind !== 'smooth' && kind !== 'protect') for (let round = 0; round < 40 && this.divide(dab, radiusMm + (kind === 'move' ? pull : 0), Math.max(this.sizes.sideMm, this.sizes.sideShare * radiusMm)); round++) reach();
+    if (kind !== 'smooth') for (let round = 0; round < 40; round++) {
+      const from = this.skin.triangles;
+      if (!this.divide(on, radiusMm + (kind === 'move' ? pull : 0), Math.max(this.sizes.sideMm, this.sizes.sideShare * radiusMm), kind === 'protect')) break;
+      on = this.under(on, from);
+      reach();
+    }
     if (this.up) this.aside(this.up);
     // Smooth keeps to what is beside it by itself, and Sharpen works on the line.
     if (kind !== 'smooth' && !crisp && kind !== 'protect') this.fade(dab, radiusMm + (kind === 'move' ? pull : 0), this.sizes.fade * radiusMm, kind === 'puff' || kind === 'press');
     const { list } = this, { p } = this.skin;
     if (!list.length) return [];
-    if (kind === 'protect') { for (const v of list) this.slot[v] = -1; return this.keep(list.filter((v) => !this.skin.kept[v])); }
+    if (kind === 'protect') {
+      for (const v of list) this.slot[v] = -1;
+      // No further than the brush: a triangle is protected when all of its corners are.
+      return this.keep(list.filter((v) => !this.skin.kept[v] && (p[3 * v]! - dab[1]) ** 2 + (p[3 * v + 1]! - dab[2]) ** 2 + (p[3 * v + 2]! - dab[3]) ** 2 < radiusMm * radiusMm));
+    }
     const old = new Float64Array(3 * list.length);
     list.forEach((v, i) => { for (let k = 0; k < 3; k++) old[3 * i + k] = p[3 * v + k]!; });
     try {
@@ -149,8 +159,7 @@ export class Sculptor {
       else if (kind === 'puff' || kind === 'press') this.lift((kind === 'puff' ? 1 : -1) * strength * this.sizes.lift * radiusMm);
       else this.level(dab, radiusMm, strength, kind === 'fill');
       // Move looks after itself, step by step: all in all it may turn the skin a long way.
-      if (crisp) this.noneTurned(old);
-      else if (kind !== 'move') this.lessened(old, radiusMm);
+      if (kind !== 'move') this.lessened(old, radiusMm);
     } catch (e) {
       // A dab is done as a whole or not at all; what the stroke did before it is `dropStroke`'s.
       list.forEach((v, i) => { this.slot[v] = -1; for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]!; });
@@ -212,11 +221,14 @@ export class Sculptor {
   private halvedNow(): Halved[] { return this.skin.halvedSince(this.halvedWas); }
   /**
    * Halves sides under the brush that are longer than this. False when none was: then the points of the dab are right as they are. What is moved
-   * by the stroke already is so on both ends of a side: where the new point was before it lies between them too.
+   * by the stroke already is so on both ends of a side: where the new point was before it lies between them too. `rim`: only those that reach out
+   * of the brush, as none of them moves.
    */
-  private divide([, cx, cy, cz]: Dab, radius: number, longMm: number): boolean {
+  private divide([triangle, cx, cy, cz]: Dab, radius: number, longMm: number, rim = false): boolean {
     const { skin, list, slot } = this, most = longMm * longMm, r2 = radius * radius, todo = new Set<number>(), stays = (t: number): boolean => [0, 1, 2].every((k) => skin.kept[skin.x[3 * t + k]!]);
-    const large = (t: number): boolean => Math.max(skin.side2(t, 0), skin.side2(t, 1), skin.side2(t, 2)) > most && toTriangle(skin.p, 3 * skin.x[3 * t]!, 3 * skin.x[3 * t + 1]!, 3 * skin.x[3 * t + 2]!, cx, cy, cz) < r2;
+    const large = (t: number): boolean => Math.max(skin.side2(t, 0), skin.side2(t, 1), skin.side2(t, 2)) > most && toTriangle(skin.p, 3 * skin.x[3 * t]!, 3 * skin.x[3 * t + 1]!, 3 * skin.x[3 * t + 2]!, cx, cy, cz) < r2 && !(rim && [0, 1, 2].every((k) => { const v = 3 * skin.x[3 * t + k]!; return (skin.p[v]! - cx) ** 2 + (skin.p[v + 1]! - cy) ** 2 + (skin.p[v + 2]! - cz) ** 2 < r2; }));
+    // The one under the brush, also when all of its corners are on lines.
+    if (large(triangle) && !stays(triangle)) todo.add(triangle);
     for (const v of list) for (let j = skin.start[v]!; j < skin.end[v]!; j++) { const t = (skin.at[j]! / 3) | 0; if (!todo.has(t) && large(t) && !stays(t)) todo.add(t); }
     let any = false;
     for (const t of todo) while (skin.halved < this.sizes.mostHalved && large(t)) {
@@ -236,6 +248,13 @@ export class Sculptor {
       this.barred.set(bars);
     }
     return true;
+  }
+  /** The piece of the triangle under the brush that the middle of the dab lies on, after sides were halved: the last ones, from `from` on, are new. */
+  private under([triangle, ...c]: Dab, from: number): Dab {
+    const { p, x, triangles } = this.skin, off = (t: number): number => toTriangle(p, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, ...c);
+    let best = triangle, least = off(triangle);
+    for (let t = from; t < triangles; t++) { const d = off(t); if (d < least) { least = d; best = t; } }
+    return [best, ...c];
   }
   /** A saved stroke, made again. */
   stroke({ dabs, by, ...how }: BrushStroke): void {
@@ -499,8 +518,7 @@ export class Sculptor {
         const v = list[i]!, f = ((p[3 * v]! - c[0]!) ** 2 + (p[3 * v + 1]! - c[1]!) ** 2 + (p[3 * v + 2]! - c[2]!) ** 2) / (radius * radius), w = (1 - f) * (1 - f) * this.soft[i]! * this.turn[i]!;
         if (f < 1) for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * v + k]! + w * d[k]!;
       }
-      for (let round = 0; this.jams(old, radius); round++) {
-        if (round > 12) { this.noneTurned(old); break; }
+      while (this.jams(old, radius)) {
         for (let i = 0; i < list.length; i++) { const v = list[i]!, f = ((old[3 * i]! - c[0]!) ** 2 + (old[3 * i + 1]! - c[1]!) ** 2 + (old[3 * i + 2]! - c[2]!) ** 2) / (radius * radius), w = f < 1 ? (1 - f) * (1 - f) * this.soft[i]! * this.turn[i]! : 0; for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]! + w * d[k]!; }
       }
       for (let k = 0; k < 3; k++) c[k]! += d[k]!;
@@ -524,18 +542,20 @@ export class Sculptor {
   private lessened(old: Float64Array, radius: number): void {
     const { list } = this, { p } = this.skin, by = Float64Array.from(old, (o, i) => p[3 * list[(i / 3) | 0]! + (i % 3)]! - o);
     this.soft.fill(1);
-    for (let round = 0; this.jams(old, radius); round++) {
-      if (round > 12) return this.noneTurned(old);
+    while (this.jams(old, radius)) {
       list.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]! + this.soft[i]! * by[3 * i + k]!; });
     }
   }
-  /** Where a triangle would be turned over, the skin round it goes along less, and less and less so further off: no point stays behind alone. */
+  /**
+   * Where a triangle would be turned over, the skin round it goes along less, and less and less so further off: no point stays behind alone. False
+   * when there is none. It comes to an end: what is nearly still stays, and a triangle that does not move at all is not turned.
+   */
   private jams(old: Float64Array, radius: number): boolean {
     const { list, slot, soft } = this, { first, last, to } = this.skin, jam = new Set<number>();
-    this.turnedOver(old, (corners) => { for (const v of corners) if (slot[v]! >= 0) jam.add(slot[v]!); return false; });
+    this.turnedOver(old, (corners) => { for (const v of corners) if (slot[v]! >= 0 && soft[slot[v]!]! > 0) jam.add(slot[v]!); return false; });
     if (!jam.size) return false;
     const queue = [...jam];
-    for (const i of queue) soft[i]! *= 0.6;
+    for (const i of queue) soft[i] = soft[i]! > 0.01 ? 0.6 * soft[i]! : 0;
     // Back to all of it over half the brush.
     for (let q = 0; q < queue.length; q++) for (let i = queue[q]!, v = list[i]!, j = first[v]!; j < last[v]!; j++) {
       const o = slot[to[j]!]!;
@@ -544,15 +564,6 @@ export class Sculptor {
       if (most < soft[o]! - 1e-6) { soft[o] = most; queue.push(o); }
     }
     return true;
-  }
-  /** Points of a triangle that would be turned over or lose nearly all of its size, go back to where they were. */
-  private noneTurned(old: Float64Array): void {
-    const { list, slot } = this, { p } = this.skin;
-    for (let round = 0; this.turnedOver(old, (corners) => {
-      let back = false;
-      for (const v of corners) { const o = slot[v]!; if (o < 0) continue; for (let k = 0; k < 3; k++) if (p[3 * v + k] !== old[3 * o + k]) { p[3 * v + k] = old[3 * o + k]!; back = true; } }
-      return back;
-    }); round++) if (round > 20) { list.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]!; }); return; }
   }
 }
 

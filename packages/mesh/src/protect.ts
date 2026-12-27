@@ -2,7 +2,9 @@
  * Places of a model that no tool may move or recolour. They are known by where they lie, not by the numbers of their triangles: what is protected
  * never moves, so it is found again on whatever a step made of the model, also when its triangles were divided. Knows nothing of a screen.
  */
+import { BrushSkin } from './brushSkin';
 import type { Local } from './cut';
+import { netOf } from './folds';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import { likeOf, type TriMesh, type Vec3 } from './types';
@@ -18,6 +20,9 @@ const wayOf = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 | null =>
   return l > 1e-9 ? (n.map((w) => w / l) as Vec3) : null;
 };
 
+/** Triangles by the places of their points: three numbers for each point, three points for each triangle. */
+export interface Pieces { points: number[]; corners: number[] }
+
 export class Protection {
   /** The protected triangles alone, and which they are in the model they were protected on. */
   private readonly own: TriMesh;
@@ -26,9 +31,24 @@ export class Protection {
   private readonly found = new WeakMap<TriMesh, Int32Array>();
   private readonly marked = new WeakMap<TriMesh, Uint8Array>();
 
-  constructor(private readonly mesh: Local, faces: ArrayLike<number>) {
-    for (let t = 0; t < mesh.source.length; t++) if (faces[t]) this.which.push(t);
-    this.own = { positions: mesh.positions, indices: Uint32Array.from(this.which.flatMap((t) => [mesh.indices[3 * t]!, mesh.indices[3 * t + 1]!, mesh.indices[3 * t + 2]!])) };
+  constructor(private readonly mesh: Local, faces: ArrayLike<number>, pieces?: Pieces | null) {
+    const corners: number[] = [];
+    for (let t = 0; t < mesh.source.length; t++) if (faces[t]) { this.which.push(t); corners.push(mesh.indices[3 * t]!, mesh.indices[3 * t + 1]!, mesh.indices[3 * t + 2]!); }
+    let { positions } = mesh;
+    if (pieces?.corners.length) {
+      const { points, corners: at } = pieces, n = positions.length / 3, on = new TriTree(positions, mesh.indices);
+      positions = new Float32Array(positions.length + points.length);
+      positions.set(mesh.positions);
+      positions.set(points, mesh.positions.length);
+      for (let i = 0; i < at.length; i += 3) {
+        const middle = [0, 1, 2].map((k) => (points[3 * at[i]! + k]! + points[3 * at[i + 1]! + k]! + points[3 * at[i + 2]! + k]!) / 3) as Vec3, t = on.nearestTriangle(...middle, 5 * ON_MM);
+        // Of another model: nothing of it is there.
+        if (t < 0) continue;
+        this.which.push(t);
+        corners.push(n + at[i]!, n + at[i + 1]!, n + at[i + 2]!);
+      }
+    }
+    this.own = { positions, indices: Uint32Array.from(corners) };
     this.tree = new TriTree(this.own.positions, this.own.indices);
   }
   get none(): boolean { return !this.which.length; }
@@ -66,6 +86,22 @@ export class Protection {
     const own = this.within(mesh), area = (m: TriMesh, on: (t: number) => boolean): number => { let sum = 0; for (let t = 0; t < m.indices.length / 3; t++) if (on(t)) sum += triangleArea(m.positions, m.indices, t); return sum; }, all = area(this.own, () => true);
     return all - area(mesh, (t) => own[t]! >= 0) <= 1e-6 * all;
   }
+  /** What of it lies on larger triangles of a model and is none of their own there; null when all of it is. To be saved beside the numbers of the others. */
+  pieces(mesh: TriMesh): Pieces | null {
+    if (this.allOn(mesh)) return null;
+    const tree = new TriTree(mesh.positions, mesh.indices), whole = this.within(mesh), { positions: p, indices: x } = this.own, number = new Map<number, number>(), points: number[] = [], corners: number[] = [];
+    this.eachMiddle((a, b, c, t) => {
+      const on = tree.nearestTriangle(a, b, c, ON_MM);
+      if (on < 0 || whole[on]! >= 0 || !this.facesAs(mesh, on, t)) return;
+      for (let k = 0; k < 3; k++) {
+        const v = x[3 * t + k]!;
+        let i = number.get(v);
+        if (i === undefined) { number.set(v, (i = number.size)); for (let q = 0; q < 3; q++) points.push(Math.round(1e5 * p[3 * v + q]!) / 1e5); }
+        corners.push(i);
+      }
+    });
+    return corners.length ? { points, corners } : null;
+  }
   points(mesh: TriMesh): Uint8Array { return pointsOf(mesh, this.faces(mesh)); }
   /** Whether all that is protected is still there on a model as it was: the skin where it was, and in the colours it had. */
   heldBy(made: Local): boolean {
@@ -91,6 +127,25 @@ export class Protection {
     this.found.set(mesh, of);
     return mesh;
   }
+}
+
+/**
+ * The same surface with the large triangles that something protected lies on divided, so far that it has triangles of its own there. They are always
+ * halved across the longest side, as a brush does it, so that what a brush made of a large triangle comes out again. `leastMm`: smaller ones are left
+ * as they are, and stay as a whole. The very mesh when there is nothing to divide. `source` is that of the triangle each one was a part of.
+ */
+export function fittedTo(mesh: Local, guard: Protection | null | undefined, leastMm: number): Local {
+  if (!guard || guard.none || guard.allOn(mesh)) return mesh;
+  const n = mesh.positions.length / 3, skin = new BrushSkin(mesh, netOf(mesh), new Uint8Array(n), new Float32Array(n), new Uint8Array(n)), least = leastMm * leastMm;
+  let look = new Set<number>();
+  { const own = guard.within(mesh); guard.faces(mesh).forEach((v, t) => { if (v && own[t]! < 0) look.add(t); }); }
+  skin.tell = ([t, , o]) => { look.add(t); look.add(skin.triangles - 1); if (o >= 0) { look.add(o); look.add(skin.triangles - 2); } };
+  for (let round = 0; round < 80 && look.size && skin.halved < 1e6; round++) {
+    const list = [...look], some: TriMesh = { positions: skin.p.subarray(0, 3 * skin.points), indices: Uint32Array.from(list.flatMap((t) => [skin.x[3 * t]!, skin.x[3 * t + 1]!, skin.x[3 * t + 2]!])) }, own = guard.within(some), all = guard.faces(some);
+    look = new Set();
+    list.forEach((t, i) => { if (all[i] && own[i]! < 0 && skin.side2(t, skin.longest(t)) > least && skin.halveLongest(t) && !look.has(t)) look.add(t); });
+  }
+  return { ...mesh, positions: skin.p.slice(0, 3 * skin.points), indices: skin.x.slice(0, 3 * skin.triangles), source: skin.of.slice(0, skin.triangles) };
 }
 
 /** A 1 for each point of these triangles. */

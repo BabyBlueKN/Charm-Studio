@@ -514,7 +514,9 @@ export function setSpared(places: Spared | null): void {
   // While something is being made, that saves it with the rest.
   if (!busy) keep();
 }
-const protectOf = (kept: (Spared & { id: number }) | null): { protect?: Spared } => (kept ? { protect: { faces: kept.faces, ...(kept.fineMm && { fineMm: kept.fineMm }) } } : {});
+const protectOf = (kept: (Spared & { id: number }) | null): { protect?: Spared } => (kept ? { protect: placesOf(kept) } : {});
+/** Without its number. */
+export const placesOf = ({ id: _, ...places }: Spared & { id: number }): Spared => places;
 /** Puts the model at its size. False when another model took over. */
 async function settle(tallMm: number, turns: number): Promise<boolean> {
   const info = get().info!, me = session, high = info.size[turns % 2 ? 1 : 2]!;
@@ -2659,7 +2661,11 @@ function step(from: 'past' | 'future', anyway = false): void {
     keep();
     return;
   }
-  (from === 'past' ? future : past).push(whole ? { ...s.now, of: s.now, pegs: { there: s.pegs, here: whole } } : s.now);
+  // A rebuilt place that was only looked at and is not wanted: Redo would bring it back as if it had been kept.
+  if (s.staged && from === 'past') {
+    const gone = s.now.parts.map((p) => p.key).filter((k) => ![to, ...past].some((f) => f.parts.some((p) => p.key === k)));
+    ask((a) => a.forget(gone)).catch(() => undefined);
+  } else (from === 'past' ? future : past).push(whole ? { ...s.now, of: s.now, pegs: { there: s.pegs, here: whole } } : s.now);
   asked++;
   set({ ...IDLE, ...(whole && { pegs: whole }), staged: null, stagedSpared: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();

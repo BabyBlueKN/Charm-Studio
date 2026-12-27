@@ -1,5 +1,5 @@
 export * from './types';
-export { checkMesh } from './check';
+export { checkMesh, soundAs } from './check';
 export { engineBytes, loadEngine, type Engine } from './engine';
 export { findPlaces, cutAtPlane, Cutter, type Plane, type CutPlace, type CutPart, type CutResult } from './cut';
 export { checkCut, GATE_LIMITS, THROUGH_ITSELF, type Gate, type GateReport } from './gates';
@@ -91,7 +91,8 @@ export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from 
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 export type { BrushSkin, Halved } from './brushSkin';
-export { fromStretches, pointsOf, Protection, samePaint, stretches } from './protect';
+export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';
+export { LookPlaces } from './lookPlaces';
 export { BrushSession, brushedThrough, fineFor, fineWithin, madeFine, middleOf, type BrushHow, type BrushLimits, type BrushWhy } from './brushSession';
 export type { RebuildSizes } from './rebuild';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';

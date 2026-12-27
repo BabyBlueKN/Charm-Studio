@@ -57,8 +57,8 @@ export function crossesNow({ positions: p, indices: x, was, moved, tree, net: { 
   if (!now.length) return false;
   const old = p.slice();
   for (const [v, q] of was) old.set(q, 3 * v);
-  const then = met(old), touch = (a: number, c: number): boolean => { for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (x[3 * a + i] === x[3 * c + k]) return true; return false; };
-  // The line where they cross may go on to the triangle beside it.
+  const then = met(old), touch = (a: number, c: number): boolean => { for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (some[3 * a + i] === some[3 * c + k]) return true; return false; };
+  // The line where they cross may go on to the triangle beside it. The numbers are those of `some`, not of the model.
   return now.length > then.length || now.some(([a, c]) => !then.some(([e, f]) => (touch(a, e) && touch(c, f)) || (touch(a, f) && touch(c, e))));
 }
 
