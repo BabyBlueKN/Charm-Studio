@@ -9,7 +9,7 @@ import { inventoryDefaults } from '@charm-studio/defaults';
 import { later } from '@charm-studio/persistence';
 import { madeOutside, type MadeJob } from '../printing/madeFiles';
 import { usePrinting } from '../printing/printing';
-import { FILAMENTS, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, type Filament } from './filaments';
 import { jobOf, JOBS, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
 import { lessGrams, levelOf, moreGrams, takeFrom, type Level, type Use, type UsedSpool } from './needs';
@@ -95,7 +95,7 @@ export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuC
   return levelOf(grams, rows.map((r) => r.item), sure, most + (planned.most.get(key) ?? 0) - sure);
 };
 
-export interface Printed { /** Filaments that are not on the list, so nothing was taken off. */ missing: Use[]; /** Taken off, g. */ grams: number; undo: () => void }
+export interface Printed { /** Filaments that are not on the list, so nothing was taken off. */ missing: Use[]; /** Taken off, g. */ grams: number; /** What is left of each now, g, of all its rows together. */ left: { of: Use['of']; grams: number }[]; undo: () => void }
 /** Its grams go off the list. `share`: how much of it was printed, 0 to 1. */
 export function printed(id: string, share = 1): Printed | null {
   const job = jobsNow().get(id)?.item, cat = usePrinting.getState().catalog;
@@ -109,7 +109,7 @@ export function printed(id: string, share = 1): Printed | null {
   setRows(new Map([...off].map(([k, o]) => [k, o.now])));
   dropJob(id);
   return {
-    missing, grams: [...off.values()].reduce((n, o) => n + o.grams, 0),
+    missing, left: job.uses.filter((u) => !missing.includes(u)).map((u) => ({ of: u.of, grams: rowsOf(spoolOfSlot(cat, u.of)).reduce((n, r) => n + gramsLeft(r.item), 0) })), grams: [...off.values()].reduce((n, o) => n + o.grams, 0),
     undo: () => {
       const rows = new Map(useStock.getState().rows.map((r) => [r.key, r.item])), to = new Map<string, Filament>();
       // Changed again meanwhile: then the grams come back on top of that.

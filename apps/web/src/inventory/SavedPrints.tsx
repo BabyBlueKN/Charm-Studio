@@ -8,7 +8,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { jobGrams } from './jobs';
 import { tell, useInventory } from './open';
 import { words } from './parts';
-import { dropJob, printed, useWaiting, type Waiting } from './waiting';
+import { dropJob, printed, useLow, useWaiting, type Waiting } from './waiting';
 
 /** What was just done, with the way back. */
 export function Done() {
@@ -23,8 +23,8 @@ function One({ job: { item }, here }: { job: Waiting; /** On the page of the des
   const off = (share: number): void => {
     const r = printed(item.id, share);
     if (!r) return;
-    const gone = r.missing.map((u) => shortSpool(u.of.name, u.of.colourName));
-    tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: r.undo });
+    const gone = r.missing.map((u) => shortSpool(u.of.name, u.of.colourName)), low = r.left.filter((l) => l.grams < useLow.getState().grams).map((l) => `${shortSpool(l.of.name, l.of.colourName)} (${Math.round(l.grams)} g left)`);
+    tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off your filaments.`, low.length > 0 && `Running low: ${low.join(' and ')}.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: r.undo });
   };
   const failed = <button type="button" className="link-btn" aria-expanded={open} aria-controls={id} data-testid="wait-failed" onClick={() => setOpen(!open)}>Did not finish</button>;
   return (
