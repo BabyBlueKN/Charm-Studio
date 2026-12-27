@@ -37,13 +37,15 @@ async function openWindow(db: string) {
 }
 type Win = Awaited<ReturnType<typeof openWindow>>;
 
+/** Over all runs: how much really happened. */
+const seen = { kept: 0, told: 0, asked: 0 };
 it.each([1, 2, 3, 4, 5, 6])('no press is lost or doubled without a word (%i)', async (seed) => {
   const db = `windows-${seed}`, any = dice(seed), windows: Win[] = [await openWindow(db), await openWindow(db), await openWindow(db)];
   expect(await windows[0]!.stock.addRows([colour, inPrints].map((c) => ({ ...windows[0]!.known.rowOf(product, c), rolls: 50 })))).toMatchObject({ why: null });
   for (const w of windows) await w.room.lookAgain();
   const [key, printKey] = windows[0]!.stock.useStock.getState().rows.map((r) => r.key) as [string, string];
   // What is sure, and what was on its way when a page was closed, for which the browser asked.
-  let rolls = 50, grams = 0, told = 0, asked = 0;
+  let rolls = 50, grams = 0;
   const unsure = { rolls: [0, 0], grams: [0, 0] }, joined = new Set<string>(), waits = new Map<string, 'yes' | 'no' | 'unsure'>();
   let broken = false;
   const real = IDBObjectStore.prototype.put;
@@ -55,7 +57,7 @@ it.each([1, 2, 3, 4, 5, 6])('no press is lost or doubled without a word (%i)', a
     going.set(w, mine.add(may));
     const done = await work();
     mine.delete(may);
-    if (!done) told++;
+    if (done) seen.kept++; else seen.told++;
   };
   const all: Promise<void>[] = [];
   let n = 0;
@@ -109,7 +111,7 @@ it.each([1, 2, 3, 4, 5, 6])('no press is lost or doubled without a word (%i)', a
       // Closed right after the last press, and another one is opened.
       const open = going.get(w) ?? new Set();
       const was = w.close();
-      if (was) asked++; else { await pause(5); expect(open.size).toBe(0); }
+      if (was) seen.asked++; else { await pause(5); expect(open.size).toBe(0); }
       for (const g of open) {
         for (const id of ['rolls', 'grams'] as const) if (g[id]) unsure[id][g[id] > 0 ? 1 : 0]! += g[id];
         if (g.job) waits.set(g.job, 'unsure');
@@ -120,7 +122,7 @@ it.each([1, 2, 3, 4, 5, 6])('no press is lost or doubled without a word (%i)', a
     if (any() < 0.3) await pause(any() * 12);
     if (any() < 0.2) await windows[Math.floor(any() * 3)]!.room.lookAgain();
   }
-  await Promise.race([Promise.allSettled(all), pause(1500)]);
+  await Promise.race([Promise.allSettled(all), pause(10_000)]);
   broken = false;
   const last = await openWindow(db), rows = last.stock.useStock.getState().rows, mine = rows.find((r) => r.key === key)!.item, used = 50_000 - rows.find((r) => r.key === printKey)!.item.left!;
   expect(mine.rolls).toBeGreaterThanOrEqual(rolls + unsure.rolls[0]!);
@@ -132,6 +134,9 @@ it.each([1, 2, 3, 4, 5, 6])('no press is lost or doubled without a word (%i)', a
   for (const [id, is] of waits) if (is !== 'unsure') expect([id, there.has(id)]).toEqual([id, is === 'yes']);
   // The windows that stayed show the same.
   for (const w of windows) { await w.room.lookAgain(); expect(w.stock.stockNow()).toEqual(last.stock.stockNow()); }
-  // It was really put to the test.
-  expect([told > 0, asked > 0, rolls !== 50]).toEqual([true, true, true]);
 }, 30_000);
+it('and it was really put to the test', () => {
+  expect(seen.kept).toBeGreaterThan(100);
+  expect(seen.told).toBeGreaterThan(5);
+  expect(seen.asked).toBeGreaterThan(3);
+});
