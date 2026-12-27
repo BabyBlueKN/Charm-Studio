@@ -32,7 +32,7 @@ describe('what each filament gives', () => {
     expect(three.each).toEqual(three.needs.map((n) => n.grams));
   });
   it('counts what the slicer flushes for three filaments, one part after another, on two nozzles', () => {
-    // Three plain shapes, sliced for the X2D: 307 g in turns and 138 g together (tools/bambu/estimate-check.ts); it said 107 g in turns once.
+    // Three plain shapes, sliced for the X2D: 138 g together; in turns 113 g with the best filament on the second nozzle and 307 g with another (tools/bambu/estimate-check.ts).
     const of = (count: number, inTurn: boolean) => {
       const r = buildFigureProject({ title: 'Blocks', catalog: cat, presets: bambuPresets, printerId: 'N6', filaments: filaments.slice(0, count), parts: [part(count), part(count), part(count)], inTurn, layoutOnly: true, estimate: true });
       if (!r.ok) throw new Error(r.issues[0]!.message);

@@ -30,7 +30,7 @@ describe('what a print takes on a printer with two nozzles', () => {
     for (const printer of ['N2S', 'N6']) for (const way of [{}, { inTurn: true as const }, { alone: true as const }]) { const r = made([part(1, 2), part(1, 3)], printer, way); expect(r.each.reduce((a, b) => a + b, 0)).toBeCloseTo(r.grams, 6); }
   });
   it('counts what Bambu Studio flushes for nothing in every part after the first, when they are printed one after another', () => {
-    // Sliced, a figure of three plain shapes took 307 g so and 91 g with one part on each plate: white was flushed after black on every layer, 175 times.
+    // Sliced, a figure of three plain shapes took 307 g so with orange on the second nozzle, and 91 g with one part on each plate: white was flushed after black on every layer, 175 times.
     const parts = [part(1, 2), part(1, 3)], turns = made(parts, 'N6', { inTurn: true }), alone = made(parts, 'N6', { alone: true });
     expect(Math.abs(turns.changes - alone.changes)).toBeLessThanOrEqual(2);
     expect(turns.each[2]).toBeGreaterThan(alone.each[2]! + 25);
