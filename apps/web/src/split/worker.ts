@@ -5,7 +5,7 @@ import { coloursOf, bitmapOf, decode } from '../state/modelColours';
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { contactTestDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
@@ -24,12 +24,12 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } 
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { furthestMoved, placeDots, type PlacedDots, type Protection, samePaint } from '@charm-studio/mesh';
+import { furthestMoved, placeDots, type PlacedDots, type Protection, samePaint, looseHold } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
-import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece } from '@charm-studio/mesh';
 import { KeptDesk, type Spared } from './keptDesk';
 import { sculptDesk } from './sculptDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
@@ -54,9 +54,9 @@ export interface Opened {
   unitMm: number;
 }
 /** A part as it is printed: its filament, and those of its triangles where they differ (0 for its own). Both count from 1. */
-export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** The brim it stands with, mm. */ brimMm?: number; /** 1 for each triangle of a hidden face: one that a cut made. */ hidden: Uint8Array }
-/** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
-export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
+export interface PaintedPart { name: string; /** Its support should only touch it, but the two could not be told apart: they are one here. */ stuck?: true; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** The brim it stands with, mm. */ brimMm?: number; /** 1 for each triangle of a hidden face: one that a cut made. */ hidden: Uint8Array; /** Its support as an object by itself, which only touches it. */ beside?: TriMesh }
+/** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. `loose`: that support, turned as the part was, to be an object by itself. */
+export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loose?: TriMesh; support?: false; brimMm?: number }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
 export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
@@ -204,6 +204,12 @@ function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; po
     return closed(made);
   }
   return closed(lay ? { ...mesh, positions: laid(mesh.positions, lay) } : mesh);
+}
+/** A part and its support as two objects; null: they have to stay one. */
+function looseOf(e: Engine, one: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array; beside: TriMesh } | null {
+  const { mesh, positions } = toSave({ ...one, held: undefined }, finished), { loose, lay } = one, turned = connect({ positions: lay ? laid(loose!.positions, lay) : loose!.positions.slice(), indices: loose!.indices });
+  const made = looseHold(e, { ...mesh, positions }, turned, { ...looseHoldDefaults, padMm: propDefaults.sizes.padMm, firstLayerMm: standDefaults.sizes.firstLayerMm });
+  return made && { mesh: made.mesh, positions: made.mesh.positions, beside: made.support };
 }
 function dropPegs(): void {
   pegging?.end();
@@ -1563,6 +1569,11 @@ const api = {
     const D = splitterDefaults, { block, plugs } = fitPiece(await ready(), D.pegs.testGapsMm, D.pegs, D.fitTest), parts = [block, ...FIT_KINDS.map((k) => plugs[k])].map(({ positions, indices }) => ({ positions, indices }));
     return Comlink.transfer(parts, parts.flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
   },
+  /** The test piece for how our own support holds (W-65): blocks with a letter, each held in another way. */
+  async contactPiece(): Promise<{ letter: string; part: TriMesh; support: TriMesh | null }[]> {
+    const blocks = contactPiece(await ready(), { ...propDefaults.sizes, ...propDefaults.filaments.PLA }, { ...contactTestDefaults, wallMm: shellWayDefaults.wallMm, crestMm: shellWayDefaults.crestMm }).map(({ letter, part, support }) => ({ letter, part: { positions: part.positions.slice(), indices: part.indices.slice() }, support: support && { positions: support.positions.slice(), indices: support.indices.slice() } }));
+    return Comlink.transfer(blocks, blocks.flatMap((b) => [b.part, ...(b.support ? [b.support] : [])]).flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
+  },
   /** A block with a hole for each gap round the one a joint has, and two pegs as thick as its own to try in them. */
   async testPiece(like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {
     const bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsFor(like.gapMm), splitterDefaults.pegs, like)]);
@@ -2058,11 +2069,11 @@ const api = {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) throw new Error('This file has no colours.');
-    const { of, colours: all } = paletteOf(placed, rgb, most), D = splitterDefaults.project, hexes = all.map((c) => hexOf(c.rgb)), filamentOf = hexes.map((h) => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; });
+    const { of, colours: all } = paletteOf(placed, rgb, most), D = splitterDefaults.project, hexes = all.map((c) => hexOf(c.rgb)), filamentOf = hexes.map((h) => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; }), withLoose = list.some((l) => l.loose) ? await ready() : null;
     if (filamentOf.includes(undefined as never) || !colours.every((h) => hexes.includes(h))) throw new Error('The colours have changed. Try again.');
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
+      const { name, support, brimMm } = one, loose = withLoose && one.loose ? looseOf(withLoose, one, finished) : null, { mesh, positions } = loose ?? toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;
@@ -2078,14 +2089,14 @@ const api = {
         withoutSpecks(mesh, paint, D.leastPatchMm2);
         paint.forEach((f, t) => { if (f === filament) paint[t] = 0; });
       }
-      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
+      return { name, filament, ...(withLoose && one.loose && !loose && { stuck: true as const }), ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: loose.beside }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
     });
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     if (pegs.length) {
       const m = pegsToPrint(await ready(), pegs, splitterDefaults.pegs);
       out.push({ name: `Pegs (${pegs.length})`, filament: largest.filament, hidden: new Uint8Array(m.indices.length / 3).fill(1), positions: m.positions, indices: m.indices });
     }
-    return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, p.hidden, ...(p.paint ? [p.paint] : [])].map((a) => a.buffer as ArrayBuffer)));
+    return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, p.hidden, ...(p.paint ? [p.paint] : []), ...(p.beside ? [p.beside.positions, p.beside.indices] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
   async save(list: ToSave[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {

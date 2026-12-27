@@ -1,0 +1,59 @@
+/**
+ * Layers that follow the shape of a part (W-65): thin where a face that shows slopes gently, as there the steps are wide, thick where it stands steep. Written as Bambu Studio's
+ * own list of heights (`Metadata/layer_heights_profile.txt`), so it can be seen and changed there. Sizes: `shapeLayerDefaults`.
+ */
+import { boundsOf } from './hold';
+import type { Mesh } from './writer';
+
+export interface ShapeLayerRules { slabMm: number; thin: number; thick: number; stepMm: number; share: number; leastNz: number; flatNz: number; changeMm: number; passes: number; around: number }
+export interface ShapeLayers { /** Height and thickness by turns, as Bambu Studio keeps it. */ profile: string; /** The top of each layer it makes of that. */ tops: number[] }
+
+/** The thickness at a height: a straight line between the entries. */
+function thickAt(list: readonly number[], z: number): number {
+  let i = 0;
+  while (i + 2 < list.length && list[i + 2]! < z) i += 2;
+  if (i + 2 >= list.length) return list.at(-1)!;
+  const wide = list[i + 2]! - list[i]!;
+  return wide > 0 ? list[i + 1]! + ((z - list[i]!) / wide) * (list[i + 3]! - list[i + 1]!) : list[i + 3]!;
+}
+/** The top of every layer of such a list. */
+export function topsOfProfile(profile: string, firstMm: number, heightMm: number): number[] {
+  const list = profile.split(';').map(Number), tops = [firstMm];
+  for (let z = firstMm; ;) {
+    const h = thickAt(list, z + thickAt(list, z) / 2);
+    if (!(h > 0) || z + h / 2 > heightMm) return tops;
+    tops.push((z += h));
+  }
+}
+
+/** `all`: the part first, then what is printed with it as one. `hidden`: 1 for each triangle of the part that does not show. `nozzleMm`, and the ends its printer allows. */
+export function shapeLayers(all: readonly [Mesh, ...Pick<Mesh, 'positions' | 'indices'>[]], hidden: ArrayLike<number> | undefined, firstMm: number, nozzleMm: number, ends: { min: number; max: number }, r: ShapeLayerRules): ShapeLayers {
+  const { lo, hi } = boundsOf(all), z0 = lo[2]!, high = hi[2]! - z0, n = Math.max(1, Math.ceil(high / r.slabMm)), thin = Math.max(ends.min, r.thin * nozzleMm), thick = Math.min(ends.max, r.thick * nozzleMm), faces: [number, number][][] = Array.from({ length: n }, () => []), { positions: p, indices: t } = all[0];
+  for (let q = 0; q < t.length / 3; q++) {
+    if (hidden?.[q]) continue;
+    const a = 3 * t[3 * q]!, b = 3 * t[3 * q + 1]!, c = 3 * t[3 * q + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const w = ux * vy - uy * vx, l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, w), nz = l ? Math.abs(w) / l : 0;
+    // What lies quite flat is one layer, whatever its thickness.
+    if (!l || nz > r.flatNz) continue;
+    const from = Math.min(p[a + 2]!, p[b + 2]!, p[c + 2]!) - z0, to = Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!) - z0, k0 = Math.max(0, Math.floor(from / r.slabMm)), k1 = Math.min(n - 1, Math.floor(to / r.slabMm));
+    for (let k = k0; k <= k1; k++) faces[k]!.push([nz, l / 2 / (k1 - k0 + 1)]);
+  }
+  // In each slab by its gentlest faces, but not by a speck of them.
+  const want = faces.map((f) => {
+    const least = r.share * f.reduce((s, v) => s + v[1], 0);
+    let sum = 0, nz = 0;
+    for (const [v, mm2] of f.sort((x, y) => y[0] - x[0])) { nz = v; if ((sum += mm2) > least) break; }
+    return f.length ? Math.min(thick, Math.max(thin, r.stepMm / Math.max(r.leastNz, nz))) : thick;
+  });
+  // Smooth steps, always on the thin side.
+  for (let turn = 0; turn < r.passes; turn++) {
+    for (let k = 1; k < n; k++) want[k] = Math.min(want[k]!, want[k - 1]! + r.changeMm);
+    for (let k = n - 2; k >= 0; k--) want[k] = Math.min(want[k]!, want[k + 1]! + r.changeMm);
+  }
+  const even = want.map((_, k) => { let sum = 0, m = 0; for (let j = Math.max(0, k - r.around); j <= Math.min(n - 1, k + r.around); j++) { sum += want[j]!; m++; } return sum / m; });
+  const list = [0, firstMm, firstMm, firstMm];
+  for (let k = 1; k < n; k++) { const z = (k + 0.5) * r.slabMm; if (z > firstMm && z < high) list.push(Number(z.toFixed(4)), Number(even[k]!.toFixed(4))); }
+  list.push(Number(high.toFixed(6)), Number(even.at(-1)!.toFixed(4)));
+  const profile = list.join(';');
+  return { profile, tops: topsOfProfile(profile, firstMm, high) };
+}

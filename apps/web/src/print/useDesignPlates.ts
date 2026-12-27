@@ -38,13 +38,14 @@ export function designPlates(project: Project, results: Map<string, NodeResult>,
     return mesh ? [{ id, name: n.name, shape: worldShape(mesh, transformToMatrix(n.transform)), tint: slotOf(project, id)?.hex ?? none ?? n.color, at: by }] : [];
   };
   const filaments = (ids: readonly string[]): number => new Set(ids.flatMap((id) => slotsOf(project, id)).map((s) => s?.id ?? null)).size;
+  const uses = (ids: readonly string[]): number[] => [...new Set(ids.flatMap((id) => slotsOf(project, id)).map((s) => Math.max(0, project.printing.filaments.findIndex((f) => f.id === s?.id)) + 1))].sort((a, b) => a - b);
   const size = { widthMm: g.widthMm, depthMm: g.depthMm };
   if (laid) {
     const { places, blocks, headMm } = laid, hexes = project.printing.filaments.map((f) => f.hex);
     const n = Math.max(0, ...[...places.values()].map((p) => p.plate + 1));
     return { ...size, ...(headMm && { headMm }), plates: Array.from({ length: n }, (_, k) => {
       const on = [...places].filter(([, p]) => p.plate === k);
-      return { key: `order ${k}`, plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments(on.map(([id]) => id)), parts: on.flatMap(([id, p]) => part(id, p.by)), ...(blocks.some((b) => b.plate === k) && { pieces: blocks.filter((b) => b.plate === k).map((b) => shownPiece(b, b.id, project.nodes[b.id]!.name, hexes, !!put[b.id])) }) };
+      return { key: `order ${k}`, plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments(on.map(([id]) => id)), uses: uses(on.map(([id]) => id)), parts: on.flatMap(([id, p]) => part(id, p.by)), ...(blocks.some((b) => b.plate === k) && { pieces: blocks.filter((b) => b.plate === k).map((b) => shownPiece(b, b.id, project.nodes[b.id]!.name, hexes, !!put[b.id])) }) };
     }) };
   }
   const sides = sidesOf(project);
@@ -55,7 +56,7 @@ export function designPlates(project: Project, results: Map<string, NodeResult>,
       // Stamps and cutters apart are two files with the same plates: an empty one of them says nothing.
       if (!ids.length && (sides.length > 1 || k)) return [];
       const name = sides.length > 1 ? `${side === 'cutters' ? 'Cutters' : 'Stamps'}${project.printing.plates.length > 1 && k ? `, ${p.name}` : ''}` : p.name;
-      return [{ key: `${side} ${p.id}`, plate: k + 1, ...(project.printing.apart && { side }), name, filaments: filaments(ids), parts: ids.flatMap((id) => part(id, [-k * g.pitchMm, 0, 0])) }];
+      return [{ key: `${side} ${p.id}`, plate: k + 1, ...(project.printing.apart && { side }), name, filaments: filaments(ids), uses: uses(ids), parts: ids.flatMap((id) => part(id, [-k * g.pitchMm, 0, 0])) }];
     });
   }) };
 }

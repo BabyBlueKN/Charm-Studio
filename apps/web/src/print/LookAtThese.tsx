@@ -11,15 +11,15 @@ import './look.css';
 
 const ICON = { 3: CircleAlert, 2: TriangleAlert, 1: Info } as const, HOW = { 3: 'May spoil the print', 2: 'May spoil a place', 1: 'Worth knowing' } as const;
 
-export function LookAtThese({ plate, own, subject, old, note, post, others, onShow, titled = false }: {
+export function LookAtThese({ plate, own, subject, old, note, post, ring, others, onShow, titled = false }: {
   /** What it is in stands under its name already, as on the phone. */ titled?: boolean;
   plate: ShownPlate; /** Parts have support made here. */ own: boolean; subject: string; /** Something changed since. */ old: boolean;
   /** What fewer filaments would save, and what was put together: it belongs to what is thrown away. */ note?: ReactNode;
-  /** A thin post beside a tip that may stay soft. */ post?: PostFix | undefined;
+  /** A thin post beside a tip that may stay soft. */ post?: PostFix | undefined; /** The key of a part of a figure. */ ring?: ((part: string) => string | undefined) | undefined;
   /** The other plates that have something. */ others: readonly { name: string; count: number }[];
   onShow: (place: Place) => void;
 }) {
-  const id = useId(), rows = looksOf(plate, own), fixes = useLookFixes(subject, post), [all, setAll] = useState(false), [at, setAt] = useState<{ plate: ShownPlate; key: string; place: number } | null>(null);
+  const id = useId(), rows = looksOf(plate, own), fixes = useLookFixes(subject, post, ring), [all, setAll] = useState(false), [at, setAt] = useState<{ plate: ShownPlate; key: string; place: number } | null>(null);
   const now = at?.plate === plate ? at : null, shown = all || rows.length <= lookDefaults.shown + 1 ? rows : rows.slice(0, lookDefaults.shown), waste = rows.some((r) => r.kind === 'waste');
   const show = (key: string, places: readonly Place[]): void => {
     const place = now?.key === key ? (now.place + 1) % places.length : 0;

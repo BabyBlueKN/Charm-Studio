@@ -94,3 +94,5 @@ export type { BrushSkin, Halved } from './brushSkin';
 export { fromStretches, pointsOf, Protection, samePaint, stretches } from './protect';
 export { BrushSession, brushedThrough, fineFor, fineWithin, madeFine, middleOf, type BrushHow, type BrushLimits, type BrushWhy } from './brushSession';
 export type { RebuildSizes } from './rebuild';
+export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
+export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
