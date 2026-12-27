@@ -24,6 +24,8 @@ import { useSimple } from '../state/uiMode';
 import { livePieces, useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
 import { useFace } from '../state/face';
+import { useModelText } from '../state/modelText';
+import { ModelTextPanel, TextsOnPart } from './ModelTextPanel';
 import { ArtworkSelection, PieceHead } from './ArtworkSelection';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { DesignPieces } from './DesignPieces';
@@ -58,9 +60,11 @@ export function Inspector() {
   const part = useApp((s) => s.selection.join());
   const pieces = useWorkspace((s) => s.pieceSel.ids.join());
   const face = useFace((s) => s.face);
-  const key = `${part} ${simple} ${pieces} ${!!face}`;
+  const writing = useModelText((s) => s.draft?.id);
+  const key = `${part} ${simple} ${pieces} ${!!face} ${writing}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
-  return <>{simple ? <SimpleInspector /> : <FullInspector />}<FitTest /></>;
+  if (writing) return <ModelTextPanel />;
+  return <>{simple ? <SimpleInspector /> : <FullInspector />}<TextsOnPart /><FitTest /></>;
 }
 
 /** All tools: every property of the selection. */

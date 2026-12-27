@@ -1,0 +1,22 @@
+/* Text on a model: the handles in the view and the colours in the panel. */
+.viewport.placing-text .viewport-canvas { cursor: crosshair; }
+.viewport.over-text .viewport-canvas { cursor: move; }
+.text-handle {
+  position: absolute; z-index: 3; display: grid; place-items: center; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  border: 2px solid var(--accent); border-radius: 50%; background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); touch-action: none;
+}
+.text-on-colours { display: flex; flex-wrap: wrap; gap: 6px; }
+.text-on-colours button { width: 32px; height: 32px; padding: 0; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; }
+.text-on-colours button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.text-on-list { display: flex; flex-direction: column; gap: 6px; }
+.text-on-list .btn { justify-content: flex-start; min-height: 32px; }
+.text-on-list .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-on-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; max-height: 150px; overflow-y: auto; }
+.text-on-shapes button { height: 44px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; cursor: pointer; }
+.text-on-shapes button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.text-on-shapes img { width: 100%; height: 100%; object-fit: contain; }
+.text-on-unsaved { position: absolute; z-index: 4; left: 12px; bottom: 12px; max-width: min(460px, calc(100% - 24px)); max-height: 40%; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-float); }
+.text-on-unsaved > div { display: flex; align-items: center; gap: 8px; }
+.text-on-unsaved > div + div { margin-top: 6px; }
+.text-on-unsaved span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-on-unsaved .btn { flex: none; }

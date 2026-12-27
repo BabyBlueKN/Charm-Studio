@@ -36,8 +36,9 @@ import {
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
 import { scaledPositions, trianglesIn } from './mesh';
+import { resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
-import type { DocumentStore } from './store';
+import { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
 import { forgetLost } from './remembers';
@@ -347,6 +348,30 @@ function teardropTransform(p: Project, id: NodeId, radius: number, length: numbe
   const o = vec3.sub(centre, vec3.scale(z, radius));
   const world = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, o[0], o[1], o[2], 1];
   return matrixToTransform(mat4.multiply(mat4.invertRigid(parentWorldMatrix(p, id)), world));
+}
+
+/**
+ * A part of the editor, itself first and then all that is in it, in a new size. Nothing when it cannot have exactly that one: a round tube
+ * cannot be stretched to one side, and what is turned inside a group not either.
+ */
+function resizedPart(project: Project, part: readonly SceneNode[], f: Vec3): SceneNode[] | undefined {
+  const root = part[0]!, even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], store = new DocumentStore({ ...project, rootIds: [root.id], nodes: Object.fromEntries(part.map((n) => [n.id, { ...n, locked: false }])) });
+  try {
+    for (const n of part) {
+      if (n !== root) {
+        if (!even && n.transform.rotation.some((v) => v !== 0)) return undefined;
+        store.transact('Place', (d) => { d.nodes[n.id]!.transform.position = n.transform.position.map((v, i) => cleanNumber(v * f[i]!, 9)) as Vec3; });
+      }
+      if (n.kind === 'group') continue;
+      commands.resize(store, n.id, f);
+      const now = store.project.nodes[n.id]!;
+      if (n.kind === 'primitive' && now.kind === 'primitive') {
+        const size = primitiveDefs[n.primitive].size, a = size(n.params), b = size(now.params);
+        if (a.some((v, i) => Math.abs(v * f[i]! - b[i]!) > 1e-6 * Math.max(1, b[i]!))) return undefined;
+      }
+    }
+  } catch { return undefined; }
+  return part.map((n) => ({ ...store.project.nodes[n.id]!, locked: n.locked }));
 }
 
 export const commands = {
@@ -1015,10 +1040,12 @@ export const commands = {
       assertEditable(store.project, [id]);
       const f = factors.map((v) => Math.abs(v)) as Vec3;
       if (f.every((v) => v === 1)) return;
-      const positions = scaledPositions(n, f);
+      const positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f));
       store.transact(`Resize ${n.name}`, (d) => {
         const dn = d.nodes[id];
-        if (dn?.kind === 'mesh') dn.positions = positions;
+        if (dn?.kind !== 'mesh') return;
+        dn.positions = positions;
+        if (texts) dn.texts = texts; else delete dn.texts;
       });
       return;
     }

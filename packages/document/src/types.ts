@@ -1,3 +1,4 @@
+import type { MeshTexts } from './modelText';
 import type { LockPartId } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
 import type { ProfileRegion, ProfileSource } from './profile';
@@ -176,6 +177,8 @@ export interface MeshNode extends NodeBase {
   indices: string;
   /** One hexadecimal palette digit per triangle, in source order. */
   paint?: { of: string; colours: { hex: string; filamentId: string | null }[] };
+  /** Texts on its surface. The triangles above have the letters in them. */
+  texts?: MeshTexts;
 }
 
 /** An exact solid opened from a STEP file (schema 26). It is edited like our own shapes; the file is not needed again. */
