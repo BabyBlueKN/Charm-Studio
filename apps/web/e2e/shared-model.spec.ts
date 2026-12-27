@@ -154,6 +154,41 @@ test('a page that is closed before its design was stored has it again after the 
   await expect(id(page, 'welcome')).toHaveCount(0);
 });
 
+test('after a reload the newest is open: that of My designs when the last snapshot is from before it', async ({ page }) => {
+  test.setTimeout(240_000);
+  await openToy(page);
+  await toEditor(page);
+  await page.evaluate(() => {
+    const cs = window.__charmStudio as unknown as Hook & { was: unknown };
+    cs.was = cs.docStore.project;
+    cs.docStore.transact('Turn', (d) => { d.nodes[d.rootIds[0]!]!.transform.rotation = [0, 0, 30]; });
+  });
+  // Going to the other tab keeps it in My designs.
+  await toSplitter(page);
+  await toEditor(page);
+  const turn = () => page.evaluate(() => { const { rootIds, nodes } = window.__charmStudio.docStore.project; return (nodes[rootIds[0]!] as unknown as { transform: { rotation: number[] } } | undefined)?.transform.rotation[2]; });
+  expect(await turn()).toBe(30);
+  await page.evaluate(async () => {
+    const { storage, was } = window.__charmStudio as unknown as { was: unknown; storage: { cancelAutosave(): void; saveNow(p: unknown): Promise<string>; endSession(): void } };
+    storage.cancelAutosave();
+    storage.endSession = () => undefined;
+    const savedAt = await storage.saveNow(was);
+    await new Promise<void>((done, no) => {
+      const open = indexedDB.open('web-cad');
+      open.onerror = () => no(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('autosave', 'readwrite'), store = tx.objectStore('autosave'), all = store.getAll();
+        all.onsuccess = () => { for (const r of all.result) if (r.savedAt === savedAt) store.put({ ...r, savedAt: new Date(Date.now() - 60_000).toISOString() }); };
+        tx.oncomplete = () => { open.result.close(); done(); };
+      };
+    });
+  });
+  await page.reload();
+  await toEditor(page);
+  await expect.poll(turn).toBe(30);
+  await expect(id(page, 'doc-tab')).toHaveCount(1);
+});
+
 test('a file opened in the 3D Editor is in the 3D Splitter without opening it again', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/');

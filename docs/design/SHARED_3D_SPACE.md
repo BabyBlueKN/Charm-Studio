@@ -62,6 +62,11 @@ second nothing changes, and the question comes again only after the next change.
 **Undo.** Each tab has its own steps. What comes from the Splitter is one step in the Editor, so Undo there brings the parts from before
 back. A size that comes from the Editor is like a size typed in the Splitter: its steps start there.
 
+**After a reload.** The design that was on screen is opened as it was last stored, in its snapshot or in My designs: the newest of the two
+(`state/newest.ts`, also for a normal start and for a design brought back after a crash). When another window wrote the newest, what is only in the
+snapshot is kept beside it in My designs, and a line says so. When reading takes over a second, a line says that it is being opened. A plate is only
+empty when it was empty before.
+
 **The view.** Both tabs use the same cube, Home, Show all, Flat, six sides, plate and colours, at the same place (`ui/ViewCube.tsx`,
 `ui/SixViews.tsx`). The camera goes along with the model. A right drag turns and a middle drag moves in both. A left drag on nothing
 turns the model in the Splitter and draws a selection box in the Editor, where several parts can be chosen.

@@ -4,7 +4,8 @@ import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs, shownBefore } from './state/tabs';
+import { onScreenBefore } from './state/newest';
+import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs } from './state/tabs';
 import { startSharing } from './state/sharedDesigns';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
@@ -116,22 +117,18 @@ export function App() {
         const more = !!mine && (mine.tabs.length > 1 || mine.tabs.some((t) => t.draw));
         if (cancelled) return;
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
-        if (own && docStore.revision === initialRevision) {
-          A.restoreSnapshot(own.project, own.kept);
-          void A.fitWhenReady();
-        }
-        // Its last state did not get stored before the reload: the one in My designs, never an empty plate.
-        const kept = own ? null : await shownBefore(mine);
+        // Its last state may not have been stored before the reload: the newest there is, also from My designs, never an empty plate.
+        const mineBefore = await onScreenBefore(own, mine);
         if (cancelled) return;
-        if (kept && docStore.revision === initialRevision) {
-          A.restoreSnapshot(kept.project, kept.link);
+        if (mineBefore && docStore.revision === initialRevision) {
+          A.restoreSnapshot(mineBefore.project, mineBefore.kept);
           void A.fitWhenReady();
         }
         if (recovery && recovery.project.rootIds.length > 0) {
           // Read now: this window writes its own row over it.
           savedTabs(recovery.sessionId);
           useApp.setState({ recovery });
-        } else if (!own && !kept && !more) {
+        } else if (!mineBefore && !more) {
           // Reopen the last autosaved project of a closed tab, like a desktop app.
           // Never replace work the user started while storage was loading.
           if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(await rowWithDrawing()));
@@ -139,8 +136,9 @@ export function App() {
           if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
             toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);
           }
+          const newer = (await onScreenBefore(last, before)) ?? last;
           if (docStore.revision !== initialRevision) return void (await restoreTabs(null));
-          A.restoreSnapshot(last.project, last.kept);
+          A.restoreSnapshot(newer.project, newer.kept);
           await restoreTabs(before);
           await A.fitWhenReady();
           return;

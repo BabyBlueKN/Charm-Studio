@@ -41,6 +41,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import type { KeptLink } from '@charm-studio/persistence';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
+import { newest } from './newest';
 import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
@@ -920,8 +921,9 @@ export async function recover(accept: boolean): Promise<void> {
   if (!adopted) {
     toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
+  const newer = await newest(r);
   roomForDesign();
-  restoreSnapshot(r.project, r.kept);
+  restoreSnapshot(newer.project, newer.kept);
   // The other tabs of that window come back too, unless something was opened here since.
   await restoreTabs(rowOf(r.sessionId));
   await fitWhenReady();

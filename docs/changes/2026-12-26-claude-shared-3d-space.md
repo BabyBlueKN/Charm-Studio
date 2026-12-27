@@ -17,6 +17,11 @@
 - Holes, groups, texts and shapes of one's own beside a model stay in the design whatever comes back from the 3D Splitter.
 - Supports, brim, seam, ironing and chosen filaments of a model go over to its pieces after a split. When several models have different ones,
   the design stays as it is and the split comes in a tab beside it.
+- A page that is reloaded or closed before its design was stored has it again, from My designs. Before, the plate could be empty on a slow
+  computer, with the design only in My designs.
+- When the last snapshot and My designs differ at the start, the newest is opened. Before, an older snapshot was opened and then written over a
+  newer one in My designs without a word.
+- GitHub runs the app's browser tests in 7 groups instead of 6: one took 42 of its 45 minutes on main, and ran out of time here.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
   wrongly. Recipes without a turn are as they were.
@@ -50,6 +55,10 @@ and what is in both tabs is compared after every way back: that finds both fault
 version did not, as it never had two models and only looked for what was gone, not for what was there twice. The kernel is a stand-in there: exact shapes are boxes.
 After a fourth review models with print settings are in the orders too: all ten groups fail on the code before, as do the six direct tests for
 it, and all pass now. `ownSettings.test.ts` fails when a mesh part gets a field that nobody decided about.
+
+On GitHub's slow computers the 3D Editor was once empty after a reload. What was lost there could not be seen; three ways that lead to it are
+closed: a snapshot still being written as the page closes, a page of before that is still closing, and a snapshot that is not there. Each has a
+test that fails on the code before. `newest.test.ts` tries which of the two states is opened, also with another window.
 
 Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.

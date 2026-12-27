@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
-import type { KeptLink } from '@charm-studio/persistence';
+import type { KeptLink, RecoveryInfo } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
 import { fitWhenReady, setRenderMode } from './actions';
@@ -163,6 +163,7 @@ export async function showTab(key: number): Promise<void> {
     show(key);
     docStore.load(d.project);
     openedDesign(d.link, true);
+    saveTabs();
     useApp.setState({ selection: [], fileName: null });
     bringDrawingBack();
     await fitWhenReady();
@@ -178,6 +179,8 @@ function resume(key: number, p: Parked): void {
   docStore.resume(p.doc);
   goOnPlacing(p.placing);
   resumeKept(p.kept);
+  // Written when the tab changed too, but then this design was not there yet.
+  saveTabs();
   linkFile(p.file);
   if (p.dirty) markSaved(-1);
   // What was on screen is this tab's design now: a reload must not bring the other one back here.
@@ -393,7 +396,7 @@ export const showAllTools = (): void => openIn('editor');
 // ---------------------------------------------------------------- after a reload
 
 const KEY = 'charm-studio:tabs';
-interface Saved { session: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
+export interface Saved { session: string; /** When it was written. */ at?: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
 
 function saveTabs(): void {
   if (!restored) return;
@@ -402,7 +405,7 @@ function saveTabs(): void {
   const row = tabs.map((t) => ({ t, id: entry(t), draw: storedAs(t.key) })).filter(({ t, id, draw }) => id || draw || t.key === active);
   const at = (key: number | undefined) => row.findIndex(({ t }) => t.key === key);
   const text = JSON.stringify({
-    session: storage.sessionId, active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(t.empty ? { empty: true } : {}), ...(draw ? { draw } : {}) })),
+    session: storage.sessionId, at: new Date().toISOString(), active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(t.empty ? { empty: true } : {}), ...(draw ? { draw } : {}) })),
     last: Object.fromEntries(Object.entries(last).flatMap(([s, key]) => (at(key) < 0 ? [] : [[s, at(key)]]))),
   } satisfies Saved);
   try {
@@ -448,12 +451,18 @@ function readRow(session: string): Saved | null {
       const s = JSON.parse(globalThis[where]?.getItem(KEY) ?? 'null') as Saved | null;
       if (s?.session !== session || !Array.isArray(s.tabs)) continue;
       const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces), ...(t?.empty === true ? { empty: true } : {}), ...(typeof t?.draw === 'string' && isStored(t.draw) ? { draw: t.draw } : {}) }));
-      return { session, active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
+      return { session, ...(typeof s.at === 'string' ? { at: s.at } : {}), active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
     } catch {
       /* unreadable: as if there were none */
     }
   }
   return null;
+}
+
+/** The tabs were written after this snapshot, and with another design on screen than it has. */
+export function turnedSince(row: Saved | null, own: RecoveryInfo): boolean {
+  const t = row?.tabs[row.active];
+  return !!t?.id && !t.empty && t.id !== own.kept?.id && (row?.at ?? '') > own.savedAt;
 }
 
 /** The design that was on screen, for when the page closed before its last state could be stored: as it is in My designs. */
