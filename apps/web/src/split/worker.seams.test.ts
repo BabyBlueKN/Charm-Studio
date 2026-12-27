@@ -10,6 +10,7 @@ import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
 import { CLEANUP, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
+import { ROOM_CLEANUP, roomsIn } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 let api!: ModelWorkerApi;
@@ -65,7 +66,7 @@ const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seam
   ['a divide', (fix) => api.divide('0', line, [0, 1, 0], 'none', 0.15, undefined, fix)],
 ];
 // As a cut kept from before the number was kept has it, and as a new one.
-it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
+it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
   await fresh();
   const was = two((await cut(0)).parts!), before = skin(was[0], CREAM);
   await fresh();
@@ -79,14 +80,21 @@ it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, num
   for (const i of [0, 1]) expect(skin(now[i]!, BLUE) / skin(was[i]!, BLUE)).toBeCloseTo(1, 1);
   const reach = Math.max(...now.flatMap((p, i) => (['min', 'max'] as const).flatMap((end) => p[end].map((v, k) => Math.abs(v - was[i]![end][k]!)))));
   const moved = now.map((p, i) => p.volumeMm3 - was[i]!.volumeMm3) as [number, number];
-  if (number < 13 || !name.startsWith('a line')) expect([...moved, reach]).toEqual([0, 0, 0]);
+  // From cleanup 19 one of the two, over the whole of the post at most, has a little room behind the seam. The other does not change with that.
+  const room = roomsIn(number) ? 1.1 * splitterDefaults.jointRoom.flatMm * Math.PI * 12 ** 2 : 0;
+  if (room && !name.startsWith('a line')) {
+    expect([Math.max(...moved), reach]).toEqual([0, 0]);
+    expect(Math.min(...moved)).toBeLessThan(-0.5 * room);
+    expect(Math.min(...moved)).toBeGreaterThan(-room);
+  } else if (number < 13 || !name.startsWith('a line')) expect([...moved, reach]).toEqual([0, 0, 0]);
   else {
     // From cleanup 13 the piece takes the hairs of skin that the other part had left beside the line: no more than a bead along it.
     expect(moved[0] * moved[1]).toBeLessThan(0);
     // And what the one gains is what the other loses: nothing is taken out of the gap between them, and no new gap is left.
-    expect(Math.abs(moved[0] + moved[1])).toBeLessThan(1e-3);
+    expect(moved[0] + moved[1]).toBeLessThan(1e-3);
+    expect(moved[0] + moved[1]).toBeGreaterThan(-room - 1e-3);
     expect(reach).toBeLessThan(splitterDefaults.seamBeadMm);
-    for (const mm3 of moved) expect(Math.abs(mm3)).toBeLessThan(2 * Math.PI * 12 * splitterDefaults.seamBeadMm ** 2);
+    for (const mm3 of moved) expect(mm3 > 0 ? mm3 : -mm3 - room).toBeLessThan(2 * Math.PI * 12 * splitterDefaults.seamBeadMm ** 2);
   }
 }, 120_000);
 

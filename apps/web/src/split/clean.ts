@@ -119,9 +119,11 @@ export function cutUnits<G extends ShownColour>(groups: readonly G[], plan?: Col
 }
 
 /** The seams of two cuts together. */
-export const joinSeams = (a: Seams | undefined, b: Seams | undefined): Seams | undefined => (a && b ? { even: a.even || b.even, fixedMm2: a.fixedMm2 + b.fixedMm2 } : a ?? b);
+export const joinSeams = (a: Seams | undefined, b: Seams | undefined): Seams | undefined => (a && b ? { even: a.even || b.even, fixedMm2: a.fixedMm2 + b.fixedMm2, ...((a.tight || b.tight) && { tight: (a.tight ?? 0) + (b.tight ?? 0) }) } : a ?? b);
 /** What was done to the seams, in words; nothing when there is nothing to see of it. */
 export function seamWords(seams: Seams | undefined): string {
   const fixed = !!seams && seams.fixedMm2 >= 0.5;
-  return seams?.even ? `Seams made smooth${fixed ? ', colour fixed along them' : ''}.` : fixed ? 'Colour fixed along the seam.' : '';
+  // A joint whose room could not be made safely is as snug inside as at its seam: worth knowing before it is glued.
+  const tight = seams?.tight ? `${seams.tight === 1 ? 'One joint is' : `${seams.tight} joints are`} snug all over: there was no safe place for room inside.` : '';
+  return [seams?.even ? `Seams made smooth${fixed ? ', colour fixed along them' : ''}.` : fixed ? 'Colour fixed along the seam.' : '', tight].filter(Boolean).join(' ');
 }

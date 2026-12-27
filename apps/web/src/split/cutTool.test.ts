@@ -90,7 +90,8 @@ describe('Click a part', () => {
     const cutOf = (p: typeof has): Float32Array => p.shape.cut.positions;
     expect(join!.on).toBe(plug!.on);
     expect(farthest(plug!.plug!, cutOf(has))).toBeLessThan(0.02);
-    expect(farthest(plug!.hole!, cutOf(other))).toBeLessThan(0.02);
+    // Its hole has a little more room behind the seam than is shown: at a corner, both walls stand back.
+    expect(farthest(plug!.hole!, cutOf(other))).toBeLessThan(Math.SQRT2 * splitterDefaults.jointRoom.bowlMm);
     expect(farthest(plug!.hole!, cutOf(has))).toBeGreaterThan(0.1);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeGreaterThan(0);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeLessThan(0.02 * whole);
@@ -114,7 +115,7 @@ describe('Click a part', () => {
     expect(Object.keys(made)).toHaveLength(2);
     await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
     const kept = run.kept as object, sizes = splitterDefaults.loopPlug as { endGapMm: number; wallMm: number; mostPoints: number };
-    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 18, outline: { on: 'body', shape: { heightMm: 5 } } }] });
+    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 19, outline: { on: 'body', shape: { heightMm: 5 } } }] });
     const was = { ...sizes };
     try {
       Object.assign(sizes, { endGapMm: 1, wallMm: 2, mostPoints: 100 });

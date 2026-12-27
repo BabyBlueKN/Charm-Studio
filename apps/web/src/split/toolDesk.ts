@@ -96,7 +96,7 @@ interface Given {
   colours(mesh: Mesh): Promise<Uint8Array | null>;
   engine(): Promise<Engine>;
   /** Keeps the two parts of a cut, largest first, and hands them on. */
-  keep(key: string, list: { mesh: Mesh; side: 1 | -1 }[], fix: number): Promise<{ parts: NonNullable<SeamCutData['parts']>; seams?: SeamCutData['seams'] }>;
+  keep(key: string, list: { mesh: Mesh; side: 1 | -1 }[], fix: number, way: Vec3): Promise<{ parts: NonNullable<SeamCutData['parts']>; seams?: SeamCutData['seams'] }>;
   /** The numbers a new cut along a line is made with (`loopCut` of the worker), by the cleanup its seams are put right with. */
   loopSizes(fix: number): CurveCutSizes;
   /** Builds what dots on a part need; it is kept with the part. */
@@ -219,7 +219,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       const cut = made ?? cutLoopPlug(e, plan as LoopPlan, shape, on ?? undefined);
       last = null;
       if (!cut.ok) throw new Error(cut.why.message);
-      const { parts, seams } = await keep(key, [...cut.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map(({ mesh, side }) => ({ mesh, side })), fix);
+      const { parts, seams } = await keep(key, [...cut.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map(({ mesh, side }) => ({ mesh, side })), fix, cut.way);
       return { parts, ...(seams && { seams }), piece: parts.find((p) => p.side === 1)!.key, plane: cut.plane, way: cut.way };
     },
   };

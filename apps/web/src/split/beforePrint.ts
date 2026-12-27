@@ -20,7 +20,7 @@ export function verdictWords(faults: readonly Pick<PartsFault, 'kind'>[], parts:
 }
 
 /** What was looked for: said when nothing was found, so that it is clear what that covers. */
-export const lookedFor = (nozzleMm: number, magnets = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, ${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
+export const lookedFor = (nozzleMm: number, magnets = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, seams that stay open, ${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
 export const ESTIMATE = 'These are estimates from the shape, not a test print. Parts are only tried in a straight line, so a part may still go in at an angle. How tight they fit, how strong they are and the support they need are not checked.';
 
 export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string; what: string; fix: string }
@@ -46,6 +46,9 @@ export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'bloc
   if (f.kind === 'overlap') {
     return { tag: 'In each other', tone: 'error', title: `${part} and ${other}`, what: `They run into each other by about ${len(f.mm, 1)}, so they do not fit together.`, fix: 'Try: undo this cut and make it again, or choose another connector.' };
   }
+  if (f.kind === 'inside-first') {
+    return { tag: 'Seam stays open', tone: 'warn', title: `${part} on ${other}`, what: `They touch inside first: the seam you see would stay open by about ${len(f.mm, 2)}.`, fix: 'Try: undo this cut and make it again, or sand the hidden face a little.' };
+  }
   if (f.pegs) return { tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`, what: `${part} cannot be pushed into ${other}: its pegs or pins do not all point the same way.`, fix: 'Try: choose None for one of its joints under “Connectors”.' };
   return {
     tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`,
@@ -63,7 +66,7 @@ export function checkSummary(faults: readonly Pick<PartsFault, 'kind' | 'flake'>
 /** Keep the worker's place ids. Start each row at the deepest clash, widest roof or thinnest wall. */
 export function groupedFaults(faults: readonly Pick<PartsFault, 'kind' | 'part' | 'flake' | 'mm'>[]): number[][] {
   const groups = new Map<string, number[]>();
-  const order = ['stuck', 'overlap', 'pocket-wall', 'pocket-roof', 'thin', 'flake'];
+  const order = ['stuck', 'overlap', 'inside-first', 'pocket-wall', 'pocket-roof', 'thin', 'flake'];
   const rank = (i: number) => order.indexOf(faults[i]!.flake ? 'flake' : faults[i]!.kind);
   const severity = (i: number) => {
     const f = faults[i]!;
