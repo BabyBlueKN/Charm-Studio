@@ -42,7 +42,10 @@ tabs, an exact shape added a moment before, quick changes of tab, and a repaired
 After a second review, `sharedModel.test.ts` runs the app's own code with its workers in up to two windows, and compares corners, volume
 and number of triangles. One test for each of the faults found, all seen to fail on the code before, and 200 random orders of 12 steps (shape, hole,
 group, rename, mirror, undo, cut, change of tab, reload, a second window) with one rule: no part and no stored split goes without a question,
-and every kept design and model opens again. The code before broke that rule in three of the ten groups of orders. The kernel is a stand-in there: exact shapes are boxes.
+and every kept design and model opens again. The code before broke that rule in three of the ten groups of orders. After a third
+review the orders also have several models, hidden ones, a new size, and another window that keeps something at the moment a model is read,
+and what is in both tabs is compared after every way back: that finds both faults of that review on the code before, which the first
+version did not, as it never had two models and only looked for what was gone, not for what was there twice. The kernel is a stand-in there: exact shapes are boxes.
 
 Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
