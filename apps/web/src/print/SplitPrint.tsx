@@ -32,6 +32,7 @@ import { isTurns, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } f
 import { SHAPE_WORDS } from './pieceShapes';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
+import { GoesWhere, type Loaded } from './GoesWhere';
 import { HoldTouch } from './HoldTouch';
 import { PartWay, PartWays } from './PartWays';
 import { Nothing, PrintPage } from './PrintTab';
@@ -144,6 +145,9 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       <label className="check"><input type="checkbox" checked={left.includes(c.key)} data-testid="print-leave" onChange={(e) => setInks({ left: e.target.checked ? [...left, c.key] : left.filter((h) => h !== c.key) })} /> Leave this colour out: it takes the nearest of the others</label>
     </ColourRow>
   );
+  /** The filaments by their numbers in the file, with what is known of each at home. */
+  const loaded = plates.given.flatMap((g): Loaded[] => { const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null }] : []; });
+  const useNear = (): void => { for (const c of lines) if (c.near && c.have === false) give([c.key], { productId: c.near.spool.productId, colour: c.near.spool.colour }); };
   /** Under the figures of a plate that throws away more than it prints: what would save most. Only while the layers are those of the choices. */
   const note = (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => {
     if (old || !to || !found?.inks || !wasteful(plate)) return joined && <Joined words={joined.words} />;
@@ -208,6 +212,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <button type="button" className="link-btn print-fit" data-testid="print-fit" onClick={openFitTest}>Test how tight it fits</button>
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>
+      {printer && plates.shown && !plates.problem && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} disabled={fixed} onUseNear={useNear} />}
       {printer && <BeforePrint catalog={catalog} on={on} products={products} />}
       {printer && <SettingGroups h={host} figure={{ gloss: moreTime(costs[`${wayId(row, way.strategy)} 1`], costs[`${wayId(row, way.strategy)} 0`], more) }} parts={now.parts.map((p) => ({ id: p.key, name: partNamed(s, p), chosen: !!lay.hand?.[p.key] }))} {...(now.cuts.length > 0 && { more: (part: string) => <PartWay part={part} disabled={off} /> })} />}
       {printer && (

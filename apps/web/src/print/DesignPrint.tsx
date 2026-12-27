@@ -18,6 +18,7 @@ import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
 import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
+import { GoesWhere, type Loaded } from './GoesWhere';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
 import { useNeeds } from '../inventory/NeedLine';
@@ -60,6 +61,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const sizes = [...new Set(printer?.nozzles.map((n) => n.diameterMm) ?? [])], products = colours.flatMap((c) => c.now?.productId ?? []), on: PrintsOn | null = printer && sizes.length === 1 ? { modelId: printer.modelId, nozzleMm: sizes[0]!, bedType: printer.bedType } : null;
   const row = (c: DesignColour, in_: boolean) => <ColourRow key={c.key} inOne={in_} line={in_ ? { ...c, have: null } : c} open={open === c.key} disabled={exporting} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(s) => pick(c.on, s.productId, s.colour)} />;
   const pick = (on: DesignColour['on'], productId: string, colour: string): void => { if (printColourWith(catalog, on, productId, colour)) setOpen(null); };
+  /** The filaments by their numbers in the file. */
+  const loaded = project.printing.filaments.map((f): Loaded => { const c = colours.find((q) => q.now?.name === f.name && q.now.colour === f.colourName); return { name: f.name, colour: f.colourName, hex: f.hex, have: c?.have ?? null, near: c?.near ?? null }; });
   return (
     <PrintPage subject={subject} needs={needs} name={designName(project)} on={printer && `${printer.modelName}, ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm`} sliced={sliced} purge={{ disabled: exporting, move: (part, at) => putPiece(designSubject(project), part, at), off: () => choosePrintOrder('bare') }} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
       saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.` }}>
@@ -98,6 +101,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
         {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
       </Group>
+      {settable && loaded.length > 0 && !plates.problem && <GoesWhere printer={printer.modelName.replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: null }))} names={plates.shown.plates.map((p) => p.name)} filaments={loaded} twoNozzles={printer.nozzles.length > 1 && plates.shown.plates.some((p) => p.filaments > 1)} disabled={exporting} onUseNear={() => { for (const c of colours) if (c.have === false && c.near) pick(c.on, c.near.spool.productId, c.near.spool.colour); }} />}
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}
       {settable && <SettingGroups h={host} parts={settableNodes(project, fixed).filter((n) => !known.plan?.fromFile?.partOf.some((pair) => pair.includes(n.id))).map((n) => ({ id: n.id, name: n.name }))} />}
       {!ask && !handlesOnly && printer && <Group title="Printer" testId="print-machine"><DesignPrinter catalog={catalog} /></Group>}

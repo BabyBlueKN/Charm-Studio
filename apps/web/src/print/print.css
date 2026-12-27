@@ -204,3 +204,14 @@
   .print-shapes .print-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); }
   .print-shapes .print-card svg { grid-row: 1 / 4; }
 }
+
+/* What goes where: the slots of the AMS. */
+.goes-where { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); line-height: 1.4; }
+.goes-where + .goes-where { margin-top: var(--sp-2); }
+.goes-where caption { padding: 2px 0; color: var(--text-2); font-size: var(--fs-xs); text-align: left; }
+.goes-where :is(th, td) { padding: 5px 0; border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; }
+.goes-where th { width: 1%; padding-right: var(--sp-3); font-weight: 600; white-space: nowrap; }
+.goes-name { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.goes-name > i { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1px solid var(--border-strong, var(--border)); border-radius: 50%; }
+.goes-note { display: block; color: var(--text-2); font-size: var(--fs-xs); }
+.goes-note strong { color: var(--warn-text); }
