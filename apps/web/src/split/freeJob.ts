@@ -3,6 +3,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { checkMesh, likeOf, loadEngine, madeLike, MeshError, packChoice, pickPart, smallGaps, unpackChoice, type MeshHealth, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PickJob, PickShape } from './pickJob';
+import { cleanColours } from './freeColours';
 import type { FreeSizes, FreeThing } from './recipe';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -114,10 +115,10 @@ const parent = (s: number): number => Math.max(s, likeOf(s));
  * Frees one thing after the other, each on what the ones before left. What is refused leaves the model as it was, and the others go on.
  * No mesh when nothing came free.
  */
-export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: FreeSizes, onThing?: (index: number) => void): Promise<FreeMade> {
+export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: FreeSizes, colours: Uint8Array | null, onThing?: (index: number) => void): Promise<FreeMade> {
   const engine = await loadEngine(wasmUrl), results: FreeResult[] = [];
   // The masks are worked out before anything changes, and carried along by the triangles each step came from.
-  let mesh = input, masks = things.map((t) => ({ on: unpackChoice(input, t.object), joined: t.joined ? unpackChoice(input, t.joined) : null }));
+  let mesh = input, paint = colours, masks = things.map((t) => ({ on: unpackChoice(input, t.object), joined: t.joined ? unpackChoice(input, t.joined) : null }));
   for (const [i] of things.entries()) {
     onThing?.(i);
     const { on, joined } = masks[i]!;
@@ -126,6 +127,11 @@ export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: 
       const carried = (m: Uint8Array): Uint8Array => Uint8Array.from(from, (s) => m[parent(s)]!);
       mesh = { positions: r.mesh.positions, indices: r.mesh.indices, source: Int32Array.from(from, (s) => (s >= 0 ? was[s]! : madeLike(Math.max(0, parent(was[parent(s)]!))))) };
       masks = masks.map((m) => ({ on: carried(m.on), joined: m.joined && carried(m.joined) }));
+      if (paint) {
+        const had = paint, now = Uint8Array.from({ length: 3 * from.length }, (_, k) => had[3 * parent(from[Math.floor(k / 3)]!) + (k % 3)]!), like = cleanColours(mesh, Uint8Array.from(from, (s) => Number(s < 0)), masks[i]!.on, now, sizes), { source } = mesh;
+        paint = Uint8Array.from(now, (v, k) => { const d = like[Math.floor(k / 3)]!; return d < 0 ? v : now[3 * d + (k % 3)]!; });
+        mesh = { ...mesh, source: source.map((s, t) => (like[t]! < 0 ? s : madeLike(Math.max(0, parent(source[like[t]!]!))))) };
+      }
       results.push(null);
     } catch (e) {
       // A memory failure is not a refusal of this one thing.

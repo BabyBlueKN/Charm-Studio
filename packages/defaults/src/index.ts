@@ -705,6 +705,11 @@ export const splitterDefaults = {
     joinMm: 1.5,
     /** So many things at most in one go. */
     most: 12,
+    /**
+     * Colours where a thing came free. Old skin within `bleedMm` of the new may hold some of the other colour, when it is at least `leastMix`
+     * of the way to it. Colours within `sameColour` (CIE76) are the same. Clean skin counts when `leastShared` of that within `sharedMm` is like it.
+     */
+    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3 },
   },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser

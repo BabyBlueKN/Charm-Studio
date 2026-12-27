@@ -1486,7 +1486,7 @@ const api = {
   },
 
   /** Free what touches, before any cut. */
-  ...freeDesk({ part, dataOf, buffersOf, keep: (key, mesh, health, from) => { checked.set(mesh, health); if (fixed.has(from)) fixed.add(mesh); parts.set(key, mesh); } }),
+  ...freeDesk({ part, dataOf, buffersOf, colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); }, keep: (key, mesh, health, from) => { checked.set(mesh, health); if (fixed.has(from)) fixed.add(mesh); parts.set(key, mesh); } }),
 
   /** The splitting tools (CX-56). */
   ...toolDesk({

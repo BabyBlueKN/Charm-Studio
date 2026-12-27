@@ -9,14 +9,15 @@ import { freeSizes, readRecipe, uncutSteps, type FreeThing } from './recipe';
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 
 type Mesh = TriMesh & { source: Int32Array };
-let engine: Engine, mesh: Mesh, finder: TouchFinder;
+let engine: Engine, mesh: Mesh, colours: Uint8Array, finder: TouchFinder;
 /** Two bars of their own colour that lie on a grey plate, one to the front and one behind it, and a painted patch in the plate that lies against nothing. */
 beforeAll(async () => {
   engine = await loadEngine();
   const box = engine.Manifold.cube, bar = (y: number): Manifold => box([12, 4, 4], true).translate([0, y, 2]);
   const raw = box([18, 27, 4], true).translate([0, 4.5, -2]).add(bar(-5)).add(bar(5)).refineToLength(0.5).getMesh();
   mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts });
-  const { positions: p, indices: x } = mesh, colours = new Uint8Array(x.length);
+  const { positions: p, indices: x } = mesh;
+  colours = new Uint8Array(x.length);
   mesh.source.forEach((_, t) => {
     const q = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + p[3 * x[3 * t + c]! + k]! / 3, 0)), high = [0, 1, 2].some((c) => p[3 * x[3 * t + c]! + 2]! > 1e-6);
     colours.set(high ? (q[1]! < 0 ? [220, 40, 40] : [40, 80, 220]) : q[2]! > -1e-6 && Math.abs(q[0]!) < 5 && Math.abs(q[1]! - 13) < 3 ? [240, 220, 60] : [150, 150, 150], 3 * t);
@@ -59,7 +60,7 @@ describe('what touches', () => {
 
 describe('freeing', () => {
   it('frees two things one after the other, with the gap that was asked for, and leaves the model it was given', async () => {
-    const before = structuredClone(mesh), seen: number[] = [], gap = 0.5, r = await freeJob(mesh, [thing(-5), thing(5)], freeSizes(gap), (i) => seen.push(i));
+    const before = structuredClone(mesh), seen: number[] = [], gap = 0.5, r = await freeJob(mesh, [thing(-5), thing(5)], freeSizes(gap), colours, (i) => seen.push(i));
     expect(r.results).toEqual([null, null]);
     expect(seen).toEqual([0, 1]);
     expect(mesh).toEqual(before);
@@ -69,18 +70,37 @@ describe('freeing', () => {
     expect(r.mesh!.source.every((s) => s !== -1 && s < mesh.source.length)).toBe(true);
   }, 60_000);
   it('goes on with the others when one is refused, and says why', async () => {
-    const lost: FreeThing = { ...thing(5), joined: null, object: 'AA' }, r = await freeJob(mesh, [lost, thing(-5)], freeSizes(0.4));
+    const lost: FreeThing = { ...thing(5), joined: null, object: 'AA' }, r = await freeJob(mesh, [lost, thing(-5)], freeSizes(0.4), colours);
     expect(r.results[0]).toMatch(/joined|surface/);
     expect(r.results[1]).toBeNull();
     expect(air(r.mesh!, 2, -5)).toBeGreaterThanOrEqual(0.4);
     expect(air(r.mesh!, 2, 5)).toBe(0);
   }, 60_000);
   it('makes nothing when nothing came free', async () => {
-    expect(await freeJob(mesh, [{ name: 'x', object: 'AA', joined: null }], freeSizes(0.4))).toMatchObject({ mesh: null, health: null });
+    expect(await freeJob(mesh, [{ name: 'x', object: 'AA', joined: null }], freeSizes(0.4), colours)).toMatchObject({ mesh: null, health: null });
   });
   it('comes out the same each time, so that a saved model opens as it was', async () => {
-    const things = [thing(-5)], a = await freeJob(mesh, things, freeSizes(0.4)), b = await freeJob(mesh, things, freeSizes(0.4));
+    const things = [thing(-5)], a = await freeJob(mesh, things, freeSizes(0.4), colours), b = await freeJob(mesh, things, freeSizes(0.4), colours);
     expect(b.mesh).toEqual(a.mesh);
+  }, 60_000);
+});
+
+describe('colours where it came free', () => {
+  it('takes the clean colour of its own side where the two ran into each other, and leaves other colours and the shape', async () => {
+    // The grey of the plate within 0.6 mm of the red bar is half red, as in a picture that bleeds; a green dot further out is meant.
+    const { positions: p, indices: x } = mesh, bled = Uint8Array.from(colours), mid = (m: TriMesh, t: number): number[] => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0));
+    for (let t = 0; t < x.length / 3; t++) {
+      const [a, b, c] = mid({ positions: p, indices: x }, t) as Vec3, out = Math.max(Math.abs(a) - 6, Math.abs(b + 5) - 2);
+      if (c > -1e-6 && c < 1e-6 && out > 0 && out < 0.6) bled.set([185, 95, 95], 3 * t);
+      if (c > -1e-6 && c < 1e-6 && Math.abs(a) < 1 && Math.abs(b + 0.5) < 1) bled.set([40, 180, 60], 3 * t);
+    }
+    const [plain, clean] = [await freeJob(mesh, [thing(-5)], freeSizes(0.4), null), await freeJob(mesh, [thing(-5)], freeSizes(0.4), bled)], paintOf = (m: Mesh, t: number): string => { const s = m.source[t]!; return bled.subarray(3 * (s < 0 ? -2 - s : s), 3 * (s < 0 ? -2 - s : s) + 3).join(); };
+    expect(clean.mesh!.positions).toEqual(plain.mesh!.positions);
+    // Beside the joint nothing opened, so nothing there changes.
+    const count = (m: Mesh, paint: string): number => m.source.reduce((n, _, t) => n + Number(paintOf(m, t) === paint && mid(m, t)[0]! > -4), 0);
+    expect(count(plain.mesh!, '185,95,95')).toBeGreaterThan(1000);
+    expect(count(clean.mesh!, '185,95,95')).toBeLessThan(10);
+    expect(count(clean.mesh!, '40,180,60')).toBe(count(plain.mesh!, '40,180,60'));
   }, 60_000);
 });
 

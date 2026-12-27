@@ -1,0 +1,78 @@
+/**
+ * Colours where a thing came free: the skin that comes to light there takes its colour from the old edge between the two, where their colours
+ * ran into each other. What is mixed there takes the colour of the nearest clean skin of its own side instead; what fits already stays.
+ */
+import { labOf, neighboursOf, type TriMesh } from '@charm-studio/mesh';
+
+export interface CleanSizes {
+  /** So far from the new skin the old one may hold some of the other colour, mm. */
+  bleedMm: number;
+  /** Colours nearer than that are the same (CIE76). */
+  sameColour: number;
+  /** Old skin is mixed when it lies at least this far on the way to the other side's colour, 0 to 1. */
+  leastMix: number;
+  /** Clean skin counts when at least this share of that within `sharedMm` has nearly its colour. */
+  leastShared: number;
+  sharedMm: number;
+}
+type Lab = [number, number, number];
+const far = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number): number => Math.hypot(a[i]! - b[j]!, a[i + 1]! - b[j + 1]!, a[i + 2]! - b[j + 2]!);
+
+/**
+ * For each triangle the one whose colour it is to have, -1 where its own is right. `made`: new skin. `side`: 1 on the thing that came free.
+ * `colours`: three bytes for each triangle, of what it was made from.
+ */
+export function cleanColours(mesh: TriMesh, made: Uint8Array, side: Uint8Array, colours: Uint8Array, sizes: CleanSizes): Int32Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3), lab = labOf(colours), mid = new Float32Array(3 * n), out = new Int32Array(n).fill(-1);
+  for (let i = 0; i < 9 * n; i++) mid[3 * Math.floor(i / 9) + (i % 3)]! += p[3 * x[Math.floor(i / 3)]! + (i % 3)]! / 3;
+  /** From the seeds over the skin of their own side: the nearest seed of each triangle, as far as `goes` lets it. */
+  const spread = (seeds: number[], goes: (t: number, mm: number) => boolean): Int32Array => {
+    const from = new Int32Array(n).fill(-1);
+    let row = seeds;
+    for (const t of row) from[t] = t;
+    while (row.length) {
+      const next: number[] = [];
+      for (const t of row) for (let k = 0; k < 3; k++) {
+        const u = near[3 * t + k]!, s = from[t]!;
+        if (u < 0 || side[u] !== side[t] || from[u] === s) continue;
+        const mm = far(mid, 3 * u, mid, 3 * s);
+        if (!goes(u, mm) || (from[u]! >= 0 && far(mid, 3 * u, mid, 3 * from[u]!) <= mm)) continue;
+        from[u] = s;
+        next.push(u);
+      }
+      row = next;
+    }
+    return from;
+  };
+  const fresh: number[] = [];
+  made.forEach((m, t) => { if (m) fresh.push(t); });
+  if (!fresh.length) return out;
+  const reached = spread(fresh, (t, mm) => !made[t] && mm <= sizes.bleedMm), clean: number[] = [], usual: Lab[] = [[0, 0, 0], [0, 0, 0]];
+  for (let t = 0; t < n; t++) if (reached[t]! < 0) for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && reached[u]! >= 0 && side[u] === side[t]) { clean.push(t); break; } }
+  // The colour of a side is that of the middle one of its clean triangles, in each of the three measures.
+  for (const s of [0, 1]) for (const k of [0, 1, 2]) { const all = clean.filter((t) => side[t] === s).map((t) => lab[3 * t + k]!).sort((a, b) => a - b); usual[s]![k] = all[all.length >> 1] ?? NaN; }
+  /** How far an old triangle is on the way from the colour of its donor to that of the other side. */
+  const mix = (t: number, d: number): number => {
+    const way = usual[1 - side[t]!]!.map((v, k) => v - lab[3 * d + k]!);
+    return way.reduce((s, v, k) => s + v * (lab[3 * t + k]! - lab[3 * d + k]!), 0) / way.reduce((s, v) => s + v * v, 0);
+  };
+  // What is clean is said by the skin round it: a colour that few share there is a speck, or the other side's running further than usual.
+  const cells = new Map<string, number[]>(), cell = (t: number, k: number): number => Math.floor(mid[3 * t + k]! / sizes.sharedMm);
+  for (const t of clean) { const key = `${side[t]},${cell(t, 0)},${cell(t, 1)},${cell(t, 2)}`, had = cells.get(key); if (had) had.push(t); else cells.set(key, [t]); }
+  const round = new Map<number, number[]>();
+  for (const t of clean) {
+    const list: number[] = [];
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const u of cells.get(`${side[t]},${cell(t, 0) + a},${cell(t, 1) + b},${cell(t, 2) + c}`) ?? []) if (far(mid, 3 * t, mid, 3 * u) <= sizes.sharedMm) list.push(u);
+    round.set(t, list);
+  }
+  const shared = (t: number, list: readonly number[], apart: number): number => list.reduce((s, u) => s + Number(far(lab, 3 * t, lab, 3 * u) <= apart), 0) / list.length;
+  const good = new Set(clean.filter((t) => shared(t, round.get(t)!, 2 * sizes.sameColour) >= sizes.leastShared));
+  const donor = spread([...good], (t) => reached[t]! >= 0);
+  for (let t = 0; t < n; t++) {
+    const d = donor[t]!;
+    if (reached[t]! < 0 || d < 0 || far(lab, 3 * t, lab, 3 * d) <= sizes.sameColour) continue;
+    if (round.get(d)!.some((u) => good.has(u) && far(lab, 3 * t, lab, 3 * u) <= sizes.sameColour)) continue;
+    if (made[t] || mix(t, d) >= sizes.leastMix) out[t] = d;
+  }
+  return out;
+}

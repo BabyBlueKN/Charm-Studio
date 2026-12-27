@@ -15,13 +15,15 @@ interface Given {
   part(key: string): Mesh;
   dataOf(key: string, mesh: Mesh): PartData;
   buffersOf(d: PartData): Transferable[];
+  /** Three bytes for each triangle; null when it has no colours. */
+  colours(mesh: Mesh): Promise<Uint8Array | null>;
   /** Makes it the part called so. */
   keep(key: string, mesh: Mesh, health: MeshHealth, from: Mesh): void;
 }
 const STOPPED = 'This needs more memory than this browser gives. Nothing was changed.';
 const about = ({ things, sizes }: FreeStep['free']): string => JSON.stringify([things, sizes]);
 
-export function freeDesk({ part, dataOf, buffersOf, keep }: Given) {
+export function freeDesk({ part, dataOf, buffersOf, colours, keep }: Given) {
   let end: (() => void) | null = null;
   /** What was tried last: keeping it is the same work, already done. */
   let tried: { from: Mesh; about: string; mesh: Mesh; health: MeshHealth } | null = null;
@@ -34,7 +36,9 @@ export function freeDesk({ part, dataOf, buffersOf, keep }: Given) {
     const stopped = new Promise<null>((resolve, reject) => { mine = () => { worker.terminate(); resolve(null); }; worker.onerror = () => reject(new Error(STOPPED)); });
     end = mine;
     try {
-      const { positions, indices, source } = mesh, job = Comlink.wrap<FreeWorkerApi>(worker).free({ positions, indices, source }, things, sizes, onThing && Comlink.proxy((i: number) => { if (end === mine) onThing(i); }));
+      const paint = await Promise.race([colours(mesh), stopped]);
+      if (end !== mine) return null;
+      const { positions, indices, source } = mesh, job = Comlink.wrap<FreeWorkerApi>(worker).free({ positions, indices, source }, things, sizes, paint, onThing && Comlink.proxy((i: number) => { if (end === mine) onThing(i); }));
       return await Promise.race([job as Promise<FreeMade>, stopped]).catch((e: unknown) => { throw e instanceof Error && /memory|allocation|array length|array buffer/i.test(e.message) ? new Error(STOPPED) : e; });
     } finally {
       worker.terminate();

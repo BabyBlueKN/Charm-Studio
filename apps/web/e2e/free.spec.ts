@@ -77,6 +77,13 @@ async function still(page: Page): Promise<Buffer> {
   return now;
 }
 
+/** The shape and colours of the model to the last bit, as one number and its volume. */
+const shapeOf = (page: Page): Promise<string> => page.evaluate(async () => {
+  const { useModel } = (await import('/src/split/model.ts' as string)) as { useModel: { getState(): { now: { parts: { volumeMm3: number; shape: { positions: Float32Array; indices: Uint32Array; colours?: Uint8Array } }[] } } } };
+  const [p] = useModel.getState().now.parts, parts = [p!.shape.positions, p!.shape.indices, p!.shape.colours ?? new Uint8Array()].map((a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+  return `${parts.map((b) => { let h = 2166136261; for (const v of b) h = Math.imul(h ^ v, 16777619); return `${b.length}:${h}`; }).join(' ')} ${p!.volumeMm3}`;
+});
+
 for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, compared, put back, kept, undone in one step, saved and opened again (${theme})`, async ({ page }) => {
   await open(page, theme);
   const undo = page.getByTestId('undo'), says = page.getByTestId('free-says'), items = page.getByTestId('free-item'), go = page.getByTestId('free-go'), busy = page.getByTestId('model-busy');
@@ -128,11 +135,12 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await page.getByTestId('free-keep').click({ timeout: 90_000 });
   await expect(page.getByTestId('free-start')).toBeVisible();
   await expect(undo).toBeEnabled();
-  const kept = await still(page);
+  const kept = await still(page), shape = await shapeOf(page);
   expect(kept.equals(whole)).toBe(false);
   // One step back, one step forth.
   await undo.click();
   await expect(undo).toBeDisabled();
+  expect(await shapeOf(page)).not.toBe(shape);
   await expect.poll(async () => (await still(page)).equals(whole)).toBe(true);
   await page.getByTestId('redo').click();
   await expect.poll(async () => (await still(page)).equals(kept)).toBe(true);
@@ -143,9 +151,7 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('free-start')).toBeEnabled({ timeout: 90_000 });
   await expect(undo).toBeEnabled();
-  await page.getByTestId('view-top').click();
-  await page.waitForTimeout(600);
-  await expect.poll(async () => (await still(page)).equals(kept)).toBe(true);
+  expect(await shapeOf(page)).toBe(shape);
 });
 
 test('by keyboard: opened, left with Escape, and the focus comes back', async ({ page }) => {
