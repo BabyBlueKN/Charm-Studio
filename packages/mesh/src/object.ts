@@ -82,10 +82,15 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   let last: MeshError | undefined;
   // Along the smooth line first, and in the plane of the part before square to its seam. The first seat that has room is taken; where the parts do not pass the checks with it, the next.
-  for (const [smooth, inPlane] of (smoothSeam ? [true, false] : [false]).flatMap((v) => [[v, true], [v, false]] as const)) try {
+  for (const smooth of smoothSeam ? [true, false] : [false]) try {
     return withSolids((own) => {
+      // Both ways are cut along the same faces, which take longest to work out.
       const shapes: Shapes = new Map(), backs = backsOf(shapes);
-      let seatsMm = [...sizes.seatsMm], slopes = sizes.slopes;
+      let seatsMm = [...sizes.seatsMm], slopes = sizes.slopes, refused = '', inPlane = true;
+      const next = (e: unknown): void => {
+        if (!inPlane || !(e instanceof MeshError) || e.code === 'bad-pick') throw e;
+        [seatsMm, slopes, refused, inPlane] = [[...sizes.seatsMm], sizes.slopes, '', false];
+      };
       for (;;) {
         const flat = { ...sizes, seatsMm, slopes, small, inPlane }, cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, 0.37, own, mesh.source, mesh.shown, (stage) => onStage(stage, smooth ? 1 : 2), shapes, null, room, smooth, null, flat);
         try {
@@ -98,11 +103,15 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
           return { ...part, parts, ...made[0]! };
         } catch (e) {
           const used = backs()[0];
-          if (!(e instanceof MeshError) || e.code === 'bad-pick' || !used) throw e;
-          // First the same seat with steeper walls, then a shallower one.
-          if (used.slope) [seatsMm, slopes] = [seatsMm.filter((mm) => mm <= used.seatMm), slopes.filter((v) => v < used.slope)];
-          else [seatsMm, slopes] = [seatsMm.filter((mm) => mm < used.seatMm), sizes.slopes];
-          if (!seatsMm.length) throw e;
+          // Refused for the same reason with other walls: it does not lie in the seat, and each further one takes as long.
+          if (!(e instanceof MeshError) || e.code === 'bad-pick' || !used || refused === e.message) next(e);
+          else {
+            refused = e.message;
+            // First the same seat with steeper walls, then a shallower one.
+            if (used.slope) [seatsMm, slopes] = [seatsMm.filter((mm) => mm <= used.seatMm), slopes.filter((v) => v < used.slope)];
+            else [seatsMm, slopes] = [seatsMm.filter((mm) => mm < used.seatMm), sizes.slopes];
+            if (!seatsMm.length) next(e);
+          }
           for (const shape of shapes.values()) delete shape.flat;
         }
       }

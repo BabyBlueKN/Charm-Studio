@@ -16,10 +16,15 @@ function supportWords(mm3: number | null): string {
   const cm3 = (mm3 ?? 0) / 1000;
   return mm3 === null ? 'support not estimated' : mm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`;
 }
+/** The flat back of a small part, in words; null for one without. */
+export function flatBackWords(c: PartClean | undefined): string | null {
+  const back = c?.connectors.find((k) => k.flat);
+  return !back ? null : back.flat === 'seat' ? 'Flat back in a shallow seat' : back.flat === 'glue' ? 'Flat back to glue on' : back.short ? 'Flat back, less deep as there is little room behind it' : 'Deep flat back';
+}
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
-  const flat = c.connectors.find((k) => k.flat)?.flat;
-  if (flat) return `${flat === 'seat' ? 'Flat back in a shallow seat' : 'Flat back to glue on'} · ${supportWords(c.supportMm3)}`;
+  const back = flatBackWords(c);
+  if (back) return `${back} · ${supportWords(c.supportMm3)}`;
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
   // Pegs put where the body has room hold it in its place: it is not made to stand on them.
   const pegs = placedPegs(c), names = pegs ? `${pegs === 1 ? 'Peg' : `${pegs} pegs`} to hold it in place` : [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and ');

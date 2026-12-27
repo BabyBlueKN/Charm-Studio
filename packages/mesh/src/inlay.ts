@@ -18,6 +18,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
+import { deepThick, goDown, openUnder, stacked, startsInAir, hangsOut, type DeepSizes } from './deepBack';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
@@ -52,6 +53,8 @@ export interface InlaySizes {
   mostLeft?: number;
   /** Cut along all that is seen of it from in front, its thin ends as well, and not along its own edge (cleanup 16, an eye with its lashes): see `silhouette`. */
   whole?: SilhouetteSizes;
+  /** First with a deep flat back (cleanup 19), where the body has room for one: see deepBack.ts. */
+  deep?: DeepSizes;
 }
 export interface SilhouetteSizes {
   /** So much is added all round, and notches up to twice `closeMm` wide are filled: a wall of skin so thin between two lashes does not print, mm. */
@@ -84,6 +87,8 @@ export interface PlugSizes {
 export interface InlayCut extends ObjectCut {
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
+  /** It has a deep flat back; `short`: less deep than it was to be, as the body has no more room. */
+  deep?: { thickMm: number; short: boolean; /** What of its layers hangs out by more than 45 degrees, mm2. */ hangsMm2: number };
   /** The way out of the body: the plug prints with this up. */
   way: Vec3;
   /** Its flat back, mm2; how far that lies behind the lowest point of the face, mm; and the share of the outline's area that the back has. */
@@ -253,18 +258,21 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
   const sum: Vec3 = [0, 0, 0];
-  let all = 0;
+  let all = 0, faces = 0;
+  const seenFrom: Vec3[] = [];
   for (let t = 0; t < mine.length; t++) {
     if (!mine[t]) continue;
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
     const n: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     for (let k = 0; k < 3; k++) sum[k]! += n[k]! / 2;
     all += Math.hypot(...n) / 2;
+    if (sizes.deep) seenFrom.push(n);
   }
   const facing = Math.hypot(...sum), way = along?.way, shapes = along?.shapes, seen = !!along?.outline || !!shapes, raw = along?.outline ?? outlineOf(model, mine);
   if ((!way && !(facing > 0.3 * all)) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
   const w: Vec3 = way ?? [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
   const u: Vec3 = [c[0] / lc, c[1] / lc, c[2] / lc], v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+  for (const n of seenFrom) faces += Math.max(0, dot(n, w)) / 2;
   let low = Infinity, top = -Infinity;
   for (let t = 0; t < mine.length; t++) if (mine[t]) for (let k = 0; k < 3; k++) {
     const i = 3 * x[3 * t + k]!, h = p[i]! * w[0] + p[i + 1]! * w[1] + p[i + 2]! * w[2];
@@ -347,7 +355,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       const home = bodies.map((b, i) => ({ i, n: has(b.part) })).sort((a, b) => b.n - a.n)[0]!.i, whole = bodies[home]!.solid();
       let last: MeshError = new MeshError('too-deep', 'The body has no room behind what was chosen for a plug.');
       /** The two parts for a shape to take out, and the room its hole has beside it; null when that does not come out sound. */
-      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number }): InlayCut | null => {
+      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number; deep?: InlayCut['deep'] }, finish?: (piece: Manifold) => Manifold | null): InlayCut | null => {
         const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
         if (!taken.length || !has(taken[0]!.mesh)) return null;
         // It has to be what was chosen, and no more: a narrow plug goes deep, and its shape can come out through skin beside it, the jaw
@@ -405,8 +413,18 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           return null;
         }
         exact[1] = { mesh: concat([body, ...others]), chosen: false };
+        // What is filled under it is no part of the model, so it comes after the checks of the cut.
+        const done = finish?.(piece.solid);
+        if (finish) {
+          if (!done) return null;
+          exact[0] = { mesh: read(done, originalId), chosen: true };
+          if (!checkMesh(engine, exact[0].mesh).ready) {
+            last = new MeshError('cut-failed', 'The deep back did not pass its checks.');
+            return null;
+          }
+        }
         let areaMm2 = 0;
-        const q = piece.mesh;
+        const q = exact[0]!.mesh;
         for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
         const source = mesh.source;
         return {
@@ -421,6 +439,34 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           if (cut) return cut;
         }
         throw last;
+      }
+      const deep = sizes.deep, keep = (s: CrossSection): CrossSection => { sections.push(s); return s; };
+      let edged = 0;
+      raw.forEach((q, i) => { const o = raw[(i + 1) % raw.length]!; edged += (dot(q, u) * dot(o, v) - dot(o, u) * dot(q, v)) / 2; });
+      if (deep && Math.abs(edged) >= deep.edgeShare * faces) {
+        const back = [u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], full = deepThick(faceMm2, deep), room = Math.max(deep.endGapMm, 0), here = own(whole.transform(back));
+        for (const share of deep.tries) {
+          const floor = Math.min(top - share * full, low - deep.faceMm), closes = low - sizes.ledgeMm, slabs = goDown(closes, floor, closes, outline, deep, keep), last1 = slabs.at(-1)!, half = slabs.filter((q) => q.to <= (floor + closes) / 2 + 1e-6);
+          // Enough of the body behind the socket, and round its deeper half.
+          const behind = own(own(keep(last1.at.offset(deep.gapMm, 'Round', 2, 16)).extrude(room + deep.wallMm)).translate([0, 0, floor - room - deep.wallMm])), round = stacked(engine, half.length ? half : [last1], deep.gapMm + deep.wallMm, own, keep);
+          if ([behind, round].some((q) => !(own(here.intersect(q)).volume() >= 0.985 * q.volume()))) continue;
+          const plugged = own(own(stacked(engine, slabs, 0, own, keep).add(own(own(outline.extrude(top + 1 - closes + 0.01)).translate([0, 0, closes - 0.01])))).transform(turned));
+          const made = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: 0 };
+          const cut = settle(plugged, () => {
+            const beside = [stacked(engine, slabs, deep.gapMm, own, keep), own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01])), own(own(keep(last1.at.offset(deep.gapMm + deep.spreadMm, 'Round', 2, 16)).extrude(room + deep.spreadHighMm)).translate([0, 0, floor - room]))];
+            // Only where the body goes on above it by the ledge: the seen edge stays as it is.
+            return [own(own(own(engine.Manifold.union(beside)).intersect(own(here.translate([0, 0, -sizes.ledgeMm])))).transform(turned))];
+          }, floor, { depthMm: low - floor, deep: made }, (piece) => {
+            const mine = own(piece.transform(back)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
+            if (startsInAir(all, keep).length) {
+              last = new MeshError('cut-failed', 'Something of it would begin in the air.');
+              return null;
+            }
+            made.hangsMm2 = hangsOut(all, keep);
+            return open ? own(piece.add(own(open.transform(turned)))) : piece;
+          });
+          if (cut) return cut;
+        }
       }
       // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.
       const wide = Math.max(1, Math.round(KINK_MM / stepMm)), inward = ring.map((_, i): [number, number] => {

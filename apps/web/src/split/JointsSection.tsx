@@ -1,4 +1,5 @@
 /** What holds the parts together once they are cut (CX-57): one connector for all joints, or another for one of them. */
+import { flatBackWords } from './clean';
 import { Download, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PegShape } from '@charm-studio/mesh';
@@ -41,9 +42,8 @@ function whyWords(j: Joint, len: (v: number, d?: number) => string, parts: Model
 }
 /** The flat back that a small part got with its cut, in words; null for any other seat. */
 function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
-  const clean = j.why === 'seated' ? parts.find((p) => j.between.includes(p.key) && p.clean?.connectors.some((c) => c.flat))?.clean : undefined, flat = clean?.connectors.find((c) => c.flat)?.flat;
-  if (!clean || !flat) return null;
-  return `Flat back${flat === 'seat' ? ' in a shallow seat' : ' to glue on'}, ${(clean.supportMm3 ?? 0) <= D_FLAT.littleMm3 ? 'prints without support' : 'needs little support'}`;
+  const clean = j.why === 'seated' ? parts.find((p) => j.between.includes(p.key) && p.clean?.connectors.some((c) => c.flat))?.clean : undefined, back = flatBackWords(clean);
+  return back && `${back}, ${(clean!.supportMm3 ?? 0) <= D_FLAT.littleMm3 ? 'prints without support' : 'needs little support'}`;
 }
 function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
   const said = baseLine(j, len, name), flat = flatWords(j, parts);
