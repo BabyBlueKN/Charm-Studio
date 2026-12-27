@@ -11,3 +11,7 @@
 .text-on-list { display: flex; flex-direction: column; gap: 6px; }
 .text-on-list .btn { justify-content: flex-start; min-height: 32px; }
 .text-on-list .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-on-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; max-height: 150px; overflow-y: auto; }
+.text-on-shapes button { height: 44px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; cursor: pointer; }
+.text-on-shapes button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.text-on-shapes img { width: 100%; height: 100%; object-fit: contain; }

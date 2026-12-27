@@ -102,6 +102,32 @@ test('raised text is typed on a part, moved, changed to sunken, and taken off ag
   await expect(id(page, 'text-on-panel')).toHaveCount(0);
 });
 
+test('a drawing goes on a part the same way: from the library, from a file, and back to words', async ({ page }) => {
+  test.setTimeout(120_000);
+  await box(page);
+  await write(page, 'Mai', [0, -20, 20]);
+  await id(page, 'text-on-kind-drawing').click();
+  await id(page, 'text-on-shape-bunny').click();
+  const now = async () => { const t = (await part(page)).texts?.list[0] as unknown as { drawing?: string; text: { capHeightMm: number }; regions: { outer: number[][] }[] } | undefined; return [t?.drawing, t?.text.capHeightMm]; };
+  await expect.poll(now, { timeout: 20_000 }).toEqual(['Bunny', 18]);
+  await expect.poll(() => size(page)).toEqual([40, 40.8, 40]);
+  await sound(page, 'drawing');
+  await id(page, 'text-on-cap').fill('25');
+  await id(page, 'text-on-cap').press('Enter');
+  await expect.poll(now).toEqual(['Bunny', 25]);
+  await id(page, 'text-on-sunken').click();
+  await expect.poll(() => size(page)).toEqual([40, 40, 40]);
+  // What is not a drawing is said in words, and the part keeps what it had.
+  await id(page, 'text-on-file').setInputFiles({ name: 'bad.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>') });
+  await expect(id(page, 'text-on-error')).toBeVisible();
+  expect(await now()).toEqual(['Bunny', 25]);
+  await id(page, 'text-on-file').setInputFiles({ name: 'ring.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="35" fill="none" stroke="#000" stroke-width="14"/></svg>') });
+  await expect.poll(now, { timeout: 20_000 }).toEqual(['ring', 25]);
+  await id(page, 'text-on-kind-words').click();
+  await expect.poll(now, { timeout: 20_000 }).toEqual([undefined, 8]);
+  expect(await words(page)).toEqual(['Mai']);
+});
+
 test('sunken text with a colour of its own is still there after saving, and a click changes the words', async ({ page }) => {
   test.setTimeout(120_000);
   await page.emulateMedia({ colorScheme: 'dark' });

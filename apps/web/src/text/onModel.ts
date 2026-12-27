@@ -4,7 +4,7 @@ import { bakeTexts, type Ink, type Plain, type SceneNode, type Texted, type Want
 import { makeTexts, TEXT_STOPS, type TextOn, type TextOnSizes, type TextProblem, type TextSurface } from '@charm-studio/mesh';
 
 export const sizesFor = (quick: boolean): TextOnSizes => ({ ...D, ...D.map, rounds: quick ? D.map.quickRounds : D.map.rounds });
-export const asOutline = (t: Omit<WantedText, 'colour'>): TextOn => ({ regions: t.regions, point: t.point, normal: t.normal, turnDeg: t.turnDeg, raised: t.raised, depthMm: t.depthMm, letterMm: t.text.capHeightMm, ...(t.mirrored && { mirrored: true }) });
+export const asOutline = (t: Omit<WantedText, 'colour'>): TextOn => ({ regions: t.regions, point: t.point, normal: t.normal, turnDeg: t.turnDeg, raised: t.raised, depthMm: t.depthMm, letterMm: t.drawing === undefined ? t.text.capHeightMm : Math.min(t.text.capHeightMm, D.drawing.evenMm), ...(t.mirrored && { mirrored: true }) });
 
 export interface TextedPart { /** Null when a text cannot be made where it is. */ texted: Texted | null; problems: { id: string; problem: TextProblem }[] }
 

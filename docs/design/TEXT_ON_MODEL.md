@@ -8,6 +8,10 @@ Letters on the surface of any part of the 3D Editor: its own solids and opened S
 
 Letters come in as the font draws them. Lines thinner than the nozzle prints give a warning with a button; nothing is thickened without it.
 
+## Drawings
+
+The same panel puts a drawing there instead of words: a shape of the library, or an SVG or picture file through the picture import with its checks (nothing is thickened). Place, turn, size (its height), raised or sunken, depth and colour work as for text, and so does everything below. In the model it is a text with `drawing`, its name; of its `text` only the size counts.
+
 ## The model
 
 `MeshNode.positions`, `indices` and `paint` hold the part **with** its letters, so display, export, painting and the splitter need to know nothing about text. Beside them `MeshNode.texts` (packages/document/src/modelText.ts, schema 30):
@@ -16,7 +20,7 @@ Letters come in as the font draws them. Lines thinner than the nozzle prints giv
 - `plain`: what is needed to get the part without letters back: the points and triangles the letters replaced, the number of colours before them, a check sum, and `was`: for a solid of the editor, the solid itself.
 - `stretched`: the part was resized unevenly, and its letters have to be made again in their own shape.
 
-`plainMesh(node)` gives the part without letters, or null when something else changed the triangles since (a repair, a cut). Then the old letters are simply part of the model, and new text can go on top. `putTexts` and `takeTextsOff` are the only writers. Files without text are written with the schema they had before, so older versions still open them.
+`plainMesh(node)` gives the part without letters, or null when something else changed the triangles since (a repair, a cut). Then the old letters are simply part of the model, and new text can go on top. `putTexts` and `takeTextsOff` are the only writers. Files without text are written with the schema they had before, so older versions still open them. A text in the colour of the part takes the one colour there is most of under it, so that a painted pleat does not run on over the letters.
 
 For the space shared by editor and splitter: `texts` belongs to the triangles of its node. An object made from the same node carries it along unchanged. An object that keeps only the triangles loses nothing but the possibility to edit the words.
 
@@ -25,7 +29,7 @@ For the space shared by editor and splitter: `texts` belongs to the triangles of
 No solid is joined or subtracted. The outlines are cut into the skin itself, the skin inside them is moved out or in, and walls are put between. A closed model stays closed, a model with open places keeps exactly those, and everything outside the letters stays as it is, colours too.
 
 1. **Flat map** (`textOnMap`). The surface round the point is laid out flat. Large triangles are unfolded exactly (flat, cylinder, cone) and evened out where they cannot be. Fine meshes are walked over from the point (the published discrete exponential map, Schmidt, Grimm and Wyvill 2006), then relaxed as rigidly as possible.
-2. **Evened skin** (`textOnEven`). Text projected straight on a pleated skirt sinks in half its letters. So where the skin is rougher than 0.12 mm the letters follow a copy of it that is smoothed at about half a letter: raised ones stand the full height over the highest fold near them, sunken ones go the full depth under the lowest. The walls go down to the real skin, so nothing floats or opens.
+2. **Evened skin** (`textOnEven`). Text projected straight on a pleated skirt sinks in half its letters. So where the skin is rougher than 0.12 mm the letters follow a copy of it that is smoothed at about half a letter: raised ones stand the full height over the highest fold near them, sunken ones go the full depth under the lowest. The walls go down to the real skin, so nothing floats or opens. The line is laid level over its whole length, whichever way the fold that was clicked faces.
 3. **Cut** (`textOnCut`). Outlines are cut into the triangles under them, letter faces are moved, walls added, slivers turned.
 
 It stops, says why and keeps the last good state when the surface ends or folds back under the text (`no-room`), bends too sharply (`sharp`), or the text would come out at the other side (`through`). It warns about little left behind sunken text, letters out of shape on very round places, letters that touch something beside them, a letter that hangs over a fold which turns under itself (`fold`: its side reaches in there and is uneven), and thin lines.

@@ -16,6 +16,8 @@ import type { MeshNode, NodeId, Project, SceneNode } from './types';
 export interface ModelText {
   id: string;
   text: TextSpec;
+  /** The name of a drawing that is here instead of words. Of `text` only the size counts then: the height of the drawing. */
+  drawing?: string;
   /** The outlines the font gave, mm: x along the line, y up, 0, 0 at the place. */
   regions: ProfileRegion[];
   /** On the model without any text and the way it looks there, both in the part's own coordinates. */
@@ -89,6 +91,11 @@ export const textsOf = (node: SceneNode | undefined): WantedText[] => node?.kind
 export interface CutTexts { drop: Uint32Array; points: Float32Array; faces: Uint32Array; from: Uint32Array; text: Int32Array }
 export type Texted = Shape & Pick<MeshNode, 'paint' | 'texts'>;
 
+const areaOf = (p: Float32Array, x: Uint32Array, t: number): number => {
+  const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], e = [0, 1, 2].map((d) => p[b + d]! - p[a + d]!) as Vec3, f = [0, 1, 2].map((d) => p[c + d]! - p[a + d]!) as Vec3;
+  return Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]);
+};
+
 /** Model and letters in one. `body`: the colour of the part, for a model without colours of its own. `list`: the texts that were cut, in that order. */
 export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText[], body: Ink, was?: readonly SceneNode[]): Texted {
   const { drop, points, faces, from, text } = cut, count = plain.indices.length / 3, n = drop.length, more = faces.length / 3 - n;
@@ -113,7 +120,11 @@ export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText
   const inked = inks.some((i) => i !== null), painted = plain.of !== null || inked;
   let of = '';
   if (painted) {
-    const digits = (plain.of ?? '0'.repeat(count)).split(''), digit = (i: number): string => { const ink = text[i]! >= 0 ? inks[text[i]!]! : null; return ink === null ? plain.of?.[from[i]!] ?? '0' : DIGITS[ink]!; };
+    // In the colour of the part a text takes the one there is most of under it: the painted line of a pleat would run on over the letters in shreds.
+    const under = list.map(() => new Map<string, number>());
+    if (plain.of !== null) text.forEach((k, i) => { if (k >= 0) { const d = plain.of![from[i]!]!; under[k]!.set(d, (under[k]!.get(d) ?? 0) + areaOf(positions, indices, i < n ? drop[i]! : count + i - n)); } });
+    const most = under.map((m) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0]);
+    const digits = (plain.of ?? '0'.repeat(count)).split(''), digit = (i: number): string => { const ink = text[i]! >= 0 ? inks[text[i]!]! : null; return ink === null ? (text[i]! >= 0 ? most[text[i]!] : undefined) ?? plain.of?.[from[i]!] ?? '0' : DIGITS[ink]!; };
     for (let i = 0; i < n; i++) digits[drop[i]!] = digit(i);
     for (let i = n; i < n + more; i++) digits.push(digit(i));
     of = digits.join('');
@@ -218,6 +229,7 @@ export function validateMeshTexts(node: MeshNode, wasOk: (nodes: SceneNode[]) =>
   if (p.colours ? typeof p.of !== 'string' || p.of.length !== gone.length / 4 || [...p.of].some((c) => !(DIGITS.indexOf(c) >= 0 && DIGITS.indexOf(c) < p.colours)) : p.of !== undefined) return bad;
   for (const x of t.list) {
     if (typeof x !== 'object' || x === null || typeof x.id !== 'string' || !x.id || x.id.length > 100 || !vec(x.point) || !vec(x.normal) || !(Math.abs(Math.hypot(...x.normal) - 1) < 1e-3) || !num(x.turnDeg, -360, 360) || typeof x.raised !== 'boolean' || !num(x.depthMm, 0.001, 1000)) return bad;
+    if (x.drawing !== undefined && (typeof x.drawing !== 'string' || !x.drawing || x.drawing.length > 200)) return bad;
     if ((x.mirrored !== undefined && typeof x.mirrored !== 'boolean') || !(x.ink === null || (node.paint && whole(x.ink, node.paint.colours.length - 1)))) return bad;
     const e = validateTextSpec(x.text) ?? validateProfile(x.regions, 1);
     if (e) return e;

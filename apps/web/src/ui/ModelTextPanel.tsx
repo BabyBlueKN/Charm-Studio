@@ -1,13 +1,14 @@
 /** The properties of a text on a model (docs/design/TEXT_ON_MODEL.md), and the texts of the chosen part to open one without the mouse. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Trash2, Type } from 'lucide-react';
+import { ChevronLeft, ImageUp, Trash2, Type } from 'lucide-react';
 import { slotFor } from '@charm-studio/catalog';
 import { modelTextDefaults as D, textDefaults } from '@charm-studio/defaults';
 import { commands, textsOf, type Ink, type TextSpec, type WantedText } from '@charm-studio/document';
 import type { TextProblem } from '@charm-studio/mesh';
 import { slotOf } from '../printing/printing';
+import { libraryFile, libraryShapes, libraryUrl } from '../state/cookieLibrary';
 import { docStore, toast, useApp } from '../state/app';
-import { changeText, deleteText, finish, nozzleMm, openText, useModelText } from '../state/modelText';
+import { changeText, deleteText, finish, nozzleMm, openText, takeDrawing, useModelText, backToWords } from '../state/modelText';
 import { useAppTab } from '../state/uiMode';
 import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
@@ -35,25 +36,32 @@ export function ModelTextPanel() {
   const problems = useModelText((s) => s.problems), thin = useModelText((s) => s.thin), error = useModelText((s) => s.error), busy = useModelText((s) => s.busy || s.pending);
   const name = useApp((s) => s.project.nodes[nodeId]?.name ?? 'the part');
   const t = draft.text, spec = (patch: Partial<TextSpec>, key: string, live = false) => changeText({ text: { ...t, ...patch } }, { key, live });
+  const [picking, setPicking] = useState(false), drawing = picking || draft.drawing !== undefined;
   const arc = arcOf(t), stop = problems.some((p) => STOP.includes(p));
   return (
     <section className="panel inspector simple" aria-label="Properties" data-testid="text-on-panel" aria-busy={busy}>
       <button type="button" className="btn btn-small simple-back" data-testid="text-on-done" onClick={finish}><ChevronLeft aria-hidden /> {name}</button>
       <h2 className="simple-title">Text on model <HelpMark name="How does text on a model work?">Drag the text to move it over the surface. The two round handles change its size and turn it. It follows the surface, and small folds are evened out under it. Click it later to change it. While there is text on a part, the part changes as an opened 3D model does. Without the text it is what it was before.</HelpMark></h2>
-      <Words key={draft.id} content={t.content} fresh={!saved} onChange={(content) => spec({ content }, 'words')} />
-      <Font text={t} onChange={(f) => spec({ fontId: f.id, fontName: f.name }, 'font')} />
+      <div className="segmented" role="group" aria-label="Words or a drawing">
+        <button type="button" className={drawing ? '' : 'on'} aria-pressed={!drawing} data-testid="text-on-kind-words" onClick={() => { setPicking(false); backToWords(); }}>Words</button>
+        <button type="button" className={drawing ? 'on' : ''} aria-pressed={drawing} data-testid="text-on-kind-drawing" onClick={() => setPicking(true)}>Drawing</button>
+      </div>
+      {drawing ? <Drawings now={draft.drawing} /> : <>
+        <Words key={draft.id} content={t.content} fresh={!saved} onChange={(content) => spec({ content }, 'words')} />
+        <Font text={t} onChange={(f) => spec({ fontId: f.id, fontName: f.name }, 'font')} />
+      </>}
       <div className="segmented" role="group" aria-label="Raised or sunken">
         {([true, false] as const).map((r) => <button key={String(r)} type="button" className={draft.raised === r ? 'on' : ''} aria-pressed={draft.raised === r} data-testid={r ? 'text-on-raised' : 'text-on-sunken'}
           onClick={() => { if (draft.raised !== r) changeText({ raised: r, ...(draft.depthMm === D.depthMm[draft.raised ? 'raised' : 'sunken'] && { depthMm: D.depthMm[r ? 'raised' : 'sunken'] }) }, { key: 'raised' }); }}>{r ? 'Raised' : 'Sunken'}</button>)}
       </div>
-      <NumberField label="Size" description="The height of a capital letter" value={t.capHeightMm} min={D.limits.capHeightMm[0]} max={D.limits.capHeightMm[1]} step={0.5} slider={D.sliders.capHeightMm} testId="text-on-cap" onSlide={(v) => spec({ capHeightMm: v }, 'size', true)} onCommit={(v) => spec({ capHeightMm: v }, 'size')} />
+      <NumberField label="Size" description={drawing ? 'The height of the drawing' : 'The height of a capital letter'} value={t.capHeightMm} min={D.limits.capHeightMm[0]} max={D.limits.capHeightMm[1]} step={0.5} slider={D.sliders.capHeightMm} testId="text-on-cap" onSlide={(v) => spec({ capHeightMm: v }, 'size', true)} onCommit={(v) => spec({ capHeightMm: v }, 'size')} />
       <NumberField label={draft.raised ? 'Height' : 'Depth'} description={draft.raised ? 'How far the letters stand out. Over folds they stand this far over the highest fold.' : 'How deep the letters go in. Over folds they go this deep under the lowest fold.'} value={draft.depthMm} min={D.limits.depthMm[0]} max={D.limits.depthMm[1]} step={0.1} slider={D.sliders.depthMm} testId="text-on-depth" onSlide={(v) => changeText({ depthMm: v }, { key: 'depth', live: true })} onCommit={(v) => changeText({ depthMm: v }, { key: 'depth' })} />
       <NumberField label="Turn" unit="deg" value={draft.turnDeg} min={-360} max={360} step={5} slider={D.sliders.turnDeg} testId="text-on-turn-field" onSlide={(v) => changeText({ turnDeg: v }, { key: 'turn', live: true })} onCommit={(v) => changeText({ turnDeg: v }, { key: 'turn' })} />
-      <NumberField label="Spacing" description="Extra room between the letters. Below 0 they move closer." value={t.letterSpacingMm} min={D.limits.spacingMm[0]} max={D.limits.spacingMm[1]} step={0.1} slider={D.sliders.spacingMm} testId="text-on-spacing" onCommit={(v) => spec({ letterSpacingMm: v }, 'spacing')} />
+      {!drawing && <><NumberField label="Spacing" description="Extra room between the letters. Below 0 they move closer." value={t.letterSpacingMm} min={D.limits.spacingMm[0]} max={D.limits.spacingMm[1]} step={0.1} slider={D.sliders.spacingMm} testId="text-on-spacing" onCommit={(v) => spec({ letterSpacingMm: v }, 'spacing')} />
       <div className="segmented" role="group" aria-label="Shape of the line">
-        {(Object.keys(ARC) as (keyof typeof ARC)[]).map((k) => <button key={k} type="button" className={arc === k ? 'on' : ''} aria-pressed={arc === k} data-testid={`text-on-arc-${k}`} onClick={() => spec({ curve: { ...t.curve, ...(k === 'none' ? { mode: 'none' as const } : { mode: 'arc' as const, by: 'angle' as const, direction: k, angleDeg: arc === 'none' ? D.arcDeg : t.curve.angleDeg }) } }, 'arc')}>{ARC[k]}</button>)}
+        {(Object.keys(ARC) as (keyof typeof ARC)[]).map((k) => <button key={k} type="button" className={arc === k ? 'on' : ''} aria-pressed={arc === k} data-testid={`text-on-arc-${k}`} onClick={() => spec({ curve: { ...t.curve, ...(k === 'none' ? { mode: 'none' as const } : { mode: 'arc' as const, by: 'angle' as const, direction: k, angleDeg: arc === 'none' ? (t.content.trim().includes('\n') ? D.arcManyLinesDeg : D.arcDeg) : t.curve.angleDeg }) } }, 'arc')}>{ARC[k]}</button>)}
       </div>
-      {arc !== 'none' && <NumberField label="Bend" unit="deg" value={t.curve.angleDeg} min={D.limits.arcDeg[0]} max={D.limits.arcDeg[1]} step={5} slider={D.sliders.arcDeg} testId="text-on-bend" onCommit={(v) => spec({ curve: { ...t.curve, angleDeg: v } }, 'bend')} />}
+      {arc !== 'none' && <NumberField label="Bend" unit="deg" value={t.curve.angleDeg} min={D.limits.arcDeg[0]} max={D.limits.arcDeg[1]} step={5} slider={D.sliders.arcDeg} testId="text-on-bend" onCommit={(v) => spec({ curve: { ...t.curve, angleDeg: v } }, 'bend')} />}</>}
       <Colour draft={draft} nodeId={nodeId} />
       <p className="sr-only" role="status">{busy ? 'Making the text…' : 'The text is ready'}</p>
       {error && <div className="notice issue issue-error" role="alert" data-testid="text-on-error"><p>{error}</p></div>}
@@ -64,12 +72,27 @@ export function ModelTextPanel() {
       ))}
       {!error && !stop && thin && (
         <div className="notice issue issue-warning" data-testid="text-on-thin-lines">
-          <p>Some lines are thinner than your {L.len(nozzleMm())} nozzle can print. Larger letters or a bolder font help.</p>
-          {!t.thicken.enabled && <button type="button" className="btn btn-small" data-testid="text-on-thicken" onClick={() => spec({ thicken: { ...t.thicken, enabled: true, minStrokeMm: D.lineWidths * D.lineRatio * nozzleMm() } }, 'thicken')}>Make them thicker</button>}
+          <p>Some lines are thinner than your {L.len(nozzleMm())} nozzle can print. {drawing ? 'A larger drawing helps.' : 'Larger letters or a bolder font help.'}</p>
+          {!drawing && !t.thicken.enabled && <button type="button" className="btn btn-small" data-testid="text-on-thicken" onClick={() => spec({ thicken: { ...t.thicken, enabled: true, minStrokeMm: D.lineWidths * D.lineRatio * nozzleMm() } }, 'thicken')}>Make them thicker</button>}
         </div>
       )}
-      <button type="button" className="btn" data-testid="text-on-delete" onClick={() => deleteText(nodeId, draft.id)}><Trash2 aria-hidden /> Delete text</button>
+      <button type="button" className="btn" data-testid="text-on-delete" onClick={() => deleteText(nodeId, draft.id)}><Trash2 aria-hidden /> Delete {drawing ? 'drawing' : 'text'}</button>
     </section>
+  );
+}
+
+/** The ready-made shapes, and a file of one's own. */
+function Drawings({ now }: { now: string | undefined }) {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <div className="text-on-shapes" role="group" aria-label="Drawings" tabIndex={0}>
+        {libraryShapes.map((s) => <button key={s.id} type="button" title={s.name} aria-label={s.name} aria-pressed={now === s.name} data-testid={`text-on-shape-${s.id}`} onClick={() => void takeDrawing(s.name, () => libraryFile(s.id))}><img src={libraryUrl(s.id)} alt="" loading="lazy" draggable={false} /></button>)}
+      </div>
+      <button type="button" className="btn btn-small" onClick={() => file.current?.click()}><ImageUp aria-hidden /> From a file</button>
+      <input ref={file} type="file" hidden accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" data-testid="text-on-file"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void takeDrawing(f.name.replace(/\.[^.]+$/, '') || 'Drawing', () => Promise.resolve(f)); }} />
+    </>
   );
 }
 
@@ -144,7 +167,7 @@ export function TextsOnPart() {
     <section className="panel inspector simple" aria-label="Text on this part" data-testid="texts-on-part">
       <h2 className="simple-title">Text on it</h2>
       <div className="text-on-list">
-        {list.map((t) => <button key={t.id} type="button" className="btn" disabled={node!.locked} aria-label={`Change the text ${t.text.content}`} onClick={() => openText(id, t.id)}><Type aria-hidden /> <span>{t.text.content}</span></button>)}
+        {list.map((t) => <button key={t.id} type="button" className="btn" disabled={node!.locked} aria-label={t.drawing === undefined ? `Change the text ${t.text.content}` : `Change the drawing ${t.drawing}`} onClick={() => openText(id, t.id)}>{t.drawing === undefined ? <Type aria-hidden /> : <ImageUp aria-hidden />} <span>{t.drawing ?? t.text.content}</span></button>)}
       </div>
     </section>
   );

@@ -122,6 +122,18 @@ describe('text on a model', () => {
     expect(said(leaning(0.6))).toEqual([]);
     expect(said(leaning(-0.1))).toEqual(['fold']);
   });
+  // Seen on a real skirt, 2026-12-27: clicked on the flank of a pleat, the whole line sloped.
+  it('lies level on a pleated skirt, whichever way the pleat that was clicked faces', () => {
+    const base = skirt(2), z = 18, tree = new TriTree(base.positions, base.indices);
+    let at = 60;
+    tree.ray([0, -60, z], [0, 1, 0], (_t, d) => { at = Math.min(at, d); });
+    for (const side of [-0.6, 0, 0.6]) {
+      const l = Math.hypot(side, 0.94, 0.33), { frame, corners } = showText(textSurface(base), text([0, at - 60, z], [side / l, -0.94 / l, 0.33 / l]), sizes), high = corners.map((i) => frame[3 * i + 2]!);
+      // The two lower corners of the line round it are 7 mm apart, and so are the upper ones.
+      expect(Math.abs(high[0]! - high[1]!)).toBeLessThan(0.7);
+      expect(Math.abs(high[3]! - high[2]!)).toBeLessThan(0.7);
+    }
+  });
   // The trial of 2026-12-26: letters laid straight on such folds sank by half and crossed the skin over 9,000 times.
   it.each([[1, true], [1, false], [1.5, true], [2, true], [2, false]])('runs evenly over folds %s mm deep (raised: %s), and nothing crosses', (deep, raised) => {
     const base = skirt(deep), z = 18, r = 30 - 0.35 * z, line = [0, 1, 2, 3].flatMap((k) => LETTERS.map((g) => ({ outer: g.outer.map(([x, y]): [number, number] => [x + 10.5 * (k - 1.5), y]), holes: g.holes.map((h) => h.map(([x, y]): [number, number] => [x + 10.5 * (k - 1.5), y])) })));

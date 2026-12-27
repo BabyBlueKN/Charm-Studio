@@ -2,6 +2,7 @@
 /** Text on a model, off the screen's thread: the preview while typing and dragging, the finished triangles, and which text was clicked. */
 import * as Comlink from 'comlink';
 import { bakeTexts, plainMesh, type Ink, type MeshNode, type Plain, type SceneNode, type WantedText } from '@charm-studio/document';
+import { analyzeWidths } from '@charm-studio/contours';
 import { importedDisplay } from '@charm-studio/kernel/display';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import { connect, makeTexts, showText, textAt, textSurface, type TextShown, type TextSurface, type Vec3 } from '@charm-studio/mesh';
@@ -38,6 +39,10 @@ const api = {
   },
   at(key: string, list: readonly WantedText[], point: Vec3): string | null {
     return list[textAt(base(key).surface, list.map(asOutline), point, sizesFor(true))]?.id ?? null;
+  },
+  /** Whether a drawing has lines thinner than this. */
+  thin(regions: WantedText['regions'], leastMm: number): boolean {
+    return analyzeWidths(regions, { minFeatureWidthMm: leastMm, minGapMm: 0, sharpCorners: true }).thin.length > 0;
   },
   /** What is shown of the part while one of its texts is moved about: the part with the others. */
   others(key: string, node: MeshNode, list: readonly WantedText[], body: Ink, palette: string[]): MeshData {

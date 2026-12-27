@@ -210,7 +210,7 @@ export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { margin
     const map: FlatMap = { faces: Uint32Array.from(faces), points: Uint32Array.from(points), uv: Float64Array.from(uv), stretch: new Float32Array(2 * faces.length) };
     points.forEach((v, i) => { s.slot[v] = i; });
     const even = way !== 'unfold' ? evenSkin(s, map, rect, letterMm) : null;
-    if (even) layEven(s, map, even, { place, frame, near, rounds, letterMm, follow: even.rough <= roughMm });
+    if (even) layEven(s, map, even, { place, frame, near, rounds, letterMm, follow: even.rough <= roughMm, box });
     else { evenOut(s, map, rounds); settle(s, map, place, frame, seed, near); measure(s, map); }
     // How much of it is bad under the text: turned over, or far too long or short.
     let bad = 0;
@@ -233,7 +233,7 @@ export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { margin
  * even skin is a small grid, so this takes the same short time however fine the model is. `follow`: there are no folds to speak of, and the
  * letters follow the skin itself.
  */
-function layEven(s: TextSurface, map: FlatMap, first: EvenSkin, o: { place: TextPlace; frame: { x: Vec3; y: Vec3 }; near: number; rounds: number; letterMm: number; follow: boolean }): void {
+function layEven(s: TextSurface, map: FlatMap, first: EvenSkin, o: { place: TextPlace; frame: { x: Vec3; y: Vec3 }; near: number; rounds: number; letterMm: number; follow: boolean; box: FlatBox }): void {
   const g = first.grid, { nx, ny, x0, y0, step } = g, n = nx * ny, indices: number[] = [], uv = map.uv;
   for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) { const a = j * nx + i; if (g.known[a] && g.known[a + 1] && g.known[a + nx] && g.known[a + nx + 1]) indices.push(a, a + 1, a + nx + 1, a, a + nx + 1, a + nx); }
   const flat = textSurface({ positions: Float32Array.from(g.points), indices: Uint32Array.from(indices) }), used = [...new Set(indices)], cells = indices.length / 3;
@@ -256,6 +256,7 @@ function layEven(s: TextSurface, map: FlatMap, first: EvenSkin, o: { place: Text
   if (here >= 0) {
     const upper = (pw - y0) / step - Math.floor((pw - y0) / step) > (pu - x0) / step - Math.floor((pu - x0) / step) ? 1 : 0;
     settle(flat, sheet, { ...o.place, point: first.at(pu, pw).point }, o.frame, here + upper, o.near);
+    if (!o.follow) level(flat, sheet, o.place, o.box);
   }
   measure(flat, sheet);
   const laid = new Float64Array(2 * n).fill(NaN);
@@ -277,6 +278,27 @@ function layEven(s: TextSurface, map: FlatMap, first: EvenSkin, o: { place: Text
   });
   map.even = skinOf(regrid(first, sheet, indices, flat.slot, o.letterMm), s, map, o.letterMm);
   map.even.reach(s, map);
+}
+
+/**
+ * Turns the map about the place so that the whole line lies level, not only the place that was clicked: a pleat leans to one side, and a text
+ * that is upright on it slopes on the skirt.
+ */
+function level(s: TextSurface, m: FlatMap, place: TextPlace, { min, max }: FlatBox): void {
+  const up: Vec3 = Math.abs(place.normal[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1], uv = m.uv, turn = (place.turnDeg * Math.PI) / 180;
+  let x = 0, y = 0;
+  for (const t of m.faces) {
+    const c = cornersOfFace(s, t), [a, b, d] = c.map((v) => 2 * s.slot[v]!) as [number, number, number], mid = [(uv[a]! + uv[b]! + uv[d]!) / 3, (uv[a + 1]! + uv[b + 1]! + uv[d + 1]!) / 3];
+    if (mid[0]! < min[0] || mid[0]! > max[0] || mid[1]! < min[1] || mid[1]! > max[1]) continue;
+    const A = pointAt(s.positions, c[0]), e = sub(pointAt(s.positions, c[1]), A), f = sub(pointAt(s.positions, c[2]), A), E = dot(e, e), F = dot(e, f), G = dot(f, f), q = E * G - F * F, p = dot(up, e), r = dot(up, f);
+    if (!(q > 1e-12)) continue;
+    // The way up along the skin, in the map. Steep skin counts for more than level skin, which has no way up.
+    const j = (p * G - r * F) / q, k = (r * E - p * F) / q, size = Math.sqrt(q);
+    x += size * (j * (uv[b]! - uv[a]!) + k * (uv[d]! - uv[a]!)); y += size * (j * (uv[b + 1]! - uv[a + 1]!) + k * (uv[d + 1]! - uv[a + 1]!));
+  }
+  if (!(Math.hypot(x, y) > 0)) return;
+  const by = Math.atan2(Math.cos(turn), Math.sin(turn)) - Math.atan2(y, x), cs = Math.cos(by), sn = Math.sin(by);
+  for (let i = 0; i < uv.length; i += 2) { const u = uv[i]!, w = uv[i + 1]!; uv[i] = cs * u - sn * w; uv[i + 1] = sn * u + cs * w; }
 }
 
 /** Points of a grid without a value go straight on from those beside them. */

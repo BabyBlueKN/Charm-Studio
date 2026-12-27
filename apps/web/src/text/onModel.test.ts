@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { commands, createProject, defaultTextSpec, DocumentStore, meshSize, packed, parseProject, plainMesh, putTexts, partAndInside, serializeProject, takeTextsOff, textsOf, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
-import { textSurface } from '@charm-studio/mesh';
+import { readFileSync } from 'node:fs';
+import { defaultContourOptions, importSvgArtwork } from '@charm-studio/contours';
+import { checkMesh, loadEngine, textSurface } from '@charm-studio/mesh';
 import { readBinaryStl, writeBinaryStl } from '@charm-studio/io';
 import { importedDisplay } from '../../../../packages/kernel/src/occt/importedDisplay';
 import { paintMeshes } from '../export/paintMeshes';
@@ -25,6 +27,7 @@ function store(paint = false) {
   });
   return { s, id, node: () => s.project.nodes[id] as MeshNode };
 }
+const ringArea = (r: readonly (readonly [number, number])[]): number => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]!; return a + (p[0] * q[1] - q[0] * p[1]) / 2; }, 0);
 const ring = (x: number, w: number): [number, number][] => [[x, -4], [x + w, -4], [x + w, 4], [x, 4]];
 const wanted = (more: Partial<WantedText> = {}): WantedText => ({ id: 't1', text: defaultTextSpec('ll', 'baloo-2', 'Baloo 2'), regions: [{ outer: ring(-4, 2), holes: [] }, { outer: ring(2, 2), holes: [] }], point: [0, -10, 15], normal: [0, -1, 0], turnDeg: 0, raised: true, depthMm: 1, colour: null, ...more });
 function put(t: ReturnType<typeof store>, list: WantedText[]) {
@@ -119,12 +122,42 @@ describe('text kept on a part', () => {
     parseProject(serializeProject(again.project));
   });
 
+  it.each(['bunny', 'snowflake', 'pumpkin'])('puts a drawing on a part the same way, closed: %s', async (name) => {
+    const svg = readFileSync(new URL(`../../public/library/${name}.svg`, import.meta.url), 'utf8'), art = importSvgArtwork(svg, { ...defaultContourOptions(), size: { mode: 'fit', longestMm: 18 } });
+    const regions = art.detail.map((g) => ({ outer: g.outer.map(([x, y]): [number, number] => [x, y]), holes: g.holes.map((h) => h.map(([x, y]): [number, number] => [x, y])) }));
+    const engine = await loadEngine(), area = regions.reduce((a, g) => a + Math.abs(ringArea(g.outer)) - g.holes.reduce((b, h) => b + Math.abs(ringArea(h)), 0), 0);
+    for (const raised of [true, false]) {
+      const t = store(), before = t.node();
+      put(t, [wanted({ regions, drawing: name, raised })]);
+      const health = checkMesh(engine, triangles(t.node()));
+      expect([health.ready, health.issues]).toEqual([true, []]);
+      expect(health.volumeMm3).toBeCloseTo(24000 + (raised ? 1 : -1) * area, 0);
+      expect(textsOf(parseProject(serializeProject(t.s.project)).nodes[t.id])[0]!.drawing).toBe(name);
+      takeTextsOff(t.s, t.id);
+      expect(t.node()).toEqual(before);
+    }
+  });
+
   it('says so when the model was changed after the text', () => {
     const t = store();
     put(t, [wanted()]);
     t.s.transact('mend', (d) => { const n = d.nodes[t.id] as MeshNode, { positions, indices } = triangles(n); positions[0]! += 0.5; n.positions = packed(positions); n.indices = packed(indices); });
     expect(plainMesh(t.node())).toBeNull();
     expect(() => takeTextsOff(t.s, t.id)).toThrow('part of it now');
+  });
+
+  // Found on a real figure, 2026-12-27: the brown line painted in a pleat ran on over the letters in shreds.
+  it('is all in one colour of the model when it has none of its own', () => {
+    const t = store(true), front = [wanted()];
+    t.s.transact('mostly the first', (d) => { const p = (d.nodes[t.id] as MeshNode).paint!; p.of = [...p.of].map((_, i) => (i % 5 ? '0' : '1')).join(''); });
+    const other = areaOf(t.node(), '1');
+    put(t, front);
+    expect(t.node().paint!.colours).toHaveLength(2);
+    // The second colour only loses what the letters stand on; none of it is on them.
+    expect(areaOf(t.node(), '1')).toBeLessThan(other);
+    expect(areaOf(t.node(), '0') + areaOf(t.node(), '1')).toBeCloseTo(2 * (800 + 600 + 1200) + 2 * 20, 1);
+    const { positions: p, indices: x } = triangles(t.node());
+    [...t.node().paint!.of].forEach((c, k) => { if ([0, 1, 2].some((j) => p[3 * x[3 * k + j]! + 1]! < -10.5)) expect(c).toBe('0'); });
   });
 
   // Found on a real figure, 2026-12-27: with sixteen colours on the model no text could have one of its own, not even one of those.

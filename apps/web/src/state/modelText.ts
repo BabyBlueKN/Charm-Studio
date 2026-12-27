@@ -13,6 +13,7 @@ import type { PickHit } from '@charm-studio/render';
 import { slotOf } from '../printing/printing';
 import { fonts } from '../text/fonts';
 import type { OnModelApi } from '../text/onModel.worker';
+import { drawingRegions } from './artworkSources';
 import { docStore, kernel, toast, useApp, viewportRef } from './app';
 
 export interface ModelTextState {
@@ -170,7 +171,7 @@ export function openText(id: NodeId, textId: string): void {
 export function finish(): void {
   const s = get();
   if (s.draft && s.pending && s.nodeId) { clearTimeout(timer); void commit(); }
-  if (s.draft) words = { ...s.draft.text, content: words?.content ?? 'Text' };
+  if (s.draft && s.draft.drawing === undefined) words = { ...s.draft.text, content: words?.content ?? 'Text' };
   set({ ...CLOSED });
 }
 
@@ -188,6 +189,14 @@ export function changeText(patch: Partial<Omit<WantedText, 'id'>>, { key = '', l
     // Another size of the same letters shows at once; the font has the last word.
     const k = patch.text.capHeightMm / s.draft.text.capHeightMm, own = ++letters;
     if (k !== 1) next.regions = next.regions.map((g) => ({ outer: g.outer.map(([x, y]) => [x * k, y * k]), holes: g.holes.map((h) => h.map(([x, y]) => [x * k, y * k])) }));
+    if (next.drawing !== undefined) {
+      // A drawing has no font to ask: it is as large as it is made.
+      drawn.set(next.text, next.regions);
+      set({ draft: next, pending: true, error: null });
+      void refreshShown();
+      if (!live) later();
+      return;
+    }
     set({ draft: next, pending: true, error: null });
     if (!live || k === 1) void outlines(next.text, own);
     else if (next.regions.length) void refreshShown();
@@ -200,6 +209,31 @@ export function changeText(patch: Partial<Omit<WantedText, 'id'>>, { key = '', l
 }
 const PAUSE_MS = 450;
 const later = (ms = PAUSE_MS): void => { clearTimeout(timer); timer = setTimeout(() => void commit(), ms); };
+
+/** A drawing in place of the words, from a file or a shape of the library. The place, colour and height stay. */
+export async function takeDrawing(name: string, open: () => Promise<File>): Promise<void> {
+  const own = ++letters, id = get().draft?.id;
+  set({ busy: true, error: null });
+  try {
+    const high = get().draft?.drawing === undefined ? D.drawing.heightMm : get().draft!.text.capHeightMm, regions = (await drawingRegions(await open(), high)) as WantedText['regions'], s = get();
+    if (own !== letters || !s.draft || s.draft.id !== id) return;
+    const text = { ...s.draft.text, capHeightMm: high, curve: { ...s.draft.text.curve, mode: 'none' as const } };
+    clearTimeout(timer);
+    drawn.set(text, regions);
+    step = 'drawing';
+    set({ draft: { ...s.draft, text, regions, drawing: name.slice(0, 200) }, pending: true, thin: false, busy: false });
+    void refreshShown();
+    later();
+  } catch (e) { if (own === letters && get().draft?.id === id) failed(e); }
+}
+/** Words again in place of a drawing. */
+export function backToWords(): void {
+  const { draft } = get();
+  if (draft?.drawing === undefined) return;
+  const { drawing: _, ...rest } = draft;
+  set({ draft: rest });
+  changeText({ text: { ...draft.text, capHeightMm: words?.capHeightMm ?? D.capHeightMm }, regions: [] }, { key: 'words' });
+}
 
 async function outlines(text: TextSpec, own: number): Promise<void> {
   try {
@@ -261,6 +295,7 @@ async function store(id: NodeId, draft: WantedText, step: string, asked: WantedT
     const was = before.kind === 'mesh' ? before.texts?.plain.was : partAndInside(docStore.project, id);
     const made = await api().make(key, next, bodyOf(id), was);
     if (docStore.loadEpoch !== epoch || docStore.project.nodes[id] !== before) return;
+    if (draft.drawing !== undefined) { const thin = await api().thin(draft.regions, thinnest()); if (mine()) set({ thin }); }
     if (mine()) set({ problems: made.problems.filter((p) => p.id === draft.id).map((p) => p.problem) });
     if (!made.texted) { if (!mine()) toast('The text did not fit there, so that change was not kept.', 'warning', 6000); return; }
     putTexts(docStore, id, made.texted, known ? 'Change text' : 'Add text', { coalesceKey: `text ${draft.id} ${step}` });

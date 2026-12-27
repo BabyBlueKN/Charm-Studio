@@ -1214,10 +1214,13 @@ export const modelTextDefaults = {
   fontId: 'baloo-2',
   fontName: 'Baloo 2',
   depthMm: { raised: 0.8, sunken: 0.6 },
+  /** A drawing instead of words: how tall it starts, and the size of the folds that are evened out under it at most (a letter's own size for words). */
+  drawing: { heightMm: 18, evenMm: 10 },
   limits: { capHeightMm: [1, 200], depthMm: [0.1, 20], spacingMm: [-5, 20], arcDeg: [10, 350], textsPerPart: 30 },
   sliders: { capHeightMm: [3, 40], depthMm: [0.2, 3], spacingMm: [-1, 5], arcDeg: [20, 300], turnDeg: [-180, 180] },
-  /** The bend that "Arc up" and "Arc down" start with. */
+  /** The bend that "Arc up" and "Arc down" start with; several lines share one middle, and more would crush the inner ones. */
   arcDeg: 90,
+  arcManyLinesDeg: 40,
   lineWidths: 1,
   lineRatio: 1.05,
   /** Taken when the design has no printer yet. */
