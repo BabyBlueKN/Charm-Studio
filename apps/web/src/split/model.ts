@@ -2893,7 +2893,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto', ...(levels && { given: i.name }) })), shown, edit: null, straight, smoothed, smoothedMm, after, ...(levels && { levels: { ...levels, off: 0 } }) } });
+    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, after, ...(levels && { levels: { ...levels, off: 0 } }) } });
   } catch (e) {
     if (me !== session) return;
     if (after && get().now === after) unsmooth();
@@ -2926,6 +2926,8 @@ async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
     if (me === session && mine === showing) set({ finding: null, problem: words(e) });
   }
 }
+/** A new row of the plan. */
+const asItem = (i: PlanItemData): PlanItem => ({ ...i, on: true, connector: 'auto', given: i.name });
 /** A part of the plan that a person changed: more or fewer parts, and splitting another one, leave it as it is. */
 export const byHand = (i: PlanItem): boolean => !!i.mine || !i.on || i.connector !== 'auto' || !!i.drawn || (i.given !== undefined && i.name !== i.given);
 const hadParts = (items: readonly PlanItem[]): HadPart[] => items.map((i) => ({ object: i.object, keep: byHand(i), off: !i.on }));
@@ -2945,7 +2947,7 @@ export function setPlanCount(count: number): Promise<void> {
         // Something was changed in the list meanwhile: once more, from what is there now.
         if (now.items !== plan.items || mine !== showing) { askedFor ??= want; continue; }
         const { lit: _, unsplit: __, ...rest } = now;
-        set({ problem: null, finding: null, plan: { ...rest, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: plan.items.filter((i) => !i.on).length }, items: r.items.map(({ had, ...i }): PlanItem => (had === undefined ? { ...i, on: true, connector: 'auto', given: i.name } : plan.items[had]!)) } });
+        set({ problem: null, finding: null, plan: { ...rest, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: plan.items.filter((i) => !i.on).length }, items: r.items.map(({ had, ...i }): PlanItem => (had === undefined ? asItem(i) : plan.items[had]!)) } });
       }
     } catch (e) {
       set({ problem: words(e) });
@@ -2967,7 +2969,7 @@ export async function splitPlanItem(index: number): Promise<void> {
     if (me !== session) return;
     set({ busy: null });
     if (!got) return toast(`No natural line was found in ${index < 0 ? 'the body' : item!.name || 'this part'}. It stays one part.`, 'success', 8000);
-    const fresh = got.map((i, k): PlanItem => { const name = i.name || `${item?.name || 'Part'} ${k + 1}`; return { ...i, name, given: name, on: true, connector: 'auto', mine: true }; });
+    const fresh = got.map((i, k): PlanItem => { const name = i.name || `${item?.name || 'Part'} ${k + 1}`; return { ...asItem({ ...i, name }), mine: true }; });
     set({ plan: { ...get().plan!, items: index < 0 ? [...plan.items, ...fresh] : plan.items.flatMap((i, k) => (k === index ? fresh : [i])) } });
     await setPlanCount(get().plan!.items.filter((i) => i.on).length + 1);
     if (me === session && get().plan?.part === plan.part) set({ plan: { ...get().plan!, unsplit } });
