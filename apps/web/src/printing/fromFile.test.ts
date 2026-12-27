@@ -89,6 +89,18 @@ describe('every setting ends up used or listed', () => {
     expect(found.view.code.find((c) => c.text === 'M117 hi')).toMatchObject({ id: 'height/1', canUse: true, title: 'Code at 4.2 mm on First' });
     expect(shapes.filter(isHelper)).toHaveLength(1);
   });
+  it('says when it is saved that a part was moved partly under the plate, and leaves it where it was put', async () => {
+    const of = async (down: number) => {
+      const { project } = chosen(), lid = project.rootIds[2]!, n = project.nodes[lid]!, [x, y, z] = n.transform.position;
+      project.nodes[lid] = { ...n, transform: { ...n.transform, position: [x, y, z - down] } };
+      const { issues, bytes } = (await planFile(project)).save();
+      return { said: issues.filter((i) => /would lie|would start|reaches over/.test(i.message)), z: [...strFromU8(unzipSync(bytes)['3D/3dmodel.model']!).matchAll(/<item [^>]*transform="([^"]+)"/g)].map((m) => Number(m[1]!.split(' ')[11])) };
+    };
+    const whole = await of(0), sunk = await of(1);
+    expect(whole.said).toEqual([]);
+    expect(sunk.said).toMatchObject([{ severity: 'warning', message: expect.stringContaining('would lie partly under plate 2') as string }]);
+    expect(sunk.z[1]! - whole.z[1]!).toBeCloseTo(-1, 6);
+  });
   it('names an object that stands below the plate and one beside the plates', () => {
     const model = strFromU8(unzipSync(slicerSample())['3D/3dmodel.model']!);
     const { found, project } = chosen({ files: { '3D/3dmodel.model': model.replace('100 120 5"', '100 120 3"'), 'Metadata/model_settings.config': '<config><plate><model_instance><metadata key="object_id" value="3"/><metadata key="instance_id" value="0"/></model_instance></plate></config>' } });

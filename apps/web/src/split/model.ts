@@ -1538,6 +1538,68 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
   }
   return out;
 }
+const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(s, key) }));
+
+// History reuses Shown, but rebuilds Joined. Keep just the findings, never the rebuilt shapes or the camera selection.
+const checked = new WeakMap<Shown, { settings: string; faults: PartsFault[] }>();
+const pocketDirections = (s: ModelState): string => hasMagnets(s.joined?.magnets) ? JSON.stringify(s.now.parts.map(({ key }) => downOf(s, key))) : '';
+// A further cut copies the hollow settings even when nothing changed. Compare values when returning to a step.
+const checkSettings = (s: ModelState): string => JSON.stringify([s.pegs, s.hollow, pocketDirections(s)]);
+useModel.subscribe((s, was) => {
+  if (s.tried && s.tried !== was.tried && triedNow(s)) {
+    checked.set(s.now, { settings: checkSettings(s), faults: s.tried.faults });
+    return;
+  }
+  if (s.now === was.now && s.joined === was.joined && s.pegs === was.pegs && s.hollow === was.hollow && s.lay === was.lay && s.ways === was.ways) return;
+  const saved = checked.get(s.now);
+  if (!saved && !s.tried) return;
+  const same = saved && (!asks(s) || s.joined?.now === s.now) && saved.settings === checkSettings(s);
+  if (same && !triedNow(s)) set({ tried: { now: s.now, joined: s.joined, faults: saved.faults, shown: null } });
+  else if (!same && s.tried) set({ tried: null, ...(s.marking === 'parts' && { marking: null, places: null, kept: [] }) });
+});
+
+/**
+ * Only a finished plan starts this: the check runs beside whatever the person does, as it works in the worker and gives way there every
+ * moment. Turning the model and choosing parts go on with it. Another step makes it wait, and it starts again after that; other parts, or
+ * other pegs, end it. It follows the usual peg and orientation jobs without starting a second copy.
+ */
+function checkAfterPlan(added: number): void {
+  const start = get(), me = session, worker = desk;
+  if (!worker || added < 1 || start.now.parts.length < 2 || !start.health?.ready) return;
+  /** The check that is running; an answer to an earlier one is not used. */
+  let running: object | null = null, ended = false;
+  const stop = (): void => {
+    if (!running) return;
+    running = null;
+    // It stops at its next pause, before the next step goes into the queue.
+    if (worker === desk) void ask(async (w) => w.noCheck()).catch(() => undefined);
+  };
+  const finish = (): void => {
+    ended = true;
+    unsubscribe();
+    stop();
+  };
+  const follow = (s: ModelState): void => {
+    if (ended) return;
+    if (me !== session || s.now !== start.now || s.pegs !== start.pegs || s.hollow !== start.hollow || s.pegProblem || s.phase !== 'open' || triedNow(s)) return finish();
+    if (s.busy || s.finding || s.plan || s.plane || s.choice) return stop();
+    if (running || (asks(s) && s.joined?.now !== s.now)) return;
+    if (s.lay.on && hasMagnets(s.joined?.magnets) && !waysNow(s) && !s.wayProblem) return;
+    const mine = (running = {});
+    void ask(async (w) => w.checkParts(checkList(s), wanted(s))).then((faults) => {
+      if (ended || running !== mine) return;
+      running = null;
+      const n = get();
+      // The pegs were made anew, or a part lies another way: that is looked at again.
+      if (faults && (n.joined !== s.joined || pocketDirections(n) !== pocketDirections(s))) return follow(n);
+      finish();
+      if (faults) set({ tried: { now: s.now, joined: s.joined, faults, shown: null } });
+    }).catch(() => { if (running === mine) { running = null; finish(); } });
+  };
+  const unsubscribe = useModel.subscribe(follow);
+  follow(start);
+}
+
 /** Ends the wait for the pegs before a check. */
 let endTry: (() => void) | null = null;
 /** Looks at all parts, as they would be printed, for what would go wrong. Changes nothing, and can be stopped. */
@@ -1560,7 +1622,7 @@ export async function tryParts(): Promise<void> {
     // The roof of a pocket for a magnet depends on how the part is printed.
     if (stopping === mine && s.lay.on && hasMagnets(joined?.magnets) && !waysNow(s)) await findWays();
     if (me !== session) return;
-    const faults = stopping === mine ? await ask((a) => a.checkParts(now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(get(), key) })), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
+    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
     if (me !== session) return;
     set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
   } catch (e) {
@@ -1580,6 +1642,15 @@ export function showFault(index: number | null): void {
   clearTimeout(looking);
   asked++;
   set({ ...IDLE, tried: { ...t, shown: f ? index : null }, ...(f && { selected: f.part, hidden: s.hidden.filter((k) => k !== f.part && k !== f.on), marking: 'parts', places: t.faults.map((o) => o.place), kept: t.faults.flatMap((_, i) => (i === index ? [] : [i])) }) });
+}
+
+/** Open the findings without moving the camera or choosing a part. */
+export function markFindings(): void {
+  const s = get(), t = triedNow(s);
+  if (!t || s.busy || !t.faults.length) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, tried: { ...t, shown: null }, marking: 'parts', places: t.faults.map((f) => f.place) });
 }
 
 export async function smoothModel(keepColours: boolean): Promise<void> {
@@ -2206,6 +2277,8 @@ export const steadyNow = (s: ModelState, key: string): (Steady & { down: Vec3; l
   return h?.lay && h.down ? { ...h, lay: h.lay, down: h.down } : null;
 };
 /** The support that is made with a part as it lies now, to be drawn; the same object as long as it is the same. */
+/** Whether support of ours holds a part where it shows. */
+export const holdsSeen = (h: Pick<Steady, 'seen' | 'under'> | null | undefined): boolean => !!h && (h.seen > 0 || !!h.under);
 export const supportNow = (s: ModelState, key: string): PartShape | null => {
   const added = (tiltNow(s, key) ?? steadyNow(s, key))?.support;
   if (!added) return null;
@@ -2639,16 +2712,20 @@ export async function saveSheet(): Promise<void> {
 }
 
 /** What a project is made from beside the parts: see `saveProject`. */
-export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; /** The colours of `to`, as `inksOfModel` named them. */ colours: string[]; painted: boolean; purgeMm3?: number | undefined; /** What the purge pieces are; without, plain blocks. */ shape?: PieceShape; /** One after another without purge pieces. */ noPiece?: boolean; /** Where the purge piece of a part was put, by its key. */ pieceAt?: PiecePlaces; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; /** The colours of `to`, as `inksOfModel` named them. */ colours: string[]; painted: boolean; purgeMm3?: number | undefined; /** What the purge pieces are; without, plain blocks. */ shape?: PieceShape; /** One after another without purge pieces. */ noPiece?: boolean; /** Where the purge piece of a part was put, by its key. */ pieceAt?: PiecePlaces; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** Our own support is an object by itself that only touches its part. */ touch?: boolean; /** These parts may have theirs joined to them, where it cannot only touch. */ joinOk?: readonly string[]; /** Likewise, but only where it holds a face that shows. */ touchSeen?: boolean; /** Only these parts, by their keys, for one of two printers; `pegs`: with the loose pegs; `tag`: at the end of the name of the file. */ only?: { keys: readonly string[]; pegs: boolean; tag: string }; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
 /**
  * The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. `gone`: asked beside everything
  * else, by a page that may be left before it is done; then null too.
  */
-export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; parts: (PaintedPart & { own?: OwnValues; pieceAt?: readonly [number, number] })[] } | null> {
+export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; parts: (PaintedPart & { key?: string; own?: OwnValues; pieceAt?: readonly [number, number] })[] } | null> {
   const r = await readyToSave(undefined, gone);
   if (!r) return null;
+  // Where it holds a face that shows it only touches, unless that was turned off; everywhere when asked.
+  r.list = r.list.map((l) => { const tilt = tiltNow(get(), l.key), held = tilt ?? steadyNow(get(), l.key), loose = l.held && (job.touch || (job.touchSeen && !tilt && holdsSeen(steadyNow(get(), l.key)))) && held?.support; return loose ? { ...l, loose } : l; });
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.colours, job.painted));
-  return { ...r, parts: parts.map((p, i) => { const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? '']; return { ...p, ...(pieceAt && { pieceAt }), ...(job.noSupport && { support: false as const }), ...(own && { own }) }; }) };
+  // Taken out only now: the parts are painted, and the pegs made, for all of them together.
+  const wanted = (i: number): boolean => !job.only || (i < r.list.length ? job.only.keys.includes(r.list[i]!.key) : job.only.pegs);
+  return { ...r, parts: parts.flatMap((p, i) => { if (!wanted(i)) return []; const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? '']; return [{ ...p, ...(p.stuck && { key: r.list[i]!.key }), ...(pieceAt && { pieceAt }), ...(job.noSupport && { support: false as const }), ...(own && { own }) }]; }) };
 }
 /** How a job lays the parts on plates and prints them. */
 export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3, ...(job.shape && { shape: job.shape }) }), ...(job.noPiece && { inTurn: true, noPiece: true }), ...(job.alone && { alone: true }) });
@@ -2671,11 +2748,14 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
   try {
     const r = await partsToPrint(job);
     if (!r) return null;
+    // Never without a word: the choice is on the Print page.
+    const stuck = r.parts.filter((p) => p.stuck && !job.joinOk?.includes(p.key ?? ''));
+    if (stuck.length) throw new Error(`The support of ${stuck.map((p) => p.name).join(' and ')} cannot only touch it. Choose on the Print page how it is held.`);
     const { catalog, printerId, filaments } = job, f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts: r.parts, ...orderOf(job) });
     if (me !== session) return null;
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
-    const name = safeFileName(s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
+    const name = safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, name: s.name, about: true, uses: f.needs } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
@@ -3225,6 +3305,7 @@ export async function cutPlan(most?: number): Promise<void> {
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
     toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it is' : 'they are'} tiny and held in from all around: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    checkAfterPlan(cutOff);
   } catch (e) {
     if (me === session) fail(e);
   } finally {
