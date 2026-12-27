@@ -1,6 +1,6 @@
 /** Free what touches (CX-73), apart from the worker it runs in, so that it can be tested without one: what of a model touches something else, and the air under it. */
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { checkMesh, likeOf, loadEngine, madeLike, MeshError, packChoice, pickPart, smallGaps, unpackChoice, type MeshHealth, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, likeOf, loadEngine, madeLike, MeshError, packChoice, painted, pickPart, smallGaps, unpackChoice, type MeshHealth, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PickJob, PickShape } from './pickJob';
 import { cleanColours } from './freeColours';
@@ -123,7 +123,8 @@ export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: 
     onThing?.(i);
     const { on, joined } = masks[i]!;
     try {
-      const { positions, indices } = mesh, r = smallGaps({ positions, indices, source: Int32Array.from(mesh.source.keys()) }, on, sizes, joined ? { triangles: joined } : undefined, paint ? { colours: paint } : {}), from = r.mesh.source, was = mesh.source;
+      const { positions, indices } = mesh, r = smallGaps({ positions, indices, source: Int32Array.from(mesh.source.keys()) }, on, sizes, joined ? { triangles: joined } : undefined, paint ? { colours: paint } : {}), from = painted(r.mesh).source, was = mesh.source;
+      // By what each triangle is shown as: skin beside the edge that went to the other side belongs to that side from here on, and has its colour.
       const carried = (m: Uint8Array): Uint8Array => Uint8Array.from(from, (s) => m[parent(s)]!);
       mesh = { positions: r.mesh.positions, indices: r.mesh.indices, source: Int32Array.from(from, (s) => (s >= 0 ? was[s]! : madeLike(Math.max(0, parent(was[parent(s)]!))))) };
       masks = masks.map((m) => ({ on: carried(m.on), joined: m.joined && carried(m.joined) }));
