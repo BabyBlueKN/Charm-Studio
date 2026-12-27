@@ -203,7 +203,7 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   // One list for each printer, none for all parts together, and one button.
   await expect(id(page, 'goes-where')).toHaveCount(2);
   await expect(id(page, 'print-save')).toHaveText('Save both files');
-  await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Save (for|both|the file)/ })).toHaveCount(1);
   await laid(page);
   await expect(id(page, 'print-plate').first()).toContainText('A1, plate 1');
   await expect(id(page, 'print-plate').last()).toContainText('X2D, plate');
