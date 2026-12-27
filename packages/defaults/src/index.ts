@@ -1739,42 +1739,48 @@ export const lookDefaults = {
 
 /** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
 export const smallGapDefaults = {
-  /** Ignore smaller losses on existing wall samples only. NOT TESTED in print. */
-  wallLossMm: 0.05,
-  /** Fraction of a local wall deficit to restore per pass. NOT TESTED in print. */
-  wallRecovery: 0.8,
   /** Air between the skins, one and a half nozzle widths to allow for spreading. NOT TESTED in print. */
   gapMm: 0.6,
-  /** Keep at least two line widths of material at the joint and through the detail. NOT TESTED in print. */
+  /** Shift this much further than the gap, so that it also holds between the vertices. NOT TESTED in print. */
+  marginMm: 0.06,
+  /** Refuse when any place of the thing would have to move further than this. NOT TESTED in print. */
+  mostMm: 1.2,
+  /** Keep at least two line widths of material at the joint and behind the new skin. NOT TESTED in print. */
   wallMm: 0.8,
-  /** Lift tolerance on simple caps and clearance margin during free-form smoothing. NOT TESTED in print. */
-  variationMm: 0.06,
-  /** Ease the lift over six nozzle widths beside a fixed joint. NOT TESTED in print. */
-  blendMm: 2.4,
-  /** Reject a fill that would turn more sharply than this at the surrounding skin. NOT TESTED in print. */
-  maxTurnDeg: 20,
-  /** Lower limit for refinement of dense contact patches. NOT TESTED in print. */
-  patchMm: 0.45,
-  /** Smooth this much existing detail skin around a cut. NOT TESTED in print. */
-  detailBandMm: 0.6,
-  /** Blend the continuation into this much surrounding body. NOT TESTED in print. */
-  bodyBandMm: 0.6,
-  /** Retry with just the immediate rim if the broader fill folds over. NOT TESTED in print. */
-  narrowBandMm: 0.35,
-  /** Outer limit for changing original body skin from the contact. NOT TESTED in print. */
-  reachMm: 0.6,
-  /** Drop in local clearance correction per mm along the skin. NOT TESTED in print. */
-  falloff: 0.25,
-  /** Air tapers to zero within this distance of a joint. NOT TESTED in print. */
+  /** The air runs out to nothing within this distance of a joint. NOT TESTED in print. */
   jointMm: 3,
-  /** Membrane weight stabilising the squared Laplacian on large fills. NOT TESTED in print. */
-  tension: 2,
-  /** Use the colour boundary smoother on free loops before triangulation. NOT TESTED in print. */
-  outline: splitterDefaults.colourLines,
-  /** Fraction of clearance error taken from the underside per pass. NOT TESTED in print. */
-  detailCorrection: 0.65,
-  /** Smaller fraction taken from the body to keep the visible edge. NOT TESTED in print. */
-  bodyCorrection: 0.18,
-  /** Keep this share of the local correction after smoothing. NOT TESTED in print. */
-  correctionFloor: 0.7,
+  /** Round this much of the thing's skin on either side of its new edge. NOT TESTED in print. */
+  thingBandMm: 1.5,
+  /** Body skin further than this from the outline stays to the point. An outline with longer edges is meant to be sharp. NOT TESTED in print. */
+  bodyBandMm: 0.6,
+  /** The outline may move this far into the crease between the thing and the body. NOT TESTED in print. */
+  creaseMm: 1.5,
+  /** Lower limit for the triangles of the new skin. NOT TESTED in print. */
+  patchMm: 0.45,
+  /** Halve longer edges of the thing, so that the shift can run out along it. NOT TESTED in print. */
+  coarseMm: 1,
+  /** Halve edges longer than this where the skin beside the outline is bent; long thin triangles show as teeth there. NOT TESTED in print. */
+  fineMm: 0.4,
+  /** Even the way off the body over about this distance. NOT TESTED in print. */
+  wayMm: 6,
+  /** How taut the body's new skin is against how evenly it bends, per square millimetre. Slack skin would fold over a pleat, taut skin shows its edge. NOT TESTED in print. */
+  bodyTension: 1,
+  /** The same for the rounded edge of the thing: slack, so that it runs into the skin beside it. NOT TESTED in print. */
+  thingTension: 0.5,
+  /** The same for the shift along the thing. NOT TESTED in print. */
+  shiftTension: 0.3,
+  /** The same for a push further out where it is still too near: taut, so that a push beside a joint does not swing up further along. NOT TESTED in print. */
+  pushTension: 20,
+  /** Push places that are still too near this many times at most; two were enough on the figures tried. NOT TESTED in print. */
+  turns: 6,
+  /** Look this many gaps deep for new skin that ended up inside the body. NOT TESTED in print. */
+  insideTimes: 3,
+  /** Triangles closer together than this count as this far apart when the crease is judged. NOT TESTED in print. */
+  nearMm: 0.15,
+  /** Neighbours count as nearly flat, so that their shared edge may be turned, down to this cosine of the angle between them. NOT TESTED in print. */
+  flat: 0.9,
+  /** Limits for the pull of one edge and the least area of a vertex, so that slivers do not upset the smoothing. NOT TESTED in print. */
+  leastWeight: 0.05,
+  mostWeight: 10,
+  leastAreaMm2: 0.002,
 } as const;

@@ -2,14 +2,14 @@
 
 ### 2026-12-26 - Small gaps in Prepare, engine only
 
-Open a gap under a selected detail while keeping marked neighbours attached, including anything held. Bound body edits to 0.6 mm from the free outline. Use the seam smoother on closed outlines before triangulation and let the underside take more of the clearance correction. Relax sharp turns across shared edges on both skins. Compare opposite wall samples with the original and allow losses below 0.05 mm only for existing faces. Explain a branching outline at its shared vertex. Report any tunnels filled within the contact. Simple shallow contacts keep their analytic cap. The operation works on a copy and does not change existing plans. All sizes are NOT TESTED in print.
+Opens a printable gap where a separate thing, such as an arm or something held, touches the body. The thing moves off the body as a whole, by at most 1.2 mm, and the shift runs out to nothing where it stays attached. The outline is first laid into the crease between the two, because a colour often runs up the wall. The body then gets one smooth skin over the contact and the thing gets the same skin on its underside, with its new edge rounded. Body points more than 0.6 mm from the outline in the crease stay where they are. This replaces the earlier carving of the underside with its repeated corrections. A contact whose outline passes one corner twice is no longer refused for that. What cannot be done is refused in plain words and leaves the model as it was. Not connected to the app yet. All sizes are NOT TESTED in print.
 
 ## Test results
 
-### 2026-12-26 - Small gaps and limits of the fill
+### 2026-12-26 - Small gaps: the thing moves instead of being carved
 
-The raised rib regression failed before the change at a vertex 0.76 mm beyond the contact. It now checks the original coordinates from 0.6 mm out. The two winding strips have at least 300 edges over folds. Other checks cover attachments, inherited crossings, paint, volume and refusal without modifying the input.
+17 made-up tests pass. Two are new and fail with the version before: a colour that runs 0.8 mm up the wall of a bar, and an outline that passes one corner twice. A third new one checks the refusal above 1.2 mm. Two winding strips have outlines of more than 300 edges over folds. The exact volumes and the triangle-by-triangle pairing of the carving method are no longer tested, because the thing now moves; the tests measure the air instead.
 
-Self-review only. The free-form fill uses triangle separation and sampled wall thickness. Strict crossings can miss coplanar contact. A narrow transition can show facets and small notches. The solver does not match folds across a patch. No UI, browser, slicer or physical verification. Independent review remains open.
+Private figures at a gap of 0.4 mm: three parts, two pairs of arms and one held thing, came out as one closed shell with no new crossing deeper than rounding, at least 0.44 mm between the points of the two skins further than 3 mm from the joint, and body points changed at most 1.21 mm from the outline. They took 33 to 54 s on a busy computer. Close-ups from eight sides show no crack, spike or saw tooth. Fingertips that were sunk into the body end a little shorter and flatter. A fourth part, a face with arms and seven contacts, is refused after 104 s.
 
-On a second fold profile the old solver turned neighbouring faces by 55.27 and 53.68 degrees at gaps of 0.4 and 0.55 mm. Both cases now pass a 35 degree limit on originally smooth body neighbours in the long side bands. A branching outline is refused without mutation. In three local checks at 0.4 mm the ordinary call returned one shell with no new strict crossings. Inherited crossings remain. A crease at the edge of one fill and faceting underneath a detail are still visible. The synthetic angle bound is not a guarantee on arbitrary models.
+No interface, browser, slicer or print check. Independent review remains open.
