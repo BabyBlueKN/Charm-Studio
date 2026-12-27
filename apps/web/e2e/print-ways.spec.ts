@@ -121,7 +121,9 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
 
   // One part by hand is left alone by the choice for all.
-  await expect(page.locator('.print-choices details')).toHaveCount(0);
+  // Two things are folded and no other: the finer choices of support, and what to look at before printing. This choice is in sight.
+  await expect(page.locator('.print-choices details > summary > span')).toHaveText(['More about support', 'Before you print']);
+  await expect(page.locator('.print-choices details').getByTestId('set-part-choice')).toHaveCount(0);
   await id(page, 'set-part-choice').selectOption({ index: 1 });
   const row = id(page, 'print-part-way'), pick = row.getByTestId('print-part-way-choice');
   await expect(pick).toHaveValue('all');
