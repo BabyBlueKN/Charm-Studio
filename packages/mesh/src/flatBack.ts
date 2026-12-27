@@ -18,8 +18,10 @@ import { alongLine, evenly, onward } from './inlay';
 import { MeshError, type Vec3 } from './types';
 
 export interface FlatBackSizes {
-  /** How far the back lies below the lowest edge of the part, mm: the first that the rest has room for. 0: no seat, flat on flat. */
+  /** How far the back lies below the part, mm: the first that the rest has room for. 0: no seat, flat on flat. */
   seatsMm: readonly number[];
+  /** That is measured from where so much of what the part covers has come down: a bump on its back goes into the seat, and the part is no thicker for it. */
+  seatFrom: number;
   /** The walls of the seat lean in by this, degrees, over at most so much of their height, mm. */
   leanDeg: number; leanMm: number;
   /** The lower edge of the back is slanted at 45 degrees over this much, mm: petals keep their round look from the side, and the first layer has room to spread. */
@@ -218,10 +220,10 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
     });
     const shadow = (floor: number): Manifold => put(own(engine.Manifold.union(under.map(({ h, seen }) => own(own(seen.extrude(h - floor)).translate([0, 0, floor]))))));
     // What of the part reaches down to each of those heights, for walls that go in under its edge.
-    const heights = [0, ...under.map(({ h }) => h - low)].map((d) => low + d), over = heights.map((h, i) => {
+    const heights = [0, ...under.map(({ h }) => h - low)].map((d) => low + d), layers = heights.map((h, i) => {
       const down = i ? own(level.trimByPlane([0, 0, -1], -h)) : null;
       return { h, at: i === heights.length - 1 ? inside : keep(down && down.volume() > 0 ? keep(down.project()).intersect(inside) : new engine.CrossSection([])) };
-    }).filter(({ at }, i, all) => i === all.length - 1 || at.area() >= s.slopeTo * footMm2);
+    }), downTo = (share: number): typeof layers => layers.filter(({ at }, i) => i === layers.length - 1 || at.area() >= share * footMm2), over = downTo(s.slopeTo), foot = downTo(s.seatFrom)[0]!.h;
     const straight = inSteps(outline), ways: { slope: number; base: Ring; walls: NonNullable<ReturnType<typeof flare>> }[] = [];
     for (const slope of s.slopes) {
       const walls = slope && over.length > 1 ? flare(engine, straight, over, slope, s.gapMm) : [], base = walls?.[0]?.ring ?? straight;
@@ -230,7 +232,7 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
     let why = 'The rest has no room behind it for a flat back.';
     for (const seatMm of s.seatsMm) for (const { slope, base, walls: sloped } of ways) for (const [leanDeg, edgeMm] of [[s.leanDeg, s.edgeMm], [0, 0]] as const) {
       // Walls that go in higher up have to reach their narrowest place in the seat.
-      const floor = low - seatMm, start = high + ABOVE_MM, most = sloped.length ? seatMm : Infinity, edge = Math.min(edgeMm, (start - floor) / 2, most), high1 = Math.min(s.leanMm, start - floor - edge, most - edge), lean = Math.tan((leanDeg * Math.PI) / 180) * high1, at = (by: number): Ring | null => movedIn(engine, base, by);
+      const floor = seatMm ? Math.min(low, foot - seatMm) : low, start = high + ABOVE_MM, most = sloped.length ? low - floor : Infinity, edge = Math.min(edgeMm, (start - floor) / 2, most), high1 = Math.min(s.leanMm, start - floor - edge, most - edge), lean = Math.tan((leanDeg * Math.PI) / 180) * high1, at = (by: number): Ring | null => movedIn(engine, base, by);
       const gap = s.gapMm, end = seatMm ? Math.max(s.endGapMm, s.gapMm) : 0, [knee, back, hole, bottom] = [at(lean), at(lean + edge), at(-gap), at(lean + edge - gap)], hip = at(lean - gap);
       if (!knee || !back || !hole || !bottom || !hip) continue;
       const backMm2 = areaOf(back);
@@ -245,7 +247,7 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
       // Behind the hole there is enough of the rest left. Where the rest does not reach up to the hole there was nothing before either.
       const cut = own(whole.intersect(own(seat.trimByPlane(w, floor - end)))), behind = own(own(cut.translate(w.map((v) => -s.behindMm * v) as Vec3)).subtract(seat));
       if (own(behind.subtract(whole)).volume() > Math.max(0.05, 0.02 * behind.volume())) { why = 'The rest has no room behind it for a flat back.'; continue; }
-      const sunk = seatMm ? own(own(plug.trimByPlane(w, floor)).trimByPlane([-w[0], -w[1], -w[2]], -low)) : null, sits = sunk ? own(sunk.intersect(whole)).volume() / sunk.volume() : 0;
+      const sunk = seatMm ? own(own(plug.trimByPlane(w, floor)).trimByPlane([-w[0], -w[1], -w[2]], -foot)) : null, sits = sunk ? own(sunk.intersect(whole)).volume() / sunk.volume() : 0;
       const clean = own(plug.trimByPlane(w, floor)), fill = own(clean.intersect(shadow(floor)));
       const hidden = [...new Set(read(own(left.intersect(room)), originalId).source)].filter((t) => t >= 0);
       return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2 } };

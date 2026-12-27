@@ -78,8 +78,9 @@ describe('the flat back of a small part', () => {
 
   it('goes on one way only: turned by half a petal it does not go into its seat', () => {
     const { model, chosen } = flowerModel(), { parts: [part, rest] } = cutFlatBack(engine, model, chosen, sizes, D.heldBy);
-    const meet = (deg: number): number => solidOf(part!.mesh).rotate([0, 0, deg]).intersect(solidOf(rest!.mesh)).volume();
-    expect(meet(36)).toBeGreaterThan(4);
+    const meet = (deg: number, out = 0): number => solidOf(part!.mesh).rotate([0, 0, deg]).translate([0, 0, out]).intersect(solidOf(rest!.mesh)).volume();
+    // Turned so it stands off by more than half the seat: that far out it still meets the rest.
+    expect(meet(36, 0.4)).toBeGreaterThan(0.5);
     // By a fifth of a turn this one, with five petals nearly alike, fits again but for the corners of their triangles.
     expect(meet(72)).toBeLessThan(0.1 * meet(36));
   });
