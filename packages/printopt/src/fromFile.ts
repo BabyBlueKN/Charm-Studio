@@ -22,6 +22,23 @@ export function fileInUse(project: Project): FilePrintSettings | null {
 /** Settings are there and wanted, but a cookie part keeps them from being used. */
 export const fileHeldBack = (project: Project): FilePrintSettings | null => (project.printing.fromFile?.use && !fileInUse(project) ? project.printing.fromFile : null);
 
+/** The materials a part is printed with, sorted: its own and those of its painted colours. */
+export function materialsOf(filaments: Project['printing']['filaments'], n: SceneNode): string[] {
+  const type = (id: string | null | undefined): string => (filaments.find((f) => f.id === id) ?? filaments[0])?.type ?? '';
+  return [...new Set([type(n.filamentId), ...(n.kind === 'mesh' ? n.paint?.colours ?? [] : []).map((c) => type(c.filamentId))])].sort();
+}
+/**
+ * Whether the part and the support that touches it are still of the materials they had when the file was opened. `settings`: what counts for it now.
+ * Designs saved before that was remembered, and parts cut since: only what can be seen, a filament that is gone or one of the part's own material.
+ */
+function remade(project: Project, file: FilePrintSettings, n: SceneNode, settings: Settings): boolean {
+  const BY = 'support_interface_filament', f = n.filePrint, slots = project.printing.filaments, was = String(f?.settings?.[BY] ?? file.settings[BY] ?? '0'), slot = slots.find((s) => s.id === was), now = slot?.type, mine = materialsOf(slots, n);
+  if (was !== '0' && (!slot || String(settings[BY] ?? '0') === '0' || (file.types && now !== file.types[was]))) return true;
+  // A filament made for support has the type of what it is made for.
+  if (!file.types || !f?.types) return !!slot && !/support/i.test(slot.name) && mine.some((m) => m.split('-')[0] === slot.type.split('-')[0]);
+  return mine.join() !== f.types.join();
+}
+
 /** Standing as it was opened, with the height it had: settings for a range of heights still fit. */
 function asOpened(n: SceneNode, f: FilePartSettings, heightMm: number): boolean {
   const level = (deg: number) => Math.abs(deg - 360 * Math.round(deg / 360)) < 1e-6;
@@ -258,7 +275,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
       objects: plans,
       nozzle: null,
       notes: [],
-      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates, flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
+      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates, remade: objects.filter((o, i) => remade(project, file, node(o.id), { ...globalSettings, ...plans[i]!.settings })).map((o) => o.id), flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
     },
   };
 }

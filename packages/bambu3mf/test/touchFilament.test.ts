@@ -66,6 +66,27 @@ describe('support whose contact is of another material', () => {
     const { r } = make([block('A', 110), block('B', 110), block('C', 110), block('D', 110)], { touch: 3 });
     expect(r).toMatchObject({ given: [1, 3], plates: [[1, 2], [1, 2], [1, 2], [1, 2]] });
   });
+  /** What each object of the file says about rinsing inside it, or what the file says for all. */
+  const rinsed = ({ all, text }: ReturnType<typeof make>): string[] => text.split('<object id=').slice(1).map((o) => /key="flush_into_infill" value="([^"]+)"/.exec(o)?.[1] ?? String(all['flush_into_infill']));
+  it('never rinses a mix of two materials into a part, and leaves it on where they do not share a nozzle', () => {
+    const own = { flush_into_infill: '1' }, painted = [block('Body', 30, 1, { paint: two })];
+    expect(rinsed(make(painted, { own }))).toEqual(['1']);
+    expect(rinsed(make(painted, { own, touch: 3 }))).toEqual(['0']);
+    expect(rinsed(make([block('Body', 30)], { own, touch: 3, printerId: 'N6' }))).toEqual(['1']);
+    // The plate beside it has no PETG.
+    expect(rinsed(make([block('Held', 130, 1, { paint: two }), block('Own support', 130, 1, { paint: two, support: false })], { own, touch: 3 })).sort()).toEqual(['0', '1']);
+  });
+  it('is one of the filaments that the print needs', () => {
+    const { r } = make([block('Body', 30)], { touch: 3, estimate: true });
+    expect((r as unknown as { needs: { of: { name: string }; grams: number }[] }).needs).toMatchObject([{ of: { name: white.name } }, { of: { name: petg.name }, grams: 0 }]);
+  });
+  it('keeps layers even only on plates where it is used', () => {
+    const shaped = (parts: FigurePart[]): number => { const z = unzipSync(make(parts, { touch: 3, own: { follow_layers: '1' } }).r.bytes)['Metadata/layer_heights_profile.txt']; return z ? strFromU8(z).trim().split('\n').length : 0; };
+    const held = (size: number) => block('Held', size), free = (size: number) => block('Own support', size, 1, { support: false });
+    expect(shaped([held(130), free(130)])).toBe(1);
+    expect(shaped([held(30), free(30)])).toBe(0);
+    expect(shaped([held(130)])).toBe(0);
+  });
   it('changes nothing without it', () => {
     const { all } = make([block('Body', 30)]);
     expect(Number(all['support_top_z_distance'])).toBeGreaterThan(0);

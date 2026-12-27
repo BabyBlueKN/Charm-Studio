@@ -73,7 +73,8 @@ export const SupportRows = ({ h, contact }: { h: SettingsHost; contact?: boolean
   </details>
 ) : null; };
 /** Where a plate has several colours. `tower`: whether Bambu Studio would make one, which it never does part by part. */
-export const ChangeRows = ({ h, tower }: { h: SettingsHost; tower: boolean }) => (h.base && h.plan ? <>{tower && <SwitchRow h={h} k="enable_prime_tower" />}<SwitchRow h={h} k="flush_into_infill" /></> : null);
+/** `stops`: why nothing is rinsed out inside the parts, on some plates or on all. */
+export const ChangeRows = ({ h, tower, stops }: { h: SettingsHost; tower: boolean; stops?: { all: boolean; why: string } | null }) => (h.base && h.plan ? <>{tower && <SwitchRow h={h} k="enable_prime_tower" />}<SwitchRow h={h} k="flush_into_infill" note={stops?.why ?? null} off={!!stops?.all} /></> : null);
 
 const at = (id: string): string => `[data-testid="${id}"]`;
 /**

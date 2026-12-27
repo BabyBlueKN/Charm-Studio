@@ -140,15 +140,15 @@ export function ChoiceRow({ h, k, part = null, only }: RowOf & { only?: readonly
     </Row>
   );
 }
-/** On or off. `note`: a few words before the switch, such as what it takes. */
-export function SwitchRow({ h, k, part = null, note }: RowOf & { note?: string | null }) {
+/** On or off. `note`: a few words before the switch, such as what it takes. `off`: it cannot be on now, and the note says why. */
+export function SwitchRow({ h, k, part = null, note, off = false }: RowOf & { note?: string | null; off?: boolean }) {
   const id = useId(), w = WORDS[k], start = startOf(h, k, part), on = valueOf(h, k, part) === '1';
   return (
     <Row h={h} k={k} part={part} start={start}>
       <div className="print-row">
         <span><label htmlFor={id}>{w.label}</label><HelpMark what={w.label}>{helpOf(k)}</HelpMark></span>
         {note && <span className="print-set-note" id={`${id}-note`} data-testid={`${idOf(k, part)}-note`}>{note}</span>}
-        <input id={id} type="checkbox" checked={on} disabled={h.disabled} {...(note && { 'aria-describedby': `${id}-note` })} data-testid={`${idOf(k, part)}-value`} onChange={(e) => { const to = e.target.checked ? '1' : '0'; h.change(part, k, to === start ? null : to); }} />
+        <input id={id} type="checkbox" checked={on && !off} disabled={h.disabled || off} {...(note && { 'aria-describedby': `${id}-note` })} data-testid={`${idOf(k, part)}-value`} onChange={(e) => { const to = e.target.checked ? '1' : '0'; h.change(part, k, to === start ? null : to); }} />
       </div>
     </Row>
   );

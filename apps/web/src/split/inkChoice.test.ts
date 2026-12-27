@@ -9,6 +9,7 @@ const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: 
 vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
 const { joinedNow, joinInks, joinSupport, setInks, splitJob, undoJoin, useInks } = await import('./inkChoice');
 const { useSplitPrinter } = await import('./plates');
+const { useOwned } = await import('../printing/ownedFilaments');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
   const first = { '#111111': { productId: 'a', colour: 'Red' } };
@@ -77,7 +78,11 @@ it('takes a roll of another material for the contact of the support, and none th
   useSplitPrinter.setState({ id: 'N2S' });
   setInks({ left: [], painted: true, contact: null });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })!.contact).toBeUndefined();
+  // Chosen, but no longer at home: the file does without it too.
   setInks({ contact: roll(petg) });
+  useOwned.setState({ list: [] });
+  expect(splitJob(bambuCatalog, plan, { order: 'layers' })!.contact).toBeUndefined();
+  useOwned.setState({ list: [roll(petg), roll(pla)] as never });
   const job = splitJob(bambuCatalog, plan, { order: 'layers' })!;
   expect(job.contact).toBe(3);
   expect(job.filaments[2]).toMatchObject({ productId: petg.id, type: 'PETG' });

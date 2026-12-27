@@ -34,6 +34,7 @@ import type { ShownPiece } from './plates';
 import { printColourWith, useDesignPrint } from './designSource';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
+import { rinseStops } from '../printing/contact';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
 import { useBase, type SettingsHost } from './SettingRows';
 
@@ -109,7 +110,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         </Group>
       )}
       <Group title="Order and support">
-        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
+        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} stops={rinseStops(plates.shown.plates, (n) => project.printing.filaments[n - 1]?.type)} />} />
         {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
       </Group>
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}

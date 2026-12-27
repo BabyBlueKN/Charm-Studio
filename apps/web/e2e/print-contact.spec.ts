@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
+import { sampleCode } from '../src/printing/layersSample';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
 
@@ -63,6 +64,7 @@ test('a roll of PETG at home can be the contact of the support: in the lists, in
   await pick.selectOption({ index: 1 });
   await laid(page);
   await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time and plastic', { timeout: 90_000 });
+  await expect(id(page, 'print-contact-note')).toContainText('Best with two nozzles, as on an X2D.');
   await expect(id(page, 'print-contact-note')).toContainText('Not yet proven by a print');
   await expect(id(page, 'goes-where')).toContainText('PETG HF, Black');
   // The gap, the layers and their lines belong to it now.
@@ -86,6 +88,45 @@ test('a roll of PETG at home can be the contact of the support: in the lists, in
   await expect(pick).toHaveCount(0);
   await laid(page);
   expect((await saved(page)).all['filament_type']).toEqual(['PLA']);
+});
+
+test('sliced figures go when the contact is switched on or off, layers that follow the shape say why not, and a roll that is gone is not used', async ({ page }) => {
+  test.setTimeout(400_000);
+  // A stand-in for the owner's server.
+  await page.context().route('**/__charm_status', (r) => r.fulfill({ json: { slicer: true } }));
+  await page.context().route(/\/__charm_slicer/, (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/stop')) return r.fulfill({ json: { state: 'stopped', of: 1, plates: [] } });
+    if (r.request().method() === 'POST') return r.fulfill({ status: 202, json: { job: 'c'.repeat(32) } });
+    return path.endsWith('/1') ? r.fulfill({ body: Buffer.from(sampleCode()), contentType: 'application/octet-stream' }) : r.fulfill({ json: { state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] } });
+  });
+  await open(page, [WHITE, PETG]);
+  const pick = id(page, 'print-contact'), note = id(page, 'print-quality-balanced-note'), slice = async () => {
+    await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
+    await id(page, 'layers-show').click();
+    await expect(page.locator('[data-testid=layers-stage][data-old=false]')).toHaveCount(1, { timeout: 90_000 });
+    await expect(note).not.toContainText('≈');
+  };
+  await expect(note).toContainText('≈', { timeout: 90_000 });
+  await slice();
+  await pick.selectOption({ index: 1 });
+  await expect(note).toContainText('≈', { timeout: 90_000 });
+  await expect(id(page, 'set-follow_layers-note')).toHaveText('not with contact layers');
+  await slice();
+  await pick.selectOption('');
+  await expect(note).toContainText('≈', { timeout: 90_000 });
+  // Chosen again, and then the roll is taken off the list.
+  await pick.selectOption({ index: 1 });
+  await id(page, 'tab-inventory').click();
+  const gone = id(page, 'stock-row').filter({ hasText: 'PETG HF' });
+  await gone.getByTestId('stock-open').click();
+  await gone.getByTestId('stock-remove').click();
+  await expect(id(page, 'stock-row')).toHaveCount(1);
+  await id(page, 'tab-print').click();
+  await expect(pick).toHaveCount(0);
+  const { all } = await saved(page);
+  expect(all['filament_type']).toEqual(['PLA']);
+  expect(Number(all['support_top_z_distance'])).toBeGreaterThan(0);
 });
 
 test('without such a roll it is not offered', async ({ page }) => {

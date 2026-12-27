@@ -18,6 +18,9 @@ export function mayTouch(touch: string, parts: readonly string[]): boolean {
 /** All that belongs together: `n` is the number of the filament in the file. */
 export const touchSettings = (n: number): Record<string, string> => ({ ...touchFilamentDefaults.settings, [BY]: String(n) });
 
+/** Whether these filaments are of materials that must not get into each other. */
+export const mixes = (types: readonly string[]): boolean => new Set(types.map((t) => materialOf(t) ?? t)).size > 1;
+
 const on = (o: Readonly<Config>, all: Readonly<Config>): boolean => String(o.enable_support ?? all.enable_support ?? '0') === '1';
 /** The filament of the top layers of the support, by the settings that count. 0: that of the part. */
 export const touchNumber = (all: Readonly<Config>): number => Number(all[BY] ?? 0) || 0;
@@ -28,7 +31,7 @@ export const touchedHere = (objects: readonly { settings: Readonly<Config> }[], 
  * No support without a gap below a part of the same material, whoever asked for it: the gap of the profile is put back. `types`: the materials of
  * the file's filaments, in order; `inks`: the filaments each object prints with. Returns what was changed.
  */
-export function keepGap(all: Config, objects: readonly { settings: Config; ranges: readonly { settings: Config }[]; inks: readonly number[] }[], profile: Readonly<Config>, types: readonly string[]): boolean {
+export function keepGap(all: Config, objects: readonly { settings: Config; ranges: readonly { settings: Config }[]; inks: readonly number[] }[], profile: Readonly<Config>, types: readonly string[], some = false): boolean {
   const least = touchFilamentDefaults.sameLeastMm, usual = Number(profile[GAP]) >= least ? String(profile[GAP]) : touchFilamentDefaults.sameUsualMm, none = (v: unknown): boolean => v !== undefined && !(Number.parseFloat(String(v)) >= least);
   let changed = false, kept = false;
   for (const o of objects) {
@@ -38,7 +41,7 @@ export function keepGap(all: Config, objects: readonly { settings: Config; range
     for (const s of [o.settings, ...o.ranges.map((r) => r.settings)]) if (none(s[GAP])) { s[GAP] = usual; changed = true; }
     if (o.settings[GAP] === undefined && none(all[GAP] ?? profile[GAP] ?? usual)) { o.settings[GAP] = usual; changed = true; }
   }
-  // What the file says for all is what a part added later in Bambu Studio gets.
-  if (!kept && none(all[GAP])) { all[GAP] = usual; changed = true; }
+  // What the file says for all is what a part added later in Bambu Studio gets. `some`: there are others, that keep it.
+  if (!some && !kept && none(all[GAP])) { all[GAP] = usual; changed = true; }
   return changed;
 }

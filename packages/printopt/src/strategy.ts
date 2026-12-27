@@ -105,6 +105,8 @@ export interface FilePlan {
   /** By place of the plate. Filaments and nozzles are numbers from 1. */
   plates: FilePlatePlan[];
   flush: { matrix: string[]; multiplier?: string[] } | null;
+  /** Parts whose material, or that of the support touching them, is another one than when the file was opened: the gap of the maker may not fit any more. */
+  remade: string[];
 }
 
 export interface FilePlatePlan {
