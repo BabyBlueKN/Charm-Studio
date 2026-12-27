@@ -1,6 +1,7 @@
 /** W-61: three workspaces, each with its own row of open designs; tools left, objects and their properties right. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { openIn } from './openIn';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(150_000);
@@ -219,7 +220,7 @@ test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ pa
   await shot(page, 'splitter-start');
   await page.getByTestId('tab-cookie').click();
   await heart(page);
-  await page.getByTestId('tab-splitter').click();
+  await openIn(page, 'splitter');
   await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).locator('.tree-label').click();
   await expect(page.getByTestId('cut-x')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('cut-y').click();
@@ -255,7 +256,7 @@ test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ pa
 test('3D Splitter: a heart is cut twice, and a cut that would spoil a part is refused and changes nothing', async ({ page }) => {
   await start(page, 'cookie');
   await heart(page);
-  await page.getByTestId('tab-splitter').click();
+  await openIn(page, 'splitter');
   const choose = (name: string) => page.locator('.tree-row').filter({ hasText: name }).first().locator('.tree-label').click(), go = page.getByTestId('cut-go');
   const volumes = () => page.evaluate(`(() => { const c = (${cs})(), r = c.useApp.getState().results; return c.docStore.project.rootIds.filter((id) => c.docStore.project.nodes[id].name.includes('stamp')).map((id) => r.get(id)?.error ?? r.get(id)?.volume); })()`) as Promise<number[]>;
   await choose('Heart stamp');
@@ -324,7 +325,7 @@ test('Escape in the name keeps the old one; Move works in the 3D Splitter, which
   await expect(page.locator('.tree-row.selected .tree-label')).toHaveText('Heart stamp');
   expect(await names(page)).toEqual(['Heart stamp', 'Heart cutter']);
   await page.getByTestId('view-2d').click();
-  await page.getByTestId('tab-splitter').click();
+  await openIn(page, 'splitter');
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
   await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).locator('.tree-label').click();
   await expect(page.getByTestId('cut-go')).toBeVisible();
