@@ -48,6 +48,8 @@ and every kept design and model opens again. The code before broke that rule in 
 review the orders also have several models, hidden ones, a new size, and another window that keeps something at the moment a model is read,
 and what is in both tabs is compared after every way back: that finds both faults of that review on the code before, which the first
 version did not, as it never had two models and only looked for what was gone, not for what was there twice. The kernel is a stand-in there: exact shapes are boxes.
+After a fourth review models with print settings are in the orders too: all ten groups fail on the code before, as do the six direct tests for
+it, and all pass now. `ownSettings.test.ts` fails when a mesh part gets a field that nobody decided about.
 
 Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
