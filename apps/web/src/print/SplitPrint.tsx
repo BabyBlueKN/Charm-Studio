@@ -23,6 +23,7 @@ import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { figureCostInWorker } from '../export/client';
 import { putPiece } from '../printing/purgePlaces';
+import { jobId } from '../inventory/waiting';
 import { useNeeds } from '../inventory/NeedLine';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
@@ -101,7 +102,6 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
     return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.keys), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }) });
   } });
-  const needs = useNeeds(costs[wayId(row, way.strategy)], subject);
   // The prime tower and the purge pieces have outside walls too.
   const more = printEstimateDefaults.gloss[painted ? 'painted' : 'plain'];
   const post: PostFix = (tip) => {
@@ -132,6 +132,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   // Another set of parts keeps the plates of the one before until its own are there: those are not shared.
   const sharedParts = useMemo(() => { const all = plates.keys.map((key) => now.parts.find((p) => p.key === key)); return all.length === now.parts.length && all.every((p) => !!p) ? all.map((p) => ({ key: p!.key, name: partNamed(s, p!) })) : []; }, [plates.keys, now, s.names]); // eslint-disable-line react-hooks/exhaustive-deps
   const sharing = useSharing({ catalog, plan: plates.problem ? null : plan, printer, subject, lookKey: plates.key, stamp: of, parts: sharedParts, places: plates.places, printers });
+  // Saving takes the place of the file for this printer alone; one that waits for another printer still needs its filament.
+  const needs = useNeeds(costs[wayId(row, way.strategy)], sharing.on || !printer ? subject : jobId(subject, printer));
   if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
   if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
 

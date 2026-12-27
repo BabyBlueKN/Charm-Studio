@@ -245,6 +245,9 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   expect(both.map((f) => f.printer)).toEqual(['Bambu Lab A1 0.4 nozzle', 'Bambu Lab X2D 0.4 nozzle']);
   expect(both[0]!.name).not.toBe(both[1]!.name);
   expect(both.flatMap((f) => f.parts).sort()).toEqual(whole);
+  // Both wait to be printed: that of the A1 took the place of the whole one before, and the other stands beside it.
+  await expect(id(page, 'wait-one')).toHaveText([/Saved, not printed yet: (A1|X2D)/, /Saved, not printed yet: (A1|X2D)/]);
+  for (const name of ['A1', 'X2D']) await expect(id(page, 'wait-one').filter({ hasText: `: ${name}` })).toHaveCount(1);
   await sides.nth(0).getByTestId('two-move').first().click();
   await expect(sides.nth(0).getByTestId('two-part')).toHaveCount(a - 1);
   await expect(sides.nth(1).getByTestId('two-part')).toHaveCount(b + 1);
