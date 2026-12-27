@@ -274,6 +274,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       if (y > y1) y1 = y;
       if (z < z0) z0 = z;
     }
+    // The lowest solid part stands on the plate: the foot of a support may reach below the main part.
+    if (!mesh.origin) for (const e of inp.extra?.get(id) ?? []) if (!e.kind || e.kind === 'normal_part') for (let i = 2; i < e.mesh.positions.length; i += 3) z0 = Math.min(z0, e.mesh.positions[i]!);
     // An object of an opened file keeps its own frame, so what belongs to places on it still fits.
     const [cx, cy, cz] = mesh.origin ?? [(x0 + x1) / 2, (y0 + y1) / 2, z0];
     const moved = (positions: ArrayLike<number>) => {
