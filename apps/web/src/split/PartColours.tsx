@@ -3,7 +3,7 @@ import { Droplet } from 'lucide-react';
 import { helpLines, HelpMark } from '../ui/HelpMark';
 import { cleanShapes, setCleanColours, setOneColour, useClean } from './cleanParts';
 import { inOneColour } from './colourAsk';
-import { useModel } from './model';
+import { partNamed, selectPart, useModel } from './model';
 
 export function CleanColoursBox() {
   const coloured = useModel((s) => !!s.info?.coloured), on = useModel((s) => s.tidyColours.on), busy = useModel((s) => !!s.busy), several = useModel((s) => s.now.parts.length > 1), failed = useClean((c) => c.failed);
@@ -12,11 +12,19 @@ export function CleanColoursBox() {
     <>
       <label className="check clean-colors">
         <input type="checkbox" checked={on} disabled={busy} data-testid="clean-colors" onChange={(e) => setCleanColours(e.target.checked)} /> Clean up colors after cutting{' '}
-        <HelpMark name="What does cleaning up colors do?">{helpLines('Streaks that a part leaves behind take the color around them, and a part of one color gets that color all over.', 'Only the colors change, never the shape. You can switch it on and off at any time, also after cutting.', several && 'To make one part a single color, press the drop beside it in the list.')}</HelpMark>
+        <HelpMark name="What does cleaning up colors do?">{helpLines('Streaks that a part leaves behind take the color around them, and a part of one color gets that color all over.', 'Only the colors change, never the shape. You can switch it on and off at any time, also after cutting.', several && 'To make one part a single color, press the drop beside it in the list.', 'What stands out of a part is not painted over: it can be an earring, or a lash that the cut left behind. Then correct the cut, or press the drop.')}</HelpMark>
       </label>
+      <LeftOn />
       {failed && several && <p className="hint" role="alert">The colors could not be cleaned up. The parts show as they were cut.</p>}
     </>
   );
+}
+
+/** What stands out of a part in the colour of the one beside it: an earring, or a lash the cut left. No paint, so it stays, and is named here for the cut to be corrected. */
+function LeftOn() {
+  const s = useModel(), { about, of } = useClean(), on = s.tidyColours.on && of === s.now && about ? s.now.parts.filter((p) => about[p.key]?.left.length && !inOneColour(s.tidyColours, p.key)) : [];
+  if (!on.length) return null;
+  return <p className="hint" data-testid="left-on">Kept, as it stands out in the color of a part beside it: {on.map((p, i) => <span key={p.key}>{i > 0 && ', '}<button type="button" className="link-btn" onClick={() => selectPart(p.key)}>{partNamed(s, p)}</button></span>)}.</p>;
 }
 
 const MOST = 5;

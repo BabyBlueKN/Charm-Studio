@@ -310,7 +310,8 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
   let recolouredMm2 = 0;
   if (one) {
     for (let i = 0; i < n; i++) { shown[s.of[i]!] = best; recolouredMm2 += s.area[i]!; }
-    return { shown, raised, colours: [{ rgb: [0, 1, 2].map((k) => rgb[3 * likeOf(best) + k]!) as Vec3, share: 1 }], one, main: best, recolouredMm2 };
+    // What stands out in the colour of the part itself is no piece of another one.
+    return { shown, raised: [], colours: [{ rgb: [0, 1, 2].map((k) => rgb[3 * likeOf(best) + k]!) as Vec3, share: 1 }], one, main: best, recolouredMm2 };
   }
   const lend = lender(s, now, colours, mixed, D), shownAs = (i: number): void => { shown[s.of[i]!] = lend(i); recolouredMm2 += s.area[i]!; };
   /** A faint tint of what lay beside the cut, too little to be a colour of its own. */

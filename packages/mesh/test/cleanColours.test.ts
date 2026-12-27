@@ -50,7 +50,7 @@ const faceWith = (m: Model, more: (x: number, y: number) => Rgb | null, eyePaint
 
 describe('the colours of the parts after a cut', () => {
   it('takes the dark rim and its pale mixes off the face, and skin off the eye', () => {
-    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : r(x, y) < 4.8 ? mix(SKIN, DARK, 0.5) : r(x, y) < 5.4 ? mix(SKIN, DARK, 0.08) : null), (x, y) => (x > 3.2 ? SKIN : DARK)), [a, b] = m.clean(face, eye);
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : r(x, y) < 4.8 ? mix(SKIN, DARK, 0.5) : r(x, y) < 5.4 ? mix(SKIN, DARK, 0.08) : null), (x) => (x > 3.2 ? SKIN : DARK)), [a, b] = m.clean(face, eye);
     for (const d of [4.2, 4.6, 5.1, 8]) near(m.at(face, a!, d, 0), SKIN, 8);
     near(m.at(eye, b!, 3.6, 0), DARK);
     expect([a!.one, b!.one]).toEqual([true, true]);
