@@ -6,6 +6,11 @@
 - "With Claude or Codex": an assistant on the owner's computer can read the list and propose filaments or grams (`filament_list`, `filament_propose`). They land in the same table. It cannot change the list.
 - Filament estimate: flushing by pairs of colours, flushing in turns on two nozzles as the slicer does it, and support. The warning "over 110 g" is gone, since figures in three or more colours now have an estimate like the others.
 - "Printed" says which roll is running low now, with the grams left.
+- The list of filaments is checked before it is written: more than 2000 filaments, or more than 99 rolls of one, is refused in plain words. The last good list is kept beside it, and comes back if the list cannot be read.
+- A row that was read stays ticked when only its price is in question ("one roll, or all three?"). It is off when the filament, the colour, the rolls or the weight is in doubt.
+- Approved grams change only the grams of that row. A row that changed meanwhile is asked about again. Rolls of another weight are a row of their own, and two orders of the same filament stay two purchases.
+- Pictures are measured before they are opened, and read off the main thread. Weights such as "1,000 g" are read right.
+- Several small uses of one spool are added before they are rounded, and "Running low" is said once.
 - New packages, served with the app and loaded only when a picture is read: tesseract.js, its core and the English data (Apache-2.0).
 
 ## Test results
@@ -14,4 +19,5 @@
 
 - Estimate against Bambu Studio's command line, sliced and not printed. Three plain shapes on the X2D, one after another: 107 g before, 279 g now, 307 g sliced (65 % too low, now 9 %). Together: 7 % too low. A1: 2 % too low one after another, 2 % too high together. 86 plates of figures on the X2D, together: one filament 11 % too low, now 6 %; two 9 %, now 7 %; three or more 29 %, now 11 %. Single plates over 10 g are still up to 37 % too low. 13 plates of figures one after another: 21 to 36 % too high, where solids overlap. Four cookie sets: 7 % too low to 7 % too high. The support numbers were fitted on the same plates. Nothing was weighed.
 - Reading 41 made-up order pictures: 140 of 148 rows wholly right, 2 partly, 6 missed, 4 too many, none wrong without a mark. Most of these pictures were used to improve the reader. At the first try new sets gave 21 of 40, 5 of 14 and 6 of 7. No real order was measured.
+- Saved 3MF files, before this branch and after, with the clock fixed: 24 files byte for byte the same (eight of cookie sets, eight of plain shapes, eight of a figure in parts).
 - The assistant's tools through the real companion and the built app: list, propose, check, add and new grams work. This check found that a paired window was refused on the new route; it is put right and has a test.

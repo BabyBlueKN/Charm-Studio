@@ -46,6 +46,13 @@ One number of grams for each filament: whole rolls are full, the rest is the ope
 - More grams than the rolls hold makes it more rolls.
 - A new roll has 1000 g (the owner, 2026-12-24) unless the row says otherwise.
 
+## The list never becomes one that cannot be opened
+
+- Before anything is written, the whole result is checked with the same reader that opens it (`stock.ts`, `keep`). A list with more than 2000 filaments, or a filament with more than 99 rolls, is refused in plain words and nothing changes.
+- The last good list stays beside the new one in the browser. If the list cannot be read when the app opens, that one comes back and the page says so; the unreadable one is kept too, and never shown as an empty list.
+- Of the removed rows the newest 5000 are remembered, enough for a phone that was off for a long time.
+- Two rolls with a different full weight (250 g and 1 kg) are two rows, since one row has one weight for a roll.
+
 ## Filaments the catalogue does not know
 
 They are kept and can be chosen in every picker. They print with Bambu Studio's general settings for their material, and the page says so. If only the colour is unknown, they print with the settings of that product. A material without general settings in Bambu Studio (or none) stays on the list but cannot be chosen for a print, which the row says.
@@ -94,7 +101,9 @@ So "Tight" has a margin (`printEstimateDefaults.off`): a fifth and at least 3 g 
 
 ## From a picture
 
-A screenshot of an order, a receipt, a packing slip or a label: chosen, dropped, pasted or taken with the camera, up to ten at once. It is read on the owner's own device by tesseract.js, which is served with the app and loaded only when a picture is read. The picture is not sent anywhere and not kept. `ocr.ts` turns it into words with their places, `pictureRows.ts` turns those into rows (no browser needed, tested by itself), and the check table shows the cut-out beside each row. Every row with a doubt is marked and off.
+A screenshot of an order, a receipt, a packing slip or a label: chosen, dropped, pasted or taken with the camera, up to ten at once. It is read on the owner's own device by tesseract.js, which is served with the app and loaded only when a picture is read. The picture is not sent anywhere and not kept. `ocr.ts` turns it into words with their places, `pictureRows.ts` turns those into rows (no browser needed, tested by itself), and the check table shows the cut-out beside each row. A row is marked and off when the filament, its colour, the number of rolls or the weight is in doubt. If only the price is ("one roll, or all three?"), the question stands beside the row and the row stays ticked.
+
+The size of a picture is read from its first bytes, before it is opened: over 50 million points or 32 000 on a side is refused. The work is off the main thread (`picture.worker.ts`), and Stop ends it at once. The same picture twice counts once; the same filament twice in one order is added up, and in two orders stays two purchases.
 
 Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, dark mode, photos at an angle; `e2e/orderPictures.ts`), 2.4 to 7 seconds each:
 
@@ -109,7 +118,7 @@ The first line is therefore not what to expect of a new shop: a layout it has no
 
 ## With Claude or Codex
 
-The assistant on the owner's computer has two tools (`filament_list`, `filament_propose`; [CHARM_ASSISTANT.md](../CHARM_ASSISTANT.md), "The Inventory"). It reads the names, colours, rolls and grams, not the prices, shops or notes, and only while "Let it read my list and propose filaments" is on. What it proposes, new filaments or other grams, opens in the same check table. It cannot change the list. It works in the window of `npm run mcp`, not in the hosted app, which has no assistant; that window keeps its own list.
+The assistant on the owner's computer has two tools (`filament_list`, `filament_propose`; [CHARM_ASSISTANT.md](../CHARM_ASSISTANT.md), "The Inventory"). It reads the names, colours, rolls and grams, not the prices, shops or notes, and only while "Let it read my list and propose filaments" is on. What it proposes, new filaments or other grams, opens in the same check table. Approved grams change the grams of exactly that row and nothing else; if the row changed after the assistant read it, the table says so and asks again. It cannot change the list. It works in the window of `npm run mcp`, not in the hosted app, which has no assistant; that window keeps its own list.
 
 ## After printing
 
