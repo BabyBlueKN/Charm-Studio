@@ -5,7 +5,11 @@
 - "Split it for me" shows the parts of the plan at once as pieces that can be pulled apart, before anything is cut. The view says that edges and pegs are not final.
 - Corrections in "Go over the parts" renew only the pieces they touch.
 - "Cut it" makes the exact parts. Each takes the place of its preview as soon as it is ready, with a count such as "4 of 12 parts ready".
-- Stop during the cut brings the plan and its preview back, and nothing is cut. It takes effect once the part being cut is done. Before, the parts cut so far stayed and the plan was gone.
+- Cutting a plan is one operation. Stop, a failure or closing the page during it leaves the plan and the model as they were: nothing is stored on the way, and what could be redone before still can. Stop is asked after every step of the cut. Before, the parts cut so far stayed or were stored, and the plan was gone.
+- Corrections on pieces that are pulled apart reach the surface that is seen, also where another part stood before it. On a closing face the app says that this is the inside of the part.
+- A part that comes as several pieces is shown as several. The note says that the number of parts is not final either.
+- The exact parts keep the colours of the plan, and the switch for the colours stays as it was set.
+- The picture in the list of models is never one of a preview.
 - A preview cannot be saved or printed, and the app says why.
 
 ## Test results

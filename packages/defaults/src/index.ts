@@ -85,7 +85,7 @@ export const splitterDefaults = {
    * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
    * stand apart at first.
    */
-  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 0.4 },
+  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 0.4, crumb: 0.002 },
   /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).

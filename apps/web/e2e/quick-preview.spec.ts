@@ -42,7 +42,7 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   await side(page, 'cut', 'model-auto');
   await id(page, 'auto-plan').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
-  await expect(id(page, 'quick-note')).toContainText('edges and pegs are not final', { timeout: 60_000 });
+  await expect(id(page, 'quick-note')).toContainText('edges, pegs and the number of parts are not final', { timeout: 60_000 });
   const first = await quick(page);
   expect(first.shown).toBe(true);
   expect(first.parts).toBe(1);

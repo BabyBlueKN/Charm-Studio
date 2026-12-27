@@ -42,7 +42,7 @@ import type { Health } from './worker';
 
 import { colourName, connectorLine, groupWords } from './clean';
 import { partTints } from './apart';
-import { quickItems, quickShown } from './quick';
+import { quickItems, quickPieceOf, quickShown } from './quick';
 import './split.css';
 
 /** The support made with a part, as a thing of its own in the 3D view. */
@@ -142,8 +142,8 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!walkSpot(from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (_, eye, ways) => { if (!walkStroke(eye, ways)) touchStroke(eye, ways); },
+        onSpot: (id, from, way) => { if (!walkSpot(from, way, quickPieceOf(id)) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onBrush: (id, eye, ways) => { if (!walkStroke(eye, ways, quickPieceOf(id))) touchStroke(eye, ways); },
         onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
@@ -309,7 +309,7 @@ function QuickNote() {
   if (!on) return null;
   return (
     <div className="quick-note" data-testid="quick-note">
-      <span>Quick preview: edges and pegs are not final</span>
+      <span>Quick preview: edges, pegs and the number of parts are not final</span>
       <HelpMark what="the quick preview">{soFar ? 'Each part gives way to its exact one as soon as that is ready. The preview stays to look at meanwhile.' : 'It shows how the model comes apart. Put parts right with “Go over the parts”. “Cut it” then makes the exact parts, with smooth edges and pegs. A preview cannot be saved or printed.'}</HelpMark>
       {soFar && <strong data-testid="quick-count">{ready} of {soFar.of} {soFar.of === 1 ? 'part' : 'parts'} ready</strong>}
     </div>

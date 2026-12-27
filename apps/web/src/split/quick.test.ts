@@ -2,7 +2,9 @@
 import { expect, it, vi } from 'vitest';
 import { connect, packChoice, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
-import { BODY, quickPieces } from './quickPieces';
+import { BODY, quickPieces, skinOfPiece } from './quickPieces';
+import { partTints, planTints, rgbOf } from './apart';
+import { planFix } from './planFixJob';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.stubGlobal('window', { setTimeout, clearTimeout });
@@ -28,6 +30,40 @@ it('knows a part by its id: at another place in the plan it is the same, and one
   const less = quickPieces(mesh, ['', hat], ['b', 'a'], turned.held);
   expect(less.pieces.map((p) => p.id)).toEqual([BODY]);
   expect(less.ids.sort()).toEqual(['a', BODY]);
+});
+
+it('shows a part that comes as several pieces as several, each with a way of its own to its skin', () => {
+  const both = pick((z) => Math.abs(z) > 12), r = quickPieces(mesh, [both], ['a'], null), at = (p: { mesh: { positions: Float32Array } }): number => Math.sign(p.mesh.positions[2]!);
+  expect(r.pieces.map((p) => p.id).sort()).toEqual(['a', 'a~2', BODY]);
+  expect(r.ids.sort()).toEqual(['a', 'a~2', BODY]);
+  const [one, two] = ['a', 'a~2'].map((id) => r.pieces.find((p) => p.id === id)!);
+  expect(at(one!)).toBe(-at(two!));
+  for (const p of [one!, two!]) {
+    const skin = skinOfPiece(r.held, p.id)!;
+    expect([...skin.keys()].filter((t) => skin[t])).toEqual([...p.mesh.source].filter((s) => s >= 0));
+  }
+  expect(skinOfPiece(r.held, 'a~3')).toBeUndefined();
+  // Kept when only another part changes.
+  const next = quickPieces(mesh, [both, pick((z) => Math.abs(z) < 2)], ['a', 'b'], r.held);
+  expect(next.ids).toContain('a~2');
+  expect(skinOfPiece(next.held, 'a~2')).toEqual(skinOfPiece(r.held, 'a~2'));
+});
+it('a click and a stroke on a piece pulled away reach its own skin, whatever stood before it when all was together', () => {
+  // The foot seen from above: together, the hat is in the way.
+  const { held } = quickPieces(mesh, [hat, foot], ['a', 'b'], null), ray = { from: [1, 1, 100] as Vec3, way: [0, 0, -1] as Vec3 }, up = { from: [1, 1, -100] as Vec3, way: [0, 0, 1] as Vec3 };
+  const stroke = (part: number, r: typeof ray, on?: string) => planFix(mesh, [hat, foot], { kind: 'brush', part, add: false, eye: r.from, ways: [r.way], radiusMm: 3 }, null, () => { throw new Error('not asked'); }, [], on ? skinOfPiece(held, on) : undefined);
+  // From above the foot shows its closing face: that is no skin, and nothing else is changed in its place.
+  expect(() => stroke(1, ray, 'b')).toThrow('inside of the part');
+  const less = stroke(1, up, 'b');
+  expect(less.objects[0]).toBe(hat);
+  expect(less.objects[1]).not.toBe(foot);
+  // The body from below: the foot stood before it, and its closing face shows now.
+  expect(() => stroke(0, up, BODY)).toThrow('inside of the part');
+});
+it('keeps the colours of the plan on the exact parts', () => {
+  const tint = planTints(['a', 'b']), tints = partTints([{ key: '0.1', number: 2, tint: rgbOf(tint.get('b')!) }, { key: '0.2', number: 1 }]);
+  expect(tints.get('0.1')).toBe('rgb(60,140,230)');
+  expect(tints.get('0.2')).not.toBe(tints.get('0.1'));
 });
 
 const shape = { positions: new Float32Array(), normals: new Float32Array(), indices: new Uint32Array(), cut: { positions: new Float32Array(), indices: new Uint32Array() } };

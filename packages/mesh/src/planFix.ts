@@ -111,10 +111,10 @@ export function takeFrom(mesh: Skin, near: Int32Array, masks: Masks, area: Uint8
 }
 
 /** What a stroke of the brush goes over: the skin within `radiusMm` of it that is turned to the eye, never the far side of something thin. */
-export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, ways: readonly Vec3[], radiusMm: number): Uint8Array {
+export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, ways: readonly Vec3[], radiusMm: number, only?: Uint8Array): Uint8Array {
   const on = new Uint8Array(mesh.indices.length / 3), at: Vec3[] = [], from: number[] = [];
   for (const w of ways) {
-    const t = seen(tree, eye, w);
+    const t = seen(tree, eye, w, only);
     if (t < 0) continue;
     const c = corner(mesh, t, 0), n = facing(mesh, t), f = dot(sub(c, eye), n) / dot(w, n);
     at.push([eye[0] + f * w[0], eye[1] + f * w[1], eye[2] + f * w[2]]);
@@ -131,7 +131,7 @@ export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, 
       const t = todo.pop()!;
       for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
-        if (o < 0 || met.has(o)) continue;
+        if (o < 0 || met.has(o) || (only && !only[o])) continue;
         met.add(o);
         const c = middle(mesh, o);
         if (far(c, q) > radiusMm || dot(facing(mesh, o), sub(eye, c)) <= 0) continue;
@@ -174,9 +174,16 @@ export function widthOf(mesh: Skin, near: Int32Array, on: Uint8Array, mostMm: nu
   return 2 * wide;
 }
 
-/** The triangle a ray meets first, from its outside; -1 for none. */
-export function seen(tree: TriTree, eye: Vec3, way: Vec3): number {
+/**
+ * The triangle a ray meets first, from its outside; -1 for none. `only`: what else there is does not stand in the way, as on a piece that is
+ * pulled away from the others. Met from behind first, the ray came through a face that is not of the model: then it is none.
+ */
+export function seen(tree: TriTree, eye: Vec3, way: Vec3, only?: Uint8Array): number {
   let first = Infinity, hit = -1;
+  if (only) {
+    tree.ray(eye, way, (t, d, side) => { if (only[t] && d < first) { first = d; hit = side < 0 ? t : -1; } });
+    return hit;
+  }
   tree.ray(eye, way, (t, d, side) => { if (side < 0 && d < first) { first = d; hit = t; } });
   return hit;
 }

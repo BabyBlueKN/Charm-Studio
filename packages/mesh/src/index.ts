@@ -18,7 +18,7 @@ export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddl
 export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
 export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
-export { triangleArea } from './topology';
+export { edges, triangleArea } from './topology';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
 export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
@@ -82,7 +82,7 @@ export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, ty
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
-export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes } from './planFix';
+export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes } from './planFix';
 export { TriTree } from './tree';
 export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
