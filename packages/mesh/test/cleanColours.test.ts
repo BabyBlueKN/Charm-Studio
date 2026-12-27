@@ -29,7 +29,12 @@ class Model {
     }
     return { positions: Float32Array.from(points), indices: Uint32Array.from(indices), source: Int32Array.from(source) };
   }
-  clean(...parts: Part[]): CleanedPart[] { return cleanColours(parts, Uint8Array.from(this.colours), null, SIZES); }
+  /** Every cleaning is also checked for skin that lost its colour, and for cut faces that got one. */
+  clean(...parts: Part[]): CleanedPart[] {
+    const made = cleanColours(parts, Uint8Array.from(this.colours), null, SIZES);
+    made.forEach((c, i) => { let wrong = 0; c.shown?.forEach((v, t) => { if ((v === -1) !== (parts[i]!.source[t] === -1)) wrong++; }); expect(wrong, `faces of part ${i} without their colour`).toBe(0); });
+    return made;
+  }
   /** What a cleaned part shows at a place. */
   at(part: Part, r: CleanedPart, x: number, y: number): Rgb {
     let best = -1, least = Infinity;
@@ -59,6 +64,11 @@ describe('the colours of the parts after a cut', () => {
   it('takes a speck of the eye a little away from the cut', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 6.5, y) < 0.4 ? DARK : null)), [a] = m.clean(face, eye);
     near(m.at(face, a!, 6.5, 0), SKIN);
+  });
+  it('takes the blurred rim of a mark along with the mark', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => { const d = r(x - 4.4, y); return d < 1.2 ? DARK : d < 1.5 ? mix(DARK, SKIN, 0.35) : d < 1.8 ? mix(DARK, SKIN, 0.7) : null; }), [a] = m.clean(face, eye);
+    for (const d of [4.2, 4.6, 5.4, 5.7, 6.0, 6.4]) near(m.at(face, a!, d, 0), SKIN, 8);
+    expect(a!.one).toBe(true);
   });
   it('keeps a button in the colour of the part that was cut off', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 8.5, y) < 1.5 ? DARK : r(x, y) < 4.4 ? DARK : null)), [a] = m.clean(face, eye);

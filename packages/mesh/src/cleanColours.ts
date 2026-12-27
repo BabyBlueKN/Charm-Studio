@@ -250,6 +250,28 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
     return long ? step / long : 0;
   };
+  /** What lies behind the blurred rim of a patch, and that rim: a mark that goes takes its own rim along, and never its colour. */
+  const behind = (patches: readonly Patch[], which: Int32Array) => {
+    const by = new Map<Patch, Set<Patch>>(patches.map((p) => [p, new Set()]));
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o > i && which[o] !== which[i]) { const a = patches[which[i]!]!, b = patches[which[o]!]!; by.get(a)!.add(b); by.get(b)!.add(a); } }
+    return (p: Patch): { h: number; rim: Patch[] } => beyondOf(p, (q) => by.get(q)!);
+  };
+  const beyondOf = (p: Patch, next: (q: Patch) => Set<Patch>): { h: number; rim: Patch[] } => {
+    const plain = host(p);
+    // Only a mark that is plainly of another part has a rim of its own; a tone in an iris has none.
+    if (p.near > D.reachMm || !beside(part, s.seam[p.first]!).some((o) => far(o.rgb, p.rgb) <= D.pure)) return { h: plain, rim: [] };
+    const thin = (q: Patch): boolean => q.label !== p.label && q.area < 0.5 * all && wide(q) <= D.rimMm, first = next(p);
+    if (![...first].some((q) => q.label === plain && thin(q))) return { h: plain, rim: [] };
+    // Outwards through what is thin, to the colour most of it ends at.
+    const seen = new Set<Patch>([p, ...first]), ends = new Map<number, number>(), list = [...first].filter(thin);
+    if (list.length > 200) return { h: plain, rim: [] };
+    for (let q = 0; q < list.length && list.length < 200; q++) for (const o of next(list[q]!)) { if (seen.has(o)) continue; seen.add(o); if (thin(o) && mixOf(o.rgb, p.rgb, list[q]!.rgb, D) < 0.5) list.push(o); }
+    for (const q of seen) if (q.label !== p.label && !thin(q)) ends.set(q.label, (ends.get(q.label) ?? 0) + q.area);
+    const h = mostOf(ends);
+    if (h < 0) return { h: plain, rim: [] };
+    const rim = list.filter((q) => far(q.rgb, colours[h]!) > D.differs && besideWay(q.rgb, p.rgb, colours[h]!) <= D.mix);
+    return rim.some((q) => q.label === plain) ? { h, rim } : { h: plain, rim: [] };
+  };
   const light = (c: Vec3): number => (c[0] + c[1] + c[2]) / 3;
   // Twice: what lies behind a rim is only seen once the rim is gone.
   for (let round = 0; round < 2; round++) {
@@ -257,9 +279,12 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     raised.length = 0;
     own.clear();
     const to: [Patch, number[]][] = [];
-    for (const p of patchesOf(s, now, D.besideMm)) {
+    const patches = patchesOf(s, now, D.besideMm), which = new Int32Array(n);
+    patches.forEach((p, q) => { for (const i of p.list) which[i] = q; });
+    const beyond = behind(patches, which);
+    for (const p of patches) {
       if (p.area >= 0.5 * all) continue;
-      const w = wide(p), h = host(p), small = p.area <= D.speckMm2 || w <= D.stripMm, from = p.near <= D.reachMm && h !== p.label ? others(p, h).filter((o) => light(p.rgb) <= Math.max(light(o), light(colours[h]!)) + D.shine) : [], around = colours[h]!;
+      const w = wide(p), { h, rim } = beyond(p), small = p.area <= D.speckMm2 || w <= D.stripMm, from = p.near <= D.reachMm && h !== p.label ? others(p, h).filter((o) => light(p.rgb) <= Math.max(light(o), light(colours[h]!)) + D.shine) : [], around = colours[h]!;
       if (from.length) {
         const along = p.along / p.border, open = 1 - p.cut / p.border;
         let goes: boolean, turn = 0;
@@ -274,7 +299,7 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
           }
           hear?.({ rgb: p.rgb, host: around, area: p.area, wide: w, near: p.near, furthest: p.furthest, crease: turn, along, open, pure, mix, gone: goes });
         }
-        if (goes) { to.push([p, [h]]); continue; }
+        if (goes) { to.push([p, [h]], ...rim.map((q): [Patch, number[]] => [q, [h]])); continue; }
       }
       if (w > D.rimMm) continue;
       // A band in the middle of a soft run of colours is no blurred edge: moved to one side it would make a hard, ragged line of it.
@@ -327,13 +352,15 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
   return { shown: recolouredMm2 ? shown : null, raised, colours: list, one, main: best, recolouredMm2 };
 }
 
-/** The triangle that shows a colour best: the nearest to it of one plain colour. */
+/** The triangle that shows a colour best: the nearest to it of one plain colour. None in the list: the nearest of the whole skin, so nothing is left without a colour. */
 function calmest(s: Skin, list: Iterable<number>, is: Vec3, mixed: Uint8Array | null): number {
   let best = -1, least = Infinity;
-  for (const i of list) {
+  const look = (i: number): void => {
     const from = s.mesh.source[s.of[i]!]!, of = Math.max(from, likeOf(from)), d = far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], is) + (mixed?.[of] ? 100 : 0);
     if (d < least) [best, least] = [of, d];
-  }
+  };
+  for (const i of list) look(i);
+  if (best < 0) for (let i = 0; i < s.of.length; i++) look(i);
   return madeLike(best);
 }
 
