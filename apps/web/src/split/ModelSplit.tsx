@@ -356,14 +356,14 @@ function HeightAsk() {
   );
 }
 /** Another height for a model that is split: which parts would be held in another way, and making them again. */
-function OtherHeight({ size }: { size: string }) {
+function OtherHeight() {
   const L = useLengths(), s = useModel(), { tallMm, otherTall, busy, joined, now, pegs } = s;
   const mine = joined?.now === now ? joined.joints : [], other = otherTall === null ? [] : heldOtherwise(mine, otherTall / tallMm, (j) => !!pegs.joints?.[jointKey(...j.between)]);
   const names = (flat: boolean): string => other.filter((o) => o.flat === flat).map((o) => partNamed(s, now.parts.find((p) => p.key === o.part)!)).join(', ');
   return (
     <>
       <NumberField label="Height" value={two(otherTall ?? tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={askOtherTall} />
-      {otherTall === null ? <p className="hint">{size}</p> : (
+      {otherTall !== null && (
         <>
           <p className="hint" role="status" data-testid="other-height">{joined?.now !== now ? 'How each part is held is decided anew for that height.' : !other.length ? 'Every part is held as it is now.' : [names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')} <HelpMark what="making them again">The cuts are made again, so that the gaps stay right. Connectors you chose by hand stay.</HelpMark></p>
           <button type="button" className="btn btn-primary" disabled={!!busy} data-testid="other-height-make" onClick={() => void remakeAt(otherTall)}>Make the parts again at {L.len(otherTall, 1)}</button>
@@ -383,7 +383,7 @@ function SizeSection() {
   const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [info.size[0] * k, deep * k, tallMm], 1);
   return (
     <Section kind="size" title="Size" id="model-size" hint={size}>
-      {now.cuts.length > 0 ? (cutsAt({ now, rest, tallMm }, tallMm) ? <OtherHeight size={size} /> : <p className="hint">It is {size}. {uncutSteps(now.cuts) ? 'Undo the changes' : 'Undo the cuts'} to change that.</p>) : (
+      {now.cuts.length > 0 ? (cutsAt({ now, rest, tallMm }, tallMm) ? <OtherHeight /> : <p className="hint">It is {size}. {uncutSteps(now.cuts) ? 'Undo the changes' : 'Undo the cuts'} to change that.</p>) : (
         <>
           <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
           <div className="simple-line">
