@@ -1,6 +1,9 @@
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
 import { describe, expect, it } from 'vitest';
 import { cradleDefaults as R, holdDefaults as H } from '@charm-studio/defaults';
-import { cradleFor, hangingHidden, holdOf, TOUCHES } from '../src';
+import { buildFigureProject, cradleFor, hangingHidden, liesFlat, holdOf, TOUCHES } from '../src';
 
 type M = { positions: number[]; indices: number[]; filament: number; hidden: number[] };
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -97,5 +100,31 @@ describe('a cradle of our own', () => {
     const arm = boxes({ from: [0, 0, 0], to: [6, 8, 20], hide: [0] }, { from: [6, 0, 15], to: [50, 8, 20], hide: [] });
     expect(cradleFor({ ...arm, paint: Uint8Array.from(arm.hidden, (_, t) => (t < 12 ? 1 : 2)) } as never, arm.hidden, { lift: false }, { ...R, seen: { ...R.seen, borderMm: 60 } }, H)).toBeNull();
     expect(cradleFor({ ...arm, paint: Uint8Array.from(arm.hidden, (_, t) => (t < 12 ? 1 : 2)) } as never, arm.hidden, { lift: false }, R, H)).not.toBeNull();
+  });
+});
+
+describe('a small piece that can lie flat', () => {
+  const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  // As a flower standing on its edge, 9 mm wide and 3 mm thick: hidden at its back.
+  const plate = boxes({ from: [0, 0, 0], to: [9, 3, 9], hide: [4] }), c = Math.SQRT1_2;
+  const turned = { ...plate, positions: plate.positions.map((v, i) => { const y = plate.positions[i - (i % 3) + 1]!, z = plate.positions[i - (i % 3) + 2]!; return [v, c * (y - z), c * (y + z)][i % 3]!; }) };
+  it('needs no support, however it stands now', () => {
+    expect(liesFlat(plate, R.flat)).toBe(true);
+    expect(liesFlat(turned, R.flat)).toBe(true);
+  });
+  it('is told apart in the project: flat ones get none, small ones without a flat side are named, large ones as before', () => {
+    const said = (m: M) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'A', ...m, hidden: Uint8Array.from(m.hidden), own: { own_cradle: '1' } }], layoutOnly: true }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
+    expect(said(turned)).toEqual({ can: false, asked: false, made: null, flat: true });
+    // Three bars that cross: arms that hang, and no side to lie on.
+    const cross = boxes({ from: [4, 4, 0], to: [5, 5, 9], hide: [] }, { from: [0, 4, 4], to: [9, 5, 5], hide: [0] }, { from: [4, 0, 4], to: [5, 9, 5], hide: [0] });
+    expect(said(cross)).toMatchObject({ can: true, asked: true, small: true });
+    expect(said(boxes({ from: [0, 0, 0], to: [6, 16, 24], hide: [0] }, { from: [6, 0, 18], to: [26, 16, 24], hide: [0] })).small).toBeUndefined();
+  });
+  it('is not one that is wide, or round all over', () => {
+    expect(liesFlat(boxes({ from: [0, 0, 0], to: [20, 3, 20], hide: [] }), R.flat)).toBe(false);
+    const positions = [0, 0, -4, 0, 0, 4], indices: number[] = [], n = 16, at = (i: number, k: number): number => 2 + (i - 1) * n + (k % n);
+    for (let i = 1; i < n; i++) for (let k = 0; k < n; k++) { const a = (Math.PI * i) / n, b = (2 * Math.PI * k) / n; positions.push(4 * Math.sin(a) * Math.cos(b), 4 * Math.sin(a) * Math.sin(b), -4 * Math.cos(a)); }
+    for (let k = 0; k < n; k++) { indices.push(0, at(1, k + 1), at(1, k), 1, at(n - 1, k), at(n - 1, k + 1)); for (let i = 1; i < n - 1; i++) indices.push(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i, k), at(i + 1, k + 1), at(i + 1, k)); }
+    expect(liesFlat({ positions, indices }, R.flat)).toBe(false);
   });
 });

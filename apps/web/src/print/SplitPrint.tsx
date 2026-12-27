@@ -34,7 +34,7 @@ import { SHAPE_WORDS } from './pieceShapes';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
 import { GoesWhere, type Loaded } from './GoesWhere';
-import { fixWords, HoldCheck, weakOf, weakWords, type HeldPart } from './HoldCheck';
+import { TinyWarning, fixWords, HoldCheck, weakOf, weakWords, type HeldPart } from './HoldCheck';
 import { toast } from '../state/app';
 import { saveContactPiece } from './contactFile';
 import { OwnSupport } from './OwnSupport';
@@ -230,6 +230,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>
       {printer && !plates.problem && support !== 'none' && <OwnSupport parts={plates.cradles.map((said, i) => ({ key: plates.keys[i] ?? '', name: holding[i]?.name ?? 'A part', said, on: changes.parts[plates.keys[i] ?? '']?.own_cradle === '1' }))} disabled={off} onSet={(keys, on) => { for (const k of keys) changeOwn(subject, k, 'own_cradle', on ? '1' : null); }} onTest={() => void saveContactPiece(catalog!, printer).catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'))} />}
+      {printer && !plates.problem && <TinyWarning parts={plates.tiny.flatMap((list, i) => (list.length ? [{ name: holding[i]?.name ?? 'a part', colours: list.map((c) => to?.spools[c.filament - 1]?.colour ?? 'One colour') }] : []))} />}
       {printer && !plates.problem && <HoldCheck parts={holding} disabled={off} onFix={helpHold} onRemove={(key) => { for (const k of ['brim_type', 'brim_width', 'joined_foot'] as const) changeOwn(subject, key, k, null); }} />}
       {printer && plates.shown && !plates.problem && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} disabled={fixed} onUseNear={useNear} />}
       {printer && catalog && plan && !plates.problem && <TwoPrinters catalog={catalog} plan={plan} printer={printer} subject={subject} lookKey={plates.key} stamp={of} parts={now.parts.length === plates.keys.length ? plates.keys.map((key) => ({ key, name: partNamed(s, now.parts.find((p) => p.key === key)!) })) : []} printers={printers} loadedOf={loadedOf} disabled={off} />}

@@ -3,6 +3,7 @@
  * parts on plates for it. Used for the parts of a figure (`buildFigureProject`) and for the parts of a design (`buildOrderedProject`).
  */
 import type { CradleSaid } from './cradle';
+import type { TinyColour } from './tinyColour';
 import { arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
 import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot } from '@charm-studio/document';
@@ -72,6 +73,8 @@ export interface Ordered {
   holds?: Hold[];
   /** Support of our own for each part, in the same order. */
   cradles?: CradleSaid[];
+  /** The colours of each part that are mostly tiny loops, with the filaments as they were given. */
+  tiny?: TinyColour[][];
   /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
   even?: number[];
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */

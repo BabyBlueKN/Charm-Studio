@@ -3,10 +3,11 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { cradleDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { cradleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
-import { cradleFor, hangingHidden, TOUCHES, type Cradled, type CradleSaid } from './cradle';
+import { tinyColours, type TinyColour } from './tinyColour';
+import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, type Cradled, type CradleSaid } from './cradle';
 import { holdOf, joinedFoot } from './hold';
 import { headRoom, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
@@ -87,17 +88,29 @@ function cradled(p: FigurePart): { part: FigurePart; said: CradleSaid } {
   const R = cradleDefaults, { hidden } = p, none = { can: false, asked: false, made: null };
   if (!hidden || p.support === false || p.beside) return { part: p, said: none };
   const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || weak || hangingHidden(p, hidden, R) >= R.worthMm2;
-  if (!asked) return { part: p, said: { ...none, can } };
+  if (can && liesFlat(p, R.flat)) return { part: p, said: { ...none, flat: true } };
+  const small = can && sizesOf(p.positions)[1]! <= R.flat.wideMm && { small: true as const };
+  if (!asked) return { part: p, said: { ...none, can, ...small } };
   // The same corners without their colours are another case: the colours say where nothing may touch.
   const key = p.paint ?? p.positions;
   let known = cradles.get(key);
   // On its support alone where the part holds badly by itself; else, or where that cannot carry it, beside what it stands on.
   if (!known) cradles.set(key, (known = { made: (weak ? cradleFor(p, hidden, { lift: true }, R, holdDefaults) : null) ?? cradleFor(p, hidden, { lift: false, weak }, R, holdDefaults) }));
   const { made } = known;
-  if (!made) return { part: p, said: { can, asked, made: null } };
+  if (!made) return { part: p, said: { can, asked, ...small, made: null } };
   const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = made.leftMm2 > R.leftMm2 || hangingHidden(p, shows, { hangDeg: R.showDeg }) > R.leftMm2;
   const part: FigurePart = { ...p, with: made.parts, foot: made.foot, brimMm: p.brimMm ?? holdDefaults.brimMm, ...(slicerToo ? { marks: new Map([['paint_supports', new Map(made.held.map((t) => [t, '8']))]]) } : { support: false as const }) };
-  return { part, said: { can, asked, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
+  return { part, said: { can, asked, ...small, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
+}
+
+/** Worked out once for each painting. */
+const tinies = new WeakMap<object, TinyColour[]>();
+function tinyOf(p: FigurePart): TinyColour[] {
+  // What is as small as such a piece itself cannot be cut further.
+  if (!p.paint || sizesOf(p.positions)[0]! <= tinyColourDefaults.partMm) return [];
+  let known = tinies.get(p.paint);
+  if (!known) tinies.set(p.paint, (known = tinyColours(p, tinyColourDefaults)));
+  return known;
 }
 
 export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts: given, inTurn, alone: apart, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
@@ -194,7 +207,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       },
       catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
     });
-    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (follows(i) ? [] : [i])) }), holds: footed.map((p) => holdOf([p, ...(p.beside ? [p.beside] : []), ...(p.with ?? []).map((w) => w.mesh), ...(p.with && p.foot ? [p.foot.part.mesh] : [])], { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), tiny: given.map(tinyOf), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (follows(i) ? [] : [i])) }), holds: footed.map((p) => holdOf([p, ...(p.beside ? [p.beside] : []), ...(p.with ?? []).map((w) => w.mesh), ...(p.with && p.foot ? [p.foot.part.mesh] : [])], { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const saved = (posted: boolean): FigureResult => {
     const together = build(!!apart && !inTurn, posted);

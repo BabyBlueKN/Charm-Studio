@@ -1491,6 +1491,9 @@ export const holdDefaults = {
   foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
 } as const;
 
+/** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
+export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
+
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 
@@ -1513,9 +1516,11 @@ export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 
  * - `seen`: posts that touch a face that shows, only for a part that would tip over without them. They stay `offMm` below it (a short way across, so that the piece in the air does
  *   not sag), keep `borderMm` from where two colours meet, and there are at most `most`.
  * - `rimMm`: what reaches this far past the edge of a cradle counts as held: some three lines, each laid half on the one before.
+ * - `flat`: none for a piece up to `wideMm` wide with a flat side, of `share` of its outline or more, that it can lie on. One real print, 2026-12-26: support under pieces 9 mm wide was very hard to take off. Without a flat side that is said beside the choice.
  * - `leftMm2`: more overhang than this without a cradle, hidden or (flatter than `showDeg`) showing, and the slicer supports the rest, kept away from what the cradle holds.
  */
 export const cradleDefaults = {
+  flat: { wideMm: 10, share: 0.3, offMm: 0.1 },
   cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
   neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,

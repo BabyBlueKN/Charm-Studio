@@ -32,6 +32,16 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 
 **Open:** cradles shaped by hand (tried outside the app, not printed either) hold more than these in places; a face or an eye is only kept clear by its colour border and by using few posts, the tab does not know what a face is; the first way up is not changed to avoid a post.
 
+### What a real print of a figure showed (2026-12-26, 10 cm, 0.12 mm layers, A1 and X2D)
+
+| Seen | In the tab now | Open |
+|---|---|---|
+| Two colours in stripes 2 mm wide on a wall, a change of filament in every layer: holes and blobs, although each change went through a purge piece | `tinyColour.ts`: says so for a colour whose stretches in a layer are mostly under 3 mm, over 2 mm of height or more, and advises parts of their own, pressed in | A button that cuts them out. Whether 3 mm is the right limit |
+| Support under flowers 9 mm wide (gap 0.12 mm, layers 0.15 mm) was very hard to take off | Our own support is not offered for a piece up to 10 mm wide with a flat side; without one, the page says that it is hard to take off, and "all" leaves it out | Giving such pieces a flat back is a matter for the 3D Splitter |
+| Lines from support on the back of hair and head | "Lines under the part"; support kept to hidden faces | Which spacing is best: needs a print |
+| Edges of hair that began in the air became loops | After slicing, "Starts in the air" finds them | Counting such starts on faces that show **before** slicing, and choosing the way up by it |
+| Small parts pressed in (eyebrows, mouth) held without glue | | The gap that did it could be kept as the usual one for small parts |
+
 ## What there is today
 
 | Wish | Today | Where | What it lacks |

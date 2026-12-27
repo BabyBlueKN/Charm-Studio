@@ -8,6 +8,7 @@
 - **Our own support** under hidden faces of figure parts, with a joined foot and a brim, chosen for each part or for all. Where a face that shows has to be touched, the support only touches it, by itself, also when parts are printed one after another. A test piece can be saved from the same place.
 - **Layers follow the shape:** thinner on gentle slopes, thicker on steep walls, with the time it takes.
 - **Lines under the part:** how close the support's top lines lie, for a smoother face.
+- **Learned from a real print:** the tab warns of a colour in thin stripes or spots, which may print with holes and blobs, and advises parts of their own. Our own support is not offered for small pieces that can lie flat, and it says so where a small piece is hard to free from support.
 - **Fixed:** the layer view showed wrong colours when a plate did not start with filament 1.
 - All of this is a choice, apart from the list and the check. None of it has been proven by a print yet. Cookie designs keep their settings.
 
@@ -19,4 +20,5 @@
 - **Layers that follow the shape** on one real part: 215 layers worked out here, 215 sliced, at most 0.017 mm apart; 51 minutes in place of 33.
 - **A real figure part that had come off the plate** (about 100 mm² for 21 mm of height): with our support it stands on 314 mm² in one piece. Sliced, not printed.
 - **Cookie sets** (`tools/bambu/check-cookie-set.ts`, 4 files): every value as before; the two open decisions on first-layer speed are the known ones.
-- **Not tested:** any print.
+- **The new warnings** on the parts of one real figure: the part whose stripes came out badly is named, the large plain ones are not. Flat small pieces have 0.4 or more of their outline on one plane, all others 0.1 or less.
+- **Not tested:** any print of what is new here.

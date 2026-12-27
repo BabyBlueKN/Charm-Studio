@@ -18,3 +18,5 @@ export { loadsOf, outsideNozzle, loadLists, type LoadList, type LoadRow, type Pl
 export { cradleFor, TOUCHES, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
 export { shapeLayers, topsOfProfile, type ShapeLayers, type ShapeLayerRules } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
+export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
+export { liesFlat } from './cradle';

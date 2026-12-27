@@ -39,7 +39,7 @@ export interface Cradled {
   clearMm: number;
 }
 /** Support of our own for a part: whether it could be of use (`can`), and what there is. */
-export interface CradleSaid { can: boolean; asked: boolean; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
+export interface CradleSaid { can: boolean; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; asked: boolean; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
 type V3 = [number, number, number];
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 
@@ -349,4 +349,31 @@ function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<numb
     if (!tight) best = { mesh, touchMm2: touch, mm3 };
   }
   return best;
+}
+
+/** The three sizes of a part, the largest first. */
+export function sizesOf(p: ArrayLike<number>): number[] {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3]!, p[i]!); high[i % 3] = Math.max(high[i % 3]!, p[i]!); }
+  return high.map((v, k) => v - low[k]!).sort((a, b) => b - a);
+}
+/** Whether a small piece has a flat side that it can lie on by itself. */
+export function liesFlat({ positions: p, indices: t }: { positions: ArrayLike<number>; indices: ArrayLike<number> }, r: { wideMm: number; share: number; offMm: number }): boolean {
+  if (!(sizesOf(p)[1]! <= r.wideMm)) return false;
+  const sides = new Map<string, { n: number[]; area: number }>(), faces: { n: number[]; area: number; at: number[] }[] = [];
+  for (let q = 0; q < t.length; q += 3) {
+    const at = [t[q]!, t[q + 1]!, t[q + 2]!], [a, b, c] = at.map((i) => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!]) as [number[], number[], number[]], u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!);
+    const n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!], l = Math.hypot(...n);
+    if (!l) continue;
+    faces.push({ n: n.map((v) => v / l), area: l / 2, at });
+    const key = n.map((v) => Math.round((10 * v) / l)).join(), s = sides.get(key) ?? { n: [0, 0, 0], area: 0 };
+    n.forEach((v, k) => (s.n[k]! += v)); s.area += l / 2; sides.set(key, s);
+  }
+  return [...sides.values()].sort((a, b) => b.area - a.area).slice(0, 8).some((s) => {
+    const l = Math.hypot(...s.n), n = s.n.map((v) => v / l), out = (i: number): number => p[3 * i]! * n[0]! + p[3 * i + 1]! * n[1]! + p[3 * i + 2]! * n[2]!;
+    let far = -Infinity;
+    for (let i = 0; i < p.length / 3; i++) far = Math.max(far, out(i));
+    const on = faces.reduce((sum, f) => (f.at.every((i) => out(i) > far - r.offMm) ? sum + f.area : sum), 0), shadow = faces.reduce((sum, f) => sum + f.area * Math.max(0, f.n[0]! * n[0]! + f.n[1]! * n[1]! + f.n[2]! * n[2]!), 0);
+    return on >= r.share * shadow;
+  });
 }

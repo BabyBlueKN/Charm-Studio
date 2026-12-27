@@ -40,3 +40,9 @@ export function HoldCheck({ parts, disabled, onFix, onRemove }: { parts: readonl
     </Group>
   );
 }
+
+/** Colours of a part in many tiny loops: better as pieces of their own. */
+export function TinyWarning({ parts }: { parts: readonly { name: string; colours: readonly string[] }[] }) {
+  if (!parts.length) return null;
+  return <Problem severity="warning" testId="tiny-colours" message={`${listed(parts.map((p) => `${p.colours.join(' and ')} on ${p.name}`))}: thin stripes or spots like this may print with holes and blobs.`}>Cut them out as parts of their own in 3D Splitter, and press them in.</Problem>;
+}
