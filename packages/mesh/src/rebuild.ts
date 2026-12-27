@@ -4,6 +4,7 @@
  *
  * The skin is the closing of the rim with the least area (Barequet and Sharir, "Filling gaps in the boundary of a polyhedron", 1995).
  */
+import type { CarrySizes } from './carry';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { MeshError, type TriMesh } from './types';
@@ -19,6 +20,8 @@ export interface RebuildSizes {
   within: number;
   /** A colour on less than this share of the edge does not grow into the new skin. */
   colourShare: number;
+  /** Folds that run into the place are carried on in it (`carry.ts`). */
+  carry: CarrySizes;
 }
 
 /** The triangles joined over their sides, as far as `on` says the same. */
@@ -44,7 +47,7 @@ function pieces(near: Int32Array, on: (t: number) => boolean, from: Iterable<num
  * Lines that begin and end in the choice are its crumple. One that runs across it, from edge to edge, is a fold of the model: it stays, and only
  * the larger side of it is taken. What hangs together with the rest only outside the loop, as a lock of hair in front of a dress, is left alone.
  */
-export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: number) => boolean, line: (t: number) => boolean, { straight, apart }: Pick<RebuildSizes, 'straight' | 'apart'>): { on: Uint8Array; /** Folds that come into the place over its edge and end in it. */ foldsIn: number } {
+export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: number) => boolean, line: (t: number) => boolean, { straight, apart }: Pick<RebuildSizes, 'straight' | 'apart'>): { on: Uint8Array; /** Folds that come into the place over its edge and end in it. */ foldsIn: number; /** A triangle of each, where it comes in. */ enter: number[] } {
   const { positions: p, indices: x } = mesh, tris = x.length / 3, near = neighboursOf(x, p.length / 3), on = new Uint8Array(tris), all: number[] = [], lines: number[] = [];
   const middle = (t: number): number[] => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3), far = (a: number, b: number): number => { const u = middle(a), v = middle(b); return Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!, u[2]! - v[2]!); };
   let area = 0;
@@ -72,7 +75,7 @@ export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: numb
   const left = all.filter((t) => on[t]);
   const parts = pieces(near, (t) => on[t] === 1, left).map((list) => ({ list, area: list.reduce((n, t) => n + triangleArea(p, x, t), 0) })).sort((a, b) => b.area - a.area), out = new Uint8Array(tris);
   if (parts.length) for (const t of pieces(near, (o) => !kept[o] && (on[o] === 1 || under(o)), [parts[0]!.list[0]!])[0]!) out[t] = on[t]!;
-  return { on: out, foldsIn: ends.length - through.size };
+  return { on: out, foldsIn: ends.length - through.size, enter: ends.filter((t) => !through.has(t)) };
 }
 
 /**

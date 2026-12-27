@@ -582,7 +582,7 @@ export const splitterDefaults = {
     sizes: { rounds: 8, roundSteps: 6, keep: 0.98, lift: 0.05, fade: 1, crisp: 0.3, crispMost: 0.012, crispDeep: 0.15, crispNet: 12, crispSteps: 3, softSteps: 6, crispWide: 40, wrinkle: 4, mostPull: 1, pullStep: 0.15, turnCos: 0.2, smoothWrinkle: 2, smoothBy: 0.6, levelBy: 0.5, fillLow: 0.01, leastShare: 0.4, sideShare: 0.12, sideMm: 0.12, mostHalved: 300_000 },
   },
   /** Rebuild a patch (packages/mesh/src/rebuild.ts explains each). Chosen on made-up crumples and on two figures of 150 mm. */
-  rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04 },
+  rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04, carry: { outShare: 0.45, evenRounds: 8, oneWay: [0.7, 0.9] as [number, number] } },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
   thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
   /**

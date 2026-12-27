@@ -6,6 +6,7 @@ import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { DrawnLoop } from './loop';
+import { carried, type CarrySizes } from './carry';
 import { closeOver, onePlace, type RebuildSizes } from './rebuild';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
@@ -146,9 +147,9 @@ export interface SmoothLoop { eye: Vec3; ways: readonly Vec3[] }
  * A loop is looked at again after the triangles under it are divided: on a model of large triangles, such as a box, only what lies in
  * the loop is made new, not the whole of each triangle it touches. Triangles in `chosen` are taken whole, as they were asked for.
  */
-export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours, stay }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean; stay?: ArrayLike<number> }, colours?: Uint8Array | null): RepairResult {
+export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours, stay, kept }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean; stay?: ArrayLike<number>; kept?: Kept }, colours?: Uint8Array | null): RepairResult {
   // Cut faces stay as they are, under a loop too.
-  const marked = loop ? underLoop(part, loop, stay) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : chosen?.[t] ? FILL : 0)) };
+  const marked = loop ? underLoop(part, loop, stay, undefined, kept) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : chosen?.[t] ? FILL : 0)) };
   if (!marked.mark.includes(FILL)) throw new MeshError('bad-pick', loop ? 'Draw around a place on the surface of the model itself, not on a face made by a cut.' : 'None of these places is on the surface of the model itself any more, so nothing was made smooth.');
   const areaMm2 = filled(marked), around = stripAround(areaMm2);
   return { ...renew(engine, part, finer(marked, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this area'), areaMm2 };
@@ -172,7 +173,7 @@ export function rebuildArea(engine: Engine, part: Local, { loop, sizes, stay, ke
   });
   for (const f of skin) { indices.push(...f); source.push(madeLike(0)); marks.push(FILL); }
   const open: Marked = { positions: fine.positions, indices: Uint32Array.from(indices), source: Int32Array.from(source), mark: Uint8Array.from(marks) }, areaMm2 = filled(open), around = stripAround(areaMm2);
-  return { ...renew(engine, part, finer(open, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, false, kinds), 'this place', { folded, colourShare: sizes.colourShare }), areaMm2 };
+  return { ...renew(engine, part, finer(open, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, false, kinds), 'this place', { folded, colourShare: sizes.colourShare, carry: sizes.carry }), areaMm2 };
 }
 
 /**
@@ -245,18 +246,32 @@ function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<numb
     fine = finer(fine, around, Math.max(small, longest / 2));
   }
   // Only now are the triangles small enough to say which lie within.
-  const seen = view.seen(fine, tree);
+  const seen = view.seen(fine, tree), hard = kept?.(fine);
+  if (hard) for (let t = 0; t < fine.mark.length; t++) if (hard[t]) fine.mark[t] = KEEP;
   if (whole) {
-    const hard = kept?.(fine), own = (t: number): boolean => fine.source[t] !== -1 && !hard?.[t], { on: one, foldsIn } = onePlace(fine, seen.map((v, t) => (v && own(t) ? 1 : 0)), (t) => own(t) && view.touches(fine, t), (t) => fine.mark[t] === KEEP && own(t), whole);
+    const own = (t: number): boolean => fine.source[t] !== -1 && !hard?.[t], { on: one, foldsIn, enter } = onePlace(fine, seen.map((v, t) => (v && own(t) ? 1 : 0)), (t) => own(t) && view.touches(fine, t), (t) => fine.mark[t] === KEEP && own(t), whole);
     fine.mark.forEach((m, t) => { if (one[t]) fine.mark[t] = FILL; else if (m !== KEEP) fine.mark[t] = 0; });
+    letGo(fine, enter, (t) => own(t), stripAround(filled(fine)));
     return { ...fine, foldsIn };
   }
   fine.mark.forEach((m, t) => { if (m !== KEEP) fine.mark[t] = seen[t] ? FILL : 0; });
   return fine;
 }
 
+/** A fold that comes into the place blends into what is new, as the skin on both sides of it does: held up to the edge, a tongue of it would stand there. */
+function letGo({ positions: p, indices: x, mark }: Marked, enter: readonly number[], own: (t: number) => boolean, far: number): void {
+  if (!enter.length) return;
+  const points = new Map<number, number[]>();
+  mark.forEach((m, t) => { if (m === KEEP && own(t)) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!, l = points.get(v); if (l) l.push(t); else points.set(v, [t]); } });
+  for (const from of enter) {
+    const a = 3 * x[3 * from]!, near = (v: number): boolean => Math.hypot(p[3 * v]! - p[a]!, p[3 * v + 1]! - p[a + 1]!, p[3 * v + 2]! - p[a + 2]!) < far, walk = [from], seen = new Set(walk);
+    for (const t of walk) for (let k = 0; k < 3; k++) if (near(x[3 * t + k]!)) for (const o of points.get(x[3 * t + k]!) ?? []) if (!seen.has(o)) { seen.add(o); walk.push(o); }
+    for (const t of walk) if (mark[t] === KEEP) mark[t] = 0;
+  }
+}
+
 /** Makes the marked faces and the strip around them new, and checks what comes out. */
-function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string, fresh?: { folded?: ArrayLike<number>; colourShare: number }): RepairResult {
+function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string, fresh?: { folded?: ArrayLike<number>; colourShare: number; carry: CarrySizes }): RepairResult {
   const patch = new Patch(marked, aroundMm, fresh);
   for (let k = 0; k < ROUNDS; k++) {
     patch.even();
@@ -452,7 +467,7 @@ class Patch {
   private readonly was: { lo: number[]; hi: number[] };
 
   /** `fresh`: what is to be filled is a plain skin over a hole (`closeOver`), so all of it is made new, also a triangle with no point that may move. */
-  constructor(private readonly part: Marked, around: number, private readonly fresh?: { folded?: ArrayLike<number>; colourShare: number }) {
+  constructor(private readonly part: Marked, around: number, private readonly fresh?: { folded?: ArrayLike<number>; colourShare: number; carry: CarrySizes }) {
     const { positions, indices: x, source, mark } = part, n = positions.length / 3;
     this.p = Array.from(positions);
     const near: number[][] = Array.from({ length: n }, () => []);
@@ -702,8 +717,52 @@ class Patch {
         }
       }
     }
+    this.folds(inner, links, area, usual, no, right);
     solve(rows, right);
     order.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = right[k]![i]!; });
+  }
+  /**
+   * With the folds that come in carried on: the skin then bends as they do, and no more than that. Only for what is made anew as a plain skin.
+   */
+  private folds(inner: readonly number[], links: ReadonlyMap<number, ReadonlyMap<number, number>>, area: ReadonlyMap<number, number>, usual: number, no: ReadonlyMap<number, number>, right: Float64Array[]): void {
+    if (!this.fresh) return;
+    const { p } = this, at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], up: Vec3 = [0, 0, 0], middle: Vec3 = [0, 0, 0], rim: [number, number][] = [], still: number[] = [], place = new Map<number, number>(), put = (v: number): number => { let i = place.get(v); if (i === undefined) { place.set(v, (i = still.length)); still.push(v); } return i; };
+    let all = 0;
+    this.faces.forEach((f, i) => {
+      if (!f || this.stays.has(i)) return;
+      const n = this.normal(f), a = Math.hypot(...n) / 2;
+      all += a;
+      for (let k = 0; k < 3; k++) { up[k]! += n[k]!; middle[k]! += (a * (p[3 * f[0] + k]! + p[3 * f[1] + k]! + p[3 * f[2] + k]!)) / 3; }
+      // A side with nothing new across it is one of the rim.
+      for (let k = 0; k < 3; k++) { const a = f[k]!, b = f[(k + 1) % 3]!; if (!this.free.has(a) && !this.free.has(b) && !this.sides(a, b)) rim.push([put(a), put(b)]); }
+    });
+    const l = Math.hypot(...up), half = Math.sqrt(all / Math.PI);
+    // Round a corner or a finger there is no one way to look at it from.
+    if (!rim.length || l < 1.4 * all) return;
+    for (let k = 0; k < 3; k++) { up[k]! /= l; middle[k]! /= all; }
+    for (const v of inner) if (!no.has(v)) put(v);
+    for (const v of inner) for (const w of links.get(v)!.keys()) if (!no.has(w)) put(w);
+    const { positions: q, indices: x } = this.part, reach = this.fresh.carry.outShare * half, wide = 2 * half + reach, outside: { at: Vec3; way: Vec3; area: number }[] = [];
+    for (let t = 0; t < this.gone.length; t++) {
+      if (this.gone[t]) continue;
+      const f: [number, number, number] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], m = [0, 1, 2].map((k) => (q[3 * f[0] + k]! + q[3 * f[1] + k]! + q[3 * f[2] + k]!) / 3) as Vec3;
+      if (Math.hypot(m[0] - middle[0], m[1] - middle[1], m[2] - middle[2]) > wide) continue;
+      const n = this.normal(f), a = Math.hypot(...n);
+      if (a > 0) outside.push({ at: m, way: [n[0] / a, n[1] / a, n[2] / a], area: a / 2 });
+    }
+    const fold = carried({ up, middle, half, still: still.map(at), rim, outside }, this.fresh.carry);
+    if (!fold) return;
+    let high = new Map<number, number>(still.map((v, i) => [v, fold.still[i]!]));
+    for (const v of no.keys()) high.set(v, fold.at(at(v)));
+    // Where two folds of different ways meet it may jump.
+    for (let round = 0; round < 3; round++) { const then = new Map(high); for (const v of no.keys()) { let sum = 2 * high.get(v)!, many = 2; for (const w of links.get(v)!.keys()) { sum += high.get(w)!; many++; } then.set(v, sum / many); } high = then; }
+    // How the fold bends at each point, evened out: the small unevenness of the rim is not to run on into the new skin.
+    let bend = new Map(inner.map((v) => { let sum = 0; for (const [w, m] of links.get(v)!) sum += m * (high.get(w)! - high.get(v)!); return [v, sum / Math.max(area.get(v)!, 0.1 * usual)]; }));
+    for (let round = 0; round < this.fresh.carry.evenRounds; round++) { const then = new Map(bend); for (const v of inner) { let sum = 2 * bend.get(v)!, many = 2; for (const w of links.get(v)!.keys()) { const b = bend.get(w); if (b !== undefined) { sum += b; many++; } } then.set(v, sum / many); } bend = then; }
+    for (const v of inner) {
+      const own = [...links.get(v)!], much = usual * bend.get(v)!;
+      for (const [a, m] of [[v, -own.reduce((s, [, w]) => s + w, 0)] as const, ...own]) { const i = no.get(a); if (i !== undefined) for (let k = 0; k < 3; k++) right[k]![i]! += m * much * up[k]!; }
+    }
   }
   /** The free points so that those near each other have near numbers: the equations then stay in a narrow band. */
   private ordered(): number[] {

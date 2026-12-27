@@ -156,6 +156,8 @@ export interface ModelState {
   around: { area: DrawnArea | null; finding?: boolean; fresh?: boolean; /** So many folds end in the place. */ foldsIn?: number } | null;
   /** The model before a place was rebuilt, while it is asked whether that stays: it is the one that is saved (`rebuilt.ts`). */
   staged: ModelState['now'] | null;
+  /** What was protected before it: until the rebuilt place stays, that is saved with it. */
+  stagedSpared: ModelState['spared'];
   /** What is protected, to be saved with the design (`Recipe.kept`). */
   spared: Recipe['kept'] | null;
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
@@ -249,7 +251,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, handSteps: null, tried: null, staged: null, spared: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, handSteps: null, tried: null, staged: null, stagedSpared: null, spared: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
@@ -1739,7 +1741,7 @@ export async function rebuildModel(): Promise<boolean> {
     if (me !== session) return false;
     await make({ part: selected, smooth: { ...protectOf(kept), spots: [], area, keepColours: false, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }), fresh: { ...splitterDefaults.rebuild } } }, 0);
     if (me !== session) return false;
-    set({ staged: s.now });
+    set({ staged: s.now, stagedSpared: s.spared });
     done(s.selected);
     return true;
   } catch (e) {
@@ -1752,7 +1754,7 @@ export async function rebuildModel(): Promise<boolean> {
 /** The rebuilt place stays: now it is saved. */
 export function keepStaged(): void {
   if (!get().staged) return;
-  set({ staged: null });
+  set({ staged: null, stagedSpared: null });
   keep();
 }
 /** `fit`: the other parts make room, so that it still goes back in its place. */
@@ -2657,7 +2659,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   }
   (from === 'past' ? future : past).push(whole ? { ...s.now, of: s.now, pegs: { there: s.pegs, here: whole } } : s.now);
   asked++;
-  set({ ...IDLE, ...(whole && { pegs: whole }), staged: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  set({ ...IDLE, ...(whole && { pegs: whole }), staged: null, stagedSpared: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
@@ -2683,7 +2685,8 @@ const recipeNow = (): Recipe => {
     const { made: _now, ...plain } = c;
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
-  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...(s.spared && s.spared.cuts <= cuts.length + s.rest.length && { kept: s.spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
+  const spared = s.staged ? s.stagedSpared : s.spared;
+  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookingFrom' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };

@@ -103,3 +103,19 @@ it('tells of a fold that runs into the place and goes on outside it, and not of 
   expect(told(-99, 99)).toBe(0);
   expect(told(-99, -99)).toBe(0);
 });
+it('carries a groove that runs through the place on in it, and lets one that ends there fade without a hole', () => {
+  // 0.8 mm deep and about 2 mm wide, along y; the second one ends at y = 0.
+  const deep = (x: number): number => -0.8 * Math.exp(-((x / 0.9) ** 2)), ends = (y: number): number => { const f = Math.min(1, Math.max(0, (y + 2) / 4)); return f * f * (3 - 2 * f); };
+  for (const [shape, through] of [[(x: number) => deep(x), true], [(x: number, y: number) => deep(x) * ends(y), false]] as const) {
+    const m = slab(shape), part = whole(m);
+    crumple(part.positions, m.top, 0, 0);
+    const { mesh } = rebuildArea(engine, part, { sizes, loop: ring(0, 0, 4) }), at = (x: number, y: number): number => { let z = NaN, least = 0.35; for (let v = 0; v < mesh.positions.length; v += 3) { const d = Math.hypot(mesh.positions[v]! - x, mesh.positions[v + 1]! - y); if (d < least && mesh.positions[v + 2]! > -5) { least = d; z = mesh.positions[v + 2]!; } } return z; };
+    expect(checkMesh(engine, mesh).ready).toBe(true);
+    const along = [5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5].map((y) => at(0, y));
+    // Not carried on it was closed within its own width: 0.08 mm were left of it in the middle.
+    if (through) for (const z of along) expect(z).toBeLessThan(-0.3);
+    // Never deeper again on the way out than it was before.
+    else along.slice(1).forEach((z, i) => expect(z).toBeGreaterThan(along[i]! - 0.12));
+    expect(Math.abs(at(3, 0))).toBeLessThan(0.15);
+  }
+});

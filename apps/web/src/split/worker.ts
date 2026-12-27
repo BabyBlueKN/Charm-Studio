@@ -1351,7 +1351,7 @@ const api = {
   /** `fresh`: for a place that is rebuilt, folds in it and all. */
   async area(key: string, { eye, ways }: DrawnArea, stops?: FoldSizes, fresh = false): Promise<{ places: PlaceData[]; /** Folds that end in a place that is rebuilt. */ foldsIn: number }> {
     // The same choice as the smoothing makes, on the finer surface: what is shown is what is made smooth.
-    const mesh = part(key), stay = stops && staysFor(mesh, await paintToTouch(touchSizes()), stops, null), { guard } = keptDesk, spare = guard ? guard.faces(mesh).map((v, t) => (v || stay?.[t] ? 1 : 0)) : stay;
+    const mesh = part(key), stay = stops && staysFor(mesh, await paintToTouch(touchSizes()), stops, null), { guard } = keptDesk, spare = guard ? guard.within(mesh).map((v, t) => (v >= 0 || stay?.[t] ? 1 : 0)) : stay;
     const shown = loopArea(mesh, { eye, ways }, spare, fresh ? splitterDefaults.rebuild : undefined, guard ? (m) => guard.faces(m) : undefined);
     if (!shown) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
     return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })], foldsIn: shown.foldsIn ?? 0 };
@@ -1452,10 +1452,12 @@ const api = {
     const chosen = triangles && new Uint8Array(mesh.source.length);
     for (const t of triangles ?? []) chosen![t] = 1;
     const paint = (stops && !chosen) || fresh ? await paintToTouch(touchSizes()) : null, stay = stops && !chosen ? staysFor(mesh, paint, stops, area ? null : spots) : undefined;
-    const guard = keptDesk.of(mesh, protect), spare = guard ? guard.faces(mesh).map((v, t) => (v || stay?.[t] ? 1 : 0)) : stay;
+    const guard = keptDesk.of(mesh, protect), spare = guard ? (area ? guard.within(mesh).map((v) => (v >= 0 ? 1 : 0)) : guard.faces(mesh)).map((v, t) => (v || stay?.[t] ? 1 : 0)) : stay;
+    // A large triangle with something protected on it is divided under a loop, and only what is protected stays.
+    const kept = guard && ((m: TriMesh) => guard.faces(m));
     if (guard && chosen) guard.faces(mesh).forEach((v, t) => { if (v) chosen[t] = 0; });
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
-    const r = fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(guard && { kept: (m: TriMesh) => guard.faces(m) }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare }, colours);
+    const r = fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare }, colours);
     if (fixed.has(mesh)) fixed.add(r.mesh);
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;

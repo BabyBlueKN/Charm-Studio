@@ -24,7 +24,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./sculpt');
 const { leaveSculpt, openSculpt, sculptStroke, useSculpt } = await import('./sculpt'), { letGo, useKept } = await import('./kept'), { goRebuild, keepRebuilt, useRebuilt } = await import('./rebuilt');
-const { modelLibrary, openKeptModel, loopAround, quiet, resizeModel, saveParts, startRebuild, undoModel, useModel } = await import('./model');
+const { keep, modelLibrary, openKeptModel, loopAround, quiet, resizeModel, saveParts, startRebuild, undoModel, useModel } = await import('./model');
 
 
 const stored = (): Recipe => run.kept as Recipe, settle = async (): Promise<void> => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!useModel.getState().busy && !useSculpt.getState().opening && i > 6) break; } await quiet(); await new Promise((r) => setTimeout(r, 90)); };
@@ -108,4 +108,23 @@ it('a rebuilt place is saved once it is kept, and not before', async () => {
   keepRebuilt();
   await settle();
   expect(stored().cuts).toHaveLength(1);
+}, 60_000);
+it('what is protected is saved as it was while a rebuilt place is only looked at', async () => {
+  await brushed('protect', [-1, 0, 1]);
+  const before = stored().kept;
+  expect(before).toMatchObject({ cuts: 0 });
+  startRebuild();
+  loopAround('0', eye, Array.from({ length: 24 }, (_, i) => down(12 + 5 * Math.cos((i * Math.PI) / 12), 5 * Math.sin((i * Math.PI) / 12))));
+  await settle();
+  await goRebuild();
+  await settle();
+  expect(useModel.getState().problem).toBeNull();
+  expect(useRebuilt.getState().review).not.toBeNull();
+  keep();
+  await settle();
+  // Its triangles have other numbers once the place is rebuilt: those of the model that is saved count.
+  expect(stored().cuts).toEqual([]);
+  expect(stored().kept).toEqual(before);
+  await open(stored());
+  expect([useKept.getState().some, run.said]).toEqual([true, []]);
 }, 60_000);

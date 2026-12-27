@@ -18,6 +18,7 @@
  */
 import { BrushSkin, type Halved } from './brushSkin';
 import { foldLengths, type Folds, type Net } from './folds';
+import { solved } from './solved';
 import { toTriangle } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
@@ -520,19 +521,6 @@ export class Sculptor {
 function sideways(n: Vec3): [Vec3, Vec3] {
   const e: Vec3 = Math.abs(n[0]) > 0.6 ? [0, 1, 0] : [1, 0, 0], ux = n[1] * e[2] - n[2] * e[1], uy = n[2] * e[0] - n[0] * e[2], uz = n[0] * e[1] - n[1] * e[0], l = Math.sqrt(ux * ux + uy * uy + uz * uz), u: Vec3 = [ux / l, uy / l, uz / l];
   return [u, [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]];
-}
-
-/** The answer to equations written row by row with their right side at the end; null when there is none. */
-function solved(m: Float64Array, n: number): number[] | null {
-  const w = n + 1;
-  for (let c = 0; c < n; c++) {
-    let best = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(m[r * w + c]!) > Math.abs(m[best * w + c]!)) best = r;
-    if (!(Math.abs(m[best * w + c]!) > 1e-12)) return null;
-    if (best !== c) for (let k = 0; k < w; k++) { const q = m[c * w + k]!; m[c * w + k] = m[best * w + k]!; m[best * w + k] = q; }
-    for (let r = 0; r < n; r++) if (r !== c) { const f = m[r * w + c]! / m[c * w + c]!; if (f) for (let k = c; k < w; k++) m[r * w + k]! -= f * m[c * w + k]!; }
-  }
-  return Array.from({ length: n }, (_, r) => m[r * w + n]! / m[r * w + r]!);
 }
 
 /** A stroke on both sides: each dab also where it lies on the other side of the plane x = `middle`, when the skin is no further from there than half the brush. */
