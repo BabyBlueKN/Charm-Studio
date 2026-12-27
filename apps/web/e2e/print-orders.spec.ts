@@ -49,14 +49,17 @@ async function whole(page: Page, what: string) {
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), what).toEqual([]);
 }
 
-test('with two nozzles, three filaments one part after another take more than all together, and it says so without a warning', async ({ page }) => {
+test('with two nozzles, three filaments one part after another have an estimate like the others, and no warning', async ({ page }) => {
   test.setTimeout(300_000);
   await start(page);
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
   await known(page);
-  const [turns, together] = [await row(page, 'normal'), await row(page, 'layers')];
-  expect(turns.grams).toBeGreaterThan(together.grams);
+  // Which of the two takes more depends on the parts: the slicer flushes nothing during the first one (packages/bambu3mf/test/estimate.test.ts).
+  for (const order of ['normal', 'layers']) {
+    await expect(id(page, `print-order-${order}`)).toContainText('≈');
+    expect((await row(page, order)).grams).toBeGreaterThan(1);
+  }
   await id(page, 'print-order-normal').click();
   await laid(page);
   await expect(id(page, 'need-warning')).toHaveCount(0);
