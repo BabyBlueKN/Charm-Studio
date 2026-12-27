@@ -181,3 +181,41 @@ test('what is protected stays, and a patch is rebuilt, looked at before and afte
   await page.getByTestId('redo').click();
   await expect(undo).toBeEnabled({ timeout: 30_000 });
 });
+
+test('what is protected holds for the other tools too, until it is let go', async ({ page }) => {
+  await open(page, 'light');
+  const at = await middle(page), undo = page.getByTestId('undo');
+  await start(page);
+  const plain = await look(page);
+  await page.getByTestId('sculpt-protect').click();
+  await page.mouse.move(at.x - 50, at.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 50, at.y + 60, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByTestId('sculpt-clear')).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId('sculpt-done').click();
+  await expect(page.getByTestId('kept-line')).toBeVisible({ timeout: 15_000 });
+  await page.mouse.move(5, 5);
+  // Still in stripes when the brushes are closed.
+  await expect.poll(async () => unlike(page, plain, await look(page)), { timeout: 15_000 }).toBeGreaterThan(300);
+  await shot(page, 'protected-after');
+  await page.getByTestId('rebuild-start').click();
+  await expect(page.getByTestId('kept-line')).toBeVisible();
+  await fits(page);
+  await page.getByTestId('rebuild-stop').click();
+  // A click there with another colour changes nothing, and says why.
+  await page.getByTestId('touch-start').click();
+  await expect(page.getByTestId('kept-line')).toBeVisible();
+  await page.getByTestId('touch-way-brush').click();
+  await expect(page.getByTestId('touch-colour').first()).toBeVisible({ timeout: 30_000 });
+  for (const n of [0, 1]) {
+    await page.getByTestId('touch-colour').nth(n).click();
+    await page.mouse.click(at.x, at.y + 60);
+    await expect(page.getByTestId('touch-says')).toContainText(/This place is protected|has/, { timeout: 30_000 });
+  }
+  await expect(undo).toBeDisabled();
+  await page.getByTestId('kept-clear').click();
+  await expect(page.getByTestId('kept-line')).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await expect.poll(async () => unlike(page, plain, await look(page)), { timeout: 15_000 }).toBeLessThan(30);
+});

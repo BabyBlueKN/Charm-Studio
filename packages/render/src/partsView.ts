@@ -286,6 +286,15 @@ export class PartsView {
     s.skin.geometry.boundingSphere = s.skin.geometry.boundingBox = null;
     this.draw();
   }
+  /** Shows in stripes which corners of a part are protected, a 1 for each; null for none. Not when it is of another picture of the part. */
+  setKept(id: string, kept: Uint8Array | null): void {
+    const s = this.shown.get(id), g = s?.skin.geometry, n = g?.getAttribute('position').count;
+    if (!s || !g || (kept && kept.length !== n) || (!kept && !g.hasAttribute('kept'))) return;
+    const first = !g.hasAttribute('kept');
+    g.setAttribute('kept', new THREE.BufferAttribute(kept ? kept.slice() : new Uint8Array(n!), 1, false));
+    if (first) stripeKept(s.skin.material);
+    this.draw();
+  }
   /** 0: together, 1: fully apart. */
   setApart(apart: number): void {
     this.apart = apart;

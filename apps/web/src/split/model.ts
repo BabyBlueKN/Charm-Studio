@@ -1679,7 +1679,9 @@ export async function smoothModel(keepColours: boolean): Promise<void> {
   cutting = me;
   set({ busy: 'Making it smooth…', problem: null });
   try {
-    await make({ part: s.selected, smooth: { ...(area ? { spots: [], area } : { spots: s.spots! }), keepColours, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }) } }, 0);
+    const { selected } = s, kept = await ask((a) => a.keptOn(selected));
+    if (me !== session) return;
+    await make({ part: selected, smooth: { ...(kept && { protect: kept.faces }), ...(area ? { spots: [], area } : { spots: s.spots! }), keepColours, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }) } }, 0);
     if (me === session) done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
@@ -1694,7 +1696,9 @@ export async function rebuildModel(): Promise<boolean> {
   cutting = me;
   set({ busy: 'Rebuilding the place…', problem: null });
   try {
-    await make({ part: s.selected, smooth: { spots: [], area, keepColours: false, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }), fresh: true } }, 0);
+    const { selected } = s, kept = await ask((a) => a.keptOn(selected));
+    if (me !== session) return false;
+    await make({ part: selected, smooth: { ...(kept && { protect: kept.faces }), spots: [], area, keepColours: false, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }), fresh: true } }, 0);
     if (me !== session) return false;
     done(s.selected);
     return true;
@@ -1757,6 +1761,8 @@ export const movedWords = (mm: number): string => (mm >= 0.01 ? `, and the surfa
 /** While a plan is cut and there is more to cut after this one: a part on which something else still hangs is not cut yet (`WAITS`). */
 let mayWait: MayWait = false;
 /** A place that was touched up and kept its colour, and why. */
+/** Which protection the touches of a step were made with: its list of triangles, and the number the worker gave it. */
+const touchKept = new WeakMap<number[], number>();
 export class NotTouched extends Error { constructor(readonly why: HealWhy) { super(why); } }
 /** Each place touched up is a step back, and each holds the whole model: the oldest ones go, but not the model before all of them. */
 function fewerTouched(past: Shown[], part: string): Shown[] {
@@ -1774,7 +1780,12 @@ export async function touchModel(mark: HealMark): Promise<void> {
   asked++;
   set({ busy: 'Changing the colour…', problem: null });
   try {
-    const step: TouchStep = before && JSON.stringify(before.touch.sizes) === JSON.stringify(touchSizes()) ? { part: before.part, touch: { ...before.touch, marks: [...before.touch.marks, mark] } } : { part: key, touch: { marks: [mark], sizes: touchSizes() } };
+    const kept = await ask((a) => a.keptOn(key));
+    if (me !== session) return;
+    // Something else is protected than at the last touch: a step of its own.
+    const goesOn = before && JSON.stringify(before.touch.sizes) === JSON.stringify(touchSizes()) && (before.touch.protect ? touchKept.get(before.touch.protect) : undefined) === kept?.id;
+    const step: TouchStep = goesOn && (kept || !before.touch.protect) ? { part: before.part, touch: { ...before.touch, marks: [...before.touch.marks, mark] } } : { part: key, touch: { marks: [mark], sizes: touchSizes(), ...(kept && { protect: kept.faces }) } };
+    if (kept && !goesOn) touchKept.set(step.touch.protect!, kept.id);
     await make(step, 0);
     if (me === session) done(key);
   } catch (e) {
@@ -1896,7 +1907,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     health = r.health;
     said = `${doneLines(r.done, step.ready.from).join('. ')}. Undo takes it back.`;
   } else if ('touch' in step) {
-    const r = await ask((a) => a.touch(step.part, step.touch.marks, step.touch.sizes, goesOn ? old.key : undefined));
+    const r = await ask((a) => a.touch(step.part, step.touch.marks, step.touch.sizes, goesOn ? old.key : undefined, ...(step.touch.protect ? [step.touch.protect] : [])));
     if (me !== session) return null;
     if (!r.part) throw new NotTouched(r.why!);
     stored = step;
@@ -1910,7 +1921,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     warn = n > 0;
     said = n ? `The new shape is kept, but the surface goes through itself in ${n} ${n === 1 ? 'place' : 'places'} now. Undo it, or let “Do it all for me” repair it.` : `The new shape is kept${movedWords(r.movedMm)}.`;
   } else if ('smooth' in step) {
-    const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh } = step.smooth; return fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, true) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
+    const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh, protect } = step.smooth; return protect ? a.smooth(step.part, spots, keepColours, area, triangles, stops, !!fresh, protect) : fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, true) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
     if (me !== session) return null;
     stored = step;
     const p = partOf(r.part, old.way, old.number);

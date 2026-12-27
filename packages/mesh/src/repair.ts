@@ -125,7 +125,7 @@ export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, s
     for (const t of triangles) if (mark[t] !== KEEP) mark[t] = FILL;
     return { centre, most: CORE * s.radiusMm };
   });
-  if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold here. Choose a spot beside it, or turn off “Stop at folds and colours”.');
+  if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold or a protected place here. Choose a spot beside it, or turn off “Stop at folds and colours”.');
   if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'That is a face made by a cut. Click on the surface of the model itself.');
   // Only now are the triangles small enough to say which lie within.
   const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine;
@@ -157,12 +157,13 @@ export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColo
 /**
  * Rebuilds a crumpled place under a loop: it is taken out with all that is folded into it, and a smooth surface grows over it from the healthy
  * one around. `stay`: folds and lines between colours beside the place, a 1 for each triangle; they stay, but those in the place go with it.
+ * `kept`: triangles of the divided part that stay even in the place.
  * `folded`: a 1 for each point on a fold: beside the others the new skin goes on smoothly from what stays. `kinds`: which colour each triangle of the original has, as a number: each colour that comes to the place goes on into it, and no other.
  */
-export function rebuildArea(engine: Engine, part: Local, { loop, stay, folded }: { loop: SmoothLoop; stay?: ArrayLike<number>; folded?: ArrayLike<number> }, colours?: Uint8Array | null, kinds?: ((source: number) => number) | null): RepairResult {
-  const { mark, ...fine } = underLoop(part, loop, stay, true);
-  if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'Draw around a place on the surface of the model itself, not on a face made by a cut.');
-  const { gone, skin } = closeOver(fine, mark.map((m) => (m === FILL ? 1 : 0)), (t) => fine.source[t] === -1, (t) => mark[t] === KEEP), indices: number[] = [], source: number[] = [], marks: number[] = [];
+export function rebuildArea(engine: Engine, part: Local, { loop, stay, kept, folded }: { loop: SmoothLoop; stay?: ArrayLike<number>; kept?: Kept; folded?: ArrayLike<number> }, colours?: Uint8Array | null, kinds?: ((source: number) => number) | null): RepairResult {
+  const { mark, ...fine } = underLoop(part, loop, stay, true, kept), hard = kept?.(fine);
+  if (!mark.includes(FILL)) throw new MeshError('bad-pick', kept ? 'All of this place is protected.' : 'Draw around a place on the surface of the model itself, not on a face made by a cut.');
+  const { gone, skin } = closeOver(fine, mark.map((m) => (m === FILL ? 1 : 0)), (t) => fine.source[t] === -1 || !!hard?.[t], (t) => mark[t] === KEEP), indices: number[] = [], source: number[] = [], marks: number[] = [];
   gone.forEach((yes, t) => {
     if (yes) return;
     indices.push(fine.indices[3 * t]!, fine.indices[3 * t + 1]!, fine.indices[3 * t + 2]!);
@@ -179,8 +180,8 @@ export function rebuildArea(engine: Engine, part: Local, { loop, stay, folded }:
  * much they cover and where their middle is. Null when nothing of the surface is under the loop. Both go the same way to it, so what is
  * shown is what is made smooth.
  */
-export function loopArea(part: Local, loop: SmoothLoop, stay?: ArrayLike<number>, whole = false): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3 } | null {
-  const { positions: p, indices: x, mark } = underLoop(part, loop, stay, whole), chosen: number[] = [];
+export function loopArea(part: Local, loop: SmoothLoop, stay?: ArrayLike<number>, whole = false, kept?: Kept): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3 } | null {
+  const { positions: p, indices: x, mark } = underLoop(part, loop, stay, whole, kept), chosen: number[] = [];
   mark.forEach((m, t) => { if (m === FILL) chosen.push(t); });
   if (!chosen.length) return null;
   const positions = new Float32Array(9 * chosen.length), centre: Vec3 = [0, 0, 0];
@@ -195,6 +196,8 @@ export function loopArea(part: Local, loop: SmoothLoop, stay?: ArrayLike<number>
   else for (let k = 0; k < 3; k++) centre[k] = positions.reduce((n, v, i) => (i % 3 === k ? n + v : n), 0) / (3 * chosen.length);
   return { positions, indices: Uint32Array.from({ length: 3 * chosen.length }, (_, i) => i), areaMm2, centre };
 }
+/** Which triangles of a part, however it was divided, are protected (`Protection.faces`). */
+export type Kept = (part: TriMesh) => ArrayLike<number>;
 /** The strip around an area that blends in, mm: at least and at most. */
 const AREA_STRIP_MM = [0.5, 5] as const;
 /** Dividing under a loop halves the longest triangles each time; a box of 10 m is down to a quarter of a millimetre well before this. */
@@ -216,7 +219,7 @@ function stripAround(areaMm2: number): number {
  * strip. Nothing moves, and nothing far from the loop is divided. The one way from a loop to an area: for showing it and for making it new.
  * `whole`: one place to be rebuilt (`onePlace`): folds that lie in it go too.
  */
-function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<number>, whole = false): Marked {
+function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<number>, whole = false, kept?: Kept): Marked {
   const view = new DrawnLoop(eye, ways), tree = new TriTree(part.positions, part.indices);
   // Marked while dividing: what has to be small. To begin with what is seen first through the loop, however large and wherever its middle is.
   // Cut faces stay as they are.
@@ -244,7 +247,7 @@ function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<numb
   // Only now are the triangles small enough to say which lie within.
   const seen = view.seen(fine, tree);
   if (whole) {
-    const own = (t: number): boolean => fine.source[t] !== -1, one = onePlace(fine, seen.map((v, t) => (v && own(t) ? 1 : 0)), (t) => own(t) && view.touches(fine, t), (t) => fine.mark[t] === KEEP && own(t));
+    const hard = kept?.(fine), own = (t: number): boolean => fine.source[t] !== -1 && !hard?.[t], one = onePlace(fine, seen.map((v, t) => (v && own(t) ? 1 : 0)), (t) => own(t) && view.touches(fine, t), (t) => fine.mark[t] === KEEP && own(t));
     fine.mark.forEach((m, t) => { if (one[t]) fine.mark[t] = FILL; else if (m !== KEEP) fine.mark[t] = 0; });
   } else fine.mark.forEach((m, t) => { if (m !== KEEP) fine.mark[t] = seen[t] ? FILL : 0; });
   return fine;

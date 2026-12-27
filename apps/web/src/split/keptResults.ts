@@ -31,7 +31,7 @@ export interface Desk {
   fixed: WeakSet<Mesh>;
   planned: { get(mesh: Mesh): Mesh | undefined; set(mesh: Mesh, before: Mesh): unknown };
   /** Puts back what goes with a model whose colours were touched up (`wasTouched` in worker.ts). What a plan is made on is not kept: it is worked out when a plan asks for it. */
-  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes): Promise<void>;
+  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes, protect?: number[]): Promise<void>;
   held: WeakMap<TriMesh, Partial<Record<Held, Mesh>>>;
   ways: WeakMap<TriMesh, PartWay>;
   /** False when the colours of the model could not be read: what is made then is not what it should be. */
@@ -58,6 +58,8 @@ function readyAs(ask: unknown, done: unknown): unknown {
  * The steps that give new parts. `from`: the parts they are made from. `again`: how the same step is asked for when it is made again from the
  * list of steps, which then has what came out the first time; without it, as it was asked. `whole`: false for an answer that is not kept.
  */
+/** A touch without the part it goes on from; with what was protected, if anything was. */
+const touchAs = ([k, marks, sizes, , protect]: Args): Args => [k, marks, sizes, ...(protect ? [protect] : [])];
 const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record<string, unknown>): Args; whole?(r: Record<string, unknown>): boolean; /** Made for the first time: there is nothing to look for. */ first?(a: Args): boolean; /** The answer to a step that is made again, where the step itself says more. */ said?(a: Args, kept: object): object }> = {
   cut: { from: ([k]) => [k as string], again: ([k, plane, , fix], r) => [k, plane, r.at && { at: r.at, of: 0 }, fix], whole: (r) => !!r.parts },
   // Where something could not be made it may have been for want of memory: another time it might be.
@@ -70,7 +72,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   smooth: { from: ([k]) => [k as string] },
   sculpt: { from: ([k]) => [k as string] },
   // The part it goes on from only saves time.
-  touch: { from: ([k]) => [k as string], again: ([k, marks, sizes]) => [k, marks, sizes], whole: (r) => !!r.part },
+  touch: { from: ([k]) => [k as string], again: touchAs, whole: (r) => !!r.part },
   seamCut: { from: ([k]) => [k as string] },
   loopCut: { from: ([k]) => [k as string] },
   bandCut: { from: ([k]) => [k as string] },
@@ -164,7 +166,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
 
   for (const [what, { from, again, whole, first, said }] of Object.entries(STEPS)) out[what] = async (...a) => {
     const keys = from(a), before = keys.map((k) => desk.parts.get(k)), ids = before.map((m) => m && names.get(m));
-    const asked = what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : what === 'touch' ? a.slice(0, 3) : a, key = nameOf(what, ids, asked);
+    const asked = what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : what === 'touch' ? touchAs(a) : a, key = nameOf(what, ids, asked);
     const kept = key && !first?.(a) ? ((await library.get(key)) as KeptStep | null) : null;
     if (kept && kept.meshes.every(({ mesh }) => closedMesh(mesh)) && keys.every((k, i) => desk.parts.get(k) === before[i])) {
       const [origin] = before as Mesh[];
@@ -177,7 +179,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
         if (under) desk.planned.set(mesh, under);
         if (typeof aside.under === 'object' && aside.under.fixed) desk.fixed.add(aside.under.own);
       });
-      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes);
+      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes, a[4] as number[] | undefined);
       const pictures: Transferable[] = [];
       const answer = eachPart(kept.answer, (p) => { const d = desk.dataOf(p.key); pictures.push(...desk.buffersOf(d)); return { ...p, picture: d.picture }; }) as object;
       return Comlink.transfer(said ? said(a, answer) : answer, pictures);

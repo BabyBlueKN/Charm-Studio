@@ -8,6 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { BrushHow, BrushKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import './cutTool';
+import { lookKept } from './kept';
 import { askModel, clearWork, endTouch, overModel, sculptModel, uncut, useModel } from './model';
 import type { MovedPoints } from './sculptDesk';
 import { useSide } from './side';
@@ -51,7 +52,7 @@ export function openSculpt(): void {
   jobs = [];
   set({ ...CLOSED, kind, wideMm, strength, stops, mirror, open: true, opening: true });
   useModel.setState({ handSteps: { back: false, forth: false } });
-  askModel((a) => a.sculptOpen(s.now.parts[0]!.key)).then(({ picture }) => { if (mine === turn) set({ shape: picture as PartShape, opening: false }); }, () => { if (mine === turn) set({ opening: false, problem: 'This model could not be made ready for the brushes.' }); });
+  askModel((a) => a.sculptOpen(s.now.parts[0]!.key)).then(({ picture, some }) => { if (mine === turn) set({ shape: picture as PartShape, some, opening: false }); }, () => { if (mine === turn) set({ opening: false, problem: 'This model could not be made ready for the brushes.' }); });
 }
 function close(): void {
   turn++;
@@ -59,7 +60,7 @@ function close(): void {
   leaving = false;
   set({ open: false, opening: false, shape: null, was: false, back: 0, forth: 0, some: false, problem: null });
   useModel.setState({ handSteps: null });
-  askModel((a) => a.sculptClose()).catch(() => undefined);
+  askModel((a) => a.sculptClose()).catch(() => undefined).then(lookKept, () => undefined);
 }
 /** Done, or Escape: what was brushed is kept as one step. */
 export function leaveSculpt(): boolean {

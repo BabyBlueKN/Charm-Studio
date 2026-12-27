@@ -6,7 +6,9 @@ import type { BrushKind } from '@charm-studio/mesh';
 import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
-import { useModel } from './model';
+import { useKept } from './kept';
+import { KeptLine } from './KeptLine';
+import { askModel, useModel } from './model';
 import { canSculpt, clearKept, leaveSculpt, openSculpt, sculptView, setSculpt, useSculpt } from './sculpt';
 
 const BRUSHES: readonly { kind: BrushKind; name: string; icon: LucideIcon; says: string }[] = [
@@ -25,7 +27,7 @@ let back = false;
 export function SculptStart() {
   const off = useModel((s) => !!s.busy || !canSculpt(s)), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="sculpt-start" onClick={openSculpt}><Paintbrush aria-hidden /> Brush the shape</button><HelpMark what="Brush the shape">Repairs a place by hand: smooth it, fill a dent, sharpen a fold, or pull it a little. You see it change as you brush. Folds and colours beside it stay.</HelpMark></div>;
+  return <><div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="sculpt-start" onClick={openSculpt}><Paintbrush aria-hidden /> Brush the shape</button><HelpMark what="Brush the shape">Repairs a place by hand: smooth it, fill a dent, sharpen a fold, or pull it a little. You see it change as you brush. Folds and colours beside it stay.</HelpMark></div><KeptLine /></>;
 }
 
 export function SculptPanel() {
@@ -49,7 +51,7 @@ export function SculptPanel() {
       <NumberField label="Strength" unit="%" value={Math.round(100 * t.strength)} disabled={t.kind === 'protect'} min={100 * weak} max={100 * strong} step={5} integer slider={[100 * weak, 100 * strong]} testId="sculpt-strength" onSlide={(v) => setSculpt({ strength: v / 100 })} onCommit={(v) => setSculpt({ strength: v / 100 })} />
       {t.kind !== 'sharpen' && <div className="simple-line"><label className="check"><input type="checkbox" checked={t.stops} data-testid="sculpt-stops" onChange={(e) => setSculpt({ stops: e.target.checked })} /> Stop at folds and colours</label><HelpMark what="Stop at folds and colours">A fold, a seam or a line between two colours stays sharp and where it is, however wide the brush is. Turn it off to brush over them.</HelpMark></div>}
       <label className="check"><input type="checkbox" checked={t.mirror} data-testid="sculpt-mirror" onChange={(e) => setSculpt({ mirror: e.target.checked })} /> Same on the left and right</label>
-      {t.some && <div className="simple-line"><button type="button" className="btn" disabled={off} data-testid="sculpt-clear" onClick={clearKept}><ShieldOff aria-hidden /> Clear protection</button><HelpMark what="Protection">The striped places stay exactly as they are while you brush. It ends when you press Done.</HelpMark></div>}
+      {t.some && <div className="simple-line"><button type="button" className="btn" disabled={off} data-testid="sculpt-clear" onClick={clearKept}><ShieldOff aria-hidden /> Clear protection</button><HelpMark what="Protection">The striped places stay exactly as they are, here and in Smooth a spot, Rebuild a patch and Touch up colours, until you clear them. Undo brings them back.</HelpMark></div>}
       {some && (
         <div className="ready-both" role="group" aria-label="Before and after">
           <button type="button" aria-pressed={t.was} className={t.was ? 'btn on' : 'btn'} disabled={off} data-testid="sculpt-before" onClick={() => setSculpt({ was: true })}>Before</button>
@@ -75,4 +77,14 @@ export function useSculptView(view: RefObject<PartsView | null>): void {
     sculptView.move = (p) => view.current?.movePoints(key, p.at, p.positions, p.normals, p.kept);
     return () => { sculptView.move = null; };
   }, [shape, key, view]);
+  // What is protected, on whatever is shown: looked at again for another step, and when the model before was looked at.
+  const { some, turn } = useKept();
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !key) return;
+    if (was || (!shape && !some)) return void v.setKept(key, null);
+    let gone = false;
+    askModel((a) => a.keptShown(key)).then((kept) => { if (!gone) v.setKept(key, kept); }, () => undefined);
+    return () => { gone = true; };
+  }, [shape, was, key, some, turn, view]);
 }

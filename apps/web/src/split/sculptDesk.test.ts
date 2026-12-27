@@ -4,6 +4,7 @@ import { loadEngine, partPicture, type TriMesh } from '@charm-studio/mesh';
 import { slab } from '../../../../packages/mesh/test/brushShapes';
 import { box } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { KeptDesk } from './keptDesk';
 import { readRecipe } from './recipe';
 import { sculptDesk } from './sculptDesk';
 import type { PartData } from './worker';
@@ -12,7 +13,7 @@ type Mesh = TriMesh & { source: Int32Array };
 const whole = (m: TriMesh): Mesh => ({ positions: m.positions, indices: m.indices, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) });
 function desk(mesh: Mesh) {
   const parts = new Map([['0', mesh]]);
-  return { parts, d: sculptDesk({ part: (k) => parts.get(k)!, engine: loadEngine, paint: () => Promise.resolve(null), picture: (m) => partPicture(m, mesh), keep: (name, m) => { parts.set(name, m); return { key: name } as PartData; }, buffers: () => [] }) };
+  return { parts, d: sculptDesk({ part: (k) => parts.get(k)!, engine: loadEngine, paint: () => Promise.resolve(null), picture: (m) => partPicture(m, mesh), keep: (name, m) => { parts.set(name, m); return { key: name } as PartData; }, buffers: () => [], kept: new KeptDesk(() => mesh) }) };
 }
 const how = { kind: 'puff', radiusMm: 3, strength: 0.6, free: false, mirror: false } as const, down = (x: number): [number, number, number][] => [[x, 0, -50]].map(([a, b, c]) => { const l = Math.hypot(a!, b!, c!); return [a! / l, b! / l, c! / l]; });
 
@@ -41,6 +42,35 @@ for (const [name, m] of [['a fine one', whole(slab((x) => -0.5 * Math.abs(x)))],
   expect(b.at.length).toBeGreaterThanOrEqual(p.at.length);
   expect(picture.positions).toEqual(still);
 });
+it('keeps what is protected after it is closed, for the other tools and the next time, until it is let go', async () => {
+  const m = whole(slab(() => 0)), { parts, d } = desk(m), eye: [number, number, number] = [0, 0, 50];
+  expect((await d.sculptOpen('0')).some).toBe(false);
+  expect(d.sculptGo({ ...how, kind: 'protect' }, eye, down(0), 'end')!.some).toBe(true);
+  d.sculptClose();
+  const { faces, id } = d.keptOn('0')!, shown = d.keptShown('0')!;
+  expect(faces.length).toBeGreaterThan(1);
+  expect(shown).toContain(1);
+  // Opened again it holds from the start, and the step that is kept knows of it.
+  expect((await d.sculptOpen('0')).some).toBe(true);
+  expect(d.sculptGo(how, eye, down(0), 'end')!.at).toHaveLength(0);
+  d.sculptGo({ ...how, free: true, radiusMm: 3 }, eye, down(4.5), 'end');
+  const step = JSON.parse(JSON.stringify(d.sculptSteps()));
+  expect(step.protect).toEqual(faces);
+  await d.sculpt('0', step);
+  d.sculptClose();
+  const one = parts.get('0.1')!, other = desk(m);
+  await other.d.sculpt('0', step);
+  expect(other.parts.get('0.1')!.positions).toEqual(one.positions);
+  // On the model after the step, and on the one before it when that is taken back.
+  // Its large sides were divided for the brush, so the triangles have other numbers there: the same corners, one by one.
+  const corners = (mesh: Mesh, list: number[]): string[] => list.flatMap((t, i) => (i % 2 ? [] : Array.from({ length: list[i + 1]! }, (_, j) => [0, 1, 2].map((k) => mesh.positions.slice(3 * mesh.indices[3 * (t + j) + k]!, 3 * mesh.indices[3 * (t + j) + k]! + 3).join()).join(' '))));
+  expect(corners(one, d.keptOn('0.1')!.faces)).toEqual(corners(m, faces));
+  expect(d.keptOn('0')!.faces).toEqual(faces);
+  expect(d.keptOn('0')!.id).toBeGreaterThan(id);
+  d.keptClear();
+  expect(d.keptOn('0')).toBeNull();
+  expect(d.keptShown('0')).toBeNull();
+});
 it('says so when strokes belong to another model', async () => {
   const { d } = desk(whole(box(20, 20, 20)));
   await expect(d.sculpt('0', { strokes: [{ kind: 'smooth', radiusMm: 3, strength: 1, dabs: [[99, 0, 0, 0]] }], folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4, wrinkle: 3 }, sizes: {} as never })).rejects.toThrow('another model');
@@ -49,6 +79,8 @@ it('is read back from a kept model only when nothing of it is damaged', () => {
   const sculpt = { strokes: [{ kind: 'smooth', radiusMm: 3, strength: 0.5, dabs: [[1, 0, 0, 5]] }, { kind: 'move', radiusMm: 3, strength: 1, free: true, dabs: [[1, 0, 0, 5]], by: [[0, 0, 1]] }], folds: { ...splitterDefaults.folds }, sizes: { ...splitterDefaults.brush.sizes } }, read = (s: unknown) => readRecipe({ version: 1, tallMm: 100, turns: 0, names: {}, cuts: [structuredClone({ part: '0', sculpt: s })] });
   expect(read(sculpt)).not.toBeNull();
   expect(read({ ...sculpt, fineMm: 0.8 })).not.toBeNull();
+  expect(read({ ...sculpt, protect: [3, 2, 9, 1] })).not.toBeNull();
+  for (const protect of [[], [3], [3, 0], [3, 2, 4, 1], [-1, 2], 'all']) expect(read({ ...sculpt, protect })).toBeNull();
   const [one, two] = sculpt.strokes;
   for (const bad of [null, {}, { ...sculpt, strokes: [] }, { ...sculpt, strokes: [{ ...one, kind: 'paint' }] }, { ...sculpt, strokes: [{ ...one, dabs: [[1, 0, 0]] }] }, { ...sculpt, strokes: [{ ...one, radiusMm: 0 }] }, { ...sculpt, strokes: [{ ...two, by: [] }] }, { ...sculpt, strokes: [{ ...one, by: [[0, 0, 1]] }] }, { ...sculpt, folds: undefined }, { ...sculpt, sizes: {} }, { ...sculpt, fineMm: 0 }]) expect(read(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull();
 });

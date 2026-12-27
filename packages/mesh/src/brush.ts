@@ -73,10 +73,10 @@ export class Sculptor {
   private readonly undo: Moved[] = [];
   private readonly redo: Moved[] = [];
 
-  constructor(mesh: TriMesh, private readonly net: Net, private readonly folds: Folds, private readonly sizes: BrushSizes) {
+  constructor(mesh: TriMesh, private readonly net: Net, private readonly folds: Folds, private readonly sizes: BrushSizes, /** A 1 for each point that is protected from the start. */ kept?: Uint8Array | null) {
     this.positions = Float32Array.from(mesh.positions);
     this.x = mesh.indices;
-    this.kept = new Uint8Array(mesh.positions.length / 3);
+    this.kept = kept ? kept.slice() : new Uint8Array(mesh.positions.length / 3);
     this.barred = new Uint8Array(this.kept.length);
     this.long = foldLengths(mesh.positions, net, folds);
     this.slot = new Int32Array(mesh.positions.length / 3).fill(-1);

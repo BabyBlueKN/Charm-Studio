@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { Check, SquareDashedMousePointer, Undo2, WandSparkles } from 'lucide-react';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
+import { KeptLine } from './KeptLine';
 import { rebuildModel, setPlane, setSpotStops, startRebuild, undoModel, uncut, useModel, type ModelPart, type ModelState } from './model';
 
 /** The place just rebuilt: the model before it and after it, while it is asked whether it stays. `was`: the one before is shown. */
@@ -44,6 +45,7 @@ export function RebuildPanel() {
       <p className="hint">{drawn ? 'Draw again for another place.' : 'Draw a loop around the crumpled place.'} <HelpMark name="How do I draw around it?">Turn the model first so that the place faces you. Then hold the mouse button and draw round all of the crumple, a little into the healthy surface. Its folds go; if a real fold ran through it, bring it back with the brush “Sharpen fold”.</HelpMark></p>
       <p className="spot-count" role="status" data-testid="rebuild-chosen">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : s.around?.finding ? 'Finding the place…' : 'Nothing chosen'}</p>
       <div className="simple-line"><label className="check"><input type="checkbox" checked={s.spotStops} disabled={off} data-testid="rebuild-stops" onChange={(e) => setSpotStops(e.target.checked)} /> Stop at folds and colours</label><HelpMark what="Stop at folds and colours">Folds, seams and colour lines beside the place stay sharp and where they are. Turn it off when the crumple goes on past the loop.</HelpMark></div>
+      <KeptLine />
       <button type="button" className="btn btn-primary btn-main" disabled={off || !drawn} data-testid="rebuild-go" onClick={() => void go()}><WandSparkles aria-hidden /> Rebuild it</button>
       <button type="button" className="btn" disabled={off} data-testid="rebuild-stop" onClick={() => { back = true; setPlane(null); }}>Cancel</button>
     </>

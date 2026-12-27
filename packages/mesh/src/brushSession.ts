@@ -27,8 +27,8 @@ export class BrushSession {
   private middle: number | null = null;
 
   /** `apartShare`: a dab each time the brush went on by this share of its radius. `strokeMost`: dabs of one stroke at most. */
-  constructor(readonly mesh: TriMesh, private readonly net: Net, folds: Folds, sizes: BrushSizes, private readonly apart: { apartShare: number; strokeMost: number }) {
-    this.sculptor = new Sculptor(mesh, net, folds, sizes);
+  constructor(readonly mesh: TriMesh, private readonly net: Net, folds: Folds, sizes: BrushSizes, private readonly apart: { apartShare: number; strokeMost: number }, kept?: Uint8Array | null) {
+    this.sculptor = new Sculptor(mesh, net, folds, sizes, kept);
     this.tree = new TriTree(mesh.positions, mesh.indices);
   }
   /** What was done, stroke after stroke: `Sculptor.stroke` makes the same of it again. */
