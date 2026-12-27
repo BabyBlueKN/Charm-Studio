@@ -6,10 +6,11 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { MoveDiagonal, RotateCw } from 'lucide-react';
 import { mat4 } from '@charm-studio/core';
 import { modelTextDefaults as D } from '@charm-studio/defaults';
-import { setTextGhost } from '@charm-studio/render';
+import { transformToMatrix } from '@charm-studio/document';
+import { flatShape, setTextGhost } from '@charm-studio/render';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { slotOf } from '../printing/printing';
-import { changeText, deleteText, dragDone, dragText, finish, ghostMatrix, stopPlacing, stops, textPick, useModelText } from '../state/modelText';
+import { changeText, deleteText, dragDone, dragText, finish, flatLetters, ghostMatrix, stopPlacing, stops, textPick, useModelText } from '../state/modelText';
 import { useAppTab } from '../state/uiMode';
 import './textOnModel.css';
 
@@ -44,8 +45,10 @@ export function TextOnModel({ host }: { host: RefObject<HTMLDivElement | null> }
   useEffect(() => {
     const vp = viewportRef.current, s = useModelText.getState(), m = ghostMatrix(s);
     if (!vp) return;
-    if (!draft || !shown || !m) setTextGhost(vp, null);
-    else setTextGhost(vp, { letters: pending || !done ? shown : null, frame: shown.frame, matrix: m, colour: wrong ? '#d43b3b' : draft.colour?.hex ?? slotOf(project, s.nodeId!)?.hex ?? project.nodes[s.nodeId!]?.color ?? '#888888' });
+    const colour = wrong ? '#d43b3b' : draft?.colour?.hex ?? (s.nodeId && (slotOf(project, s.nodeId)?.hex ?? project.nodes[s.nodeId]?.color)) ?? '#888888', flat = flatLetters(s);
+    if (flat && s.nodeId && project.nodes[s.nodeId]) setTextGhost(vp, { letters: flatShape(flat.outlines, flat.place, flat.mirrored, flat.liftMm), flat: true, frame: new Float32Array(0), matrix: transformToMatrix(project.nodes[s.nodeId]!.transform), colour });
+    else if (!draft || !shown || !m) setTextGhost(vp, null);
+    else setTextGhost(vp, { letters: pending || !done ? shown : null, frame: shown.frame, matrix: m, colour });
     place.current();
   }, [draft, shown, pending, done, project, wrong]);
   useEffect(() => () => { if (viewportRef.current) setTextGhost(viewportRef.current, null); }, []);

@@ -26,7 +26,7 @@ const problems = (m: TextOnMade) => m.problems.map((p) => p.problem);
 /** Closed, and the cutting library takes it as a solid. */
 function sound(m: TriMesh): void {
   const h = checkMesh(engine, m);
-  expect(h.issues.filter((i) => i.kind !== 'self-intersecting')).toEqual([]);
+  expect(h.issues).toEqual([]); // nothing passes through itself either, which `ready` alone would allow
   expect(h.ready).toBe(true);
   const mesh = new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices });
   mesh.merge();
@@ -202,6 +202,52 @@ describe('text on a model', () => {
     expect(count(withTexts(open, m))).toBe(count(open));
   });
 
+  /** Two or more closed shapes joined, or the later ones taken out of the first. */
+  function joined(shapes: TriMesh[], cut = false): TriMesh {
+    const all = shapes.map((m) => { const mesh = new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }); mesh.merge(); return new engine.Manifold(mesh); });
+    const one = cut ? engine.Manifold.difference(all) : engine.Manifold.union(all), { vertProperties, triVerts } = one.getMesh();
+    [...all, one].forEach((m) => m.delete());
+    return { positions: Float32Array.from(vertProperties), indices: Uint32Array.from(triVerts) };
+  }
+  const moved = (m: TriMesh, by: Vec3): TriMesh => ({ positions: m.positions.map((v, i) => v + by[i % 3]!), indices: m.indices });
+  // The independent review of 2026-12-27: each of these was made, crossed itself, and nothing said so.
+  it('looks at the finished shape: two sunken texts from both sides of a wall that meet in it are refused', () => {
+    const base = box(40, 2, 20), bar = [{ outer: rect(-3, -3, 6, 6), holes: [] }], front = (depthMm: number) => text([20, 0, 10], [0, -1, 0], { regions: bar, raised: false, depthMm }), back = (depthMm: number) => text([21, 2, 10], [0, 1, 0], { regions: bar, raised: false, depthMm });
+    const both = makeTexts(base, [front(1.1), back(1.1)], sizes);
+    expect(both.problems).toEqual([{ text: 0, problem: 'through' }, { text: 1, problem: 'through' }]);
+    expect(both.faces).toHaveLength(0);
+    // They do not meet, and less is left between them than may be.
+    expect(problems(makeTexts(base, [front(0.7), back(0.7)], sizes))).toEqual(['thin', 'thin']);
+    // Beside each other in the wall, corner to corner, it is as thin.
+    expect(problems(makeTexts(base, [front(0.95), text([26.2, 2, 10], [0, 1, 0], { regions: bar, raised: false, depthMm: 0.95 })], sizes))).toEqual(['thin', 'thin']);
+    expect(problems(makeTexts(base, [front(0.5), back(0.5)], sizes))).toEqual([]);
+  });
+  it('is refused where a wall is too thin for it, however thin it is and however small the place', () => {
+    const sunken = (base: TriMesh, depthMm = 0.6) => { const m = makeTexts(base, [text([20, 0, 10], [0, -1, 0], { raised: false, depthMm })], sizes); return [problems(m), m.faces.length] as const; };
+    expect(sunken(box(40, 0.04, 20))).toEqual([['through'], 0]);
+    expect(sunken(box(40, 1.2, 20))).toEqual([['thin'], 0]);
+    // A little hollow behind the ring of the "o" alone: 1.2 x 1.2 mm, up to 0.4 or 1 mm from the front.
+    const hollow = (left: number) => joined([box(40, 10, 20), moved(box(1.2, 10, 1.2), [14.1, left, 9.4])], true);
+    expect(sunken(hollow(0.4))).toEqual([['through'], 0]);
+    expect(sunken(hollow(1))).toEqual([['thin'], 0]);
+    expect(sunken(hollow(1.6))[0]).toEqual([]);
+  });
+  it('is refused where a raised letter runs into something in front of the surface', () => {
+    // An arm of 2 x 2 mm in front of the wall, held at the top, 0.3 mm or 1 mm away from it.
+    const arm = (off: number) => joined([box(40, 10, 20), moved(box(2, 2, 14), [19, -off - 2, 9]), moved(box(2, 4 + off, 3), [19, -off - 2, 19])]);
+    const made = (off: number) => makeTexts(arm(off), [text([20, 0, 8], [0, -1, 0], { regions: [{ outer: rect(-8, -4, 16, 8), holes: [] }], depthMm: 0.6 })], sizes);
+    expect(problems(made(0.3))).toEqual(['hits']);
+    expect(made(0.3).faces).toHaveLength(0);
+    expect(problems(made(1.5))).toEqual([]);
+  });
+
+  it('says that a drawing out of all proportion has no room, before it makes anything as large as that', () => {
+    const base = sphere(15, 96), wide = [{ outer: rect(-20000, -20000, 40000, 40000), holes: [] }];
+    const from = performance.now(), made = makeTexts(base, [text([0, -15, 0], [0, -1, 0], { regions: wide, letterMm: 2 })], sizes);
+    expect(problems(made)).toEqual(['no-room']);
+    expect(performance.now() - from).toBeLessThan(5000);
+  });
+
   it('knows the text under the pointer', () => {
     const s = textSurface(box(60, 10, 20)), two = [text([15, 0, 10], [0, -1, 0]), text([45, 0, 10], [0, -1, 0])];
     expect(textAt(s, two, [12, -0.8, 10], sizes)).toBe(0);
@@ -209,20 +255,26 @@ describe('text on a model', () => {
     expect(textAt(s, two, [30, 0, 10], sizes)).toBe(-1);
   });
 
-  it('shows a text on a model of a million triangles in less than 0.2 s, and makes it in seconds', () => {
+  it('makes a text on a model of a million triangles in seconds, and the finished shape is sound', () => {
     const base = sphere(60, 512), n: Vec3 = [0.6, -0.64, 0.48], t = text([60 * n[0], 60 * n[1], 60 * n[2]], n);
     expect(base.indices.length / 3).toBeGreaterThan(1_000_000);
     let from = performance.now();
-    const s = textSurface(base), ready = performance.now() - from;
-    showText(s, t, { ...sizes, rounds: D.map.quickRounds });
+    const s = textSurface(base), ready = performance.now() - from, quick: number[] = [];
+    let shown = showText(s, t, { ...sizes, rounds: D.map.quickRounds });
+    for (let i = 0; i < 5; i++) { from = performance.now(); shown = showText(s, t, { ...sizes, rounds: D.map.quickRounds }); quick.push(performance.now() - from); }
     from = performance.now();
-    const shown = showText(s, t, { ...sizes, rounds: D.map.quickRounds }), quick = performance.now() - from;
-    from = performance.now();
-    makeTexts(s, [t], sizes);
-    console.info(`1M triangles: ready ${ready.toFixed(0)} ms, shown ${quick.toFixed(0)} ms, made ${(performance.now() - from).toFixed(0)} ms`);
+    const made = makeTexts(s, [t], sizes), took = performance.now() - from, all = withTexts(base, made), h = heights(made, base, (p) => Math.hypot(...p) - 60);
+    console.info(`1M triangles: ready ${ready.toFixed(0)} ms, shown ${Math.min(...quick).toFixed(0)} to ${Math.max(...quick).toFixed(0)} ms, made ${took.toFixed(0)} ms`);
     expect(shown.indices.length).toBeGreaterThan(300);
     expect(shown.frame.length).toBeGreaterThan(60);
-    expect(quick).toBeLessThan(600); // three times the goal: test machines are busy
-    expect(performance.now() - from).toBeLessThan(10_000);
+    expect(problems(made)).toEqual([]);
+    expect(h.least).toBeGreaterThan(0.77);
+    expect(h.most).toBeLessThan(0.825);
+    // Only the new triangles can have changed anything; the ball itself is checked elsewhere.
+    const gone = new Set(made.drop), fresh = (q: number): boolean => gone.has(q) || q >= base.indices.length / 3, health = checkMesh(engine, all, fresh);
+    expect(health.issues).toEqual([]);
+    // The preview has 0.2 s. The quickest of five, because other programs share the test machine.
+    expect(Math.min(...quick)).toBeLessThan(200);
+    expect(took).toBeLessThan(10_000);
   });
 });

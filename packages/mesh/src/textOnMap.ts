@@ -3,7 +3,7 @@
  * The triangles are unfolded one after the other from the place outward, the nearest first, which is exact on flat, round and conical
  * surfaces, and then evened out until each keeps its shape as well as it can ("as rigid as possible", Liu et al. 2008).
  */
-import { between, evenSkin, skinOf, type EvenSkin, type Grid, type Rect } from './textOnEven';
+import { between, evenSkin, gridSize, gridStep, skinOf, type EvenSkin, type Grid, type Rect } from './textOnEven';
 import type { TriMesh, Vec3 } from './types';
 
 /** A mesh made ready for text: points at one spot count as one, and the triangles round each point are known. */
@@ -186,7 +186,7 @@ export interface FlatBox { min: readonly [number, number]; max: readonly [number
  * `rounds`: how often the map is evened out. `most`: more triangles than this are not looked at. `letterMm`: folds smaller than this do not
  * turn the text. `roughMm`: folds and bumps deeper than this are evened out under the letters; less, and the letters follow the skin itself.
  */
-export interface FlatMapSizes { marginMm: number; rounds: number; most: number; letterMm: number; roughMm: number }
+export interface FlatMapSizes { marginMm: number; rounds: number; most: number; /** Most points of the even skin: a text out of all proportion to its letters is not laid. */ mostPoints: number; letterMm: number; roughMm: number }
 
 interface Rough { points: number[]; uv: number[]; faces: number[] }
 
@@ -194,7 +194,7 @@ interface Rough { points: number[]; uv: number[]; faces: number[] }
  * The surface under `box` laid flat, the place at 0, 0. What cannot be reached without tearing (the far side of a post, the other side of a
  * gap) is not in it. Null when the place is not on a triangle.
  */
-export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { marginMm, rounds, most, letterMm, roughMm }: FlatMapSizes): FlatMap | null {
+export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { marginMm, rounds, most, mostPoints, letterMm, roughMm }: FlatMapSizes): FlatMap | null {
   const seed = faceAt(s, place.point, place.normal).face;
   if (seed < 0) return null;
   const frame = textFrame(place), c = cornersOfFace(s, seed), margin = Math.max(marginMm, 0.5 * letterMm), near = Math.max(2, 0.6 * (box.max[1] - box.min[1]));
@@ -204,6 +204,7 @@ export function flatMap(s: TextSurface, place: TextPlace, box: FlatBox, { margin
   let best: FlatMap | null = null, least = Infinity, walked: Rough | null = null;
   // `trim`: without what lies under a hem. `bridge`: with it, for a fold too wide to tell from a hem; only when the text runs out of skin otherwise.
   for (const way of long > 0.4 * letterMm ? ['unfold', 'trim', 'bridge'] : ['trim', 'bridge']) {
+    if (way !== 'unfold' && gridSize(rect, letterMm) > mostPoints) break;
     const whole: Rough = way === 'unfold' ? unfold(s, place, frame, seed, rect, most) : walked ??= walk(s, place, frame, seed, rect, most, 0.35 * letterMm), { points, uv, faces } = way === 'trim' ? trim(s, whole, 0.15 * letterMm) : whole;
     if (way === 'bridge' && best && best.faces.length === faces.length) break;
     if (!faces.length) continue;
@@ -325,8 +326,10 @@ function extend(f: Float64Array, size: number, nx: number, ny: number): void {
 
 /** The even skin in rows along the map it was laid to. */
 function regrid(first: EvenSkin, sheet: FlatMap, indices: readonly number[], slot: Int32Array, letterMm: number): Grid {
-  const g = first.grid, step = Math.max(0.3, letterMm / 8), lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  const g = first.grid, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
   for (let i = 0; i < sheet.uv.length; i++) { lo[i % 2] = Math.min(lo[i % 2]!, sheet.uv[i]!); hi[i % 2] = Math.max(hi[i % 2]!, sheet.uv[i]!); }
+  // The map may have come out somewhat larger than planned; a far larger one gets wider squares, not more of them.
+  const step = Math.max(gridStep(letterMm), Math.sqrt(((hi[0]! - lo[0]!) * (hi[1]! - lo[1]!)) / (4 * g.nx * g.ny + 400)));
   const [x0, y0] = lo as [number, number], nx = Math.max(4, Math.ceil((hi[0]! - x0) / step) + 1), ny = Math.max(4, Math.ceil((hi[1]! - y0) / step) + 1), points = new Float64Array(3 * nx * ny).fill(NaN), known = new Uint8Array(nx * ny);
   for (let t = 0; t < indices.length; t += 3) {
     const v = [indices[t]!, indices[t + 1]!, indices[t + 2]!], q = v.map((o): Vec3 => [sheet.uv[2 * slot[o]!]!, sheet.uv[2 * slot[o]! + 1]!, 0]) as [Vec3, Vec3, Vec3];

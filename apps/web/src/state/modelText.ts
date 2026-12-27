@@ -12,6 +12,7 @@ import { TEXT_STOPS, textFrame, turnFor, type TextProblem, type TextShown } from
 import type { PickHit } from '@charm-studio/render';
 import { slotOf } from '../printing/printing';
 import { fonts } from '../text/fonts';
+import type { TextedPart } from '../text/onModel';
 import type { OnModelApi } from '../text/onModel.worker';
 import { drawingRegions } from './artworkSources';
 import { docStore, kernel, toast, useApp, viewportRef } from './app';
@@ -38,36 +39,82 @@ const CLOSED = { placing: false, nodeId: null, draft: null, saved: false, pendin
 export const useModelText = create<ModelTextState>(() => ({ ...CLOSED }));
 const get = useModelText.getState, set = useModelText.setState;
 
-let worker: Comlink.Remote<OnModelApi> | null = null;
-const api = (): Comlink.Remote<OnModelApi> => (worker ??= Comlink.wrap<OnModelApi>(new Worker(new URL('../text/onModel.worker.ts', import.meta.url), { type: 'module', name: 'text-on-model' })));
+/** The worker, and what ends everything it was asked when it is stopped. */
+let worker: { it: Worker; api: Comlink.Remote<OnModelApi>; over: Promise<never>; stop(): void } | null = null;
+class Stopped extends Error {}
+function working(): NonNullable<typeof worker> {
+  if (worker) return worker;
+  const it = new Worker(new URL('../text/onModel.worker.ts', import.meta.url), { type: 'module', name: 'text-on-model' });
+  let end: (e: Error) => void;
+  const over = new Promise<never>((_, no) => { end = no; });
+  over.catch(() => undefined);
+  return (worker = { it, api: Comlink.wrap<OnModelApi>(it), over, stop: () => { it.terminate(); worker = null; read.clear(); end(new Stopped()); } });
+}
+/** What the worker is at, the oldest first. */
+const asked = new Set<object>();
+async function ask<T>(job: (api: Comlink.Remote<OnModelApi>) => Promise<T>): Promise<T> {
+  const w = working(), mark = {};
+  asked.add(mark);
+  try { return await Promise.race([job(w.api), w.over]); } finally { asked.delete(mark); }
+}
+/** Nobody waits any more for what the worker is at. It is let finish, which mostly is soon and saves reading the model again; what goes on and on is stopped. */
+function letGo(): void {
+  const [mark] = asked, w = worker;
+  if (mark) setTimeout(() => { if (asked.has(mark) && worker === w) w?.stop(); }, D.stopAfterMs);
+}
+
+/** Goes up with every undo, redo and opened design: what was planned before that is not put into the design any more. */
+let turn = 0;
+/** Everything of a part that a text is made from. Its place in the world is not. */
+const stateOf = (p: Project, id: NodeId): unknown[] => { const n = p.nodes[id]; return !n ? [] : n.kind === 'mesh' ? [n.positions, n.indices, n.paint?.of, JSON.stringify(n.paint?.colours), n.texts, n.filamentId, n.color] : [JSON.stringify(partAndInside(p, id).map((x, i) => (i ? x : { ...x, transform: null, name: '', visible: true, locked: false })))]; };
+const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** What the worker has read of a part, and of which state of it. Our own changes leave the model under the letters as it was. */
-const read = new Map<NodeId, { of: string; key: string; ready: Promise<unknown> }>();
-const stateOf = (p: Project, id: NodeId): string => { const n = p.nodes[id]; return n?.kind === 'mesh' ? `${n.positions.length} ${n.indices.length} ${n.texts?.plain.sum ?? ''} ${tail(n.positions)}` : JSON.stringify(partAndInside(p, id).map((x, i) => (i ? x : { ...x, transform: null, name: '', color: '', filamentId: null, visible: true, locked: false }))); };
-/** Enough of a long text to tell two apart: pieces of it, evenly spread. */
-const tail = (s: string): string => { let out = ''; for (let i = 0; i < 64; i++) out += s.slice(Math.floor((i * s.length) / 64), Math.floor((i * s.length) / 64) + 12); return out; };
+const read = new Map<NodeId, { of: unknown[]; key: string; ready: Promise<unknown> }>();
 /** Reads a part, once for each state. Gives the name the worker knows it by. */
 async function load(id: NodeId): Promise<string> {
-  const p = docStore.project, n = p.nodes[id]!, of = stateOf(p, id), had = read.get(id);
-  if (had?.of === of) { await had.ready; return had.key; }
-  const key = newId(), ready = n.kind === 'mesh' ? api().mesh(key, n) : (async () => {
+  const p = docStore.project, n = p.nodes[id], of = stateOf(p, id), had = read.get(id);
+  if (!n) throw new Stopped();
+  if (had && same(had.of, of)) { await had.ready; return had.key; }
+  const key = newId(), ready = n.kind === 'mesh' ? ask((w) => w.mesh(key, n)) : (async () => {
     const still = { ...p, nodes: { ...p.nodes, [id]: { ...n, transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] } } } } as Project;
     const [mesh] = await kernel.exportMeshes(still, [id]);
     if (!mesh) throw new Error('This part has no surface yet.');
-    await api().solid(key, mesh.positions, mesh.indices);
+    await ask((w) => w.solid(key, mesh.positions, mesh.indices));
     return true;
   })();
   read.clear(); // the worker keeps two; one here is enough to be sure that it still has it
   read.set(id, { of, key, ready });
   try {
     if (!(await ready)) toast('This model was changed after its text was made. That text is part of it now. You can put new text on it.', 'info', 7000);
-  } catch (e) { read.delete(id); throw e; }
+  } catch (e) { if (read.get(id)?.key === key) read.delete(id); throw e; }
   return key;
 }
 /** The texts of a part that can still be changed. */
 async function living(id: NodeId): Promise<WantedText[]> {
   await load(id);
-  return (await read.get(id)!.ready) ? textsOf(docStore.project.nodes[id]) : [];
+  return (await read.get(id)?.ready) ? textsOf(docStore.project.nodes[id]) : [];
+}
+/**
+ * Makes the texts of a part and puts them into the design, in one go: `list` says which, from those that are there. When the part changes
+ * meanwhile, it is made again on the part as it is then. After an undo, a redo or another design nothing is put in. False then.
+ */
+async function make(id: NodeId, plan: number, list: (now: WantedText[]) => WantedText[] | null, put: (made: TextedPart, list: WantedText[]) => void): Promise<boolean> {
+  for (let go = 0; go < 5; go++) {
+    const now = await living(id), of = stateOf(docStore.project, id), had = read.get(id), node = docStore.project.nodes[id];
+    if (plan !== turn || !node) return false;
+    if (!had || !same(had.of, of)) continue;
+    const next = list(now)?.map((t): WantedText => (t.colour?.filamentId && !docStore.project.printing.filaments.some((f) => f.id === t.colour!.filamentId) ? { ...t, colour: { ...t.colour, filamentId: null } } : t));
+    if (!next) return false;
+    const made = next.length ? await ask((w) => w.make(had.key, next, bodyOf(id), node.kind === 'mesh' ? node.texts?.plain.was : partAndInside(docStore.project, id))) : { texted: null, problems: [] };
+    if (plan !== turn) return false;
+    if (!same(stateOf(docStore.project, id), of)) continue;
+    put(made, next);
+    // Its own letters are the only thing that changed: the model under them is what was read.
+    if (made.texted) read.set(id, { of: stateOf(docStore.project, id), key: had.key, ready: Promise.resolve(true) });
+    return true;
+  }
+  throw new Error('The part keeps changing, so the text could not be made. Try it again.');
 }
 
 const matrixOf = (id: NodeId): number[] => transformToMatrix(docStore.project.nodes[id]!.transform);
@@ -131,7 +178,7 @@ export function textPick(hit: PickHit | null): boolean {
   if (s.draft && id !== s.nodeId) finish();
   if (hit && n?.kind === 'mesh' && n.texts && !n.locked && useApp.getState().selection.length <= 1) {
     void (async () => {
-      const list = await living(n.id), found = list.length ? await api().at(read.get(n.id)!.key, list, localPlace(n.id, hit.point, hit.normal).point) : null;
+      const list = await living(n.id), found = list.length ? await ask((w) => w.at(read.get(n.id)!.key, list, localPlace(n.id, hit.point, hit.normal).point)) : null;
       if (docStore.project.nodes[n.id] !== n) return;
       if (found) openText(n.id, found);
       else if (get().nodeId === n.id) finish();
@@ -141,7 +188,7 @@ export function textPick(hit: PickHit | null): boolean {
   return false;
 }
 
-const failed = (e: unknown): void => { console.warn(e); set({ busy: false, error: e instanceof Error ? e.message : String(e) }); };
+const failed = (e: unknown): void => { if (e instanceof Stopped) return set({ busy: false }); console.warn(e); set({ busy: false, error: e instanceof Error ? e.message : String(e) }); };
 
 let words: TextSpec | null = null;
 async function placeAt(id: NodeId, hit: PickHit): Promise<void> {
@@ -236,6 +283,8 @@ export function backToWords(): void {
 }
 
 async function outlines(text: TextSpec, own: number): Promise<void> {
+  // A drawing has its outlines; there is no font to ask.
+  if (get().draft?.drawing !== undefined) return later();
   try {
     const empty = !text.content.trim(), art = empty ? null : await fonts().outlines(text.fontId, text), s = get();
     if (own !== letters || !s.draft) return;
@@ -259,67 +308,81 @@ async function refreshShown(): Promise<void> {
       again = false;
       const { draft, nodeId, pending } = get();
       if (!draft || !nodeId || !draft.regions.length) return;
-      const key = await load(nodeId), { colour: _, ...outline } = draft, shown = await api().show(key, outline, pending);
+      const key = await load(nodeId), { colour: _, ...outline } = draft, shown = await ask((w) => w.show(key, outline, pending));
       if (get().draft?.id !== draft.id) { again = !!get().draft; continue; }
       // No room there: the letters that were there last go along, so that there is something to hold.
       set({ problems: shown.problems, ...((shown.indices.length || !get().shown) && { shown: { ...shown, of: draft } }) });
       const s = get(), n = docStore.project.nodes[nodeId];
       if (s.saved && s.pending && !s.others && n?.kind === 'mesh' && n.texts) {
         const colours = docStore.project.printing.filaments, palette = (n.paint?.colours ?? [bodyOf(nodeId)]).map((c) => colours.find((f) => f.id === c.filamentId)?.hex ?? c.hex);
-        const mesh = await api().others(key, n, textsOf(n).filter((t) => t.id !== draft.id), bodyOf(nodeId), palette);
+        const mesh = await ask((w) => w.others(key, n, textsOf(n).filter((t) => t.id !== draft.id), bodyOf(nodeId), palette));
         if (get().draft?.id === draft.id && get().pending) set({ others: { id: nodeId, key: `without-${newId()}`, mesh } });
       }
     } while (again);
-  } catch (e) { failed(e); } finally { showing = false; }
+  } catch (e) { failed(e); if (e instanceof Stopped) setTimeout(() => void refreshShown()); } finally { showing = false; }
 }
 
 let making: Promise<void> = Promise.resolve();
 function commit(): Promise<void> {
-  const { draft, nodeId, error } = get(), key = step;
+  const { draft, nodeId, error } = get(), key = step, plan = turn;
   if (!draft || !nodeId || !draft.regions.length || error) return Promise.resolve();
+  letGo();
   return (making = making.then(async () => {
+    if (plan !== turn) return;
     try {
-      const regions = drawn.get(draft.text) ?? ((await fonts().outlines(draft.text.fontId, draft.text)).regions as WantedText['regions']);
-      if (regions.length) await store(nodeId, regions === draft.regions ? draft : { ...draft, regions }, key, draft);
+      const regions = drawn.get(draft.text) ?? (draft.drawing !== undefined ? draft.regions : ((await fonts().outlines(draft.text.fontId, draft.text)).regions as WantedText['regions']));
+      if (regions.length) await store(nodeId, regions === draft.regions ? draft : { ...draft, regions }, key, draft, plan);
     } catch (e) { failed(e); }
   }));
 }
-/** `asked`: the state of the panel this was made for. */
-async function store(id: NodeId, draft: WantedText, step: string, asked: WantedText): Promise<void> {
-  const mine = (): boolean => get().draft?.id === draft.id;
+/** `asked`: the state of the panel this was made for. `plan`: the turn it was planned in. */
+async function store(id: NodeId, draft: WantedText, step: string, asked: WantedText, plan: number): Promise<void> {
+  const mine = (): boolean => plan === turn && get().draft?.id === draft.id;
   if (mine()) set({ busy: true });
   try {
-    const epoch = docStore.loadEpoch, list = await living(id), before = docStore.project.nodes[id], key = read.get(id)?.key;
-    if (!before || !key) return;
-    const known = list.some((t) => t.id === draft.id), next = known ? list.map((t) => (t.id === draft.id ? draft : t)) : [...list, draft];
-    const was = before.kind === 'mesh' ? before.texts?.plain.was : partAndInside(docStore.project, id);
-    const made = await api().make(key, next, bodyOf(id), was);
-    if (docStore.loadEpoch !== epoch || docStore.project.nodes[id] !== before) return;
-    if (draft.drawing !== undefined) { const thin = await api().thin(draft.regions, thinnest()); if (mine()) set({ thin }); }
-    if (mine()) set({ problems: made.problems.filter((p) => p.id === draft.id).map((p) => p.problem) });
-    if (!made.texted) { if (!mine()) toast('The text did not fit there, so that change was not kept.', 'warning', 6000); return; }
-    putTexts(docStore, id, made.texted, known ? 'Change text' : 'Add text', { coalesceKey: `text ${draft.id} ${step}` });
-    read.set(id, { of: stateOf(docStore.project, id), key, ready: Promise.resolve(true) });
-    if (mine()) set({ saved: true, ...(get().draft === asked && { pending: false }) });
-  } catch (e) { if (mine()) failed(e); else toast(e instanceof Error ? e.message : String(e), 'warning'); } finally { if (mine()) set({ busy: false }); }
+    const thin = draft.drawing !== undefined && await ask((w) => w.thin(draft.regions, thinnest()));
+    let known = false;
+    await make(id, plan, (now) => { known = now.some((t) => t.id === draft.id); return known ? now.map((t) => (t.id === draft.id ? draft : t)) : [...now, draft]; }, (made) => {
+      const own = made.problems.filter((p) => p.id === draft.id).map((p) => p.problem);
+      if (mine()) set({ problems: own, ...(draft.drawing !== undefined && { thin }) });
+      if (!made.texted) {
+        if (!mine()) toast('The text did not fit there, so that change was not kept.', 'warning', 6000);
+        else if (!stops(own)) set({ error: 'Another text on this part does not fit any more. Move that one, or make it less deep.' });
+        return;
+      }
+      putTexts(docStore, id, made.texted, known ? 'Change text' : 'Add text', { coalesceKey: `text ${draft.id} ${step}` });
+      if (mine()) set({ saved: true, ...(get().draft === asked && { pending: false }) });
+    });
+  } catch (e) { if (mine()) failed(e); else if (!(e instanceof Stopped)) toast(e instanceof Error ? e.message : String(e), 'warning'); } finally { if (mine()) set({ busy: false }); }
 }
 
 export function deleteText(id: NodeId, textId: string): void {
+  const plan = turn;
   clearTimeout(timer);
   set({ ...CLOSED });
+  letGo();
   making = making.then(async () => {
     try {
-      const n = docStore.project.nodes[id];
-      if (n?.kind !== 'mesh' || !n.texts?.list.some((t) => t.id === textId)) return;
-      const left = (await living(id)).filter((t) => t.id !== textId);
-      docStore.endCoalesce();
-      if (!left.length) takeTextsOff(docStore, id);
-      else {
-        const { texted } = await api().make(read.get(id)!.key, left, bodyOf(id), n.texts.plain.was);
-        if (texted && docStore.project.nodes[id] === n) putTexts(docStore, id, texted, 'Delete text');
-      }
-    } catch (e) { toast(e instanceof Error ? e.message : String(e), 'warning'); }
+      await make(id, plan, (now) => (now.some((t) => t.id === textId) ? now.filter((t) => t.id !== textId) : null), (made, left) => {
+        docStore.endCoalesce();
+        if (!left.length) takeTextsOff(docStore, id);
+        else if (made.texted) putTexts(docStore, id, made.texted, 'Delete text');
+        else toast('Another text on this part does not fit any more, so this one was not deleted. Move that one first.', 'warning', 7000);
+      });
+    } catch (e) { if (!(e instanceof Stopped)) toast(e instanceof Error ? e.message : String(e), 'warning'); }
   });
+}
+
+/**
+ * The letters flat, straight over the place: there at once, while the worker still lays them on the surface. Null when those shown are the
+ * right ones, moved, turned or sized at most.
+ */
+export function flatLetters(s: ModelTextState): { outlines: WantedText['regions']; place: ReturnType<typeof textFrame> & { point: Vec3 }; mirrored: boolean; liftMm: number } | null {
+  const { draft, shown } = s;
+  if (!draft?.regions.length || !s.pending) return null;
+  const like = (t: WantedText): string => JSON.stringify([t.drawing, { ...t.text, capHeightMm: 0 }, t.mirrored]);
+  if (shown && (shown.of.regions === draft.regions || like(shown.of) === like(draft))) return null;
+  return { outlines: draft.regions, place: { ...textFrame(draft), point: draft.point }, mirrored: !!draft.mirrored, liftMm: draft.raised ? draft.depthMm : 0 };
 }
 
 /** Where the letters are drawn: where they were made, or carried along stiffly until those for the new place are ready. */
@@ -349,23 +412,27 @@ export const stops = (problems: readonly TextProblem[]): boolean => problems.som
 // Whatever happens to the design from elsewhere wins: undo, another design, the part or its selection gone.
 docStore.subscribe((p, kind) => {
   const s = get();
-  if (kind === 'load') { clearTimeout(timer); set({ ...CLOSED }); words = null; return; }
+  if (kind !== 'edit') { turn++; letters++; letGo(); clearTimeout(timer); }
+  if (kind === 'load') { read.clear(); set({ ...CLOSED }); words = null; return; }
   if (s.draft && s.nodeId && kind !== 'edit') {
-    clearTimeout(timer);
     const now = textsOf(p.nodes[s.nodeId]).find((t) => t.id === s.draft!.id);
     if (!now) set({ ...CLOSED });
-    else { set({ draft: now, pending: false, others: null, saved: true, error: null }); void refreshShown(); }
+    else { drawn.set(now.text, now.regions); set({ draft: now, pending: false, busy: false, others: null, saved: true, error: null }); void refreshShown(); }
   }
-  // A part stretched in one direction: its letters are made again in their own shape, as part of that same step.
-  if (kind === 'edit') for (const n of Object.values(p.nodes)) if (n.kind === 'mesh' && n.texts?.stretched && !seen.has(n)) { seen.add(n); void unstretch(n.id, n); }
+  // A part that was resized otherwise than its letters can be: they are made again in their own shape, as part of that same step.
+  if (kind === 'edit') for (const n of Object.values(p.nodes)) if (n.kind === 'mesh' && n.texts?.stretched && !seen.has(n.texts)) { seen.add(n.texts); void unstretch(n.id, n.texts, docStore.historyMark()); }
 });
-const seen = new WeakSet<MeshNode>();
-async function unstretch(id: NodeId, n: MeshNode): Promise<void> {
+const seen = new WeakSet<object>();
+async function unstretch(id: NodeId, of: object, step: object | undefined): Promise<void> {
+  const still = (): boolean => { const n = docStore.project.nodes[id]; return n?.kind === 'mesh' && n.texts === of; };
   try {
-    const list = await living(id), { texted } = await api().make(read.get(id)!.key, list, bodyOf(id));
-    if (docStore.project.nodes[id] !== n) return;
-    if (!texted) return toast('The text does not fit on the part in its new shape. Move it or make it smaller.', 'warning', 7000);
-    putTexts(docStore, id, texted, 'Resize', { amendLast: true });
+    // Whatever was undone since, as long as these are the letters that are there.
+    for (let go = 0; still() && go < 3; ) try { if (await make(id, turn, (now) => (still() ? now : null), ({ texted }) => {
+      if (!texted) return toast('The text does not fit on the part in its new shape. Move it or make it smaller.', 'warning', 7000);
+      // Something else was done since: then it is a step of its own, or undoing that would take the letters along.
+      putTexts(docStore, id, texted, 'Make the text again', { amendLast: docStore.historyMark() === step });
+      toast('The letters keep their own size and shape.', 'info');
+    })) return; } catch (e) { if (!(e instanceof Stopped)) throw e; go++; }
   } catch (e) { toast(e instanceof Error ? e.message : String(e), 'warning'); }
 }
 useApp.subscribe((s, was) => { const t = get(); if (s.selection !== was.selection && t.nodeId && !(s.selection.length === 1 && s.selection[0] === t.nodeId)) finish(); if (s.tool !== was.tool && s.tool !== 'select') { stopPlacing(); finish(); } });

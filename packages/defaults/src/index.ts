@@ -1225,7 +1225,7 @@ export const modelTextDefaults = {
   lineRatio: 1.05,
   /** Taken when the design has no printer yet. */
   nozzleMm: 0.4,
-  map: { marginMm: 2.5, rounds: 12, quickRounds: 3, most: 400_000 },
+  map: { marginMm: 2.5, rounds: 12, quickRounds: 3, most: 400_000, mostPoints: 60_000 },
   smoothMm: 1.2,
   roughMm: 0.12,
   foldMm: 1.5,
@@ -1240,7 +1240,15 @@ export const modelTextDefaults = {
   stretch: 1.25,
   stretchShare: 0.1,
   coveredShare: 0.02,
+  /** The sides of a letter may touch themselves or the skin at their foot by this much in a tight pleat: far less than a printer shows. Anything else may not be touched at all. */
+  ownCrossMm: 0.05,
+  /** Less than this behind a sunken text is not made. Looked for at places this far apart; a letter that passes through anything is always found. */
   leastWallMm: 0.8,
+  wallStepMm: 0.4,
+  /** What was painted on a model is kept round the letters; a border inside a triangle is as exact as this there, mm. */
+  paintMm: 0.1,
+  /** Work that nobody waits for any more is stopped when it goes on for this long. */
+  stopAfterMs: 8000,
 } as const;
 
 /** Stamp backing shapes (spec §13). Sizes are filled in by auto fit unless the user sets them. */

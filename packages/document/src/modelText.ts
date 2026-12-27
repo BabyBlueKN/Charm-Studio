@@ -198,19 +198,23 @@ export function takeTextsOff(store: DocumentStore, id: NodeId, label = 'Delete t
   }, opts);
 }
 
-/** The texts of a mesh that is made larger or smaller. The same in all directions: the letters grow with it. Otherwise they are to be made again. */
-export function resizedTexts(texts: MeshTexts, f: readonly [number, number, number], shape: Shape): MeshTexts {
-  const even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], k = f[0], { capHeightMm: caps, depthMm: deep } = modelTextDefaults.limits;
-  const fits = even && texts.list.every((t) => t.text.capHeightMm * k <= caps[1] && t.text.capHeightMm * k >= caps[0] && t.depthMm * k <= deep[1] && t.depthMm * k >= deep[0]);
-  const list = texts.list.map((t): ModelText => {
-    const point = t.point.map((v, d) => v * f[d]!) as Vec3, way = t.normal.map((v, d) => v / f[d]!), l = Math.hypot(...way), normal = way.map((v) => v / l) as Vec3;
-    if (!fits) return { ...t, point, normal };
-    const ring = (r: ProfileRegion['outer']): ProfileRegion['outer'] => r.map(([x, y]) => [x * k, y * k]);
-    return { ...t, point, normal, depthMm: t.depthMm * k, regions: t.regions.map((g) => ({ outer: ring(g.outer), holes: g.holes.map(ring) })), text: { ...t.text, capHeightMm: t.text.capHeightMm * k, letterSpacingMm: t.text.letterSpacingMm * k } };
+/**
+ * The texts of a mesh that is made larger or smaller. The same in all directions: the letters grow with it, as long as each text is still one
+ * that can be saved and changed. Otherwise they are to be made again. `was`: the part of the editor in its new size, when it has one.
+ * Null when the mesh was changed after its texts: they are part of it now, and stay that.
+ */
+export function resizedTexts(node: MeshNode, f: readonly [number, number, number], shape: Shape, was?: readonly SceneNode[]): MeshTexts | null {
+  const texts = node.texts!;
+  if (meshSum(node) !== texts.plain.sum) return null;
+  const even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], k = f[0], { capHeightMm: caps, depthMm: deep } = modelTextDefaults.limits, ring = (r: ProfileRegion['outer']): ProfileRegion['outer'] => r.map(([x, y]) => [x * k, y * k]);
+  const moved = texts.list.map((t): ModelText => {
+    const point = t.point.map((v, d) => v * f[d]!) as Vec3, way = t.normal.map((v, d) => v / f[d]!), l = Math.hypot(...way);
+    return { ...t, point, normal: way.map((v) => v / l) as Vec3 };
   });
-  // The part of the editor had the size from before.
+  const grown = moved.map((t): ModelText => ({ ...t, depthMm: t.depthMm * k, regions: t.regions.map((g) => ({ outer: ring(g.outer), holes: g.holes.map(ring) })), text: { ...t.text, capHeightMm: t.text.capHeightMm * k, letterSpacingMm: t.text.letterSpacingMm * k } }));
+  const fits = even && grown.every((t) => t.text.capHeightMm <= caps[1] && t.text.capHeightMm >= caps[0] && t.depthMm <= deep[1] && t.depthMm >= deep[0] && !validateTextSpec(t.text) && !validateProfile(t.regions, 1));
   const { was: _, ...plain } = texts.plain;
-  return { list, plain: { ...plain, sum: meshSum(shape) }, ...((!fits || texts.stretched) && { stretched: true as const }) };
+  return { list: fits ? grown : moved, plain: { ...plain, sum: meshSum(shape), ...(was && { was: [...was] }) }, ...((!fits || texts.stretched) && { stretched: true as const }) };
 }
 
 const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && v >= lo && v <= hi;

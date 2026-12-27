@@ -4,7 +4,7 @@ import { ChevronLeft, ImageUp, Trash2, Type } from 'lucide-react';
 import { slotFor } from '@charm-studio/catalog';
 import { modelTextDefaults as D, textDefaults } from '@charm-studio/defaults';
 import { commands, textsOf, type Ink, type TextSpec, type WantedText } from '@charm-studio/document';
-import type { TextProblem } from '@charm-studio/mesh';
+import { TEXT_STOPS, type TextProblem } from '@charm-studio/mesh';
 import { slotOf } from '../printing/printing';
 import { libraryFile, libraryShapes, libraryUrl } from '../state/cookieLibrary';
 import { docStore, toast, useApp } from '../state/app';
@@ -20,12 +20,13 @@ import './textOnModel.css';
 const PROBLEMS: Record<Exclude<TextProblem, 'thin'>, string> = {
   'no-room': 'There is not enough room here: the surface ends or folds back under the text. Move it, or make it smaller.',
   sharp: 'The surface bends too sharply here. Move the text to a smoother place, or make it smaller.',
-  through: 'The text would go right through the part. Make it less deep, or move it.',
+  through: 'The text would come out on the other side, or cut into something behind it. Make it less deep, or move it.',
+  hits: 'The letters would run into something in front of them. Move the text, or make it lower.',
   stretched: 'The surface is very round here, so the letters are a little out of shape. Smaller letters help.',
   fold: 'A letter hangs over a deep fold, so its side is uneven there. Move the text a little.',
-  covered: 'Some letters touch something beside them. Move the text a little.',
+  covered: 'Some letters come very close to something beside them. Move the text a little.',
 };
-const STOP: readonly TextProblem[] = ['no-room', 'sharp', 'through'];
+const STOP = TEXT_STOPS;
 const ARC = { none: 'Straight', up: 'Arc up', down: 'Arc down' } as const;
 /** A filament is the same whatever shade the model gave it. */
 const sameInk = (a: Ink, b: Ink): boolean => a.filamentId === b.filamentId && (a.filamentId !== null || a.hex === b.hex);
@@ -67,7 +68,7 @@ export function ModelTextPanel() {
       {error && <div className="notice issue issue-error" role="alert" data-testid="text-on-error"><p>{error}</p></div>}
       {!error && problems.map((p) => (
         <div key={p} className={`notice issue ${STOP.includes(p) ? 'issue-error' : 'issue-warning'}`} role={STOP.includes(p) ? 'alert' : undefined} data-testid={`text-on-${p}`}>
-          <p>{p === 'thin' ? `Less than ${L.len(D.leastWallMm)} is left behind the text and may break. Make it less deep.` : PROBLEMS[p]}{STOP.includes(p) && saved ? ' Until then it stays as it was.' : ''}</p>
+          <p>{p === 'thin' ? `Less than ${L.len(D.leastWallMm)} would be left behind the text, and it would break. Make it less deep, or move it.` : PROBLEMS[p]}{STOP.includes(p) && saved ? ' Until then it stays as it was.' : ''}</p>
         </div>
       ))}
       {!error && !stop && thin && (

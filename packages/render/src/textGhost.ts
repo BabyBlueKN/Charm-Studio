@@ -6,9 +6,22 @@ export interface TextGhost {
   /** In the part's own coordinates. Without `letters` only the line is drawn: the letters are in the part already. */
   letters: { positions: Float32Array; indices: Uint32Array } | null;
   frame: Float32Array;
+  /** Letters that are not laid on the surface yet: drawn over everything, so that none of them is hidden in a fold. */
+  flat?: boolean;
   /** From the part's coordinates to the world, column by column. */
   matrix: readonly number[];
   colour: string;
+}
+
+/** Outlines as flat letters: x and y run along `x` and `y` from `point`, `liftMm` over it. */
+export function flatShape(outlines: readonly { outer: readonly (readonly [number, number])[]; holes: readonly (readonly (readonly [number, number])[])[] }[], { point, x, y, n }: Record<'point' | 'x' | 'y' | 'n', readonly [number, number, number]>, mirrored: boolean, liftMm: number): { positions: Float32Array; indices: Uint32Array } {
+  const positions: number[] = [], indices: number[] = [];
+  for (const g of outlines) {
+    const rings = [g.outer, ...g.holes].map((r) => r.map(([a, b]) => new THREE.Vector2(a, b))), from = positions.length / 3;
+    for (const p of rings.flat()) for (let d = 0; d < 3; d++) positions.push(point[d]! + (mirrored ? -p.x : p.x) * x[d]! + p.y * y[d]! + liftMm * n[d]!);
+    for (const t of THREE.ShapeUtils.triangulateShape(rings[0]!, rings.slice(1))) indices.push(...t.map((i) => from + i));
+  }
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
 }
 
 const NAME = 'text-ghost';
@@ -34,7 +47,7 @@ export function setTextGhost(vp: Viewport, g: TextGhost | null): void {
     group.matrix.fromArray(g.matrix);
     if (g.letters?.indices.length) {
       const flat = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(g.letters.positions, 3)).setIndex(new THREE.BufferAttribute(g.letters.indices, 1));
-      group.add(new THREE.Mesh(flat, new THREE.MeshStandardMaterial({ color: g.colour, roughness: 0.6, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      group.add(new THREE.Mesh(flat, new THREE.MeshStandardMaterial({ color: g.colour, roughness: 0.6, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...(g.flat && { depthTest: false, transparent: true, opacity: 0.85 }) })));
     }
     if (g.frame.length) {
       const at = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(g.frame, 3));

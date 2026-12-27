@@ -57,16 +57,25 @@ export class SkinCut {
     return out;
   }
 
+  /** Everything as it is now, to come back to. */
+  keep(): () => void {
+    const { count, faces } = this, had = this.of.length, dropped = [...this.dropped];
+    return () => {
+      this.count = count; this.faces = faces; this.of.length = this.share.length = had;
+      this.dropped.clear(); for (const t of dropped) this.dropped.add(t);
+      for (const v of this.lifted.keys()) if (v >= count) this.lifted.delete(v);
+    };
+  }
+
   /** `rings`: outer ones counter-clockwise, holes clockwise. Nothing is changed when it does not work out. */
   cut(map: FlatMap, rings: readonly Ring2[], text: number): void {
     for (let go = 0; ; go++) {
-      const { count, faces } = this, had = this.of.length, dropped = [...this.dropped];
+      const back = this.keep();
       try {
         // A hair to the side, so that no corner of a letter lies just on an edge of the model. More, when that was not enough.
         return this.tryCut(map, rings.map((r) => r.map(([x, y]): Vec2 => [x + 1.37e-5 * (go + 1), y + 0.83e-5 * (go * go + 1)])), text);
       } catch (e) {
-        this.count = count; this.faces = faces; this.of.length = this.share.length = had;
-        this.dropped.clear(); for (const t of dropped) this.dropped.add(t);
+        back();
         if (go >= 3 || !(e instanceof NoRoom)) throw e;
       }
     }

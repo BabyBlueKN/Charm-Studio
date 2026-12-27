@@ -122,6 +122,51 @@ describe('text kept on a part', () => {
     parseProject(serializeProject(again.project));
   });
 
+  // The independent review of 2026-12-27.
+  it('can be opened again after a large new size, whatever the settings of the text', () => {
+    const t = store(), wide = wanted();
+    put(t, [{ ...wide, text: { ...wide.text, letterSpacingMm: 20 } }]);
+    commands.resize(t.s, t.id, [11, 11, 11]);
+    const back = parseProject(serializeProject(t.s.project)).nodes[t.id] as MeshNode;
+    expect(meshSize(back)[0]).toBeCloseTo(440, 3);
+    // Letters that cannot grow with it are made again as they were.
+    expect(back.texts!.stretched).toBe(true);
+    expect(textsOf(back)[0]!.text).toMatchObject({ letterSpacingMm: 20, capHeightMm: wide.text.capHeightMm });
+  });
+  it('does not trust the way back again after a new size, when the model was changed after the text', () => {
+    const t = store();
+    put(t, [wanted()]);
+    t.s.transact('mend', (d) => { const n = d.nodes[t.id] as MeshNode, { positions, indices } = triangles(n); positions[0]! += 0.5; n.positions = packed(positions); n.indices = packed(indices); });
+    const count = triangles(t.node()).indices.length;
+    commands.resize(t.s, t.id, [2, 2, 2]);
+    // The letters are part of the model now; nothing of the old one can come back.
+    expect(t.node().texts).toBeUndefined();
+    takeTextsOff(t.s, t.id);
+    expect(triangles(t.node()).indices).toHaveLength(count);
+  });
+  it('gives a part of the editor back in its new size', () => {
+    const on = (make: (s: DocumentStore) => string, f: [number, number, number], change = true) => {
+      const s = new DocumentStore(createProject('Text')), id = make(s), before = s.project.nodes[id]!, mesh = box(), plain = { ...mesh, of: null, colours: [] };
+      putTexts(s, id, textPart(textSurface(plain), plain, [wanted()], BLUE, partAndInside(s.project, id)).texted!, 'Text');
+      if (change) commands.resize(s, id, f);
+      const again = new DocumentStore(parseProject(serializeProject(s.project)));
+      takeTextsOff(again, id);
+      parseProject(serializeProject(again.project));
+      return { before, after: again.project.nodes[id]!, p: again.project };
+    };
+    const solid = on((s) => commands.addPrimitive(s, 'box'), [2, 1, 3]);
+    expect(solid.after).toMatchObject({ kind: 'primitive', primitive: 'box' });
+    const params = (n: unknown) => (n as { params: Record<string, number> }).params;
+    expect([params(solid.after).width, params(solid.after).depth, params(solid.after).height]).toEqual([2 * params(solid.before).width!, params(solid.before).depth, 3 * params(solid.before).height!]);
+    // A round tube cannot be stretched to one side: its triangles come back as they are then.
+    expect(on((s) => commands.addPrimitive(s, 'tube'), [2, 1, 1]).after.kind).toBe('mesh');
+    // Several joined: each grows, and its place with it.
+    const two = on((s) => { const a = commands.addPrimitive(s, 'box'), b = commands.addPrimitive(s, 'cylinder'); commands.setTransform(s, b, { position: [12, 0, 4] }); return commands.group(s, [a, b])!; }, [2, 2, 2]), still = on((s) => { const a = commands.addPrimitive(s, 'box'), b = commands.addPrimitive(s, 'cylinder'); commands.setTransform(s, b, { position: [12, 0, 4] }); return commands.group(s, [a, b])!; }, [1, 1, 1], false);
+    const inside = (r: typeof two) => (r.after as { childIds: string[] }).childIds.map((c) => r.p.nodes[c]!), grown = inside(two), was = inside(still);
+    expect(two.after.kind).toBe('group');
+    grown.forEach((n, i) => { expect(n.transform.position).toEqual(was[i]!.transform.position.map((v) => 2 * v)); expect(params(n).height).toBe(2 * params(was[i]).height!); });
+  });
+
   it.each(['bunny', 'snowflake', 'pumpkin'])('puts a drawing on a part the same way, closed: %s', async (name) => {
     const svg = readFileSync(new URL(`../../public/library/${name}.svg`, import.meta.url), 'utf8'), art = importSvgArtwork(svg, { ...defaultContourOptions(), size: { mode: 'fit', longestMm: 18 } });
     const regions = art.detail.map((g) => ({ outer: g.outer.map(([x, y]): [number, number] => [x, y]), holes: g.holes.map((h) => h.map(([x, y]): [number, number] => [x, y])) }));

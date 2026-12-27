@@ -41,9 +41,13 @@ function beyond(f: Float64Array, size: number, nx: number, ny: number, I: number
   return 2 * f[size * (cj * nx + ci) + d]! - f[size * (mj * nx + mi) + d]!;
 }
 
+export const gridStep = (letterMm: number): number => Math.max(0.3, letterMm / 8);
+/** How many points the even skin of a text has, to know before it is made. */
+export const gridSize = ([x0, y0, x1, y1]: Rect, letterMm: number): number => ((x1 - x0) / gridStep(letterMm) + 2) * ((y1 - y0) / gridStep(letterMm) + 2);
+
 /** `s.slot` holds the numbers of the points of the map. */
 export function evenSkin(s: TextSurface, map: FlatMap, rect: Rect, letterMm: number): EvenSkin {
-  const step = Math.max(0.3, letterMm / 8), [x0, y0] = rect, nx = Math.max(4, Math.ceil((rect[2] - x0) / step) + 1), ny = Math.max(4, Math.ceil((rect[3] - y0) / step) + 1), p = s.positions, uv = map.uv;
+  const step = gridStep(letterMm), [x0, y0] = rect, nx = Math.max(4, Math.ceil((rect[2] - x0) / step) + 1), ny = Math.max(4, Math.ceil((rect[3] - y0) / step) + 1), p = s.positions, uv = map.uv;
   // The skin in small squares first: how much of it lies there, and where its middle is in the map and in space.
   const sum = new Float64Array(6 * nx * ny), cell = (u: number, v: number): number => { const i = Math.round((u - x0) / step), j = Math.round((v - y0) / step); return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i; };
   for (const t of map.faces) {

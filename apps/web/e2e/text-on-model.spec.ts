@@ -156,3 +156,22 @@ test('sunken text with a colour of its own is still there after saving, and a cl
   await expect(id(page, 'text-on-no-room').or(id(page, 'text-on-sharp'))).toBeVisible({ timeout: 20_000 });
   expect((await part(page)).texts!.list).toHaveLength(1);
 });
+
+test('a text that would leave too little behind it is not made, and says what to do', async ({ page }) => {
+  test.setTimeout(120_000);
+  await box(page);
+  const { id: n } = await part(page);
+  await page.evaluate((n) => (window.__charmStudio as unknown as { docStore: { transact(l: string, f: (d: { nodes: Record<string, { params: Record<string, number> }> }) => void): void } }).docStore.transact('Thin', (d) => { d.nodes[n]!.params.depth = 2; }), n);
+  await expect.poll(() => size(page)).toEqual([40, 2, 40]);
+  await write(page, 'Mai', [0, -1, 20]);
+  await id(page, 'text-on-sunken').click();
+  await expect.poll(async () => (await part(page)).texts!.list[0]!.raised).toBe(false);
+  await id(page, 'text-on-depth').fill('1.5');
+  await id(page, 'text-on-depth').press('Enter');
+  await expect(id(page, 'text-on-thin')).toContainText('Make it less deep', { timeout: 20_000 });
+  expect((await part(page)).texts!.list[0]!.depthMm).toBe(0.6);
+  await id(page, 'text-on-depth').fill('1');
+  await id(page, 'text-on-depth').press('Enter');
+  await expect.poll(async () => (await part(page)).texts!.list[0]!.depthMm).toBe(1);
+  await expect(id(page, 'text-on-thin')).toHaveCount(0);
+});
