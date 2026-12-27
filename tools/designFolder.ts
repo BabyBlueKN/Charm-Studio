@@ -356,7 +356,7 @@ export class DesignFolder {
   }
 
   private known = () => this.listed<Shared>(LISTS.learned, this.limits.learned, noShared, readShared);
-  /** What was learned from use (W-72), with what was forgotten. */
+  /** What was learned from use (W-72), with what each device has seen. */
   learned(): Promise<object> { return this.alone(async () => sharedFile(await this.known())); }
   /** As `joinFilaments`. The oldest entries go when there are too many. */
   joinLearned(given: unknown): Promise<object> {

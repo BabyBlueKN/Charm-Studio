@@ -84,6 +84,37 @@ test('after Printed one question: an answer with a photo is kept, Undo takes the
   await expect.poll(() => page.evaluate(async () => { const at = '/src/state/printPhotos.ts'; return ((await import(at)) as { photosKept: () => Promise<string[]> }).photosKept(); })).toEqual([]);
 });
 
+test('Undo takes the answer away too, the photo goes with the last entry, and a kind this version does not know can be removed', async ({ page }) => {
+  const photos = () => page.evaluate(async () => { const at = '/src/state/printPhotos.ts'; return ((await import(at)) as { photosKept: () => Promise<string[]> }).photosKept(); });
+  await stock(page);
+  await page.getByRole('button', { name: 'Printed: Test cookie 2' }).click();
+  await id(page, 'print-ask-loose').click();
+  const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d')!.fillRect(0, 0, 40, 30); return c.toDataURL('image/png').split(',')[1]!; }), 'base64');
+  const add = async () => { await id(page, 'print-ask-file').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png }); await expect(id(page, 'print-ask')).toContainText('The photo is kept with it.'); };
+  await add();
+  await id(page, 'print-ask-close').click();
+  await id(page, 'stock-undo').click();
+  await expect.poll(photos).toEqual([]);
+  expect(await kept(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Printed: Test cookie 2' }).click();
+  await id(page, 'print-ask-loose').click();
+  await add();
+  await openLearned(page);
+  await id(page, 'learned-each').click();
+  await id(page, 'learned-entries').getByRole('button', { name: /came loose/ }).click();
+  await expect(id(page, 'learned-entries')).toHaveCount(0);
+  await expect.poll(photos).toEqual([]);
+
+  await page.evaluate(() => { localStorage.setItem('charm-studio:learning', JSON.stringify({ version: 1, on: true, decisions: [{ about: 'later-kind', of: 'x-1', when: 1, app: '9.0.0', situation: {}, usual: 1, proposed: 1, kept: 2 }] })); window.dispatchEvent(new StorageEvent('storage', { key: 'charm-studio:learning' })); });
+  await id(page, 'learned-each').click();
+  await expect(id(page, 'learned-entries').getByRole('listitem')).toHaveCount(1);
+  await id(page, 'learned-forget-all').click();
+  await id(page, 'learned-forget-sure').click();
+  await expect(id(page, 'learned-each')).toHaveCount(0);
+  expect(await kept(page)).toEqual([]);
+});
+
 test('a file of results is read, what was not measured is left out and said, and off means off', async ({ page }) => {
   await page.goto('/');
   await openLearned(page);

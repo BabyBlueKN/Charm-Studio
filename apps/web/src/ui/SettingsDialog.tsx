@@ -264,9 +264,10 @@ function useOptions(say: Say): Option[] {
       id: l.about, section: 'learned', title: l.title, text: l.text, says: true, words: 'learned remember forget',
       control: <button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button>,
     })),
-    ...(learned.length
+    // Whatever is kept can be seen and removed, also a kind this version has no sentence for.
+    ...(decisionsKept().length
       ? [{ id: 'learned-each', section: 'learned', title: 'What it goes by', text: 'Every single result, with where it is from. Each can be removed.', words: 'source evidence results remove photo', more: <LearnedEntries say={say} /> } satisfies Option,
-        { id: 'learned-all', section: 'learned', title: 'Everything', text: 'Forgets all of the above. This cannot be undone.', words: 'forget delete clear reset learned', control: <ForgetAll say={say} /> } satisfies Option]
+        { id: 'learned-all', section: 'learned', title: 'Everything', text: 'Forgets all of the above. This cannot be undone. What another device learned and did not share yet stays there.', words: 'forget delete clear reset learned', control: <ForgetAll say={say} /> } satisfies Option]
       : [{ id: 'learned-none', section: 'learned', title: 'Nothing yet', says: true, text: 'Make a cookie from a picture, and save it.', words: 'learned remember' } satisfies Option]),
     { id: 'learned-bring', section: 'learned', title: 'Bring in results', text: 'A file with what prints, sliced files or figures cut by hand showed. Only what was measured is taken.', words: 'import evidence prints', control: <BringIn say={say} />, more: <SharedLine kind="learned" /> },
 

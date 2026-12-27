@@ -22,12 +22,16 @@ const record = new LearningRecord(inThisBrowser);
 
 /** The same on the phone and the computer (sharedLists.ts), when that is on. */
 export const learnedOutside = { changed: (): void => undefined };
-export const learnedNow = (): Shared | null => record.mine;
-export function takeLearned(there: Shared): void {
-  const was = JSON.stringify(record.mine);
-  record.take(there);
-  if (JSON.stringify(record.mine) !== was) changed();
+/** False for the record of a newer app: that is left alone, and not shared by this one. */
+export const canShareLearned = (): boolean => record.understood;
+/** False when it could not be stored here: then nothing may be sent either. */
+export function takeLearned(there: Shared): boolean {
+  const was = record.decisions(), ok = record.take(there);
+  if (JSON.stringify(record.decisions()) !== JSON.stringify(was)) changed();
+  return ok;
 }
+/** What the others have to know after that, or null. */
+export const learnedAnswer = (there: Shared): Shared | null => record.answer(there);
 
 /** `rev` counts changes of the record, so that what shows it reads it again. */
 export const useLearning = create<{ on: boolean; rev: number }>(() => ({ on: record.on, rev: 0 }));
@@ -43,6 +47,9 @@ export const LINE_SMOOTH: Setting = { about: 'picture-line-smooth', min: 0, max:
 export const decisionsInUse = (): readonly Decision[] => (record.on ? record.decisions() : []);
 /** All that is kept, also while learning is off. */
 export const decisionsKept = (): readonly Decision[] => record.decisions();
+
+/** Every entry that is kept, as `about|of`; null while the record cannot be read, for then nobody knows. */
+export const keptKeys = (): ReadonlySet<string> | null => (record.complete ? new Set(record.decisions().map((d) => `${d.about}|${d.of}`)) : null);
 
 export const isLearning = (): boolean => record.on;
 export function setLearning(on: boolean): boolean {

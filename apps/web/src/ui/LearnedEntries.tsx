@@ -43,7 +43,7 @@ function Photo({ of }: { of: string }) {
 export function LearnedEntries({ say }: { say: Say }) {
   const { rev } = useLearning(), lengths = useLengths(), [open, setOpen] = useState(false), [most, setMost] = useState(STEP), [photos, setPhotos] = useState<readonly string[]>([]), toggle = useRef<HTMLButtonElement>(null);
   const all = [...decisionsKept()].reverse(), shown = all.slice(0, most);
-  useEffect(() => { let gone = false; void tidyPhotos(new Set(decisionsKept().map((d) => `${d.about}|${d.of}`))).then((l) => { if (!gone) setPhotos(l); }); return () => { gone = true; }; }, [rev]);
+  useEffect(() => { let gone = false; void tidyPhotos().then((l) => { if (!gone) setPhotos(l); }); return () => { gone = true; }; }, [rev]);
   if (!all.length) return null;
   return (
     <>

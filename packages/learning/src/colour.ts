@@ -1,13 +1,14 @@
 /**
  * Colours (W-72f): which filament was taken for which colour of a model. The most similar earlier choice is offered, when it is so near that one would
- * call it the same colour. A filament is a code: product and colour. Tried by guessing each model from the others only.
+ * call it the same colour. A filament is a code: product and colour. Tried by guessing each model from the others only, and for each colour by itself: that
+ * it went well for red says nothing about blue.
  */
 import type { Decision } from './record';
 import { weightOfSource } from './evidence';
-import { byCase, caseOf } from './ratio';
+import { byCase, caseOf, hasCase } from './ratio';
 
 export const COLOUR = 'model-colour';
-export const colourLearning = { /** Colours this near are the same one (distance in Oklab, 1 is black to white). */ near: 0.06, /** Models that have to be known. */ atLeast: 3 } as const;
+export const colourLearning = { /** Colours this near are the same one (distance in Oklab, 1 is black to white). */ near: 0.06, /** Models with such a colour that have to be known. */ atLeast: 3 } as const;
 
 /** Red, green and blue from 0 to 255, as Oklab: equal steps look about equally large. */
 export function oklab(r: number, g: number, b: number): [number, number, number] {
@@ -26,14 +27,14 @@ function nearest(facts: readonly Decision[], lab: readonly number[]): string | n
   return list.length ? String(list[0]!.d.kept) : null;
 }
 export function learnColour(decisions: readonly Decision[], [r, g, b]: readonly [number, number, number]): ColourChoice {
-  const facts = decisions.filter((d) => d.about === COLOUR && typeof d.kept === 'string' && labOf(d)), models = byCase(facts).length;
+  const facts = decisions.filter((d) => d.about === COLOUR && typeof d.kept === 'string' && hasCase(d) && labOf(d)), at = oklab(r, g, b), alike = facts.filter((d) => far(labOf(d)!, at) <= colourLearning.near), models = byCase(alike).length;
   let learned = 0, rule = 0;
-  for (const d of facts) {
+  for (const d of alike) {
     // Where no other model has such a colour the rule goes on as before.
     const guess = nearest(facts.filter((o) => caseOf(o) !== caseOf(d)), labOf(d)!) ?? d.usual;
     if (guess === d.kept) learned++;
     if (d.usual === d.kept) rule++;
   }
-  const test = models > 1 ? { learned, rule, tried: facts.length } : null;
-  return { filament: models >= colourLearning.atLeast && learned > rule ? nearest(facts, oklab(r, g, b)) : null, models, test };
+  const test = models > 1 ? { learned, rule, tried: alike.length } : null;
+  return { filament: models >= colourLearning.atLeast && learned > rule ? nearest(facts, at) : null, models, test };
 }

@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
-const { decisionsKept, forget, setLearning } = await import('./learning');
-const { answerPrint, askAbout, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, usePrintAsk } = await import('./learnedUse');
+const { decisionsKept, forget, LINE_SMOOTH, setLearning, startValue } = await import('./learning');
+const { answerPrint, askAbout, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
 const { entryWords, fromWords, usedLines } = await import('./learnedLines');
 
 beforeEach(() => { setLearning(true); forget(); kept.clear(); stopAsking(); });
-const print = (id: string, grip: number, answer: Parameters<typeof answerPrint>[0], now: number) => { notePrintFacts(id, { printer: 'Test One', grip, heightMm: 20, brim: false }); askAbout({ id, name: 'Secret Name', materials: ['PLA Basic', 'PLA Basic'] }, now); return answerPrint(answer); };
+const print = (id: string, grip: number, answer: Parameters<typeof answerPrint>[0], now: number) => { notePrintFacts(id, { printer: 'Test One', grip, heightMm: 20, brim: false }); askAbout({ id, name: 'Secret Name', materials: ['PLA Basic', 'PLA Basic'], at: now }); return answerPrint(answer); };
 const HERE = { printer: 'test-one', material: 'pla-basic', brim: 'no' } as const;
 
 describe('how a print came out', () => {
@@ -24,19 +24,32 @@ describe('how a print came out', () => {
     expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 10, learned: false, held: 12 });
   });
   it('without what the Print tab knows the answer is kept and moves nothing', () => {
-    askAbout({ id: 'x', name: 'Secret Name', materials: [] }, 1);
+    askAbout({ id: 'x', name: 'Secret Name', materials: [], at: 1 });
     expect(answerPrint({ rough: 'over-support' })).toMatch(/^print-surface\|p-/);
     expect(decisionsKept().map((d) => [d.about, d.kept, d.from])).toEqual(expect.arrayContaining([['held-on-plate', 'held', 'print'], ['print-surface', 'over-support', 'print']]));
     expect(holdLimitFor(HERE, 10).learned).toBe(false);
     expect([...kept.values()].join()).not.toContain('Secret');
   });
+  it('one print has one answer: another one, also from the other device, takes its place as a whole, and Undo takes it away', () => {
+    print('a', 12, 'well', 1);
+    print('b', 12, 'well', 1);
+    print('a', 12, 'came-loose', 1);
+    expect(decisionsKept().map((d) => `${d.about} ${d.kept}`).sort()).toEqual(['held-on-plate came-loose', 'held-on-plate held', 'print-surface smooth']);
+    // The same design saved and printed again is another print.
+    print('a', 12, 'well', 2);
+    expect(decisionsKept()).toHaveLength(5);
+    takeBack(askAbout({ id: 'a', name: '', materials: [], at: 2 }));
+    expect([decisionsKept().length, usePrintAsk.getState().ask]).toEqual([3, null]);
+    takeBack(null);
+    expect(decisionsKept()).toHaveLength(3);
+  });
   it('a side of a design finds the facts of the design; nothing is asked while learning is off', () => {
     notePrintFacts('d1', { grip: 3 });
-    askAbout({ id: 'd1 stamps', name: '', materials: [] });
+    askAbout({ id: 'd1 stamps', name: '', materials: [], at: 1 });
     expect(usePrintAsk.getState().ask?.situation.grip).toBe(3);
     stopAsking();
     setLearning(false);
-    askAbout({ id: 'd1', name: '', materials: [] });
+    askAbout({ id: 'd1', name: '', materials: [], at: 1 });
     expect(usePrintAsk.getState().ask).toBeNull();
   });
 });
@@ -64,6 +77,11 @@ describe('cuts and colours', () => {
 
 describe('results from outside', () => {
   const line = (n: number, usual: number, turnedOut: number, more = {}) => JSON.stringify({ about: 'print-grams', situation: { case: `m-${n}`, printer: 'x2d', colours: 'more', estimate: 1 }, usual, turnedOut, from: 'slice', source: 'made up', ...more });
+  it('never reach the start values of a picture', () => {
+    const start = () => startValue(LINE_SMOOTH, { stroke: 'thin' }, 0);
+    expect(bringIn([1, 2, 3, 4].map((n) => JSON.stringify({ about: LINE_SMOOTH.about, situation: { case: `p-${n}`, stroke: 'thin' }, usual: 0, turnedOut: 100, from: 'print', source: 'made up' })).join('\n'))).toMatchObject({ facts: [], kept: false });
+    expect([start().value, decisionsKept()]).toEqual([0, []]);
+  });
   it('are used for the same way of estimating only, once they are nearer, and read twice they count once', () => {
     const text = [line(1, 10, 13), line(2, 20, 27), line(3, 5, 6.4), line(4, 5, 9, { from: 'guess' })].join('\n');
     expect(bringIn(text)).toMatchObject({ kept: true, refused: [{ line: 4, why: 'not-measured' }] });

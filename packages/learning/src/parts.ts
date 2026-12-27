@@ -7,7 +7,7 @@
  */
 import type { Decision, Value } from './record';
 import { weightOfSource } from './evidence';
-import { byCase } from './ratio';
+import { byCase, hasCase } from './ratio';
 
 export const PARTS = 'parts-together';
 export type Together = 'one-piece' | 'apart';
@@ -38,7 +38,7 @@ function vote(all: readonly Decision[]): Together | null {
 }
 
 export function habitOf(decisions: readonly Decision[], first: string, second: string): Habit {
-  const { a, b } = pairOf(first, second), mine = byCase(decisions.filter((d) => d.about === PARTS && d.situation.a === a && d.situation.b === b && isChoice(d.kept) && isChoice(d.usual))).map(lastOf);
+  const { a, b } = pairOf(first, second), mine = byCase(decisions.filter((d) => d.about === PARTS && hasCase(d) && d.situation.a === a && d.situation.b === b && isChoice(d.kept) && isChoice(d.usual))).map(lastOf);
   const choice = vote(mine), agree = mine.filter((d) => d.kept === choice).length, none: Habit = { a, b, choice, learned: false, figures: mine.length, agree, test: null };
   if (mine.length < 2) return none;
   const test = { learned: mine.filter((d) => vote(mine.filter((o) => o !== d)) === d.kept).length, rule: mine.filter((d) => d.usual === d.kept).length };

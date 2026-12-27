@@ -5,7 +5,7 @@
  */
 import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
-import { isEmptyShared, joinShared, newerShared, readShared, sharedFile, type Shared } from '@charm-studio/learning';
+import { readShared, sharedFile, type Shared } from '@charm-studio/learning';
 import { FILAMENTS, type Filament } from '../inventory/filaments';
 import { JOBS } from '../inventory/jobs';
 import { stockNow, stockOutside, stockReady, takeStock } from '../inventory/stock';
@@ -14,13 +14,13 @@ import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type T
 import { fitsOutside, takeFits } from '../printing/fitResults';
 import { toast } from './app';
 import { fitsFile, isShapeId, newerFits, readFits, type Fits } from './joinLists';
-import { learnedNow, learnedOutside, takeLearned } from './learning';
+import { canShareLearned, learnedAnswer, learnedOutside, takeLearned } from './learning';
 import { shapeMarks, shapesOutside, shapeText, takeShapes } from './shapeLibrary';
 import { ask, Told } from './sharedAsk';
 
 export type ListKind = 'filaments' | 'shapes' | 'fits' | 'learned';
-/** The folder gave no answer; its file cannot be read; it has no room; another program holds the file. */
-export type Trouble = 'away' | 'broken' | 'full' | 'open';
+/** The folder gave no answer; its file cannot be read; it has no room; another program holds the file; this browser could not store what came. */
+export type Trouble = 'away' | 'broken' | 'full' | 'open' | 'unsaved';
 /** What of Filaments.csv cannot be read: some lines, or all of it. */
 export interface FileFaults { bad: BadLine[]; whole: TableFault | null }
 const FINE: FileFaults = { bad: [], whole: null };
@@ -38,6 +38,7 @@ const PART = 4 * 2 ** 20;
 /** The file as it was last seen, by the mark the folder gave it. */
 let seen: { mark: string; there: Entries<Filament> } | null = null;
 class Unreadable extends Error {}
+class Unsaved extends Error {}
 async function askStock(mine: Entry<Filament>[]): Promise<Entries<Filament>> {
   const a = await ask<{ mark: string; same?: true; bad?: BadLine[] } & Partial<TableFault>>('/filaments', { ...toSend(FILAMENTS, mine), ...(seen && !mine.length && { mark: seen.mark }) });
   if (a.same && seen) return seen.there;
@@ -81,12 +82,11 @@ export async function matchLearned(): Promise<void> {
   try { answer = await ask('/learned'); } catch (e) { if (e instanceof Told && e.code === 404) return; throw e; }
   let there = read(answer);
   for (let i = 0; i < ROUNDS; i++) {
-    takeLearned(there);
-    const mine = learnedNow();
-    // What the file would not change by is not sent: entries it has no room for, too.
-    if (!mine || JSON.stringify(sharedFile(joinShared(there, mine))) === JSON.stringify(sharedFile(there))) return;
-    const more = newerShared(mine, there);
-    if (isEmptyShared(more)) return;
+    if (!canShareLearned()) return;
+    // What this browser could not note must not be sent: it would not know later what it shared, and could not remove it for the others.
+    if (!takeLearned(there)) throw new Unsaved();
+    const more = learnedAnswer(there);
+    if (!more) return;
     there = read(await ask('/learned', sharedFile(more)));
   }
 }
@@ -161,11 +161,11 @@ export function matchLists(kind: ListKind): Promise<void> {
       await match[kind]();
     } catch (e) {
       // A window that keeps no shapes has none to join; My shapes says so itself.
-      trouble = e instanceof ShapesBlockedError ? null : e instanceof ShapesFullError || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
+      trouble = e instanceof ShapesBlockedError ? null : e instanceof Unsaved ? 'unsaved' : e instanceof ShapesFullError || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
     }
     if (useLists.getState()[kind] !== trouble) useLists.setState({ [kind]: trouble });
     if (trouble) once.delete(kind);
-    if (trouble === 'away') inAWhile(kind, AGAIN);
+    if (trouble === 'away' || trouble === 'unsaved') inAWhile(kind, AGAIN);
     if (trouble === 'open') inAWhile(kind, OPEN_AGAIN);
   };
   // And one at a time over the windows of this browser.

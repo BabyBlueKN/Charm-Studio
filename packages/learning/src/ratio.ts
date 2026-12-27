@@ -31,8 +31,10 @@ export interface Factor {
   test: { learned: number; rule: number } | null;
 }
 
+/** Says which model or print it is about. Without that nobody knows whether two facts are from two models, so it is not learned from. */
+export const hasCase = (d: Pick<Decision, 'situation'>): boolean => d.situation.case !== undefined;
 type Fact = Decision & { usual: number; kept: number };
-const isFact = (d: Decision): d is Fact => typeof d.usual === 'number' && typeof d.kept === 'number' && d.usual > 0 && d.kept > 0;
+const isFact = (d: Decision): d is Fact => typeof d.usual === 'number' && typeof d.kept === 'number' && d.usual > 0 && d.kept > 0 && hasCase(d);
 export const caseOf = (d: Pick<Decision, 'situation' | 'of'>): Value => d.situation.case ?? d.of;
 /** Facts by their case, in an order that does not depend on when they came. */
 export function byCase<T extends Pick<Decision, 'situation' | 'of'>>(all: readonly T[]): T[][] {

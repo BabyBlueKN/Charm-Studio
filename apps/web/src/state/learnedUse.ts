@@ -4,7 +4,7 @@
  */
 import { codeOf, COLOUR, HELD, holdLimit, learnColour, learnFactor, habits, PARTS, pairOf, readEvidence, type Decision, type Evidence, type Factor, type Habit, type HoldLimit, type Together, type Value } from '@charm-studio/learning';
 import { create } from 'zustand';
-import { APP_VERSION, decisionsInUse, isLearning, keepDecisions } from './learning';
+import { APP_VERSION, decisionsInUse, decisionsKept, forget, isLearning, keepDecisions } from './learning';
 
 type New = Omit<Decision, 'when' | 'app'>;
 /** Words of the catalogue as a code: 'PLA Basic' is 'pla-basic'. */
@@ -83,21 +83,31 @@ const factsOf = (id: string): PrintFacts => { const all = readFacts(); return (a
 export interface Ask { id: string; name: string; /** A code for this print. */ of: string; situation: Record<string, Value>; warned: boolean }
 /** The print that is asked about now. */
 export const usePrintAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
-/** Somebody said that it was printed. Not asked while learning is off. `materials`: names from the catalogue. */
-export function askAbout({ id, name, materials }: { id: string; name: string; materials: readonly string[] }, now = Date.now()): void {
-  if (!isLearning()) return;
+/**
+ * Somebody said that it was printed. Not asked while learning is off. `materials`: names from the catalogue. `at`: when the print was saved, which is the same on
+ * the phone and the computer, so that an answer on each of them is about the same print. Returns the code of the print.
+ */
+export function askAbout({ id, name, materials, at }: { id: string; name: string; materials: readonly string[]; at: number }): string | null {
+  if (!isLearning()) return null;
   const f = factsOf(id), kinds = [...new Set(materials.map(wordCode).filter(Boolean))], good = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-  usePrintAsk.setState({ ask: { id, name, of: `p-${codeOf(`${id}|${now}`)}`, warned: f.warned === true, situation: {
+  const of = `p-${codeOf(`${id}|${at}`)}`;
+  usePrintAsk.setState({ ask: { id, name, of, warned: f.warned === true, situation: {
     ...(f.printer && wordCode(f.printer) && { printer: wordCode(f.printer) }), ...(kinds.length === 1 && { material: kinds[0]! }), ...(f.brim !== undefined && { brim: f.brim ? 'yes' : 'no' }),
     ...(good(f.grip) && { grip: Number(f.grip.toFixed(2)) }), ...(good(f.heightMm) && { heightMm: Number(f.heightMm.toFixed(1)) }),
   } } });
+  return of;
 }
 export const stopAsking = (): void => usePrintAsk.setState({ ask: null });
+/** It was not printed after all: the question goes, and what was answered. */
+export function takeBack(of: string | null): void {
+  stopAsking();
+  for (const d of decisionsKept().filter((e) => e.from === 'print' && e.of === of)) forget(d.about, d.of);
+}
 
 export const SURFACE = 'print-surface', FIT = 'connector-fit';
 export type Rough = 'over-support' | 'on-top' | 'on-the-sides' | 'underneath';
 export type Answer = 'well' | 'came-loose' | 'too-tight' | 'too-loose' | { rough: Rough };
-/** The entries of one answer. Whatever did not come loose held on the plate; what did says nothing about the rest. */
+/** The entries of one answer, always kept together: another answer about the same print takes the place of all of them. Whatever did not come loose held on the plate; what did says nothing about the rest. */
 export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'>, a: Answer): New[] {
   const one = (about: string, usual: Value, kept: Value): New => ({ about, of: ask.of, situation: { case: ask.of, ...ask.situation }, usual, proposed: usual, kept, from: 'print' }), said = ask.warned ? 'came-loose' : 'held';
   if (a === 'came-loose') return [one(HELD, said, 'came-loose')];

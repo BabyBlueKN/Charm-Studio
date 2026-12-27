@@ -5,21 +5,21 @@ let n = 0;
 const fact = (about: string, situation: Record<string, Value>, usual: Value, kept: Value, over: Partial<Decision> = {}): Decision => ({ about, of: `e-${++n}`, when: n, app: '1.0.0', situation, usual, proposed: usual, kept, from: 'slice', ...over });
 
 describe('the evidence file', () => {
-  const line = (over: object = {}) => JSON.stringify({ about: 'print-minutes', situation: { case: 'fig-a', printer: 'n2s', brim: true }, usual: 42, turnedOut: 51, from: 'slice', source: 'plates/one.json', ...over });
+  const line = (over: object = {}) => JSON.stringify({ about: 'held-on-plate', situation: { case: 'fig-a', printer: 'n2s', brim: true }, usual: 'held', turnedOut: 'came-loose', from: 'print', source: 'plates/one.json', ...over });
   it('reads one fact from each line, and the same line twice is one entry', () => {
-    const r = readEvidence(`${line()}\n\n${line()}\r\n${line({ from: 'used in the app' })}\n`, 7, '1.0.0');
+    const r = readEvidence(`${line()}\n\n${line()}\r\n${line({ situation: { case: 'fig-b' } })}\n`, 7, '1.0.0');
     expect(r.refused).toEqual([]);
-    expect(r.facts.map((d) => [d.usual, d.kept, d.from, d.situation.brim, d.when])).toEqual([[42, 51, 'slice', 'yes', 7], [42, 51, undefined, 'yes', 7]]);
+    expect(r.facts.map((d) => [d.usual, d.kept, d.from, d.situation.brim, d.when])).toEqual([['held', 'came-loose', 'print', 'yes', 7], ['held', 'came-loose', 'print', undefined, 7]]);
     // Where it was read is not kept: it can hold names.
     expect(JSON.stringify(r.facts)).not.toContain('one.json');
     expect(readEvidence(line(), 99, '1.0.0').facts[0]!.of).toBe(r.facts[0]!.of);
   });
   it('leaves out guesses, what is not known, names and what has no source, and says which line', () => {
-    const rows = ['{{', line({ from: 'guess' }), line({ from: undefined }), line({ source: '' }), line({ turnedOut: 'not known' }), line({ usual: null }), line({ situation: { model: 'My Figure' } }), line({ turnedOut: 'long' })];
+    const rows = ['{{', line({ from: 'guess' }), line({ from: 'used in the app' }), line({ source: '' }), line({ turnedOut: 'not known' }), line({ usual: null }), line({ situation: { model: 'My Figure' } }), line({ turnedOut: 5 })];
     expect(readEvidence(rows.join('\n'), 1, '1.0.0')).toEqual({ facts: [], refused: ['not-a-line', 'not-measured', 'not-measured', 'no-source', 'not-known', 'not-known', 'not-a-code', 'not-a-code'].map((why, i) => ({ line: i + 1, why })) });
   });
   it('leaves an unknown of the situation out, and keeps the fact', () => {
-    expect(readEvidence(line({ situation: { case: 'a', file: 'not known' } }), 1, '1.0.0').facts[0]!.situation).toEqual({ case: 'a' });
+    expect(readEvidence(line({ situation: { case: 'a', material: 'not known' } }), 1, '1.0.0').facts[0]!.situation).toEqual({ case: 'a' });
   });
   it('gives different texts different codes', () => {
     expect(new Set(Array.from({ length: 5000 }, (_, i) => codeOf(`text ${i}`))).size).toBe(5000);
