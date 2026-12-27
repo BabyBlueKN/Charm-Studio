@@ -91,7 +91,7 @@ const COARSER_CELL = 2;
 /** The tool of a tile is this exact, mm, and loses corners that change it by less; less exact where the tile is nowhere near skin that is seen. */
 const EVEN_MM = 0.01, EVEN_INSIDE_MM = 0.03;
 /** So much of a joint has to go without room, because the wall behind it is thin, before that is said. */
-const HELD_SHARE = 0.2;
+const HELD_SHARE = 0.2, MOST_LACKS = 0.9;
 /** Where thin walls hold the gap back it changes no faster than this, rise over run: no step in the hidden face, and no bite. */
 const GENTLE = 0.4;
 /** What was made is looked at again: where a wall thinner than it may be was still carved, by more than so much, mm, it is made once more with nothing taken so far around it, mm, each time further.
@@ -378,6 +378,18 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
   // Nothing to be had anywhere: the wall is as thin as it may be behind all of it.
   if (held > 0.98 * wants) return stop('thin');
   const tiles = tilesOf(part, box, first, contact);
+  /** How much of the room that was wanted is not there in what was made, whatever kept it, as a share: less than half of the gap counts as none. */
+  const lacking = (made: Local): number => {
+    const face = only(made, within(made, wide, (t) => { const from = made.source[t]!; return from < 0 || rest.source[from] === -1; })), tree = new TriTree(face.positions, face.indices);
+    let all = 0, none = 0;
+    contact.samples.forEach((q, i) => {
+      const gap = gapAt(under.nearest(q[0], q[1], q[2], deep), 0, room, sizes);
+      if (gap <= 0.03 || keep.some((b) => atPeg(b, q))) return;
+      all += contact.each[i]!;
+      if (tree.nearest(q[0], q[1], q[2], gap) < gap / 2) none += contact.each[i]!;
+    });
+    return all ? none / all : 0;
+  };
   /** What a tile takes off: more than nothing goes, for all the rest has there. Null where no room is wanted. */
   const fieldOf = (tile: Tile, bites: readonly Bite[]): { box: Box; exact: number; step: number; field: (q: Vec3) => number; axes: [number, number, number]; again: (step: number, wall: number) => void } | null => {
     const { box, own: core, deeper } = tile, places = tile.list ? placesOf(part, tile.list, box, plain, withinMm, keep, thick) : { samples: contact.samples, outs: contact.out, thicks };
@@ -473,13 +485,19 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
         if (!made.length) return stop('narrow');
         const whole = made.length > 1 ? own(engine.Manifold.union(made)) : made[0]!, tool = pegs.length ? own(whole.subtract(pegs.length > 1 ? own(engine.Manifold.union(pegs)) : pegs[0]!)) : whole, reach = tool.boundingBox();
         let taken = 0;
-        const all = bodies.map(({ part: own1, solid: whole, volume }): Local | null => {
+        const loose: Vec3[] = [], all = bodies.map(({ part: own1, solid: whole, volume }): Local | null => {
           const b = boxOf(own1, () => true, 0);
           if ([0, 1, 2].some((k) => b[k]! > reach.max[k]! || b[k + 3]! < reach.min[k]!)) return own1;
           const left = own(whole().subtract(tool)), mesh = withoutSpecks(read(left, originalId), own1, rest.source);
+          if (Array.isArray(mesh)) { loose.push(...mesh); return null; }
           if (mesh) taken += volume - left.volume();
           return mesh;
         });
+        if (loose.length && round < AROUND_BITE_MM.length) {
+          for (const at of loose) bites.push({ at, mm: AROUND_BITE_MM[round]!, bare: true });
+          round++;
+          continue;
+        }
         if (all.includes(null)) { i++; continue; }
         const mesh = concat(all as Local[]), { at: still, mm2: left } = bitten(mesh);
         if (left > LEFT_MM2) {
@@ -498,7 +516,9 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
         // Closed also as it will be saved, where the rest was.
         const free = sealed(mesh) ? mesh : untouched(mesh, new Set([...mesh.source.keys()].filter((t) => mesh.source[t]! < 0)), rest), done = sealed(free) ? free : (closedParts(rest, [{ mesh }])?.[0]?.mesh ?? null);
         if (!done) { i++; continue; }
-        return { mesh: { ...rest, positions: done.positions, indices: done.indices, source: done.source.map((t) => (t < 0 ? -1 : rest.source[t]!)) }, why: null, face, room, takenMm3: taken, ...(held > HELD_SHARE * wants && { thin: true as const }) };
+        const lacks = lacking(mesh);
+        if (lacks > MOST_LACKS) return stop('thin');
+        return { mesh: { ...rest, positions: done.positions, indices: done.indices, source: done.source.map((t) => (t < 0 ? -1 : rest.source[t]!)) }, why: null, face, room, takenMm3: taken, ...((held > HELD_SHARE * wants || lacks > HELD_SHARE) && { thin: true as const }) };
       }
       return stop('unsafe');
     });
@@ -595,8 +615,10 @@ function seamLength({ positions: p, indices: x, source }: SourcedMesh, box: Box)
   for (const t of within({ positions: p, indices: x }, box, (q) => source[q] !== -1)) for (let k = 0; k < 3; k++) { const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!; if (made.has(b * n + a)) long += Math.hypot(...[0, 1, 2].map((c) => p[3 * a + c]! - p[3 * b + c]!)); }
   return long;
 }
-/** Without what the tool left loose; null when that is more than specks, or when the part is not closed any more. */
-function withoutSpecks(mesh: Local, before: Local, source: Int32Array): Local | null {
+/** Places of what came loose, this far apart, mm. */
+const LOOSE_MM = 0.3;
+/** Without what the tool left loose. Where that is more than specks, such as the thin edge of a skin that is seen, the places where it was cut free: the tool has to stay clear of them. Null when the part is not closed any more. */
+export function withoutSpecks(mesh: Local, before: Local, source: Int32Array): Local | Vec3[] | null {
   const e = edges(mesh.indices);
   if (e.open.length || e.nonManifold.length || e.flipped.length) return null;
   const was = edges(before.indices).shells;
@@ -604,7 +626,15 @@ function withoutSpecks(mesh: Local, before: Local, source: Int32Array): Local | 
   const each = volumes(mesh, e.shell, e.shells), area = new Float64Array(e.shells), skin = new Float64Array(e.shells), drop = new Set<number>();
   mesh.source.forEach((from, t) => { const mm2 = triangleArea(mesh.positions, mesh.indices, t); area[e.shell[t]!]! += mm2; if (from >= 0 && source[from] !== -1) skin[e.shell[t]!]! += mm2; });
   each.forEach((v, s) => { if (skin[s]! > SKIN_MM2) return; if (Math.abs(v) < SPECK_MM3 || (Math.abs(v) < FLAKE_MM3 && 2 * Math.abs(v) < FLAKE_MM * area[s]!)) drop.add(s); });
-  if (e.shells - drop.size > was) return null;
+  if (e.shells - drop.size > was) {
+    const main = new Set([...each.keys()].sort((a, b) => Math.abs(each[b]!) - Math.abs(each[a]!)).slice(0, was)), at = new Map<string, Vec3>();
+    mesh.source.forEach((from, t) => {
+      if (from >= 0 || drop.has(e.shell[t]!) || main.has(e.shell[t]!)) return;
+      const c = [0, 1, 2].map((k) => [0, 1, 2].reduce((sum, v) => sum + mesh.positions[3 * mesh.indices[3 * t + v]! + k]! / 3, 0)) as Vec3;
+      at.set(c.map((v) => Math.round(v / LOOSE_MM)).join(), c);
+    });
+    return at.size ? [...at.values()] : null;
+  }
   const stay = [...mesh.source.keys()].filter((t) => !drop.has(e.shell[t]!));
   return { ...only(mesh, stay), source: Int32Array.from(stay, (t) => mesh.source[t]!) };
 }

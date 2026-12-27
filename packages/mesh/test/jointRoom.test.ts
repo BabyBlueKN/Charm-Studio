@@ -3,6 +3,7 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { BAND_CUT_SIZES, checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutAtPlane, cutBand, cutLargeSeat, cutPull, gapAt, insideFirst, jointFace, loadEngine, measureJoint, pegBoxes, roomFor, sealed, TriTree, volume, withRoom, type Engine, type JointMeasure, type RoomAsk, type SourcedMesh, type TriMesh, type Vec3 } from '../src';
+import { withoutSpecks } from '../src/jointRoom';
 
 const D = splitterDefaults, S = D.jointRoom;
 let engine: Engine;
@@ -285,4 +286,25 @@ describe('large joints', () => {
     const all = depths(r.mesh, 170, 150, 45);
     expect([Math.min(...all) > S.flatMm - 0.04, Math.max(...all) < S.flatMm + 0.02]).toEqual([true, true]);
   }, 300000);
+});
+
+describe('no room is lost without a word', () => {
+  it('a face that stays snug beside many small slits is said to be so, also where most of its walls are thick', () => {
+    const block = (z: number, slits: boolean): SourcedMesh => {
+      const { Manifold: M } = engine, all = M.cube([40, 40, 20], true).translate([0, 0, z]), cut = slits ? all.subtract(M.union(Array.from({ length: 12 }, (_, i) => M.cube([0.4, 36, 0.2], true).translate([-16.5 + 3 * i, 0, -0.5])))) : all, g = meshOf(cut);
+      return { ...g, source: Int32Array.from(pick(g, (c) => Math.abs(c[2]) < 1 && Math.max(Math.abs(c[0]), Math.abs(c[1])) < 19.99), (v, t) => (v ? -1 : t)) };
+    };
+    const part = block(10, false), way: Vec3 = [0, 0, 1], good = make({ part, rest: block(-10, false), way }), bad = make({ part, rest: block(-10, true), way });
+    expect([good.why, bad.why]).toEqual([null, null]);
+    expect([good, bad].map((r) => 'thin' in r && !!r.thin)).toEqual([false, true]);
+  }, 180000);
+  it('tells where a thin edge with skin on it came loose, so that only that place is left out', () => {
+    const { Manifold: M } = engine, local = (m: Manifold, made: (c: Vec3) => boolean): SourcedMesh => { const g = meshOf(m); return { ...g, source: Int32Array.from(pick(g, made), (v, t) => (v ? -1 : t)) }; };
+    const before = local(M.cube([10, 10, 10]), () => false), skin = Int32Array.from({ length: before.indices.length / 3 }, (_, t) => t), flake = M.cube([2, 2, 0.05]).translate([0, 0, 10.2]), low = (c: Vec3): boolean => Math.abs(c[2] - 10.2) < 1e-6;
+    const got = withoutSpecks(local(M.union([M.cube([10, 10, 10]), flake]), low), before, skin);
+    expect(Array.isArray(got)).toBe(true);
+    expect((got as Vec3[]).every((q) => low(q) && q[0] < 2 && q[1] < 2)).toBe(true);
+    // Without any skin on it, it is a speck and goes.
+    expect(withoutSpecks(local(M.union([M.cube([10, 10, 10]), flake]), (c) => c[2] > 10.1), before, skin)).toMatchObject({ source: { length: 12 } });
+  });
 });
