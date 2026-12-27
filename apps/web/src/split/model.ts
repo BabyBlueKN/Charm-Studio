@@ -22,7 +22,7 @@ import { toast } from '../state/app';
 import { touchSizes, type TouchStep } from './recipe';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
-import type { HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
+import type { FoldSizes, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -162,6 +162,8 @@ export interface ModelState {
   rough: { places: PlaceData[]; triangles: number[][]; roughMm: number[]; failed?: boolean } | null;
   /** How far around the next click, mm. */
   spotMm: number;
+  /** Smoothing stops at folds and where colours meet. */
+  spotStops: boolean;
   /** Pegs that join the parts again, as the user wants them. */
   pegs: PegChoice;
   /** Parts to be hollow inside, as the user wants them: see `hollowOf`. */
@@ -239,7 +241,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, tried: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
@@ -1334,7 +1336,7 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
   spotLine = spotLine.then(async () => {
     if (!still()) return;
     try {
-      const r = await ask((a) => a.spots(part, (click ? get().spots : spots) ?? [], click));
+      const r = await ask((a) => a.spots(part, (click ? get().spots : spots) ?? [], click, ...stopsNow()));
       if (still()) set({ selected: part, spots: r.spots, places: r.places, kept: [], problem: null });
     } catch (e) {
       if (still()) set({ problem: words(e) });
@@ -1387,7 +1389,7 @@ export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
   spotLine = spotLine.then(async () => {
     if (!still()) return unfound(turn);
     try {
-      const r = await ask((a) => a.area(part, area));
+      const r = await ask((a) => a.area(part, area, ...stopsNow()));
       if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
       else unfound(turn);
     } catch (e) {
@@ -1400,6 +1402,15 @@ export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
 function unfound(turn: number): void {
   const a = get().around;
   if (turn === asked && a?.finding) set({ around: { area: null } });
+}
+const stopsNow = (): [FoldSizes] | [] => (get().spotStops ? [{ ...splitterDefaults.folds }] : []);
+/** Whether smoothing stops at folds and colour lines: what was chosen is shown again so. */
+export function setSpotStops(on: boolean): void {
+  const { spots, selected, around, busy } = get();
+  if (busy) return;
+  set({ spotStops: on });
+  if (around?.area && selected) loopAround(selected, around.area.eye, around.area.ways);
+  else if (spots?.length && selected) showSpots(selected, spots, null);
 }
 /** Another size for all the spots, and for the next one. */
 export function setSpotSize(radiusMm: number): void {
@@ -1660,7 +1671,7 @@ export async function smoothModel(keepColours: boolean): Promise<void> {
   cutting = me;
   set({ busy: 'Making it smooth…', problem: null });
   try {
-    await make({ part: s.selected, smooth: area ? { spots: [], area, keepColours } : { spots: s.spots!, keepColours } }, 0);
+    await make({ part: s.selected, smooth: { ...(area ? { spots: [], area } : { spots: s.spots! }), keepColours, ...(s.spotStops && { stops: { ...splitterDefaults.folds } }) } }, 0);
     if (me === session) done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
@@ -1844,7 +1855,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('smooth' in step) {
-    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
+    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles, ...(step.smooth.stops ? [step.smooth.stops] : [])));
     if (me !== session) return null;
     stored = step;
     const p = partOf(r.part, old.way, old.number);

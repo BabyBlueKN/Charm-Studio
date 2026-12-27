@@ -8,7 +8,7 @@ import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
-import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
+import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
 import { canTouch, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
@@ -184,6 +184,7 @@ function SmoothSpot() {
             </>
           )}
           <label className="check"><input type="checkbox" checked={keep} disabled={blocked} data-testid="spot-keep" onChange={(e) => setKeep(e.target.checked)} /> Keep what is painted there</label>
+          <div className="simple-line"><label className="check"><input type="checkbox" checked={s.spotStops} disabled={blocked} data-testid="spot-stops" onChange={(e) => setSpotStops(e.target.checked)} /> Stop at folds and colours</label><HelpMark what="Stop at folds and colours">A fold, a seam or a line between two colours stays sharp and where it is. Only the surface beside it is made smooth. Turn it off to smooth over a fold.</HelpMark></div>
           {!keep && <p className="hint">{around ? 'The place takes' : 'The spot takes'} the colour from around it.</p>}
           <button type="button" className="btn btn-primary btn-main" disabled={blocked || !(around ? drawn : n)} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
           <button type="button" className="btn" disabled={blocked} data-testid="spot-stop" onClick={() => setPlane(null)}>Cancel</button>

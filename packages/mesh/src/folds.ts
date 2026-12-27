@@ -97,7 +97,7 @@ export function foldsOf(mesh: TriMesh, net: Net, sizes: FoldSizes, colour: Array
   const edge = some / (many || 1) || 1, roundsFor = (mm: number): number => Math.min(24, Math.max(1, Math.round((mm / edge) ** 2)));
   const closely = roundsFor(sizes.closeMm), widely = Math.max(closely + 2, roundsFor(sizes.closeMm * sizes.wideTimes));
   const most = new Float32Array(n), other = new Float32Array(n), wide = new Float32Array(n);
-  let now = sums, size = area;
+  let now: Float32Array = sums, size: Float32Array = area;
   for (let round = 1; round <= widely; round++) {
     [now, size] = around(now, size, first, to, n);
     if (round === closely) turns(now, size, out, n, most, other);
@@ -205,4 +205,16 @@ export function panelOf({ positions: p, indices: x }: TriMesh, near: Int32Array,
     list.push(o);
   }
   return on;
+}
+
+/**
+ * What a smoothing leaves as it is, a 1 for each triangle: for spots all but the panels they lie in; without spots, as under a loop drawn round
+ * more than one panel, only what lies on the lines, with a triangle on each side.
+ */
+export function staysOf(mesh: TriMesh, near: Int32Array, { held }: Folds, spots: readonly { triangle: number; radiusMm: number }[] | null): Uint8Array {
+  const { indices: x } = mesh, stay = new Uint8Array(x.length / 3);
+  if (!spots) return stay.map((_, t) => ((held[x[3 * t]!] ? 1 : 0) + (held[x[3 * t + 1]!] ? 1 : 0) + (held[x[3 * t + 2]!] ? 1 : 0) >= 2 ? 1 : 0));
+  stay.fill(1);
+  for (const { triangle, radiusMm } of spots) panelOf(mesh, near, held, triangle, 2 * radiusMm).forEach((on, t) => { if (on) stay[t] = 0; });
+  return stay;
 }

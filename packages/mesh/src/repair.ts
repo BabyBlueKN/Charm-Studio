@@ -112,17 +112,19 @@ export function spotAround({ positions: p, indices: x }: TriMesh, { triangle, ra
 
 /**
  * Makes spots of the surface smooth: bumps, dents and scribbles go, and the surface around is carried on over them. `keepColours`: what
- * was painted there stays, instead of taking the colours from around the spot.
+ * was painted there stays, instead of taking the colours from around the spot. `stay`: a 1 for each triangle that is left as it is, as
+ * beyond a fold (`staysOf`).
  */
-export function smoothSpots(engine: Engine, part: Local, { spots, keepColours }: { spots: readonly SmoothSpot[]; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
+export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, stay }: { spots: readonly SmoothSpot[]; keepColours: boolean; stay?: ArrayLike<number> }, colours?: Uint8Array | null): RepairResult {
   if (!spots.length) throw new MeshError('bad-pick', 'Choose a spot to make smooth.');
   // Cut faces stay as they are.
-  const mark = Uint8Array.from(part.source, (s) => (s === -1 ? KEEP : 0)), near = neighboursOf(part.indices, part.positions.length / 3), around = (1 - CORE) * Math.min(...spots.map((s) => s.radiusMm));
+  const mark = Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : 0)), near = neighboursOf(part.indices, part.positions.length / 3), around = (1 - CORE) * Math.min(...spots.map((s) => s.radiusMm));
   const centres = spots.map((s) => {
     const { centre, triangles } = spotAround(part, { ...s, radiusMm: CORE * s.radiusMm }, near);
     for (const t of triangles) if (mark[t] !== KEEP) mark[t] = FILL;
     return { centre, most: CORE * s.radiusMm };
   });
+  if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold here. Choose a spot beside it, or turn off “Stop at folds and colours”.');
   if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'That is a face made by a cut. Click on the surface of the model itself.');
   // Only now are the triangles small enough to say which lie within.
   const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine;
@@ -143,9 +145,9 @@ export interface SmoothLoop { eye: Vec3; ways: readonly Vec3[] }
  * A loop is looked at again after the triangles under it are divided: on a model of large triangles, such as a box, only what lies in
  * the loop is made new, not the whole of each triangle it touches. Triangles in `chosen` are taken whole, as they were asked for.
  */
-export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
+export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours, stay }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean; stay?: ArrayLike<number> }, colours?: Uint8Array | null): RepairResult {
   // Cut faces stay as they are, under a loop too.
-  const marked = loop ? underLoop(part, loop) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 ? KEEP : chosen?.[t] ? FILL : 0)) };
+  const marked = loop ? underLoop(part, loop, stay) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : chosen?.[t] ? FILL : 0)) };
   if (!marked.mark.includes(FILL)) throw new MeshError('bad-pick', loop ? 'Draw around a place on the surface of the model itself, not on a face made by a cut.' : 'None of these places is on the surface of the model itself any more, so nothing was made smooth.');
   const areaMm2 = filled(marked), around = stripAround(areaMm2);
   return { ...renew(engine, part, finer(marked, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this area'), areaMm2 };
@@ -156,8 +158,8 @@ export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColo
  * much they cover and where their middle is. Null when nothing of the surface is under the loop. Both go the same way to it, so what is
  * shown is what is made smooth.
  */
-export function loopArea(part: Local, loop: SmoothLoop): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3 } | null {
-  const { positions: p, indices: x, mark } = underLoop(part, loop), chosen: number[] = [];
+export function loopArea(part: Local, loop: SmoothLoop, stay?: ArrayLike<number>): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3 } | null {
+  const { positions: p, indices: x, mark } = underLoop(part, loop, stay), chosen: number[] = [];
   mark.forEach((m, t) => { if (m === FILL) chosen.push(t); });
   if (!chosen.length) return null;
   const positions = new Float32Array(9 * chosen.length), centre: Vec3 = [0, 0, 0];
@@ -192,11 +194,11 @@ function stripAround(areaMm2: number): number {
  * The part with what is seen inside a loop marked to be made new, its triangles divided there until they are small beside the loop and its
  * strip. Nothing moves, and nothing far from the loop is divided. The one way from a loop to an area: for showing it and for making it new.
  */
-function underLoop(part: Local, { eye, ways }: SmoothLoop): Marked {
+function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<number>): Marked {
   const view = new DrawnLoop(eye, ways), tree = new TriTree(part.positions, part.indices);
   // Marked while dividing: what has to be small. To begin with what is seen first through the loop, however large and wherever its middle is.
   // Cut faces stay as they are.
-  let fine: Marked = { ...part, mark: Uint8Array.from(part.source, (s) => (s === -1 ? KEEP : 0)) };
+  let fine: Marked = { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : 0)) };
   for (const t of view.first(tree)) if (fine.mark[t] !== KEEP) fine.mark[t] = FILL;
   for (let round = 0; ; round++) {
     // Dividing moves nothing, so the tree of the part as it came still says what is hidden. Pits can wait until the triangles are small.
