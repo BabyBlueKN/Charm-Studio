@@ -21,6 +21,16 @@ describe('what starts in the air', () => {
     // Only the layer it begins with: the next one lies on it.
     expect(f[0]!.places).toHaveLength(1);
   });
+  it('is named by the label of its lines, not by its place', () => {
+    const made: Made = { layers: 50, at: (z) => [rect(50, 50, 70, 70, { id: 1001 }), ...(z > 5 ? [rect(80, 50, 90, 60, { id: 1002 })] : [])] }, sliced = readLayers(new TextEncoder().encode(madeCode(made)));
+    const part = (parts: LookPart[], names: [number, string[]][]) => lookFor(sliced, parts, new Map(names)).faults.map((f) => f.part);
+    const eyes = box('Eyes', 10, 10, 5, [80, 50, 5]), chest = box('Chest', 10, 10, 5, [130, 130, 5]), post = box('Post', 20, 20, 10, [50, 50, 0]);
+    expect(part([post, eyes, chest], [[1001, ['Post']], [1002, ['Chest']]])).toEqual([{ id: 'Chest', name: 'Chest' }]);
+    expect(part([post, eyes], [[1001, ['Post']], [1002, ['Chest']]])).toEqual([{ id: '', name: 'Chest' }]);
+    expect(part([post, eyes], [[1001, ['Post']]])).toEqual([null]);
+    const eye = (id: string, x: number): LookPart => ({ ...box('Eye', 10, 10, 5, [x, 50, 5]), id });
+    expect(part([post, eye('left', 120), eye('right', 80)], [[1001, ['Post']], [1002, ['Eye']]])).toEqual([{ id: 'right', name: 'Eye' }]);
+  });
   it('not where support is right below it, the gap that the slicer leaves included', () => {
     const at = (gap: number) => (z: number) => [rect(50, 50, 70, 70), z > 5 ? rect(80, 50, 90, 60, { id: 11 }) : z <= 5 - gap + 1e-6 ? rect(79, 49, 91, 61, { kind: 'support' as const, id: 11 }) : null].filter((b) => b !== null);
     expect(look({ layers: 50, at: at(0.2) })).toEqual([]);

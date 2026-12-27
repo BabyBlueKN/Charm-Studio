@@ -8,6 +8,7 @@
  * both ends. What is left hangs in the air.
  */
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import type { Labels } from '@charm-studio/bambu3mf/labels';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
 import { islandsOf } from './islands';
@@ -24,7 +25,7 @@ export interface Place {
 }
 export interface Fault {
   kind: FaultKind;
-  /** The part it is on, as the page calls it; null when that is not known. */
+  /** The part it is on, as the page calls it; without an id as the file calls it, where the page has none like it. Null when neither is known. */
   part: { id: string; name: string } | null;
   /** The worst first. */
   places: Place[];
@@ -109,7 +110,8 @@ const placeOf = (s: Spot): Place => ({ layer: s.layer, at: [(s.box.x0 + s.box.x1
 /** A stretch of samples of this layer with nothing below. */
 interface Run { from: number; to: number; /** What it is part of: its first and last sample, and whether that is a ring. */ first: number; last: number; ring: boolean; line: number }
 
-export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: LookSizes = lookDefaults): Looked {
+/** `labels`: the names of the objects in the file. With them a part is known by its lines, never by its place: that only tells two of the same name apart. */
+export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?: Labels, S: LookSizes = lookDefaults): Looked {
   const { kind, part, xy, width, height, layers, set } = p, isPart = (k: number): boolean => !BESIDE.has(k) && k !== SUPPORT && k !== SUPPORT_TOP && k !== BRIM;
   const all = none(), boxes = p.parts.map(none);
   for (let i = 0; i < p.count; i++) {
@@ -128,9 +130,13 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
     for (let i = 0; i < q.positions.length; i += 3) grow(b, q.positions[i]! + q.by[0], q.positions[i + 1]! + q.by[1]);
     return b;
   });
-  const who = boxes.map((b): number => {
+  const named = (k: number): readonly string[] => labels?.get(p.parts[k]!) ?? [], is = (k: number, i: number): boolean => !labels || named(k).includes(parts[i]!.name);
+  const who = boxes.map((b, k): number => {
+    if (!(b.x1 >= b.x0)) return -1;
+    const mine = labels ? parts.flatMap((_, i) => (is(k, i) ? [i] : [])) : [];
+    if (mine.length === 1) return mine[0]!;
     let best = -1, most = 0.3;
-    if (b.x1 >= b.x0) theirs.forEach((t, i) => { const s = same(b, t); if (s > most) [best, most] = [i, s]; });
+    theirs.forEach((t, i) => { const s = is(k, i) ? same(b, t) : 0; if (s > most) [best, most] = [i, s]; });
     return best;
   });
   // A small part that is one with wide support of ours fills little of what the file has there: the part that lies in it, and is no other's.
@@ -138,10 +144,10 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   boxes.forEach((b, k) => {
     if (who[k]! >= 0 || !(b.x1 >= b.x0)) return;
     let most = 0;
-    theirs.forEach((t, i) => { const e = set.lineMm, s = same(b, t); if (!taken.has(i) && s > most && t.x0 >= b.x0 - e && t.x1 <= b.x1 + e && t.y0 >= b.y0 - e && t.y1 <= b.y1 + e) [who[k], most] = [i, s]; });
+    theirs.forEach((t, i) => { const e = set.lineMm, s = same(b, t); if (!taken.has(i) && is(k, i) && s > most && t.x0 >= b.x0 - e && t.x1 <= b.x1 + e && t.y0 >= b.y0 - e && t.y1 <= b.y1 + e) [who[k], most] = [i, s]; });
     taken.add(who[k]!);
   });
-  const called = (k: number): Fault['part'] => { const q = parts[who[k]!]; return q ? { id: q.id, name: q.name } : null; };
+  const called = (k: number): Fault['part'] => { const q = parts[who[k]!]; return q ? { id: q.id, name: q.name } : named(k)[0] !== undefined ? { id: '', name: named(k)[0]! } : null; };
 
   /* ---------------------------------------------------------- the map */
   // Lower than this no support fits under it, and it comes to rest on the plate.
