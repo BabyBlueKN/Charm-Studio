@@ -3,7 +3,7 @@ import type { CradleSaid } from '@charm-studio/bambu3mf';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 
-export interface AidedPart { key: string; name: string; said: CradleSaid }
+export interface AidedPart { key: string; name: string; said: CradleSaid; /** As it is chosen now; `said` follows once the plates are worked out again. */ on: boolean }
 /** How it comes off, and what else to know, in one line each. */
 export function comesOff({ asked, made }: CradleSaid): string {
   if (!asked) return 'Leans or hangs. Ours could hold it.';
@@ -17,7 +17,7 @@ export function comesOff({ asked, made }: CradleSaid): string {
   ].join(' ');
 }
 export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly AidedPart[]; disabled: boolean; onSet: (keys: readonly string[], on: boolean) => void; /** Saves the test piece for how support holds. */ onTest: () => void }) {
-  const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.said.asked);
+  const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.on);
   if (!list.length) return null;
   return (
     <Group title="Our own support" testId="own-support" help={<HelpMark name="What is our own support?">{helpLines(
@@ -29,8 +29,8 @@ export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly
       {off.length > 1 && <button type="button" className="btn" disabled={disabled} data-testid="own-support-all" onClick={() => onSet(off.map((p) => p.key), true)}>Use it for {off.length === list.length ? `all ${off.length}` : `the other ${off.length}`}</button>}
       <ul className="hold-rows">
         {list.map((p) => (
-          <li key={p.key} data-testid="own-support-row" data-on={p.said.asked} data-made={!!p.said.made}>
-            <label className="check"><input type="checkbox" checked={p.said.asked} disabled={disabled} data-testid="own-support-on" onChange={(e) => onSet([p.key], e.target.checked)} /> <span>{p.name}<span className="goes-note">{comesOff(p.said)}</span></span></label>
+          <li key={p.key} data-testid="own-support-row" data-on={p.on} data-made={!!p.said.made}>
+            <label className="check"><input type="checkbox" checked={p.on} disabled={disabled} data-testid="own-support-on" onChange={(e) => onSet([p.key], e.target.checked)} /> <span>{p.name}<span className="goes-note">{p.on === p.said.asked ? comesOff(p.said) : 'Working it out…'}</span></span></label>
           </li>
         ))}
       </ul>
