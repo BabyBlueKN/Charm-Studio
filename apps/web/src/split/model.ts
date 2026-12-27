@@ -1519,7 +1519,7 @@ export function stopStep(): void {
   stopping = null; // no more is said of how far it is
   endTry?.();
   set({ busy: 'Stopping…', stoppable: false });
-  void ask((a) => Promise.all([a.noReady(), a.noLighten(), a.noCheck(), a.noRooms()])).catch(() => undefined);
+  void ask((a) => Promise.all([a.noReady(), a.noLighten(), a.noCheck()])).catch(() => undefined);
 }
 
 /* ------------------------------------------------------------------ check before printing */
@@ -1539,7 +1539,7 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
   }
   return out;
 }
-const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), turned: s.lay.on, ...downOf(s, key) }));
+const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(s, key) }));
 /** What the room behind the seams goes by, beside how the parts lie. */
 const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now.seats ?? [], s.pegs.on ? s.pegs.gapMm : null];
 
@@ -1589,7 +1589,7 @@ function checkAfterPlan(added: number): void {
     if (running || (asks(s) && s.joined?.now !== s.now)) return;
     if (s.lay.on && hasMagnets(s.joined?.magnets) && !waysNow(s) && !s.wayProblem) return;
     const mine = (running = {});
-    void ask(async (w) => w.checkParts(checkList(s), wanted(s), ...roomAsk(s))).then((faults) => {
+    void ask(async (w) => (s.now.seats ? w.checkParts(checkList(s), wanted(s), undefined, ...roomAsk(s), s.lay.on) : w.checkParts(checkList(s), wanted(s)))).then((faults) => {
       if (ended || running !== mine) return;
       running = null;
       const n = get();
@@ -1625,7 +1625,7 @@ export async function tryParts(): Promise<void> {
     // The roof of a pocket for a magnet depends on how the part is printed.
     if (stopping === mine && s.lay.on && hasMagnets(joined?.magnets) && !waysNow(s)) await findWays();
     if (me !== session) return;
-    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, ...roomAsk(get()), Comlink.proxy((stage: PartsCheckStage | RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
+    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage | RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }), ...roomAsk(get()), get().lay.on)) : null;
     if (me !== session) return;
     set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
   } catch (e) {

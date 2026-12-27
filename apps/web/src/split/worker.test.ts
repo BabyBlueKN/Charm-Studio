@@ -175,7 +175,7 @@ describe('check before printing (CX-49)', () => {
     now.mockImplementation(() => (at += 100));
     try {
       let turns = 0;
-      expect(await api.checkParts(list, false, [], null, () => { if (++turns === 3) api.noCheck(); })).toBeNull();
+      expect(await api.checkParts(list, false, () => { if (++turns === 3) api.noCheck(); })).toBeNull();
       expect(turns).toBe(3);
       const first = api.checkParts(list, false), second = api.checkParts(list, false);
       expect(await first).toBeNull();

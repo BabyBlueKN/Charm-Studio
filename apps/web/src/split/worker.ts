@@ -1282,10 +1282,10 @@ const api = {
    * Check before printing (CX-49): what would go wrong with the parts as they are printed, with the holes for their pegs and their rooms
    * when `pegs`. `ways`: the ways out their cuts were planned with. `down`: how the part is printed, as it stands when missing. Changes nothing. Null when it was stopped by `noCheck`.
    */
-  async checkParts(list: { key: string; ways: Vec3[]; turned?: boolean; down?: Vec3 }[], pegs: boolean, seats: Seat[] = [], gapMm: number | null = null, onStage?: (stage: PartsCheckStage | RoomStage) => void): Promise<PartsFault[] | null> {
+  async checkParts(list: { key: string; ways: Vec3[]; down?: Vec3 }[], pegs: boolean, onStage?: (stage: PartsCheckStage | RoomStage) => void, seats: Seat[] = [], gapMm: number | null = null, turned = false): Promise<PartsFault[] | null> {
     const mine = (checking = {});
     // As they are printed: with the room behind their seams.
-    if (!(await api.rooms(list.map(({ key, turned = false, down }) => ({ key, turned, ...(down && { down }) })), seats, gapMm, pegs, onStage)) || checking !== mine) return null;
+    if (!(await api.rooms(list.map(({ key, down }) => ({ key, turned, ...(down && { down }) })), seats, gapMm, pegs, onStage)) || checking !== mine) return null;
     const lies = (key: string): Mesh => { const mesh = shapeOf(key, pegs), r = roomed.get(key); return r && !r.held && r.base === mesh ? r.mesh : mesh; }, made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [];
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
     const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));

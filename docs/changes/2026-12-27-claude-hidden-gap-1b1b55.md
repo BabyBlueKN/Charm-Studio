@@ -6,7 +6,7 @@ Parts that were cut from one another had the same room everywhere, so a large cu
 
 The room is made last, when parts are checked, saved or sent to Print, and it goes by how each part lies then. A part that is printed on the face of its joint keeps that face flat and the other part gives the room. When a part is turned, laid another way or cut again, this is worked out anew by itself. Where both parts lie on the joint it stays snug. It can be stopped while it works, and nothing is worked out twice.
 
-No wall gets thinner than 0.8 mm for it, at the seam as well. Thin sheets that belong to the model are never touched. Joints under 6 mm across and pressed-in parts stay as they were. The message after saving counts the joints that stayed snug and says why. Large joints are worked on piece by piece, so that figures up to 1500 mm fit into memory. Peg tips of parts pulled straight off are bevelled. Splits and connectors saved before keep their numbers and come out as they did (cleanup 19 for new ones).
+No wall gets thinner than 0.8 mm for it, at the seam as well; only the pointed edge of a part, right at the seam, may give a hair. Thin sheets that belong to the model are never touched. Joints under 6 mm across and pressed-in parts stay as they were. The message after saving counts the joints that stayed snug and says why. Large joints are worked on piece by piece, so that figures up to 1500 mm fit into memory. Peg tips of parts pulled straight off are bevelled. Splits and connectors saved before keep their numbers and come out as they did (cleanup 19 for new ones).
 
 Behind "?" in the connector section one line and a small drawing say how the parts close.
 
@@ -18,14 +18,16 @@ All sizes are in `packages/defaults` (`splitter.jointRoom`) and are NOT TESTED i
 
 ### Room behind the seam
 
-New tests cover flat, bent, tapered, pulled and band cuts: gap at the rim and inside, which place touches first, volume, closed parts, unchanged skin away from the seam, whole pegs, the bevelled tip, joints under 6 mm, and splits kept with older numbers. The touching unit tests passed, file by file; so did typecheck and lint of the changed files.
+New tests cover flat, bent, tapered, pulled and band cuts: gap at the rim and inside, which place touches first, volume, closed parts, unchanged skin away from the seam, whole pegs, the bevelled tip, joints under 6 mm, and splits kept with older numbers. Others cover how parts lie (flat face kept, room from the other part, none where both lie on it, anew when a part is turned), saving from end to end, and each joint along its own way. The touching unit tests passed, file by file; so did typecheck and lint of the changed files.
 
-On six local figures at print size, 105 joints were measured before and after. 44 got room, 47 were too small and 14 are pressed in, both as before. None failed. Every part that came off before still does, with no more overlap on the way. The closed seams look the same from outside. Along a seam that runs along the way in, the edge of the skin stands back by about 0.13 mm, more where that edge is feather-thin; one flake 0.3 mm thin on the underside of a hem was dropped.
+Least wall: beside a 0.85 mm wall the first version left 0.72 mm; now 0.85 mm stays. What was made is measured again from both sides, and is made once more where a wall under 0.8 mm was still touched, so that a groove 0.12 mm wide is found as well. A sheet 0.25 mm thin over a slit of 0.05 mm that belongs to the model is not touched. These tests fail on the first version.
 
-A part that lies on its joint while it prints keeps that face flat, and the other part gives the room; two halves that both lie on it stay as they were. Tested on made-up parts and on one local figure: the first layer of that part stays 950 mm2, as split; with the room cut out of that part instead it would shrink to 304 mm2 (calculated, not sliced).
+Even room: a flat face of 150 mm made of two triangles touched inside at 0.12 mm; now it has 0.20 mm everywhere. Large joints: a bar of 1500 by 60 mm, leaning, came out closed with 0.19 to 0.20 mm inside, in 211 s of processor time and at most 0.9 GB for all of the program.
 
-The room goes on evenly over flakes that a cut leaves on its face, thinner than a printer can lay down; before, they were taken for thin walls and the room stopped there with an edge. Beside a wall that really is thin the room begins gently. Both have a test.
+On six local figures at print size, 105 joints were measured before and after. 42 got room, 2 had nowhere for it, and the rest were too small or are pressed in, both as before. None failed. On the one figure measured with both versions, spots thinner than 0.8 mm that were carved fell from 10.2 to 0.3 mm2. On all six together 10 mm2 are left, at most 1.5 mm2 in one joint and 0.03 to 0.1 mm deep where looked at: nearly all of it the pointed edge right at a seam, where skin and joint face run together and every part tapers to nothing. The check leaves that edge out; elsewhere at most 0.05 mm2 is left in a joint, or it gets no room.
 
-The added processor time is 17 to 81 s for a figure whose cuts take 850 to 3,500 s, measured joint by joint on finished parts: 2 to 5 %.
+A part that lies on its joint while it prints keeps that face flat, and the other part gives the room. On one local figure the first layer of that part stays 950 mm2, as split; with the room cut out of that part instead it would shrink to 304 mm2 (calculated, not sliced).
+
+The added processor time is 33 to 190 s for a figure, measured joint by joint on finished parts; the cuts of such a figure take 850 to 3,500 s.
 
 NOT TESTED in print. Nothing here shows yet that a printed joint closes better.

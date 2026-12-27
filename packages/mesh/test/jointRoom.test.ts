@@ -80,22 +80,22 @@ describe('what a joint gets', () => {
 describe('room behind the seam', () => {
   it.each([['flat', flat, 0, S.flatMm], ['pulled straight off', pulled, S.rimMm, S.bowlMm], ['bent', bent, D.curveCut.gapMm, S.bowlMm], ['band', band, BAND_CUT_SIZES.gapMm, S.bowlMm], ['tapered', tapered, D.pegs.gapMm, null]] as const)('%s: the seam closes first, the room is there, and nothing else changes', (_, build, rim, inside) => {
     const joint = build(), was = measure(joint), r = make(joint);
-    expect(r.why).toBeNull();
-    if (r.why) return;
+    // A taper has its room from its own cut, and its edge is too sharp to take more off: it stays as it is, and all below holds for it.
+    expect(r.why).toBe(inside === null ? 'narrow' : null);
     const now = measure({ ...joint, rest: r.mesh });
     expect([checkMesh(engine, r.mesh).ready, sealed(r.mesh)]).toEqual([true, true]);
     expect(now.rimMm!).toBeGreaterThan(rim - 0.03);
     expect(now.rimMm!).toBeLessThan(rim + 0.05);
     // A taper has as much room at its floor from the start.
     if (inside === null) expect(now.insideMm!).toBeGreaterThan(was.insideMm! - 0.001);
-    else expect(now.insideMm!).toBeCloseTo(r.room.roomMm, 1);
+    else if (!r.why) expect(now.insideMm!).toBeCloseTo(r.room.roomMm, 1);
     // Pushed on, the seam touches, and behind it there is still room by then, more than before.
     expect(now.touchRimMm!).toBeLessThan(0.02);
     expect(now.touchInsideMm!).toBeGreaterThan(now.touchRimMm! + 0.15);
     expect(now.touchInsideMm!).toBeGreaterThan(was.touchInsideMm! - 0.001);
     // Only the hidden face gave way: as much as is told, and no more than a skin of it.
-    expect(volume(joint.rest) - volume(r.mesh)).toBeCloseTo(r.takenMm3, 1);
-    expect(r.takenMm3).toBeLessThan(r.room.roomMm * r.face.areaMm2 * 1.2);
+    expect(volume(joint.rest) - volume(r.mesh)).toBeCloseTo(r.why ? 0 : r.takenMm3, 1);
+    if (!r.why) expect(r.takenMm3).toBeLessThan(r.room.roomMm * r.face.areaMm2 * 1.2);
     skinKept(joint.rest, r.mesh, 1.5);
   });
   it('the peg of a part that comes straight off keeps its size and its room', () => {
@@ -233,6 +233,17 @@ describe('the least wall', () => {
     // The floor has 2 mm under it, and gets its room; the sides have it only where they can spare what the band wants.
     expect(r.why).toBeNull();
     expect('thin' in r).toBe(wallMm < 1);
+  });
+  it.each([-3.1, 0.4, 2.7, 5.05])('a groove too narrow to be met by the places looked at first is found on what was made, and keeps its wall (at %s mm)', (y) => {
+    const joint = socket(3), { Manifold: M } = engine, plug = M.cube([20, 20, 20], true).translate([0, 0, 12]);
+    // From the outside, 0.12 mm wide, down to 0.85 mm of the 3 mm wall.
+    const rest = meshOf(M.cube([26, 26, 12], true).translate([0, 0, 6]).subtract(plug).subtract(M.cube([2.15, 0.12, 6], true).translate([10.85 + 1.075, y, 7]))), hidden = pick(rest, ([a, b, z]) => Math.abs(a) < 10.001 && Math.abs(b) < 10.001 && z > 1.999 && z < 11.999);
+    const r = make({ ...joint, rest: { ...rest, source: Int32Array.from(hidden, (h, t) => (h ? -1 : t)) } }), tree = new TriTree(r.mesh.positions, r.mesh.indices);
+    let least = Infinity;
+    for (let z = 5; z < 9; z += 0.2) for (const d of [-0.04, 0, 0.04]) { const at: number[] = []; tree.ray([10.85 + 0.05, y + d, z], [-1, 0, 0], (_, far) => { at.push(far); }, 3); at.sort((v, w) => v - w); least = Math.min(least, at.at(-1)! - at[0]!); }
+    expect(least).toBeGreaterThan(S.wallMm - 0.03);
+    expect(least).toBeLessThan(0.86);
+    expect(r.why).toBeNull();
   });
   it('a wall with enough to spare has all its room, and nothing is said', () => {
     const r = make(socket(3));
