@@ -101,11 +101,38 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await expect(id(page, 'hold-weak')).toBeVisible({ timeout: 90_000 });
 });
 
+/** Two legs with a bar across, 40 mm tall; the lower half of one leg is cut off. What is left stands on the other, with a hidden face that hangs. */
+async function gate(page: Page) {
+  const x = [0, 10, 30, 40], z = [0, 30, 40], lines: string[] = [], at = (i: number, k: number, back: boolean) => 1 + 2 * (3 * i + k) + Number(back);
+  for (const u of x) for (const w of z) for (const y of [0, 12]) lines.push(`v ${u} ${w} ${-y} 0.2 0.3 0.8`);
+  const quad = (...q: number[]) => lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`), cells = [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]] as const, has = (i: number, k: number) => cells.some(([a, b]) => a === i && b === k);
+  for (const [i, k] of cells) {
+    const f = [at(i, k, false), at(i + 1, k, false), at(i + 1, k + 1, false), at(i, k + 1, false)] as const, b = f.map((v) => v + 1);
+    quad(...f); quad(b[3]!, b[2]!, b[1]!, b[0]!);
+    if (!has(i, k - 1)) quad(b[0]!, b[1]!, f[1], f[0]);
+    if (!has(i, k + 1)) quad(f[3], f[2], b[2]!, b[3]!);
+    if (!has(i - 1, k)) quad(b[0]!, f[0], f[3], b[3]!);
+    if (!has(i + 1, k)) quad(f[1], b[1]!, b[2]!, f[2]);
+  }
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'gate.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(lines.join('\n')) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('40');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-cut-flat').click();
+  await expect(id(page, 'cut-place')).toHaveCount(2);
+  await id(page, 'cut-place').first().uncheck();
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+}
 test('support of our own is offered for parts that lean or hang, shows on the plate, and goes into the file with its foot and brim', async ({ page }) => {
   test.setTimeout(400_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await split(page);
+  await gate(page);
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);

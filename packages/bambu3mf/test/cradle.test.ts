@@ -113,11 +113,14 @@ describe('a small piece that can lie flat', () => {
     expect(liesFlat(turned, R.flat)).toBe(true);
   });
   it('is told apart in the project: flat ones get none, small ones without a flat side are named, large ones as before', () => {
-    const said = (m: M) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'A', ...m, hidden: Uint8Array.from(m.hidden), own: { own_cradle: '1' } }], layoutOnly: true }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
+    const said = (m: M, own: { own_cradle?: string } = { own_cradle: '1' }) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'A', ...m, hidden: Uint8Array.from(m.hidden), own }], layoutOnly: true }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
     expect(said(turned)).toEqual({ can: false, asked: false, made: null, flat: true });
     // Three bars that cross: arms that hang, and no side to lie on.
     const cross = boxes({ from: [4, 4, 0], to: [5, 5, 9], hide: [] }, { from: [0, 4, 4], to: [9, 5, 5], hide: [0] }, { from: [4, 0, 4], to: [5, 9, 5], hide: [0] });
     expect(said(cross)).toMatchObject({ can: true, asked: true, small: true });
+    // Tall on little, but hidden only on top: ours has nothing to hold it by, so it is not offered.
+    expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [1] }), filament: 1 }, {}).can).toBe(false);
+    expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [12, 0, 0], to: [15, 3, 30], hide: [0] }), filament: 1 }, {}).can).toBe(true);
     expect(said(boxes({ from: [0, 0, 0], to: [6, 16, 24], hide: [0] }, { from: [6, 0, 18], to: [26, 16, 24], hide: [0] })).small).toBeUndefined();
   });
   it('is not one that is wide, or round all over', () => {

@@ -55,11 +55,11 @@ function looksOf({ positions: p, indices: t }: Shape): { nz: Float32Array; mm2: 
   }
   return { nz, mm2, z };
 }
-/** What is asked for: 1 for each triangle that counts. Those that hang free above the plate, mm². Of the hidden ones: whether a cradle is worth asking for. */
-export function hangingHidden(part: Shape, hidden: ArrayLike<number>, r: Pick<CradleRules, 'hangDeg'>): number {
+/** What is asked for: 1 for each triangle that counts. Those that hang free above the plate, mm². Of the hidden ones: whether a cradle is worth asking for. `onPlate`: with those that lie on the plate, under which a part can be lifted. */
+export function hangingHidden(part: Shape, hidden: ArrayLike<number>, r: Pick<CradleRules, 'hangDeg'>, onPlate = false): number {
   const { nz, mm2, z } = looksOf(part), low = boundsOf([part]).lo[2]!, deep = -Math.cos((r.hangDeg * Math.PI) / 180);
   let sum = 0;
-  for (let q = 0; q < nz.length; q++) if (hidden[q] && nz[q]! < deep && z[q]! > low + 0.5) sum += mm2[q]!;
+  for (let q = 0; q < nz.length; q++) if (hidden[q] && nz[q]! < deep && (onPlate || z[q]! > low + 0.5)) sum += mm2[q]!;
   return sum;
 }
 

@@ -87,7 +87,7 @@ const cradles = new WeakMap<object, { made: Cradled | null }>();
 function cradled(p: FigurePart): { part: FigurePart; said: CradleSaid } {
   const R = cradleDefaults, { hidden } = p, none = { can: false, asked: false, made: null };
   if (!hidden || p.support === false || p.beside) return { part: p, said: none };
-  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || weak || hangingHidden(p, hidden, R) >= R.worthMm2;
+  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || hangingHidden(p, hidden, R, weak) >= R.worthMm2;
   if (can && liesFlat(p, R.flat)) return { part: p, said: { ...none, flat: true } };
   const small = can && sizesOf(p.positions)[1]! <= R.flat.wideMm && { small: true as const };
   if (!asked) return { part: p, said: { ...none, can, ...small } };
