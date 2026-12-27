@@ -27,7 +27,8 @@ export function Done() {
     setBusy(true);
     const did = await what.undo().finally(() => setBusy(false));
     // It stays until it has worked, unless something else was done meanwhile.
-    if (useInventory.getState().done === what) tell(did ? null : what);
+    const now = useInventory.getState().done;
+    if (now === what || (!now && !did)) tell(did ? null : what);
   };
   return <span role="status" className="stock-done" data-testid="stock-done">{done && <>{done.text} <button type="button" className="link-btn" data-testid="stock-undo" disabled={busy} onClick={() => void undo(done)}>Undo</button></>}</span>;
 }
