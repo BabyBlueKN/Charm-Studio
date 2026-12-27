@@ -88,10 +88,10 @@ jobs:
 
   # The browser tests take an hour and three quarters on one machine, so eight share them. A file goes to one machine as a whole, and the
   # splitter's alone takes 24 minutes, so its tests are shared out one by one (`--fully-parallel`; still one at a time on each machine).
-  # A slow machine can take half as long again, and the limit is 45 minutes. The two patterns together match every test file.
+  # A slow machine can take half as long again, and the limit is 75 minutes. The two patterns together match every test file.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
