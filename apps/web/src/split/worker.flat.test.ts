@@ -63,3 +63,16 @@ it('gives a flower with a colour of its own a flat back too, though its edge is 
   const chosen = packChoice(mesh, on), step: ObjectStep = { part: '0', object: chosen, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP }, { parts } = await api.cutOut('0', chosen, null, undefined, cleanAsk(step), false);
   expect(parts.find((q) => q.chosen)!.clean!.connectors).toMatchObject([{ kind: 'seat', flat: 'seat' }]);
 }, 120_000);
+
+it('is laid on its flat back, whatever way would leave fewer marks; a part that has lost that back is laid like any other', async () => {
+  const { flower } = await split(CLEANUP), down = flower.clean!.down!, off = (d: readonly number[]): number => (Math.acos(Math.min(1, d[0]! * down[0] + d[1]! * down[1] + d[2]! * down[2])) * 180) / Math.PI;
+  const [free] = api.ways([flower.key], false), [flat] = api.ways([flower.key], false, [down]), again = api.ways([flower.key], false)[0]!;
+  expect(flat!.now).toEqual(free!.now);
+  expect(off(flat!.best.down)).toBeLessThan(0.1);
+  expect(flat!.best.contactMm2).toBeGreaterThan(20);
+  expect(flat!.turned.size[2]).toBeCloseTo(flat!.best.heightMm, 1);
+  expect(again).toBe(flat);
+  // Nothing flat lies that way: the estimate decides.
+  const side = [-down[1], down[2], down[0]] as [number, number, number], [other] = api.ways([flower.key], false, [side]);
+  expect(other!.best).toEqual(free!.best);
+}, 60_000);

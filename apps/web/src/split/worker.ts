@@ -544,7 +544,8 @@ function widthOf({ positions: p, indices: x }: Mesh, on: Uint8Array): number {
 
 /** A part put on the plate: turned by the rows of `turn`, then moved. */
 export type Lay = ReturnType<typeof layDown>;
-export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
+/** `flat`: found for a part with a flat back whose way down is that. */
+export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay; flat?: string }
 /** Worked out once for each shape. */
 const waysOf = new WeakMap<TriMesh, PartWay>();
 /** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
@@ -2036,12 +2037,17 @@ const api = {
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
   /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. */
-  ways(keys: string[], finished: boolean): PartWay[] {
-    return keys.map((key) => {
-      const mesh = shapeOf(key, finished), known = waysOf.get(mesh);
-      if (known) return known;
+  ways(keys: string[], finished: boolean, flats?: (Vec3 | null)[]): PartWay[] {
+    return keys.map((key, i) => {
+      const mesh = shapeOf(key, finished), known = waysOf.get(mesh), flat = flats?.[i];
+      if (known && (!flat || known.flat === String(flat))) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
-      const { now, best } = bestWayUp(mesh, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
+      const { now, best } = bestWayUp(mesh, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w: PartWay = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down), ...(flat && { flat: String(flat) }) };
+      // Made with a flat back to print on, it lies on that, whatever the estimate says: laid on its side an eye shows its layers across its face.
+      if (flat) {
+        const lies = wayOf(mesh, flat, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), lay = layDown(mesh.positions, flat);
+        if (lies.contactMm2 >= splitterDefaults.flatEnough.standsOn * lay.size[0] * lay.size[1]) Object.assign(w, { best: lies, turned: lay });
+      }
       waysOf.set(mesh, w);
       return w;
     });

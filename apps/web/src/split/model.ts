@@ -57,6 +57,8 @@ export interface ModelPart {
   number: number;
   /** Of an object split off with filling and connecting: what that did. */
   clean?: PartClean;
+  /** Which way of it is down on the flat back it was given (cleanup 19), also of what was cut from it later: it is laid on that. */
+  flatDown?: Vec3;
 }
 export interface Joined {
   /** The parts they belong to. */
@@ -1949,6 +1951,8 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       return partOf(d, way, ++next);
     });
   }
+  // A part with a flat back is laid on it, and so is what is left of it when its middle is taken out.
+  made = made.map((p) => { const down = p.clean?.down && p.clean.connectors.some((c) => c.flat) ? p.clean.down : old.flatDown; return down ? { ...p, flatDown: down } : p; });
   // Kept with what it made, so that it shows when it comes out otherwise another day.
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
@@ -2266,7 +2270,7 @@ function findWays(): Promise<void> {
   return (laying = laying.then(async () => {
     if (!still() || !mayLay(get()) || waysNow(get())) return;
     try {
-      const keys = now.parts.map((p) => p.key), [list, twins] = await ask((a) => Promise.all([a.ways(keys, !!joined), a.twins(keys, !!joined)]));
+      const keys = now.parts.map((p) => p.key), [list, twins] = await ask((a) => Promise.all([a.ways(keys, !!joined, now.parts.map((p) => p.flatDown ?? null)), a.twins(keys, !!joined)]));
       if (still()) set({ wayProblem: null, ways: { now, joined, twins, parts: Object.fromEntries(keys.map((k, i) => [k, list[i]!])) } });
     } catch (e) {
       if (still()) set({ wayProblem: words(e) });

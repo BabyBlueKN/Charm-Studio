@@ -261,9 +261,9 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
 
   const shapeOf = (key: string, finished: boolean): Mesh | undefined => (finished && desk.finished()?.parts.get(key)) || desk.parts.get(key);
   out.ways = async (...a) => {
-    const [keys, finished] = a as [string[], boolean], missing: [string, Mesh][] = [];
-    for (const k of keys) {
-      const mesh = shapeOf(k, finished), key = mesh && !desk.ways.has(mesh) ? nameOf('ways', [names.get(mesh)], []) : null;
+    const [keys, finished, flats] = a as [string[], boolean, (unknown[] | null)[] | undefined], missing: [string, Mesh][] = [];
+    for (const [i, k] of keys.entries()) {
+      const mesh = shapeOf(k, finished), flat = flats?.[i], has = mesh && desk.ways.get(mesh), key = mesh && (!has || (flat && has.flat !== String(flat))) ? nameOf('ways', [names.get(mesh)], flat ? [flat] : []) : null;
       if (!key) continue;
       const was = (await library.get(key)) as PartWay | null;
       if (was) desk.ways.set(mesh!, was);
