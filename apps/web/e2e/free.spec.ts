@@ -15,12 +15,12 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const shot = async (page: Page, name: string): Promise<void> => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/free-${name}.png` }); };
 
-/** A plate standing up, 18 wide and 22 high, with two bars in colours of their own lying against its front: one closed surface in squares of half a mm. */
+/** A plate lying flat, 18 x 22, with two bars in colours of their own on it: one closed surface in squares of half a mm. */
 function bars(): Buffer {
   const N = 2, names = new Map<string, number>(), v: string[] = [], f: string[] = [];
   const solid = (x: number, y: number, z: number): 0 | 1 | 2 | 3 => (x < 0 || x >= 18 * N || z < 0 || z >= 22 * N || y >= 4 * N || y < -4 * N ? 0 : y >= 0 ? 1 : x >= 3 * N && x < 15 * N && z >= 4 * N && z < 8 * N ? 2 : x >= 3 * N && x < 15 * N && z >= 14 * N && z < 18 * N ? 3 : 0);
   const PAINT = ['', '0.6 0.6 0.6', '0.85 0.15 0.15', '0.15 0.3 0.85'];
-  const at = (q: number[], c: number): number => { const k = `${q},${c}`; let n = names.get(k); if (!n) names.set(k, (n = v.push(`v ${q[0]! / N} ${q[2]! / N} ${-q[1]! / N} ${PAINT[c]}`))); return n; };
+  const at = (q: number[], c: number): number => { const k = `${q},${c}`; let n = names.get(k); if (!n) names.set(k, (n = v.push(`v ${q[0]! / N} ${-q[1]! / N} ${-q[2]! / N} ${PAINT[c]}`))); return n; };
   for (let x = 0; x < 18 * N; x++) for (let y = -4 * N; y < 4 * N; y++) for (let z = 0; z < 22 * N; z++) {
     const c = solid(x, y, z);
     if (c) for (let k = 0; k < 3; k++) for (const s of [0, 1]) {
@@ -41,7 +41,7 @@ async function open(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('free-start')).toBeEnabled({ timeout: 60_000 });
   for (const x of await page.locator('.toasts button').all()) await x.click();
-  await page.getByTestId('view-front').click();
+  await page.getByTestId('view-top').click();
   await page.waitForTimeout(600);
 }
 /** The middle of what is painted in one colour in the 3D view, and how much of it there is. */
@@ -139,7 +139,7 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('free-start')).toBeEnabled({ timeout: 90_000 });
   await expect(undo).toBeEnabled();
-  await page.getByTestId('view-front').click();
+  await page.getByTestId('view-top').click();
   await page.waitForTimeout(600);
   await expect.poll(async () => (await still(page)).equals(kept)).toBe(true);
 });
