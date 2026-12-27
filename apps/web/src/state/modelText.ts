@@ -34,9 +34,13 @@ export interface ModelTextState {
   problems: TextProblem[];
   thin: boolean;
   error: string | null;
+  /** Changes of texts that were closed and could not be put on, one for each text of each part. Only the person opens one again. */
+  unsaved: Unsaved[];
 }
-const CLOSED = { placing: false, nodeId: null, draft: null, saved: false, pending: false, shown: null, others: null, busy: false, problems: [], thin: false, error: null } satisfies ModelTextState;
-export const useModelText = create<ModelTextState>(() => ({ ...CLOSED }));
+/** `base`: how that text was in the design at the time, '' when it was not there. As soon as it is anything else, this change is out of date. */
+export interface Unsaved { key: string; nodeId: NodeId; draft: WantedText; base: string }
+const CLOSED = { placing: false, nodeId: null, draft: null, saved: false, pending: false, shown: null, others: null, busy: false, problems: [], thin: false, error: null } satisfies Omit<ModelTextState, 'unsaved'>;
+export const useModelText = create<ModelTextState>(() => ({ ...CLOSED, unsaved: [] }));
 const get = useModelText.getState, set = useModelText.setState;
 
 /** The worker, and what ends everything it was asked when it is stopped. */
@@ -50,8 +54,8 @@ function working(): NonNullable<typeof worker> {
   over.catch(() => undefined);
   return (worker = { it, api: Comlink.wrap<OnModelApi>(it), over, stop: () => { it.terminate(); worker = null; read.clear(); end(new Stopped()); } });
 }
-/** One thing that goes on for the person: looking at the open text, or one save. `left`: nobody waits for it any more. `text`: whose save it is, by part and text (a copied part has texts of the same name). */
-interface Job { left: boolean; text?: string }
+/** Whoever the worker works for: looking at the open text, a click, or the change of one text. `left`: nobody waits for it any more. */
+interface Job { left: boolean }
 /** What the worker was asked and has not answered, the oldest first: the jobs it is for. A model being read can be for several. */
 const asked = new Set<Set<Job>>();
 const nobody = (jobs: Set<Job>): boolean => [...jobs].every((j) => j.left);
@@ -75,17 +79,26 @@ function watch(list: Set<Job>[]): void {
     if (nobody(first!)) w?.stop(); else watch(still);
   }, D.stopAfterMs);
 }
+/** What goes on now, one of each kind: 'look', 'pick', or the part and text that is changed. */
+const going = new Map<string, Job>();
 /** Nobody waits for these any more. Other jobs go on. */
-function drop(...jobs: Job[]): void {
-  for (const j of jobs) { j.left = true; saves.delete(j); }
+function cancel(...keys: string[]): void {
+  for (const k of keys) { const j = going.get(k); if (j) j.left = true; going.delete(k); }
   const list = [...asked].filter(nobody);
   if (list.length) watch(list);
 }
-/** The saves that are still wanted, and the looking at the text that is open now. */
-const saves = new Set<Job>();
-let look: Job = { left: false };
-const lookAnew = (): void => { const was = look; look = { left: false }; drop(was); };
-const save = (text?: string): Job => { const job: Job = { left: false, ...(text && { text }) }; saves.add(job); return job; };
+/** A new job takes the place of the one of its kind that was going on. */
+function begin(key: string): Job {
+  cancel(key);
+  const job: Job = { left: false };
+  going.set(key, job);
+  return job;
+}
+const end = (key: string, job: Job): void => { if (going.get(key) === job) going.delete(key); };
+let look = begin('look');
+/** A copied part has texts with the same ids, so the part belongs to the name. */
+const keyOf = (id: NodeId, textId: string): string => `${id} ${textId}`;
+const stored = (p: Project, id: NodeId, textId: string): WantedText | undefined => textsOf(p.nodes[id]).find((t) => t.id === textId);
 
 /** Goes up with every undo, redo and opened design: what was planned before that is not put into the design any more. */
 let turn = 0;
@@ -192,6 +205,7 @@ const thinnest = (): number => D.lineWidths * D.lineRatio * nozzleMm();
 /** A click on the view. True when it was for the text and nothing else is to happen. */
 export function textPick(hit: PickHit | null): boolean {
   const s = get();
+  cancel('pick');
   if (s.placing) {
     if (!hit) { toast('Click on a part, at the place for the text.', 'info'); return true; }
     const id = rootOf(docStore.project, hit.id), why = whyNoText(docStore.project, id);
@@ -201,12 +215,13 @@ export function textPick(hit: PickHit | null): boolean {
   const id = hit ? rootOf(docStore.project, hit.id) : null, n = id ? docStore.project.nodes[id] : undefined;
   if (s.draft && id !== s.nodeId) finish();
   if (hit && n?.kind === 'mesh' && n.texts && !n.locked && useApp.getState().selection.length <= 1) {
+    const job = begin('pick');
     void (async () => {
-      const job: Job = { left: false }, list = await living(n.id, job), found = list.length ? await ask(job, (w) => w.at(read.get(n.id)!.key, list, localPlace(n.id, hit.point, hit.normal).point)) : null;
-      if (docStore.project.nodes[n.id] !== n) return;
+      const list = await living(n.id, job), found = list.length ? await ask(job, (w) => w.at(read.get(n.id)!.key, list, localPlace(n.id, hit.point, hit.normal).point)) : null;
+      if (job.left || docStore.project.nodes[n.id] !== n) return;
       if (found) openText(n.id, found);
       else if (get().nodeId === n.id) finish();
-    })().catch(failed);
+    })().catch((e) => { if (!job.left) failed(e); }).finally(() => end('pick', job));
     if (s.draft) return true;
   }
   return false;
@@ -241,8 +256,12 @@ export function openText(id: NodeId, textId: string): void {
 /** Done with this text: what is still waiting goes into the design first. */
 export function finish(): void {
   const s = get();
-  if (s.draft && s.pending && s.nodeId) { clearTimeout(timer); void commit(); }
-  if (s.draft) { lookAnew(); setTimeout(giveBack); }
+  if (s.draft && s.pending && s.nodeId) {
+    clearTimeout(timer);
+    if (broken?.of === s.draft) leave(s.nodeId, broken.draft); else void commit();
+  }
+  cancel('pick');
+  look = begin('look');
   if (s.draft && s.draft.drawing === undefined) words = { ...s.draft.text, content: words?.content ?? 'Text' };
   set({ ...CLOSED });
 }
@@ -351,66 +370,71 @@ async function refreshShown(): Promise<void> {
 }
 
 let making: Promise<void> = Promise.resolve();
-function commit(): Promise<void> {
-  const { draft, nodeId, error } = get(), key = step, plan = turn;
-  if (!draft || !nodeId || !draft.regions.length || error) return Promise.resolve();
-  // A newer change of the same text takes the place of the one before. The saves of other texts are still wanted.
-  drop(...[...saves].filter((j) => j.text === `${nodeId} ${draft.id}`));
-  lookAnew();
-  const job = save(`${nodeId} ${draft.id}`);
-  return (making = making.then(async () => {
-    if (plan !== turn) return;
-    try {
-      const regions = drawn.get(draft.text) ?? (draft.drawing !== undefined ? draft.regions : ((await fonts().outlines(draft.text.fontId, draft.text)).regions as WantedText['regions']));
-      if (regions.length) await store(nodeId, regions === draft.regions ? draft : { ...draft, regions }, key, draft, plan, job);
-    } catch (e) { failed(e); } finally { saves.delete(job); }
-  }));
+/** The change that is open and could not be put on. `of`: the state of the panel it was made from. */
+let broken: { of: WantedText; draft: WantedText } | null = null;
+/** A change that could not be put on and is not open any more. */
+function leave(nodeId: NodeId, draft: WantedText): void {
+  const key = keyOf(nodeId, draft.id), p = docStore.project;
+  if (p.nodes[nodeId]) set({ unsaved: [...get().unsaved.filter((u) => u.key !== key), { key, nodeId, draft, base: JSON.stringify(stored(p, nodeId, draft.id) ?? '') }] });
 }
-/** `asked`: the state of the panel this was made for. `plan`: the turn it was planned in. */
-async function store(id: NodeId, draft: WantedText, step: string, asked: WantedText, plan: number, job: Job): Promise<void> {
-  const mine = (): boolean => plan === turn && get().nodeId === id && get().draft?.id === draft.id;
-  if (mine()) set({ busy: true });
-  try {
-    const thin = draft.drawing !== undefined && await ask(job, (w) => w.thin(draft.regions, thinnest()));
-    let known = false;
-    await make(job, id, plan, (now) => { known = now.some((t) => t.id === draft.id); return known ? now.map((t) => (t.id === draft.id ? draft : t)) : [...now, draft]; }, (made) => {
-      const own = made.problems.filter((p) => p.id === draft.id).map((p) => p.problem);
-      if (mine()) set({ problems: own, ...(draft.drawing !== undefined && { thin }) });
-      if (!made.texted) {
-        if (!mine()) toast('The text did not fit there, so that change was not kept.', 'warning', 6000);
-        else if (!stops(own)) set({ error: 'Another text on this part does not fit any more. Move that one, or make it less deep.' });
-        return;
-      }
-      putTexts(docStore, id, made.texted, known ? 'Change text' : 'Add text', { coalesceKey: `text ${draft.id} ${step}` });
-      if (mine()) set({ saved: true, ...(get().draft === asked && { pending: false }) });
-    });
-  } catch (e) { if (mine()) failed(e); else if (!(e instanceof Stopped) && !job.left) lost(id, draft, e); } finally { if (mine()) set({ busy: false }); }
+export const leaveIt = (u: Unsaved): void => set({ unsaved: get().unsaved.filter((o) => o !== u) });
+export function openUnsaved(u: Unsaved): void {
+  const why = whyNoText(docStore.project, u.nodeId);
+  if (why) return toast(why, 'info', 6000);
+  finish();
+  if (!get().unsaved.includes(u)) return; // a newer change of the same text was open
+  leaveIt(u);
+  drawn.set(u.draft.text, u.draft.regions);
+  useApp.setState({ selection: [u.nodeId], tool: 'select' });
+  set({ ...CLOSED, nodeId: u.nodeId, draft: u.draft, saved: !!stored(docStore.project, u.nodeId, u.draft.id), pending: true });
+  void refreshShown();
+  later();
 }
 
-/** A change of a text that was closed already and could not be saved: it is opened again with it, as soon as no other text is open. */
-let unsaved: { id: NodeId; draft: WantedText; error: string } | null = null;
-function lost(id: NodeId, draft: WantedText, e: unknown): void {
-  unsaved = { id, draft, error: e instanceof Error ? e.message : String(e) };
-  toast(`The last change of a text could not be saved. ${unsaved.error}`, 'warning', 8000);
-  giveBack();
-}
-function giveBack(): void {
-  const s = get(), u = unsaved;
-  if (!u || s.draft || s.placing) return;
-  unsaved = null;
-  if (!docStore.project.nodes[u.id]) return;
-  useApp.setState({ selection: [u.id] });
-  set({ ...CLOSED, nodeId: u.id, draft: u.draft, saved: textsOf(docStore.project.nodes[u.id]).some((t) => t.id === u.draft.id), pending: true, error: u.error });
-  void refreshShown();
+function commit(): Promise<void> {
+  const { draft: of, nodeId: id, error } = get(), key = step, plan = turn;
+  if (!of || !id || !of.regions.length || error) return Promise.resolve();
+  // A newer change of the same text takes the place of every one before. Those of other texts are still wanted.
+  const name = keyOf(id, of.id), job = begin(name);
+  look = begin('look');
+  set({ unsaved: get().unsaved.filter((u) => u.key !== name) });
+  return (making = making.then(async () => {
+    if (plan !== turn) return end(name, job);
+    const mine = (): boolean => plan === turn && get().nodeId === id && get().draft?.id === of.id;
+    /** It was not put on. With a newer change on its way this one does not matter. */
+    const not = (draft: WantedText, error: string | null): void => {
+      if (job.left || (mine() && get().draft !== of && get().pending)) return;
+      if (!mine() || get().draft !== of) return leave(id, draft); // closed, or opened again as it is in the design
+      if (error) { broken = { of, draft }; set({ error }); }
+    };
+    let draft = of;
+    if (mine()) set({ busy: true });
+    try {
+      const regions = drawn.get(of.text) ?? (of.drawing !== undefined ? of.regions : ((await fonts().outlines(of.text.fontId, of.text)).regions as WantedText['regions']));
+      if (!regions.length) return;
+      if (regions !== of.regions) draft = { ...of, regions };
+      const thin = draft.drawing !== undefined && await ask(job, (w) => w.thin(draft.regions, thinnest()));
+      let known = false;
+      await make(job, id, plan, (now) => { known = now.some((t) => t.id === draft.id); return known ? now.map((t) => (t.id === draft.id ? draft : t)) : [...now, draft]; }, (made) => {
+        const own = made.problems.filter((p) => p.id === draft.id).map((p) => p.problem);
+        if (mine() && get().draft === of) set({ problems: own, ...(draft.drawing !== undefined && { thin }) });
+        if (!made.texted) return not(draft, stops(own) ? null : 'Another text on this part does not fit any more. Move that one, or make it less deep.');
+        putTexts(docStore, id, made.texted, known ? 'Change text' : 'Add text', { coalesceKey: `text ${draft.id} ${key}` });
+        if (!mine()) return;
+        const fresh = get().draft !== of && !get().pending ? stored(docStore.project, id, of.id) : undefined;
+        set({ saved: true, ...(get().draft === of && { pending: false }), ...(fresh && { draft: fresh }) });
+        if (fresh) { drawn.set(fresh.text, fresh.regions); void refreshShown(); } // opened again before this was in the design
+      });
+    } catch (e) { if (!(e instanceof Stopped)) { console.warn(e); not(draft, e instanceof Error ? e.message : String(e)); } } finally { if (mine()) set({ busy: false }); end(name, job); }
+  }));
 }
 
 export function deleteText(id: NodeId, textId: string): void {
   const plan = turn;
   clearTimeout(timer);
   set({ ...CLOSED });
-  drop(...[...saves].filter((j) => j.text === `${id} ${textId}`));
-  lookAnew();
-  const job = save();
+  const name = keyOf(id, textId), job = begin(name);
+  look = begin('look');
   making = making.then(async () => {
     try {
       await make(job, id, plan, (now) => (now.some((t) => t.id === textId) ? now.filter((t) => t.id !== textId) : null), (made, left) => {
@@ -419,7 +443,7 @@ export function deleteText(id: NodeId, textId: string): void {
         else if (made.texted) putTexts(docStore, id, made.texted, 'Delete text');
         else toast('Another text on this part does not fit any more, so this one was not deleted. Move that one first.', 'warning', 7000);
       });
-    } catch (e) { if (!(e instanceof Stopped)) toast(e instanceof Error ? e.message : String(e), 'warning'); } finally { saves.delete(job); }
+    } catch (e) { if (!(e instanceof Stopped)) toast(e instanceof Error ? e.message : String(e), 'warning'); } finally { end(name, job); }
   });
 }
 
@@ -462,7 +486,9 @@ export const stops = (problems: readonly TextProblem[]): boolean => problems.som
 // Whatever happens to the design from elsewhere wins: undo, another design, the part or its selection gone.
 docStore.subscribe((p, kind) => {
   const s = get();
-  if (kind !== 'edit') { turn++; letters++; unsaved = null; drop(...saves); lookAnew(); clearTimeout(timer); }
+  if (kind !== 'edit') { turn++; letters++; cancel(...going.keys()); look = begin('look'); clearTimeout(timer); }
+  const still = kind === 'load' ? [] : s.unsaved.filter((u) => p.nodes[u.nodeId] && JSON.stringify(stored(p, u.nodeId, u.draft.id) ?? '') === u.base);
+  if (still.length < s.unsaved.length) set({ unsaved: still });
   if (kind === 'load') { read.clear(); set({ ...CLOSED }); words = null; return; }
   if (s.draft && s.nodeId && kind !== 'edit') {
     const now = textsOf(p.nodes[s.nodeId]).find((t) => t.id === s.draft!.id);
@@ -477,12 +503,12 @@ async function unstretch(id: NodeId, of: object, step: object | undefined): Prom
   const still = (): boolean => { const n = docStore.project.nodes[id]; return n?.kind === 'mesh' && n.texts === of; };
   try {
     // Whatever was undone since, as long as these are the letters that are there.
-    for (let go = 0; still() && go < 3; ) { const job = save(); try { if (await make(job, id, turn, (now) => (still() ? now : null), ({ texted }) => {
+    for (let go = 0; still() && go < 3; ) { const name = `fit ${id}`, job = begin(name); try { if (await make(job, id, turn, (now) => (still() ? now : null), ({ texted }) => {
       if (!texted) return toast('The text does not fit on the part in its new shape. Move it or make it smaller.', 'warning', 7000);
       // Something else was done since: then it is a step of its own, or undoing that would take the letters along.
       putTexts(docStore, id, texted, 'Make the text again', { amendLast: docStore.historyMark() === step });
       toast('The letters keep their own size and shape.', 'info');
-    })) return; } catch (e) { if (!(e instanceof Stopped)) throw e; go++; } finally { saves.delete(job); } }
+    })) return; } catch (e) { if (!(e instanceof Stopped)) throw e; go++; } finally { end(name, job); } }
   } catch (e) { toast(e instanceof Error ? e.message : String(e), 'warning'); }
 }
 useApp.subscribe((s, was) => { const t = get(); if (s.selection !== was.selection && t.nodeId && !(s.selection.length === 1 && s.selection[0] === t.nodeId)) finish(); if (s.tool !== was.tool && s.tool !== 'select') { stopPlacing(); finish(); } });

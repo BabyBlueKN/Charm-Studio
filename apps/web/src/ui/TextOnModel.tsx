@@ -10,7 +10,7 @@ import { transformToMatrix } from '@charm-studio/document';
 import { flatShape, setTextGhost } from '@charm-studio/render';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { slotOf } from '../printing/printing';
-import { changeText, deleteText, dragDone, dragText, finish, flatLetters, ghostMatrix, stopPlacing, stops, textPick, useModelText } from '../state/modelText';
+import { changeText, deleteText, dragDone, dragText, finish, flatLetters, ghostMatrix, leaveIt, openUnsaved, stopPlacing, stops, textPick, useModelText } from '../state/modelText';
 import { useAppTab } from '../state/uiMode';
 import './textOnModel.css';
 
@@ -30,7 +30,7 @@ function ringNow(): { ring: Px[]; corners: Px[]; middle: Px } | null {
 }
 
 export function TextOnModel({ host }: { host: RefObject<HTMLDivElement | null> }) {
-  const placing = useModelText((s) => s.placing), draft = useModelText((s) => s.draft), shown = useModelText((s) => s.shown), pending = useModelText((s) => s.pending), others = useModelText((s) => s.others);
+  const placing = useModelText((s) => s.placing), draft = useModelText((s) => s.draft), shown = useModelText((s) => s.shown), pending = useModelText((s) => s.pending), others = useModelText((s) => s.others), unsaved = useModelText((s) => s.unsaved);
   const wrong = useModelText((s) => stops(s.problems));
   const project = useApp((s) => s.project), done = useApp((s) => s.resultsProject === s.project);
   const tab = useAppTab();
@@ -144,6 +144,17 @@ export function TextOnModel({ host }: { host: RefObject<HTMLDivElement | null> }
   return (
     <>
       {placing && <div className="viewport-hint" role="status" data-testid="text-on-hint">Click the place for the text · Enter takes the middle · Esc to stop</div>}
+      {tab === 'editor' && unsaved.length > 0 && (
+        <div className="text-on-unsaved" role="status" data-testid="text-on-unsaved">
+          {unsaved.map((u) => (
+            <div key={u.key}>
+              <span>{u.draft.drawing !== undefined ? 'The drawing' : 'The text'} “{(u.draft.drawing ?? u.draft.text.content).trim().split('\n')[0]}” could not be put on.</span>
+              <button type="button" className="btn btn-small" onClick={() => openUnsaved(u)}>Open it again</button>
+              <button type="button" className="btn btn-small" onClick={() => leaveIt(u)}>Leave it</button>
+            </div>
+          ))}
+        </div>
+      )}
       {draft && handles && docStore.project.nodes[useModelText.getState().nodeId!] && (
         <>
           <div className="text-handle" aria-hidden="true" title="Drag to change the size" data-testid="text-on-size" style={{ left: handles.size[0], top: handles.size[1], cursor: 'nwse-resize' }} onPointerDown={grip('size')}><MoveDiagonal size={14} style={{ transform: 'scaleX(-1)' }} /></div>

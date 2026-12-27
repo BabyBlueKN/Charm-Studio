@@ -5,7 +5,7 @@ import { textSurface } from '@charm-studio/mesh';
 import { textPart } from '../text/onModel';
 
 /** The worker, in this thread: what it is asked waits for `gate`. */
-const w = vi.hoisted(() => ({ gate: null as Promise<void> | null, view: null as Promise<void> | null, made: 0, stopped: 0, broken: false, bases: new Map<string, unknown>() }));
+const w = vi.hoisted(() => ({ gate: null as Promise<void> | null, view: null as Promise<void> | null, made: 0, stopped: 0, broken: false as boolean | 'refused', at: null as Promise<void> | null, bases: new Map<string, unknown>() }));
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker = class { constructor(_: unknown, readonly options?: { name?: string }) {} postMessage() {} addEventListener() {} removeEventListener() {} terminate() { w.stopped++; } }; });
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() {} } }));
 vi.mock('comlink', async (real) => ({ ...(await real<typeof import('comlink')>()), wrap: () => fake }));
@@ -16,10 +16,10 @@ interface Base { plain: NonNullable<ReturnType<typeof plainMesh>>; surface: Retu
 const fake = {
   mesh: (key: string, node: MeshNode) => { const own = plainMesh(node), { texts: _, ...bare } = node, plain = own ?? plainMesh(bare)!; w.bases.set(key, { plain, surface: textSurface(plain) }); return Promise.resolve(own !== null); },
   show: async () => { if (w.view) await w.view; return { positions: new Float32Array(9), indices: new Uint32Array(3), frame: new Float32Array(12), corners: [0, 1, 2, 3], problems: [] }; },
-  make: async (key: string, list: WantedText[], body: never, was: never) => { w.made++; const { plain, surface } = w.bases.get(key) as Base; if (w.gate) await w.gate; if (w.broken) throw new Error('It broke.'); return textPart(surface, plain, list, body, was); },
+  make: async (key: string, list: WantedText[], body: never, was: never) => { w.made++; const { plain, surface } = w.bases.get(key) as Base; if (w.gate) await w.gate; if (w.broken === true) throw new Error('It broke.'); if (w.broken) return { texted: null, problems: list.map((t) => ({ id: t.id, problem: 'thin' })) }; return textPart(surface, plain, list, body, was); },
   others: () => Promise.resolve({ positions: new Float32Array(0), indices: new Uint32Array(0), normals: new Float32Array(0) }),
   thin: () => Promise.resolve(false),
-  at: () => Promise.resolve(null),
+  at: async () => { if (w.at) await w.at; return null; },
 };
 
 let app: typeof import('./app'), text: typeof import('./modelText');
@@ -50,7 +50,7 @@ let open: () => void = () => undefined;
 const shut = () => { w.gate = new Promise((r) => { open = () => { w.gate = null; r(); }; }); };
 
 describe('changing a text on a model, with other things going on (the independent review of 2026-12-27)', () => {
-  beforeEach(() => { vi.useFakeTimers(); w.gate = w.view = null; w.broken = false; app.docStore.load(design()); });
+  beforeEach(() => { vi.useFakeTimers(); w.gate = w.view = null; w.at = null; w.broken = false; app.docStore.load(design()); app.useApp.setState({ selection: [], tool: 'select' }); });
   afterEach(async () => { text.finish(); open(); await settled(); vi.useRealTimers(); });
 
   it('uses the colours the model has now, not those it had when it was read', async () => {
@@ -227,27 +227,118 @@ describe('changing a text on a model, with other things going on (the independen
     expect(now().depthMm).toBe(1.5);
     expect(textsOf(app.docStore.project.nodes.b)[0]!.depthMm).toBe(1);
   });
-  it('says so when a save fails after its text was closed, and gives the text back to go on with', async () => {
-    app.docStore.load(pair());
-    text.openText('m', 't1');
-    await settled(100);
+  // The fifth review: what happens to a change that could not be saved.
+  const list = () => text.useModelText.getState().unsaved.map((u) => [u.nodeId, u.draft.depthMm]), view = () => text.useModelText.getState();
+  /** Changes a text and closes it. */
+  const change = (id: string, depthMm: number, t = 't1') => { text.openText(id, t); text.changeText({ depthMm }); text.finish(); };
+  const three = (): Project => { const p = pair(); return { ...p, nodes: { ...p.nodes, c: { ...p.nodes.b!, id: 'c', name: 'Third box' } as MeshNode }, rootIds: [...p.rootIds, 'c'] }; };
+
+  it('keeps every change that failed, one for each text of each part', async () => {
+    app.docStore.load(three());
     shut();
-    text.changeText({ depthMm: 1.5 });
-    text.finish();
-    text.openText('b', 't1');
-    await settled(100);
+    change('m', 1.5); change('b', 1.6);
+    text.openText('c', 't1');
     w.broken = true;
     open();
-    await settled(100);
-    expect(text.useModelText.getState().nodeId).toBe('b'); // the one that is open stays open
-    w.broken = false;
-    text.finish();
-    await settled(100);
-    const s = text.useModelText.getState();
-    expect([s.nodeId, s.draft?.depthMm, s.saved, s.error]).toEqual(['m', 1.5, true, 'It broke.']);
-    expect(now().depthMm).toBe(1);
-    text.changeText({ depthMm: 1.6 });
     await settled();
-    expect(now().depthMm).toBe(1.6);
+    expect(list()).toEqual([['m', 1.5], ['b', 1.6]]);
+    expect(view().nodeId).toBe('c');
+    w.broken = false;
+    text.openUnsaved(view().unsaved[0]!);
+    expect([view().nodeId, view().draft?.depthMm, app.useApp.getState().selection]).toEqual(['m', 1.5, ['m']]);
+    await settled();
+    expect(now().depthMm).toBe(1.5);
+    expect(list()).toEqual([['b', 1.6]]);
+    text.leaveIt(view().unsaved[0]!);
+    expect(list()).toEqual([]);
   });
+  it('never lays an older change that failed over a newer one', async () => {
+    app.docStore.load(pair());
+    w.broken = true;
+    change('m', 1.5);
+    await settled();
+    expect(list()).toEqual([['m', 1.5]]);
+    const old = view().unsaved[0]!;
+    w.broken = false;
+    change('m', 2);
+    await settled();
+    expect([now().depthMm, list(), view().nodeId]).toEqual([2, [], null]);
+    text.openUnsaved(old);
+    expect(view().draft).toBeNull();
+    // Undo, and the part taken away, make it out of date as well.
+    w.broken = 'refused';
+    change('m', 2.5); change('b', 2.6);
+    await settled();
+    expect(list()).toEqual([['m', 2.5], ['b', 2.6]]);
+    app.docStore.undo();
+    expect(list()).toEqual([['b', 2.6]]);
+    commands.delete(app.docStore, ['b']);
+    expect(list()).toEqual([]);
+  });
+  it('opens nothing by itself, selects nothing and leaves the tool that is used alone', async () => {
+    app.docStore.load(pair());
+    shut();
+    change('m', 1.5);
+    app.useApp.setState({ selection: ['b'], tool: 'paint' as never });
+    w.broken = true;
+    open();
+    await settled();
+    expect([view().draft, app.useApp.getState().selection, app.useApp.getState().tool]).toEqual([null, ['b'], 'paint']);
+    expect(list()).toEqual([['m', 1.5]]);
+  });
+  it('keeps a change that failed while it was open when it is closed', async () => {
+    text.openText('m', 't1');
+    w.broken = true;
+    text.changeText({ depthMm: 1.5 });
+    await settled();
+    expect([view().error, list()]).toEqual(['It broke.', []]);
+    text.finish();
+    await settled();
+    expect(list()).toEqual([['m', 1.5]]);
+  });
+  it('lets go of a click that hangs, so that the worker can be stopped', async () => {
+    w.at = new Promise(() => undefined);
+    text.textPick({ id: 'm', point: [0, -10, 15], normal: [0, -1, 0] } as never);
+    await settled(100);
+    const before = w.stopped;
+    app.docStore.load(design());
+    text.openText('m', 't1');
+    await settled(9000);
+    expect(w.stopped).toBe(before + 1);
+  });
+
+  it('random steps over three texts: what is shown is what is stored, and no change that failed is lost', async () => {
+    let seed = 3, count = 0, listed = 0;
+    const random = (n: number): number => { seed = (seed * 16807) % 2147483647; return Math.floor((n * seed) / 2147483647); }, tries = Number(process.env['TEXT_TRIES'] ?? 600);
+    const inPart = (id: string): number | undefined => textsOf(app.docStore.project.nodes[id])[0]?.depthMm;
+    /** The newest change of the text of each part, as long as nothing made it out of date. Every depth is given once, and they grow. */
+    const newest = new Map<string, number>();
+    let shown: string | null = null;
+    app.docStore.load(three());
+    for (let go = 0; go < tries; go++) {
+      const id = ['m', 'b', 'c'][random(3)]!, step = random(12), about = () => `step ${go}: ${step} on ${id}`;
+      if (step < 3 && app.docStore.project.nodes[id]) { text.openText(id, 't1'); if (inPart(id) !== undefined) shown = id; }
+      else if (step < 6 && shown) { const d = 1 + ++count / 1000; text.changeText({ depthMm: d }); newest.set(shown, d); }
+      else if (step === 6) { text.finish(); shown = null; }
+      else if (step === 7) w.broken = [false, true, 'refused' as const][random(3)]!;
+      else if (step === 8) { if (w.gate) open(); else shut(); }
+      else if (step === 9) { const u = view().unsaved[0]; if (u) { text.openUnsaved(u); shown = view().nodeId; } }
+      else if (step === 10) { app.docStore.undo(); newest.clear(); }
+      else if (step === 11 && random(3) === 0) { app.docStore.load(three()); newest.clear(); shown = null; }
+      else if (step === 11) { const [copy] = commands.duplicate(app.docStore, [id]); if (copy) expect(inPart(copy), about()).toBe(inPart(id)); }
+      if (random(2)) await settled([50, 700, 9000][random(3)]);
+      const s = view();
+      if (s.draft) expect(s.nodeId, about()).toBe(shown); else if (step === 10) shown = null;
+      if (s.draft && !s.pending) expect(s.draft, about()).toEqual(textsOf(app.docStore.project.nodes[s.nodeId!]).find((t) => t.id === s.draft!.id));
+      for (const u of s.unsaved) expect(u.draft.depthMm, about()).toBeGreaterThan(inPart(u.nodeId) ?? 0);
+      expect(new Set(s.unsaved.map((u) => u.key)).size, about()).toBe(s.unsaved.length);
+      if (random(4)) continue;
+      // At rest every newest change is in the design, or in the list.
+      text.finish(); shown = null; if (w.gate) open();
+      await settled(9000);
+      for (const [part, d] of newest) if (inPart(part) !== d) { expect(view().unsaved.find((u) => u.nodeId === part)?.draft.depthMm, `${about()}, ${part}`).toBe(d); listed++; }
+    }
+    expect(count).toBeGreaterThan(tries / 15);
+    expect(listed).toBeGreaterThan(tries / 100);
+  }, 120_000);
 });

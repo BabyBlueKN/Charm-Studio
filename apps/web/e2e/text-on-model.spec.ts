@@ -175,3 +175,24 @@ test('a text that would leave too little behind it is not made, and says what to
   await expect.poll(async () => (await part(page)).texts!.list[0]!.depthMm).toBe(1);
   await expect(id(page, 'text-on-thin')).toHaveCount(0);
 });
+
+test('a change that cannot be put on waits quietly after its text was closed, and is opened again only by its button', async ({ page }) => {
+  test.setTimeout(120_000);
+  await box(page);
+  await write(page, 'Mai', [0, -20, 20]);
+  await id(page, 'text-on-cap').fill('60');
+  await id(page, 'text-on-cap').press('Enter');
+  await expect(id(page, 'text-on-no-room')).toBeVisible();
+  await id(page, 'text-on-done').click();
+  const note = id(page, 'text-on-unsaved');
+  await expect(note).toContainText('The text “Mai” could not be put on.');
+  await expect(id(page, 'text-on-panel')).toHaveCount(0);
+  await sound(page, 'could not be put on');
+  await note.getByRole('button', { name: 'Open it again' }).click();
+  await expect(note).toHaveCount(0);
+  await expect(id(page, 'text-on-cap')).toHaveValue('60');
+  await id(page, 'text-on-cap').fill('10');
+  await id(page, 'text-on-cap').press('Enter');
+  await expect.poll(async () => ((await part(page)).texts!.list[0]!.text as unknown as { capHeightMm: number }).capHeightMm).toBe(10);
+  await expect(note).toHaveCount(0);
+});
