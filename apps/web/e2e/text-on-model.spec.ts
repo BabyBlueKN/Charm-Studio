@@ -68,6 +68,8 @@ test('raised text is typed on a part, moved, changed to sunken, and taken off ag
   await write(page, 'Ngọc', [0, -20, 20]);
   await expect.poll(() => size(page)).toEqual([40, 40.8, 40]);
   await sound(page, 'light');
+  // Near an edge the text still lies flat on its own side.
+  expect((await part(page)).texts!.list[0]!.point[1]).toBeCloseTo(-20, 3);
 
   // Dragged up over the surface.
   const low = (await part(page)).texts!.list[0]!.point[2]!;

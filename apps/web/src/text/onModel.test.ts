@@ -127,6 +127,16 @@ describe('text kept on a part', () => {
     expect(() => takeTextsOff(t.s, t.id)).toThrow('part of it now');
   });
 
+  // Found on a real figure, 2026-12-27: with sixteen colours on the model no text could have one of its own, not even one of those.
+  it('takes a colour of the model when there is no room for another', () => {
+    const t = store(true), many = Array.from({ length: 16 }, (_, i) => ({ hex: `#0000${(16 + i).toString(16)}`, filamentId: i ? `f${i}` : null }));
+    t.s.transact('many colours', (d) => { (d.nodes[t.id] as MeshNode).paint!.colours = many; });
+    put(t, [wanted({ colour: { hex: '#abcdef', filamentId: 'f5' } })]);
+    expect(t.node().paint!.colours).toEqual(many);
+    expect(areaOf(t.node(), '5')).toBeCloseTo(2 * (16 + 20), 1);
+    expect(() => put(t, [wanted({ colour: RED })])).toThrow(/16 colours at most/);
+  });
+
   it('is saved in its own filament, and is in an STL', () => {
     const t = store(true);
     commands.printWith(t.s, [t.id], { productId: 'a', vendor: 'V', name: 'One', type: 'PLA', colourName: 'Grey', hex: '#111111', colourCode: null, custom: null, extruder: 'auto' }, 0);

@@ -99,13 +99,17 @@ export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText
   indices.set(faces.subarray(3 * n), plain.indices.length);
 
   const colours = plain.of === null ? [{ ...body }] : plain.colours.map((c) => ({ ...c })), first = colours.length;
+  let full = false;
   const inks = list.map(({ colour }) => {
     if (!colour) return null;
-    let i = colours.findIndex((c, k) => k >= first && c.hex === colour.hex && c.filamentId === colour.filamentId);
-    if (i < 0) i = colours.push({ ...colour }) - 1;
+    const same = (c: Ink): boolean => c.filamentId === colour.filamentId && (colour.filamentId !== null || c.hex === colour.hex);
+    let i = colours.findIndex((c, k) => k >= first && same(c));
+    // A colour of its own, so that a new filament for the model leaves the text as it is. In a full palette it shares the model's.
+    if (i < 0) i = colours.length < 16 ? colours.push({ ...colour }) - 1 : colours.findIndex(same);
+    if (i < 0) full = true;
     return i;
   });
-  if (colours.length > 16) throw new Error('A part can have 16 colours at most. Give this text a colour that is there already.');
+  if (full) throw new Error('A part can have 16 colours at most. Give this text a colour that is there already.');
   const inked = inks.some((i) => i !== null), painted = plain.of !== null || inked;
   let of = '';
   if (painted) {

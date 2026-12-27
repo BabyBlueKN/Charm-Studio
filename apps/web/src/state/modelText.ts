@@ -75,6 +75,23 @@ function localPlace(id: NodeId, point: Vec3, normal: Vec3): { point: Vec3; norma
   const back = mat4.invertRigid(matrixOf(id)), at = mat4.transformPoint(back, point), end = mat4.transformPoint(back, [point[0] + normal[0], point[1] + normal[1], point[2] + normal[2]]), way = end.map((v, d) => v - at[d]!) as Vec3, l = Math.hypot(...way) || 1;
   return { point: at, normal: way.map((v) => v / l) as Vec3 };
 }
+/**
+ * The way the part looks at a click, over the size of a letter: on the flank of a small fold the text would lie askew. Places round it are
+ * looked at from the same side; what faces elsewhere, such as the next side of a box, does not count.
+ */
+function facing(id: NodeId, hit: PickHit, letterMm: number): Vec3 {
+  const vp = viewportRef.current, own = hit.smooth ?? hit.normal;
+  if (!vp) return own;
+  const frame = textFrame({ normal: own, turnDeg: 0 }), box = vp.renderer.domElement.getBoundingClientRect(), r = 0.6 * letterMm, sum = [...own];
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6, far = i % 2 ? r : r / 2, at = hit.point.map((v, d) => v + far * (Math.cos(a) * frame.x[d]! + Math.sin(a) * frame.y[d]!)) as Vec3, [x, y] = vp.screenPoint(at), beside = vp.pick({ clientX: box.left + x, clientY: box.top + y }, true, id);
+    if (!beside || Math.hypot(...beside.point.map((v, d) => v - hit.point[d]!)) > 2 * r) continue;
+    const n = beside.smooth ?? beside.normal;
+    if (n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > 0.3) for (let d = 0; d < 3; d++) sum[d]! += n[d]!;
+  }
+  const l = Math.hypot(...sum);
+  return sum.map((v) => v / l) as Vec3;
+}
 /** The colour of a part itself. One with a text in a colour of its own keeps it as its first colour. */
 const bodyOf = (id: NodeId): Ink => { const p = docStore.project, n = p.nodes[id]!, slot = slotOf(p, id); return n.kind === 'mesh' && n.paint && n.texts?.plain.colours === 0 ? { ...n.paint.colours[0]! } : { hex: slot?.hex ?? p.nodes[id]!.color, filamentId: slot?.id ?? null }; };
 
@@ -127,7 +144,7 @@ const failed = (e: unknown): void => { console.warn(e); set({ busy: false, error
 
 let words: TextSpec | null = null;
 async function placeAt(id: NodeId, hit: PickHit): Promise<void> {
-  const place = localPlace(id, hit.point, hit.smooth ?? hit.normal), n = docStore.project.nodes[id]!, mirrored = n.transform.mirror.filter(Boolean).length % 2 === 1;
+  const place = localPlace(id, hit.point, facing(id, hit, words?.capHeightMm ?? D.capHeightMm)), n = docStore.project.nodes[id]!, mirrored = n.transform.mirror.filter(Boolean).length % 2 === 1;
   const up = localPlace(id, [0, 0, 0], [0, 0, 1]).normal, back = localPlace(id, [0, 0, 0], [0, 1, 0]).normal;
   // The text stands upright as it is seen; on a top it reads from the front.
   const turn = turnFor(place.normal, Math.abs(hit.normal[2]) > 0.9 ? back : up);
@@ -210,7 +227,8 @@ async function refreshShown(): Promise<void> {
       if (!draft || !nodeId || !draft.regions.length) return;
       const key = await load(nodeId), { colour: _, ...outline } = draft, shown = await api().show(key, outline, pending);
       if (get().draft?.id !== draft.id) { again = !!get().draft; continue; }
-      set({ shown: { ...shown, of: draft }, problems: shown.problems });
+      // No room there: the letters that were there last go along, so that there is something to hold.
+      set({ problems: shown.problems, ...((shown.indices.length || !get().shown) && { shown: { ...shown, of: draft } }) });
       const s = get(), n = docStore.project.nodes[nodeId];
       if (s.saved && s.pending && !s.others && n?.kind === 'mesh' && n.texts) {
         const colours = docStore.project.printing.filaments, palette = (n.paint?.colours ?? [bodyOf(nodeId)]).map((c) => colours.find((f) => f.id === c.filamentId)?.hex ?? c.hex);
@@ -283,7 +301,7 @@ export function ghostMatrix(s: ModelTextState): number[] | null {
 export function dragText(ev: { clientX: number; clientY: number }): void {
   const s = get(), hit = s.nodeId ? viewportRef.current?.pick(ev, true, s.nodeId) : null;
   if (!hit || !s.nodeId) return;
-  changeText(localPlace(s.nodeId, hit.point, hit.smooth ?? hit.normal), { key: 'move', live: true });
+  changeText(localPlace(s.nodeId, hit.point, facing(s.nodeId, hit, s.draft?.text.capHeightMm ?? D.capHeightMm)), { key: 'move', live: true });
 }
 /** The pointer was let go: now it goes into the design. */
 export function dragDone(): void {

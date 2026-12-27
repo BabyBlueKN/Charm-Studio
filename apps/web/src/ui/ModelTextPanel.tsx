@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Trash2, Type } from 'lucide-react';
 import { slotFor } from '@charm-studio/catalog';
 import { modelTextDefaults as D, textDefaults } from '@charm-studio/defaults';
-import { commands, textsOf, type TextSpec, type WantedText } from '@charm-studio/document';
+import { commands, textsOf, type Ink, type TextSpec, type WantedText } from '@charm-studio/document';
 import type { TextProblem } from '@charm-studio/mesh';
 import { slotOf } from '../printing/printing';
 import { docStore, toast, useApp } from '../state/app';
@@ -26,6 +26,8 @@ const PROBLEMS: Record<Exclude<TextProblem, 'thin'>, string> = {
 };
 const STOP: readonly TextProblem[] = ['no-room', 'sharp', 'through'];
 const ARC = { none: 'Straight', up: 'Arc up', down: 'Arc down' } as const;
+/** A filament is the same whatever shade the model gave it. */
+const sameInk = (a: Ink, b: Ink): boolean => a.filamentId === b.filamentId && (a.filamentId !== null || a.hex === b.hex);
 const arcOf = (t: TextSpec): keyof typeof ARC => (t.curve.mode === 'arc' ? t.curve.direction : 'none');
 
 export function ModelTextPanel() {
@@ -106,7 +108,7 @@ function Colour({ draft, nodeId }: { draft: WantedText; nodeId: string }) {
   const list = useMemo(() => {
     const own = slots.map((f) => ({ name: `${f.name} ${f.colourName}`, ink: { hex: f.hex, filamentId: f.id as string | null } })), plain = [['Black', '#1a1a1a'], ['White', '#ffffff']].map(([name, hex]) => ({ name: name!, ink: { hex: hex!, filamentId: null as string | null } }));
     const all = own.length ? own : plain;
-    return now && !all.some((c) => c.ink.hex === now.hex && c.ink.filamentId === now.filamentId) ? [...all, { name: 'The colour it has', ink: now }] : all;
+    return now && !all.some((c) => sameInk(c.ink, now)) ? [...all, { name: 'The colour it has', ink: now }] : all;
   }, [slots, now]);
   const chosen = slots.find((f) => f.id === now?.filamentId);
   return (
@@ -118,7 +120,7 @@ function Colour({ draft, nodeId }: { draft: WantedText; nodeId: string }) {
       {now && (
         <>
           <div className="text-on-colours" role="group" aria-label="Filament of the text">
-            {list.map((c) => { const on = c.ink.hex === now.hex && c.ink.filamentId === now.filamentId; return <button key={`${c.ink.filamentId} ${c.ink.hex}`} type="button" title={c.name} aria-label={c.name} aria-pressed={on} style={{ background: c.ink.hex }} onClick={() => pick(c.ink)} />; })}
+            {list.map((c) => { const on = sameInk(c.ink, now); return <button key={`${c.ink.filamentId} ${c.ink.hex}`} type="button" title={c.name} aria-label={c.name} aria-pressed={on} style={{ background: c.ink.hex }} onClick={() => pick(c.ink)} />; })}
           </div>
           <button type="button" className="btn btn-small" aria-expanded={more} data-testid="text-on-filament" onClick={() => setMore(!more)}>Another filament</button>
           {more && <FilamentChoice ids={[nodeId]} other={{ now: chosen ? { productId: chosen.productId, colourName: chosen.colourName } : null, pick: (f, c) => {
