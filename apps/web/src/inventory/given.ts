@@ -17,6 +17,8 @@ export interface Given {
   /** A price that stood there without saying whether it is for one roll or for all. Until that is answered the row has none. */
   cost?: string;
   answer?: 'one' | 'all';
+  /** What all rolls cost together, when that is known: it stays when the number of rolls is put right. */
+  total?: string;
   /** It is added. */
   on: boolean;
   /** The piece of the picture it was read from, as an address to show. */
@@ -27,10 +29,32 @@ export interface Given {
 /** `stock`: its numbers are what someone has, not more rolls. */
 export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean; /** What could not be read at all, in words. */ notes?: string[]; /** Read from pictures: what stands for this order. */ mark?: string }
 
+const AMOUNT = /\d{1,3}(?:[.,' ]\d{3})+[.,]\d{2}(?!\d)|\d+[.,]\d{2}(?!\d)|\d+/;
+/** The amount in a price, in whole cents: fractions of a dollar are not exact in a computer. */
+export const centsOf = (price: string): number | null => { const s = AMOUNT.exec(price)?.[0]; return !s ? null : /[.,]\d{2}$/.test(s) ? Number(s.replace(/\D/g, '')) : 100 * Number(s); };
 /** The price of all rolls as that of one, written the same way. */
-export const eachOf = (price: string, rolls: number): string => price.replace(/\d+[.,]\d{2}/, (s) => (Math.round((100 * Number(s.replace(',', '.'))) / rolls) / 100).toFixed(2).replace('.', s.includes(',') ? ',' : '.'));
+export const eachOf = (price: string, rolls: number): string => price.replace(AMOUNT, (s) => (Math.round(centsOf(s)! / rolls) / 100).toFixed(2).replace('.', /,\d{2}$/.test(s) ? ',' : '.'));
+/** What stood beside a filament about its price. */
+type Paid = Pick<Given, 'cost' | 'answer' | 'total'>;
 /** What one roll cost, as far as it is known. For a single roll there is nothing to ask. */
-export const priceOf = (r: { cost: string; answer?: Given['answer'] }, rolls: number): string => (rolls < 2 || r.answer === 'one' ? r.cost : r.answer === 'all' ? eachOf(r.cost, rolls) : '');
+export const priceOf = (r: Paid, rolls: number): string => {
+  const all = r.total ?? (r.answer === 'all' ? r.cost : undefined);
+  return rolls < 2 ? r.total ?? r.cost ?? '' : all !== undefined ? eachOf(all, rolls) : r.answer === 'one' ? r.cost ?? '' : '';
+};
+/** Another number of rolls makes another price of one. A price that is written by hand is the answer. */
+export const priced = (r: Paid & { item: Filament }, item: Filament): Paid & { item: Filament } =>
+  item.price !== r.item.price ? { item, cost: undefined, answer: undefined, total: undefined } : r.cost === undefined && r.total === undefined ? { item } : { item: { ...item, price: priceOf(r, item.rolls) } };
+
+/** What one roll can have cost: two prices when it is open whether one stands for one roll or for all. None: nothing stood there. */
+export function canCost({ item, cost, total }: Paid & { item: Filament }): { price: string; /** Worked out, so the last cent can differ. */ about: boolean }[] {
+  if (total !== undefined || cost === undefined) { const price = total === undefined ? item.price : priceOf({ total }, item.rolls); return price ? [{ price, about: total !== undefined && item.rolls > 1 }] : []; }
+  return [{ price: cost, about: false }, ...(item.rolls > 1 ? [{ price: eachOf(cost, item.rolls), about: true }] : [])];
+}
+/** Those of `a` that `b` allows as well. The sign of the money counts only when both have one. */
+export const bothCost = (a: ReturnType<typeof canCost>, b: ReturnType<typeof canCost>): ReturnType<typeof canCost> => a.filter((x) => b.some((y) => {
+  const [m, n] = [centsOf(x.price), centsOf(y.price)], [s, t] = [x, y].map((p) => p.price.replace(/[\d.,'\s]/g, '').toLowerCase());
+  return (!s || !t || s === t) && m !== null && n !== null && Math.abs(m - n) <= (x.about || y.about ? 1 : 0);
+}));
 
 export function readGiven(text: string, cat: BambuCatalog): Reading | { problem: string } {
   if (text.length > LIST_MAX) return { problem: 'This is too long to be a list of filaments.' };

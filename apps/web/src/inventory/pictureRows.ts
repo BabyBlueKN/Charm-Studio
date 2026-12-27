@@ -8,12 +8,12 @@ import { inventoryDefaults } from '@charm-studio/defaults';
 import { makeIndex, norm } from '../printing/readList';
 import { ROLLS_MAX } from '../printing/ownedLimits';
 import { gramsOf, NEW_FILAMENT, type Filament } from './filaments';
-import { eachOf } from './given';
+import { centsOf, priceOf } from './given';
 import type { Box, Line, Word } from './lines';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText } from './table';
 
-export interface PictureRow { item: Filament; /** The filament, its colour, rolls or weight are in doubt. */ unsure: string[]; /** Something to know that keeps nothing back. */ asks: string[]; /** A price that is for one roll or for all of them: the item has none then. */ cost?: string; /** All that was read for it, to cut out. */ box: Box; /** Its rolls were not seen; where they should stand, when a column says so. */ rollsAt?: Box | null }
+export interface PictureRow { item: Filament; /** The filament, its colour, rolls or weight are in doubt. */ unsure: string[]; /** Something to know that keeps nothing back. */ asks: string[]; /** A price that is for one roll or for all of them: the item has none then. */ cost?: string; /** What all rolls cost together, when the picture says so: the item has the price of one. */ total?: string; /** All that was read for it, to cut out. */ box: Box; /** Its rolls were not seen; where they should stand, when a column says so. */ rollsAt?: Box | null }
 export interface PictureRead { rows: PictureRow[]; bought: string; shop: string; order: string }
 
 interface Piece { words: Word[]; text: string; box: Box; high: number; mid: number; /** Its height on the page as if taken straight. */ y: number; slope: number }
@@ -89,7 +89,7 @@ const LABEL = /^(?:colou?r|couleur|farbe|size|style|variant|type|material|weight
 const OTHER = /\b(?:nozzles?|hot ?ends?|glue|dryer|drying box|dry box|plates?|sheets?|scraper|cutter|gift card|ams|extruder|stickers?|reusable spools?|desiccant|bearings?|belts?|magnets?|screws?|3d printer(?!s| filament))\b/iu;
 const PLAIN = /\b(?:3d (?:printer |printing )?filament|filaments?|consumables|1[.,]75 ?mm|2[.,]85 ?mm|(?:\d+(?:[.,]\d+)?|[lI]) ?(?:kgs?|g|lbs?)|(?:with|without) spool|refill|cardboard spool|spool|\+\/- ?[\d.]+ ?mm)\b/giu;
 const MATERIAL = /\b(?:pla|petg?|tpu|abs|asa|pa\d*|pc|pva|hips)\b/iu;
-const MONEY = /(?:([$€£§])\s?)?(\d{1,4}[.,]\d{2})(?![\d.,\p{L}]|\s(?:mm|kg|g|lbs?)\b)(?:\s?(€|£|usd|eur|gbp|cad|aud|chf)(?!\p{L}))?/giu;
+const MONEY = /(?:([$€£§])\s?)?(\d{1,3}(?:[.,]\d{3})+[.,]\d{2}|\d{1,4}[.,]\d{2})(?![\d.,\p{L}]|\s(?:mm|kg|g|lbs?)\b)(?:\s?(€|£|usd|eur|gbp|cad|aud|chf)(?!\p{L}))?/giu;
 
 /** A name as it may be read: spaces come and go, above all before a plus sign. */
 const loose = (name: string): RegExp => new RegExp(`(?<![\\p{L}\\d+])${norm(name).trim().replace(/[.+]/g, '\\$&').replace(/ /g, ' ?').replace(/\\\+/g, ' ?\\+')}(?![\\p{L}\\d]| ?\\+)`, 'u');
@@ -173,7 +173,7 @@ const orderIn = (rows: readonly Row[]): string => {
 interface Found { rows: Row[]; pieces: Piece[]; start: Piece | null }
 
 const hasMaterial = (s: string, cat: BambuCatalog): boolean => materialIn(s, cat) !== null;
-const moneyIn = (s: string): { text: string; n: number }[] => [...s.matchAll(MONEY)].filter((m) => s[m.index - 1] !== '-').map((m) => ({ text: `${m[1] ? (m[1] === '§' ? '$' : m[1]) : ''}${m[2]}${m[3] ? ` ${m[3]}` : ''}`, n: Number(m[2]!.replace(',', '.')) }));
+const moneyIn = (s: string): { text: string; n: number }[] => [...s.matchAll(MONEY)].filter((m) => s[m.index - 1] !== '-').map((m) => ({ text: `${m[1] ? (m[1] === '§' ? '$' : m[1]) : ''}${m[2]}${m[3] ? ` ${m[3]}` : ''}`, n: centsOf(m[2]!)! / 100 }));
 /** The name itself: before what every filament has ("1.75mm Filament 1KG, tough, for all printers"), when that names a material. */
 const nameOf = (head: string, cat: BambuCatalog): string => {
   const first = [...head.matchAll(PLAIN)].map((m) => m.index).find((at) => hasMaterial(head.slice(0, at), cat));
@@ -366,10 +366,10 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     if (p) {
       // The same filament in another colour costs as much for one roll.
       const alike = !unit && r.item.rolls > 1 && !eachPrices && read.some((o) => o.item !== r.item && o.item.product === r.item.product && o.item.brand === r.item.brand && o.item.rolls === 1 && o.prices.some((q) => Math.abs(q.n * r.item.rolls - p.n) < 0.02));
-      const ofAll = !unit && r.item.rolls > 1 && !eachPrices && (ofLine || lineTotals || alike);
-      if (ofAll) r.item.price = eachOf(p.text, r.item.rolls);
-      else if (unit || eachPrices || (r.item.rolls < 2 && r.rollsAt === undefined)) r.item.price = p.text;
-      else (r as PictureRow).cost = p.text;
+      // With single rolls only, both sums are the same and tell nothing: it is open again when the number of rolls is put right.
+      const each = unit || (eachPrices && (r.item.rolls > 1 || !lineTotals)), paid = each ? {} : ofLine || (lineTotals && !eachPrices) || alike ? { total: p.text } : { cost: p.text };
+      r.item.price = each ? p.text : r.rollsAt === undefined ? priceOf(paid, r.item.rolls) : '';
+      Object.assign(r, paid);
     }
     else if (priced.length > read.length / 2) r.asks.push('No price could be read.');
     out.push({ ...r, item: { ...r.item, bought, shop } });

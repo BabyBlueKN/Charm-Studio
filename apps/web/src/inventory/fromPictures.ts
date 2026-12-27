@@ -2,13 +2,13 @@
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { ROLLS_MAX } from '../printing/ownedLimits';
 import { FILAMENTS, samePurchase } from './filaments';
-import { priceOf, type Given, type Reading } from './given';
+import { bothCost, canCost, priceOf, type Given, type Reading } from './given';
 import type { Reader } from './ocr';
 import type { Box } from './lines';
 import { readRows, type PictureRow } from './pictureRows';
 import { markOf } from './readBefore';
 
-export const TWICE = 'It is on two of the pictures. It is counted once.', NAMED_TWICE = 'It is named twice. Its rolls are added together.', TWO_PRICES = 'Its price is not clear, so it has none. You can write what one roll cost.', TOO_MANY = `Together these are more than ${ROLLS_MAX} rolls. Check the numbers.`;
+export const TWICE = 'It is on two of the pictures. It is counted once.', MAYBE_TWICE = 'Is this one purchase on two pictures? It is counted once. If it was two, add the other one by hand.', NAMED_TWICE = 'It is named twice. Its rolls are added together.', TWO_PRICES = 'Its price is not clear, so it has none. You can write what one roll cost.', TOO_MANY = `Together these are more than ${ROLLS_MAX} rolls. Check the numbers.`;
 const around = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 interface Seen extends PictureRow { cut: string; order: string }
 /**
@@ -20,8 +20,8 @@ export function joinPictures(pages: readonly (readonly Seen[])[]): Seen[] {
   for (const [page, rows] of pages.entries()) for (const r of rows) {
     const key = FILAMENTS.keyOf(r.item), alike = key ? out.filter((o) => FILAMENTS.keyOf(o.item) === key && o.item.grams === r.item.grams) : [];
     // An order that was not read can be any of the others, unless its day, shop or price speaks against it.
-    const bought = (x: Seen) => ({ ...x.item, price: x.item.price || (x.cost ?? '') });
-    const had = alike.find((o) => o.order === r.order && !!r.order) ?? alike.find((o) => (!o.order || !r.order) && samePurchase(bought(o), bought(r))), here = (had?.on.get(page) ?? 0) + r.item.rolls;
+    const could = canCost(r), same = (o: Seen): boolean => { const c = canCost(o); return samePurchase({ ...o.item, price: '' }, { ...r.item, price: '' }) && (!c.length || !could.length || bothCost(c, could).length > 0); };
+    const had = alike.find((o) => o.order === r.order && !!r.order) ?? alike.find((o) => (!o.order || !r.order) && same(o)), here = (had?.on.get(page) ?? 0) + r.item.rolls;
     if (!had || here > ROLLS_MAX) {
       const unsure = had ? [...r.unsure, TOO_MANY] : r.unsure;
       if (had && !had.unsure.includes(TOO_MANY)) had.unsure = [...had.unsure, TOO_MANY];
@@ -29,14 +29,20 @@ export function joinPictures(pages: readonly (readonly Seen[])[]): Seen[] {
       continue;
     }
     const again = had.on.has(page);
+    const known = !!had.order && had.order === r.order, before = canCost(had), rolls = had.item.rolls;
     had.on.set(page, here);
     had.order ||= r.order;
-    // Named again with another price, or one that is not clear: then it takes the person to say what one roll cost.
-    const open = again && (had.cost !== undefined || r.cost !== undefined || had.item.price !== r.item.price), price = open ? '' : had.item.price || r.item.price;
+    const now = Math.max(...had.on.values()), unclear = before.length > 1 || could.length > 1, both = !before.length || !could.length ? [...before, ...could] : bothCost(before, could);
+    // What was surely for one roll counts. What stood there for so many rolls stays as it is. Else one roll has the only price that fits both, or it takes the person to say it.
+    const unit = [had, r].find((x) => x.cost === undefined && x.total === undefined && x.item.price)?.item.price, kept = again || unit ? undefined : [{ p: had, n: rolls, of: before }, { p: r, n: r.item.rolls, of: could }].find((x) => x.n === now && x.of.length > 0 && x.of.length === both.length && (x.p.cost ?? x.p.total) !== undefined)?.p;
+    const open = !kept && (again ? before.length !== could.length || unclear || both.length !== before.length : both.length !== 1 && before.length + could.length > 0);
+    const paid = { cost: kept?.cost, total: kept?.total }, price = kept ? priceOf(paid, now) : open ? '' : unit ?? both[0]?.price ?? '';
     if (open) had.asks = [...new Set([...had.asks, TWO_PRICES])];
-    if (open || price) delete had.cost; else if (r.cost !== undefined) had.cost ??= r.cost;
-    had.item = { ...had.item, price, rolls: Math.max(...had.on.values()) };
-    had.unsure = [...new Set([...had.unsure, ...r.unsure, again ? NAMED_TWICE : TWICE])];
+    delete had.cost; delete had.total;
+    if (paid.cost !== undefined) had.cost = paid.cost;
+    if (paid.total !== undefined) had.total = paid.total;
+    had.item = { ...had.item, price, rolls: now };
+    had.unsure = [...new Set([...had.unsure, ...r.unsure, again ? NAMED_TWICE : unclear && !known ? MAYBE_TWICE : TWICE])];
     had.asks = [...new Set([...had.asks, ...r.asks])];
   }
   return out;
@@ -74,7 +80,7 @@ export async function readPictures(files: readonly Blob[], cat: BambuCatalog, sa
       pages.push(seen);
     }
     if (bad.length === files.length) return { problem: bad.join(' ') };
-    const rows = joinPictures(pages).map(({ item, unsure, asks, cost, cut }, id): Given => ({ id, item: cost === undefined ? item : { ...item, price: priceOf({ cost }, item.rolls) }, unsure, asks, ...(cost !== undefined && { cost }), cut, on: !!FILAMENTS.keyOf(item) && !unsure.length }));
+    const rows = joinPictures(pages).map(({ item, unsure, asks, cost, total, cut }, id): Given => ({ id, item: cost === undefined && total === undefined ? item : { ...item, price: priceOf({ cost, total }, item.rolls) }, unsure, asks, ...(cost !== undefined && { cost }), ...(total !== undefined && { total }), cut, on: !!FILAMENTS.keyOf(item) && !unsure.length }));
     return { rows, bad: [], notes: bad, stock: false, mark: markOf(rows) };
   };
   const ended = new Promise<null>((done) => { if (stop.aborted) done(null); else stop.addEventListener('abort', () => done(null), { once: true }); });

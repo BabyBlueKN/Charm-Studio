@@ -146,6 +146,9 @@ test('whose price it is, is asked beside a row that stays ticked', async ({ page
   await expect(row.getByTestId('price-all')).toHaveAttribute('aria-pressed', 'true');
   await expect(row.getByTestId('stock-price')).toHaveValue('$12.00');
   if (OUT) await page.screenshot({ path: `${OUT}/price-answered.png` });
+  // The sum of the line stays what it is when the number of rolls is put right.
+  await row.getByTestId('rolls-more').click();
+  await expect(row.getByTestId('stock-price')).toHaveValue('$8.00');
   await row.getByTestId('price-one').click();
   await expect(row.getByTestId('stock-price')).toHaveValue('$23.99');
 });
