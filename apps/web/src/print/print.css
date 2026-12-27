@@ -10,6 +10,7 @@
 .print-from > strong { max-width: 100%; overflow: hidden; color: var(--text); font-size: var(--fs-md); text-overflow: ellipsis; white-space: nowrap; }
 .print-from .link-btn { min-height: 24px; font-size: var(--fs-xs); text-align: left; }
 .plate-list { flex: 1 1 12em; display: flex; gap: var(--sp-2); min-width: 0; padding: 2px; overflow: auto hidden; }
+@media (max-width: 900px) { .plate-list { flex-wrap: wrap; max-height: 11em; overflow: hidden auto; } }
 .plate-list button { flex: none; display: flex; align-items: center; gap: var(--sp-2); max-width: 22em; padding: 4px var(--sp-3) 4px 4px; border: 2px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .plate-list button:hover { border-color: var(--border-strong); }
 .plate-list button.on, .plate-list button.on:hover { border-color: var(--accent); background: var(--accent-2); }
@@ -204,3 +205,20 @@
   .print-shapes .print-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); }
   .print-shapes .print-card svg { grid-row: 1 / 4; }
 }
+
+/* What goes where: the slots of the AMS. */
+.goes-where { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); line-height: 1.4; }
+.goes-where + .goes-where { margin-top: var(--sp-2); }
+.goes-where caption { padding: 2px 0; color: var(--text-2); font-size: var(--fs-xs); text-align: left; }
+.goes-where :is(th, td) { padding: 5px 0; border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; }
+.goes-where th { width: 1%; padding-right: var(--sp-3); font-weight: 600; white-space: nowrap; }
+.goes-name { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.goes-name > i { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1px solid var(--border-strong, var(--border)); border-radius: 50%; }
+.goes-note { display: block; color: var(--text-2); font-size: var(--fs-xs); }
+.goes-note strong { color: var(--warn-text); }
+/* Will it hold on the plate? */
+.hold-rows { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.hold-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 5px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.two-side { margin-top: var(--sp-3); }
+.two-side h3 { margin: 0; font-size: var(--fs-sm); }
+.hold-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }
