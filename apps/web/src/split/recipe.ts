@@ -24,6 +24,8 @@ export interface ObjectStep {
   seat?: { thickMm: number };
   /** The plug behind an eye or a mouth as chosen by hand: how wide, as a share of its outline, and how deep. Missing: as the app chooses. Came with cleanup 6. */
   plug?: PlugChoice;
+  /** The flat back of an eye leans, so that its face comes out smoother. Asked for by hand; missing: only where it would need support otherwise. Came with cleanup 20. */
+  slant?: true;
   /**
    * Of a claw in front of a foot (2026-12-22): it comes off level, this way, and only what is above the height `at` (z in the part, mm); the foot keeps a shelf under it. Only with the automatic connector. Missing: as it faces, all of it.
    * Straight down (0, 0, -1), from cleanup 11: all claws of a foot as one piece, joined by a strip under the foot as high as `at`.
@@ -58,7 +60,7 @@ export const WAITS = 'It waits until more is off.';
 export const HELD = 'It waits until what lies in front of it is off.';
 /** And of a tiny one that nothing can free: cut off, it could not be put in again. */
 export const STAYS = 'It is held from all around, and too small to be a part of its own.';
-export const CLEANUP = 19;
+export const CLEANUP = 20;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -69,10 +71,12 @@ const ROW_CLEANUP = 11;
 const END_CLEANUP = 12;
 /** From this one a natural part comes straight off (`pullsIn` in packages/mesh), and a taper asked for is one also on something small. */
 const PULL_CLEANUP = 16;
+/** The cleanup that a back that leans came with. */
+const SLANT_CLEANUP = 20;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; slant?: true; stand?: ObjectStep['stand']; end?: Plane } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.slant && { slant: true as const }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -284,11 +288,11 @@ export const madeOtherwise = (step: CutStep, volumesMm3: readonly number[], safe
  * The step of a split as it is kept. A split by colour (a list of masks) is never deeper: it is filled and connected, or as cut.
  * `clean`: fill, connector and flat seat as asked; `depthMm`: of one object, how much of the inside goes along.
  */
-export function splitStep(part: string, object: string | string[], clean: { fill: boolean; connector: ConnectorChoice; seat?: boolean } | undefined, depthMm: number, gapMm: number, smoothSeam: boolean): ObjectStep {
+export function splitStep(part: string, object: string | string[], clean: { fill: boolean; connector: ConnectorChoice; seat?: boolean; slant?: boolean } | undefined, depthMm: number, gapMm: number, smoothSeam: boolean): ObjectStep {
   const colours = Array.isArray(object);
   return {
     part, object,
-    ...(clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm }, cleanup: CLEANUP, ...(clean.seat && { seat: { thickMm: splitterDefaults.pegs.wallMm } }) } : depthMm > 0 && !colours ? { deeper: { depthMm, gapMm } } : {}),
+    ...(clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm }, cleanup: CLEANUP, ...(clean.seat && { seat: { thickMm: splitterDefaults.pegs.wallMm } }), ...(clean.slant && !colours && tapers(clean.connector) && { slant: true as const }) } : depthMm > 0 && !colours ? { deeper: { depthMm, gapMm } } : {}),
     ...(colours && { smoothSeam }),
   };
 }
@@ -298,8 +302,8 @@ const tapers = (kind: unknown, cleanup: number = CLEANUP): boolean => kind === '
  * The steps tried in turn for a part of a plan: filled and connected as chosen, then without a connector, then as it is cut. They are
  * steps like those of a split by hand, with the cleanup of now: without it an eye got no tapered back (found 2026-12-22).
  */
-export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number, plug?: PlugChoice, stand?: ObjectStep['stand'], end?: Plane): ObjectStep[] {
-  const filled = (kind: ConnectorChoice): ObjectStep => ({ ...splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false), ...(plug && tapers(kind) && { plug }), ...(stand && tapers(kind) && { stand }), ...(end && { end }) });
+export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number, plug?: PlugChoice, stand?: ObjectStep['stand'], end?: Plane, slant = false): ObjectStep[] {
+  const filled = (kind: ConnectorChoice): ObjectStep => ({ ...splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false), ...(plug && tapers(kind) && { plug }), ...(slant && tapers(kind) && { slant: true as const }), ...(stand && tapers(kind) && { stand }), ...(end && { end }) });
   return [...(connector === 'none' ? [] : [filled(connector === 'seat' ? 'plug' : connector)]), filled('none'), { part, object }];
 }
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
@@ -393,6 +397,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1] && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 3))
     // A plug came with cleanup 6, for the automatic connector; from cleanup 16 for a taper asked for as well.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
+    && (c.slant === undefined || (c.slant === true && typeof c.object === 'string' && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= SLANT_CLEANUP))
     && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup)
       && ((Math.abs(c.stand.way[2]) < 1e-6 && (c.cleanup as number) >= 6) || (c.stand.way[2] === -1 && (c.cleanup as number) >= ROW_CLEANUP))))

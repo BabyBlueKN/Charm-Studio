@@ -506,6 +506,11 @@ export const splitterDefaults = {
    * NOT PROVEN YET, print pending (2026-12-27).
    */
   deepInlay: { thickShare: 0.85, leastMm: 2, mostMm: 12, tries: [1, 0.85, 0.7, 0.55, 0.4] as readonly number[], faceMm: 0.8, closeDeg: 3, stepMm: 0.25, narrowMm: 0.5, gapMm: 0.065, endGapMm: 0.2, spreadMm: 0.1, spreadHighMm: 0.3, wallMm: 0.8, edgeShare: 0.6, /** Less than this of its layers hanging out past 45 degrees is no overhang, mm2. */ hangsMm2: 0.1 },
+  /**
+   * How such a back may lean (cleanup 20; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
+   * lies less than `flatDeg` off flat shows its layers as steps. On four real eyes a lean of 30 degrees brought that from 25 to 12 % and from 51 to 8 %. NOT TESTED in print.
+   */
+  leanBack: { degs: [10, 15, 20, 25, 30] as readonly number[], ways: 16, flatDeg: 20, footShare: 0.5, gainShare: 0.05 },
   inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5 },
   /**
    * From cleanup 8 an inlay may take skin that was not chosen with it, and leave skin that was chosen on the body, by this share of the

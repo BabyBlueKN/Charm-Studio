@@ -23,6 +23,18 @@ export interface DeepSizes {
   wallMm: number;
   /** It lies in the surface when its edge goes round this share of what is seen of it: a flower that stands on a foot does not. */
   edgeShare: number;
+  /** More than this of its layers hanging out past 45 degrees needs support, mm2. */
+  hangsMm2?: number;
+  /** Its back may lean (cleanup 20): by itself only where the flat one would need support, or as far as the seen face gains by it. */
+  lean?: LeanSizes & { by: 'need' | 'front' };
+}
+export interface LeanSizes {
+  /** Tried from the first to the last, towards so many ways round. */
+  degs: readonly number[]; ways: number;
+  /** A place of the seen face that lies less than this off flat shows its layers as steps. */
+  flatDeg: number;
+  /** It stands on at least this share of what a flat back would give, and gains at least so much of the seen face when it is for that. */
+  footShare: number; gainShare: number;
 }
 
 /** Slabs overlap by this, mm, so that no two faces only touch. */
@@ -89,4 +101,37 @@ export function startsInAir(part: Manifold, keep: Keep, layerMm = 0.08): { atMm:
     before = now;
   }
   return found;
+}
+
+/** A back that leans: `up` looks away from the plate in the frame of the part, and what of it has `up` · p under `at` is cut away. */
+export interface Lean { deg: number; up: [number, number, number]; at: number; /** Share of the seen face that lies nearly flat on it, and on a flat back. */ flatShare: number; flatBefore: number; hangsMm2: number }
+/** What is seen of a part: which way each piece of it faces, and its size. */
+export type Seen = readonly { n: readonly [number, number, number]; mm2: number }[];
+/** Turned so that `up` is up. */
+export function standing(part: Manifold, [x, y, z]: Lean['up'], own: Own): Manifold {
+  const l = Math.hypot(x, y);
+  if (l < 1e-9) return part;
+  const u = [y / l, -x / l, 0] as const, v = [y * 0 - z * u[1], z * u[0], x * u[1] - y * u[0]] as const;
+  return own(part.transform([u[0], v[0], x, 0, u[1], v[1], y, 0, u[2], v[2], z, 0, 0, 0, 0, 1]));
+}
+/**
+ * The leans its back can have, the best first, each looked at only when it is asked for: nothing begins in the air, and no more hangs out
+ * than may. `long`: the part with all of its sides, longer than any of the backs. `edge`: its outline there; the back stays under `high`
+ * everywhere, and goes at least as deep as a flat one at `floor`.
+ */
+export function* leansOf(long: Manifold, edge: readonly (readonly [number, number])[], high: number, floor: number, seen: Seen, footMm2: number, mayHang: number, s: NonNullable<DeepSizes['lean']>, own: Own, keep: Keep): Generator<Lean> {
+  const all = seen.reduce((sum, q) => sum + q.mm2, 0) || 1, least = Math.cos((s.flatDeg * Math.PI) / 180), flatOn = (up: Lean['up']): number => seen.reduce((sum, q) => sum + (q.n[0] * up[0] + q.n[1] * up[1] + q.n[2] * up[2] > least ? q.mm2 : 0), 0) / all, flatBefore = flatOn([0, 0, 1]);
+  const tries = s.degs.flatMap((deg) => Array.from({ length: s.ways }, (_, i): Omit<Lean, 'hangsMm2'> => {
+    const a = (deg * Math.PI) / 180, b = (2 * Math.PI * i) / s.ways, up: Lean['up'] = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)], along = edge.map((q) => up[0] * q[0] + up[1] * q[1]);
+    return { deg, up, at: Math.min(along.reduce((m, v) => Math.min(m, v), Infinity) + up[2] * high, along.reduce((m, v) => Math.max(m, v), -Infinity) + up[2] * floor), flatShare: flatOn(up), flatBefore };
+  }));
+  // For the face: the one that leaves least of it nearly flat; of two that are as good the smaller lean.
+  tries.sort((a, b) => (s.by === 'need' ? a.deg - b.deg || a.flatShare - b.flatShare : a.flatShare - b.flatShare || a.deg - b.deg));
+  for (const lean of tries) {
+    if (s.by === 'front' && lean.flatShare > flatBefore - s.gainShare) return;
+    const part = standing(own(long.trimByPlane(lean.up, lean.at)), lean.up, own), low = part.boundingBox().min[2];
+    if (keep(part.slice(low + 0.1)).area() < s.footShare * footMm2 || startsInAir(part, keep).length) continue;
+    const hangsMm2 = hangsOut(part, keep);
+    if (hangsMm2 <= mayHang) yield { ...lean, hangsMm2 };
+  }
 }

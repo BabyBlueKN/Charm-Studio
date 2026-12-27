@@ -1,6 +1,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
+import { leansOf } from '../src/deepBack';
 import { checkMesh, connect, cutInlay, hangsOut, loadEngine, startsInAir, triangleArea, withoutSpecks, type Engine, type TriMesh, type Vec3 } from '../src';
 
 const S = D.deepInlay, keep = (s: CrossSection): CrossSection => s;
@@ -75,6 +76,40 @@ describe('the deep flat back of an eye', () => {
   it('goes by the size of the eye, not of the figure: twice as large, twice as deep', () => {
     const at = (k: number): number => { const model = partOf(engine.Manifold.sphere(20 * k, 96).refineToLength(0.7 * k)); return cut(model, eyeOn(model, 4 * k)).deep!.thickMm; };
     expect(at(1.6) / at(1)).toBeCloseTo(1.6, 1);
+  });
+});
+
+describe('a back that leans', () => {
+  it('leaves less of the face nearly flat when it is asked for: the way out stays, and the socket leans with it', () => {
+    const model = partOf(engine.Manifold.sphere(20, 96).refineToLength(0.5)), chosen = eyeOn(model, 4), flat = cut(model, chosen), made = cut(model, chosen, { deep: { ...S, lean: { ...D.leanBack, by: 'front' } } }), { up, leanDeg, flatShares, hangsMm2 } = made.deep!, [eye, head] = made.parts, solid = solidOf(eye!.mesh), rest = solidOf(head!.mesh);
+    expect(flat.deep!.up).toBeUndefined();
+    expect(leanDeg).toBeGreaterThanOrEqual(25);
+    expect(flatShares![1]).toBeLessThan(flatShares![0] - 0.3);
+    expect(hangsMm2).toBeLessThan(S.hangsMm2);
+    expect(made.way).toEqual(flat.way);
+    expect((Math.acos(up![0] * made.way[0] + up![1] * made.way[1] + up![2] * made.way[2]) * 180) / Math.PI).toBeCloseTo(leanDeg!, 1);
+    for (const p of made.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+    // All of its back lies in one plane, square to `up`, and the floor of the socket lies the same way, by its room under that.
+    const under = (m: TriMesh, by: number): number => { let mm2 = 0; for (let t = 0; t < m.source!.length; t++) { const q = cornersOf(m, t), at = q.map((p) => p[0] * up![0] + p[1] * up![1] + p[2] * up![2]); if (at.every((v) => Math.abs(v - low - by) < 0.01)) mm2 += triangleArea(m.positions, m.indices, t); } return mm2; };
+    let low = Infinity;
+    for (let i = 0; i < eye!.mesh.positions.length; i += 3) low = Math.min(low, eye!.mesh.positions[i]! * up![0] + eye!.mesh.positions[i + 1]! * up![1] + eye!.mesh.positions[i + 2]! * up![2]);
+    expect(under(eye!.mesh, 0)).toBeGreaterThan(0.9 * made.areaMm2);
+    expect(under(head!.mesh, -S.endGapMm)).toBeGreaterThan(0.9 * made.areaMm2);
+    for (const by of [0, 0.3, 1, 3, 6]) expect(solid.translate(made.way.map((v) => v * by) as Vec3).intersect(rest).volume()).toBeLessThan(0.02);
+  });
+
+  it('stays flat by itself where the flat back needs no support', () => {
+    const { model, chosen } = lashed(), made = cut(model, chosen, { deep: { ...S, lean: { ...D.leanBack, by: 'need' } } });
+    expect(made.deep!.leanDeg).toBeUndefined();
+  });
+
+  it('takes the smallest lean that leaves nothing hanging, when it leans for that', () => {
+    // A post that leans over by 55 degrees: upright on its own way at 10 it does not hang out by more than 45.
+    const tan = Math.tan((55 * Math.PI) / 180), post = engine.Manifold.cube([6, 6, 12], true).transform([1, 0, 0, 0, 0, 1, 0, 0, tan, 0, 1, 0, 0, 0, 0, 1]), edge = [[-12, -3], [-6, -3], [-6, 3], [-12, 3]] as const, own = <T>(v: T): T => v;
+    expect(hangsOut(post, keep)).toBeGreaterThan(5);
+    const [first] = leansOf(post, edge, -2, -3, [{ n: [0, 0, 1], mm2: 1 }], 20, S.hangsMm2, { ...D.leanBack, by: 'need' }, own, keep);
+    expect(first!.deg).toBe(15);
+    expect(first!.up[0]).toBeGreaterThan(0.2);
   });
 });
 

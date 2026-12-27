@@ -18,7 +18,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
-import { deepThick, goDown, openUnder, stacked, startsInAir, hangsOut, type DeepSizes } from './deepBack';
+import { deepThick, leansOf, standing, type Seen, goDown, openUnder, stacked, startsInAir, hangsOut, type DeepSizes } from './deepBack';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
@@ -27,6 +27,8 @@ import { connect, edges, triangleArea, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
+/** So many of the leans that look good are cut and checked before the back stays flat. */
+const LEANS_CUT = 4;
 export interface InlaySizes {
   /** How far the flat back lies behind the lowest point of the thing, mm: tried from the first to the last, the deepest that the body has room for. */
   depthsMm: readonly number[];
@@ -88,7 +90,7 @@ export interface InlayCut extends ObjectCut {
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
   /** It has a deep flat back; `short`: less deep than it was to be, as the body has no more room. */
-  deep?: { thickMm: number; short: boolean; /** What of its layers hangs out by more than 45 degrees, mm2. */ hangsMm2: number };
+  deep?: { /** Its back leans by this, degrees; it stands on it with `up` away from the plate. */ leanDeg?: number; up?: Vec3; /** How much of its seen face lies nearly flat, on a flat back and on this one, shares. */ flatShares?: [number, number]; thickMm: number; short: boolean; /** What of its layers hangs out by more than 45 degrees, mm2. */ hangsMm2: number };
   /** The way out of the body: the plug prints with this up. */
   way: Vec3;
   /** Its flat back, mm2; how far that lies behind the lowest point of the face, mm; and the share of the outline's area that the back has. */
@@ -171,6 +173,7 @@ const LEAST_SQUARE = 0.15;
 /** The outline of a thing with lashes is made calmer where it lies this near to that of the thing without them, mm, in so many rounds. */
 const CALM_MM = 0.15, CALM_ROUNDS = 10;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** The place on a closed line nearest to `q`: how far along, counted in its points. */
 export function alongLine(line: readonly (readonly number[])[], q: readonly number[]): number {
@@ -444,28 +447,71 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       let edged = 0;
       raw.forEach((q, i) => { const o = raw[(i + 1) % raw.length]!; edged += (dot(q, u) * dot(o, v) - dot(o, u) * dot(q, v)) / 2; });
       if (deep && Math.abs(edged) >= deep.edgeShare * faces) {
-        const back = [u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], full = deepThick(faceMm2, deep), room = Math.max(deep.endGapMm, 0), here = own(whole.transform(back));
+        const back0 = [u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], full = deepThick(faceMm2, deep), room = Math.max(deep.endGapMm, 0), here = own(whole.transform(back0));
+        const lined = outline.toPolygons().flat() as [number, number][], hangsMm2 = deep.hangsMm2 ?? 0.1;
+        const seenFace: Seen = [...mine].flatMap((yes, t) => {
+          if (!yes) return [];
+          const [a, b, c] = [0, 1, 2].map((k) => { const i = 3 * model.indices[3 * t + k]!; return [model.positions[i]!, model.positions[i + 1]!, model.positions[i + 2]!]; }) as [Vec3, Vec3, Vec3], n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]), l = Math.hypot(...n);
+          return l > 0 && dot(n, w) > 0.3 * l ? [{ n: [dot(n, u) / l, dot(n, v) / l, dot(n, w) / l] as const, mm2: l / 2 }] : [];
+        });
+        /** The same with a back that leans: the way out stays, and the floor of the socket leans with it. */
+        const leaned = (share: number, floor: number, closes: number, flatOne: { footMm2: number; hangsMm2: number } | null): InlayCut | null => {
+          const lean = deep.lean!, high = low - deep.faceMm, across = Math.max(...lined.map((q) => Math.hypot(q[0] - lined[0]![0], q[1] - lined[0]![1]))) * 1.2, under = Math.min(floor, high) - across * Math.tan((Math.max(...lean.degs) * Math.PI) / 180) - 0.5;
+          const slabs = goDown(closes, under, closes, outline, deep, keep), column = own(stacked(engine, slabs, 0, own, keep).add(own(own(outline.extrude(top + 1 - closes + 0.01)).translate([0, 0, closes - 0.01]))));
+          const taken = own(here.intersect(column)).decompose().map(own).sort((a, b) => b.volume() - a.volume())[0];
+          if (!taken) return null;
+          const open = openUnder(engine, taken, under, deep, own, keep), long = open ? own(taken.add(open)) : taken, half = slabs.filter((q) => q.to <= (floor + closes) / 2 + 1e-6);
+          const wide = stacked(engine, slabs, deep.gapMm, own, keep), foot = stacked(engine, slabs, deep.gapMm + deep.spreadMm, own, keep), round = stacked(engine, half.length ? half : slabs.slice(-1), deep.gapMm + deep.wallMm, own, keep), above = own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01]));
+          let left = LEANS_CUT;
+          for (const q of leansOf(long, lined, high, floor, seenFace, flatOne?.footMm2 ?? 0, lean.by === 'need' ? hangsMm2 : Math.max(hangsMm2, flatOne?.hangsMm2 ?? 0), lean, own, keep)) {
+            // Enough of the body behind its floor and round its deeper half.
+            const wall = own(round.trimByPlane(q.up, q.at - room - deep.wallMm));
+            if (!(own(here.intersect(wall)).volume() >= 0.985 * wall.volume())) continue;
+            const back = [-q.up[0], -q.up[1], -q.up[2]] as Vec3, made: NonNullable<InlayCut['deep']> = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: q.hangsMm2, leanDeg: q.deg, up: [0, 1, 2].map((k) => q.up[0] * u[k]! + q.up[1] * v[k]! + q.up[2] * w[k]!) as Vec3, flatShares: [q.flatBefore, q.flatShare] };
+            const cut = settle(own(own(column.trimByPlane(q.up, q.at)).transform(turned)), () => {
+              const beside = [own(wide.trimByPlane(q.up, q.at - room)), above, own(own(foot.trimByPlane(q.up, q.at - room)).trimByPlane(back, -(q.at + deep.spreadHighMm)))];
+              return [own(own(own(engine.Manifold.union(beside)).intersect(own(here.translate([0, 0, -sizes.ledgeMm])))).transform(turned))];
+            }, floor, { depthMm: low - floor, deep: made }, (piece) => {
+              const all = open ? own(piece.add(own(own(open.trimByPlane(q.up, q.at)).transform(turned)))) : piece, stands = standing(own(all.transform(back0)), q.up, own);
+              if (startsInAir(stands, keep).length) {
+                last = new MeshError('cut-failed', 'Something of it would begin in the air.');
+                return null;
+              }
+              return all;
+            });
+            if (cut) {
+              const mm2 = keep(standing(own(long.trimByPlane(q.up, q.at)), q.up, own).slice(q.at + 0.01)).area();
+              return { ...cut, areaMm2: mm2, share: mm2 / faceMm2 };
+            }
+            if (!--left) break;
+          }
+          return null;
+        };
         for (const share of deep.tries) {
+          let inAir = false;
           const floor = Math.min(top - share * full, low - deep.faceMm), closes = low - sizes.ledgeMm, slabs = goDown(closes, floor, closes, outline, deep, keep), last1 = slabs.at(-1)!, half = slabs.filter((q) => q.to <= (floor + closes) / 2 + 1e-6);
           // Enough of the body behind the socket, and round its deeper half.
           const behind = own(own(keep(last1.at.offset(deep.gapMm, 'Round', 2, 16)).extrude(room + deep.wallMm)).translate([0, 0, floor - room - deep.wallMm])), round = stacked(engine, half.length ? half : [last1], deep.gapMm + deep.wallMm, own, keep);
           if ([behind, round].some((q) => !(own(here.intersect(q)).volume() >= 0.985 * q.volume()))) continue;
           const plugged = own(own(stacked(engine, slabs, 0, own, keep).add(own(own(outline.extrude(top + 1 - closes + 0.01)).translate([0, 0, closes - 0.01])))).transform(turned));
-          const made = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: 0 };
+          const made: NonNullable<InlayCut['deep']> = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: 0 };
           const cut = settle(plugged, () => {
             const beside = [stacked(engine, slabs, deep.gapMm, own, keep), own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01])), own(own(keep(last1.at.offset(deep.gapMm + deep.spreadMm, 'Round', 2, 16)).extrude(room + deep.spreadHighMm)).translate([0, 0, floor - room]))];
             // Only where the body goes on above it by the ledge: the seen edge stays as it is.
             return [own(own(own(engine.Manifold.union(beside)).intersect(own(here.translate([0, 0, -sizes.ledgeMm])))).transform(turned))];
           }, floor, { depthMm: low - floor, deep: made }, (piece) => {
-            const mine = own(piece.transform(back)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
+            const mine = own(piece.transform(back0)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
             if (startsInAir(all, keep).length) {
+              inAir = true;
               last = new MeshError('cut-failed', 'Something of it would begin in the air.');
               return null;
             }
             made.hangsMm2 = hangsOut(all, keep);
             return open ? own(piece.add(own(open.transform(turned)))) : piece;
           });
-          if (cut) return cut;
+          // A flat back is the rule. It leans where the flat one would need support, or when asked to for the sake of its face.
+          const leaning = deep.lean && (cut ? deep.lean.by === 'front' || made.hangsMm2 >= hangsMm2 : inAir) ? leaned(share, floor, closes, cut ? { footMm2: cut.areaMm2, hangsMm2: made.hangsMm2 } : null) : null;
+          if (leaning ?? cut) return leaning ?? cut!;
         }
       }
       // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.

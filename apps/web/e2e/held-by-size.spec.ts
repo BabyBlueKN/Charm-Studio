@@ -116,3 +116,36 @@ test('the height is asked for, and decides between flat and a connector', async 
   await expect(page.getByTestId('model-height')).toHaveValue('900');
   await expect(page.getByTestId('part-connector')).not.toHaveText(/Flat back/);
 });
+
+/** A ball of 100 mm with a red eye of 9 mm on its front that stands out a little, as an oval button does. */
+const eyed = () => {
+  const { sphere } = engine.Manifold;
+  return objOf(sphere(50, 96).add(sphere(4.5, 48).scale([1, 0.3, 1]).translate([0, -49.9, 0])), 1.2, (c) => (Math.hypot(...c) > 50.05 ? RED : BLUE));
+};
+for (const theme of ['light', 'dark'] as const) test(`an eye lies on a flat back, and on one that leans only when that is asked for (${theme})`, async ({ page }) => {
+  if (theme === 'dark') await page.setViewportSize({ width: 768, height: 900 });
+  await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
+  await start(page);
+  await page.getByTestId('model-input').setInputFiles({ name: 'eyed.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(eyed()) });
+  const parts = page.getByTestId('model-part'), slant = page.getByTestId('clean-slant');
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-object');
+  await page.getByTestId('model-choose').click();
+  await clickOn(page, red);
+  await expect(slant).toBeHidden();
+  if (theme === 'dark') {
+    await page.getByTestId('clean-more').focus();
+    await page.keyboard.press('Enter');
+    await expect(slant).not.toBeChecked();
+    await slant.focus();
+    await page.keyboard.press('Space');
+    await expect(slant).toBeChecked();
+    await slant.scrollIntoViewIfNeeded();
+    await shot(page, 'slant');
+    await fits(page);
+  }
+  await page.getByTestId('split-off').click();
+  await expect(parts).toHaveCount(2, { timeout: 120_000 });
+  await expect(page.getByTestId('part-connector')).toHaveText(theme === 'dark' ? /^Slanted back · stands on it with no support/ : /^Deep flat back · stands on it with no support/);
+  await shot(page, `eye-${theme}`);
+});

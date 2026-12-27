@@ -10,6 +10,7 @@ A figure of 100 mm was printed whose flowers, 9 mm wide, had a square peg undern
 - **A flower with a colour of its own** is no longer kept from this because its edge is found like that of an eye.
 - **Eyes, mouths and other inlays get a deep flat back** (`packages/mesh/src/deepBack.ts`, `splitterDefaults.deepInlay`). One of two printed eyes of 8 x 7 mm, 1 to 1.5 mm thick behind their edge, had failed: its lower edge began in the air. An eye is now about 5 mm thick at 8 mm across, by its own real size, square to its way out, with sides that close by 3 degrees. Lashes go down to the back as wide as they are, and what is open under them is filled, never through the seen face. A cut in which a layer would begin in the air is not taken. Where the head has less room it goes less deep, keeps 0.8 mm behind and round it, and the list says so.
 - **Laid on its flat back.** The print layout puts a part with a flat back on that back, also after its middle was cut out (`flatDown`, `ways`). By its estimate alone it had laid four of four real eyes on their side, as that leaves fewer marks on what shows.
+- **Slanted back: smoother front, takes longer** (cleanup 20, `leansOf`, `splitterDefaults.leanBack`). A tick box per eye or mouth under More options, off by default. The back leans by 10 to 30 degrees, whichever leaves least of the seen face nearly flat, where layers show as steps. The way out stays the same and the floor of the socket leans along. Nothing may begin in the air or hang out, and 0.8 mm stays behind and round the socket. By itself the back leans only where a flat one would need support, by the smallest lean that avoids it. Not for flowers yet.
 - **Room for a deep eye: 0.065 mm a side** (0.12 sat a little loose in a print), only behind the seen edge. A room set by hand is kept. Not proven yet, print pending.
 - **Time.** That a part gets no flat back is remembered while it is there, as the same part is cut again after it waited for others, and the search stops when there is no room behind it. One cut of a test figure took 40 s instead of 110 s with the search as it was first.
 - **Specks of colour** under 2 mm2 were dropped from saved projects already; a test now keeps that above the 0.05 mm3 that cost ten filament changes on a print made by hand.
@@ -21,7 +22,7 @@ A figure of 100 mm was printed whose flowers, 9 mm wide, had a square peg undern
 - **A joint between a small part and another** takes no peg by itself (peg layout 9). One chosen by hand stands on the large part, with the hole in the small one.
 - **The list says why:** "Flat back in a shallow seat, prints without support", "Glued on flat, no support under it", "points up, needs no support". When a connector chosen by hand keeps its part from lying flat, a line says that it then needs support.
 - **Behind the "?"** of a joint stands why, by size and weight: "12 mm wide, light: flat and glued."
-- **New splits only.** New cuts carry cleanup 19 and new peg layouts 9. Splits kept before are made again with their own numbers.
+- **New splits only.** New cuts carry cleanup 20 (19 without the slanted back) and new peg layouts 9. Splits kept before are made again with their own numbers.
 - **Not done:** how colours are divided is unchanged, so the middle of a flower is as deep as it was. A flat back that is only glued has nothing to line it up by.
 - The numbers are NOT TESTED in print.
 
@@ -31,4 +32,6 @@ A figure of 100 mm was printed whose flowers, 9 mm wide, had a square peg undern
 
 - New tests: `flatBack.test.ts`, `deepBack.test.ts`, `heldWords.test.ts`, `worker.flat.test.ts`, and `held-by-size.spec.ts` in the browser. A flower kept with cleanup 18 comes out as it was, point for point.
 - Tried on both eyes of two real figures at 90 and 100 mm: 4.6 to 5.1 mm thick, 27 to 33 mm2 on the plate (15 to 20 before), no layer begins in the air, nothing hangs out past 45 degrees, they come straight off, and the face looks the same from in front.
+- Slanted, the same four eyes lean by 30 degrees: what of the face lies within 20 degrees of flat goes from 25 to 12 % and from 51 to 8 %. The face looks the same. Where lashes stand out they become the highest, thinnest part of the print.
+- In the browser an eye is split off flat and slanted, in both looks, at 768 and 1440 px, by keyboard and with axe (`held-by-size.spec.ts`).
 - Whole suites run on GitHub for this pull request. NOT TESTED in print.

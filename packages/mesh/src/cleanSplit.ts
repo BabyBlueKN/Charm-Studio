@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 19;
+export const CLEANUP = 20;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -127,6 +127,8 @@ export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 /** Cleanup 19 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
 const FLATS_FROM = 19;
 export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
+/** Cleanup 20 (2026-12-27): the deep back of an eye may lean (`LeanSizes`): when asked for, and by itself only where the flat one would need support. Nothing in this file changes with it. */
+export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 20;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

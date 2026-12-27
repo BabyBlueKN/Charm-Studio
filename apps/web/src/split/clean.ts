@@ -19,7 +19,7 @@ function supportWords(mm3: number | null): string {
 /** The flat back of a small part, in words; null for one without. */
 export function flatBackWords(c: PartClean | undefined): string | null {
   const back = c?.connectors.find((k) => k.flat);
-  return !back ? null : back.flat === 'seat' ? 'Flat back in a shallow seat' : back.flat === 'glue' ? 'Flat back to glue on' : back.short ? 'Flat back, less deep as there is little room behind it' : 'Deep flat back';
+  return !back ? null : back.flat === 'seat' ? 'Flat back in a shallow seat' : back.flat === 'glue' ? 'Flat back to glue on' : `${back.leanDeg ? 'Slanted back' : back.short ? 'Flat back' : 'Deep flat back'}${back.short ? ', less deep as there is little room behind it' : ''}`;
 }
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {

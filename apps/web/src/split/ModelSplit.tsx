@@ -23,7 +23,7 @@ import { AssistantSection } from './AssistantSection';
 import { ReadySection, useReadyShape } from './ReadySection';
 import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
-import { AutoSection, PrintSection } from './PrintSection';
+import { AutoSection, PrintSection, SlantChoice } from './PrintSection';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
@@ -475,7 +475,8 @@ const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', none: 'none' } as con
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const [clean, setClean] = useState<{ on: boolean; kind: JoinKind | null; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: null, seat: splitterDefaults.clean.seat });
-  const cleanAsk = clean.on ? { fill: true, connector: clean.kind ? CUT_WITH[clean.kind] : 'auto' as const, seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
+  const [slant, setSlant] = useState(false), slants = !!s.choice && !s.choice.groups && clean.on && (!clean.kind || clean.kind === 'taper');
+  const cleanAsk = clean.on ? { fill: true, connector: clean.kind ? CUT_WITH[clean.kind] : 'auto' as const, seat: clean.seat, ...(slants && slant && { slant }) } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
   const [smoothSeams, setSmoothSeams] = useState<boolean>(splitterDefaults.clean.smoothSeam);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -532,6 +533,12 @@ function ObjectSection({ most }: { most: number }) {
             </ul>
           )}
           {picks.length > 0 && cleanChoice(blocked)}
+          {picks.length > 0 && slants && (
+            <details className="more-options">
+              <summary data-testid="clean-more">More options</summary>
+              <SlantChoice on={slant} disabled={blocked} testId="clean-slant" onChange={setSlant} />
+            </details>
+          )}
           {picks.length > 0 && !clean.on && (
             <>
               <NumberField label="Cut deeper" value={two(deep)} min={splitterDefaults.deeper.rangeMm[0]} max={splitterDefaults.deeper.rangeMm[1]} step={0.5} slider={splitterDefaults.deeper.sliderMm} disabled={blocked} testId="choice-deep" onCommit={setDeep} />

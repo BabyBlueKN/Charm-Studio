@@ -31,7 +31,10 @@ describe('words for a clean split', () => {
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: 4, seat: true })).toBe('No connector: no room behind it · flat seat to lie on');
   });
   it('says that a small part got a flat back, and whether it sits in a seat', () => {
-    const flat = (how: 'seat' | 'glue', supportMm3: number): Parameters<typeof connectorLine>[0] => ({ ...plug, supportMm3, connectors: [{ ...plug.connectors[0]!, kind: 'seat', flat: how }] });
+    const flat = (how: 'seat' | 'glue' | 'deep', supportMm3: number, more: object = {}): Parameters<typeof connectorLine>[0] => ({ ...plug, supportMm3, connectors: [{ ...plug.connectors[0]!, kind: 'seat', flat: how, ...more }] });
+    expect(connectorLine(flat('deep', 0))).toBe('Deep flat back · stands on it with no support');
+    expect(connectorLine(flat('deep', 0, { leanDeg: 25 }))).toBe('Slanted back · stands on it with no support');
+    expect(connectorLine(flat('deep', 0, { short: true }))).toBe('Flat back, less deep as there is little room behind it · stands on it with no support');
     expect(connectorLine(flat('seat', 0))).toBe('Flat back in a shallow seat · stands on it with no support');
     expect(connectorLine(flat('glue', 2))).toBe('Flat back to glue on · needs next to no support, under 0.01 cm³');
     expect(cleanWords([flat('seat', 0)], true, true, 0, null)).toBe('Split off. The small part got a flat back, so it lies flat to print.');
