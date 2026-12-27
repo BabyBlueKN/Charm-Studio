@@ -62,10 +62,21 @@ second nothing changes, and the question comes again only after the next change.
 **Undo.** Each tab has its own steps. What comes from the Splitter is one step in the Editor, so Undo there brings the parts from before
 back. A size that comes from the Editor is like a size typed in the Splitter: its steps start there.
 
-**After a reload.** The design that was on screen is opened as it was last stored, in its snapshot or in My designs: the newest of the two
-(`state/newest.ts`, also for a normal start and for a design brought back after a crash). When another window wrote the newest, what is only in the
-snapshot is kept beside it in My designs, and a line says so. When reading takes over a second, a line says that it is being opened. A plate is only
-empty when it was empty before.
+**After a reload.** The design that was on screen is opened as it was last stored, in its snapshot or in My designs (`state/startUp.ts`,
+`state/newest.ts`; also for a normal start and for a design brought back after a crash). The rules, so that no work is lost without a word:
+
+- **Not by the clock.** Every change gets a number that only goes up in a window (`packages/persistence/src/steps.ts`), and a snapshot says up to
+  which number its entry in My designs has everything. Time only decides for snapshots from before there were numbers.
+- **Not sure means both.** When another window or device went on with the same design, both are kept in My designs, and a line says so. A
+  snapshot that is replaced by one of another design is put aside first, unless My designs has all of it.
+- **Not stored is said.** A change counts as stored only after a write that succeeded. When the storage is full, a copy goes to the small store of
+  the browser, My designs is still tried, and a message with "Save a file" stays until a write succeeds. If even the small store is full, the
+  browser asks before the page closes.
+- **Nothing is deleted while the app starts.** Closing or reloading before the design is back leaves everything that is stored as it is.
+- **Another device.** At the start the folder on the computer is asked first, for at most 1.5 seconds. When it answers later with something newer,
+  a message offers it. What is on screen is never replaced by itself.
+
+`state/neverLost.test.ts` tries all of it with whole windows on two devices, in random orders. A plate is only empty when it was empty before.
 
 **The view.** Both tabs use the same cube, Home, Show all, Flat, six sides, plate and colours, at the same place (`ui/ViewCube.tsx`,
 `ui/SixViews.tsx`). The camera goes along with the model. A right drag turns and a middle drag moves in both. A left drag on nothing

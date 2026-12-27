@@ -19,8 +19,13 @@
   the design stays as it is and the split comes in a tab beside it.
 - A page that is reloaded or closed before its design was stored has it again, from My designs. Before, the plate could be empty on a slow
   computer, with the design only in My designs.
-- When the last snapshot and My designs differ at the start, the newest is opened. Before, an older snapshot was opened and then written over a
-  newer one in My designs without a word.
+- Which stored state is opened at the start does not depend on the clock any more. When it is not certain which came later, both are in My designs
+  and a line says so. Before, a clock that was set back could bring an earlier state back over a later one.
+- When the browser's storage is full, a message says at once that the last changes are not saved, with a button to save a file, and it stays until
+  they are. A copy is tried in the browser's small store, and if that is full too, the browser asks before the page closes.
+- Reloading twice quickly, or closing while the app still starts, no longer deletes the stored design.
+- At the start, a newer state from another device is opened, or offered when that device answers late.
+- A new design whose storing failed could be written over the design of the tab before it. It is kept apart now.
 - GitHub runs the app's browser tests in 7 groups instead of 6: one took 42 of its 45 minutes on main, and ran out of time here.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
@@ -59,6 +64,12 @@ it, and all pass now. `ownSettings.test.ts` fails when a mesh part gets a field 
 On GitHub's slow computers the 3D Editor was once empty after a reload. What was lost there could not be seen; three ways that lead to it are
 closed: a snapshot still being written as the page closes, a page of before that is still closing, and a snapshot that is not there. Each has a
 test that fails on the code before. `newest.test.ts` tries which of the two states is opened, also with another window.
+
+After a fifth review `neverLost.test.ts` runs whole windows of the app on two devices with a folder between them, in random orders: changes, a full
+storage, a clock that jumps both ways, a slow or missing connection, tabs, reloading (also twice), closing and deleting. 1,200 orders passed; 60 of
+them are in the normal run, as each needs memory. On the code before, 8 of its 10 groups and 8 of 9 direct tests fail. It found two more ways
+to lose work, both repaired: a new design written over the one of the tab before, and a copy not offered after a crash because an empty one was newer.
+The kernel and the folder on the computer are stand-ins there. A state that was undone by hand counts as given up.
 
 Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
