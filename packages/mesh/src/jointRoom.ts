@@ -84,8 +84,8 @@ const WEDGE_COS = 0.8, WEDGE_SHARE = 1.25;
 const PLACE_MM = 0.8, ENOUGH_MM2 = 60000, COARSE = 100000;
 /** So many corners of a grid and steps of a tool at most at once, about 300 MB with all that belongs to them: enough for a joint of 11 cm each way. One that needs more goes tile by tile, each so large, mm. */
 const MOST_CELLS = 1.2e7, MOST_STEPS = 8e6, TILE_MM = 32;
-/** Tiles reach this far into each other, mm, and see so much more around: further than one place has a say in the gap at another. Each goes a hair deeper than the last, so that no two surfaces lie in one another. */
-const OVER_MM = 1, AROUND_MM = 3.5, HAIR_DEEP_MM = 0.001;
+/** Tiles reach this far beyond a step of the tool into each other, mm, as the tool of each closes within the last step before its edge and is thin there; and they see so much more around: further than one place has a say in the gap at another. Each goes a hair deeper than the last, so that no two surfaces lie in one another. */
+const OVER_MM = 0.3, AROUND_MM = 3.5, HAIR_DEEP_MM = 0.001;
 /** A tile that is nowhere near skin that is seen has cells so many times as large: its gap is even, and the rim is not touched there. Its steps stay, or the thin tool would get holes. */
 const COARSER_CELL = 2;
 /** The tool of a tile is this exact, mm, and loses corners that change it by less; less exact where the tile is nowhere near skin that is seen. */
@@ -340,6 +340,12 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     if (lean < WEDGE_COS && seam && seam.nearest(from[0], from[1], from[2], WEDGE_SHARE * sizes.wallMm) < WEDGE_SHARE * sizes.wallMm) return { mm: PLENTY_MM, far: true };
     return { mm: 2 * mm - sizes.wallMm, far: true };
   };
+  /** A fold no thicker than a flake where the tools of two tiles cross, over a wall that was more than thick enough for all of the room: it holds nothing. */
+  const foldAt = (q: Vec3, mm: number): boolean => {
+    if (mm >= THIN_MM || tiles.length < 2) return false;
+    const [, t] = wall.near(q[0], q[1], q[2], most + 0.5);
+    return t >= 0 && thick(q, normalOf(behind.positions, behind.indices, t).map((v) => -v) as Vec3) > sizes.wallMm + 2 * most;
+  };
   /** Where what was made has a wall thinner than it may be that was carved: places between those looked at first, in folds and at narrow bridges. */
   const bitten = (made: Local): { at: Vec3[]; mm2: number } => {
     const list = within(made, wide, () => true), mesh = only(made, list), now: Behind = { tree: new TriTree(mesh.positions, mesh.indices), mesh, hidden: (t) => { const from = made.source[list[t]!]!; return from < 0 || rest.source[from] === -1; } }, at: Vec3[] = [];
@@ -361,7 +367,11 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
         return;
       }
       const out = normalOf(mesh.positions, mesh.indices, t).map((v) => -v) as Vec3;
-      for (const { at: q, mm2: a } of pieces(mesh.positions, mesh.indices, t, PLACE_MM)) if (wall.nearest(q[0], q[1], q[2], BITTEN_MM) >= BITTEN_MM && thick(q, out, now) < sizes.wallMm - BITTEN_MM) { at.push(q); mm2 += a; }
+      for (const { at: q, mm2: a } of pieces(mesh.positions, mesh.indices, t, PLACE_MM)) {
+        if (wall.nearest(q[0], q[1], q[2], BITTEN_MM) < BITTEN_MM) continue;
+        const mm = thick(q, out, now);
+        if (mm < sizes.wallMm - BITTEN_MM && !foldAt(q, mm)) { at.push(q); mm2 += a; }
+      }
     });
     return { at, mm2 };
   };
@@ -556,7 +566,7 @@ function tilesOf({ positions: p, indices: x, source }: SourcedMesh, box: Box, st
     for (let c = lo[2]!; c <= hi[2]!; c++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let a = lo[0]!; a <= hi[0]!; a++) at.set(`${a},${b},${c}`, [a, b, c]);
   }
   return [...at.values()].map((i): Tile => {
-    const own = [...i.map((v, k) => box[k]! + v * TILE_MM - OVER_MM / 2), ...i.map((v, k) => box[k]! + (v + 1) * TILE_MM + OVER_MM / 2)] as Box, around = own.map((v, k) => (k < 3 ? v - AROUND_MM : v + AROUND_MM)) as Box;
+    const own = [...i.map((v, k) => box[k]! + v * TILE_MM - step - OVER_MM), ...i.map((v, k) => box[k]! + (v + 1) * TILE_MM + step + OVER_MM)] as Box, around = own.map((v, k) => (k < 3 ? v - AROUND_MM : v + AROUND_MM)) as Box;
     return { own, box: around, deeper: HAIR_DEEP_MM * i.reduce((s, v, k) => s + (Math.abs(v) % 2) * 2 ** k, 0), list: within({ positions: p, indices: x }, around, (t) => source[t] === -1) };
   });
 }

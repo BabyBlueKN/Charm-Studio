@@ -286,6 +286,14 @@ describe('large joints', () => {
     const all = depths(r.mesh, 170, 150, 45);
     expect([Math.min(...all) > S.flatMm - 0.04, Math.max(...all) < S.flatMm + 0.02]).toEqual([true, true]);
   }, 300000);
+  it('the inside of a large bowl has room right across the edges of the tiles', () => {
+    const { Manifold: M } = engine, ball = M.sphere(80, 320), side = (m: Manifold): SourcedMesh => { const g = meshOf(m); return { ...g, source: Int32Array.from(pick(g, (c) => Math.abs(Math.hypot(...c) - 80) < 0.6), (v, t) => (v ? -1 : t)) }; };
+    const part = side(ball), rest = side(M.cube([192, 192, 128], true).translate([0, 0, -48]).subtract(ball)), r = make({ part, rest, way: [0, 0, 1] }), m = measure({ part, rest: r.mesh, way: [0, 0, 1] });
+    expect(r.why).toBeNull();
+    expect(m.insideMm).toBeGreaterThan(0.35);
+    // Where the tools of two tiles cross, a fold of a few thousandths was taken for a thin wall, and the place around it was left snug.
+    expect(m.touchInsideMm).toBeGreaterThan(0.2);
+  }, 600000);
 });
 
 describe('no room is lost without a word', () => {

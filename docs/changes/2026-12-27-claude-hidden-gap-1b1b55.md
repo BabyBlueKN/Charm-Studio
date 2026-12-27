@@ -22,13 +22,15 @@ New tests cover flat, bent, tapered, pulled and band cuts: gap at the rim and in
 
 Least wall: beside a 0.85 mm wall the first version left 0.72 mm; now 0.85 mm stays. What was made is measured again from both sides, and is made once more where a wall under 0.8 mm was still touched, so that a groove 0.12 mm wide is found as well. A sheet 0.25 mm thin over a slit of 0.05 mm that belongs to the model is not touched. These tests fail on the first version.
 
-Even room: a flat face of 150 mm made of two triangles touched inside at 0.12 mm; now it has 0.20 mm everywhere. Large joints: a bar of 1500 by 60 mm, leaning, came out closed with 0.19 to 0.20 mm inside, in 211 s of processor time and at most 0.9 GB for all of the program.
+Even room: a flat face of 150 mm made of two triangles touched inside at 0.12 mm; now it has 0.20 mm everywhere. Large joints: a bar of 1500 by 60 mm, leaning, came out closed with 0.19 to 0.20 mm inside, in 211 s of processor time and at most 0.9 GB for all of the program. In a bowl of 160 mm, worked on in blocks, a few places at the edges of the blocks had stayed snug, one of them wholly: now nothing inside touches before 0.29 mm, in 132 s and 1.0 GB. A bowl of 500 mm took 4.8 GB and is NOT covered: that is more than a browser may give.
 
 On six local figures at print size, 105 joints were measured before and after. 42 got room, 2 had nowhere for it, and the rest were too small or are pressed in, both as before. None failed. On the one figure measured with both versions, spots thinner than 0.8 mm that were carved fell from 10.2 to 0.3 mm2. On all six together 10 mm2 are left, at most 1.5 mm2 in one joint and 0.03 to 0.1 mm deep where looked at: nearly all of it the pointed edge right at a seam, where skin and joint face run together and every part tapers to nothing. The check leaves that edge out; elsewhere at most 0.05 mm2 is left in a joint, or it gets no room.
 
 A part that lies on its joint while it prints keeps that face flat, and the other part gives the room. On one local figure the first layer of that part stays 950 mm2, as split; with the room cut out of that part instead it would shrink to 304 mm2 (calculated, not sliced).
 
 Support that only touches: one part printed both ways has the same hidden faces to 0.03 mm, with 0.20 mm of room either way, also where the support has to be joined after all. A part asked for in a form the room was not made for is refused, not saved snug. Both tests fail without the fix.
+
+A thin edge that would come loose no longer costs the whole joint its room, only its own place. A joint that stays snug for a good part is counted by what was made, and the message says so; that test fails without the fix. Both were found when two figures were cut from start to end; the saved joints of these were then made again with the fixes, the whole cuts were not. In those cuts the room took 38 of 1,155 s and 43 of 1,098 s of processor time.
 
 The added processor time is 33 to 190 s for a figure, measured joint by joint on finished parts; the cuts of such a figure take 850 to 3,500 s.
 
