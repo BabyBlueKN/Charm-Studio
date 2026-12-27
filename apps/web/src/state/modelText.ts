@@ -50,17 +50,26 @@ function working(): NonNullable<typeof worker> {
   over.catch(() => undefined);
   return (worker = { it, api: Comlink.wrap<OnModelApi>(it), over, stop: () => { it.terminate(); worker = null; read.clear(); end(new Stopped()); } });
 }
-/** What the worker is at, the oldest first. */
-const asked = new Set<object>();
-async function ask<T>(job: (api: Comlink.Remote<OnModelApi>) => Promise<T>): Promise<T> {
-  const w = working(), mark = {};
+/** What the worker was asked and has not answered. `reads`: a model being read, which what comes next needs as well. */
+interface Asked { reads: boolean; left: boolean }
+const asked = new Set<Asked>();
+/** The worker was stopped because of something else: this is still wanted, and can be asked again. */
+class AskAgain extends Stopped {}
+async function ask<T>(job: (api: Comlink.Remote<OnModelApi>) => Promise<T>, reads = false): Promise<T> {
+  const w = working(), mark: Asked = { reads, left: false };
   asked.add(mark);
-  try { return await Promise.race([job(w.api), w.over]); } finally { asked.delete(mark); }
+  try { return await Promise.race([job(w.api), w.over]); } catch (e) { throw e instanceof Stopped && !mark.left ? new AskAgain() : e; } finally { asked.delete(mark); }
 }
-/** Nobody waits any more for what the worker is at. It is let finish, which mostly is soon and saves reading the model again; what goes on and on is stopped. */
-function letGo(): void {
-  const [mark] = asked, w = worker;
-  if (mark) setTimeout(() => { if (asked.has(mark) && worker === w) w?.stop(); }, D.stopAfterMs);
+/**
+ * Nobody waits any more for what the worker was asked until now. It is let finish, which mostly is soon and saves reading the model again; when
+ * any of it is still not done after a while, the worker is stopped. `all`: also a model being read, when nothing comes next that needs it.
+ */
+function letGo(all: boolean): void {
+  const marks = [...asked].filter((m) => !m.left && (all || !m.reads));
+  if (!marks.length) return;
+  for (const m of marks) m.left = true;
+  const w = worker;
+  setTimeout(() => { if (worker === w && marks.some((m) => asked.has(m))) w?.stop(); }, D.stopAfterMs);
 }
 
 /** Goes up with every undo, redo and opened design: what was planned before that is not put into the design any more. */
@@ -76,11 +85,11 @@ async function load(id: NodeId): Promise<string> {
   const p = docStore.project, n = p.nodes[id], of = stateOf(p, id), had = read.get(id);
   if (!n) throw new Stopped();
   if (had && same(had.of, of)) { await had.ready; return had.key; }
-  const key = newId(), ready = n.kind === 'mesh' ? ask((w) => w.mesh(key, n)) : (async () => {
+  const key = newId(), ready = n.kind === 'mesh' ? ask((w) => w.mesh(key, n), true) : (async () => {
     const still = { ...p, nodes: { ...p.nodes, [id]: { ...n, transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] } } } } as Project;
     const [mesh] = await kernel.exportMeshes(still, [id]);
     if (!mesh) throw new Error('This part has no surface yet.');
-    await ask((w) => w.solid(key, mesh.positions, mesh.indices));
+    await ask((w) => w.solid(key, mesh.positions, mesh.indices), true);
     return true;
   })();
   read.clear(); // the worker keeps two; one here is enough to be sure that it still has it
@@ -100,7 +109,7 @@ async function living(id: NodeId): Promise<WantedText[]> {
  * meanwhile, it is made again on the part as it is then. After an undo, a redo or another design nothing is put in. False then.
  */
 async function make(id: NodeId, plan: number, list: (now: WantedText[]) => WantedText[] | null, put: (made: TextedPart, list: WantedText[]) => void): Promise<boolean> {
-  for (let go = 0; go < 5; go++) {
+  for (let go = 0; go < 5; go++) try {
     const now = await living(id), of = stateOf(docStore.project, id), had = read.get(id), node = docStore.project.nodes[id];
     if (plan !== turn || !node) return false;
     if (!had || !same(had.of, of)) continue;
@@ -113,7 +122,7 @@ async function make(id: NodeId, plan: number, list: (now: WantedText[]) => Wante
     // Its own letters are the only thing that changed: the model under them is what was read.
     if (made.texted) read.set(id, { of: stateOf(docStore.project, id), key: had.key, ready: Promise.resolve(true) });
     return true;
-  }
+  } catch (e) { if (!(e instanceof AskAgain)) throw e; }
   throw new Error('The part keeps changing, so the text could not be made. Try it again.');
 }
 
@@ -217,7 +226,7 @@ export function openText(id: NodeId, textId: string): void {
 /** Done with this text: what is still waiting goes into the design first. */
 export function finish(): void {
   const s = get();
-  if (s.draft && s.pending && s.nodeId) { clearTimeout(timer); void commit(); }
+  if (s.draft && s.pending && s.nodeId) { clearTimeout(timer); void commit(); } else if (s.draft) letGo(true);
   if (s.draft && s.draft.drawing === undefined) words = { ...s.draft.text, content: words?.content ?? 'Text' };
   set({ ...CLOSED });
 }
@@ -308,7 +317,9 @@ async function refreshShown(): Promise<void> {
       again = false;
       const { draft, nodeId, pending } = get();
       if (!draft || !nodeId || !draft.regions.length) return;
-      const key = await load(nodeId), { colour: _, ...outline } = draft, shown = await ask((w) => w.show(key, outline, pending));
+      const key = await load(nodeId), { colour: _, ...outline } = draft;
+      if (get().draft?.id !== draft.id) { again = !!get().draft; continue; } // closed while the model was read
+      const shown = await ask((w) => w.show(key, outline, pending));
       if (get().draft?.id !== draft.id) { again = !!get().draft; continue; }
       // No room there: the letters that were there last go along, so that there is something to hold.
       set({ problems: shown.problems, ...((shown.indices.length || !get().shown) && { shown: { ...shown, of: draft } }) });
@@ -326,7 +337,7 @@ let making: Promise<void> = Promise.resolve();
 function commit(): Promise<void> {
   const { draft, nodeId, error } = get(), key = step, plan = turn;
   if (!draft || !nodeId || !draft.regions.length || error) return Promise.resolve();
-  letGo();
+  letGo(false);
   return (making = making.then(async () => {
     if (plan !== turn) return;
     try {
@@ -360,7 +371,7 @@ export function deleteText(id: NodeId, textId: string): void {
   const plan = turn;
   clearTimeout(timer);
   set({ ...CLOSED });
-  letGo();
+  letGo(false);
   making = making.then(async () => {
     try {
       await make(id, plan, (now) => (now.some((t) => t.id === textId) ? now.filter((t) => t.id !== textId) : null), (made, left) => {
@@ -412,7 +423,7 @@ export const stops = (problems: readonly TextProblem[]): boolean => problems.som
 // Whatever happens to the design from elsewhere wins: undo, another design, the part or its selection gone.
 docStore.subscribe((p, kind) => {
   const s = get();
-  if (kind !== 'edit') { turn++; letters++; letGo(); clearTimeout(timer); }
+  if (kind !== 'edit') { turn++; letters++; letGo(kind === 'load'); clearTimeout(timer); }
   if (kind === 'load') { read.clear(); set({ ...CLOSED }); words = null; return; }
   if (s.draft && s.nodeId && kind !== 'edit') {
     const now = textsOf(p.nodes[s.nodeId]).find((t) => t.id === s.draft!.id);

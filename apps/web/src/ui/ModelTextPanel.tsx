@@ -17,7 +17,7 @@ import { HelpMark } from './HelpMark';
 import { NumberField } from './NumberField';
 import './textOnModel.css';
 
-const PROBLEMS: Record<Exclude<TextProblem, 'thin' | 'edge'>, string> = {
+const PROBLEMS: Record<Exclude<TextProblem, 'thin' | 'edge' | 'between'>, string> = {
   'no-room': 'There is not enough room here: the surface ends or folds back under the text. Move it, or make it smaller.',
   sharp: 'The surface bends too sharply here. Move the text to a smoother place, or make it smaller.',
   through: 'The text would come out on the other side, or cut into something behind it. Make it less deep, or move it.',
@@ -69,7 +69,7 @@ export function ModelTextPanel() {
       {error && <div className="notice issue issue-error" role="alert" data-testid="text-on-error"><p>{error}</p></div>}
       {!error && problems.map((p) => (
         <div key={p} className={`notice issue ${STOP.includes(p) ? 'issue-error' : 'issue-warning'}`} role={STOP.includes(p) ? 'alert' : undefined} data-testid={`text-on-${p}`}>
-          <p>{p === 'thin' ? `Less than ${L.len(D.leastWallMm)} would be left behind the text, and it would break. Make it less deep, or move it.` : p === 'edge' ? `Less than ${L.len(D.leastWallMm)} is left between a letter and an edge beside it. That thin rim may break. Move the text a little.` : PROBLEMS[p]}{STOP.includes(p) && saved ? ' Until then it stays as it was.' : ''}</p>
+          <p>{p === 'thin' ? `Less than ${L.len(D.leastWallMm)} would be left behind the text, and it would break. Make it less deep, or move it.` : p === 'edge' ? `Less than ${L.len(D.leastWallMm)} is left between a letter and an edge beside it. That thin rim may break. Move the text a little.` : p === 'between' ? `Less than ${L.len(D.leastWallMm)} is left between two letters, or inside one. Such a thin wall may break. Make the text larger, or put more space between the letters.` : PROBLEMS[p]}{STOP.includes(p) && saved ? ' Until then it stays as it was.' : ''}</p>
         </div>
       ))}
       {!error && !stop && thin && (

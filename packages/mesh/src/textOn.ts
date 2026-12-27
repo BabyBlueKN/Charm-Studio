@@ -10,8 +10,8 @@ import type { TriMesh, Vec3 } from './types';
 import { across, cornersOfFace, cross, dot, faceAt, faceNormal, flatMap, pointAt, sub, textFrame, textSurface, unit, weightsOn, type FlatBox, type FlatMap, type TextPlace, type TextSurface } from './textOnMap';
 import { LETTER, NoRoom, ringArea, SKIN, SkinCut, WALL, within, type Ring2, type Vec2 } from './textOnCut';
 import type { Engine } from './engine';
-import { letterSolid, withLetterSolid, type Built, type LetterSolid } from './textOnSolid';
-import { isSliver, TOUCH_MM, wallBehind, wallBetween, type Tri } from './textOnWalls';
+import { letterSolid, settle, withLetterSolid, type Built, type LetterSolid } from './textOnSolid';
+import { isSliver, TOUCH_MM, closeToEdge, thinBetween, wallBehind, wallBetween, type Tri } from './textOnWalls';
 
 export { textSurface, type TextPlace, type TextSurface } from './textOnMap';
 
@@ -57,11 +57,11 @@ export interface TextOn extends TextPlace {
  * bend. The next four are found on the finished shape: `through`: a sunken text comes out on the other side, or cuts into something there;
  * `thin`: less than `leastWallMm` is left behind it; `hits`: raised letters pass through something else; `tangled`: the sides of the letters
  * pass through each other or the skin at their foot, and could not be made without. Those six are not made.
- * `stretched`, `edge` (less than `leastWallMm` is left between the side of a sunken letter and an edge of the model beside it), `covered` (the
+ * `stretched`, `between` (less than `leastWallMm` is left between two letters of a sunken text, or between the arms of one), `edge` (less than `leastWallMm` is left between the side of a sunken letter and an edge of the model beside it), `covered` (the
  * letters come close to something beside them) and `fold` (a letter hangs over a fold that turns under itself, so that its side has to reach
  * in there or is uneven) are made, and said.
  */
-export type TextProblem = 'no-room' | 'sharp' | 'through' | 'thin' | 'hits' | 'tangled' | 'stretched' | 'edge' | 'covered' | 'fold';
+export type TextProblem = 'no-room' | 'sharp' | 'through' | 'thin' | 'hits' | 'tangled' | 'stretched' | 'between' | 'edge' | 'covered' | 'fold';
 export const TEXT_STOPS: readonly TextProblem[] = ['no-room', 'sharp', 'through', 'thin', 'hits', 'tangled'];
 
 export interface TextOnMade {
@@ -307,7 +307,11 @@ function judge(s: TextSurface, { cut, spot, maps }: Laid, { made, kind, owner }:
   const idx = Uint32Array.from(near), tree = new TriTree(pos, idx), rounding = 4 * roundingOf(pos), mine = (t: number): boolean => t < n && owner[t]! >= 0;
   // Which triangles are the skin round a text: there its sides stand in the pleats.
   const round = maps.map((m) => new Set(m?.faces)), isOwn = (t: number, i: number): boolean => (t < n ? owner[t] === i || (owner[t]! < 0 && round[i]!.has(made.from[t]!)) : round[i]!.has(olds[t - n]!));
-  for (const c of crossings(pos, idx, mine, Infinity, tree)) if (c.depthMm > rounding) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t)) {
+  let met = crossings(pos, idx, mine, Infinity, tree);
+  // What rounding alone did between a text and the skin it stands on is put right. Everything else that is left counts, however little it is.
+  const slight = met.filter((c) => c.depthMm <= rounding && (mine(c.a) ? isOwn(c.b, owner[c.a]!) : isOwn(c.a, owner[c.b]!)));
+  if (slight.length && slight.length === met.length && settle(pos, idx, tree, slight, (v) => v >= base / 3, rounding / 2)) { made.points.set(pos.subarray(base)); met = []; }
+  for (const c of met) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t)) {
     const i = owner[t]!;
     found[i]!.add(isOwn(o, i) ? 'tangled' : texts[i]!.raised ? 'hits' : 'through');
   }
@@ -341,8 +345,11 @@ function judge(s: TextSurface, { cut, spot, maps }: Laid, { made, kind, owner }:
       } else if (!found[i]!.has('edge') && wallBehind(tree, corner, c, out, least, 0.7, (o) => mine(o) || (!!maps[i]?.even && isOwn(o, i)) || [0, 1, 2].some((k) => [0, 1, 2].some((q) => idx[3 * f + k] === idx[3 * o + q]))) < least) found[i]!.add('edge');
       if (beside && !found[i]!.has('thin') && wallBetween(beside, besideAt, c, least)) found[i]!.add('thin');
     }
+    const sides = cut.faces.flatMap((f) => (f.text === i && f.seat ? [{ a: spot(f.a), b: spot(f.b), deepA: spot(f.seat.lifted), deepB: spot(f.c), seat: f.seat }] : []));
+    if (!found[i]!.has('edge') && closeToEdge(sides, tree, corner, least, (o) => mine(o) || (!!maps[i]?.even && isOwn(o, i)))) found[i]!.add('edge');
+    if (thinBetween(sides, ringsOf(t).map((r) => ({ round: r.reduce((a, p, k) => a + Math.hypot(r[(k + 1) % r.length]![0] - p[0], r[(k + 1) % r.length]![1] - p[1]), 0), edges: r.length, island: ringArea(r) < 0 })), least)) found[i]!.add('between');
     // A thin rim beside a letter is worth a word only where the text is made at all. The flanks of the pleats it stands in are not one.
-    if (found[i]!.has('thin') || found[i]!.has('through')) found[i]!.delete('edge');
+    if (found[i]!.has('thin') || found[i]!.has('through')) for (const p of ['edge', 'between'] as const) found[i]!.delete(p);
   });
   // Too thin between two texts is so for both, whichever of them was looked at more closely.
   return found.flatMap((f, text) => [...f].map((problem) => ({ text, problem })));

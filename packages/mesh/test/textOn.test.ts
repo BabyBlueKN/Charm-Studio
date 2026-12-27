@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { modelTextDefaults as D } from '@charm-studio/defaults';
 import { checkMesh, loadEngine, makeTexts, showText, textAt, textSurface, turnFor, volume, withTexts, type Engine, type TextOn, type TextOnMade, type TextOnSizes, type TriMesh, type Vec3 } from '../src/index';
+import { crossings } from '../src/crossings';
 import { toTriangle, TriTree } from '../src/tree';
 import { box, sphere } from './shapes';
 
@@ -9,6 +10,8 @@ const sizes: TextOnSizes = { ...D, ...D.map };
 const circle = (x: number, y: number, r: number, n = 40, back = false): [number, number][] => Array.from({ length: n }, (_, i) => { const a = ((back ? -1 : 1) * 2 * Math.PI * i) / n; return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
 const rect = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const LETTERS = [{ outer: circle(-3, 0, 3), holes: [circle(-3, 0, 1.6, 30, true)] }, { outer: rect(2, -3, 1.4, 4), holes: [] }, { outer: rect(2, 2, 1.4, 1.4), holes: [] }];
+/** Whether a corner of one outline lies in the other. */
+const inside = (a: [number, number][], b: [number, number][]): boolean => a.some(([x, y]) => b.reduce((odd, [px, py], i) => { const [qx, qy] = b[(i + 1) % b.length]!; return (py > y) !== (qy > y) && x < px + ((qx - px) * (y - py)) / (qy - py) ? !odd : odd; }, false));
 const AREA = LETTERS.reduce((a, g) => { const s = (r: [number, number][]) => Math.abs(r.reduce((k, p, i) => { const q = r[(i + 1) % r.length]!; return k + p[0] * q[1] - p[1] * q[0]; }, 0) / 2); return a + s(g.outer) - g.holes.reduce((k, h) => k + s(h), 0); }, 0);
 const text = (point: Vec3, normal: Vec3, more: Partial<TextOn> = {}): TextOn => ({ regions: LETTERS, point, normal, turnDeg: 0, raised: true, depthMm: 0.8, letterMm: 8, ...more });
 
@@ -313,6 +316,58 @@ describe('text on a model', () => {
     expect(count.made).toBeGreaterThan(tries / 5);
     expect(count.refused).toBeGreaterThan(tries / 5);
     expect(count.close).toBeGreaterThan(tries / 30);
+  }, 60_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
+  // The third review, 2026-12-27: thin walls inside one text, corners that point at an edge, and touches smaller than rounding went by without a word.
+  const two = (gap: number): TextOn['regions'] => [{ outer: rect(-3 - gap / 2, -2, 3, 4), holes: [] }, { outer: rect(gap / 2, -2, 3, 4), holes: [] }], fresh = (base: TriMesh, made: TextOnMade): number => { const all = withTexts(base, made); return crossings(all.positions, all.indices).length; };
+  it('says when a thin wall is left between two sunken places of one text, and not what every letter has', () => {
+    const said = (regions: TextOn['regions'], raised = false) => problems(makeTexts(box(40, 10, 20), [text([20, 0, 10], [0, -1, 0], { regions, raised, depthMm: 0.6 })], sizes, engine));
+    for (const gap of [0.1, 0.3, 0.5, 0.79]) expect(said(two(gap)), String(gap)).toEqual(['between']);
+    expect(said(two(0.81))).toEqual([]);
+    expect(said(two(0.3), true)).toEqual([]); // a gap between raised letters is air
+    // One outline that comes back beside itself, as in an "n", and a pin of 0.5 mm in the middle of an "o".
+    const n = (gap: number): TextOn['regions'] => [{ outer: [[-2, -3], [-gap / 2, -3], [-gap / 2, 1], [gap / 2, 1], [gap / 2, -3], [2, -3], [2, 3], [-2, 3]], holes: [] }];
+    expect(said(n(0.4))).toEqual(['between']);
+    expect(said(n(0.9))).toEqual([]);
+    expect(said([{ outer: circle(0, 0, 3), holes: [circle(0, 0, 0.25, 24, true)] }])).toEqual(['between']);
+    expect(said([{ outer: circle(0, 0, 3), holes: [circle(0, 0, 0.5, 24, true)] }])).toEqual([]);
+    // The tip of the skin inside a "v", pointed or round, gets thin in every letter of that kind.
+    expect(said([{ outer: [[-2, 3], [-3.2, 3], [-0.6, -3], [0.6, -3], [3.2, 3], [2, 3], [0, -1.5]], holes: [] }])).toEqual([]);
+    expect(said([{ outer: [[-2, 3], [-3.2, 3], [-0.6, -3], [0.6, -3], [3.2, 3], [2, 3], [0.15, -1.2], [0, -1.27], [-0.15, -1.2]], holes: [] }])).toEqual([]);
+  });
+  it('says when a corner of a sunken letter comes close to an edge of the model, whichever way its sides face', () => {
+    const said = (rim: number) => problems(makeTexts(box(40, 10, 20), [text([35, 0, 10], [0, -1, 0], { regions: [{ outer: [[0, -3], [5 - rim, 0], [0, 3]], holes: [] }], raised: false, depthMm: 0.6 })], sizes, engine));
+    for (const rim of [0.2, 0.5, 0.79]) expect(said(rim), String(rim)).toEqual(['edge']);
+    expect(said(0.81)).toEqual([]);
+  });
+  it('lets no raised letter touch another body, by however little', () => {
+    const made = (off: number) => { const base = joined([box(40, 10, 20), moved(box(4, 4, 4), [18, -off - 4, 8])]), m = makeTexts(base, [text([20, 0, 10], [0, -1, 0], { regions: [{ outer: rect(-3, -3, 6, 6), holes: [] }], depthMm: 0.6 })], sizes, engine); return [problems(m), fresh(base, m)] as const; };
+    for (const off of [0.59998, 0.59999, 0.5999, 0.5]) { expect(made(off)[0], String(off)).toContain('hits'); expect(made(off)[1]).toBe(0); }
+    expect(made(0.601)[0]).not.toContain('hits');
+  });
+  it('random neighbours: two sunken places in one text, corners beside edges, and a second body close by, each measured apart from the program', () => {
+    let seed = 11;
+    const random = (a: number, b: number): number => { seed = (seed * 16807) % 2147483647; return a + ((b - a) * seed) / 2147483647; }, tries = Number(process.env['TEXT_TRIES'] ?? 60), count = { between: 0, edge: 0, hits: 0, free: 0 };
+    type P2 = [number, number];
+    const turned = (r: P2[], a: number, [x, y]: P2): P2[] => r.map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)]), toLine = ([x, y]: P2, [a, b]: P2, [c, d]: P2): number => { const k = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return Math.hypot(x - a - k * (c - a), y - b - k * (d - b)); };
+    const apart = (a: P2[], b: P2[]): number => Math.min(...[[a, b], [b, a]].flatMap(([p, q]) => p!.flatMap((v) => q!.map((w, i) => toLine(v, w, q![(i + 1) % q!.length]!)))));
+    const shape = (): P2[] => (random(0, 1) < 0.5 ? rect(-1.5, -1, 3, 2) : [[-1.4, -1.2], [1.8, 0], [-1.4, 1.2]]);
+    for (let go = 0; go < tries; go++) {
+      const depthMm = random(0.3, 1.2), about = `go ${go}`;
+      if (go % 3 === 2) {
+        const off = depthMm + (go % 2 ? random(-3e-5, 3e-5) : random(-0.3, 0.3)), base = joined([box(40, 10, 20), moved(box(4, 4, 4), [18 + random(-1, 1), -off - 4, 8])]), m = makeTexts(base, [text([20, 0, 10], [0, -1, 0], { regions: [{ outer: turned(shape(), random(0, 6), [0, 0]), holes: [] }], depthMm })], sizes, engine);
+        expect(fresh(base, m), about).toBe(0);
+        if (off < depthMm - 1e-6) { expect(problems(m), about).toContain('hits'); count.hits++; } else if (off > depthMm + 1e-5) { expect(problems(m), about).not.toContain('hits'); count.free++; }
+        continue;
+      }
+      // Beside each other in the middle, or one of them close to the right side of the box.
+      const a = turned(shape(), random(0, 6), [0, 0]), b = turned(shape(), random(0, 6), [random(2, 4), random(-2, 2)]), gap = apart(a, b), right = Math.max(...a.map((p) => p[0])), rim = go % 3 ? random(0.1, 1.5) : 9;
+      if (go % 3 === 0 && (gap < 0.05 || a.some((p) => toLine(p, b[0]!, b[1]!) < 0.05) || inside(a, b) || inside(b, a))) continue;
+      const m = makeTexts(box(40, 10, 20), [text([go % 3 ? 40 - rim - right : 20, 0, 10], [0, -1, 0], { regions: go % 3 ? [{ outer: a, holes: [] }] : [{ outer: a, holes: [] }, { outer: b, holes: [] }], raised: false, depthMm })], sizes, engine), least = go % 3 ? rim : gap, name = go % 3 ? 'edge' : 'between';
+      expect(fresh(box(40, 10, 20), m), about).toBe(0);
+      if (least < 0.798) { expect(problems(m), `${about} ${least}`).toContain(name); count[name]++; } else if (least > 0.802) { expect(problems(m), `${about} ${least}`).toEqual([]); count.free++; }
+    }
+    console.info(`${tries} random neighbours: ${JSON.stringify(count)}`);
+    for (const k of ['between', 'edge', 'hits', 'free'] as const) expect(count[k], k).toBeGreaterThan(tries / 30);
   }, 60_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
   it('is refused where a raised letter runs into something in front of the surface', () => {
     // An arm of 2 x 2 mm in front of the wall, held at the top, 0.3 mm or 1 mm away from it.

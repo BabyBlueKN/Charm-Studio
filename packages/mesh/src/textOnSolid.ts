@@ -5,6 +5,8 @@
  */
 import { isFatal, withSolids, type Engine } from './engine';
 import { connect } from './topology';
+import { crossingDepth } from './crossings';
+import type { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 import { cross, sub } from './textOnMap';
 import { LETTER, SKIN, WALL } from './textOnCut';
@@ -108,4 +110,42 @@ export function withLetterSolid(engine: Engine, base: TriMesh, built: Built, tex
     made: { drop: Uint32Array.from(drop).sort(), points: Float32Array.from(points), faces: Uint32Array.from(rows.flatMap((r) => [r.a, r.b, r.c])), from: Uint32Array.from(rows, (r) => r.from), text: Int32Array.from(rows, (r) => r.text) },
     kind: Uint8Array.from(rows, (r) => r.kind), owner: Int32Array.from(rows, (r) => r.owner),
   };
+}
+
+/**
+ * Coordinates are kept with about seven digits. Where a side meets the skin at a very flat angle, rounding alone can push an edge through its
+ * neighbour by a millionth of a millimetre. No crossing is let be: the new corners there are moved by as little as that, by no more than
+ * `most`, until nothing passes through anything. `pos` is changed. False when it cannot be done. `free`: corners that may move.
+ */
+export function settle(pos: Float32Array, idx: Uint32Array, tree: TriTree, pairs: readonly { a: number; b: number }[], free: (v: number) => boolean, most: number): boolean {
+  const at = new Map<number, number[]>(), home = new Map<number, number[]>(), todo = [...pairs];
+  let seed = 7;
+  const random = (): number => { seed = (seed * 16807) % 2147483647; return (2 * seed) / 2147483647 - 1; };
+  const round = (v: number): number[] => {
+    if (!at.size || !at.has(v)) { const l: number[] = []; for (let i = 0; i < idx.length; i++) if (idx[i] === v) l.push((i / 3) | 0); at.set(v, l); home.set(v, [...pos.subarray(3 * v, 3 * v + 3)]); }
+    return at.get(v)!;
+  };
+  const crossed = (v: number): [number, number][] => {
+    const out: [number, number][] = [], pad = 4 * most;
+    for (const t of round(v)) {
+      const c = [0, 1, 2].map((k) => 3 * idx[3 * t + k]!), lo = [0, 1, 2].map((d) => Math.min(...c.map((q) => pos[q + d]!)) - pad), hi = [0, 1, 2].map((d) => Math.max(...c.map((q) => pos[q + d]!)) + pad);
+      tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (u) => { if (u !== t && crossingDepth(pos, idx, t, u) > 0) out.push([t, u]); });
+    }
+    return out;
+  };
+  for (let left = 400; todo.length && left > 0; left--) {
+    const { a, b } = todo[todo.length - 1]!;
+    if (!(crossingDepth(pos, idx, a, b) > 0)) { todo.pop(); continue; }
+    const corners = [...new Set([a, b].flatMap((t) => [0, 1, 2].map((k) => idx[3 * t + k]!)))].filter(free);
+    if (!corners.length) return false;
+    let better = false;
+    for (let go = 0; go < 30 * corners.length && !better; go++) {
+      const v = corners[go % corners.length]!, now = crossed(v), was = [...pos.subarray(3 * v, 3 * v + 3)], step = most * Math.min(1, 0.1 + go / (15 * corners.length));
+      if (!now.length) continue;
+      home.get(v)!.forEach((q, d) => { pos[3 * v + d] = q + step * random(); });
+      if (crossed(v).length < now.length) better = true; else pos.set(was, 3 * v);
+    }
+    if (!better) return false;
+  }
+  return !todo.length;
 }

@@ -14,7 +14,9 @@ export class NoRoom extends Error {}
 /** What a triangle of the result is. */
 export const SKIN = 0, LETTER = 1, WALL = 2;
 
-export interface CutFace { a: number; b: number; c: number; /** The triangle of the model it lies on. */ from: number; kind: typeof SKIN | typeof LETTER | typeof WALL; text: number }
+export interface CutFace { a: number; b: number; c: number; /** The triangle of the model it lies on. */ from: number; kind: typeof SKIN | typeof LETTER | typeof WALL; text: number; /** Of the first of the two triangles of a piece of a side: which piece of the outline it stands on. */ seat?: Seat }
+/** A piece of an outline: the ring, the side of it (from corner `edge` to the next), how far along the ring it begins and ends, mm, and the lifted point over (or under) its beginning. */
+export interface Seat { ring: number; edge: number; from: number; to: number; lifted: number }
 
 const area2 = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
 export const ringArea = (r: Ring2): number => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!; a += p[0] * q[1] - p[1] * q[0]; } return a / 2; };
@@ -120,9 +122,12 @@ export class SkinCut {
     // Every outline is followed from triangle to triangle. `chains`: the pieces in each triangle; `on`: where they meet its sides.
     interface Chain { points: number[]; loop: boolean }
     const chains = new Map<number, Chain[]>(), on = new Map<number, { side: number; at: number; point: number }[]>(), X = new Map<number, Vec2>();
+    /** Where a point of an outline is: its ring, the corner before it, and how far along the ring. */
+    const seats = new Map<number, { ring: number; edge: number; mm: number }>(), rounds: number[] = [];
     const into = <T>(m: Map<number, T[]>, t: number, v: T): void => { const l = m.get(t); if (l) l.push(v); else m.set(t, [v]); };
     let last = -1;
-    for (const ring of rings) {
+    for (const [which, ring] of rings.entries()) {
+      let far = 0;
       const [sx, sy] = ring[0]!;
       let t = last >= 0 && holds(last, sx, sy) ? last : -1;
       for (let i = 0; t < 0 && i < n; i++) if (holds(i, sx, sy)) t = i;
@@ -135,6 +140,7 @@ export class SkinCut {
         return v;
       };
       const start = inside(sx, sy, t), first: Chain = { points: [start], loop: false }, home = t;
+      seats.set(start, { ring: which, edge: 0, mm: 0 });
       let now = first, entry = -1, crossed = false;
       for (let i = 0; i < ring.length; i++) {
         const [ax, ay] = ring[i]!, [bx, by] = ring[(i + 1) % ring.length]!;
@@ -156,6 +162,7 @@ export class SkinCut {
           const lo = Math.min(a, b), hi = Math.max(a, b), l = area2(ax, ay, bx, by, px[lo]!, py[lo]!), h = area2(ax, ay, bx, by, px[hi]!, py[hi]!), w = Math.max(1e-9, Math.min(1 - 1e-9, l / (l - h)));
           const point = this.add(id[lo]!, id[hi]!, id[lo]!, 1 - w, w, 0);
           X.set(point, [px[lo]! + w * (px[hi]! - px[lo]!), py[lo]! + w * (py[hi]! - py[lo]!)]);
+          seats.set(point, { ring: which, edge: i, mm: far + Math.hypot(X.get(point)![0] - ax, X.get(point)![1] - ay) });
           now.points.push(point);
           if (now !== first) into(chains, t, now);
           into(on, t, { side: out, at: a === lo ? w : 1 - w, point });
@@ -163,8 +170,10 @@ export class SkinCut {
           into(on, t, { side: entry, at: a === lo ? 1 - w : w, point });
           now = { points: [point], loop: false };
         }
-        if (i + 1 < ring.length) now.points.push(inside(bx, by, t));
+        far += Math.hypot(bx - ax, by - ay);
+        if (i + 1 < ring.length) { const v = inside(bx, by, t); seats.set(v, { ring: which, edge: i + 1, mm: far }); now.points.push(v); }
       }
+      rounds.push(far);
       if (t !== home) throw new NoRoom('lost');
       if (crossed) { now.points.push(...first.points); into(chains, t, now); } else { first.loop = true; into(chains, t, first); }
     }
@@ -254,7 +263,10 @@ export class SkinCut {
     for (const f of made) {
       if (f.kind === LETTER) out.push({ ...f, a: lift(f.a), b: lift(f.b), c: lift(f.c) });
       else if (f.kind === SKIN) out.push(f);
-      else { const a = f.a, b = f.b, A = lift(a), B = lift(b); out.push({ ...f, a, b, c: B }, { ...f, a, b: B, c: A }); }
+      else {
+        const a = f.a, b = f.b, A = lift(a), B = lift(b), { ring, edge, mm } = seats.get(a)!;
+        out.push({ ...f, a, b, c: B, seat: { ring, edge, from: mm, to: seats.get(b)!.mm || rounds[ring]!, lifted: A } }, { ...f, a, b: B, c: A });
+      }
     }
     for (const f of gone) if (!own.has(f)) this.dropped.add(f.from);
     this.faces = [...this.faces.filter((f) => !gone.has(f)), ...out];

@@ -2,20 +2,20 @@
  * What is left of a wall behind letters. Measured exactly from triangle to triangle, not at places some way apart, so that nothing lies
  * between two places that were looked at: the thinnest spot of a wall that tapers is at a corner or an edge of a letter.
  */
-import type { TriTree } from './tree';
+import { TriTree } from './tree';
 import type { Vec3 } from './types';
 import { cross, dot, sub } from './textOnMap';
 
 export type Tri = readonly [Vec3, Vec3, Vec3];
 
-/** The nearest places of two triangles that do not pass through each other: how far apart, and the way from `a` to `b` (not of length 1). */
-export function gapBetween(a: Tri, b: Tri): { mm: number; way: Vec3 } {
-  let best = Infinity, way: Vec3 = [0, 0, 0];
-  const take = (p: Vec3, q: Vec3): void => { const w = sub(q, p), d = dot(w, w); if (d < best) { best = d; way = w; } };
+/** The nearest places of two triangles that do not pass through each other: how far apart, the way from `a` to `b` (not of length 1), and the place on `b`. */
+export function gapBetween(a: Tri, b: Tri): { mm: number; way: Vec3; to: Vec3 } {
+  let best = Infinity, way: Vec3 = [0, 0, 0], to = b[0];
+  const take = (p: Vec3, q: Vec3): void => { const w = sub(q, p), d = dot(w, w); if (d < best) { best = d; way = w; to = q; } };
   for (const p of a) take(p, onTriangle(p, b));
   for (const p of b) take(onTriangle(p, a), p);
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) take(...betweenLines(a[i]!, a[(i + 1) % 3]!, b[j]!, b[(j + 1) % 3]!));
-  return { mm: Math.sqrt(best), way };
+  return { mm: Math.sqrt(best), way, to };
 }
 const along = (p: Vec3, w: Vec3, k: number): Vec3 => [p[0] + k * w[0], p[1] + k * w[1], p[2] + k * w[2]];
 const clamp = (v: number): number => Math.max(0, Math.min(1, v));
@@ -77,4 +77,72 @@ export function wallBetween(tree: TriTree, corner: (t: number) => Tri, f: Tri, w
   let near = false;
   tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (t) => { if (!near && gapBetween(f, corner(t)).mm < within) near = true; });
   return near;
+}
+
+/** A piece of the side of a sunken letter: its corners at the rim and at the floor, and where on the outline it stands. */
+export interface SidePiece { a: Vec3; b: Vec3; deepA: Vec3; deepB: Vec3; seat: { ring: number; edge: number; from: number; to: number } }
+/** `round`: the length of a ring, mm; `edges`: how many corners it has; `island`: the skin is inside it. */
+export interface SideRing { round: number; edges: number; island: boolean }
+
+/** This far apart the places are from which the sides are measured, mm. What they are measured to is exact, so a wall between two of them is missed by no more than a few thousandths. */
+const STEP_MM = 0.2;
+/**
+ * A tip of the skin gets thin in every letter, as inside a "v": that is not a wall. Between two places of one outline there is one only when
+ * the way round along the outline is longer than so many times the gap. Round a square end it is 1 to 3 times, round a tip of 30 degrees 4.
+ */
+const WAY_ROUND = 4;
+
+/**
+ * Whether less than `within` of material is left somewhere between the sides of one sunken text: between two letters, between the arms of one, or
+ * in a small island. Two sides of an outline that meet in a corner do not count.
+ */
+export function thinBetween(pieces: readonly SidePiece[], rings: readonly SideRing[], within: number): boolean {
+  if (!pieces.length) return false;
+  const pos = new Float32Array(12 * pieces.length), idx = new Uint32Array(6 * pieces.length), out = pieces.map(({ a, b, deepB }) => { const n = cross(sub(b, a), sub(deepB, a)), l = Math.hypot(...n) || 1; return n.map((v) => v / l) as Vec3; });
+  pieces.forEach((p, i) => { [p.a, p.b, p.deepB, p.deepA].forEach((q, k) => pos.set(q, 12 * i + 3 * k)); idx.set([0, 1, 2, 0, 2, 3].map((k) => 4 * i + k), 6 * i); });
+  const tree = new TriTree(pos, idx), wide = within + 1e-3;
+  let thin = false;
+  for (let i = 0; i < pieces.length && !thin; i++) {
+    const p = pieces[i]!, ring = rings[p.seat.ring]!, steps = Math.max(1, Math.ceil(Math.hypot(...sub(p.b, p.a)) / STEP_MM));
+    for (let k = 0; k <= steps && !thin; k++) {
+      const top = along(p.a, sub(p.b, p.a), k / steps), low = along(p.deepA, sub(p.deepB, p.deepA), k / steps), post: Tri = [top, low, low], at = p.seat.from + ((p.seat.to - p.seat.from) * k) / steps;
+      const lo = top.map((v, d) => Math.min(v, low[d]!) - wide), hi = top.map((v, d) => Math.max(v, low[d]!) + wide);
+      tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (t) => {
+        const j = t >> 1, o = pieces[j]!, own = o.seat.ring === p.seat.ring, step = Math.abs(o.seat.edge - p.seat.edge);
+        if (thin || j === i || (own && (step < 2 || step === ring.edges - 1))) return;
+        const { mm, way, to } = gapBetween(post, t % 2 ? [o.a, o.deepB, o.deepA] : [o.a, o.b, o.deepB]);
+        if (mm >= within || (mm > TOUCH_MM && (dot(way, out[i]!) > -1e-3 * mm || dot(way, out[j]!) < 1e-3 * mm))) return;
+        if (own) {
+          const l = sub(o.b, o.a), there = o.seat.from + (o.seat.to - o.seat.from) * clamp(dot(sub(to, o.a), l) / (dot(l, l) || 1)), d = Math.abs(there - at), round = Math.min(d, ring.round - d);
+          if (round <= WAY_ROUND * mm && !(ring.island && ring.round < WAY_ROUND * within && dot(out[i]!, out[j]!) < -0.7)) return;
+        }
+        thin = true;
+      });
+    }
+  }
+  return thin;
+}
+
+/** The way through must come out of the other surface at least this steeply, as a sine: skin that goes on gently round a bend is no edge. */
+const STEEP = 0.5;
+
+/**
+ * Whether the side of a letter comes closer than `within` to a surface of the model it does not touch, through the material, however the two
+ * face each other: a corner that points at an edge of the model leaves a thin rim as well as a side along it does.
+ */
+export function closeToEdge(pieces: readonly SidePiece[], tree: TriTree, corner: (t: number) => Tri, within: number, skip: (t: number) => boolean): boolean {
+  let close = false;
+  for (const p of pieces) {
+    if (close) break;
+    const all = [p.a, p.b, p.deepA, p.deepB], lo = [0, 1, 2].map((d) => Math.min(...all.map((q) => q[d]!)) - within), hi = [0, 1, 2].map((d) => Math.max(...all.map((q) => q[d]!)) + within), n = cross(sub(p.b, p.a), sub(p.deepB, p.a));
+    tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (t) => {
+      if (close || skip(t)) return;
+      const o = corner(t), m = cross(sub(o[1], o[0]), sub(o[2], o[0])), l = Math.hypot(...m);
+      if (isSliver(o, l)) return;
+      // Both halves of the piece: the lower one alone is further from skin that the piece touches.
+      const one = gapBetween([p.a, p.b, p.deepB], o), two = gapBetween([p.a, p.deepB, p.deepA], o), { mm, way } = one.mm <= two.mm ? one : two;
+      if (mm < within && mm > TOUCH_MM && dot(way, n) < 0 && dot(way, m) >= STEEP * mm * l) close = true;
+    });
+  }
+  return close;
 }
