@@ -26,7 +26,7 @@ export { placesAround } from './marks';
 export { findScars, loopArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
-export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
+export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
@@ -87,3 +87,5 @@ export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
 export { brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { settleSeams, shapeSplit, strayBits, twoTones, type ShapeCut, type ShapeSizes, type ShapeSplit } from './shapeParts';
+export { faceParts, type FaceFound, type FaceSizes } from './faceParts';

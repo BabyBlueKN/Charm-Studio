@@ -307,6 +307,17 @@ export const splitterDefaults = {
     },
     paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
   /**
+   * Parts by shape and colour together (packages/mesh/src/shapeParts.ts and faceParts.ts, apps/web/src/split/shapePlan.ts, where each number is
+   * explained; lengths for a figure of 150 mm). `on`: false gives the plan by colour alone. Chosen on six figures and made-up ones, NOT TESTED on
+   * prints: whether a mouth or an eyebrow so small prints well is not known, so eyebrows come only with "More parts".
+   */
+  shapeParts: {
+    on: true,
+    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4 }, onSmall: 20, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, mouthMm: 0.6, further: 0.03, furtherMm2: 20,
+    face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
+    shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, seamMm: 3, seamFold: 0.95 },
+  },
+  /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.
    */

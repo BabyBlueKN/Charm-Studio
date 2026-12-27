@@ -1,0 +1,231 @@
+/**
+ * The parts of a figure of several large colours by shape and colour together (owner, 2026-12-27), in an order that is kept: any number of them,
+ * from a few to many, is read off it at once. `colourParts` says what has a colour of its own, `faceParts` what is painted on the face, `shapeSplit`
+ * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
+ * without the worker around them.
+ */
+import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { nameParts, type PartFacts } from './figure';
+
+const NONE = new Uint8Array();
+
+export interface ShapePlanSizes {
+  /** How much a fold counts in hair, in a layer of a skirt or a band, and in something small, a flower. In an eye never. */
+  weigh: { hair: number; layer: number; small: number };
+  /** A thing is a part by itself from this on, 0 to 1. */
+  natural: number;
+  /** What lies so far before the middle of the body is held in the hands, mm. */
+  heldMm: number;
+  /** Something of one colour counts from the first on, and fully with so much skin, mm2. */
+  worth: readonly [number, number];
+  /** What lies flat on one thing, with this much of its border against it and closing round itself less than that, is painted on it: a drop on a sleeve. */
+  painted: { border: number; closes: number; strip: number };
+  /** What touches only something not more than so many times as large belongs to it: a leaf to its apple. */
+  onSmall: number;
+  /** Thin bits of a part that reach over another one: up to this half width, mm, and this skin, mm2, with this much of their border there. */
+  stray: { halfMm: number; mostMm2: number; border: number };
+  /** Two tones of one colour that meet in a groove are two things: each with this share of the part and of the figure, and this much of the line in the groove. */
+  tones: { share: number; ofAll: number; fold: number };
+  /** A small thing with this much of its skin right behind something else, within so many mm, is not seen: it stays on what it lies on. */
+  hidden: { farMm: number; share: number };
+  /** The line round a mouth may move so far, mm. */
+  mouthMm: number;
+  /** When one part is split further by hand, a line this sure is enough, 0 to 1, and each side needs only so much skin, mm2. */
+  further: number;
+  furtherMm2: number;
+  face: FaceSizes;
+  shape: ShapeSizes;
+}
+/** One step to fewer parts: `from` goes into `to`. */
+interface Join { from: number; to: number }
+interface Piece extends PartFacts { mm2: number; by: Map<number, number>; beside: Map<number, number>; name: string; openings: number; small: boolean; worth: number; from: number }
+export interface ShapeFigure {
+  /** The smallest pieces: the one of each triangle, -1 for none. */
+  of: Int32Array;
+  pieces: Piece[];
+  joins: Join[];
+  /** The piece that is the body in every plan: it holds the others. */
+  body: number;
+  /** How many parts there are at most, and how many a person would name. */
+  most: number;
+  natural: number;
+  front: Vec3;
+  /** Skin of the whole figure, mm2, and mm of it for each mm of a figure 150 mm tall. */
+  mm2: number;
+  mm: number;
+  paint: Uint8Array;
+}
+/** A part of the plan: the pieces it is made of. */
+export interface ShapePart { pieces: number[]; name: string; mm2: number; small: boolean; colour: number }
+
+export const LEAST_PARTS = 2;
+const closes = (q: Piece): number => 1 - Math.hypot(...q.n) / 2 / (q.mm2 || 1);
+const longest = (q: Piece): [number, number] => [...q.beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
+const round = (q: Piece): number => [...q.beside.values()].reduce((a, b) => a + b, 0);
+
+/** The skin, the colours, the place and the neighbours of each piece. */
+function measure({ positions: p, indices: x }: TriMesh, near: Int32Array, of: Int32Array, paint: Uint8Array, count: number, F: Vec3): Piece[] {
+  const out = Array.from({ length: count }, (): Piece => ({ mm2: 0, by: new Map(), beside: new Map(), mid: [0, 0, 0], n: [0, 0, 0], top: -Infinity, low: Infinity, left: -Infinity, right: Infinity, name: '', openings: 0, small: false, worth: 0, from: -1 }));
+  for (let t = 0; t < of.length; t++) {
+    const q = out[of[t]!];
+    if (!q) continue;
+    const at = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!] as const, [a, b, c] = at, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, area = Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
+    q.mm2 += area;
+    q.n[0] += nx; q.n[1] += ny; q.n[2] += nz;
+    if (paint[t] !== 255) q.by.set(paint[t]!, (q.by.get(paint[t]!) ?? 0) + area);
+    for (let k = 0; k < 3; k++) {
+      const v = at[k]!, z = p[v + 2]!, side = F[0] * p[v + 1]! - F[1] * p[v]!;
+      q.mid[k]! += (area * (p[a + k]! + p[b + k]! + p[c + k]!)) / 3;
+      if (z > q.top) q.top = z;
+      if (z < q.low) q.low = z;
+      if (side > q.left) q.left = side;
+      if (side < q.right) q.right = side;
+      const o = near[3 * t + k]!, j = o < 0 ? -1 : of[o]!;
+      if (j < 0 || j === of[t]) continue;
+      const w = at[(k + 1) % 3]!;
+      q.beside.set(j, (q.beside.get(j) ?? 0) + Math.hypot(p[v]! - p[w]!, p[v + 1]! - p[w + 1]!, z - p[w + 2]!));
+    }
+  }
+  for (const q of out) if (q.mm2) q.mid = q.mid.map((v) => v / q.mm2) as Vec3;
+  return out;
+}
+
+/** How much of a piece has something else right before it, 0 to 1: rays straight out from some of its triangles. */
+function hidden({ positions: p, indices: x }: TriMesh, tree: TriTree, of: Int32Array, piece: number, far: number): number {
+  const ts: number[] = [];
+  of.forEach((v, t) => { if (v === piece) ts.push(t); });
+  const step = Math.max(1, Math.floor(ts.length / 200));
+  let all = 0, shut = 0;
+  for (let i = 0; i < ts.length; i += step) {
+    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * ts[i]! + k]!) as [number, number, number], u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!) as Vec3, v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!) as Vec3, n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+    if (!l) continue;
+    const way = n.map((q) => q / l), from = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3 + 0.001 * far * way[k]!);
+    let hit = false;
+    tree.ray(from, way, (_, s) => { if (s > 0) hit = true; }, far);
+    all += l;
+    if (hit) shut += l;
+  }
+  return all ? shut / all : 0;
+}
+
+/** `fine`: what `figureParts` found, `front`: the way the figure faces. */
+export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: readonly ColourPart[]; paint: Uint8Array }, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, front: Vec3, sizes: ShapePlanSizes, many: ManyColourSizes): ShapeFigure {
+  const { positions: p } = mesh, { paint } = fine, n = near.length / 3, of = new Int32Array(n).fill(-1), names = nameParts(mesh, fine.parts, colours, { front }), left: Vec3 = [-front[1], front[0], 0];
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
+  const mm = Math.max(1e-6, (hi - lo) / 150), groove = grooveDepths(mesh, near, many.groove, mm), eyes = [names.indexOf('Left eye'), names.indexOf('Right eye')], face = names.findIndex((v) => /^Face/.test(v));
+  fine.parts.forEach((q, i) => q.triangles.forEach((v, t) => { if (v) of[t] = i; }));
+  strayBits(mesh, near, of, { ...sizes.stray, whole: eyes, mm });
+  const into = (from: number, to: number): void => { for (let t = 0; t < n; t++) if (of[t] === from) of[t] = to; };
+  // What is painted flat on something, and what sits on something hardly larger, is no thing of its own.
+  for (let i = 0, now = measure(mesh, near, of, paint, names.length, front); i < names.length; i++) {
+    const q = now[i]!, [on, l] = longest(q), all = round(q);
+    if (fine.parts[i]!.kind !== 'small' || eyes.includes(i) || on < 0 || !q.mm2 || on === face) continue;
+    const flat = closes(q) < sizes.painted.closes, strip = (4 * Math.PI * q.mm2) / all ** 2 < sizes.painted.strip;
+    if ((flat && (strip || l > sizes.painted.border * all)) || (l > sizes.painted.border * all && !/^Hair/.test(names[on]!) && now[on]!.mm2 < sizes.onSmall * q.mm2)) { into(i, on); now = measure(mesh, near, of, paint, names.length, front); }
+  }
+  const extra: { name: string; id: number }[] = [];
+  if (face >= 0 && eyes.every((i) => i >= 0)) {
+    const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, eyes.map(listOf), own, left, sizes.face, mm);
+    found.lashes.forEach((ts, k) => { for (const t of ts) of[t] = eyes[k]!; });
+    if (found.mouth.length) {
+      // A part that lies there already is the mouth, and takes in its rim.
+      const by = new Map<number, number>();
+      for (const t of found.mouth) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!, j = o < 0 ? -1 : of[o]!; if (j >= 0 && j !== face && !eyes.includes(j)) by.set(j, (by.get(j) ?? 0) + 1); }
+      const had = [...by].filter(([j]) => fine.parts[j]!.kind === 'small').sort((a, b) => b[1] - a[1])[0]?.[0], id = had ?? names.length + extra.length;
+      for (const t of found.mouth) of[t] = id;
+      if (had === undefined) extra.push({ name: 'Mouth', id }); else names[had] = 'Mouth';
+      const group = Int32Array.from(of, (v) => (v === face || v === id ? 0 : -1));
+      settleSeams(mesh, near, groove, group, of, { seamMm: sizes.mouthMm, seamFold: sizes.shape.seamFold }, mm);
+    }
+    found.brows.forEach((ts, k) => { if (!ts.length) return; const id = names.length + extra.length; for (const t of ts) of[t] = id; extra.push({ name: `${k ? 'Right' : 'Left'} eyebrow`, id }); });
+  }
+  const whole = fine.parts.reduce((s, q) => s + q.areaMm2, 0);
+  // Colours that are one in light and shade, as the file has them.
+  const tone = Int32Array.from({ length: n }, (_, t) => { const c = own(t); if (!c) return -1; let best = -1, d = Infinity; colours.forEach((q, i) => { const v = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2; if (v < d) [best, d] = [i, v]; }); return best; });
+  const toneOf = new Map<number, number>();
+  fine.parts.forEach((q, i) => { if (q.kind !== 'small' && i !== face && !/^Hair/.test(names[i]!) && twoTones(mesh, near, groove, of, i, tone, names.length + extra.length, { share: sizes.tones.share, fold: sizes.tones.fold, leastMm2: sizes.tones.ofAll * whole }, sizes.shape, mm)) { toneOf.set(names.length + extra.length, i); extra.push({ name: '', id: names.length + extra.length }); } });
+  const base = [...names, ...extra.map((e) => e.name)], small = (i: number): boolean => (i >= names.length ? !!base[i] : fine.parts[i]!.kind === 'small');
+  // What is held far before the body, a flower or an apple, is one thing.
+  const lying = measure(mesh, near, of, paint, names.length, front).map((q) => q.mid[0] * front[0] + q.mid[1] * front[1]), held = (i: number): boolean => i > 0 && !/arms?$|gloves?$/i.test(base[i]!) && lying[i]! - lying[0]! > sizes.heldMm * mm;
+  const weigh = base.map((v, i) => (/ eye$| eyebrow$|^Mouth$/.test(v) ? 0 : /^Hair( \d+)?$/.test(v) ? sizes.weigh.hair : /skirt|band/i.test(v) ? sizes.weigh.layer : small(i) || held(i) ? sizes.weigh.small : 1));
+  const split = shapeSplit(mesh, near, groove, of, weigh, sizes.shape, { left, centre: [0, 1, 2].map((k) => { let a = 0; for (let i = k; i < p.length; i += 3) a += p[i]!; return a / (p.length / 3); }) as Vec3 });
+  const pieces = measure(mesh, near, split.of, paint, base.length + split.cuts.length, front), all = pieces.reduce((s, q) => s + q.mm2, 0), [first, full] = sizes.worth;
+  const eyeLow = eyes.every((i) => i >= 0) ? Math.min(...eyes.map((i) => 1.5 * pieces[i]!.low - 0.5 * pieces[i]!.top)) : null;
+  const source = (i: number): number => { while (i >= base.length) i = split.cuts[i - base.length]!.from; return i; };
+  pieces.forEach((q, i) => {
+    const cut = split.cuts[i - base.length], mm2 = q.mm2 / (mm * mm), sure = / eye$| eyebrow$|^Mouth$|^Face/.test(base[i] ?? '');
+    q.from = cut?.from ?? toneOf.get(i) ?? -1;
+    q.name = sure ? base[i]!.replace(/^Face.*/, 'Face') : '';
+    q.small = q.mm2 < many.smallShare * all;
+    // What a face has at its sides are its ears: apart only with more parts than a person would name.
+    const ear = !!cut && source(i) === face && eyeLow !== null && q.mid[2] > eyeLow;
+    q.worth = cut ? (ear ? 0.5 : 1.1) * cut.apart : / eye$|^Mouth$/.test(q.name) ? 1 : / eyebrow$/.test(q.name) ? 0.01 : mm2 < many.leastMm2 ? 0.02 : first + (1 - first) * Math.min(1, mm2 / full);
+    if (q.name === 'Mouth' && mm2 < many.leastMm2) q.worth = 0.02;
+  });
+  // Bits seen from nowhere, skin under hair, are no parts of their own.
+  const tree = new TriTree(p, mesh.indices);
+  pieces.forEach((q, i) => { if (q.small && q.mm2 && q.worth > 0.02 && !q.name && hidden(mesh, tree, split.of, i, sizes.hidden.farMm * mm) > sizes.hidden.share) q.worth = 0.02; });
+  // An arm hole of each arm, when two came apart.
+  fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
+
+  // Joined one by one, what a person would miss least first. The body, the first of the parts of colour, holds what is left.
+  const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), to = new Map<number, number>(), root = (i: number): number => { while (to.has(i)) i = to.get(i)!; return i; }, joins: Join[] = [];
+  for (const i of live.filter((v) => v).sort((a, b) => pieces[a]!.worth - pieces[b]!.worth || pieces[a]!.mm2 - pieces[b]!.mm2)) {
+    if (joins.length >= live.length - LEAST_PARTS) break;
+    const sides = new Map<number, number>();
+    for (const [k, q] of pieces.entries()) if (root(k) === i) for (const [o, l] of q.beside) { const r = root(o); if (r !== i) sides.set(r, (sides.get(r) ?? 0) + l); }
+    // Back into what it was cut from, else into what it lies on most.
+    const home = pieces[i]!.from >= 0 ? root(pieces[i]!.from) : -1, goal = home >= 0 && home !== i ? home : [...sides].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (goal === undefined) continue;
+    joins.push({ from: i, to: goal });
+    to.set(i, goal);
+  }
+  const natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length;
+  return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint };
+}
+
+/** Which part each piece is in when there are `count` parts. */
+export function rootsAt(f: ShapeFigure, count: number): number[] {
+  const to = new Map(f.joins.slice(0, Math.max(0, f.most - Math.round(count))).map((j) => [j.from, j.to]));
+  return f.pieces.map((_, i) => { while (to.has(i)) i = to.get(i)!; return i; });
+}
+/** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
+export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], smallShare: number): ShapePart[] {
+  const live = f.pieces.map((_, i) => i).filter((i) => f.pieces[i]!.mm2 > 0), main = roots[f.body]!;
+  const parts = [...new Set(live.map((i) => roots[i]!))].map((id) => {
+    const pieces = live.filter((i) => roots[i] === id), its = pieces.map((i) => f.pieces[i]!), mm2 = its.reduce((s, q) => s + q.mm2, 0), by = new Map<number, number>(), sum = (of: (q: Piece) => Vec3, w: (q: Piece) => number): Vec3 => [0, 1, 2].map((k) => its.reduce((s, q) => s + w(q) * of(q)[k]!, 0)) as Vec3;
+    for (const q of its) for (const [c, a] of q.by) by.set(c, (by.get(c) ?? 0) + a);
+    const openings = its.reduce((s, q) => s + q.openings, 0), facts: PartFacts = { mid: sum((q) => q.mid, (q) => q.mm2 / mm2), n: sum((q) => q.n, () => 1), top: Math.max(...its.map((q) => q.top)), low: Math.min(...its.map((q) => q.low)), left: Math.max(...its.map((q) => q.left)), right: Math.min(...its.map((q) => q.right)) };
+    return { id, pieces, facts, sure: (f.pieces[id] ?? its.reduce((a, b) => (b.mm2 > a.mm2 ? b : a))).name, areaMm2: mm2, kind: mm2 < smallShare * f.mm2 ? 'small' as const : 'large' as const, colour: [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1, ...(openings && { openings }), triangles: NONE, beside: new Map<number, number>() };
+  }).sort((a, b) => Number(b.id === main) - Number(a.id === main) || b.areaMm2 - a.areaMm2);
+  const at = new Map(parts.map((q, i) => [q.id, i]));
+  parts.forEach((q, i) => { for (const k of q.pieces) for (const [o, l] of f.pieces[k]!.beside) { const j = at.get(roots[o]!); if (j !== undefined && j !== i) q.beside.set(j, (q.beside.get(j) ?? 0) + l); } });
+  const names = nameParts(mesh, parts, colours, { front: f.front }, { facts: parts.map((q) => q.facts), sure: parts.map((q, i) => (i ? q.sure : '')) });
+  // Small things first, arms before their sleeves, then the smallest first; but nothing that something else hangs on.
+  const left = parts.map((_, i) => i).slice(1).sort((a, b) => Number(parts[b]!.kind === 'small') - Number(parts[a]!.kind === 'small') || parts[a]!.areaMm2 - parts[b]!.areaMm2), order = [0];
+  const sleeve = left.findIndex((i) => / sleeve$/.test(names[i]!)), arms = left.filter((i) => /( arm|Arms|arms)$/.test(names[i]!) && left.indexOf(i) > sleeve);
+  if (sleeve >= 0) { const rest = left.filter((i) => !arms.includes(i)); left.splice(0, left.length, ...rest.slice(0, rest.findIndex((i) => / sleeve$/.test(names[i]!))), ...arms, ...rest.slice(rest.findIndex((i) => / sleeve$/.test(names[i]!)))); }
+  const holds = (gone: number, rest: readonly number[]): boolean => { const seen = new Set([0]), list = [0]; for (const i of list) for (const j of parts[i]!.beside.keys()) if (j !== gone && rest.includes(j) && !seen.has(j)) { seen.add(j); list.push(j); } return rest.every((i) => i === gone || seen.has(i)); };
+  while (left.length) order.push(...left.splice(Math.max(0, left.findIndex((i) => holds(i, left))), 1));
+  return order.map((i) => ({ pieces: parts[i]!.pieces, name: names[i]!, mm2: parts[i]!.areaMm2, small: parts[i]!.kind === 'small', colour: parts[i]!.colour }));
+}
+/** The triangles of a part. */
+export function skinOf(f: ShapeFigure, pieces: readonly number[]): Uint8Array {
+  const has = new Uint8Array(f.pieces.length);
+  for (const i of pieces) has[i] = 1;
+  return Uint8Array.from(f.of, (v) => (v < 0 ? 0 : has[v]!));
+}
+/** Some triangles of a piece as a piece of their own (`on`), joined to it again before anything else. Its number. */
+export function addPiece(mesh: TriMesh, near: Int32Array, f: ShapeFigure, from: number, on: Uint8Array): number {
+  const id = f.pieces.length;
+  f.of.forEach((v, t) => { if (v === from && on[t]) f.of[t] = id; });
+  measure(mesh, near, f.of, f.paint, id + 1, f.front).forEach((q, i) => {
+    const had = f.pieces[i];
+    if (had) f.pieces[i] = { ...q, name: had.name, openings: had.openings, small: q.mm2 > 0 && had.small, worth: had.worth, from: had.from };
+    else f.pieces.push({ ...q, from, small: true });
+  });
+  f.joins.unshift({ from: id, to: from });
+  f.most++;
+  return id;
+}

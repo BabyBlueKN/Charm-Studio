@@ -33,6 +33,7 @@ import type { FitGaps } from '../state/joinLists';
 import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
+import type { HadPart } from './shapeLevels';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, ToSave } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
@@ -208,6 +209,9 @@ export interface PlanItem extends PlanItemData {
   drawn?: { points: Vec3[]; groove: boolean };
   /** Of a shell that can have its seam in two places: which. Missing: in the groove. */
   shellSeam?: ShellSeam;
+  /** The name the plan gave it, and whether it was split off by hand: more or fewer parts leave alone what a person changed (`byHand`). */
+  given?: string;
+  mine?: true;
 }
 export interface PlanState {
   part: string;
@@ -232,6 +236,10 @@ export interface PlanState {
   plate: PlateSize;
   /** The plugs behind eyes and mouths, as chosen by hand; missing: as the app chooses. */
   plug?: PlugChoice;
+  /** Of a plan by shape and colour: how few and how many parts there can be, worked out with so many of them not ticked. */
+  levels?: { least: number; most: number; off: number };
+  /** The parts before one was split further. */
+  unsplit?: Pick<PlanState, 'items' | 'levels'>;
 }
 
 /** Nothing is being set up: no straight cut and no object. */
@@ -2877,7 +2885,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     set({ busy: 'Finding the parts that print better on their own…' });
     // "Parts, at most" counts the parts this plan makes, not the parts there are already (CX-35g).
     const allowed = most;
-    const { items, straight, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, allowed));
+    const { items, straight, levels, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, allowed));
     if (me !== session) return;
     if (!items.length) {
       if (after && get().now === after) unsmooth();
@@ -2885,7 +2893,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto' })), shown, edit: null, straight, smoothed, smoothedMm, after } });
+    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto', ...(levels && { given: i.name }) })), shown, edit: null, straight, smoothed, smoothedMm, after, ...(levels && { levels: { ...levels, off: 0 } }) } });
   } catch (e) {
     if (me !== session) return;
     if (after && get().now === after) unsmooth();
@@ -2917,6 +2925,63 @@ async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
   } catch (e) {
     if (me === session && mine === showing) set({ finding: null, problem: words(e) });
   }
+}
+/** A part of the plan that a person changed: more or fewer parts, and splitting another one, leave it as it is. */
+export const byHand = (i: PlanItem): boolean => !!i.mine || !i.on || i.connector !== 'auto' || !!i.drawn || (i.given !== undefined && i.name !== i.given);
+const hadParts = (items: readonly PlanItem[]): HadPart[] => items.map((i) => ({ object: i.object, keep: byHand(i), off: !i.on }));
+let askedFor: number | null = null, levelling: Promise<void> | null = null;
+/** The plan with this many parts in all (owner, 2026-12-27), at once. While one is worked out only the last number asked for waits. */
+export function setPlanCount(count: number): Promise<void> {
+  if (!get().plan?.levels || get().plan!.edit || get().busy) return Promise.resolve();
+  askedFor = count;
+  return (levelling ??= (async () => {
+    try {
+      while (askedFor !== null) {
+        const want: number = askedFor, plan = get().plan, me = session;
+        askedFor = null;
+        if (!plan?.levels || plan.edit) return;
+        const mine = ++showing, r = await ask((a) => a.planLevel(plan.part, want, hadParts(plan.items))), now = get().plan;
+        if (me !== session || now?.part !== plan.part || now.edit) return;
+        // Something was changed in the list meanwhile: once more, from what is there now.
+        if (now.items !== plan.items || mine !== showing) { askedFor ??= want; continue; }
+        const { lit: _, unsplit: __, ...rest } = now;
+        set({ problem: null, finding: null, plan: { ...rest, shown: r.shown, levels: { least: r.levels.least, most: r.levels.most, off: plan.items.filter((i) => !i.on).length }, items: r.items.map(({ had, ...i }): PlanItem => (had === undefined ? { ...i, on: true, connector: 'auto', given: i.name } : plan.items[had]!)) } });
+      }
+    } catch (e) {
+      set({ problem: words(e) });
+    } finally {
+      levelling = null;
+      askedFor = null;
+    }
+  })());
+}
+/** One part of the plan split in two along its most natural line; -1: something more off the body. The new parts stay as they are when the number of parts is changed. */
+export async function splitPlanItem(index: number): Promise<void> {
+  await levelling;
+  const plan = get().plan, me = session, item = plan?.items[index];
+  if (!plan?.levels || plan.edit || get().busy || (index >= 0 && !item?.on)) return;
+  const unsplit = { items: plan.items, levels: plan.levels };
+  set({ busy: 'Looking for the best line…', problem: null });
+  try {
+    const got = await ask((a) => a.planFurther(plan.part, hadParts(plan.items), index));
+    if (me !== session) return;
+    set({ busy: null });
+    if (!got) return toast(`No natural line was found in ${index < 0 ? 'the body' : item!.name || 'this part'}. It stays one part.`, 'success', 8000);
+    const fresh = got.map((i, k): PlanItem => { const name = i.name || `${item?.name || 'Part'} ${k + 1}`; return { ...i, name, given: name, on: true, connector: 'auto', mine: true }; });
+    set({ plan: { ...get().plan!, items: index < 0 ? [...plan.items, ...fresh] : plan.items.flatMap((i, k) => (k === index ? fresh : [i])) } });
+    await setPlanCount(get().plan!.items.filter((i) => i.on).length + 1);
+    if (me === session && get().plan?.part === plan.part) set({ plan: { ...get().plan!, unsplit } });
+  } catch (e) {
+    if (me === session) fail(e);
+  }
+}
+/** Takes back the last split of one part. */
+export function unsplitPlan(): void {
+  const plan = get().plan;
+  if (!plan?.unsplit || plan.edit || get().busy) return;
+  const { unsplit, lit: _, ...rest } = plan;
+  set({ plan: { ...rest, ...unsplit } });
+  void showPlan();
 }
 /** Lights up on the model the part of the plan whose row is pointed at, ticked or not; null: none is. A short wait, so that going over the list is free. */
 let lighting = 0;

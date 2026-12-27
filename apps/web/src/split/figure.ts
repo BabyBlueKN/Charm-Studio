@@ -94,6 +94,56 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
   areas.forEach((a, i) => { if (!named.has(i)) a.name = `Area ${++k}`; });
 }
 
+type Placed = { z: number; x: number; y: number; area: number; top: number; low: number; left: number; right: number };
+/** Names of what the shape tells apart, in place: arms and neck in the colour of the face, a bodice, a collar, gloves, feet, ears and what hangs on them. */
+function nameByShape(names: string[], facts: readonly Placed[], parts: readonly Pick<ColourPart, 'kind' | 'colour' | 'beside'>[], colours: readonly (readonly [number, number, number])[], face: number, zLo: number, tall: number): void {
+  const f = facts[face]!, skin = parts[face]!.colour, wide = f.left - f.right, all = facts.map((_, i) => i).filter((i) => i && !names[i]), free = (): number[] => all.filter((i) => !names[i]), side = (i: number): string => (facts[i]!.x > 0 ? 'Left' : 'Right');
+  const near = (i: number, by: RegExp): boolean => [...parts[i]!.beside.keys()].some((k) => by.test(names[k]!)), large = (i: number): boolean => parts[i]!.kind !== 'small', middle = (i: number): boolean => Math.abs(facts[i]!.x) < 0.04 * tall;
+  if (/^Face/.test(names[face]!)) names[face] = 'Face';
+  // At the height of the eyes on both sides of the face: ears, and what hangs on them.
+  for (const i of free()) {
+    const q = facts[i]!;
+    if (!parts[i]!.beside.has(face) || Math.abs(q.x - f.x) < 0.3 * wide || q.top > f.top || q.z < f.low || q.area > 0.25 * f.area) continue;
+    if (parts[i]!.colour === skin) names[i] = `${side(i)} ear`;
+    else if (!large(i) && q.top < f.z + 0.1 * (f.top - f.low)) names[i] = `${side(i)} earring`;
+  }
+  // Shoes or feet: two alike at the ground.
+  for (const i of free()) for (const j of free()) if (i < j && Math.max(facts[i]!.top, facts[j]!.top) < zLo + 0.12 * tall && facts[i]!.x * facts[j]!.x < 0 && Math.max(facts[i]!.area, facts[j]!.area) < 1.6 * Math.min(facts[i]!.area, facts[j]!.area)) for (const k of [i, j]) names[k] = `${side(k)} foot`;
+  // A layer that goes round the body: what the bodice can stand on as well.
+  const round = facts[0]!.left - facts[0]!.right, layer = free().filter((i) => large(i) && facts[i]!.left - facts[i]!.right > 0.5 * round && facts[i]!.top < f.low + 0.02 * tall && facts[i]!.area > 0.1 * facts[0]!.area && facts[i]!.z < zLo + 0.5 * tall && (parts[i]!.beside.get(0) ?? 0) > 0);
+  for (const i of layer) names[i] = facts[i]!.z > facts[0]!.z ? 'Upper skirt' : 'Lower skirt';
+  // Skin below the face.
+  for (const i of free()) {
+    const q = facts[i]!;
+    if (parts[i]!.colour !== skin || (!large(i) && !parts[i]!.beside.has(face) && Math.abs(q.x) < 0.05 * tall) || q.z > f.z || q.top < zLo + 0.3 * tall) continue;
+    const both = q.left > 0.03 * tall && q.right < -0.03 * tall && Math.abs(q.x) < 0.025 * tall;
+    names[i] = parts[i]!.beside.has(face) || (both && q.top > f.low - 0.06 * tall && q.top - q.low < 0.15 * tall) ? (q.top - q.low > 0.2 * tall ? 'Neck and arms' : 'Neck') : both ? 'Arms' : `${side(i)} arm`;
+  }
+  const stands = (i: number): number => [0, ...layer].reduce((s, k) => s + (parts[i]!.beside.get(k) ?? 0), 0);
+  // The bodice stands on the skirt round the middle of the body; a flower or an apple held before it lies further in front.
+  const onBody = free().filter((i) => large(i) && middle(i) && facts[i]!.y < 0.095 * tall && facts[i]!.top < f.z && facts[i]!.z > facts[0]!.z && [0, ...layer].some((k) => parts[i]!.beside.has(k)) && facts[i]!.left - facts[i]!.right < 0.6 * round), most = Math.max(0, ...onBody.map((i) => facts[i]!.area)), bodice = onBody.filter((i) => facts[i]!.area > 0.3 * most).filter((i, _, l) => stands(i) > 0.3 * Math.max(...l.map(stands))).sort((a, b) => facts[a]!.y - facts[b]!.y)[0];
+  if (bodice !== undefined) names[bodice] = 'Bodice';
+  // Round the neck or the shoulders, above the bodice.
+  const collar = free().filter((i) => large(i) && middle(i) && facts[i]!.y < 0.095 * tall && facts[i]!.left > 0.03 * tall && facts[i]!.right < -0.03 * tall && facts[i]!.z < f.z && facts[i]!.z > (bodice === undefined ? facts[0]!.top : facts[bodice]!.z) && near(i, /^(Face|Neck|Neck and arms|Bodice)$/)).sort((a, b) => facts[b]!.area - facts[a]!.area)[0];
+  if (collar !== undefined) names[collar] = 'Collar';
+  for (const i of free()) if (!large(i) && Math.abs(facts[i]!.x) < 0.02 * tall && facts[i]!.y < 0.06 * tall && facts[i]!.z < f.low + 0.03 * tall && facts[i]!.z > facts[0]!.top && near(i, /^(Face|Neck|Neck and arms)$/)) names[i] = 'Neckband';
+  // Hair put up, a part of its own by its colour or its shape.
+  const hair = names.indexOf('Hair');
+  if (hair > 0) for (const i of free()) if (large(i) && facts[i]!.z > f.top && [...parts[i]!.beside.keys()].some((k) => k === hair || parts[k]!.beside.has(hair)) && parts[i]!.colour >= 0 && colourWord(colours[parts[i]!.colour]!) === colourWord(colours[parts[hair]!.colour]!)) { names[i] = 'Hair bun'; break; }
+}
+/** After the sleeves are known: what goes on from them to the hands, and the bands between. */
+function nameHands(names: string[], facts: readonly Placed[], parts: readonly Pick<ColourPart, 'kind' | 'beside'>[], face: number, tall: number): void {
+  const near = (i: number, by: RegExp): boolean => [...parts[i]!.beside.keys()].some((k) => by.test(names[k]!)), side = (i: number): string => (facts[i]!.x > 0 ? 'Left' : 'Right');
+  for (let i = 1; i < parts.length; i++) {
+    const q = facts[i]!;
+    if (names[i]) continue;
+    if (parts[i]!.kind === 'small') { if (near(i, / sleeve$/) && near(i, /( arm|Arms| glove)$/i) && Math.abs(q.x) > 0.04 * tall) names[i] = `${side(i)} cuff`; continue; }
+    // Not what the hands hold: there the arms reach down to it.
+    if (q.y <= 0 || q.top > facts[face]!.z || q.z < facts[0]!.z || !near(i, /( sleeve|Collar| arm|Arms| cuff)$/) || names.some((v, k) => /( arm|Arms|arms)$/.test(v) && facts[k]!.low < q.low + 0.01 * tall)) continue;
+    names[i] = Math.abs(q.x) > 0.02 * tall ? `${side(i)} glove` : 'Gloves';
+  }
+}
+
 /** A colour in one plain word, for a thing nobody can name more surely. */
 export function colourWord([r, g, b]: readonly [number, number, number]): string {
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), light = (hi + lo) / 510, strong = hi - lo;
@@ -110,19 +160,29 @@ export function colourWord([r, g, b]: readonly [number, number, number]): string
   return 'Pink';
 }
 
+/** Where the skin of a part lies: its middle, the way it faces (not of length 1), how high and low it goes, and how far to the figure's left and right. */
+export interface PartFacts { mid: Vec3; n: Vec3; top: number; low: number; left: number; right: number }
+export function partFacts(mesh: Mesh, parts: readonly { triangles: Uint8Array }[], F: Vec3): PartFacts[] {
+  const L: Vec3 = [-F[1], F[0], 0], p = mesh.positions;
+  return areaFacts(mesh, parts).map(({ mid, n }, i) => {
+    let top = -Infinity, low = Infinity, left = -Infinity, right = Infinity;
+    parts[i]!.triangles.forEach((v, t) => { if (v) for (let k = 0; k < 3; k++) { const q = 3 * mesh.indices[3 * t + k]!, x = p[q]! * L[0] + p[q + 1]! * L[1]; top = Math.max(top, p[q + 2]!); low = Math.min(low, p[q + 2]!); left = Math.max(left, x); right = Math.min(right, x); } });
+    return { mid, n, top, low, left, right };
+  });
+}
+/** Of parts told by shape as well (`shapePlan.ts`): where each lies, and the ones whose name is known from what they are, an eye or a mouth. */
+export interface ShapeNames { facts: readonly PartFacts[]; sure: readonly string[] }
 /**
  * The parts of a figure of several large colours (`colourParts`) in the words a person would use, where shape, place and neighbours tell
  * surely what a part is: eyes, the face they are in, hair round that face, arms in the colour of the face, sleeves over them. Anything else
  * has its colour and its place: "Yellow, back". No two have the same name.
  */
-export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: readonly (readonly [number, number, number])[], { front }: Pick<Frame, 'front'>): string[] {
+export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangles' | 'kind' | 'areaMm2' | 'colour' | 'beside' | 'openings'>[], colours: readonly (readonly [number, number, number])[], { front }: Pick<Frame, 'front'>, byShape?: ShapeNames): string[] {
   // Left and right of the body, the largest part: a braid or a tail to one side moves the middle of the whole.
-  const [zLo, tall] = heightOf(mesh), F = front, L: Vec3 = [-F[1], F[0], 0], c = areaFacts(mesh, parts.slice(0, 1))[0]!.mid, names: string[] = parts.map(() => ''), all = parts.reduce((s, q) => s + q.areaMm2, 0);
-  const facts = areaFacts(mesh, parts).map(({ mid, n }, i) => {
+  const [zLo, tall] = heightOf(mesh), F = front, L: Vec3 = [-F[1], F[0], 0], known = byShape?.facts ?? partFacts(mesh, parts, front), c = known[0]!.mid, names: string[] = parts.map(() => ''), all = parts.reduce((s, q) => s + q.areaMm2, 0), cl = c[0] * L[0] + c[1] * L[1];
+  const facts = known.map(({ mid, n, top, low, left, right }, i) => {
     const r = [mid[0] - c[0], mid[1] - c[1]], long = Math.hypot(...n) || 1;
-    let top = -Infinity, low = Infinity, left = -Infinity, right = Infinity;
-    parts[i]!.triangles.forEach((v, t) => { if (v) for (let k = 0; k < 3; k++) { const q = 3 * mesh.indices[3 * t + k]!, p = mesh.positions, x = (p[q]! - c[0]) * L[0] + (p[q + 1]! - c[1]) * L[1]; top = Math.max(top, p[q + 2]!); low = Math.min(low, p[q + 2]!); left = Math.max(left, x); right = Math.min(right, x); } });
-    return { z: mid[2], x: r[0]! * L[0] + r[1]! * L[1], y: r[0]! * F[0] + r[1]! * F[1], ahead: (n[0] * F[0] + n[1] * F[1]) / long, area: parts[i]!.areaMm2, top, low, left, right };
+    return { z: mid[2], x: r[0]! * L[0] + r[1]! * L[1], y: r[0]! * F[0] + r[1]! * F[1], ahead: (n[0] * F[0] + n[1] * F[1]) / long, area: parts[i]!.areaMm2, top, low, left: left - cl, right: right - cl };
   });
   const free = (i: number): boolean => i > 0 && !names[i], line = (i: number): number => [...parts[i]!.beside.values()].reduce((a, b) => a + b, 0);
   /** Two alike, one on each side at the same height. */
@@ -130,6 +190,7 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
   const side = (i: number): string => (facts[i]!.x > 0 ? 'Left' : 'Right');
   // Eyes: two alike in front in the upper half, both inside one part, and that part is the face.
   let face = -1;
+  if (byShape) { byShape.sure.forEach((v, i) => { if (v) names[i] = v; }); face = names.indexOf('Face'); }
   for (let i = 1; i < parts.length && face < 0; i++) for (let j = i + 1; j < parts.length && face < 0; j++) {
     const a = facts[i]!, b = facts[j]!;
     if (a.area + b.area > 0.06 * all || !mirrored(i, j) || Math.min(a.z, b.z) < zLo + tall / 2 || Math.min(a.ahead, b.ahead) < 0.5) continue;
@@ -149,6 +210,7 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     if (over !== undefined && parts[over]!.colour !== skin) names[over] = facts[over]!.low < (f.top + f.low) / 2 ? 'Hair' : 'Top of the head';
     // One piece of skin from the face down over the neck to the hands.
     names[face] = f.low < zLo + 0.55 * tall && f.top - f.low > 0.35 * tall ? 'Face and arms' : 'Face';
+    if (byShape) nameByShape(names, facts, parts, colours, face, zLo, tall);
     // Skin below the face: the neck right under it, arms, legs.
     const more = facts.map((_, i) => i).filter((i) => free(i) && parts[i]!.colour === skin && parts[i]!.kind !== 'pattern' && facts[i]!.z < f.z);
     for (const i of more) {
@@ -170,11 +232,12 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     }
     // Skin that ends in a sleeve is an arm.
     for (let i = 1; i < parts.length; i++) if (free(i) && parts[i]!.colour === skin && facts[i]!.z < f.z && sleeves.some((k) => names[k] && parts[i]!.beside.has(k) && facts[i]!.z < facts[k]!.z)) names[i] = `${side(i)} arm`;
+    if (byShape) nameHands(names, facts, parts, face, tall);
     // What goes on from the arms or the sleeves, in front of the body, in a colour of its own.
     const limbs = facts.map((_, i) => i).filter((i) => /( arm|Arms| sleeve)$/.test(names[i]!));
     for (let i = 1; i < parts.length; i++) {
       const q = facts[i]!;
-      if (!free(i) || parts[i]!.kind === 'small' || !limbs.some((k) => parts[i]!.beside.has(k) && q.z < facts[k]!.z) || q.y <= 0 || q.top > f.z || names.some((n) => n === 'Arms')) continue;
+      if (!free(i) || parts[i]!.kind === 'small' || !limbs.some((k) => parts[i]!.beside.has(k) && q.z < facts[k]!.z) || q.y <= 0 || q.top > f.z || byShape || names.some((n) => n === 'Arms')) continue;
       if (Math.abs(q.x) > 0.03 * tall) names[i] = `${side(i)} glove`;
       else if (q.left > 0.04 * tall && q.right < -0.04 * tall && q.area < 0.5 * facts[0]!.area) names[i] = 'Gloves';
     }
@@ -183,7 +246,7 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     if (hair >= 0) for (let i = 1; i < parts.length; i++) if (free(i) && parts[i]!.kind !== 'small' && facts[i]!.left > 0.25 * (f.left - f.right) && facts[i]!.right < -0.25 * (f.left - f.right) && (parts[i]!.beside.get(hair) ?? 0) > 0.6 * line(i) && facts[i]!.top < facts[hair]!.top + 0.05 * tall) { names[i] = 'Hair band'; break; }
     // What the arms or the sleeves come out of, above what stands on the ground; a flower held before it lies further in front.
     const top = facts.map((_, i) => i).filter((i) => free(i) && parts[i]!.kind !== 'small' && Math.abs(facts[i]!.x) < 0.04 * tall && facts[i]!.y < 0.095 * tall && facts[i]!.top < f.z && (parts[i]!.beside.get(0) ?? 0) > 0 && facts[i]!.z > facts[0]!.z && [...arms, ...sleeves].some((a) => parts[i]!.beside.has(a))).sort((a, b) => facts[b]!.area - facts[a]!.area)[0];
-    if (top !== undefined) names[top] = 'Bodice';
+    if (top !== undefined && !byShape) names[top] = 'Bodice';
     // A layer round the body, below that.
     const wide = facts[0]!.left - facts[0]!.right;
     for (let i = 1; i < parts.length; i++) { const q = facts[i]!; if (free(i) && parts[i]!.kind !== 'small' && q.left - q.right > 0.5 * wide && q.top < f.low && (parts[i]!.beside.get(0) ?? 0) > 0.5 * line(i)) names[i] = q.z > facts[0]!.z ? 'Upper skirt' : 'Lower skirt'; }
