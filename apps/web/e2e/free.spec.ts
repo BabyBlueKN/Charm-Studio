@@ -15,20 +15,22 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const shot = async (page: Page, name: string): Promise<void> => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/free-${name}.png` }); };
 
-/** A plate lying flat, 18 x 22, with two bars in colours of their own on it: one closed surface in squares of half a mm. */
+/** A plate lying flat, 18 x 22, with two bars in colours of their own on it: one closed surface in squares of a third of a mm. */
 function bars(): Buffer {
-  const N = 2, names = new Map<string, number>(), v: string[] = [], f: string[] = [];
-  const solid = (x: number, y: number, z: number): 0 | 1 | 2 | 3 => (x < 0 || x >= 18 * N || z < 0 || z >= 22 * N || y >= 4 * N || y < -4 * N ? 0 : y >= 0 ? 1 : x >= 3 * N && x < 15 * N && z >= 4 * N && z < 8 * N ? 2 : x >= 3 * N && x < 15 * N && z >= 14 * N && z < 18 * N ? 3 : 0);
+  const N = 3, names = new Map<string, number>(), v: string[] = [], f: string[] = [];
+  const solid = (x: number, y: number, z: number): 0 | 1 | 2 | 3 => (x < 0 || x >= 18 * N || z < 0 || z >= 22 * N || y >= 5 * N || y < -5 * N ? 0 : y >= 0 ? 1 : x >= 3 * N && x < 15 * N && z >= 4 * N && z < 9 * N ? 2 : x >= 3 * N && x < 15 * N && z >= 14 * N && z < 19 * N ? 3 : 0);
   const PAINT = ['', '0.6 0.6 0.6', '0.85 0.15 0.15', '0.15 0.3 0.85'];
   const at = (q: number[], c: number): number => { const k = `${q},${c}`; let n = names.get(k); if (!n) names.set(k, (n = v.push(`v ${q[0]! / N} ${-q[1]! / N} ${-q[2]! / N} ${PAINT[c]}`))); return n; };
-  for (let x = 0; x < 18 * N; x++) for (let y = -4 * N; y < 4 * N; y++) for (let z = 0; z < 22 * N; z++) {
+  for (let x = 0; x < 18 * N; x++) for (let y = -5 * N; y < 5 * N; y++) for (let z = 0; z < 22 * N; z++) {
     const c = solid(x, y, z);
     if (c) for (let k = 0; k < 3; k++) for (const s of [0, 1]) {
       const n = [x, y, z]; n[k]! += s ? 1 : -1;
       if (solid(n[0]!, n[1]!, n[2]!)) continue;
       const o = [x, y, z], a = (k + 1) % 3, b = (k + 2) % 3; o[k]! += s;
       const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => { const r = [...o]; r[a]! += i!; r[b]! += j!; return at(r, c); });
-      f.push(`f ${(s ? q : q.reverse()).join(' ')}`);
+      if (!s) q.reverse();
+      if ((x + y + z) % 2) q.push(q.shift()!);
+      f.push(`f ${q.join(' ')}`);
     }
   }
   return Buffer.from([...v, ...f].join('\n'));
@@ -106,7 +108,9 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   // Freed and looked at, before anything is kept.
   await go.click();
-  await expect(page.getByTestId('free-keep')).toBeEnabled({ timeout: 90_000 });
+  await expect(page.getByTestId('free-keep').or(page.getByTestId('free-why')).first()).toBeVisible({ timeout: 90_000 });
+  expect(await page.getByTestId('free-why').allInnerTexts()).toEqual([]);
+  await expect(page.getByTestId('free-keep')).toBeEnabled();
   await expect(says).toContainText('free');
   await expect(undo).toBeDisabled();
   const after = await still(page);

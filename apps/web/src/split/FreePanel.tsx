@@ -24,7 +24,8 @@ export function FreePanel() {
   const refused = items.filter((i) => i.on && i.why), toJoin = items.find((i) => i.object === joining);
   // The buttons change with the step: the keyboard goes on from what is said.
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) says.current?.focus(); }, [!!tried, busy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const leave = (): void => { back = true; closeFree(); };
+  // Left by a button or by Escape: the keyboard goes back to where it came from.
+  useEffect(() => () => { back = true; }, []);
   if (tried) {
     const n = tried.step.things.length;
     return (
@@ -35,7 +36,7 @@ export function FreePanel() {
           <button type="button" aria-pressed={tried.before} className={tried.before ? 'btn on' : 'btn'} disabled={busy} data-testid="free-before" onClick={() => lookBefore(true)}>Before</button>
           <button type="button" aria-pressed={!tried.before} className={tried.before ? 'btn' : 'btn on'} disabled={busy} data-testid="free-after" onClick={() => lookBefore(false)}>After</button>
         </div>
-        <button type="button" className="btn btn-primary btn-main" disabled={busy} data-testid="free-keep" onClick={() => { back = true; void keepFree(); }}>Keep it</button>
+        <button type="button" className="btn btn-primary btn-main" disabled={busy} data-testid="free-keep" onClick={() => void keepFree()}>Keep it</button>
         <button type="button" className="btn" disabled={busy} data-testid="free-back" onClick={putBack}>Put it back</button>
         <p className="hint">Not tested in print yet.</p>
       </>
@@ -62,7 +63,7 @@ export function FreePanel() {
       <NumberField label="Gap" value={f.gapMm} min={least} max={most} step={splitterDefaults.free.gapStepMm} slider={[least, most]} alwaysMm disabled={blocked} testId="free-gap" onSlide={setGap} onCommit={setGap} />
       {on > 0 && <p className="hint" data-testid="free-takes">Takes about {on === 1 ? 'a minute' : `${on} minutes`} on a detailed figure.</p>}
       <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="free-go" onClick={() => void freeNow()}><Wind aria-hidden /> {on > 1 ? `Free these ${on}` : 'Free it'}</button>
-      <button type="button" className="btn" disabled={busy} data-testid="free-stop" onClick={leave}>Cancel</button>
+      <button type="button" className="btn" disabled={busy} data-testid="free-stop" onClick={closeFree}>Cancel</button>
     </>
   );
 }
