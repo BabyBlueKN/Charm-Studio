@@ -4,7 +4,7 @@
  * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
  * without the worker around them.
  */
-import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { nameParts, type PartFacts } from './figure';
 
 const NONE = new Uint8Array();
@@ -28,6 +28,8 @@ export interface ShapePlanSizes {
   tones: { share: number; ofAll: number; fold: number };
   /** So many small things of one colour on the same part, none so many times as large as another, are its trim, and worth this. */
   row: { least: number; times: number; worth: number };
+  /** Bits of an eye smaller than this that hang on it nowhere are no lashes. */
+  speckMm2: number;
   /** A small thing with this much of its skin right behind something else, within so many mm, is not seen: it stays on what it lies on. */
   hidden: { farMm: number; share: number };
   /** The line round a mouth may move so far, mm. */
@@ -130,6 +132,15 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   if (face >= 0 && eyes.every((i) => i >= 0)) {
     const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, eyes.map(listOf), own, left, sizes.face, mm);
     found.lashes.forEach((ts, k) => { for (const t of ts) of[t] = eyes[k]!; });
+    // A speck beside an eye that hangs on it nowhere stays on the face.
+    const met = new Uint8Array(n);
+    for (let s = 0; s < n; s++) {
+      if (met[s] || !eyes.includes(of[s]!)) continue;
+      const bit = [s]; let mm2 = 0;
+      met[s] = 1;
+      for (let i = 0; i < bit.length; i++) { mm2 += triangleArea(p, mesh.indices, bit[i]!); for (let k = 0; k < 3; k++) { const o = near[3 * bit[i]! + k]!; if (o >= 0 && !met[o] && of[o] === of[s]) { met[o] = 1; bit.push(o); } } }
+      if (mm2 < sizes.speckMm2 * mm * mm) for (const t of bit) of[t] = face;
+    }
     if (found.mouth.length) {
       // A part that lies there already is the mouth, and takes in its rim.
       const by = new Map<number, number>();
