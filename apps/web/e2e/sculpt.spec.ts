@@ -218,12 +218,12 @@ test('a stroke that would push the surface through itself is taken back, and it 
   await page.getByTestId('sculpt-strength').press('Enter');
   await page.getByTestId('sculpt-size').fill('30');
   await page.getByTestId('sculpt-size').press('Enter');
-  // Pressed in at one place until the front would come out behind.
+  // Pressed in at one place, to and fro, until the front would come out behind.
   const says = page.getByTestId('sculpt-says');
   for (let i = 0; i < 40 && !(await says.textContent())!.includes('through itself'); i++) {
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
-    await page.mouse.move(at.x + 12, at.y, { steps: 3 });
+    for (let k = 0; k < 6; k++) await page.mouse.move(at.x + (k % 2 ? -45 : 45), at.y, { steps: 4 });
     await page.mouse.up();
     await page.waitForTimeout(250);
   }
