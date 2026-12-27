@@ -233,7 +233,9 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
     for (let i = 1; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
       const a = facts[i]!, b = facts[j]!;
       if (!free(i) || !free(j) || parts[i]!.kind === 'small' || parts[j]!.kind === 'small' || !mirrored(i, j) || Math.min(Math.abs(a.x), Math.abs(b.x)) < 0.05 * tall || Math.max(a.z, b.z) > f.z || Math.min(a.z, b.z) < facts[0]!.z) continue;
-      for (const k of [i, j]) { names[k] = `${side(k)} sleeve`; sleeves.push(k); }
+      // Two that meet in front of the body hold hands: long gloves.
+      const what = byShape && parts[i]!.beside.has(j) && a.y > 0 && b.y > 0 ? 'glove' : 'sleeve';
+      for (const k of [i, j]) { names[k] = `${side(k)} ${what}`; sleeves.push(k); }
     }
     // Skin that ends in a sleeve is an arm.
     for (let i = 1; i < parts.length; i++) if (free(i) && parts[i]!.colour === skin && facts[i]!.z < f.z && sleeves.some((k) => names[k] && parts[i]!.beside.has(k) && facts[i]!.z < facts[k]!.z)) names[i] = `${side(i)} arm`;
