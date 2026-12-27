@@ -116,7 +116,7 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 
 ## Quick preview (2026-12-27)
 
-The owner decided to have a rough split to look at and correct first, and the exact cut after it. As soon as the plan is there, the view shows its parts as pieces of their own, to be pulled apart with the slider and marked "Quick preview: edges, pegs and the number of parts are not final".
+The owner decided to have a rough split to look at and correct first, and the exact cut after it. As soon as the plan is there, the view shows its parts as pieces of their own, to be pulled apart with the slider and marked "Quick preview: edges, pegs and part count may still change".
 
 - A piece is the triangles of the model that the plan gives to that part, in their own colors (`packages/mesh/src/planPieces.ts`). Nothing is cut. The line between two parts is evened out by moving its points along the surface, for both sides at once, so neighbors always meet. No point moves further than `planPieces.mostMm`.
 - What lies open behind the line is closed by the skin with the least area over the edge, then stretched even. One skin serves both sides of a joint. An edge that ends where the model itself is open stays open: shown as it is, not guessed.

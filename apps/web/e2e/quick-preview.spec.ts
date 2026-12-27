@@ -42,7 +42,7 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   await side(page, 'cut', 'model-auto');
   await id(page, 'auto-plan').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
-  await expect(id(page, 'quick-note')).toContainText('edges, pegs and the number of parts are not final', { timeout: 60_000 });
+  await expect(id(page, 'quick-note')).toContainText('edges, pegs and part count may still change', { timeout: 60_000 });
   const first = await quick(page);
   expect(first.shown).toBe(true);
   expect(first.parts).toBe(1);
@@ -63,6 +63,11 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   const note = (await id(page, 'quick-note').boundingBox())!, view = (await id(page, 'parts-view').boundingBox())!;
   expect(note.x).toBeGreaterThanOrEqual(view.x);
   expect(note.x + note.width).toBeLessThanOrEqual(view.x + view.width + 1);
+  // Beside the tools and "Show all", not under them.
+  for (const other of ['split-rail', 'model-fit']) {
+    const o = (await id(page, other).boundingBox())!;
+    expect(note.x >= o.x + o.width || note.x + note.width <= o.x || note.y >= o.y + o.height, other).toBe(true);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Nothing of it can be saved: the ways out say why.
@@ -90,8 +95,12 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
     const what = await row.locator('.plan-name').inputValue(), box = row.getByRole('checkbox').first();
     if ((await box.isEnabled()) && (await box.isChecked()) !== /sleeve|Hair$/.test(what)) await box.click();
   }
-  await expect.poll(async () => (await quick(page)).pieces.length).toBe(4);
+  // One that comes as several pieces is there several times, as `id~2` and so on.
+  await expect.poll(async () => new Set((await quick(page)).pieces.map(([part]) => part.split('~')[0])).size).toBe(4);
   expect(fixed.pieces.length).toBe(first.pieces.length);
+  // A row that is pointed at and not ticked shows its area on the whole model instead.
+  await page.mouse.move(2, 2);
+  await expect.poll(async () => (await quick(page)).shown).toBe(true);
   const before = await quick(page);
 
   // Stopped, the plan and its preview are as they were.

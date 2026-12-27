@@ -74,6 +74,16 @@ it('moves each piece the way it comes off and leaves the body', () => {
   expect(up!.way[2]).toBeGreaterThan(4);
   expect(side!.way[0]).toBeGreaterThan(4);
 });
+it('gives way to the areas of the plan while a connector is chosen, as the model is faded then', () => {
+  const s = useModel.getState(), quick = { part: '0', pieces: [], byPart: true, order: ['a'] };
+  useModel.setState({ quick, plan: { part: '0', items: [], shown: null } as never });
+  expect(quickShown(useModel.getState())).toBe(quick);
+  useModel.setState({ joinShown: { of: 0 } as never });
+  expect(quickShown(useModel.getState())).toBeNull();
+  useModel.setState({ joinShown: null });
+  expect(quickShown(useModel.getState())).toBe(quick);
+  useModel.setState(s, true);
+});
 it('puts the exact parts in the place of a piece once they are ready, and gives nothing of it away', async () => {
   const s = useModel.getState(), piece = (id: string) => ({ id, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [0, 0, id === 'a' ? 5 : 0] as Vec3 }), part = (key: string) => ({ key, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [9, 9, 9] as Vec3, number: 1 });
   const quick = { part: '0', pieces: [piece(BODY), piece('a'), piece('b')], byPart: false, order: ['a', 'b'] };

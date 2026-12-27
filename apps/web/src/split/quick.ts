@@ -82,8 +82,9 @@ useModel.subscribe((s, was) => {
   if (s.plan || s.quick || from) later();
 });
 
-/** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole. */
-export const quickShown = (s: ModelState): Quick | null => (s.quick && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? s.plan.part === s.quick.part : !!s.cutSoFar) ? s.quick : null);
+/** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole,
+ * nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. */
+export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? s.plan.part === s.quick.part : !!s.cutSoFar) ? s.quick : null);
 
 const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`), css = (c: readonly number[], faint: boolean): string => rgbOf(c.map((v) => Math.round(faint ? 0.3 * v + 0.7 * 215 : v)));
 /** The piece of the preview that something in the view is; undefined for anything else. */

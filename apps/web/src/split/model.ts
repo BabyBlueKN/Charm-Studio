@@ -3029,8 +3029,8 @@ export function lightPlanItem(index: number | null): void {
     if (get().busy) return lightPlanItem(index);
     // One that is not ticked comes last, so that the others keep their colours.
     const objects = shownObjects(p);
-    // The pieces of the quick preview are there already.
-    if (get().quick && objects[index]) return set({ plan: { ...p, lit: p.shown, litAt: index } });
+    // The pieces of the quick preview are there already; while a connector is chosen they are not what is shown.
+    if (get().quick && objects[index] && typeof get().joinShown?.of !== 'number') return set({ plan: { ...p, lit: p.shown, litAt: index } });
     const list = objects[index] ? objects : [...objects, item.object];
     try {
       const lit = await ask((a) => a.planLit(p.part, list, objects[index] ? index : list.length - 1)), now = get().plan;

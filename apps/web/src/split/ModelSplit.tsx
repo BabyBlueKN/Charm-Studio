@@ -309,8 +309,8 @@ function QuickNote() {
   if (!on) return null;
   return (
     <div className="quick-note" data-testid="quick-note">
-      <span>Quick preview: edges, pegs and the number of parts are not final</span>
-      <HelpMark what="the quick preview">{soFar ? 'Each part gives way to its exact one as soon as that is ready. The preview stays to look at meanwhile.' : 'It shows how the model comes apart. Put parts right with “Go over the parts”. “Cut it” then makes the exact parts, with smooth edges and pegs. A preview cannot be saved or printed.'}</HelpMark>
+      <span>Quick preview<span className="quick-more">: edges, pegs and part count may still change</span></span>
+      <HelpMark what="the quick preview">{soFar ? 'Each part gives way to its exact one as soon as that is ready. The preview stays to look at meanwhile.' : 'It shows how the model comes apart. Edges, pegs and the number of parts may still change. Put parts right with “Go over the parts”. “Cut it” then makes the exact parts, with smooth edges and pegs. A preview cannot be saved or printed.'}</HelpMark>
       {soFar && <strong data-testid="quick-count">{ready} of {soFar.of} {soFar.of === 1 ? 'part' : 'parts'} ready</strong>}
     </div>
   );
