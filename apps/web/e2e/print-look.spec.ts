@@ -22,7 +22,7 @@ async function host(page: Page): Promise<Host> {
     const q = r.request(), path = new URL(q.url()).pathname;
     if (path.endsWith('/stop')) return r.fulfill({ json: { state: 'stopped', of: 1, plates: [] } });
     if (q.method() === 'POST') { h.sent++; return r.fulfill({ status: 202, json: { job: JOB } }); }
-    if (path.endsWith('/1')) { /* The first object of the file, by the number our files give it. */ const body = Buffer.from(h.code.replace(/label id: 10$/gm, 'label id: 1001')); return r.fulfill({ body, headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } }); }
+    if (path.endsWith('/1')) { const body = Buffer.from(h.code); return r.fulfill({ body, headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } }); }
     return r.fulfill({ json: h.state ?? { state: 'done', of: 1, plates: [{ plate: 1, bytes: 1, ...(h.words.length && { words: h.words }) }] } });
   });
   return h;
@@ -44,8 +44,8 @@ async function layers(page: Page) {
   await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'false', { timeout: 60_000 });
 }
 const row = (page: Page, kind: string): Locator => page.locator(`[data-testid=look-row][data-kind="${kind}"]`), ring = (page: Page) => page.evaluate(() => (window as unknown as W).__charmStudio.layers!.ringAt());
-/** The column, two blocks that begin in the air, a bridge that is too long, and one that is not. */
-const FAULTS = madeCode({ layers: 400, at: (z) => [rect(124, 124, 132, 132),
+/** The column, by the number our files give their first object, two blocks that begin in the air, a bridge that is too long, and one that is not. */
+const FAULTS = madeCode({ layers: 400, at: (z) => [rect(124, 124, 132, 132, { id: 1001 }),
   ...(z > 5 && z < 9 ? [rect(60, 60, 72, 72, { id: 11 }), rect(180, 60, 186, 66, { id: 11 })] : []),
   ...(z < 8 ? [rect(60, 170, 66, 180, { id: 12 }), rect(106, 170, 112, 180, { id: 12 }), rect(160, 170, 166, 180, { id: 13 }), rect(178, 170, 184, 180, { id: 13 })] : z < 10 ? [rect(60, 170, 112, 180, { id: 12 }), rect(160, 170, 184, 180, { id: 13 })] : [])] });
 
@@ -136,7 +136,7 @@ test('a split figure: support that was switched off, and each part on a plate of
   test.setTimeout(300_000);
   const h = await host(page);
   // Two parts, a filament each, changed in every layer.
-  h.code = madeCode({ layers: 120, flush: 200, at: (z) => [rect(60, 60, 80, 80, { tool: 0 }), rect(100, 60, 120, 80, { id: 11, tool: 1 }), ...(z > 5 && z < 8 ? [rect(180, 180, 190, 190, { tool: 1 })] : [])] });
+  h.code = madeCode({ layers: 120, flush: 200, at: (z) => [rect(60, 60, 80, 80, { id: 1001, tool: 0 }), rect(100, 60, 120, 80, { id: 11, tool: 1 }), ...(z > 5 && z < 8 ? [rect(180, 180, 190, 190, { id: 1001, tool: 1 })] : [])] });
   await page.goto('/');
   await split(page);
   await id(page, 'tab-print').click();
