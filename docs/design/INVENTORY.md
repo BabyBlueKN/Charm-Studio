@@ -112,12 +112,12 @@ Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, d
 
 | Pictures | Rows wholly right |
 | --- | --- |
-| All 41, after the reader was improved on most of them; filament, colour, rolls, weight, price, day and shop all compared exactly | 131 of 148. 11 partly, 6 missed, 4 too many |
+| All 41, after the reader was improved on most of them; filament, colour, rolls, weight, price, day and shop all compared exactly | 133 of 148, of these 26 once the question about the price is answered. 9 partly, 6 missed, 4 too many |
 | Second set, at the first try | 21 of 40 |
 | Third set, at the first try | 5 of 14, with 2 wrong and not marked (put right since) |
 | Fourth set, at the first try | 6 of 7 |
 
-Of the 11 partly right, 7 lack only the shop, which is left empty and not said; 3 have a price that is the sum or missing (asked about), 1 a wrong number of rolls (marked). No filament, number of rolls or weight was wrong without a mark. 115 rows came out ticked. The later sets were counted before weight, day and shop were compared.
+Of the 9 partly right, 7 lack only the shop, which is left empty and not said; 1 has no price (said), 1 a wrong number of rolls (marked). No filament, number of rolls or weight was wrong without a mark. 115 rows came out ticked. The later sets were counted before weight, day and shop were compared.
 
 The first line is therefore not what to expect of a new shop: a layout it has not met can fail, and a wrong row without a mark cannot be ruled out. Real orders have not been measured. Known to fail: handwriting, small letters photographed at a strong angle, some accents, and "3 items" as a number of rolls. For those there is the second way.
 

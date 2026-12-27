@@ -63,7 +63,7 @@ describe('a picture of an order', () => {
   it('asks whose price it is without doubting the filament', () => {
     const [r] = readRows([line(0, [[0, 'Bambu PLA Matte Plum 1kg'], [700, 'Qty: 2'], [820, '$19.99']])], cat).rows;
     expect([r!.unsure, r!.item.price, r!.cost]).toEqual([[], '', '$19.99']);
-    expect([priceOf({ cost: '$40.00' }, 2), priceOf({ cost: '$40.00', answer: 'one' }, 2), priceOf({ cost: '40,00 €', answer: 'all' }, 2), priceOf({ cost: '$40.00' }, 1)]).toEqual(['', '$40.00', '20,00 €', '$40.00']);
+    expect([priceOf({ cost: '$40.00' }, 2), priceOf({ cost: '$40.00', answer: 'one' }, 2), priceOf({ cost: '40,00 €', answer: 'all' }, 2), priceOf({ cost: '$40.00' }, 1), priceOf({ cost: '$23.99', answer: 'all' }, 2)]).toEqual(['', '$40.00', '20,00 €', '$40.00', '$12.00']);
   });
   it('knows the price of a whole line by its heading or its words, and that of one roll too', () => {
     const table = (head: string, at = 820) => readRows([line(0, [[0, 'Item'], [700, 'Qty'], [820, head]]), line(50, [[0, 'Bambu PLA Matte Plum 1kg'], [710, '2'], [at, '$40.00']])], cat).rows.map((r) => [r.item.rolls, r.item.price, r.cost]);

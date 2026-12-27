@@ -28,7 +28,7 @@ export interface Given {
 export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean; /** What could not be read at all, in words. */ notes?: string[]; /** Read from pictures: what stands for this order. */ mark?: string }
 
 /** The price of all rolls as that of one, written the same way. */
-export const eachOf = (price: string, rolls: number): string => price.replace(/\d+[.,]\d{2}/, (s) => (Number(s.replace(',', '.')) / rolls).toFixed(2).replace('.', s.includes(',') ? ',' : '.'));
+export const eachOf = (price: string, rolls: number): string => price.replace(/\d+[.,]\d{2}/, (s) => (Math.round((100 * Number(s.replace(',', '.'))) / rolls) / 100).toFixed(2).replace('.', s.includes(',') ? ',' : '.'));
 /** What one roll cost, as far as it is known. For a single roll there is nothing to ask. */
 export const priceOf = (r: { cost: string; answer?: Given['answer'] }, rolls: number): string => (rolls < 2 || r.answer === 'one' ? r.cost : r.answer === 'all' ? eachOf(r.cost, rolls) : '');
 

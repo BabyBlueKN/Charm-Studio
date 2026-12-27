@@ -176,6 +176,8 @@
 .phone .phone-inventory .stock-count { grid-template-columns: 2.75rem minmax(2.25rem, 1fr) 2.75rem; }
 .phone .phone-inventory .stock-foot > .btn { width: auto; }
 .phone .phone-inventory .stock-foot > .btn-primary { flex: 1; }
+.phone .phone-inventory .stock-note > span { flex: 1 0 100%; }
+.phone .phone-inventory .stock-note > .btn { flex: 1; width: auto; }
 .phone .phone-inventory .stock-say > .btn, .phone .phone-inventory .stock-say > .link-btn { width: auto; }
 .phone .phone-inventory .stock-sum > .stock-done:not(:empty) { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .phone .phone-inventory .stock-done > .link-btn { width: auto; border: none; background: none; }

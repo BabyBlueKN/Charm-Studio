@@ -230,6 +230,8 @@ test('with the keyboard alone', async ({ page }) => {
   await expect(id(page, 'stock-check')).toBeVisible();
   await id(page, 'check-add').focus();
   await page.keyboard.press('Enter');
+  // The table before has the same buttons.
+  await expect(id(page, 'stock-list')).toBeVisible();
   await id(page, 'rolls-more').focus();
   await page.keyboard.press('Space');
   await expect(id(page, 'stock-rolls')).toHaveValue('2');
