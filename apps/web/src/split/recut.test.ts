@@ -223,6 +223,9 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, no
   // The steps that can be redone, and a plan whose cuts give their parts the same names.
   await planParts(8, plate);
   s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
+  // A correction that Undo would take back, and one that Redo would make again.
+  const other = (k: number) => s().plan!.items.map((i, o) => (o === chosen[k] ? { ...i, on: false } : i));
+  useModel.setState({ plan: { ...s().plan!, back: [other(0)], forth: [other(1)] } });
   const before = await all(), plan = s().plan!.items;
   /** What was changed before is stored by now. */
   const settled = async (): Promise<void> => { do await new Promise((r) => setTimeout(r, 150)); while (s().keeping); };
@@ -243,7 +246,8 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, no
     if (how === 'close') expect(during).toBe(stored);
     expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null });
     expect(!!s().problem).toBe(how === 'fail');
-    expect(s().plan!.items).toHaveLength(plan.length);
+    expect(s().plan!.items.map((i) => i.on), `${how}, round ${round}`).toEqual(plan.map((i) => i.on));
+    expect(s().plan).toMatchObject({ back: [plan.map(() => ({}))], forth: [plan.map(() => ({}))] });
     useModel.setState({ problem: null });
     expect(await all(), `${how}, round ${round}`).toEqual(before);
   }

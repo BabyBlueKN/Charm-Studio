@@ -3164,7 +3164,8 @@ export function fixPlan(fix: PlanFix, from?: PlanItem[], still: () => boolean = 
 /** One correction back, or forth again; false when there is none. */
 export function stepPlan(to: 'back' | 'forth'): boolean {
   const plan = get().plan, list = plan?.[to];
-  if (!plan || plan.edit || !list?.length) return false;
+  // While it is being cut the plan stays as it is.
+  if (!plan || plan.edit || get().splitting || !list?.length) return false;
   const other = to === 'back' ? 'forth' : 'back', now = new Map(plan.items.map((i) => [i.id, i]));
   // Only what a correction changes goes back: a name, a connector or a lock chosen since stays.
   const items = list.at(-1)!.map((i) => { const n = now.get(i.id); return !n ? i : n.on === i.on && n.object === i.object && n.plane === i.plane ? n : { ...i, name: n.name }; });
