@@ -88,6 +88,12 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await expect(id(page, 'help-text')).toContainText('60 mm tall, on about 6 mm of width');
   await page.keyboard.press('Escape');
   await shot(warning, 'hold-before');
+  // The only part on the plate is marked too, though it filled the view before.
+  const canvas = id(page, 'print-view').locator('canvas').first();
+  await expect(canvas).toHaveAttribute('data-marked', '');
+  await id(page, 'hold-show').click();
+  await expect(canvas).toHaveAttribute('data-marked', /./);
+  await shot(id(page, 'print-view'), 'hold-show-lone');
   await id(page, 'hold-fix').click();
   await expect(id(page, 'hold-fine')).toContainText('held by a joined foot', { timeout: 90_000 });
   await laid(page);
@@ -107,6 +113,30 @@ test('a part that is tall on little is named, and one button gives it a brim and
   const cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
   expect(cfg).toContain('value="Joined foot"');
   expect(cfg).toContain('key="brim_object_gap" value="0"');
+});
+
+test('without 3D the warning does not offer to show the part, and its other button works', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('60');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  // From here on this browser draws nothing.
+  await page.evaluate(() => {
+    const usual = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, ...more: unknown[]) => RenderingContext | null;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...more: unknown[]) { return kind.startsWith('webgl') ? null : usual.call(this, kind, ...more); } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-view')).toContainText('no 3D here');
+  await expect(id(page, 'hold-warning')).toBeVisible({ timeout: 90_000 });
+  await expect(id(page, 'hold-show')).toHaveCount(0);
+  await id(page, 'hold-fix').click();
+  await expect(id(page, 'hold-fine')).toContainText('held by a joined foot', { timeout: 90_000 });
 });
 
 /** Two legs with a bar across, 40 mm tall; the lower half of one leg is cut off. What is left stands on the other, with a hidden face that hangs. */

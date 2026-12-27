@@ -14,13 +14,13 @@ const AID = '#e8890c';
 const MARK = 0.35, NEAR = 0.2;
 const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [];
 
-/** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. */
-export function PlateStage({ shown, plate, purge, seen = null }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; seen?: { part: string } | null }) {
+/** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. `onLost`: this browser draws nothing. */
+export function PlateStage({ shown, plate, purge, seen = null, onLost }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; seen?: { part: string } | null; onLost?: () => void }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false);
   const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES, posts = NO_POSTS, feet = NO_POSTS } = plate;
   /** A piece that is dragged, or was and waits for the plates to be laid out with it. */
-  const [held, setHeld] = useState<{ piece: ShownPiece; to: [number, number] } | null>(null), now = useRef({ pieces, purge, widthMm, depthMm });
-  now.current = { pieces, purge, widthMm, depthMm };
+  const [held, setHeld] = useState<{ piece: ShownPiece; to: [number, number] } | null>(null), now = useRef({ pieces, purge, widthMm, depthMm, onLost });
+  now.current = { pieces, purge, widthMm, depthMm, onLost };
   useLayoutEffect(() => {
     let v: PartsView;
     try {
@@ -35,6 +35,7 @@ export function PlateStage({ shown, plate, purge, seen = null }: { shown: Plates
       } });
     } catch {
       setLost(true); // no graphics in this browser
+      now.current.onLost?.();
       return;
     }
     view.current = v;
@@ -57,7 +58,7 @@ export function PlateStage({ shown, plate, purge, seen = null }: { shown: Plates
   const marked = seen && parts.some((p) => p.id === seen.part) ? seen : null, was = useRef(marked);
   useEffect(() => {
     const v = view.current, id = marked && `${key} ${marked.part}`;
-    v?.select(id, MARK);
+    v?.select(id, MARK, true);
     if (id) { v?.fitPlate(NEAR, id); host.current?.scrollIntoView({ block: 'nearest' }); } else if (was.current) v?.fitPlate();
     was.current = marked;
   }, [marked, key]);
