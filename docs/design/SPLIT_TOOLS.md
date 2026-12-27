@@ -110,6 +110,7 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 
 - Files: `free.ts` (state), `FreePanel.tsx`, `freeJob.ts` (what touches, where it stays joined, one thing after the other), `free.worker.ts`, `freeDesk.ts` (in the model's worker). The step is `free` in `recipe.ts`: the things as choices of triangles, where they stay joined, and all sizes of the engine, so a saved model comes out the same. If one of them can not be freed again on opening, that is said, never skipped.
 - What stays joined, when no click says it: arms, sleeves, gloves and what is smaller than the thing; hair stays on face and head. What comes free: the body, the dress, hair and what is larger. This goes by names and sizes and can be wrong, hence the unticked ones.
+- Colours: the skin that comes to light, and old skin within 1.5 mm where the two colours ran into each other, takes the colour of the nearest clean skin of its own side (`freeColours.ts`). Only colours change there, never the shape.
 - Sizes: `splitterDefaults.free` and `smallGapDefaults`. NOT TESTED in print.
 
 **The engine.** Call `smallGaps(mesh, chosen, smallGapDefaults, attachment)` with a connected indexed solid. Pass the neighbouring triangles to keep as `{ triangles }`. The selection can contain several pieces. Keep each marked arc welded, including when a rim continues from the joint onto a surface to free. An explicit edge on one of several rims marks that whole rim. Without a mark, the largest footprint wins (medium confidence only if over twice the next area). A single outline uses the highest edge, preferring an end on ties, with low confidence. Show the returned attachment, including any widening at short edges.
@@ -128,4 +129,4 @@ An outline with long edges (0.6 mm on average) belongs to a plain shape with sha
 
 Before it returns, the call checks for one closed shell, for new crossings, for at least 0.8 mm of material behind the new skin and for the full air further than 3 mm from the joint. Crossings that were in the model before stay and are allowed. It refuses in plain words when the thing would have to move more than 1.2 mm. There is no unchecked preview mode.
 
-Open for review - raised folds end at the fill instead of running on under the thing. Worker integration, UI, undo, replay and physical validation remain open. Existing plans do not invoke this tool.
+Open for review - raised folds end at the fill instead of running on under the thing. Physical validation remains open. Split it for me does not free anything by itself.

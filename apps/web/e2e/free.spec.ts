@@ -152,6 +152,16 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await expect(page.getByTestId('free-start')).toBeEnabled({ timeout: 90_000 });
   await expect(undo).toBeEnabled();
   expect(await shapeOf(page)).toBe(shape);
+  // The tool fits a narrow and a wide window as well.
+  await page.getByTestId('free-start').click();
+  await page.getByTestId('free-find').click();
+  await expect(items.first()).toBeVisible({ timeout: 60_000 });
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ width, height: 768 });
+    await expect(go).toBeVisible();
+    await shot(page, `wide-${width}-${theme}`);
+    await fits(page);
+  }
 });
 
 test('by keyboard: opened, left with Escape, and the focus comes back', async ({ page }) => {
