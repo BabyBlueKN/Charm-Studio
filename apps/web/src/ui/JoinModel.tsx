@@ -1,7 +1,7 @@
 /** What an opened 3D model can do with the other chosen parts: take them on, have them cut out, or keep only what they share. */
-import { Combine, SquaresIntersect, SquaresSubtract } from 'lucide-react';
+import { Combine, SquaresIntersect, SquaresSubtract, X } from 'lucide-react';
 import type { NodeId } from '@charm-studio/document';
-import { joinModel, modelIn, useJoining } from '../state/joinModel';
+import { joinModel, modelIn, stopJoining, useJoining } from '../state/joinModel';
 import { useApp } from '../state/app';
 import { HelpMark } from './HelpMark';
 
@@ -13,7 +13,7 @@ export function JoinModel({ ids, disabled = false }: { ids: readonly NodeId[]; d
     <div className="join-model" role="group" aria-label="Join with the 3D model" aria-busy={!!busy}>
       <p className="hint">{busy ? 'Working on it…' : 'Makes one model of triangles.'} <HelpMark name="What do Join and Cut out do?">Join makes one model of all chosen parts. Cut out takes the other parts out of “{model.name}”. Keep the overlap leaves only what they share. The colours stay. Afterwards the sizes of the other parts can no longer be typed, but Undo brings them back.</HelpMark></p>
       <div className="button-row">
-        {WAYS.map(([way, word, Icon]) => <button key={way} type="button" className="btn" disabled={disabled || !!busy} data-testid={`join-model-${way}`} onClick={() => void joinModel(ids, way)}><Icon aria-hidden /> {word}</button>)}
+        {busy ? <button type="button" className="btn" autoFocus data-testid="join-model-stop" onClick={() => stopJoining()}><X aria-hidden /> Stop</button> : WAYS.map(([way, word, Icon]) => <button key={way} type="button" className="btn" disabled={disabled} data-testid={`join-model-${way}`} onClick={() => void joinModel(ids, way)}><Icon aria-hidden /> {word}</button>)}
       </div>
     </div>
   );

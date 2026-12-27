@@ -92,3 +92,18 @@ test('says why parts that stand apart cannot be joined, and changes nothing', as
   expect((await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'primitive']);
   await expect(page.getByTestId('join-model-join')).toBeEnabled();
 });
+
+test('can be stopped, and changes nothing then', async ({ page }) => {
+  await both(page);
+  // The worker is held up, so that it is still at it when Stop is pressed.
+  await page.evaluate(() => { const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (this: Worker, ...a: unknown[]) { if (JSON.stringify(a[0], (k, v: unknown) => (typeof v === 'string' && v.length > 99 ? '' : v))?.includes('"join"')) return; (post as (...b: unknown[]) => void).apply(this, a); } as never; });
+  await page.getByTestId('join-model-join').click();
+  await expect(page.getByTestId('join-model-stop')).toBeFocused();
+  await settle(page);
+  expect((await new AxeBuilder({ page }).include('.join-model').analyze()).violations).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-stop.png` });
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Stopped. Nothing was changed.')).toBeVisible();
+  expect((await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'primitive']);
+  await expect(page.getByTestId('join-model-join')).toBeEnabled();
+});

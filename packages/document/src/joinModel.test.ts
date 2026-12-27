@@ -30,3 +30,14 @@ test('is refused for locked parts, for no model, and for colours that do not fit
   commands.setLocked(store, [box.id], true);
   expect(() => commands.joinModel(store, model.id, [box.id], tri(3))).toThrow('locked');
 });
+test('when only the colour of another part is left, the model gets it with its filament, and Undo brings its own back', () => {
+  const { store, model, box } = scene(), before = store.project;
+  commands.joinModel(store, model.id, [box.id], { ...tri(1), colour: { hex: '#112233', filamentId: 'blue' } });
+  expect(store.project.nodes[model.id]).toMatchObject({ color: '#112233', filamentId: 'blue' });
+  expect(store.project.nodes[model.id]).not.toHaveProperty('paint');
+  store.undo();
+  expect(store.project).toEqual(before);
+  commands.joinModel(store, model.id, [box.id], { ...tri(1), colour: { hex: '#112233', filamentId: null } });
+  expect(store.project.nodes[model.id]).toMatchObject({ color: '#112233' });
+  expect(store.project.nodes[model.id]!.filamentId).toBeUndefined();
+});

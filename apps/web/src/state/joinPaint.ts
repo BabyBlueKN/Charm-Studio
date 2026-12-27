@@ -2,23 +2,26 @@
 import type { MeshNode, SceneNode } from '@charm-studio/document';
 import type { Joined } from '@charm-studio/mesh';
 
-type Colour = NonNullable<MeshNode['paint']>['colours'][number];
-/** The colour of each new triangle. Colours beyond the sixteen a part can have become the nearest one of them. Undefined when all are one, on a model that had no colours. */
-export function paintOf(made: Pick<Joined, 'shape' | 'triangle'>, nodes: readonly SceneNode[], first: string | null): MeshNode['paint'] {
-  const own = nodes.map((n) => (n.kind === 'mesh' && n.paint ? n.paint : null)), of = (i: number, t: number): Colour => (own[i] ? own[i].colours[parseInt(own[i].of[t]!, 16)]! : { hex: nodes[i]!.color, filamentId: nodes[i]!.filamentId ?? first });
-  const colours: Colour[] = [], known = new Map<string, number>(), rgb = (hex: string): number[] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
-  const digits = Array.from(made.shape, (i, t) => {
+export type JoinColour = NonNullable<MeshNode['paint']>['colours'][number];
+/** What is known of a part's colour. */
+export type Painted = Pick<SceneNode, 'color' | 'filamentId'> & Pick<Partial<MeshNode>, 'paint'>;
+/** As many as a painted part can have (`paint` in packages/document). */
+const MOST = 16;
+/**
+ * The colour of each new triangle, each with its filament. `colour`: all are one, and it is not the model's own, which has no paint; nothing: it
+ * is. `why`: there are more than a part can have. None is given another colour or filament without a word.
+ */
+export function paintOf(made: Pick<Joined, 'shape' | 'triangle'>, nodes: readonly Painted[], first: string | null): { paint?: NonNullable<MeshNode['paint']>; colour?: JoinColour } | { why: string } {
+  const own = nodes.map((n) => n.paint ?? null), plain = nodes.map((n): JoinColour => ({ hex: n.color, filamentId: n.filamentId ?? first })), of = (i: number, t: number): JoinColour => (own[i] ? own[i].colours[parseInt(own[i].of[t]!, 16)]! : plain[i]!);
+  const colours: JoinColour[] = [], known = new Map<string, number>(), digits: string[] = [];
+  made.shape.forEach((i, t) => {
     const c = of(i, made.triangle[t]!), key = `${c.hex} ${c.filamentId}`;
     let at = known.get(key);
-    if (at === undefined) {
-      if (colours.length < 16) at = colours.push({ hex: c.hex, filamentId: c.filamentId }) - 1;
-      else {
-        const want = rgb(c.hex), far = colours.map((o) => rgb(o.hex).reduce((n, v, k) => n + (v - want[k]!) ** 2, 0));
-        at = far.indexOf(Math.min(...far));
-      }
-      known.set(key, at);
-    }
-    return at.toString(16);
+    if (at === undefined) known.set(key, at = colours.push({ hex: c.hex, filamentId: c.filamentId }) - 1);
+    digits.push(at.toString(16));
   });
-  return colours.length < 2 && !own[0] ? undefined : { of: digits.join(''), colours };
+  if (colours.length > MOST) return { why: `Joined, this would have ${colours.length} colours, and one part can have ${MOST} at most. Give some of them the same colour and filament first.` };
+  if (own[0] || colours.length > 1) return { paint: { of: digits.join(''), colours } };
+  const [one] = colours, was = plain[0]!;
+  return one && (one.hex !== was.hex || one.filamentId !== was.filamentId) ? { colour: one } : {};
 }

@@ -2,11 +2,11 @@
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4 } from '@charm-studio/core';
-import { commands, packed, triangles, worldMatrix, type MeshNode, type NodeId, type Project, type SceneNode } from '@charm-studio/document';
-import type { JoinShape, JoinWay } from '@charm-studio/mesh';
+import { commands, worldMatrix, type MeshNode, type NodeId, type Project, type SceneNode } from '@charm-studio/document';
+import type { JoinWay } from '@charm-studio/mesh';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp } from './app';
 import type { JoinModelApi } from './joinModel.worker';
-import { paintOf } from './joinPaint';
+import type { JoinDone, JoinPart } from './joinWork';
 import { didNotWork, partsNotReady } from './wording';
 
 /** On while the parts are joined: a large model takes some seconds. */
@@ -20,27 +20,26 @@ const WORDS: Record<JoinWay, { name: string; done: string }> = {
 /** The opened model the others are joined with: the one chosen first. */
 export const modelIn = (p: Project, ids: readonly NodeId[]): MeshNode | null => ids.map((id) => p.nodes[id]).find((n): n is MeshNode => n?.kind === 'mesh') ?? null;
 
-/** The shapes in the frame of the model, so that its own points stay as they are to the last bit. */
-async function shapesOf(p: Project, model: MeshNode, others: readonly SceneNode[], way: JoinWay): Promise<JoinShape[]> {
+/** The parts as they go to the worker. Nothing of the size of a model is worked on here: that would hold up the page. */
+async function partsOf(p: Project, model: MeshNode, others: readonly SceneNode[], way: JoinWay): Promise<JoinPart[]> {
   const home = mat4.invertRigid(worldMatrix(p, model.id)), exact = others.filter((n) => n.kind !== 'mesh');
   // A hole or a hidden part is no part to export: here it is one.
   const nodes = { ...p.nodes, ...Object.fromEntries(exact.map((n) => [n.id, { ...n, role: 'solid' as const, visible: true }])) };
-  const meshes = exact.length ? new Map((await kernel.exportMeshes({ ...p, nodes }, exact.map((n) => n.id))).map((m) => [m.id, m])) : new Map<string, { positions: Float32Array; indices: Uint32Array }>();
-  const moved = ({ positions, indices }: { positions: Float32Array; indices: Uint32Array }, m: ArrayLike<number>): { positions: Float32Array; indices: Uint32Array } => {
-    const at = new Float32Array(positions.length), c = (k: number): number => m[k]!, turned = c(0) * (c(5) * c(10) - c(9) * c(6)) - c(4) * (c(1) * c(10) - c(9) * c(2)) + c(8) * (c(1) * c(6) - c(5) * c(2)) < 0;
-    for (let i = 0; i < at.length; i += 3) for (let k = 0; k < 3; k++) at[i + k] = c(k) * positions[i]! + c(4 + k) * positions[i + 1]! + c(8 + k) * positions[i + 2]! + c(12 + k);
-    // A mirrored frame turns every triangle over.
-    return { positions: at, indices: turned ? indices.map((_, i) => indices[i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i]!) : indices };
-  };
-  return [model, ...others].map((n): JoinShape => {
-    const hole = way === 'join' && n.role === 'hole', said = { name: n.name, ...(hole && { hole }) };
-    if (n === model) return { ...triangles(model), ...said };
-    if (n.kind === 'mesh') return { ...moved(triangles(n), mat4.multiply(home, worldMatrix(p, n.id))), ...said };
-    const m = meshes.get(n.id);
+  const meshes = new Map(exact.length ? (await kernel.exportMeshes({ ...p, nodes }, exact.map((n) => n.id))).map((m) => [m.id, m]) : []);
+  return [model, ...others].map((n): JoinPart => {
+    const m = n.kind === 'mesh' ? n : meshes.get(n.id);
     if (!m) throw new Error(`"${n.name}" has no shape.`);
-    return { ...moved(m, home), ...said };
+    return {
+      name: n.name, hole: way === 'join' && n.role === 'hole', at: n === model ? null : [...(n.kind === 'mesh' ? mat4.multiply(home, worldMatrix(p, n.id)) : home)],
+      skin: { positions: m.positions, indices: m.indices } as JoinPart['skin'], painted: { color: n.color, filamentId: n.filamentId, ...(n.kind === 'mesh' && n.paint && { paint: n.paint }) },
+    };
   });
 }
+
+class Stopped extends Error {}
+let stop: (() => void) | null = null;
+/** Gives it up, whatever it is at. Nothing is changed. */
+export const stopJoining = (): void => stop?.();
 
 /** Joins the chosen parts with the opened model among them. True when it is done. */
 export async function joinModel(ids: readonly NodeId[], way: JoinWay): Promise<boolean> {
@@ -48,25 +47,27 @@ export async function joinModel(ids: readonly NodeId[], way: JoinWay): Promise<b
   if (!model || !others.length || useJoining.getState().way) return false;
   const here = staysHere(name), worker = new Worker(new URL('./joinModel.worker.ts', import.meta.url), { type: 'module', name: 'join-model' });
   useJoining.setState({ way });
+  // Everything that is waited for ends with it: the page is free again at once.
+  const ended = new Promise<never>((_, reject) => { stop = () => reject(new Stopped()); worker.onerror = (e) => reject(new Error(e.message || 'The shapes could not be worked out.')); }), or = <T>(work: Promise<T>): Promise<T> => Promise.race([work, ended]);
+  ended.catch(() => undefined);
   try {
-    const ok = await kernel.whenIdle();
+    const ok = await or(kernel.whenIdle());
     if (!here()) return false;
     if (!ok || !resultsAreCurrent()) { toast(partsNotReady(name, kernel.lastError), 'error', 7000); return false; }
-    const shapes = await shapesOf(before, model, others, way);
-    const broke = new Promise<never>((_, reject) => { worker.onerror = (e) => reject(new Error(e.message || 'The shapes could not be worked out.')); });
-    const r = await Promise.race([Comlink.wrap<JoinModelApi>(worker).join(shapes, way), broke]);
+    const r = await or(partsOf(before, model, others, way).then(async (parts): Promise<JoinDone | { why: string }> => Comlink.wrap<JoinModelApi>(worker).join(parts, way, before.printing.filaments[0]?.id ?? null)));
     if (!here()) return false;
     if ('why' in r) { toast(r.why, 'warning', 8000); return false; }
     if (docStore.project !== before) { toast('The design changed in the meantime. Please try again.', 'warning'); return false; }
-    const { made } = r, paint = paintOf(made, [model, ...others], before.printing.filaments[0]?.id ?? null);
-    commands.joinModel(docStore, model.id, others.map((n) => n.id), { positions: packed(made.positions), indices: packed(made.indices), ...(paint && { paint }) }, name);
+    commands.joinModel(docStore, model.id, others.map((n) => n.id), r, name);
     useApp.setState({ selection: [model.id] });
     toast(`${done} Undo brings the parts back.`, 'success');
     return true;
   } catch (e) {
-    toast(didNotWork(name, e), 'warning', 8000);
+    if (e instanceof Stopped) toast('Stopped. Nothing was changed.', 'info');
+    else toast(didNotWork(name, e), 'warning', 8000);
     return false;
   } finally {
+    stop = null;
     worker.terminate();
     useJoining.setState({ way: null });
   }
