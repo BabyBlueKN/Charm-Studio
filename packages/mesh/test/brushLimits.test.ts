@@ -55,11 +55,11 @@ it('takes half a million points in one dab, and undoes them', () => {
   expect(s.sculptor.kept.includes(1)).toBe(false);
 }, 120_000);
 it('a stroke that fails leaves everything as it was', () => {
-  const m = slab(() => 0), s = open(m), { sculptor } = s, still = sculptor.positions.slice(), dab = sculptor as unknown as { noneTurned(old: Float64Array): void };
+  const m = slab(() => 0), s = open(m), { sculptor } = s, still = sculptor.positions.slice(), dab = sculptor as unknown as { lessened(old: Float64Array): void };
   s.begin(how({ kind: 'puff', radiusMm: 3 })); s.to([0, 0, 50], [down]);
-  dab.noneTurned = () => { throw new RangeError('no memory'); };
+  dab.lessened = () => { throw new RangeError('no memory'); };
   expect(() => s.to([3, 0, 50], [down])).toThrow('no memory');
-  delete (dab as { noneTurned?: unknown }).noneTurned;
+  delete (dab as { lessened?: unknown }).lessened;
   s.drop();
   expect(sculptor.positions).toEqual(still);
   s.begin(how({ kind: 'puff', radiusMm: 3 })); s.to([0, 0, 50], [down]);

@@ -61,6 +61,9 @@ export interface BrushSizes {
   /** Fill and flatten: how much of the way one dab goes. Fill: what lies this share of the brush below the first sheet has half a say in the next. */
   levelBy: number;
   fillLow: number;
+  /** Skin that faces away from the way the place faces is not brushed, and what faces sideways less: all of it from this cosine on, with the way it faces evened out over so many steps. */
+  asideCos: number;
+  asideSteps: number;
   /** What is enclosed by held lines and covers less than this times the square of the radius is a part of the line. */
   leastShare: number;
   /** All but Smooth and Protect: sides under the brush are at most so long, as a share of the brush, and none shorter than so many mm is halved. So many are at most. */
@@ -82,6 +85,10 @@ export class Sculptor {
   private readonly bars: number[] = [];
   private weight = new Float64Array(0);
   private far = new Float64Array(0);
+  /** The way the place under the dab faces; null for its triangle alone. */
+  private up: Vec3 | null = null;
+  /** How much of it is left where the skin turns away. */
+  private turn = new Float64Array(0);
   /** How much of it is left beside what stays. */
   private soft = new Float64Array(0);
   /** What the stroke that is under way began from, by its points, and how many sides were halved before it. */
@@ -123,9 +130,11 @@ export class Sculptor {
     const pull = by ? Math.min(Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), this.sizes.mostPull * radiusMm) : 0;
     // Move takes along what it comes to as well.
     this.sides = true;
+    this.up = kind === 'smooth' || kind === 'protect' || crisp ? null : this.about(dab, radiusMm / 3);
     const reach = (): void => this.reach(dab, radiusMm + (kind === 'move' ? pull : 0), crisp || !!free, kind === 'protect', kind === 'smooth' ? this.sizes.smoothWrinkle : this.sizes.wrinkle);
     reach();
     if (kind !== 'smooth' && kind !== 'protect') for (let round = 0; round < 40 && this.divide(dab, radiusMm + (kind === 'move' ? pull : 0), Math.max(this.sizes.sideMm, this.sizes.sideShare * radiusMm)); round++) reach();
+    if (this.up) this.aside(this.up);
     // Smooth keeps to what is beside it by itself, and Sharpen works on the line.
     if (kind !== 'smooth' && !crisp && kind !== 'protect') this.fade(dab, radiusMm + (kind === 'move' ? pull : 0), this.sizes.fade * radiusMm, kind === 'puff' || kind === 'press');
     const { list } = this, { p } = this.skin;
@@ -140,7 +149,8 @@ export class Sculptor {
       else if (kind === 'puff' || kind === 'press') this.lift((kind === 'puff' ? 1 : -1) * strength * this.sizes.lift * radiusMm);
       else this.level(dab, radiusMm, strength, kind === 'fill');
       // Move looks after itself, step by step: all in all it may turn the skin a long way.
-      if (kind !== 'move') this.noneTurned(old);
+      if (crisp) this.noneTurned(old);
+      else if (kind !== 'move') this.lessened(old, radiusMm);
     } catch (e) {
       // A dab is done as a whole or not at all; what the stroke did before it is `dropStroke`'s.
       list.forEach((v, i) => { this.slot[v] = -1; for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]!; });
@@ -241,7 +251,7 @@ export class Sculptor {
     const { slot } = this, { p, x, first, last, to, held, long, kept: spared } = this.skin, r2 = radius * radius, off = (v: number): number => (p[3 * v]! - cx) ** 2 + (p[3 * v + 1]! - cy) ** 2 + (p[3 * v + 2]! - cz) ** 2;
     for (const v of this.bars) this.barred[v] = 0;
     this.bars.length = 0;
-    const list: number[] = (this.list = []), take = (v: number): void => { slot[v] = list.length; list.push(v); }, kept = (v: number): boolean => !all && spared[v] === 1, stops = (v: number): boolean => kept(v) || (!over && held[v] !== 0 && long[v]! > wrinkle * radius), up = this.faceWay(triangle);
+    const list: number[] = (this.list = []), take = (v: number): void => { slot[v] = list.length; list.push(v); }, kept = (v: number): boolean => !all && spared[v] === 1, stops = (v: number): boolean => kept(v) || (!over && held[v] !== 0 && long[v]! > wrinkle * radius), up = this.up ?? this.faceWay(triangle), upLong = Math.sqrt(up[0] ** 2 + up[1] ** 2 + up[2] ** 2);
     const small = new Set<number>();
     for (let round = 0; round < 12; round++) {
       let from = [x[3 * triangle]!, x[3 * triangle + 1]!, x[3 * triangle + 2]!].filter((v) => !stops(v) && !small.has(v));
@@ -266,8 +276,9 @@ export class Sculptor {
         if (slot[o]! >= 0) continue;
         if (stops(o)) { if (!this.barred[o]) { this.barred[o] = 1; this.bars.push(o); } continue; }
         if (off(o) >= r2) continue;
-        const n = this.pointWay(o);
-        if (n[0] * up[0] + n[1] * up[1] + n[2] * up[2] <= 0) continue;
+        // With those that face away a little, so that `aside` sees where the skin turns; they do not go along.
+        const n = this.pointWay(o), way = n[0] * up[0] + n[1] * up[1] + n[2] * up[2];
+        if (way <= 0 && !(this.up && way * way < (0.8 * upLong) ** 2 * (n[0] ** 2 + n[1] ** 2 + n[2] ** 2))) continue;
         take(o);
       }
       // A line is a few points wide, and may leave some free between them: brushed alone they would stand out of it.
@@ -282,8 +293,27 @@ export class Sculptor {
     if (list.length && this.sides) { this.sideWas = this.side; this.side = new Set(list); this.sides = false; }
     this.weight = new Float64Array(list.length);
     this.soft = new Float64Array(list.length).fill(1);
+    this.turn = new Float64Array(list.length).fill(1);
     this.far = new Float64Array(list.length);
     list.forEach((v, i) => { const f = Math.min(1, off(v) / r2); this.far[i] = f; this.weight[i] = (1 - f) * (1 - f); });
+  }
+  /** The way the skin near the middle of a dab faces as a whole: on a wall, or in a crumple, a single triangle says little about it. */
+  private about([triangle, cx, cy, cz]: Dab, near: number): Vec3 {
+    const { p, x, first, last, to } = this.skin, own = this.faceWay(triangle), seen = new Set<number>([0, 1, 2].map((k) => x[3 * triangle + k]!)), n: Vec3 = [0, 0, 0];
+    for (const v of seen) {
+      const f = 1 - ((p[3 * v]! - cx) ** 2 + (p[3 * v + 1]! - cy) ** 2 + (p[3 * v + 2]! - cz) ** 2) / (near * near);
+      if (f <= 0) continue;
+      const w = this.pointWay(v);
+      for (let k = 0; k < 3; k++) n[k]! += f * w[k]!;
+      for (let j = first[v]!; j < last[v]!; j++) seen.add(to[j]!);
+    }
+    return n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > 0 ? n : own;
+  }
+  /** Less and less of it where the skin turns away from the brush: points beside each other are not taken by turns there. */
+  private aside(up: Vec3): void {
+    const l = Math.sqrt(up[0] ** 2 + up[1] ** 2 + up[2] ** 2), ways = this.ways(this.sizes.asideSteps);
+    if (!(l > 0)) return;
+    this.list.forEach((_, i) => { const f = Math.min(1, Math.max(0, (ways[3 * i]! * up[0] + ways[3 * i + 1]! * up[1] + ways[3 * i + 2]! * up[2]) / (l * this.sizes.asideCos))); this.turn[i] = f * f * (3 - 2 * f); this.weight[i]! *= this.turn[i]!; });
   }
   /** Less and less beside what stays, so that no step comes up along it. `steep`: all in all the skin goes no further there than it lies away from it. */
   private fade([, ...c]: Dab, radius: number, wide: number, steep: boolean): void {
@@ -375,7 +405,7 @@ export class Sculptor {
   /** To the sheet that fits the dab best: a flat one, or a bent one that is weighed towards the edge, and then only up. */
   private level([, cx, cy, cz]: Dab, radius: number, strength: number, fill: boolean): void {
     const { list, weight, far } = this, { p } = this.skin, n: Vec3 = [0, 0, 0], own = this.ways(0);
-    list.forEach((_, i) => { for (let k = 0; k < 3; k++) n[k]! += (fill ? far[i]! : weight[i]!) * own[3 * i + k]!; });
+    list.forEach((_, i) => { for (let k = 0; k < 3; k++) n[k]! += (fill ? far[i]! * this.turn[i]! : weight[i]!) * own[3 * i + k]!; });
     const l = Math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2);
     if (!(l > 0)) return;
     for (let k = 0; k < 3; k++) n[k]! /= l;
@@ -389,7 +419,7 @@ export class Sculptor {
     for (let round = 0; round < (fill ? 3 : 1); round++) {
       sums.fill(0);
       for (let i = 0; i < list.length; i++) {
-        const [q, z] = row(list[i]!), low = sheet ? z - sheet.reduce((s, c, k) => s + c * q[k]!, 0) : 0, much = fill ? far[i]! * far[i]! * (low < 0 ? 1 / (1 + (low / this.sizes.fillLow) ** 2) : 1) + 1e-6 : weight[i]!;
+        const [q, z] = row(list[i]!), low = sheet ? z - sheet.reduce((s, c, k) => s + c * q[k]!, 0) : 0, much = fill ? this.turn[i]! * far[i]! * far[i]! * (low < 0 ? 1 / (1 + (low / this.sizes.fillLow) ** 2) : 1) + 1e-6 : weight[i]!;
         for (let r = 0; r < size; r++) { for (let c = 0; c < size; c++) sums[r * (size + 1) + c]! += much * q[r]! * q[c]!; sums[r * (size + 1) + size]! += much * q[r]! * z; }
       }
       const made = solved(sums, size);
@@ -466,12 +496,12 @@ export class Sculptor {
     for (let step = 0; step < steps; step++) {
       list.forEach((v, i) => { for (let k = 0; k < 3; k++) old[3 * i + k] = p[3 * v + k]!; });
       for (let i = 0; i < list.length; i++) {
-        const v = list[i]!, f = ((p[3 * v]! - c[0]!) ** 2 + (p[3 * v + 1]! - c[1]!) ** 2 + (p[3 * v + 2]! - c[2]!) ** 2) / (radius * radius), w = (1 - f) * (1 - f) * this.soft[i]!;
+        const v = list[i]!, f = ((p[3 * v]! - c[0]!) ** 2 + (p[3 * v + 1]! - c[1]!) ** 2 + (p[3 * v + 2]! - c[2]!) ** 2) / (radius * radius), w = (1 - f) * (1 - f) * this.soft[i]! * this.turn[i]!;
         if (f < 1) for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * v + k]! + w * d[k]!;
       }
       for (let round = 0; this.jams(old, radius); round++) {
         if (round > 12) { this.noneTurned(old); break; }
-        for (let i = 0; i < list.length; i++) { const v = list[i]!, f = ((old[3 * i]! - c[0]!) ** 2 + (old[3 * i + 1]! - c[1]!) ** 2 + (old[3 * i + 2]! - c[2]!) ** 2) / (radius * radius), w = f < 1 ? (1 - f) * (1 - f) * this.soft[i]! : 0; for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]! + w * d[k]!; }
+        for (let i = 0; i < list.length; i++) { const v = list[i]!, f = ((old[3 * i]! - c[0]!) ** 2 + (old[3 * i + 1]! - c[1]!) ** 2 + (old[3 * i + 2]! - c[2]!) ** 2) / (radius * radius), w = f < 1 ? (1 - f) * (1 - f) * this.soft[i]! * this.turn[i]! : 0; for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]! + w * d[k]!; }
       }
       for (let k = 0; k < 3; k++) c[k]! += d[k]!;
     }
@@ -490,7 +520,16 @@ export class Sculptor {
     }
     return any;
   }
-  /** Where Move would turn a triangle over, the skin round it goes along less, and less and less so further off: no point stays behind alone. */
+  /** What the dab did, as far as it turns no triangle over: less of it round such a place, and not a single point thrown back there. */
+  private lessened(old: Float64Array, radius: number): void {
+    const { list } = this, { p } = this.skin, by = Float64Array.from(old, (o, i) => p[3 * list[(i / 3) | 0]! + (i % 3)]! - o);
+    this.soft.fill(1);
+    for (let round = 0; this.jams(old, radius); round++) {
+      if (round > 12) return this.noneTurned(old);
+      list.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]! + this.soft[i]! * by[3 * i + k]!; });
+    }
+  }
+  /** Where a triangle would be turned over, the skin round it goes along less, and less and less so further off: no point stays behind alone. */
   private jams(old: Float64Array, radius: number): boolean {
     const { list, slot, soft } = this, { first, last, to } = this.skin, jam = new Set<number>();
     this.turnedOver(old, (corners) => { for (const v of corners) if (slot[v]! >= 0) jam.add(slot[v]!); return false; });

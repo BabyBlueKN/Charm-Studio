@@ -5,8 +5,10 @@ import { BrushSkin } from '../src/brushSkin';
 import { foldLengths, foldsOf, netOf } from '../src/folds';
 import { Sculptor, type BrushStroke } from '../src/brush';
 import { volume } from '../src/topology';
+import { slab } from './brushShapes';
 import { box } from './shapes';
-import type { TriMesh } from '../src/types';
+import { TriTree } from '../src/tree';
+import type { TriMesh, Vec3 } from '../src/types';
 
 const skinOf = (m: TriMesh): BrushSkin => { const net = netOf(m), folds = foldsOf(m, net, splitterDefaults.folds); return new BrushSkin(m, net, folds.held, foldLengths(m.positions, net, folds), new Uint8Array(m.positions.length / 3)); };
 const now = (s: BrushSkin): TriMesh => ({ positions: s.p.slice(0, 3 * s.points), indices: s.x.slice(0, 3 * s.triangles) });
@@ -62,4 +64,19 @@ it('divides under a brush only, and a stroke undone, or done again after others 
   other.stroke(puff);
   expect([other.positions, other.indices]).toEqual(two);
   expect(() => s.stroke({ ...puff, dabs: [[1e6, 0, 0, 0]] })).toThrow(RangeError);
+});
+it('goes smoothly on where the skin turns away from the brush: in a steep groove no point is left behind beside one that goes', () => {
+  // 3.5 mm deep with walls of up to 72 degrees: from one wall the other faces away.
+  const m = slab((x) => -3.5 * Math.exp(-((x / 1) ** 2))), net = netOf(m), s = new Sculptor(m, net, foldsOf(m, net, splitterDefaults.folds), splitterDefaults.brush.sizes);
+  let worst = 0;
+  for (const kind of ['press', 'puff'] as const) for (const x of [-1.6, -0.8, -0.2, 0.3, 0.9]) {
+    const near = new TriTree(s.positions, s.indices), at: Vec3 = [x, 0, -3.5 * Math.exp(-(x ** 2))], was = s.positions.slice();
+    s.dab({ kind, radiusMm: 3, strength: 1, free: true }, [near.nearestTriangle(...at, 5), ...at]);
+    const p = s.positions, i = s.indices, went = (v: number): number => (3 * v < was.length ? Math.hypot(p[3 * v]! - was[3 * v]!, p[3 * v + 1]! - was[3 * v + 1]!, p[3 * v + 2]! - was[3 * v + 2]!) : NaN);
+    for (let k = 0; k < i.length; k++) { const a = i[k]!, b = i[k % 3 === 2 ? k - 2 : k + 1]!, d = Math.abs(went(a) - went(b)); if (d > worst) worst = d; }
+    s.dropStroke();
+  }
+  // One dab goes 0.15 mm.
+  // One dab goes 0.15 mm. Left out by turns, neighbours were 0.14 mm apart.
+  expect(worst).toBeLessThan(0.08);
 });
