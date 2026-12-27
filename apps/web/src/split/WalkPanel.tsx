@@ -33,6 +33,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
           <div className="row-buttons">
             <button type="button" className="btn btn-primary" disabled={off} data-testid="walk-fix" onClick={() => void fixDoubt()}>Fix</button>
             <button type="button" className="btn" disabled={blocked} data-testid="walk-fine" onClick={fine}>Fine as it is</button>
+            <button type="button" className="btn" disabled={blocked} data-testid="walk-skip" onClick={() => goBy(1)}>Next</button>
           </div>
         </div>
       )}
