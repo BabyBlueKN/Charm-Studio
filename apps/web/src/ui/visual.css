@@ -153,6 +153,9 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .print-check { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
 .print-check h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .check-verdict { margin: 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--panel-2); color: var(--text-2); font-size: var(--fs-md); font-weight: 600; }
+.check-line { display: flex; flex: none; align-items: center; gap: 6px; margin: 6px var(--sp-2); border: 0; text-align: left; cursor: pointer; }
+.check-line svg { width: 15px; height: 15px; }
+.check-line svg:last-child { margin-left: auto; }
 .check-verdict.ok { background: var(--ok-bg); color: var(--ok-text); }
 .check-verdict.warn { background: var(--warn-bg); color: var(--warn-text); }
 .check-verdict.fail { background: var(--error-bg); color: var(--error-text); }

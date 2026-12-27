@@ -287,6 +287,14 @@ const everything = async (): Promise<Record<string, unknown>> => {
 const WORK = ['cut', 'cutOut', 'pegs', 'pegs make', 'pegs tilt', 'pegs steady', 'pegs brace', 'pegs goals', 'pegs lean', 'check', 'links'];
 
 describe('a whole split with pegs, pins, a room inside and supports', () => {
+  it('replays a kept split with its pegs without starting a parts check', async () => {
+    workWith(null);
+    await open({ ...bare, cuts: cuts.slice(0, 1), pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT } });
+    expect(useModel.getState().now.parts).toHaveLength(2);
+    expect(useModel.getState().joined).not.toBeNull();
+    expect(run.done).not.toContain('checkParts');
+  });
+
   it('opens again the same without working anything out, and Undo and Redo give what was there', async () => {
     workWith(null);
     await open();
