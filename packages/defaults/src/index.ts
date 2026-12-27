@@ -1477,17 +1477,19 @@ export const standDefaults = {
 } as const;
 
 /**
- * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): the area of its first layer against its height.
- * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin parts 21 mm tall on 104 mm² of first layer at most, without a brim, came off the plate, 5 mm² for each mm.
+ * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
+ * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin leaning parts 20 mm tall that meet only at the top came off the plate without a brim: 3.0 by this rule.
  * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:
- * - `footBelow`: a little above what came off. `brimBelow`: a cube of 10 mm is just fine without.
- * - `lowMm`: the nozzle pulls with little leverage on a part as low as this.
+ * - `lever.footFrom`: just below what came off. `lever.brimFrom`: a block of 10 × 12 × 20 mm has 2 and is left alone.
+ * - `lever.share`: a sliver with less than this share of the part does not take it along.
+ * - `lowMm`: the nozzle pulls with little leverage on a part as low as this, so a brim is enough.
  * - `foot`: two layers, about eight times as stiff as a brim of one, and still easy to cut off; under supports of our own 1.2 mm thick, as in the file that answers the failed print.
  */
 export const holdDefaults = {
-  brimBelow: 10, footBelow: 6, lowMm: 8, atMm: 0.1, cellMm: 0.3, brimMm: 6,
+  lever: { brimFrom: 2.5, footFrom: 2.9, cellMm: 0.5, stepMm: 1, mostCells: 200, leastMm: 0.5, share: 0.1 }, lowMm: 8, atMm: 0.1, cellMm: 0.3, brimMm: 6,
   /** With less than this share of the ring printed next to the part, the brim is said to be missing. */
   ringShare: 0.7,
+  ring: { fromMm: 0.5, lookMm: 2.5 },
   foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
 } as const;
 
@@ -1524,7 +1526,10 @@ export const cradleDefaults = {
   cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
   neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,
-  seen: { offMm: 0.25, postMm: 3, borderMm: 2, flatNz: 0.7, most: 4, apartMm: 5 },
+  /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
+  lowerMm: 0.8, leastHighMm: 0.2, leastBodyMm: 0.8,
+  /** Posts under what shows: `leastUpMm` above the plate, where the face rises by no more than `slope` over the width of the post, and with nothing beside them up to `freeBelowMm` under it. */
+  seen: { offMm: 0.25, postMm: 3, borderMm: 2, flatNz: 0.7, most: 4, apartMm: 5, leastUpMm: 2, slope: 0.6, freeBelowMm: 1.5 },
   taper: { fromMm: 6, perMm: 7, mostMm: 1 },
   buttress: { reachMm: 40, halfMm: 1, widerPerMm: 0.16, tipMm: 1.2, steep: 1.9, leanDeg: 45, leastTouchMm2: 0.5, leastFootMm2: 10, ways: 16, most: 6 },
 } as const;

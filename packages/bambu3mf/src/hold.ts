@@ -7,9 +7,10 @@
 import type { Mesh, PartInput } from './writer';
 
 export interface HoldRules {
-  /** First layer against height, mm² for each mm: below `brimBelow` it needs a brim, below `footBelow` a joined foot as well. */
-  brimBelow: number;
-  footBelow: number;
+  /** Where the brim is looked for beside the part: from here, as far as this. */
+  ring: { fromMm: number; lookMm: number };
+  /** Height against the width it stands on (`Hold.lever`): from `brimFrom` it needs a brim, from `footFrom` a joined foot as well. Looked at in squares of `cellMm`, at most `mostCells` to a side, every `stepMm` up; less than `leastMm` of width counts as that. */
+  lever: { brimFrom: number; footFrom: number; cellMm: number; stepMm: number; mostCells: number; leastMm: number; share: number };
   /** A part as low as this is hardly pulled at: a brim is enough for it. */
   lowMm: number;
   /** Where the first layer is measured, mm above the plate, and in squares of which size. */
@@ -34,6 +35,8 @@ export interface Hold {
   heightMm: number;
   /** In how many separate places it stands. */
   places: number;
+  /** Height against the narrow width it stands on, through the middle of its weight, at the worst moment: see `leverOf`. */
+  lever: number;
   /** What it needs by the rule. */
   need: HoldNeed;
   /** What it has in the file. */
@@ -120,11 +123,79 @@ function farFrom(on: (i: number) => boolean, { w, h, cell }: Grid): Float64Array
   return d.map((s) => Math.sqrt(s) * cell);
 }
 
+/** The corners round these points, in order (Andrew's monotone chain, 1979). */
+function hullOf(points: readonly (readonly [number, number])[]): [number, number][] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (list: typeof p): [number, number][] => {
+    const out: [number, number][] = [];
+    for (const [x, y] of list) {
+      while (out.length > 1) { const [a, b] = [out.at(-2)!, out.at(-1)!]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > 0) break; out.pop(); }
+      out.push([x, y]);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(p), ...half(p.reverse())];
+}
+/** How far a point is inside such corners, from the nearest side; below 0 outside. */
+const insideBy = (hull: readonly (readonly [number, number])[], x: number, y: number): number => hull.reduce((least, a, i) => { const b = hull[(i + 1) % hull.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); return l ? Math.min(least, ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / l) : least; }, Infinity);
+/**
+ * How easily the nozzle tips it over, at the worst moment of the print: the height reached, against the narrow width of what it stands on, measured through the middle of its weight
+ * (twice the way from there to the nearest side; an upright block has height by width). Pieces that join only further up count each by itself until then, as two arms that meet in
+ * the hands. What begins in the air counts from where it joins something that stands.
+ */
+function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readonly number[], hi: readonly number[], r: Pick<HoldRules, 'atMm' | 'lever'>, supported: boolean): number {
+  const { cellMm: cell, stepMm: step, mostCells, leastMm } = r.lever, wide = Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!), g = gridOf(lo, hi, cell, Math.max(cell, wide / mostCells)), high = hi[2]! - lo[2]!;
+  interface Body { sum: number; x: number; y: number; base: [number, number][]; hull: [number, number][] | null }
+  const up: number[] = [], bodies: Body[] = [], root = (k: number): number => { let i = k; while (up[i] !== i) i = up[i]!; return i; };
+  const seen: [number, number][] = [];
+  let before: Int32Array | null = null, all0 = 0;
+  // Only what crosses a height is looked at there.
+  const cuts: number[][][] = all.map(({ positions: p, indices: t }) => {
+    const at: number[][] = Array.from({ length: Math.ceil(high / step) + 2 }, () => []);
+    for (let q = 0; q < t.length; q += 3) {
+      const z = [0, 1, 2].map((i) => p[3 * t[q + i]! + 2]! - lo[2]!), low = Math.min(...z), top = Math.max(...z);
+      if (low <= r.atMm) at[0]!.push(t[q]!, t[q + 1]!, t[q + 2]!);
+      for (let k = Math.max(1, Math.floor(low / step - 0.5)); k < at.length && (k + 0.5) * step <= top + 1e-6; k++) at[k]!.push(t[q]!, t[q + 1]!, t[q + 2]!);
+    }
+    return at;
+  });
+  for (let k = 0; ; k++) {
+    const z = k ? (k + 0.5) * step : Math.min(r.atMm, high / 2);
+    if (z > high) break;
+    const { of, count } = placesIn(sectionAt(all.map((m, i) => ({ positions: m.positions, indices: cuts[i]![k]! })), lo[2]! + z, g), g), first = up.length;
+    for (let c = 0; c < count; c++) { up.push(first + c); bodies.push({ sum: 0, x: 0, y: 0, base: [], hull: null }); }
+    const reach = Math.max(1, Math.round((k > 1 ? step : 1.5 * step) / g.cell)), near = (was: Int32Array, i: number): boolean => { const x = i % g.w, y = Math.floor(i / g.w); for (let b = Math.max(0, y - reach); b <= Math.min(g.h - 1, y + reach); b++) for (let a = Math.max(0, x - reach); a <= Math.min(g.w - 1, x + reach); a++) if (was[b * g.w + a]) return true; return false; };
+    for (let i = 0; i < of.length; i++) {
+      if (!of[i]) continue;
+      const me = first + of[i]! - 1, x = g.x0 + ((i % g.w) + 0.5) * g.cell, y = g.y0 + (Math.floor(i / g.w) + 0.5) * g.cell, b = bodies[me]!;
+      b.sum++; b.x += x; b.y += y; all0++;
+      // On the plate, or on the slicer's support: what starts here, or leans out further than it is high.
+      if (!k || (supported && !near(before!, i))) for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) b.base.push([x + (dx * g.cell) / 2, y + (dy * g.cell) / 2]);
+    }
+    if (before) for (let i = 0; i < of.length; i++) {
+      if (!of[i] || !before[i]) continue;
+      const a = root(before[i]! - 1), b = root(first + of[i]! - 1);
+      if (a === b) continue;
+      const [A, B] = [bodies[a]!, bodies[b]!];
+      up[b] = a;
+      A.sum += B.sum; A.x += B.x; A.y += B.y;
+      if (B.base.length) { A.base = A.base.length ? [...(A.hull ?? A.base), ...(B.hull ?? B.base)] : B.base; A.hull = null; }
+    }
+    for (const a of new Set(Array.from({ length: count }, (_, c) => root(first + c)))) {
+      const b = bodies[a]!;
+      if (!b.base.length) continue;
+      b.hull ??= hullOf(b.base);
+      seen.push([Math.min(high, z + step / 2) / (2 * Math.max(leastMm, insideBy(b.hull, b.x / b.sum, b.y / b.sum))), b.sum]);
+    }
+    before = Int32Array.from(of, (v) => (v ? first + v : 0));
+  }
+  // A sliver that stands alone for a while does not take the part with it.
+  return seen.reduce((worst, [v, sum]) => (sum >= r.lever.share * all0 ? Math.max(worst, v) : worst), 0);
+}
 /** `all`: the part and what is printed with it as one, such as its own support. */
-export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has: Hold['has'], r: HoldRules): Hold {
+export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has: Hold['has'], r: HoldRules, supported = false): Hold {
   const { lo, hi } = boundsOf(all), heightMm = hi[2]! - lo[2]!, g = gridOf(lo, hi, r.cellMm, r.cellMm), on = sectionAt(all, lo[2]! + Math.min(r.atMm, heightMm / 2), g), areaMm2 = on.reduce((n, v) => n + v, 0) * r.cellMm ** 2;
-  const per = areaMm2 / Math.max(heightMm, 1e-6), need: HoldNeed = per >= r.brimBelow ? 'ok' : per >= r.footBelow || heightMm <= r.lowMm ? 'brim' : 'foot';
-  return { areaMm2, heightMm, places: placesIn(on, g).count, need, has, fine: need === 'ok' || (need === 'brim' ? has.brimMm > 0 || has.foot : has.foot) };
+  const lever = leverOf(all, lo, hi, r, supported), need: HoldNeed = lever < r.lever.brimFrom ? 'ok' : lever < r.lever.footFrom || heightMm <= r.lowMm ? 'brim' : 'foot';
+  return { areaMm2, heightMm, places: placesIn(on, g).count, lever, need, has, fine: need === 'ok' || (need === 'brim' ? has.brimMm > 0 || has.foot : has.foot) };
 }
 
 export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }
@@ -212,8 +283,8 @@ function leaves(ring: readonly { cut: boolean }[], k: number, at: readonly numbe
  * How much of the ring round a part the slicer really printed, 0 to 1: it leaves the brim out where supports are in the way. Looked at next to the part only, 0.5 to 2.5 mm
  * out: that is what holds. `lines`: the brim of the first layer, four numbers for each, on the plate. `by`: from the corners of the part to the plate.
  */
-export function brimRound(part: Pick<Mesh, 'positions' | 'indices'>, by: readonly [number, number, number], ringMm: number, lines: readonly (readonly [number, number, number, number, number])[], r: Pick<HoldRules, 'atMm' | 'cellMm'>): number {
-  const wide = Math.min(ringMm, 2.5), { lo, hi } = boundsOf([part]), g = gridOf(lo, hi, wide + 1, r.cellMm), on = sectionAt([part], lo[2]! + r.atMm, g), out = farFrom((i) => !!on[i], g), has = new Uint8Array(on.length);
+export function brimRound(part: Pick<Mesh, 'positions' | 'indices'>, by: readonly [number, number, number], ringMm: number, lines: readonly (readonly [number, number, number, number, number])[], r: Pick<HoldRules, 'atMm' | 'cellMm' | 'ring'>): number {
+  const wide = Math.min(ringMm, r.ring.lookMm), { lo, hi } = boundsOf([part]), g = gridOf(lo, hi, wide + 1, r.cellMm), on = sectionAt([part], lo[2]! + r.atMm, g), out = farFrom((i) => !!on[i], g), has = new Uint8Array(on.length);
   for (const [ax, ay, bx, by_, w] of lines) {
     const long = Math.hypot(bx - ax, by_ - ay), n = Math.max(1, Math.ceil(long / g.cell)), reach = Math.ceil(w / 2 / g.cell);
     for (let k = 0; k <= n; k++) {
@@ -226,7 +297,7 @@ export function brimRound(part: Pick<Mesh, 'positions' | 'indices'>, by: readonl
   outside[0] = 1;
   while (todo.length) { const j = todo.pop()!, x = j % g.w; for (const k of [x > 0 ? j - 1 : -1, x + 1 < g.w ? j + 1 : -1, j - g.w, j + g.w]) if (k >= 0 && k < on.length && !on[k] && !outside[k]) { outside[k] = 1; todo.push(k); } }
   let all = 0, there = 0;
-  for (let i = 0; i < on.length; i++) if (outside[i] && out[i]! >= 0.5 && out[i]! <= wide) { all++; there += has[i]!; }
+  for (let i = 0; i < on.length; i++) if (outside[i] && out[i]! >= r.ring.fromMm && out[i]! <= wide) { all++; there += has[i]!; }
   return all ? there / all : 1;
 }
 

@@ -62,8 +62,9 @@ export function loadLists(plates: readonly PlateLoad[], slots: number): LoadList
   if (!loads.flat().some((r) => r.slot !== null && r.fresh) && !loads.flat().some((r) => r.over)) {
     const rows = new Map<string, LoadList['rows'][number]>();
     loads.forEach((l, k) => l.forEach(({ filament, slot }) => { const key = `${filament} ${slot}`, r = rows.get(key) ?? { filament, slot, on: [] }; r.on!.push(k); rows.set(key, r); }));
-    const several = [...rows.values()].filter((r) => r.slot === null).length > 1;
-    return [{ plates: plates.map((_, k) => k), rows: [...rows.values()].sort((a, b) => place(a) - place(b) || a.on![0]! - b.on![0]!).map(({ on, ...r }) => (several && r.slot === null ? { ...r, on: on! } : r)) }];
+    // One that is not in the same place on all plates that use it is said with its plates.
+    const several = [...rows.values()].filter((r) => r.slot === null).length > 1, moves = (f: number): boolean => [...rows.values()].filter((r) => r.filament === f).length > 1;
+    return [{ plates: plates.map((_, k) => k), rows: [...rows.values()].sort((a, b) => place(a) - place(b) || a.on![0]! - b.on![0]!).map(({ on, ...r }) => ((several && r.slot === null) || moves(r.filament) ? { ...r, on: on! } : r)) }];
   }
   const of = (rows: readonly LoadRow[]): string => rows.map((r) => `${r.filament} ${r.slot}`).join();
   loads.forEach((rows, k) => { const same = out.find((o) => of(o.rows) === of(rows)); if (same) same.plates.push(k); else out.push({ plates: [k], rows }); });

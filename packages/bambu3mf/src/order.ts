@@ -11,7 +11,8 @@ import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
 import type { PieceShape } from './pieceShape';
-import type { Hold, JoinedFoot } from './hold';
+import { lastTop } from './finalJob';
+import { boundsOf, type Hold, type JoinedFoot } from './hold';
 import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
 import type { PartInput } from './writer';
@@ -263,7 +264,8 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
       // With its piece, from the part's own lowest corner.
       const sizesWith = (of: ReadonlyMap<number, PurgePiece>) => list.map((i) => {
         const { min, max } = boxes[i]!, q = of.get(i), x0 = Math.min(0, q?.x0 ?? 0), y0 = Math.min(0, q?.y0 ?? 0);
-        return { id: boxes[i]!.id, i, x0, y0, w: Math.max(max[0] - min[0], q?.x1 ?? 0) - x0, d: Math.max(max[1] - min[1], q?.y1 ?? 0) - y0, h: max[2] - min[2] };
+        return { id: boxes[i]!.id, i, x0, y0, w: Math.max(max[0] - min[0], q?.x1 ?? 0) - x0, d: Math.max(max[1] - min[1], q?.y1 ?? 0) - y0, // The head passes over what is really printed: the last layer, the post in the box, the purge piece.
+          h: Math.max(max[2] - min[2], lastTop(layersOf(i), max[2] - min[2]), ...(q?.parts ?? []).map((e) => boundsOf([e.mesh]).hi[2]!)) };
       });
       // One that is too large together with its piece has a plate of its own, where Bambu Studio's tower needs less room.
       const wide = area.x1 - area.x0, deep = area.y1 - area.y0, onPlates = (sizes: ReturnType<typeof sizesWith>) => { const large = sizes.filter((s) => s.w > wide || s.d > deep); return { sizes, large, none: large.filter((s) => !besideTower(s.i, area)), placed: inTurns(sizes.filter((s) => !large.includes(s)), wide, deep, room) }; };

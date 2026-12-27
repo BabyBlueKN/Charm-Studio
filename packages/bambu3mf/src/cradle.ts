@@ -14,9 +14,9 @@ export const TOUCHES = { wall_loops: '3' } as const;
 export interface CradleRules {
   cellMm: number; gapMm: number; clearMm: number; besideMm: number; edgeMm: number; hangDeg: number; steepNz: number; leastMm: number; leastMm2: number; worthMm2: number; rimMm: number; leftMm2: number;
   neck: { mm: number; flatNz: number; everyMm: number; most: number; intoMm: number; belowMm: number; least: number };
-  liftMm: number; footMm: number;
+  liftMm: number; footMm: number; lowerMm: number; leastHighMm: number; leastBodyMm: number;
   taper: { fromMm: number; perMm: number; mostMm: number };
-  seen: { offMm: number; postMm: number; borderMm: number; flatNz: number; most: number; apartMm: number };
+  seen: { offMm: number; postMm: number; borderMm: number; flatNz: number; most: number; apartMm: number; leastUpMm: number; slope: number; freeBelowMm: number };
   buttress: { reachMm: number; halfMm: number; widerPerMm: number; tipMm: number; steep: number; leanDeg: number; leastTouchMm2: number; leastFootMm2: number; ways: number; most: number };
 }
 export interface Cradled {
@@ -179,10 +179,10 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
   for (let c = inner; c < size - inner; c++) {
     const q = who[c]!;
     if (q < 0 || !hidden[q] || look.nz[q]! > -r.steepNz) continue;
-    if (beside.some(({ by }) => { const w = who[c + by]!; return w >= 0 && !hidden[w] && low[c + by]! < low[c]! + 0.8; })) continue;
+    if (beside.some(({ by }) => { const w = who[c + by]!; return w >= 0 && !hidden[w] && low[c + by]! < low[c]! + r.lowerMm; })) continue;
     let z = Infinity;
     for (const { by } of edge) z = Math.min(z, low[c + by]!);
-    if (z - r.gapMm > floor + 0.2) { top[c] = z - r.gapMm; on[c] = 1; }
+    if (z - r.gapMm > floor + r.leastHighMm) { top[c] = z - r.gapMm; on[c] = 1; }
   }
   const free = (x: number, y: number, from: number, to: number): boolean => { for (let z = to; z > from; z -= Skin.STEP) if (skin.near(x, y, z) < clear) return false; return true; };
   for (let c = 0; c < size; c++) if (on[c] && !free(xOf(f, c), yOf(f, c), z0, top[c]!)) on[c] = 0;
@@ -199,9 +199,9 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
     if (lift) return null;
     const S = r.seen, border = atBorder(part, part.paint, S.borderMm), foot = disc(S.postMm / 2, f), can: number[] = [];
     for (let c = inner; c < size - inner; c++) {
-      if (!flat(c, S.flatNz) || hidden[who[c]!] || low[c]! < z0 + 2 || foot.some(({ by }) => who[c + by]! < 0 || low[c + by]! < low[c]! - 0.6 * S.postMm)) continue;
+      if (!flat(c, S.flatNz) || hidden[who[c]!] || low[c]! < z0 + S.leastUpMm || foot.some(({ by }) => who[c + by]! < 0 || low[c + by]! < low[c]! - S.slope * S.postMm)) continue;
       const x = xOf(f, c), y = yOf(f, c);
-      if (!border(x, y, low[c]!) && free(x, y, z0, low[c]! - 1.5)) can.push(c);
+      if (!border(x, y, low[c]!) && free(x, y, z0, low[c]! - S.freeBelowMm)) can.push(c);
     }
     // As few as carry it: always the one that reaches farthest the way it would tip.
     while (posts.length < S.most) {
@@ -328,7 +328,7 @@ function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<numb
       const x = xOf(f, c) - tip[0], y = yOf(f, c) - tip[1], out = x * ux + y * uy, off = Math.abs(y * ux - x * uy);
       if (out < -B.tipMm || off > B.halfMm + Math.max(0, out - 3) * B.widerPerMm) continue;
       top[c] = Math.min(roof[c]!, tip[2] + 0.6 - Math.max(0, out - B.tipMm) * B.steep);
-      if (top[c]! - bottom[c]! < 0.8) continue;
+      if (top[c]! - bottom[c]! < r.leastBodyMm) continue;
       on[c] = 1;
       if (bottom[c]! <= z0) { base[c] = z0; todo.push(c); }
     }
@@ -336,7 +336,7 @@ function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<numb
     for (let k = 0; k < todo.length; k++) for (const [e, d] of [[1, 1], [-1, 1], [m, 1], [-m, 1], [m + 1, Math.SQRT2], [m - 1, Math.SQRT2], [-m + 1, Math.SQRT2], [-m - 1, Math.SQRT2]] as const) { const c = todo[k]!, q = c + e, z = Math.max(bottom[q]!, base[c]! + d * rise); if (on[q] && z < base[q]! - 1e-9) { base[q] = z; todo.push(q); } }
     let foot = 0, touch = 0, mm3 = 0, tight = false;
     for (let c = 0; c < size; c++) if (on[c]) {
-      if (top[c]! - base[c]! < 0.8) { on[c] = 0; continue; }
+      if (top[c]! - base[c]! < r.leastBodyMm) { on[c] = 0; continue; }
       mm3 += (top[c]! - base[c]!) * h * h;
       if (base[c] === z0) foot += h * h;
       if (under[c] && roof[c]! - top[c]! < 1e-6) touch += h * h;

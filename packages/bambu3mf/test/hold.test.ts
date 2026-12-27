@@ -31,17 +31,38 @@ describe('will it hold on the plate', () => {
     expect(two.areaMm2 / 100).toBeCloseTo(1, 1);
     expect([two.heightMm, two.places]).toEqual([21, 2]);
   });
-  it('asks for a joined foot where a real print came off, for a brim where it is close, and for nothing under a wide part', () => {
+  it('asks for a joined foot where a real print came off, for a brim where it is close, and for nothing under a compact or a wide part', () => {
     // 21 mm tall on 104 mm², without a brim: this came off.
     const fell = (has = none) => holdOf([boxes([[0, 0, 0], [5.2, 10, 21]], [[20, 0, 0], [25.2, 10, 21]])], has, R);
     expect([fell().need, fell().fine]).toEqual(['foot', false]);
     expect(fell({ brimMm: 6, foot: false }).fine).toBe(false);
     expect(fell({ brimMm: 6, foot: true }).fine).toBe(true);
-    const near = (has = none) => holdOf([boxes([[0, 0, 0], [13, 13, 21]])], has, R);
+    const near = (has = none) => holdOf([boxes([[0, 0, 0], [8, 8, 21]])], has, R);
     expect([near().need, near().fine, near({ brimMm: 5, foot: false }).fine]).toEqual(['brim', false, true]);
     expect(holdOf([boxes([[0, 0, 0], [40, 40, 21]])], none, R)).toMatchObject({ need: 'ok', fine: true });
-    // Low and small: no lever.
-    expect(holdOf([boxes([[0, 0, 0], [4, 4, 6]])], none, R).need).toBe('brim');
+    // A sturdy block, though it has little on the plate for its height; and a small low one.
+    expect(holdOf([boxes([[0, 0, 0], [10, 12, 20]])], none, R)).toMatchObject({ need: 'ok', fine: true });
+    expect(holdOf([boxes([[0, 0, 0], [4, 4, 6]])], none, R).need).toBe('ok');
+    // Low, so there is little to pull on: a brim is enough, however thin it is.
+    expect(holdOf([boxes([[0, 0, 0], [1, 4, 6]])], none, R).need).toBe('brim');
+  });
+  it('looks at where the weight is, not only at how much stands on the plate', () => {
+    // The same foot: upright, and with all of its weight out to one side.
+    expect(holdOf([boxes([[0, 0, 0], [12, 12, 20]])], none, R).need).toBe('ok');
+    const out = boxes([[0, 0, 0], [12, 12, 10]], [[0, 0, 9], [40, 12, 20]]);
+    expect(holdOf([out], none, R).need).toBe('foot');
+    // Bambu's own support carries that side.
+    expect(holdOf([out], none, R, true).need).toBe('ok');
+  });
+  it('takes two arms that meet only at the top for two thin parts until then', () => {
+    const apart = holdOf([boxes([[0, 0, 0], [6, 6, 19]], [[30, 0, 0], [36, 6, 19]], [[0, 0, 18], [36, 6, 21]])], none, R), joined = holdOf([boxes([[0, 0, 0], [6, 6, 19]], [[30, 0, 0], [36, 6, 19]], [[0, 0, 0], [36, 6, 21]])], none, R);
+    expect(apart.lever).toBeGreaterThan(R.lever.footFrom);
+    expect(apart.lever).toBeCloseTo(19 / 6, 0);
+    // One wall of 6 mm all along is as easily tipped the narrow way, at its full height.
+    expect(joined.lever).toBeCloseTo(21 / 6, 0);
+  });
+  it('does not take the part for loose because of a sliver that stands alone for a while', () => {
+    expect(holdOf([boxes([[0, 0, 0], [30, 30, 12]], [[40, 14, 0], [40.8, 16, 12]], [[0, 0, 11], [41, 30, 20]])], none, R).need).toBe('ok');
   });
 });
 describe('the joined foot', () => {
@@ -52,7 +73,7 @@ describe('the joined foot', () => {
     expect([foot.x0, foot.y0, foot.x1, foot.y1].map((n) => Math.round(n))).toEqual([-5, -5, 40, 15]);
     const both = holdOf([part, foot.part.mesh], { brimMm: 6, foot: true }, R);
     expect(both.places).toBe(1);
-    expect(both.areaMm2).toBeGreaterThan(R.brimBelow * 21);
+    expect(both.need).toBe('ok');
   });
   it('stays clear of what leans out just above it', () => {
     // A foot 10 mm wide with a plate over it that begins 0.5 mm up on one side.

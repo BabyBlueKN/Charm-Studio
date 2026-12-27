@@ -64,7 +64,7 @@ describe('a cradle of our own', () => {
     expect(closed(c.foot.part.mesh)).toBeGreaterThan(400 * R.footMm);
     const mesh = [arms, c.parts[0]!.mesh, c.foot.part.mesh], h = holdOf(mesh, { brimMm: H.brimMm, foot: true }, H);
     expect(h.places).toBe(1);
-    expect(h.areaMm2 / h.heightMm).toBeGreaterThan(H.brimBelow);
+    expect(h.need).toBe('ok');
   });
   it('does not lift what the necks could not carry', () => {
     // The hidden face lies at one end of a long arm.
