@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
-const { cutPlan, cutPlanOf, dropPlan, fixPlan, planParts, recutPlan, redoModel, reopenPlan, resizeModel, setPlanItem, toRecut, undoModel, useModel, workerForTest } = await import('./model');
+const { cutPlan, cutPlanOf, dropPlan, fixPlan, planParts, recutPlan, redoModel, reopenPlan, resizeModel, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -144,4 +144,46 @@ it('joins a part with the body: its cut goes, the others stay', async () => {
   expect(s()).toMatchObject({ busy: null, problem: null });
   expect(keys()).toHaveLength(was.length - 1);
   for (const [key, look] of stays) expect(corners(key)).toBe(look);
+}, 300_000);
+
+it('Stop leaves the plan and its quick preview, and nothing cut; stopped while cutting again, the corrections stay too', async () => {
+  const { quickReady, quickShown } = await import('./quick'), pieces = (): string[] => (quickShown(s())?.pieces ?? []).map((p) => p.id).sort();
+  const { names } = await cutBall(), was = keys();
+  /** Stops as soon as the first part is ready. */
+  const stopSoon = (): (() => void) => useModel.subscribe((n) => { if (n.splitting === 'on' && Object.keys(n.cutSoFar?.ready ?? {}).length) stopSplitting(); });
+  reopenPlan();
+  await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === names[0]), mm: 0.7 });
+  await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === names[1]), mm: 0.7 });
+  const fixed = s().plan!.items;
+  let off = stopSoon();
+  await recutPlan();
+  off();
+  expect(s().plan).toMatchObject({ cut: true, items: fixed });
+  dropPlan();
+  expect(keys()).toEqual(was);
+
+  // The same plan cut from the start.
+  reopenPlan();
+  const plan = { ...s().plan!, cut: undefined }, whole = [plan.part];
+  useModel.setState({ plan });
+  await quickReady();
+  const shown = pieces();
+  expect(shown).toEqual([...plan.items.filter((i) => i.on && i.object).map((i) => i.id), 'body'].sort());
+  const ready: number[] = [];
+  off = useModel.subscribe((n) => { if (n.cutSoFar) { expect(n.quick).not.toBeNull(); ready.push(Object.keys(n.cutSoFar.ready).length); } });
+  const stop = stopSoon();
+  expect(await cutPlan()).toBeNull();
+  stop();
+  off();
+  expect(Math.max(...ready)).toBe(1);
+  expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null, problem: null });
+  expect(s().plan!.items).toBe(plan.items);
+  expect(keys()).toEqual(whole);
+  await quickReady();
+  expect(pieces()).toEqual(shown);
+  // Cut to the end after that, the preview goes.
+  await cutPlan();
+  await quickReady();
+  expect(s()).toMatchObject({ plan: null, quick: null, problem: null });
+  expect(keys().length).toBe(was.length);
 }, 300_000);
