@@ -123,18 +123,18 @@ How it works, in this order:
 2. Long triangles are halved, down to 0.4 mm beside the outline, because long thin ones show as teeth where the skin is bent.
 3. The contact is cut along the outline and closed twice. The body's new skin and 0.6 mm round it settle as one bent sheet; body points further out stay to the point. The thing's underside starts as a copy of that skin.
 4. The thing shifts off the body by the gap plus a small margin. The shift is carried along the whole thing and runs out to nothing at the joint, so the shape stays. A thing joined at two ends moves in the middle.
-5. The new edge of the thing is rounded within 1.5 mm, but never over more than half the way to the middle of the contact, so that a finger is not hollowed out. Places still too near are pushed further, spread over the whole thing.
+5. The new edge of the thing is rounded within 1.5 mm, fading out towards the joint, but never over more than half the way to the middle of the contact, so that a finger is not hollowed out. Places still too near are pushed further, spread over the whole thing.
 
 An outline with long edges (0.6 mm on average) belongs to a plain shape with sharp edges, so its fill stays flat and nothing is rounded. Default air is 0.4 mm, as in the figures cut by hand, and runs out within 3 mm of the joint. All sizes are NOT TESTED in print.
 
 The work is done on a copy sorted by position, so the order of triangles and points does not change the result. Points of the input keep their numbers.
 
-Before it returns, the call checks everything that moved or is new, on the finished mesh:
+Before it returns, `gapFault` (`gapCheck.ts`) judges the finished mesh against the model as it was. It does not know how the gap was made, looks at every triangle near one that moved, is new or got other corners, and refuses where it cannot be sure:
 
-- One closed shell, with one fan of triangles at every point. A model in which two tips share a point there is refused.
-- No new crossing, and none that was there gets deeper. No triangle folded onto a neighbour or without height, unless it was before.
-- At least 0.8 mm of material straight behind every point of the new skin, so a pit of 0.1 mm counts too. Two old pieces of skin that moved may not come nearer to each other than that, or not by more than 0.06 mm where they already were. Within 0.8 mm of the edge only skin that faces the other way counts, since every edge is thin; old skin is judged from 0.4 mm off the edge.
-- Full air somewhere at every contact, and everywhere further than 3 mm from the joint. A triangle on that line is divided down to 0.03 mm; the last pieces on the line count whole.
+- One closed shell, with one fan of triangles at every point, in the input as well.
+- No new crossing or touching, and none that was there gets deeper; a crossing that ends exactly on the sides of the triangles counts. No triangle folded onto a neighbour or without height, unless it was before.
+- At least 0.8 mm of material straight behind every point, up to the very edge of the new skin. Allowed is old skin that was already nearer than that, and no more than 0.06 mm nearer now; and a true edge or corner, where every solid is thin. That is one where both sides hang together by skin right beside the place, or both reach the joint there.
+- Full air everywhere further than 3 mm from the joint. A triangle that reaches over that line is divided only where something is too near; the last pieces on the line count whole. Besides, every contact must come free somewhere.
 - No more than 1.2 mm for the thing and 2 mm for any point (`movedMm`). The points of the new skin are measured from the taut fill of the cut.
 
 It refuses in plain words. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.

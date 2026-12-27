@@ -537,3 +537,23 @@ it('asks for room before a fill grows, and can be stopped while it is made', () 
   expect(filled).toBeGreaterThan(20);
   expect(calls).toBeGreaterThan(filled);
 });
+
+it.each([0.7, 0.3, 0.06])('finds a pit of 0.1 mm that leaves 0.3 mm, %s mm inside the edge of the contact', (inside) => {
+  const box = engine.Manifold.cube, plate = box([24, 14, 3], true).translate([0, 0, -1.5]), pit = box([0.1, 0.1, 4], true).translate([1, 2 - inside, -2.3]);
+  const { mesh, chosen, stays } = pinned(plate.subtract(pit).add(box([12, 4, 4], true).translate([0, 0, 2])).refineToLength(0.5), x => x < -5.9);
+  expect(refusal(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }))).toBe('too-deep');
+});
+
+it('refuses a model with two fans at one point, wherever it lies', () => {
+  const { mesh, chosen, stays } = bar(), p = mesh.positions, under = (x: number) => { let best = -1, d = Infinity; for (let v = 0; v < p.length / 3; v++) if (p[3 * v + 2] === -5) { const e = Math.hypot(p[3 * v]! - x, p[3 * v + 1]!); if (e < d) { d = e; best = v; } } return best; };
+  const a = under(3), b = under(5);
+  p.set([4, 0, -6], 3 * a);
+  expect(refusal(() => smallGaps({ ...mesh, indices: mesh.indices.map(v => v === b ? a : v) }, chosen, smallGapDefaults, { triangles: stays }))).toBe('bad-pick');
+});
+
+it('can be stopped while the edge of a contact is prepared', () => {
+  const { mesh, chosen, stays } = shortEnd(4, 0.5);
+  let seen = 0;
+  smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }, { tick: () => { if (/at narrowest /.test(new Error().stack!)) seen++; } });
+  expect(seen).toBeGreaterThan(2);
+});
