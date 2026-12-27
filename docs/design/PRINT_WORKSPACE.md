@@ -19,6 +19,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | **Layers that follow the shape** | "Layers follow the shape" (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
 | **Smoother faces over the slicer's support** | "Lines under the part": apart, close, closed | Which is best with which filament |
 | **Parts turned for the best surface** | The 3D Splitter's ways to lie | Together with the choice of printer: no |
+| **Hidden faces cost no colour changes** | `hiddenColour.ts`: they take a colour that shows at their height, and no darker one near a lighter skin. Sliced: up to 17 of 38 changes less on one part, nothing on others | A large hidden face in few triangles spans many heights and stays as it is. No print yet |
 | **A purge piece of use** | Was there (slice 9) | |
 
 ### Support of our own from the Print tab (`cradle.ts`)

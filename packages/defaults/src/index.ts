@@ -1507,6 +1507,12 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
 
 /**
+ * Hidden faces of a figure's parts in a colour that shows at their own height (packages/bambu3mf/src/hiddenColour.ts). `keepMm`: so much of its own colour
+ * is left under a lighter skin, three walls of a 0.4 mm nozzle: a careful guess (owner's project, 2026-12-27). NOT TESTED in print; what it saves was sliced.
+ */
+export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, stepMm: 0.6, mostCells: 16_000_000, flatNz: 0.5 } as const;
+
+/**
  * Cradles of our own under the hidden faces of a part that leans or hangs (W-65, packages/bambu3mf/src/cradle.ts): solid from the plate up to just below them, with thin
  * necks that hold the part. Sizes of the file that answers a real print whose thin parts came loose from cradles without a wide foot; that file has not been printed.
  * NOT YET PROVEN BY A PRINT.
