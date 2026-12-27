@@ -1583,7 +1583,7 @@ const api = {
       // By shape and colour together (owner, 2026-12-27), where the figure fits the printer as it stands.
       if (fine && D.shapeParts.on && fitsStanding(mesh.positions, plate)) {
         const rgbs = c.map((q) => q.rgb), figure = shapeFigure(mesh, Int32Array.from(beside), fine, rgbs, own, frontFromEyes(mesh, fine.parts.slice(1), total) ?? [0, -1, 0], D.shapeParts, D.manyColours);
-        shaped = { key, plan: { figure, mesh, shown, shownOf: () => (mesh === shown ? figure.of : Int32Array.from((on ??= liesOn(shown, mesh)), (t) => (t < 0 ? -1 : figure.of[t]!))), colours: rgbs, pack, connector: (q) => (smallOn(mesh, q) ? 'seat' : connectorFor(mesh, q)), sizes: D.shapeParts, groove: D.manyColours.groove, smallShare: D.manyColours.smallShare, made: new Map(), pieces: new Map() } };
+        shaped = { key, plan: { figure, mesh, shown, shownOf: () => (mesh === shown ? figure.of : Int32Array.from((on ??= liesOn(shown, mesh)), (t) => (t < 0 ? -1 : figure.of[t]!))), colours: rgbs, pack, connector: (q) => (smallOn(mesh, q) ? 'seat' : connectorFor(mesh, q)), sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() } };
         const { items, levels } = planAt(shaped.plan, Math.min(figure.natural, most));
         return { ...planShape(shown, items.map((i) => i.object), PLAN_TINTS), items, levels, fits: true, straight: false };
       }

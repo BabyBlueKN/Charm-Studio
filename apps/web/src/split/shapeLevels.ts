@@ -2,7 +2,7 @@
  * The plan of a figure by shape and colour (`shapePlan.ts`) as the list of Split it for me: with more or fewer parts, and with one part split further.
  * What a person changed is kept as it is. In the worker, but plain functions with what they need given, so that they are tested without it.
  */
-import { grooveDepths, neighboursOf, packChoice, shapeSplit, unpackChoice, type TriMesh } from '@charm-studio/mesh';
+import { grooveDepths, neighboursOf, packChoice, shapeSplit, unpackChoice, type ManyColourSizes, type TriMesh } from '@charm-studio/mesh';
 import { LEAST_PARTS, addPiece, partsOf, rootsAt, skinOf, type ShapeFigure, type ShapePart, type ShapePlanSizes } from './shapePlan';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -19,7 +19,8 @@ export interface ShapePlan {
   connector: (on: Uint8Array) => 'plug' | 'bars' | 'peg' | 'seat';
   sizes: ShapePlanSizes;
   groove: readonly [number, number];
-  smallShare: number;
+  /** Of a plan by colour (`splitterDefaults.manyColours`). */
+  many: Pick<ManyColourSizes, 'smallShare' | 'onShare'>;
   /** What was made of these pieces before, and of which pieces what was handed out is. */
   made: Map<string, { object: string; suggested: 'plug' | 'bars' | 'peg' | 'seat' }>;
   pieces: Map<string, number[]>;
@@ -43,10 +44,10 @@ function piecesIn(plan: ShapePlan, object: string): number[] {
   return [...its].filter(([i, n]) => i !== plan.figure.body && n > all.get(i)! / 2).map(([i]) => i);
 }
 function itemOf(plan: ShapePlan, part: ShapePart): ShapeItem {
-  const key = part.pieces.join();
+  const key = `${part.pieces.join()} ${part.on.join()}`;
   let made = plan.made.get(key);
   if (!made) {
-    const on = skinOf(plan.figure, part.pieces);
+    const on = skinOf(plan.figure, [...part.pieces, ...part.on]);
     plan.made.set(key, (made = { object: plan.pack(on), suggested: part.small ? 'seat' : plan.connector(on) }));
     plan.pieces.set(made.object, part.pieces);
   }
@@ -61,7 +62,7 @@ export function planAt(plan: ShapePlan, count: number, had: readonly HadPart[] =
   const M = f.pieces.length, at = (n: number): number[] => rootsAt(f, n).map((r, i) => (held.has(i) ? M + held.get(i)! : r));
   const own = kept.filter((i) => ![...held.values()].includes(i)).length, size = (roots: readonly number[]): number => new Set(roots.filter((_, i) => f.pieces[i]!.mm2 > 0)).size + own - off;
   const sizes = Array.from({ length: f.most - LEAST_PARTS + 1 }, (_, i) => size(at(LEAST_PARTS + i))), least = sizes[0]!, most = sizes.at(-1)!, want = Math.max(least, Math.min(most, Math.round(count))), level = Math.max(0, sizes.findIndex((n) => n >= want)), roots = at(LEAST_PARTS + level);
-  const list = partsOf(plan.mesh, f, roots, plan.colours, plan.smallShare).slice(1), items = list.map((part): ShapeItem => {
+  const list = partsOf(plan.mesh, f, roots, plan.colours, plan.many).slice(1), items = list.map((part): ShapeItem => {
     const h = held.get(part.pieces[0]!), item = itemOf(plan, h === undefined || plan.pieces.has(had[h]!.object) ? part : { ...part, small: true });
     return h === undefined ? item : { ...item, object: had[h]!.object, had: h };
   });
@@ -110,5 +111,7 @@ export function planFurther(plan: ShapePlan, had: readonly HadPart[], index: num
   }
   // Named beside all the others as they are. What is in no part is the body.
   const M = f.pieces.length, [a, b] = sides, split = (i: number): number => (a.includes(i) ? 1 : b.includes(i) ? 2 : 0), rest = known ? 0 : split(f.body), roots = f.pieces.map((_, i) => { const k = split(i); return k ? (k === rest ? M : M + k) : taken.has(i) ? M + 3 + taken.get(i)! : M; });
-  return partsOf(plan.mesh, f, roots, plan.colours, plan.smallShare).filter((q) => [M + 1, M + 2].includes(roots[q.pieces[0]!]!)).map((q) => itemOf(plan, q));
+  return partsOf(plan.mesh, f, roots, plan.colours, plan.many).filter((q) => [M + 1, M + 2].includes(roots[q.pieces[0]!]!))
+    // What comes off after it stays out of it.
+    .map((q) => itemOf(plan, { ...q, on: q.on.filter((i) => index < 0 || !taken.has(i) || taken.get(i)! < index) }));
 }

@@ -60,7 +60,8 @@ export interface ShapeFigure {
   paint: Uint8Array;
 }
 /** A part of the plan: the pieces it is made of. */
-export interface ShapePart { pieces: number[]; name: string; mm2: number; small: boolean; colour: number }
+/** `on`: the pieces of what lies on it and comes off before it, as an eye on a face: not taken off, they stay on it. */
+export interface ShapePart { pieces: number[]; on: number[]; name: string; mm2: number; small: boolean; colour: number }
 
 export const LEAST_PARTS = 2;
 const closes = (q: Piece): number => 1 - Math.hypot(...q.n) / 2 / (q.mm2 || 1);
@@ -208,7 +209,7 @@ export function rootsAt(f: ShapeFigure, count: number): number[] {
   return f.pieces.map((_, i) => { while (to.has(i)) i = to.get(i)!; return i; });
 }
 /** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
-export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], smallShare: number): ShapePart[] {
+export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], { smallShare, onShare }: Pick<ManyColourSizes, 'smallShare' | 'onShare'>): ShapePart[] {
   const live = f.pieces.map((_, i) => i).filter((i) => f.pieces[i]!.mm2 > 0), main = roots[f.body]!;
   const parts = [...new Set(live.map((i) => roots[i]!))].map((id) => {
     const pieces = live.filter((i) => roots[i] === id), its = pieces.map((i) => f.pieces[i]!), mm2 = its.reduce((s, q) => s + q.mm2, 0), by = new Map<number, number>(), sum = (of: (q: Piece) => Vec3, w: (q: Piece) => number): Vec3 => [0, 1, 2].map((k) => its.reduce((s, q) => s + w(q) * of(q)[k]!, 0)) as Vec3;
@@ -225,7 +226,13 @@ export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[],
   if (sleeve >= 0) { const rest = left.filter((i) => !arms.includes(i)); left.splice(0, left.length, ...rest.slice(0, rest.findIndex((i) => / sleeve$/.test(names[i]!))), ...arms, ...rest.slice(rest.findIndex((i) => / sleeve$/.test(names[i]!)))); }
   const holds = (gone: number, rest: readonly number[]): boolean => { const seen = new Set([0]), list = [0]; for (const i of list) for (const j of parts[i]!.beside.keys()) if (j !== gone && rest.includes(j) && !seen.has(j)) { seen.add(j); list.push(j); } return rest.every((i) => i === gone || seen.has(i)); };
   while (left.length) order.push(...left.splice(Math.max(0, left.findIndex((i) => holds(i, left))), 1));
-  return order.map((i) => ({ pieces: parts[i]!.pieces, name: names[i]!, mm2: parts[i]!.areaMm2, small: parts[i]!.kind === 'small', colour: parts[i]!.colour }));
+  const line = (q: { beside: Map<number, number> }): number[] => [...q.beside.values()], sum = (l: number[]): number => l.reduce((a, b) => a + b, 0);
+  /** What lies on a part goes with it unless it comes off by itself; by the same measures as in a plan by colour alone. */
+  const lying = (i: number): number[] => !i ? [] : order.slice(1, order.indexOf(i)).filter((j) => {
+    const q = parts[i]!, o = parts[j]!, l = q.beside.get(j) ?? 0, whole = sum(line(o));
+    return l > 0 && l < 0.9 * sum(line(q)) && (o.kind === 'small' ? l > 0.9 * whole || (q.kind !== 'small' && l >= Math.max(...line(o))) : o.areaMm2 < onShare * q.areaMm2 && l > 0.9 * whole);
+  }).flatMap((j) => parts[j]!.pieces);
+  return order.map((i) => ({ pieces: parts[i]!.pieces, on: lying(i), name: names[i]!, mm2: parts[i]!.areaMm2, small: parts[i]!.kind === 'small', colour: parts[i]!.colour }));
 }
 /** The triangles of a part. */
 export function skinOf(f: ShapeFigure, pieces: readonly number[]): Uint8Array {

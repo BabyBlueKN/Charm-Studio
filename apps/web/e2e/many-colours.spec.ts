@@ -82,17 +82,22 @@ test('plans hair, face, arms and sleeves by name, lights up the row pointed at, 
   for (const p of parts) expect(Math.max(...p.match(/([\d.]+) × ([\d.]+) × ([\d.]+)/)!.slice(1).map(Number)), p).toBeGreaterThan(4);
 });
 
-test('a figure too tall for the plate keeps the plan there was, with the small ones under one line', async ({ page }) => {
+test('with the plan by shape switched off, the plan there was: the small ones under one line', async ({ page, context }) => {
+  let off = 0;
+  await context.route(/packages\/defaults\/src\/index\.ts/, async (route) => {
+    const r = await route.fetch(), was = await r.text(), body = was.replace(/(shapeParts:\s*\{\s*on:\s*)true/, '$1false');
+    if (body !== was) off++;
+    await route.fulfill({ response: r, body });
+  });
   await open(page);
-  await id(page, 'model-height').fill('300');
-  await page.keyboard.press('Enter');
-  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  expect(off).toBeGreaterThan(0);
   await side(page, 'cut', 'model-auto');
   await id(page, 'auto-plan').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   await expect(id(page, 'plan-parts')).toHaveCount(0);
   const list = await names(page);
+  for (const n of ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
   // The small ones under one line, by mouse and by key.
   const rest = id(page, 'plan-rest');
   await expect(rest).toHaveText(/^\s*\d+ small ones$/);
