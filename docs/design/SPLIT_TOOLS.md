@@ -122,6 +122,16 @@ How it works, in this order:
 
 An outline with long edges (0.6 mm on average) belongs to a plain shape with sharp edges, so its fill stays flat and nothing is rounded. Default air is 0.4 mm, as in the figures cut by hand, and runs out within 3 mm of the joint. All sizes are NOT TESTED in print.
 
-Before it returns, the call checks for one closed shell with one fan of triangles at every point of the cut, for new crossings, for triangles folded onto a neighbour or without height, for at least 0.8 mm of material behind the new skin of every contact (a contact narrower than that is measured in its middle), for full air somewhere at every contact, and for the full air everywhere further than 3 mm from the joint, also in the far part of a triangle that begins nearer. Crossings and folds that were in the model before stay and are allowed. It refuses in plain words when the thing would have to move more than 1.2 mm, or any point of the model, rounded edge included, more than 2 mm (`movedMm`). It refuses before the memory is asked for when there would be more than 4 million triangles. There is no unchecked preview mode.
+The work is done on a copy sorted by position, so the order of triangles and points does not change the result. Points of the input keep their numbers.
+
+Before it returns, the call checks everything that moved or is new, on the finished mesh:
+
+- One closed shell, with one fan of triangles at every point. A model in which two tips share a point there is refused.
+- No new crossing, and none that was there gets deeper. No triangle folded onto a neighbour or without height, unless it was before.
+- At least 0.8 mm of material straight behind every point of the new skin, so a pit of 0.1 mm counts too. Two old pieces of skin that moved may not come nearer to each other than that, or not by more than 0.06 mm where they already were. Within 0.8 mm of the edge only skin that faces the other way counts, since every edge is thin; old skin is judged from 0.4 mm off the edge.
+- Full air somewhere at every contact, and everywhere further than 3 mm from the joint. A triangle on that line is divided down to 0.03 mm; the last pieces on the line count whole.
+- No more than 1.2 mm for the thing and 2 mm for any point (`movedMm`). The points of the new skin are measured from the taut fill of the cut.
+
+It refuses in plain words. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.
 
 Open for review - raised folds end at the fill instead of running on under the thing. Worker integration, UI, undo, replay and physical validation remain open. Existing plans do not invoke this tool.

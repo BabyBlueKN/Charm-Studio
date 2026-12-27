@@ -419,11 +419,12 @@ it('refuses a broken model and lists of the wrong length by name', () => {
   expect(run({ positions: mesh.positions, indices: mesh.indices.map((_, i) => mesh.indices[i - i % 3 + (3 - i % 3) % 3]!) })).toBe('not-closed');
 });
 
-it('says how far any old point moved, rounded edges included, and stays within that', () => {
+it('says how far any point moved, at least as far as every old one, and stays within that', () => {
   const { mesh, chosen, stays } = shortEnd(4, 0.35), result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
   let most = 0;
   for (let i = 0; i < mesh.positions.length; i += 3) most = Math.max(most, Math.hypot(...[0, 1, 2].map(k => result.mesh.positions[i + k]! - mesh.positions[i + k]!)));
-  expect(result.movedMm).toBeCloseTo(most, 5);
+  expect(result.movedMm).toBeGreaterThanOrEqual(most);
+  expect(result.movedMm).toBeLessThan(most + 0.3);
   expect(result.movedMm).toBeGreaterThanOrEqual(result.liftMm);
   expect(refusal(() => smallGaps(mesh, chosen, { ...smallGapDefaults, bendMm: 0.5 }, { triangles: stays }))).toBe('held');
 });
@@ -454,4 +455,85 @@ it('refuses a model that would become too large, before it does, and stops when 
   expect(() => smallGaps(mesh, chosen, { ...smallGapDefaults, mostTriangles: 1000, coarseMm: 0.1, fineMm: 0.1 }, { triangles: stays })).toThrow(/too many triangles/);
   let calls = 0;
   expect(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }, { tick: () => { if (++calls > 3) throw new Error('stopped'); } })).toThrow('stopped');
+});
+
+it.each([0, 0.07, 0.16])('finds a pit of 0.1 mm behind a wide contact that leaves 0.3 mm, %s mm along', (by) => {
+  const box = engine.Manifold.cube, bar = box([12, 4, 4], true).translate([0, 0, 2]), plate = box([24, 14, 3], true).translate([0, 0, -1.5]);
+  const place = (pit: boolean) => pinned((pit ? plate.subtract(box([0.1, 0.1, 4], true).translate([1 + by, 0.3 + by, -2.3])) : plate).add(bar).refineToLength(0.5), x => x < -5.9);
+  const run = ({ mesh, chosen, stays }: ReturnType<typeof pinned>) => refusal(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }));
+  expect(run(place(true))).toBe('too-deep');
+  expect(run(place(false))).toBe('none');
+});
+
+it('sees a needle beside the skin just beyond the joint, also between the corners of the smallest pieces', () => {
+  const box = engine.Manifold.cube, long = Math.sqrt(9 - 1.5 ** 2), plain = box([24, 12, 4], true).translate([0, 0, -2]).add(box([14, 3, 4], true).translate([0, 0, 2]));
+  for (const along of [0.004, 0.012, 0.02, 0.028, 0.036, 0.044]) {
+    const needle = box([0.001, 2, 0.001], true).translate([-7 + long + along, 1.5 + 0.3985 + 1, 1.5]), post = box([1, 1, 5], true).translate([-7 + long + along, 4, 2.4]);
+    const { mesh, chosen } = fixture(plain.add(post).add(needle), 1.55), p = mesh.positions, stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => p[3 * mesh.indices[3 * t + k]!]! < -6.9)));
+    expect(refusal(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }))).toBe('held');
+  }
+});
+
+it('counts the points of the new edge in what it says moved', () => {
+  const { mesh, chosen, stays } = shortEnd(8, 0.35), result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }), out = result.mesh;
+  const corner = (m: TriMesh, i: number) => [0, 1, 2].map(k => m.positions[3 * m.indices[i]! + k]!), times = new Map<number, number>();
+  for (const s of out.source) times.set(s, (times.get(s) ?? 0) + 1);
+  // Each old triangle that was not divided against itself, whichever corner comes first.
+  let most = 0;
+  out.source.forEach((s, t) => {
+    if (s < 0 || times.get(s)! > 1) return;
+    most = Math.max(most, Math.min(...[0, 1, 2].map(turn => Math.max(...[0, 1, 2].map(k => Math.hypot(...corner(out, 3 * t + k).map((v, c) => v - corner(mesh, 3 * s + (k + turn) % 3)[c]!)))))));
+  });
+  expect(most).toBeGreaterThan(result.liftMm);
+  expect(result.movedMm).toBeGreaterThanOrEqual(most - 1e-5);
+  expect(refusal(() => smallGaps(mesh, chosen, { ...smallGapDefaults, bendMm: most * 0.99 }, { triangles: stays }))).toBe('held');
+});
+
+it('gives the very same points whatever the order of the triangles and points', () => {
+  const { mesh, chosen, stays } = shortEnd(1, 0.35), n = chosen.length, m = mesh.positions.length / 3, shapes = new Set<string>();
+  for (const flip of [false, true]) {
+    const tri = (t: number) => flip ? n - 1 - t : t, point = (v: number) => flip ? m - 1 - v : v;
+    const input = { positions: mesh.positions.map((_, i) => mesh.positions[3 * point(Math.floor(i / 3)) + i % 3]!), indices: mesh.indices.map((_, i) => point(mesh.indices[3 * tri(Math.floor(i / 3)) + (i + Number(flip)) % 3]!)) };
+    const { mesh: out, chosen: side, attachment } = smallGaps(input, chosen.map((_, t) => chosen[tri(t)]!), smallGapDefaults, { triangles: stays.map((_, t) => stays[tri(t)]!) });
+    expect(attachment.every(([a]) => a < m && out.positions[3 * a] === input.positions[3 * a])).toBe(true);
+    out.source.forEach((s, t) => { if (s >= 0) expect(side[t]).toBe(chosen[tri(s)]); });
+    shapes.add(Array.from({ length: side.length }, (_, t) => { const c = [0, 1, 2].map(k => out.positions.slice(3 * out.indices[3 * t + k]!, 3 * out.indices[3 * t + k]! + 3).join()); const k = c.indexOf([...c].sort()[0]!); return [c[k], c[(k + 1) % 3], c[(k + 2) % 3], side[t]].join(' '); }).sort().join('|'));
+  }
+  expect(shapes.size).toBe(1);
+});
+
+it('refuses to push a crossing the thing already has further in, between the same two triangles', () => {
+  // A second bar over the first hangs on the joint alone and stays while the first rises; a needle of it ends in the first.
+  const box = engine.Manifold.cube, sizes = { ...smallGapDefaults, coarseMm: 2 };
+  const place = (needle: boolean) => {
+    const plain = box([26, 14, 4], true).translate([0, 0, -2]).add(box([18, 4, 2], true).translate([0, 0, 1])).add(box([1, 4, 6], true).translate([-8.5, 0, 3])).add(box([18, 4, 1.5], true).translate([0, 0, 5.25]));
+    const { mesh, chosen, stays } = pinned(needle ? plain.add(box([0.2, 0.2, 2], true).translate([6.3, 0, 3.7])) : plain, x => x < -8.4), p = mesh.positions;
+    for (let i = 2; i < p.length; i += 3) if (p[i]! > 2.6 && p[i]! < 2.8) p[i] = 1.98;
+    return { depth: Math.max(0, ...crossings(p, mesh.indices).map(c => c.depthMm)), code: refusal(() => smallGaps(mesh, chosen, sizes, { triangles: stays })) };
+  };
+  expect(place(false)).toEqual({ depth: 0, code: 'none' });
+  const { depth, code } = place(true);
+  expect(depth).toBeCloseTo(0.02, 3);
+  expect(code).toBe('held');
+});
+
+it('refuses a model in which two tips share one point where the skin moves', () => {
+  const { mesh, chosen, stays } = bar(), p = mesh.positions, top = (x: number) => { let best = -1, d = Infinity; for (let v = 0; v < p.length / 3; v++) if (p[3 * v + 2] === 4) { const e = Math.hypot(p[3 * v]! - x, p[3 * v + 1]!); if (e < d) { d = e; best = v; } } return best; };
+  const a = top(3), b = top(5);
+  p.set([4, 0, 6], 3 * a);
+  const indices = mesh.indices.map(v => v === b ? a : v), broken = { ...mesh, indices };
+  expect(refusal(() => smallGaps(broken, chosen, smallGapDefaults, { triangles: stays }))).toBe('bad-pick');
+});
+
+it('asks for room before a fill grows, and can be stopped while it is made', () => {
+  const { mesh, chosen, stays } = shortEnd(4, 0.5), run = (more: object, tick?: () => void) => () => smallGaps(mesh, chosen, { ...smallGapDefaults, ...more }, { triangles: stays }, { tick });
+  expect(run({ mostPatch: 40 })).toThrow(/too many triangles/);
+  // Counted to the last triangle.
+  const all = run({})().chosen.length;
+  expect(run({ mostTriangles: all })().chosen.length).toBe(all);
+  expect(run({ mostTriangles: all - 1 })).toThrow(/too many triangles/);
+  let calls = 0, filled = 0;
+  run({}, () => { calls++; if (/at disc /.test(new Error().stack!)) filled++; })();
+  expect(filled).toBeGreaterThan(20);
+  expect(calls).toBeGreaterThan(filled);
 });
