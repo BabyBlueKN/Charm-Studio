@@ -142,6 +142,8 @@ export class PartsView {
   private lift = 0;
   private selected: string | null = null;
   private glow = 0.07;
+  /** Marked also when it is the only one. */
+  private markLone = false;
   private cutting: { id: string; plane: CutPlane } | null = null;
   private single = false;
   private surface: THREE.Texture | null = null;
@@ -300,10 +302,11 @@ export class PartsView {
     this.restyle();
   }
 
-  /** `glow`: how strongly it is marked among the others. */
-  select(id: string | null, glow = 0.07): void {
+  /** `glow`: how strongly it is marked among the others. `lone`: also when there are no others. */
+  select(id: string | null, glow = 0.07, lone = false): void {
     this.selected = id;
     this.glow = glow;
+    this.markLone = lone;
     this.restyle();
   }
 
@@ -960,6 +963,7 @@ export class PartsView {
   private restyle(): void {
     const several = this.shown.size > 1;
     this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
+    let marked = '';
     for (const [id, s] of this.shown) {
       const lies = this.laid?.parts[id];
       s.group.position.set(...(lies?.at ?? this.offsetOf(id)));
@@ -974,13 +978,15 @@ export class PartsView {
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
-      const chosen = several && id === this.selected;
+      const chosen = (several || this.markLone) && id === this.selected;
       m.emissive.set(chosen ? '#2f6fed' : '#000000');
       m.emissiveIntensity = chosen ? this.glow : 0;
+      if (chosen) marked = id;
       s.cut.material.color.set(s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
+    this.renderer.domElement.dataset['marked'] = marked;
     if (this.ground) this.ground.visible = !this.laid;
     this.plates.visible = !!this.laid;
     const ends = this.apart && !this.laid ? this.links.filter(({ between }) => between.every((id) => this.shown.get(id)?.item.visible)).flatMap(({ between, at }) => between.flatMap((id) => this.offsetOf(id).map((v, k) => v + at[k]!))) : [];
