@@ -1,7 +1,7 @@
 /** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { FillSizes, HealMark, HealSizes } from '@charm-studio/mesh';
+import type { FillSizes, HealMark, HealSizes, RejoinSizes } from '@charm-studio/mesh';
 import { PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import type { Opened } from './worker';
@@ -263,9 +263,9 @@ export const touchSizes = (): TouchSizes => {
 };
 /**
  * A correction after the cut: `part`, the body, and the parts in `gone` become one again, as `whole` was before the first cut that changes, less what each
- * cut that stays took out of it (`gaps`: the part it was made in, and what was left of that). All other parts stay to the last bit.
+ * cut that stays took out of it (`gaps`: the part it was made in, and what was left of that). `sizes`: what is too little to be a part of it (`rejoin.ts`). All other parts stay to the last bit.
  */
-export interface RejoinStep { part: string; rejoin: { whole: string; gone: string[]; gaps: string[][] } }
+export interface RejoinStep { part: string; rejoin: { whole: string; gone: string[]; gaps: string[][]; sizes: RejoinSizes } }
 export type CutStep = (TouchStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
@@ -467,7 +467,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   };
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
   const key = (k: unknown): boolean => typeof k === 'string' && /^\d+(\.\d+)*$/.test(k);
-  const rejoined = (c: RejoinStep): boolean => !!c.rejoin && key(c.rejoin.whole) && Array.isArray(c.rejoin.gone) && c.rejoin.gone.every(key) && Array.isArray(c.rejoin.gaps) && c.rejoin.gaps.every((g) => Array.isArray(g) && g.length > 0 && g.every(key));
+  const rejoined = (c: RejoinStep): boolean => !!c.rejoin && !!c.rejoin.sizes && (['hairMm', 'onMm', 'filmRoundings', 'crumbMm3', 'offMm3', 'offMm2'] as const).every((k) => Number.isFinite(c.rejoin.sizes[k]) && c.rejoin.sizes[k] >= 0) && key(c.rejoin.whole) && Array.isArray(c.rejoin.gone) && c.rejoin.gone.every(key) && Array.isArray(c.rejoin.gaps) && c.rejoin.gaps.every((g) => Array.isArray(g) && g.length > 0 && g.every(key));
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'divide', 'outline', 'band', 'rejoin'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;

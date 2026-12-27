@@ -1,5 +1,6 @@
 /** Corrections to the plan of Split it for me, as the model's worker makes them. Plain functions, so that they can be tested and timed without it. */
 import { brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { maskOf, near } from './planShape';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -99,14 +100,14 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       return { objects: kept(unlocked(now)) };
     }
     case 'line': {
-      const was = masks[fix.part], on = was && insideLine(mesh, beside, treeFor(mesh), fix.line, was);
+      const was = masks[fix.part], on = was && insideLine(mesh, beside, treeFor(mesh), fix.line, was, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line does not go round the part. Move the dots so that it does.');
       const more = giveTo(beside, masks, free(Uint8Array.from(on, (v, t) => (v && !was[t] ? 1 : 0))), fix.part), less = takeFrom(mesh, beside, more, Uint8Array.from(was, (v, t) => (v && !on[t] ? 1 : 0)), fix.part);
       left(unlocked(less), fix.part);
       return { objects: kept(less) };
     }
     case 'own': {
-      const on = insideLine(mesh, beside, treeFor(mesh), fix.line, null);
+      const on = insideLine(mesh, beside, treeFor(mesh), fix.line, null, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line goes round nothing that can be a part. Move the dots further apart.');
       // Before the first part it takes from, so that what it lies on keeps the skin under it.
       const first = owner.reduce((a, o, t) => (on[t] && o >= 0 && o < a ? o : a), objects.length), now = [...masks.slice(0, first), new Uint8Array(n), ...masks.slice(first)];

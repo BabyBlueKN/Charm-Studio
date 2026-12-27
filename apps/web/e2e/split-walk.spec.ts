@@ -220,4 +220,19 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await page.locator('.parts-canvas').focus();
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
+  // Joined until nothing is left to go over, it says so, and that can be taken back.
+  await side(page, 'cut', 'model-auto');
+  await id(page, 'walk-cut').click();
+  await settled(page);
+  for (let k = 0; k < 3; k++) {
+    await id(page, 'walk-join').selectOption('body');
+    await settled(page);
+  }
+  await expect(id(page, 'walk-empty')).toBeVisible();
+  await shot(page, 'all-joined');
+  await id(page, 'walk-undo').click();
+  await settled(page);
+  await expect(id(page, 'walk-name')).toBeVisible();
+  await id(page, 'walk-leave').click();
+  await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
 });

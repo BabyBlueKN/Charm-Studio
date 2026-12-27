@@ -945,6 +945,7 @@ async function lineReady(me: number): Promise<(NonNullable<ModelState['dots']> &
 export async function editPlanLine(index: number, edge = 0): Promise<void> {
   const plan = get().plan, item = plan?.items[index], me = session, mine = ++asked;
   if (!plan || !item || plan.edit || get().busy) return;
+  if (item.locked) return set({ problem: 'This part is locked. Unlock it to change it.' });
   const area = !lineCan(item);
   if (area && (!item.on || !item.object || item.band || item.kind === 'plane')) throw new Error('Take this part into the plan first.');
   set({ finding: 'Putting dots on its line…', problem: null });
@@ -1013,7 +1014,7 @@ export async function keepPlanLine(): Promise<void> {
   const cut = edge ? { seam: 'edge' as const, plane, edge: { ...edge, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
   asked++;
   drag = null;
-  set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, object: seamObject(item), ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
+  set({ dots: null, dotEdit: null, problem: null, plan: stepped(plan, plan.items.map((it, i) => (i === index ? { ...rest, object: seamObject(item), ...cut, drawn: { points: d.points, groove: d.groove } } : it)), plan.items) });
 }
 /**
  * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
@@ -1935,8 +1936,9 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the edge. The piece has a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('rejoin' in step) {
-    const r = await ask((a) => a.rejoin(step.part, step.rejoin.whole, step.rejoin.gaps));
+    const r = await ask((a) => a.rejoin(step.part, step.rejoin.whole, step.rejoin.gaps, step.rejoin.sizes));
     if (me !== session) return null;
+    if (!r.part) throw new NotRejoined(r.why!);
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('repair' in step) {
@@ -1980,7 +1982,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   seamsNow = joinSeams(seamsNow, seams);
   if (seamWords(seams)) said = `${said ?? 'Cut.'} ${seamWords(seams)}`;
   // Only when it was asked for now, not when a kept model is opened.
-  if (said && isCutting()) toast(said, warn ? 'warning' : 'object' in step ? 'info' : 'success', 'object' in step && (step.fill !== undefined || step.connector) ? 8000 : undefined);
+  if (said && isCutting() && recutting !== session) toast(said, warn ? 'warning' : 'object' in step ? 'info' : 'success', 'object' in step && (step.fill !== undefined || step.connector) ? 8000 : undefined);
   return null;
 }
 
@@ -2639,8 +2641,8 @@ let lastKeep: { id: string; about: { about?: string } } | null = null;
 let saving = Promise.resolve();
 export function keep(): void {
   const { id, now, rest } = get();
-  // While the plan of cut parts is gone over, what is stored stays the cut parts.
-  if (!id || aside?.session === session) return;
+  // While the plan of cut parts is gone over, and until all of it is cut again, what is stored stays the cut parts.
+  if (!id || aside?.session === session || recutting === session) return;
   // While cuts are being made again, the list already says how many parts there are.
   // While a change of size is checked, what is stored stays the steps from before it: kept only once the new size is sure.
   const recipe = lastGood ?? recipeNow(), about = rest.length ? (lastKeep?.id === id ? lastKeep.about : {}) : { about: aboutNow() }, mine = (lastKeep = { id, about });
@@ -3016,7 +3018,8 @@ function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typ
 /** Takes a part in or out of the plan, names it, or chooses its connector or where the seam of a shell lies. */
 export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' | 'name' | 'connector' | 'shellSeam' | 'tune'>>): void {
   const plan = get().plan, item = plan?.items[index];
-  if (!plan || !item || plan.edit || (item.locked && change.on === false)) return;
+  // Locked, it stays as it is but for its name.
+  if (!plan || !item || plan.edit || (item.locked && Object.keys(change).some((k) => k !== 'name'))) return;
   if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
   // A band comes off the part it goes round: it is taken with that part, and goes when that part goes.
   const taken = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
@@ -3036,14 +3039,14 @@ export function setPlanGaps(gaps: FitGaps | null): void {
   const s = get(), { plan } = s;
   if (!plan || plan.edit || s.busy) return;
   const { gaps: _, ...rest } = plan;
-  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => ({ ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined) })) } });
+  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => (it.locked ? it : { ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined) })) } });
 }
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
 export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && planJoin(i) === 'taper' && i.connector !== 'plug' && i.connector !== 'bars';
 /** How wide and how deep the plugs behind eyes and mouths are, for all of the plan. */
 export function setPlanPlug(change: Partial<PlugChoice>): void {
   const plan = get().plan, { shares, deepsMm } = splitterDefaults.inlayPlug;
-  if (!plan || plan.edit || get().busy) return;
+  if (!plan || plan.edit || get().busy || plan.items.some((i) => i.locked && plugged(i))) return;
   const within = (v: number, [lo, hi]: readonly [number, number]): number => Math.min(hi, Math.max(lo, v)), now = { share: shares[0]!, deepMm: deepsMm[0]!, ...plan.plug, ...change };
   set({ plan: { ...plan, plug: { share: within(now.share, PLUG_SHARE), deepMm: within(now.deepMm, PLUG_DEEP_MM) } } });
 }
@@ -3051,6 +3054,7 @@ export function setPlanPlug(change: Partial<PlugChoice>): void {
 export function editPlanItem(index: number): number {
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || get().busy) throw new Error('The plan cannot be changed now.');
+  if (item.locked) throw new Error('This part is locked. Unlock it to change it.');
   if (plan.edit) throw new Error(plan.edit.index === index ? 'This part is being changed already.' : 'Another part of the plan is being changed: keep or cancel that first.');
   if (!changeable(item)) throw new Error(!flatCut(item) ? 'Take this part into the plan first.' : 'This part is cut along a line: change that by its dots, not by clicks.');
   const mine = ++editNo;
@@ -3078,7 +3082,7 @@ export async function keepPlanEdit(of = editNo): Promise<void> {
   if (!plan?.edit || of !== editNo) return;
   const { index, objects } = plan.edit;
   editNo++;
-  set({ plan: { ...plan, edit: null, items: plan.items.map((it, i) => (i === index && objects[index] ? { ...it, object: objects[index], ...(objects[index] !== it.object && { end: undefined }) } : it)) } });
+  set({ plan: objects[index] && objects[index] !== plan.items[index]!.object ? { ...stepped(plan, plan.items.map((it, i) => (i === index ? { ...it, object: objects[index]!, end: undefined } : it)), plan.items), edit: null } : { ...plan, edit: null } });
   void showPlan();
 }
 export function cancelPlanEdit(of = editNo): void {
@@ -3098,51 +3102,78 @@ function asArea({ plane: _p, seam: _s, edge: _e, widest: _w, stand: _t, end: _n,
 let fixing: Promise<unknown> = Promise.resolve();
 /** Waits for the corrections given so far. */
 export const planFixed = (): Promise<unknown> => fixing;
-/** Names are typed while a correction is worked out, and are no part of one: they stay as they are now. */
-const named = (items: PlanItem[], now: readonly PlanItem[]): PlanItem[] => { const by = new Map(now.map((i) => [i.id, i.name])); return items.map((i) => { const name = by.get(i.id); return name === undefined || name === i.name ? i : { ...i, name }; }); };
+/** What is no part of a correction, a name, a lock or a connector, stays as it is now. */
+const asNow = (items: PlanItem[], now: readonly PlanItem[]): PlanItem[] => {
+  const by = new Map(now.map((i) => [i.id, i]));
+  return items.map((i) => {
+    const n = by.get(i.id);
+    if (!n || (n.name === i.name && n.locked === i.locked && n.connector === i.connector && n.tune === i.tune && n.shellSeam === i.shellSeam)) return i;
+    const { locked: _, tune: _t, shellSeam: _s, ...rest } = i;
+    return { ...rest, name: n.name, connector: n.connector, ...(n.locked && { locked: true }), ...(n.tune && { tune: n.tune }), ...(n.shellSeam && { shellSeam: n.shellSeam }) };
+  });
+};
+/** The same skin for the same parts, whatever they are called. */
+const sameSkin = (a: readonly PlanItem[], b: readonly PlanItem[]): boolean => a === b || (a.length === b.length && a.every((i, k) => { const o = b[k]!; return i.id === o.id && i.on === o.on && i.object === o.object && i.plane === o.plane && i.edge === o.edge && !!i.locked === !!o.locked; }));
+/** Corrections being worked out, and how many times they were called off (Undo meanwhile takes back what is not there yet). */
+let pending = 0, calledOff = 0;
 /**
  * A correction to the plan. `from`: the parts it starts from, for a slider that is still being moved, or another size of the last click; it then
  * takes the place of the last step. Null when it was not made: `problem` says why.
  */
 export function fixPlan(fix: PlanFix, from?: PlanItem[], still: () => boolean = () => true): Promise<(PlanFixed & { items: PlanItem[] }) | null> {
-  const me = session, job = fixing.then(async () => {
+  const me = session, turn = calledOff;
+  pending++;
+  const fixed = async (): Promise<(PlanFixed & { items: PlanItem[] }) | null> => {
     const plan = get().plan;
-    if (me !== session || !plan || plan.edit || get().busy || !still()) return null;
-    const items = from ?? plan.items, objects = shownObjects({ items }), locked = items.flatMap((i, k) => (i.locked && i.on ? [k] : []));
+    if (me !== session || turn !== calledOff || !plan || plan.edit || get().busy || !still()) return null;
+    const items = asNow(from ?? plan.items, plan.items), objects = shownObjects({ items }), locked = items.flatMap((i, k) => (i.locked && i.on ? [k] : []));
     try {
       const r = await ask((a) => a.planFix(plan.part, objects, fix, locked)), now = get().plan;
-      if (me !== session || !now || now.items.length !== plan.items.length || now.edit) return null;
+      if (me !== session || turn !== calledOff || !now || now.part !== plan.part || now.edit) return null;
+      // The plan was changed meanwhile, a part locked: worked out again on what it is now.
+      if (!sameSkin(now.items, plan.items)) return from ? null : await fixed();
       const list = items.slice(), was = objects.slice();
       if (r.at !== undefined) {
         was.splice(r.at, 0, '');
         list.splice(r.at, 0, { id: planId(), name: 'New part', kind: 'colour', chosen: true, on: true, connector: 'auto', why: 'support', object: '', rgb: [200, 200, 200], suggested: 'peg', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, own: true });
       }
-      const next = named(list.map((it, i): PlanItem => {
+      const next = asNow(list.map((it, i): PlanItem => {
         const object = r.objects[i]!;
         // A ring goes with the line of the part it lies round: with another one it is not cut.
         if (it.band && r.objects.some((o, k) => o !== was[k] && list[k]!.object === it.band!.round)) return { ...it, on: false };
         return object === was[i] ? it : object ? { ...asArea(it), object, suggested: r.suggested[i] ?? it.suggested } : { ...it, on: false };
       }), now.items);
-      if (next.every((it, i) => it === items[i]) && next.length === items.length && items === now.items) { await showPlan(); return { ...r, items: next }; }
-      const { forth: _, ...rest } = now;
-      set({ problem: null, plan: { ...rest, items: next, back: from && now.back?.at(-1) === from ? now.back : [...(now.back ?? []), from ?? now.items].slice(-splitterDefaults.planFix.undoMost) } });
+      if (next.every((it, i) => it === items[i]) && next.length === items.length && !from) { await showPlan(); return { ...r, items: next }; }
+      // A slider that goes on takes the place of its own last step.
+      set({ problem: null, plan: stepped(now, next, from && now.back?.at(-1) === from ? undefined : from ?? now.items) });
       await showPlan();
       return { ...r, items: next };
     } catch (e) {
-      if (me === session) set({ problem: words(e), finding: null });
+      if (me === session && turn === calledOff) set({ problem: words(e), finding: null });
       return null;
     }
-  });
+  }, job = fixing.then(fixed).finally(() => { pending--; });
   fixing = job;
   return job;
+}
+/** The plan with other parts, and the step back to `was`; without one, the last step back stays the last. */
+function stepped(plan: PlanState, items: PlanItem[], was?: PlanItem[]): PlanState {
+  const { forth: _, ...rest } = plan;
+  return { ...rest, items, ...(was && { back: [...(plan.back ?? []), was].slice(-splitterDefaults.planFix.undoMost) }) };
 }
 /** One correction back, or forth again; false when there is none. */
 export function stepPlan(to: 'back' | 'forth'): boolean {
   const plan = get().plan, list = plan?.[to];
-  if (!plan || plan.edit || !list?.length) return false;
+  if (!plan || plan.edit) return false;
+  // Not there yet: Undo calls it off, and what was put right before stays.
+  if (pending) {
+    if (to === 'back') { calledOff++; set({ plan: { ...plan, items: plan.items.slice() }, finding: null, problem: null }); }
+    return true;
+  }
+  if (!list?.length) return false;
   const other = to === 'back' ? 'forth' : 'back', now = new Map(plan.items.map((i) => [i.id, i]));
   // Only what a correction changes goes back: a name, a connector or a lock chosen since stays.
-  const items = list.at(-1)!.map((i) => { const n = now.get(i.id); return !n ? i : n.on === i.on && n.object === i.object && n.plane === i.plane ? n : { ...i, name: n.name }; });
+  const items = asNow(list.at(-1)!.map((i) => { const n = now.get(i.id); return n && n.on === i.on && n.object === i.object && n.plane === i.plane && n.edge === i.edge ? n : i; }), plan.items);
   set({ problem: null, plan: { ...plan, items, [to]: list.slice(0, -1), [other]: [...(plan[other] ?? []), plan.items], ...(plan.walk && !items.some((i) => i.id === plan.walk && i.on) && { walk: items.find((i) => i.on && i.object)?.id }) } });
   void showPlan();
   return true;
@@ -3190,7 +3221,7 @@ export const dropPlan = (): void => {
   const plan = get().plan;
   if (get().busy || !plan) return;
   // The plan of parts that are cut already: they come back as they were.
-  if (plan.cut && putBack()) return;
+  if (plan.cut) { const cut = putBack(); if (cut) { const { draft: _, ...rest } = cut; cutsOf.set(get().now.parts, rest); return; } }
   showing++;
   set({ plan: null, problem: null, finding: null });
   if (plan.after && get().now === plan.after) unsmooth();
@@ -3463,7 +3494,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
     set((n) => ({ busy: null, splitting: null, plan: null, lay: laidAnew(n.lay) }));
     keep();
     const cut: PlanCut = { plan: { ...plan, walk: undefined }, before: s.now, steps: log, stopped: !goes };
-    cutsOf.set(keysOf(get().now), cut);
+    cutsOf.set(get().now.parts, cut);
     set((n) => ({ cutPlans: n.cutPlans + 1 }));
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
@@ -3487,13 +3518,12 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
 /** What a plan was cut into: for each part of it that was cut, the part it was cut from (`at`), what came off and what was left. */
 export interface PlanCutStep { id: string; at: string; pieces: string[]; left: string[] }
 /** `again`: some of it was cut again, so that a part between two cuts may lack what an older cut took. */
-export interface PlanCut { plan: PlanState; before: Shown; steps: PlanCutStep[]; stopped: boolean; again?: true }
-/** By the parts there were once it was cut: with other parts, after another cut or Undo, it is not the plan of the model any more. */
-const cutsOf = new Map<string, PlanCut>();
-const keysOf = (n: Shown): string => n.parts.map((p) => p.key).sort().join(' ');
+export interface PlanCut { plan: PlanState; before: Shown; steps: PlanCutStep[]; stopped: boolean; again?: true; /** The plan as it was put right, when it could not be cut again like that: it is there when the parts are gone over again. */ draft?: PlanState }
+/** By the parts there were once it was cut, not by their names, which another model has too: with other parts, after another cut or Undo, it is not their plan. */
+const cutsOf = new WeakMap<Shown['parts'], PlanCut>();
 const stepOf = (item: PlanItem, at: string, was: ReadonlySet<string>, pieces: string[]): PlanCutStep => ({ id: item.id, at, pieces, left: get().now.parts.map((p) => p.key).filter((k) => !was.has(k) && !pieces.includes(k)) });
 /** The plan the parts now were cut by, to go over them; null when there is none, or something else was changed since. */
-export const cutPlanOf = (n: Pick<ModelState, 'now' | 'plan' | 'busy'>): PlanCut | null => (n.plan || n.busy ? null : (cutsOf.get(keysOf(n.now)) ?? null));
+export const cutPlanOf = (n: Pick<ModelState, 'now' | 'plan' | 'busy'>): PlanCut | null => (n.plan || n.busy ? null : (cutsOf.get(n.now.parts) ?? null));
 
 const ASIDE = ['now', 'past', 'future', 'names', 'pegs', 'lay', 'hidden', 'hollow', 'apart', 'byPart', 'selected', 'joined', 'health', 'tried', 'holds', 'ways'] as const;
 type Aside = Pick<ModelState, (typeof ASIDE)[number]>;
@@ -3507,8 +3537,8 @@ export function reopenPlan(): boolean {
   asked++;
   aside = { session, cut, kept: Object.fromEntries(ASIDE.map((k) => [k, s[k]])) as Aside };
   // A name given to a cut part is the name of its part in the plan.
-  const items = cut.plan.items.map((i) => { const k = cut.steps.find((q) => q.id === i.id)?.pieces[0], part = k && s.now.parts.find((p) => p.key === k || p.key.startsWith(`${k}.`)), name = part && s.names[part.key]; return name ? { ...i, name } : i; });
-  set({ ...IDLE, now: cut.before, past: [], future: [], pegs: { ...s.pegs, on: false }, joined: null, tried: null, hidden: [], apart: 0, selected: cut.plan.part, plan: { ...cut.plan, items, back: [], forth: [], cut: true } });
+  const plan = cut.draft ?? cut.plan, items = plan.items.map((i) => { const k = cut.steps.find((q) => q.id === i.id)?.pieces[0], part = k && s.now.parts.find((p) => p.key === k || p.key.startsWith(`${k}.`)), name = part && s.names[part.key]; return name ? { ...i, name } : i; });
+  set({ ...IDLE, now: cut.before, past: [], future: [], pegs: { ...s.pegs, on: false }, joined: null, tried: null, hidden: [], apart: 0, selected: cut.plan.part, plan: { ...plan, items, back: cut.draft ? [cut.plan.items] : [], forth: [], walk: undefined, cut: true } });
   return true;
 }
 /** Back to the cut parts as they were. */
@@ -3521,102 +3551,125 @@ function putBack(): PlanCut | null {
   return cut;
 }
 /** What of a plan has to be cut again: what is seen of it, how it is held or where its line goes is another than before, and what was cut out of such a part or lies round it. */
-async function changedOf(cut: PlanCut, now: PlanState): Promise<Set<string>> {
+async function changedOf(cut: PlanCut, now: PlanState): Promise<{ /** Put right itself. */ own: Set<string>; /** With what has to go along. */ out: Set<string> }> {
   const was = cut.plan, before = shownObjects(was), old = now.items.map((i) => before[was.items.findIndex((w) => w.id === i.id)] ?? ''), seen = await ask((a) => a.planChanged(was.part, old, shownObjects(now))), how = (i: PlanItem | undefined): string => { if (!i?.on) return ''; const { name: _, locked: _l, fixed: _f, own: _o, mm2: _m, saves: _s, ...rest } = i as PlanItem & Record<string, unknown>; return JSON.stringify({ ...rest, object: 0 }); };
-  const out = new Set<string>();
-  for (const [i, item] of now.items.entries()) if ((item.on && seen.includes(i)) || how(item) !== how(was.items.find((w) => w.id === item.id))) out.add(item.id);
-  for (const item of was.items) if (item.on && !now.items.some((i) => i.id === item.id)) out.add(item.id);
+  const own = new Set<string>(), plug = JSON.stringify(was.plug) !== JSON.stringify(now.plug);
+  for (const [i, item] of now.items.entries()) if ((item.on && seen.includes(i)) || (plug && plugged(item)) || how(item) !== how(was.items.find((w) => w.id === item.id))) own.add(item.id);
+  for (const item of was.items) if (item.on && !now.items.some((i) => i.id === item.id)) own.add(item.id);
+  const out = new Set(own);
   // Something that changes was cut out of a part that does not: that part is cut again as well.
   const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`);
   for (let more = true; more;) {
     more = false;
     for (const s of cut.steps) if (!out.has(s.id) && cut.steps.some((c) => out.has(c.id) && c !== s && s.pieces.some((p) => p !== s.at && under(c.at, p)))) { out.add(s.id); more = true; }
   }
-  return out;
+  return { own, out };
 }
 /** How many parts of the plan are cut again as it is now, of how many. */
 export async function toRecut(): Promise<{ again: number; of: number } | null> {
   const plan = get().plan;
   if (!plan?.cut || !aside) return null;
-  const { cut } = aside, out = await changedOf(cut, plan);
+  const { cut } = aside, { out } = await changedOf(cut, plan);
   return { again: plan.items.filter((i) => i.on && out.has(i.id)).length + cut.plan.items.filter((i) => i.on && out.has(i.id) && !plan.items.some((n) => n.on && n.id === i.id)).length, of: plan.items.filter((i) => i.on).length };
 }
-const LOOSE = /loose pieces/;
+/** Until all of a plan is cut again nothing of it is stored, and no step says anything of its own. */
+let recutting = -1;
+/** The parts that stay cannot be kept apart from what is cut again; any other fault is a fault, and is said. */
+class NotRejoined extends Error { constructor(readonly why: 'loose' | 'unsound') { super('The other parts cannot be left as they are.'); } }
 /** The parts that stay which touch one that is cut again. */
 async function heldBy(cut: PlanCut, out: ReadonlySet<string>, now: Shown): Promise<string[]> {
   const of = (key: string): string | undefined => cut.steps.find((s) => s.pieces.some((p) => p !== s.at && (key === p || key.startsWith(`${p}.`))))?.id, links = await ask((a) => a.links(now.parts.map((p) => p.key)));
   return [...new Set(links.flatMap(({ between: [a, b] }) => { const x = of(a), y = of(b); return [x && out.has(x) ? y : undefined, y && out.has(y) ? x : undefined]; }))].filter((id): id is string => !!id && !out.has(id));
 }
-/** Cuts again only what the corrections changed; the other parts stay to the last bit. When that fails the parts from before stay. One step to undo. */
+/**
+ * Cuts again only what the corrections changed; the other parts stay to the last bit. All of it or nothing: until the last cut is made nothing is stored,
+ * the new parts have keys of their own, and when something fails the parts from before stay, with the corrections waiting on the plan. One step to undo.
+ */
 export async function recutPlan(): Promise<void> {
-  const plan = get().plan, me = session;
-  if (!plan?.cut || !aside || get().busy) return;
+  const me = session;
+  if (!get().plan?.cut || !aside || get().busy) return;
   await planFixed();
-  const { cut } = aside, fixed = get().plan!;
+  const fixed = get().plan;
+  if (me !== session || !fixed?.cut || !aside || get().busy) return;
+  const { cut } = aside, { part } = fixed;
   set({ busy: 'Looking at what changed…', problem: null });
-  let out: Set<string>;
-  try { out = await changedOf(cut, fixed); } catch (e) { if (me === session) fail(e); return; }
+  let own: Set<string>, out: Set<string>;
+  try { ({ own, out } = await changedOf(cut, fixed)); } catch (e) { if (me === session) fail(e); return; }
   if (me !== session) return;
   set({ busy: null });
   putBack();
   const kept = Object.fromEntries(ASIDE.map((k) => [k, get()[k]])) as Aside, now = kept.now, under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`);
   const rename = (): void => { for (const s of cut.steps) if (!out.has(s.id)) for (const p of s.pieces.slice(0, 1)) { const key = get().now.parts.find((q) => under(q.key, p))?.key, name = fixed.items.find((i) => i.id === s.id)?.name; if (key && name && get().names[key] !== name) renamePart(key, name); } };
-  if (!out.size) { rename(); cutsOf.set(keysOf(get().now), { ...cut, plan: fixed }); toast('Nothing changed, so nothing was cut again.'); return; }
-  let first = cut.steps.find((s) => out.has(s.id)), stays = cut.steps.filter((s) => !out.has(s.id));
-  const back = (why: string): void => { set({ ...IDLE, ...kept, busy: null, splitting: null }); keep(); set({ problem: `${why} The parts are as they were before.` }); };
+  if (!out.size) { rename(); cutsOf.set(get().now.parts, { ...cut, plan: { ...fixed, walk: undefined, cut: undefined, back: [], forth: [] }, draft: undefined }); toast('Nothing changed, so nothing was cut again.'); return; }
+  const back = (why: string): void => {
+    const s = get(), stay = new Set([kept.now, ...kept.past].flatMap((q) => q.parts.map((p) => p.key))), gone = [...new Set([s.now, ...s.past, ...kept.future].flatMap((q) => q.parts.map((p) => p.key)))].filter((k) => !stay.has(k)), tried = s.now !== kept.now;
+    cutsOf.set(kept.now.parts, { ...cut, draft: { ...fixed, walk: undefined, cut: undefined } });
+    // What could be done again made room for the new parts.
+    set({ ...IDLE, ...kept, ...(tried && { future: [] }), busy: null, splitting: null, problem: `${why} The parts are as they were before. Your corrections wait under “Go over the parts”.` });
+    if (tried) ask((a) => a.forget(gone)).catch(() => undefined);
+  };
+  /** A locked part that would be cut again only because of another. */
+  const lockedIn = (l: (i: PlanItem) => boolean): string | null => { const i = fixed.items.find((q) => q.on && q.locked && !own.has(q.id) && l(q)); return i ? i.name || 'A part' : null; }, says = (name: string): string => `“${name}” is locked, and this cannot be cut without cutting it again. Unlock it, or take the correction beside it back.`;
   /** The whole plan anew, when the parts that stay cannot be kept apart from the others. */
-  let all = false, part = plan.part;
-  for (let wider = false; first;) {
-    const from: PlanCutStep = first;
-    const root = cut.again ? plan.part : from.at, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
-    const parts = now.parts.filter((p) => under(p.key, root) && !stays.some((s) => off(s, p.key))), mine = parts.map((p) => p.key), leaf = largest(parts.filter((p) => !cut.steps.some((s) => off(s, p.key)))) ?? largest(parts);
-    if (!leaf) all = true;
-    else {
-      const gaps = stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(from) && under(s.at, root))).map((s) => [s.at, ...s.left]);
+  let all = false, from = part, stays: PlanCutStep[] = [], first: PlanCutStep | undefined, made: PlanCut | null = null;
+  recutting = me;
+  try {
+    for (let wider = false; ;) {
+      const hers = lockedIn((i) => all || out.has(i.id));
+      if (hers) return back(says(hers));
+      first = all ? cut.steps[0] : cut.steps.find((s) => out.has(s.id));
+      stays = all ? [] : cut.steps.filter((s) => !out.has(s.id));
+      if (!first) break;
+      const start = first, root = all || cut.again ? part : start.at, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
+      const parts = now.parts.filter((p) => under(p.key, root) && !stays.some((s) => off(s, p.key))), mine = parts.map((p) => p.key), leaf = largest(parts.filter((p) => !cut.steps.some((s) => off(s, p.key)))) ?? largest(parts);
+      if (!leaf) return back('There is nothing left to cut this from.');
+      const gaps = stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(start) && under(s.at, root))).map((s) => [s.at, ...s.left]);
       cutting = me;
       set({ busy: 'Joining what is cut again…' });
       try {
-        await make({ part: leaf, rejoin: { whole: root, gone: mine.filter((k) => k !== leaf), gaps } }, 0);
+        await make({ part: leaf, rejoin: { whole: root, gone: mine.filter((k) => k !== leaf), gaps, sizes: splitterDefaults.planFix.rejoin } }, 0);
         if (me !== session) return;
         done(leaf);
-        part = `${leaf}.1`;
+        from = `${leaf}.1`;
+        break;
       } catch (e) {
         if (me !== session) return;
-        if (stops(e)) return back(e instanceof Error ? e.message : 'It could not be cut again.');
-        // It sits in a part that stays, as an eye in a face: then that one is cut again as well, not all of them.
-        const more = wider || !LOOSE.test(e instanceof Error ? e.message : '') ? [] : await heldBy(cut, out, now).catch(() => []);
-        if (me !== session) return;
-        if (more.length) {
-          for (const id of more) out.add(id);
-          first = cut.steps.find((s) => out.has(s.id));
-          stays = cut.steps.filter((s) => !out.has(s.id));
-          wider = true;
-          continue;
+        if (!(e instanceof NotRejoined) || all) {
+          // The library may have gone through its stack: it cannot be trusted any more either.
+          fail(e instanceof RangeError || (e instanceof Error && /call stack/i.test(e.message)) ? new Error(`Unreachable: ${e.message}`) : e);
+          return back(get().problem ?? 'It could not be cut again.');
         }
-        all = true;
+        // It sits in a part that stays, as an eye in a face: then that one is cut again as well, not all of them.
+        const more = wider || e.why !== 'loose' ? [] : await heldBy(cut, out, now);
+        if (me !== session) return;
+        wider = true;
+        for (const id of more) out.add(id);
+        if (!more.length) all = true;
       } finally {
         if (cutting === me) cutting = -1;
         if (me === session) set({ busy: null });
       }
     }
-    break;
+    // Everything that was put right or was off before has to come off now too.
+    const todo = all ? fixed.items : fixed.items.filter((i) => out.has(i.id)), wanted = todo.filter((i) => i.on && (out.has(i.id) || cut.steps.some((s) => s.id === i.id)));
+    if (todo.some((i) => i.on)) {
+      set({ plan: { ...fixed, part: from, items: todo, most: Math.max(fixed.most, get().now.parts.length + todo.length + 1), walk: undefined, cut: undefined, after: null } });
+      made = await cutPlan(undefined, true);
+      if (me !== session) return;
+      const lost = made ? wanted.filter((i) => !made!.steps.some((s) => s.id === i.id)).map((i) => i.name || 'a part') : [];
+      if (!made || made.stopped || lost.length) return back(made?.stopped ? 'Stopped.' : lost.length ? `Changed like that, this could not be cut off: ${lost.join(', ')}.` : (get().problem ?? 'It could not be cut again.'));
+    }
+    rename();
+  } catch (e) {
+    if (me === session) { fail(e); back(get().problem ?? 'It could not be cut again.'); }
+    return;
+  } finally {
+    if (recutting === me) recutting = -1;
   }
-  if (all) set({ ...IDLE, now: cut.before, past: [...kept.past], future: [], selected: plan.part, busy: null });
-  const todo = all ? fixed.items : fixed.items.filter((i) => out.has(i.id)), wanted = todo.filter((i) => i.on && cut.steps.some((s) => s.id === i.id));
-  let made: PlanCut | null = null;
-  if (todo.some((i) => i.on)) {
-    set({ plan: { ...fixed, part, items: todo, most: Math.max(fixed.most, get().now.parts.length + todo.length + 1), walk: undefined, cut: undefined, after: null } });
-    made = await cutPlan(undefined, true);
-    if (me !== session) return;
-    const lost = made ? wanted.filter((i) => !made!.steps.some((s) => s.id === i.id)).map((i) => i.name || 'a part') : [];
-    if (!made || made.stopped || lost.length) return back(made?.stopped ? 'Stopped.' : lost.length ? `Changed like that, this could not be cut off: ${lost.join(', ')}.` : (get().problem ?? 'It could not be cut again.'));
-  }
-  rename();
-  const steps = all ? made!.steps : [...stays, ...(made?.steps ?? [])];
-  cutsOf.set(keysOf(get().now), { plan: { ...fixed, walk: undefined, cut: undefined, back: [], forth: [] }, before: cut.before, steps, stopped: false, ...((!all || cut.again) && first && { again: true as const }) });
+  cutsOf.set(get().now.parts, { plan: { ...fixed, walk: undefined, cut: undefined, back: [], forth: [] }, before: cut.before, steps: [...stays, ...(made?.steps ?? [])], stopped: false, ...((first || cut.again) && { again: true as const }) });
   // One step back takes all of it back.
   const pegs = get().pegs;
   set((n) => ({ past: [...kept.past, { ...now, of: now, ...(pegs !== kept.pegs && { pegs: { there: kept.pegs, here: pegs } }) }], future: [], cutPlans: n.cutPlans + 1 }));
   keep();
-  toast(all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${todo.filter((i) => i.on).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
+  toast(all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${fixed.items.filter((i) => i.on && out.has(i.id)).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
 }

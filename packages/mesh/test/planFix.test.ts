@@ -14,6 +14,7 @@ const about = (q: Vec3, r: number) => (c: Vec3): boolean => Math.hypot(c[0] - q[
 const FRONT: Vec3 = [0, -R * Math.cos(0.9), R * Math.sin(0.9)], eye = where(about(FRONT, 4)), cap = where((c) => c[2] > 8), foot = where((c) => c[2] < -12);
 const SIZES = { leastMm2: 1, mostShare: 0.2, besideShare: 0.3 };
 
+const LINE = { bandMm: 1, stepMm: 0.25 };
 describe('whose skin it is', () => {
   it('goes to the first part it is in: the eye before the cap round it', () => {
     const owner = ownersOf([eye, cap, null], n);
@@ -93,17 +94,17 @@ describe('a line on the skin', () => {
   const ring = (z: number, turned = 1): Vec3[] => Array.from({ length: 60 }, (_, i) => { const a = (turned * i * Math.PI) / 30, r = Math.sqrt(R * R - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
   const upTo = (on: Uint8Array, z: number): void => { for (let t = 0; t < n; t++) if (Math.abs(middle(t)[2] - z) > 0.3) expect(on[t]).toBe(middle(t)[2] > z ? 1 : 0); };
   it.each([1, -1])('is where the edge of an area goes to, whichever way it was drawn (%d)', (turned) => {
-    upTo(insideLine(ball, near, tree, ring(5, turned), cap)!, 5);
-    upTo(insideLine(ball, near, tree, ring(11, turned), cap)!, 11);
+    upTo(insideLine(ball, near, tree, ring(5, turned), cap, LINE)!, 5);
+    upTo(insideLine(ball, near, tree, ring(11, turned), cap, LINE)!, 11);
   });
   it('leaves another edge of the area alone', () => {
-    const holed = Uint8Array.from(cap, (v, t) => (v && !eye[t] ? 1 : 0)), on = insideLine(ball, near, tree, ring(5), holed)!;
+    const holed = Uint8Array.from(cap, (v, t) => (v && !eye[t] ? 1 : 0)), on = insideLine(ball, near, tree, ring(5), holed, LINE)!;
     for (let t = 0; t < n; t++) if (eye[t]) expect(on[t]).toBe(0);
     upTo(Uint8Array.from(on, (v, t) => v | eye[t]!), 5);
   });
   it('has the smaller side as a part of its own, and nothing for a line of two points', () => {
-    upTo(insideLine(ball, near, tree, ring(11), null)!, 11);
-    expect(insideLine(ball, near, tree, ring(11).slice(0, 2), null)).toBeNull();
+    upTo(insideLine(ball, near, tree, ring(11), null, LINE)!, 11);
+    expect(insideLine(ball, near, tree, ring(11).slice(0, 2), null, LINE)).toBeNull();
   });
   it('finds the edges of an area, the longest first', () => {
     const [outer, hole, more] = edgesOfArea(ball, near, Uint8Array.from(cap, (v, t) => (v && !eye[t] ? 1 : 0)));
