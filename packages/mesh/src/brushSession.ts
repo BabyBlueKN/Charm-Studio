@@ -2,10 +2,11 @@
  * Brushing while the pointer moves: where a ray from the eye meets the surface as it is now, dabs evenly along the way it goes, both sides at
  * once if asked for, and the strokes as they are kept. The brushes are in `brush.ts`. Knows nothing of a screen, so that any view can use it.
  */
-import { halved, longestSide } from './alongPicture';
+import { longestSide } from './alongPicture';
 import { otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
 import type { Local } from './cut';
 import type { Folds, Net } from './folds';
+import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
@@ -153,13 +154,39 @@ export function fineFor(mesh: TriMesh, { fineMm, mostTriangles }: { fineMm: numb
 }
 /** The same surface in triangles with no side longer than this. Each piece keeps the `source` of its triangle. */
 export function madeFine(mesh: Local, longMm: number): Local {
-  let { positions, indices, source } = mesh;
+  let { positions: p, indices: x, source } = mesh;
+  const most = longMm * longMm;
+  // Each round halves every side that is too long, so a few are enough.
   for (let round = 0; round < 40; round++) {
-    const divide: number[] = [];
-    for (let t = 0; t < source.length; t++) if (longestSide(positions, indices, t).mm > longMm) divide.push(t);
-    if (!divide.length) break;
-    const p = Array.from(positions), { indices: x, of } = halved(p, indices, divide), was = source;
-    [positions, indices, source] = [Float32Array.from(p), Uint32Array.from(x), Int32Array.from(of, (t) => was[t]!)];
+    const near = neighboursOf(x, p.length / 3), middle = new Int32Array(x.length).fill(-1), next = (i: number): number => (i % 3 === 2 ? i - 2 : i + 1), n = p.length / 3;
+    let points = 0, pieces = 0;
+    for (let i = 0; i < x.length; i++) {
+      if (middle[i]! >= 0) { pieces++; continue; }
+      const a = 3 * x[i]!, b = 3 * x[next(i)]!;
+      if ((p[a]! - p[b]!) ** 2 + (p[a + 1]! - p[b + 1]!) ** 2 + (p[a + 2]! - p[b + 2]!) ** 2 <= most) continue;
+      const o = near[i]!;
+      middle[i] = n + points;
+      if (o >= 0) for (let j = 3 * o; j < 3 * o + 3; j++) if (x[j] === x[next(i)] && x[next(j)] === x[i]) middle[j] = n + points;
+      points++;
+      pieces++;
+    }
+    if (!points) break;
+    const q = new Float32Array(p.length + 3 * points), y = new Uint32Array(x.length + 3 * pieces), of = new Int32Array(source.length + pieces);
+    q.set(p);
+    for (let i = 0; i < x.length; i++) if (middle[i]! >= 0) for (let k = 0; k < 3; k++) q[3 * middle[i]! + k] = (p[3 * x[i]! + k]! + p[3 * x[next(i)]! + k]!) / 2;
+    let m = 0;
+    const far = (a: number, b: number): number => (q[3 * a]! - q[3 * b]!) ** 2 + (q[3 * a + 1]! - q[3 * b + 1]!) ** 2 + (q[3 * a + 2]! - q[3 * b + 2]!) ** 2;
+    for (let t = 0; t < source.length; t++) {
+      const add = (a: number, b: number, c: number): void => { y[3 * m] = a; y[3 * m + 1] = b; y[3 * m + 2] = c; of[m++] = source[t]!; };
+      const cut = [0, 1, 2].filter((k) => middle[3 * t + k]! >= 0);
+      // Turned so that the sides that are cut come first; of two, the whole one last.
+      const from = cut.length === 1 ? cut[0]! : cut.length === 2 ? ([0, 1, 2].find((k) => !cut.includes(k))! + 1) % 3 : 0, [a, b, c] = [0, 1, 2].map((k) => x[3 * t + ((from + k) % 3)]!) as [number, number, number], [d, e, f] = [0, 1, 2].map((k) => middle[3 * t + ((from + k) % 3)]!) as [number, number, number];
+      if (!cut.length) add(a, b, c);
+      else if (cut.length === 1) { add(a, d, c); add(d, b, c); }
+      else if (cut.length === 3) { add(a, d, f); add(d, b, e); add(e, c, f); add(d, e, f); }
+      else { add(d, b, e); if (far(a, e) <= far(d, c)) { add(a, d, e); add(a, e, c); } else { add(a, d, c); add(d, e, c); } }
+    }
+    [p, x, source] = [q, y, of];
   }
-  return { ...mesh, positions, indices, source };
+  return { ...mesh, positions: p, indices: x, source };
 }
