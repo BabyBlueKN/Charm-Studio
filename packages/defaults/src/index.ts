@@ -1510,7 +1510,7 @@ export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
  * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
  * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.
- * - `sameLeastMm`: with the same material no gap may be smaller, else the support is welded on; `sameUsualMm` is taken where the profile has none.
+ * - `sameLeastMm`: with the same material no gap may be smaller, else the support is welded on: the least that the slider offers, with a 0.2 mm nozzle; `sameUsualMm` is taken where the profile has none.
  */
 export const touchFilamentDefaults = {
   pairs: [['PLA', 'PETG']],
@@ -1518,7 +1518,7 @@ export const touchFilamentDefaults = {
     support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
     support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',
   },
-  sameLeastMm: 0.05, sameUsualMm: '0.2',
+  sameLeastMm: 0.04, sameUsualMm: '0.2',
 } as const;
 
 /**

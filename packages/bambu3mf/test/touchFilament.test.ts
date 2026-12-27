@@ -49,7 +49,7 @@ describe('support whose contact is of another material', () => {
       make([block('Body', 30, 1, { paint: two }), block('Head', 20, 2)], { own: none }),
       make([block('Body', 30)], { own: { support_top_z_distance: '0.01' } }),
       make([block('Body', 30)], { own: none, printerId: 'N6' }),
-    ]) for (const gap of gapsOf(g)) expect(gap).toBeGreaterThanOrEqual(0.05);
+    ]) for (const gap of gapsOf(g)) expect(gap).toBeGreaterThanOrEqual(0.04);
   });
   it('leaves the filament out where no part gets support from Bambu Studio', () => {
     const { r, all } = make([block('Body', 30, 1, { support: false })], { touch: 3 });
