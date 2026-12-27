@@ -2,7 +2,9 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FILAMENTS, gramsLeft, NEW_FILAMENT, withRolls, type Filament } from './filaments';
-import { addRows, removeRow, setLefts, setRow, STOCK_KEY, stockNow, takeList, takeStock, useStock } from './stock';
+import { addRows, removeRow, setLefts, setRolls, setRow, STOCK_KEY, stockNow, takeList, takeStock, useStock } from './stock';
+import { loadCatalog, usePrinting } from '../printing/printing';
+import { plainCatalogue, rowOf } from './known';
 import { plainText, readSent, toSend, type Entry } from './table';
 
 /** The page is closed. */
@@ -209,6 +211,46 @@ describe('two purchases of one filament', () => {
     // The same purchase again goes to its own row, however the price is written.
     await addRows([f('Blue', { price: '24,99', bought: '2026-12-20', rolls: 2 })]);
     expect(blues()).toEqual([[1, '$19.99', '2026-12-01'], [3, '$24.99', '2026-12-20']]);
+  });
+  it('in two currencies are never one, in whatever order they come', async () => {
+    const [none, usd, eur] = ['19.99', '$19.99', '€19,99'];
+    for (const order of [[none, usd, eur], [none, eur, usd], [usd, none, eur], [usd, eur, none], [eur, none, usd], [eur, usd, none]]) for (const together of [false, true]) {
+      store([]);
+      if (together) await addRows(order.map((price) => f('Blue', { price: price! }))); else for (const price of order) await addRows([f('Blue', { price: price! })]);
+      const rows = blues(), what = order.join(' ');
+      expect(rows.map((r) => r[0]).sort(), what).toEqual([1, 2]);
+      expect(rows.map((r) => (r[1] as string).replace(/[\d.,]/g, '')).sort(), what).toEqual(['$', '€']);
+    }
+    // The same amount written otherwise is one purchase; another one is not, also from a thousand on.
+    store([]);
+    await addRows([f('Blue', { price: '19.99 USD' }), f('Blue', { price: '$19.99' }), f('Blue', { price: '$1,234.50' }), f('Blue', { price: '1.234,50 $' }), f('Blue', { price: '20' }), f('Blue', { price: '$20.00' })]);
+    expect(blues().map((r) => r[0])).toEqual([2, 2, 2]);
+  });
+  it('new rolls go to their own purchase, not to another one that is used up', async () => {
+    store([]);
+    await addRows([f('Blue', { price: '$19.99', rolls: 0 }), f('Blue', { price: '$24.99' })], true);
+    await addRows([f('Blue', { price: '$24.99' })]);
+    expect(blues()).toEqual([[0, '$19.99', ''], [2, '$24.99', '']]);
+  });
+  it('have together the rolls that are set where filaments are chosen, and keep their prices', async () => {
+    await loadCatalog();
+    const p = plainCatalogue(usePrinting.getState().catalog!).find((x) => x.name === 'Bambu PLA Basic')!, c = p.colours.find((x) => x.name === 'Blue')!, known = { productId: p.id, colour: c.name };
+    const start = [[1, '$19.99'], [1, '$24.99'], [3, '$22.00']] as const, now = () => blues().map((r) => [r[0], r[1]]), sum = () => now().reduce((n, r) => n + (r[0] as number), 0);
+    const again = async () => { store([]); await addRows(start.map(([rolls, price]) => ({ ...rowOf(p, c), rolls, price })), true); };
+    for (const n of [1, 2, 3, 4, 5, 6, 40, 150]) { await again(); expect(await setRolls(known, n), String(n)).toMatchObject({ kept: true, why: null }); expect(sum(), String(n)).toBe(n); expect(now().map((r) => r[1])).toEqual(start.map((s) => s[1])); }
+    await again();
+    const done = await setRolls(known, 1);
+    expect(now()).toEqual([[0, '$19.99'], [0, '$24.99'], [1, '$22.00']]);
+    // More again go to the one that is in use, and Undo puts back every purchase.
+    await done.undo();
+    expect(now()).toEqual(start.map((s) => [...s]));
+    await setRolls(known, 3);
+    expect(now()).toEqual([[0, '$19.99'], [0, '$24.99'], [3, '$22.00']]);
+    await setRolls(known, 4);
+    expect(now()).toEqual([[0, '$19.99'], [0, '$24.99'], [4, '$22.00']]);
+    // More than the rows can have is refused, not cut.
+    expect(await setRolls(known, 300)).toMatchObject({ kept: false, why: expect.stringMatching(/Nothing was changed/) });
+    expect(sum()).toBe(4);
   });
   it('that look alike stay two when they are approved together', async () => {
     store([]);

@@ -114,10 +114,15 @@ export const nameWith = (brand: string, product: string): string => {
   return !product ? brand : first && fold(product).startsWith(fold(first)) ? product : [brand, product].filter(Boolean).join(' ');
 };
 type Bought = Pick<Filament, 'price' | 'bought' | 'shop'>;
-/** The number in a price; the sign of the money counts only when both have one. */
-const samePrice = (a: string, b: string): boolean => {
-  const [x, y] = [a, b].map((s) => ({ n: s.replace(/[^\d.,]/g, '').replace(',', '.'), sign: s.replace(/[\d.,\s]/g, '').toLowerCase() })) as [{ n: string; sign: string }, { n: string; sign: string }];
-  return Number(x.n) === Number(y.n) && (!x.sign || !y.sign || x.sign === y.sign);
-};
+export const AMOUNT = /\d{1,3}(?:[.,' ]\d{3})+(?:[.,]\d{2})?(?![.,]?\d)|\d+(?:[.,]\d{1,2})?(?!\d)|\d+/;
+/** The amount in a price, in whole cents: fractions of a dollar are not exact in a computer. */
+export const centsOf = (price: string): number | null => { const s = AMOUNT.exec(price)?.[0], end = s && /[.,](\d{1,2})$/.exec(s); return !s ? null : end ? 100 * Number(s.slice(0, end.index).replace(/\D/g, '')) + Number(end[1]!.padEnd(2, '0')) : 100 * Number(s.replace(/\D/g, '')); };
+const SIGNS: Readonly<Record<string, string>> = { usd: '$', 'us$': '$', eur: '€', euro: '€', gbp: '£' };
+/** The currency beside it; none when only the amount stands there. */
+export const signOf = (price: string): string => { const s = price.replace(/[\d.,'\s]/g, '').toLowerCase(); return SIGNS[s] ?? s; };
+/** With the currency that `other` names, when it has none of its own: else the next one with another currency would seem to cost as much. */
+export const withSign = (price: string, other: string): string => { const amount = AMOUNT.exec(price)?.[0]; return amount && !signOf(price) && signOf(other) && AMOUNT.test(other) ? other.replace(AMOUNT, () => amount) : price; };
+/** The currency counts only when both have one. */
+const samePrice = (a: string, b: string): boolean => { const [x, y, s, t] = [centsOf(a), centsOf(b), signOf(a), signOf(b)]; return x !== null && x === y && (!s || !t || s === t); };
 /** Nothing that is known of the one speaks against the other: bought for as much, on the same day, in the same shop. */
 export const samePurchase = (a: Bought, b: Bought): boolean => (!a.price || !b.price || a.price === b.price || samePrice(a.price, b.price)) && (['bought', 'shop'] as const).every((id) => !a[id] || !b[id] || a[id] === b[id]);

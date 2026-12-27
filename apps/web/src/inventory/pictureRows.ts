@@ -7,8 +7,8 @@ import type { BambuCatalog, FilamentColour, FilamentProduct } from '@charm-studi
 import { inventoryDefaults } from '@charm-studio/defaults';
 import { makeIndex, norm } from '../printing/readList';
 import { ROLLS_MAX } from '../printing/ownedLimits';
-import { gramsOf, NEW_FILAMENT, type Filament } from './filaments';
-import { centsOf, priceOf } from './given';
+import { centsOf, gramsOf, NEW_FILAMENT, type Filament } from './filaments';
+import { priceOf } from './given';
 import type { Box, Line, Word } from './lines';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText } from './table';

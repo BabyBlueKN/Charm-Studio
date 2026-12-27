@@ -1,7 +1,7 @@
 /** What someone gives to put on the list, as rows to check first (W-71): a pasted order or list, a CSV, or the list saved by an older version. */
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { norm, readList, rollsIn, LIST_MAX } from '../printing/readList';
-import { FILAMENTS, NEW_FILAMENT, type Filament } from './filaments';
+import { AMOUNT, centsOf, FILAMENTS, NEW_FILAMENT, signOf, type Filament } from './filaments';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText, readTable, badLines, type BadLine } from './table';
 
@@ -29,11 +29,8 @@ export interface Given {
 /** `stock`: its numbers are what someone has, not more rolls. */
 export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean; /** What could not be read at all, in words. */ notes?: string[]; /** Read from pictures: what stands for this order. */ mark?: string }
 
-const AMOUNT = /\d{1,3}(?:[.,' ]\d{3})+[.,]\d{2}(?!\d)|\d+[.,]\d{2}(?!\d)|\d+/;
-/** The amount in a price, in whole cents: fractions of a dollar are not exact in a computer. */
-export const centsOf = (price: string): number | null => { const s = AMOUNT.exec(price)?.[0]; return !s ? null : /[.,]\d{2}$/.test(s) ? Number(s.replace(/\D/g, '')) : 100 * Number(s); };
 /** The price of all rolls as that of one, written the same way. */
-export const eachOf = (price: string, rolls: number): string => price.replace(AMOUNT, (s) => (Math.round(centsOf(s)! / rolls) / 100).toFixed(2).replace('.', /,\d{2}$/.test(s) ? ',' : '.'));
+export const eachOf = (price: string, rolls: number): string => price.replace(AMOUNT, (s) => (Math.round(centsOf(s)! / rolls) / 100).toFixed(2).replace('.', /,\d{1,2}$/.test(s) ? ',' : '.'));
 /** What stood beside a filament about its price. */
 type Paid = Pick<Given, 'cost' | 'answer' | 'total'>;
 /** What one roll cost, as far as it is known. For a single roll there is nothing to ask. */
@@ -52,7 +49,7 @@ export function canCost({ item, cost, total }: Paid & { item: Filament }): { pri
 }
 /** Those of `a` that `b` allows as well. The sign of the money counts only when both have one. */
 export const bothCost = (a: ReturnType<typeof canCost>, b: ReturnType<typeof canCost>): ReturnType<typeof canCost> => a.filter((x) => b.some((y) => {
-  const [m, n] = [centsOf(x.price), centsOf(y.price)], [s, t] = [x, y].map((p) => p.price.replace(/[\d.,'\s]/g, '').toLowerCase());
+  const [m, n] = [centsOf(x.price), centsOf(y.price)], [s, t] = [signOf(x.price), signOf(y.price)];
   return (!s || !t || s === t) && m !== null && n !== null && Math.abs(m - n) <= (x.about || y.about ? 1 : 0);
 }));
 

@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { joinPictures, MAYBE_TWICE, NAMED_TWICE, TOO_MANY, TWICE, TWO_PRICES } from './fromPictures';
-import { NEW_FILAMENT, type Filament } from './filaments';
+import { centsOf, NEW_FILAMENT, type Filament } from './filaments';
 import { withMissed, type Box, type Line } from './lines';
-import { centsOf, eachOf, priced, priceOf } from './given';
+import { eachOf, priced, priceOf } from './given';
 import { dayIn, readRows, weightIn, type PictureRow } from './pictureRows';
 import { markOf } from './readBefore';
 
@@ -156,6 +156,9 @@ describe('several pictures', () => {
     expect(joined(at('', { cost: '$40.00' }), at('', { cost: '$40.00' }))).toEqual([[2, '', '$40.00', [MAYBE_TWICE]]]);
     expect(joined(at('$10.08', { total: '$20.15' }), at('', { cost: '$20.15' }))).toEqual([[2, '$10.08', undefined, [MAYBE_TWICE]]]);
     expect(joined(at('$20.00'), at('$20.00', { total: '$40.00' }))).toEqual([[2, '$20.00', undefined, [TWICE]]]);
+    // The currency is kept from whichever picture has it, so that another one is another purchase.
+    expect(joined(at('20.00'), at('$20.00'), at('€20,00'))).toEqual([[2, '$20.00', undefined, [TWICE]], [2, '€20,00', undefined, []]]);
+    expect(joined(at('', { cost: '40.00' }), at('', { cost: '$40.00' }), at('', { cost: '€40.00' }))).toEqual([[2, '', '$40.00', [MAYBE_TWICE]], [2, '', '€40.00', []]]);
     // Neither price of the one fits the other: two purchases.
     expect(joined(at('$25.00'), at('', { cost: '$40.00' }))).toHaveLength(2);
     // One order, and two prices that do not go together: nobody guesses.

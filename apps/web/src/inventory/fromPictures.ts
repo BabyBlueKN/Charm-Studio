@@ -1,7 +1,7 @@
 /** Pictures of a purchase become rows to check (W-71): read one after another, joined, with what is not sure said. */
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { ROLLS_MAX } from '../printing/ownedLimits';
-import { FILAMENTS, samePurchase } from './filaments';
+import { FILAMENTS, samePurchase, withSign } from './filaments';
 import { bothCost, canCost, priceOf, type Given, type Reading } from './given';
 import type { Reader } from './ocr';
 import type { Box } from './lines';
@@ -36,7 +36,8 @@ export function joinPictures(pages: readonly (readonly Seen[])[]): Seen[] {
     // What was surely for one roll counts. What stood there for so many rolls stays as it is. Else one roll has the only price that fits both, or it takes the person to say it.
     const unit = [had, r].find((x) => x.cost === undefined && x.total === undefined && x.item.price)?.item.price, kept = again || unit ? undefined : [{ p: had, n: rolls, of: before }, { p: r, n: r.item.rolls, of: could }].find((x) => x.n === now && x.of.length > 0 && x.of.length === both.length && (x.p.cost ?? x.p.total) !== undefined)?.p;
     const open = !kept && (again ? before.length !== could.length || unclear || both.length !== before.length : both.length !== 1 && before.length + could.length > 0);
-    const paid = { cost: kept?.cost, total: kept?.total }, price = kept ? priceOf(paid, now) : open ? '' : unit ?? both[0]?.price ?? '';
+    const said = (text: string): string => [had, r].flatMap((x) => [x.item.price, x.cost ?? '', x.total ?? '']).reduce(withSign, text);
+    const paid = { cost: kept?.cost && said(kept.cost), total: kept?.total && said(kept.total) }, price = kept ? priceOf(paid, now) : open ? '' : said(unit ?? both[0]?.price ?? '');
     if (open) had.asks = [...new Set([...had.asks, TWO_PRICES])];
     delete had.cost; delete had.total;
     if (paid.cost !== undefined) had.cost = paid.cost;

@@ -54,7 +54,7 @@ One number of grams for each filament: whole rolls are full, the rest is the ope
 - Reading, checking and writing is one piece of work under a lock over all windows of the browser (`alone`), and so are the saved prints that take from it. A row is changed on top of what it is by then: another column changed elsewhere stays, and the same one is not written over but said. Known limit: browsers have no locks on an address without https. There changes take turns only within one window, and two windows that change the list at the same moment can lose one of the changes. The hosted app has https, so the lock works there.
 - "Undo" puts back only the rows of that change, and only those nobody changed since.
 - Of the removed rows the newest 5000 are remembered, enough for a phone that was off for a long time.
-- Two rolls with a different full weight (250 g and 1 kg) are two rows, since one row has one weight for a roll. So are two purchases with another price, day or shop, and what one picture shows as two orders. Pickers and the counter add them up.
+- Two rolls with a different full weight (250 g and 1 kg) are two rows, since one row has one weight for a roll. So are two purchases with another price, day or shop, and what one picture shows as two orders. Pickers and the counter add them up. A price without a currency takes that of the same amount it is joined with, so another currency is another purchase. Fewer rolls set in a picker are taken from the first purchase, then from the next; each keeps its row and price, also at 0 rolls, and new rolls of a purchase go to its own row.
 
 ## Filaments the catalogue does not know
 

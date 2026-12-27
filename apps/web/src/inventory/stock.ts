@@ -10,7 +10,7 @@ import { same, type OwnedFilament } from '../printing/ownedList';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { ROLLS_MAX } from '../printing/ownedLimits';
 import type { Roll } from '../state/joinLists';
-import { FILAMENTS, gramsLeft, LEFT_MOST, nameWith, samePurchase, withLeft, withRolls, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, LEFT_MOST, nameWith, samePurchase, withLeft, withRolls, withSign, type Filament } from './filaments';
 import { fromRolls, plainCatalogue, canChoose, resolve, rowOf, withOwn, type Known, type Ref } from './known';
 import { freeKey, GONE_MAX, join, live, readSent, sameItem, toSend, type Entries, type Entry, type Sent } from './table';
 
@@ -244,8 +244,8 @@ export async function takeList(list: readonly Filament[]): Promise<Added> {
 }
 
 export interface Added extends Change { /** The rows of the list that were there before and have more rolls now. */ more: string[]; added: string[] }
-/** Which row new rolls go to: one of the same filament and purchase whose rolls weigh as much, or one that is used up. Else they are a row of their own, or a price would be lost. */
-export const rowFor = (item: Filament, among: readonly Row[] = useStock.getState().rows): Row | undefined => sameRow(item, among.filter((r) => !r.item.rolls || (r.item.grams === item.grams && samePurchase(r.item, item))));
+/** Which row new rolls go to: one of the same filament and purchase whose rolls weigh as much, else one that is used up. Else they are a row of their own, or a price would be lost. */
+export const rowFor = (item: Filament, among: readonly Row[] = useStock.getState().rows): Row | undefined => sameRow(item, among.filter((r) => r.item.rolls && r.item.grams === item.grams && samePurchase(r.item, item))) ?? sameRow(item, among.filter((r) => !r.item.rolls));
 /** Which row of the list a new one is: the same filament, whatever it is called. */
 export function sameRow(item: Filament, among: readonly Row[] = useStock.getState().rows): Row | undefined {
   const cat = usePrinting.getState().catalog, base = FILAMENTS.keyOf(item);
@@ -258,6 +258,7 @@ function withMore(was: Filament, item: Filament): Filament {
   const full = was.left === null && item.left === null && (was.grams === item.grams || !was.rolls), left = gramsLeft(was) + gramsLeft(item), rolls = withRolls({ ...was, left: null }, was.rolls + item.rolls).rolls;
   const out = { ...was, grams: was.rolls ? was.grams : item.grams, rolls };
   for (const id of ['material', 'code', 'price', 'bought', 'shop', 'notes'] as const) if (!out[id]) out[id] = item[id];
+  out.price = withSign(out.price, item.price);
   // Nothing is left of the purchase before.
   if (!was.rolls) for (const id of ['price', 'bought', 'shop'] as const) out[id] = item[id];
   return full ? { ...out, left: null, hex: was.hex.length ? was.hex : item.hex } : withLeft({ ...out, hex: was.hex.length ? was.hex : item.hex }, left);
@@ -281,13 +282,27 @@ export async function addRows(list: readonly Filament[], apart = false): Promise
 }
 /** The number of rolls of a filament of the catalogue; 0 takes it off, more on a list without it puts it there. */
 export async function setRolls(k: Known, n: number): Promise<Change> {
-  const { rows, refs } = useStock.getState(), mine = rows.filter((r) => { const o = refs.get(r.key); return o && same(o, k); }), [first, ...others] = mine;
-  if (!first) {
+  const now = (): Row[] => { const { rows, refs } = useStock.getState(); return rows.filter((r) => { const o = refs.get(r.key); return o && same(o, k); }); }, mine = now(), sum = (l: readonly Row[]): number => l.reduce((s, r) => s + r.item.rolls, 0);
+  if (!mine.length) {
     const p = usePrinting.getState().catalog?.filaments.find((f) => f.id === k.productId), c = p?.colours.find((x) => x.name === k.colour);
     return !p || !c || n < 1 ? { kept: true, why: null, undo: NOTHING } : addRows([{ ...rowOf(p, c), rolls: n }]);
   }
   if (n < 1) return change((all) => { const next = items(all); for (const r of mine) next.delete(r.key); return next; });
-  return setRow(first.key, withRolls(first.item, Math.max(1, n - others.reduce((s, r) => s + r.item.rolls, 0))), first.item);
+  return change((all) => {
+    // What another window did meanwhile is in the rows by now.
+    const next = items(all), rows = now(), before = (r: Row): Row | undefined => mine.find((m) => m.key === r.key);
+    let more = Math.round(n) - sum(rows);
+    if (!more) return next;
+    if (rows.length !== mine.length || rows.some((r) => r.item.rolls !== before(r)?.item.rolls || gramsLeft(r.item) !== gramsLeft(before(r)!.item))) throw new StockRefused(`${called(mine[0]!.item)} was changed in another window meanwhile. Look at it again. Nothing was changed.`);
+    // Each purchase keeps its row and its price, also when none of its rolls is left. More rolls go to one that is in use.
+    for (const { key, item } of more > 0 ? [...rows.filter((r) => r.item.rolls), ...rows.filter((r) => !r.item.rolls)] : rows) {
+      const by = more > 0 ? Math.min(more, Math.max(0, ROLLS_MAX - item.rolls)) : -Math.min(-more, item.rolls);
+      if (by) next.set(key, withRolls(item, item.rolls + by));
+      more -= by;
+    }
+    if (more) throw new StockRefused(`${called(mine[0]!.item)} can have ${ROLLS_MAX} rolls of one purchase at most. Nothing was changed.`);
+    return next;
+  });
 }
 
 // ---------------------------------------------------------------- with the file on the computer
