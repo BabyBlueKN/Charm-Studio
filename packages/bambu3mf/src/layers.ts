@@ -218,6 +218,13 @@ export class LayerReader {
       case 71: if (this.runs) this.move(b, from, to); break; // G
       case 84: if (this.runs) this.change(b, from, to); break; // T
       case 77: if (this.runs) this.machine(b, from, to); break; // M
+      case 32: case 9: { // The filament a plate begins with: the printer's start code loads it, on a line that is set in.
+        if (!this.runs) break;
+        let i = from + 1;
+        while (i < to && (b[i] === 32 || b[i] === 9)) i++;
+        if (b[i] === 84) this.change(b, i, to);
+        break;
+      }
       default:
     }
   }

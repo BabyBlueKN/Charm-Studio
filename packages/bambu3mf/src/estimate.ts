@@ -4,6 +4,7 @@
  * speeds, flows and accelerations of the profile. What cannot be read from a profile is in `printEstimateDefaults`, fitted to sliced files
  * (tools/bambu/estimate-check.ts). The slicer's own figures replace these as soon as there are any.
  */
+import { topsOfProfile } from './shapeLayers';
 import { printEstimateDefaults as E } from '@charm-studio/defaults';
 import type { Config, Mesh, ObjectInput, PlateInput } from './writer';
 
@@ -54,6 +55,7 @@ interface Work {
 
 function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: number; of: Of }[] {
   const out: { top: number; h: number; of: Of }[] = [], usual = of('layer_height', 0.2), start = of('initial_layer_print_height', usual), at = (z: number): Of => { const r = o.ranges.find((q) => z >= q.minZ - 1e-6 && z < q.maxZ - 1e-6); return r ? (k, or) => (r.settings[k] !== undefined ? num(r.settings[k], or) : of(k, or)) : of; };
+  if (o.layers) { let z = 0; for (const top of topsOfProfile(o.layers, start, heightMm)) { out.push({ top, h: top - z, of: at(z) }); z = top; } return out; }
   for (let z = 0; ;) {
     const here = at(z), h = z ? here('layer_height', usual) : start;
     if (!(h > 0) || (z && z + h / 2 > heightMm)) return out;
@@ -172,17 +174,19 @@ const inOrder = (u: number, { of, holds, now }: Nozzles, flush: Flush, known: Ma
   known.set(key, best);
   return best;
 };
+/** What is flushed in these layers, mm³, with each filament on its nozzle. `nozzle`: of each filament, 0 or 1. */
+function flushSum(layers: readonly number[], nozzle: readonly number[], flush: Flush): number {
+  const of = [0, ...nozzle], n: Nozzles = { of, holds: [0, 0], now: 0 }, known = new Map<string, number[]>();
+  let sum = 0;
+  for (const u of layers) for (const f of inOrder(u, n, flush, known)) { const has = n.holds[of[f]!]!; if (has && has !== f) sum += flush(has, f); n.holds[of[f]!] = f; n.now = f; }
+  return sum;
+}
 /**
  * Which nozzle each filament goes to on a printer with two, when the slicer chooses ("Auto For Flush"): so that least is flushed. `layers`: the filaments of
  * each layer, one after another. Tried by moving one filament at a time, so with many it need not be the very best.
  */
 function bestNozzles(layers: readonly number[], count: number, flush: Flush): number[] {
-  const used = bits(layers.reduce((a, b) => a | b, 0)), cost = (of: readonly number[]): number => {
-    const n: Nozzles = { of, holds: [0, 0], now: 0 }, known = new Map<string, number[]>();
-    let sum = 0;
-    for (const u of layers) for (const f of inOrder(u, n, flush, known)) { const has = n.holds[of[f]!]!; if (has && has !== f) sum += flush(has, f); n.holds[of[f]!] = f; n.now = f; }
-    return sum;
-  };
+  const used = bits(layers.reduce((a, b) => a | b, 0)), cost = (of: readonly number[]): number => flushSum(layers, of.slice(1), flush);
   let best = Array.from({ length: count + 1 }, () => 0), least = Infinity;
   used.forEach((f, i) => { best[f] = i % 2; });
   for (let better = true; better;) {
@@ -193,9 +197,11 @@ function bestNozzles(layers: readonly number[], count: number, flush: Flush): nu
   return best;
 }
 
-export function estimatePlates({ objects, plates, settings, filaments }: EstimateInput): PlateEstimate[] {
-  const project = reader(settings), count = filaments.length, accel = project('machine_max_acceleration_extruding', 12000), gram = (mm3: number, f: number): number => (mm3 / 1000) * (filaments[f - 1]?.gramsPerCm3 ?? 1.24);
-  const works = objects.map((o): { part: Work; piece: Work | null } => {
+/** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
+type Works = readonly { part: Work; piece: Work | null }[];
+export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
+  const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000);
+  return objects.map((o): Works[number] => {
     const own = reader(o.settings, settings); let high = 0;
     for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
     const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'));
@@ -206,20 +212,39 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     for (const w of extra.slice(1)) { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f <= count; f++) sum.byFilament[f]! += w.byFilament[f]!; }
     return { part, piece: sum };
   });
+}
+/** The filaments of each layer of a plate, as bits, in the order they are printed. */
+function layersHere(here: Works, turns: boolean): number[] {
+  if (turns) return here.flatMap(({ part }) => [...part.uses]);
+  const all = new Map<number, number>();
+  for (const { part } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000); all.set(key, (all.get(key) ?? 0) | part.uses[k]!); });
+  return [...all].sort((a, b) => a[0] - b[0]).map(([, u]) => u);
+}
+/**
+ * For each plate the filament that goes to the second nozzle, where a roll outside feeds it: the one with which least is flushed. Null: nothing would be saved. A roll
+ * that hangs there for the plate before stays, as long as another one saves hardly more.
+ */
+export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works): (number | null)[] {
+  let before: number | null = null;
+  return plates.map((plate) => {
+    const layers = layersHere(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object'), used = bits(layers.reduce((a, b) => a | b, 0));
+    if (used.length < 2) return null;
+    const cost = (f: number): number => flushSum(layers, filaments.map((_, i) => (i + 1 === f ? 1 : 0)), (a, b) => flushed(filaments[a - 1], filaments[b - 1], true));
+    const all = used.map((f) => ({ f, mm3: cost(f) })), best = all.reduce((a, b) => (b.mm3 < a.mm3 - 1e-6 ? b : a)), same = all.find((c) => c.f === before);
+    return (before = same && same.mm3 <= best.mm3 + E.flush.two.lighter ? same.f : best.f);
+  });
+}
+
+export function estimatePlates({ objects, plates, settings, filaments }: EstimateInput, works: Works = worksOf({ objects, settings, filaments })): PlateEstimate[] {
+  const project = reader(settings), count = filaments.length, gram = (mm3: number, f: number): number => (mm3 / 1000) * (filaments[f - 1]?.gramsPerCm3 ?? 1.24);
   const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0';
   return plates.map((plate): PlateEstimate => {
     const here = plate.objects.map((i) => works[i]!), turns = plate.printSequence === 'by object';
     const each = filaments.map(() => 0);
     let seconds = E.readySeconds, grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
     const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
-    const layersHere = (): number[] => {
-      if (turns) return here.flatMap(({ part }) => [...part.uses]);
-      const all = new Map<number, number>();
-      for (const { part } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000); all.set(key, (all.get(key) ?? 0) | part.uses[k]!); });
-      return [...all].sort((a, b) => a[0] - b[0]).map(([, u]) => u);
-    };
     const flush: Flush = (a, b) => flushed(filaments[a - 1], filaments[b - 1], two), known = new Map<string, number[]>();
-    const nozzles: Nozzles = { of: !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(layersHere(), count, flush), holds: [0, 0], now: 0 };
+    const nozzles: Nozzles = { of: !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(layersHere(here, turns), count, flush), holds: [0, 0], now: 0 };
     /**
      * One part after another, Bambu Studio 02.09 does not follow what a nozzle holds when it goes over from the other one: during a whole part it flushes as if the
      * filament from before that part were still in it, each time, and during the first part it flushes nothing (read from its G-code, tools/bambu/estimate-check.ts).

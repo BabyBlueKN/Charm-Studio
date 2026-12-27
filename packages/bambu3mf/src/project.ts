@@ -11,7 +11,10 @@ import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
 import { BAMBU_STUDIO_VERSION } from './version';
-import { estimatePlates, type PlateEstimate } from './estimate';
+import { estimatePlates, outsideFilaments, worksOf, type PlateEstimate } from './estimate';
+import { brimOfSettings, fitsHeight, isPrinted } from './finalJob';
+import { boundsOf, notOnPlate } from './hold';
+import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
 
@@ -62,12 +65,16 @@ export interface BambuExportInput {
   extra?: ReadonlyMap<string, readonly PartInput[]>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
   inTurn?: ReadonlySet<number>;
+  /** The layers of an object where they are not even: height and thickness by turns, from its foot up. */
+  profiles?: ReadonlyMap<string, string>;
   /** Project values that describe the fitted hotends; not print settings, so not listed as changes to a preset. */
   machineState?: Readonly<Record<string, string | readonly string[]>>;
   /** Checks and lays out all that a file needs, without writing it: `bytes` is empty. For looking at the plates before saving. */
   layoutOnly?: boolean;
   /** Also says about how long each plate takes and what it weighs. */
   estimate?: boolean;
+  /** Where a roll outside feeds the second nozzle: which filament that is, is chosen here for each plate, so that least is flushed. Else Bambu Studio chooses the nozzles. */
+  chooseOutside?: boolean;
 }
 
 export interface FilamentUse {
@@ -93,7 +100,7 @@ export interface BambuExportSummary {
 }
 
 export type BambuExportResult =
-  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[] }
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[]; /** Of each plate, with `chooseOutside`: the filament from the roll outside. */ outside?: (number | null)[] }
   | { ok: false; issues: ExportIssue[] };
 
 const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
@@ -247,6 +254,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const own = project.nodes[id]!.filamentId, i = own ? project.printing.filaments.findIndex((f) => f.id === own) : -1;
     return i >= 0 ? i + 1 : 1;
   };
+  const processPreset = resolvePreset(presets, 'process', plan.process.name);
   const objects: ObjectInput[] = [];
   const objectPlate: number[] = [];
   const footprints: Rect[] = [];
@@ -275,7 +283,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       if (z < z0) z0 = z;
     }
     // The lowest solid part stands on the plate: the foot of a support may reach below the main part.
-    if (!mesh.origin) for (const e of inp.extra?.get(id) ?? []) if (!e.kind || e.kind === 'normal_part') for (let i = 2; i < e.mesh.positions.length; i += 3) z0 = Math.min(z0, e.mesh.positions[i]!);
+    if (!mesh.origin) for (const e of inp.extra?.get(id) ?? []) if (isPrinted(e)) for (let i = 2; i < e.mesh.positions.length; i += 3) z0 = Math.min(z0, e.mesh.positions[i]!);
     // An object of an opened file keeps its own frame, so what belongs to places on it still fits.
     const [cx, cy, cz] = mesh.origin ?? [(x0 + x1) / 2, (y0 + y1) / 2, z0];
     const moved = (positions: ArrayLike<number>) => {
@@ -312,16 +320,28 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ...(po?.partSettings && { partSettings: po.partSettings }),
       ...(extra.length && { extra }),
       ...(copy !== undefined && { copyOf: copy }),
-      ...(mesh.origin && file?.layers[id] && { layers: file.layers[id] }),
+      ...(mesh.origin && file?.layers[id] ? { layers: file.layers[id] } : inp.profiles?.has(id) && { layers: inp.profiles.get(id)! }),
       ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
     });
     if (copy === undefined) firsts.set(id, objects.length - 1);
     if (members.length || helpers.length) joined.add(objects.at(-1)!);
     objectPlate.push(k);
     const [mx, my] = mesh.origin ? toPrinter(geometry, k, (x0 + x1) / 2, (y0 + y1) / 2) : [px, py];
-    footprints.push({ x0: mx - (x1 - x0) / 2, y0: my - (y1 - y0) / 2, x1: mx + (x1 - x0) / 2, y1: my + (y1 - y0) / 2 });
+    // With all that is printed in it and its brim: the tower stands beside all of that.
+    const all = boundsOf([mesh, ...members.map((m) => inp.meshes.get(m)!), ...(inp.extra?.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)]), brim = brimOfSettings(po?.settings, plan.globalSettings, processPreset), left = mx - (x0 + x1) / 2, front = my - (y0 + y1) / 2;
+    footprints.push({ x0: all.lo[0]! + ox + left - brim, y0: all.lo[1]! + oy + front - brim, x1: all.hi[0]! + ox + left + brim, y1: all.hi[1]! + oy + front + brim });
+    const profile = inp.profiles?.get(id);
+    if (profile !== undefined && !fitsHeight(profile, all.hi[2]! - all.lo[2]!)) issues.push({ severity: 'error', message: `The layers of "${node.name}" do not fit its height. Turn off "Layers follow the shape" for now.` });
     for (const m of [mesh, ...members.map((x) => inp.meshes.get(x)!)]) triangles += m.indices.length / 3;
   }
+  // The slicer leaves out what is under the plate without a word, and refuses what is over its edge, so both are looked at here.
+  const off = notOnPlate(objects.map((o, i) => {
+    const k = objectPlate[i]!, [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
+    return { name: o.name, plate: k + 1, at: [o.position[0] - gx, o.position[1] - gy, o.position[2]] as const, pieces: [{ name: o.name, positions: o.mesh.positions }, ...(o.extra ?? []).filter(isPrinted).map((e) => ({ name: `${o.name}, ${e.name}`, positions: e.mesh.positions }))] };
+  }), geometry), WHERE = { air: 'would start in the air on', under: 'would lie under', cut: 'would lie partly under', edge: 'reaches over the edge of' } as const;
+  // An opened file stays as its maker laid it, sunk into the plate on purpose or not: it is said, never moved or refused.
+  for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
+  if (off.length && !file) return { ok: false, issues };
   // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
@@ -362,7 +382,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     ...(inTurn && { printSequence: inTurn.has(k) ? 'by object' as const : 'by layer' as const }),
   }));
 
-  const processPreset = resolvePreset(presets, 'process', plan.process.name);
   const projectSettings = projectConfig({
     machine: resolvePreset(presets, 'machine', machineName),
     machineName,
@@ -413,7 +432,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       // Bambu sizes the tower from the purge volumes and the tallest part; reserve a conservative square.
       const size = { w: Math.max(towerW, TOWER_RESERVE_MM), d: Math.max(towerW, TOWER_RESERVE_MM) };
       const on = objects.filter((_, i) => objectPlate[i] === k), usual = Number(projectSettings.layer_height), thin = Math.min(...on.flatMap((o) => [Number(o.settings.layer_height ?? usual), ...o.ranges.map((r) => Number(r.settings.layer_height ?? usual))]).filter((h) => h > 0)), changeMm3 = Math.max(30, ...list('filament_prime_volume').map(Number).filter((v) => v > 0));
-      const needs = multi ? Math.max(size.w, towerSide(mostAtOnce(on), thin, changeMm3)) : size.w, placed = (side: number) => placePrimeTower({ bed, excluded: excludedRects(list('bed_exclude_area')), parts: pf, size: { w: side, d: side }, margin: (brim >= 0 ? brim : TOWER_AUTO_BRIM_MM) + TOWER_CLEARANCE_MM, preferred: def });
+      const needs = multi ? Math.max(size.w, towerSide(mostAtOnce(on.flatMap((o) => [o, ...(o.extra ?? []).filter(isPrinted)].map((e) => ({ filament: e.filament, mesh: e.mesh, ...(!file && { low: 0 }) })))), thin, changeMm3)) : size.w, placed = (side: number) => placePrimeTower({ bed, excluded: excludedRects(list('bed_exclude_area')), parts: pf, size: { w: side, d: side }, margin: (brim >= 0 ? brim : TOWER_AUTO_BRIM_MM) + TOWER_CLEARANCE_MM, preferred: def });
       // Where the room for all of it is not there, the usual one often does: what is printed inside a part needs no tower.
       pos = placed(needs) ?? placed(size.w);
       if (!pos && multi) issues.push({ severity: 'error', message: `${plates[k]!.name} uses more than one filament, so Bambu Studio needs room for a prime tower (about ${Math.round(size.w)} × ${Math.round(size.d)} mm), and the parts leave none. Move some parts to another plate.` });
@@ -425,9 +444,18 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   projectSettings.wipe_tower_x = towerX;
   projectSettings.wipe_tower_y = towerY;
   if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
+  const forEstimate = { objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) };
+  const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
+  let outside: (number | null)[] | undefined;
+  if (second !== null) {
+    outside = outsideFilaments(plates, forEstimate.filaments, works!);
+    plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
+    // What the project says for all its plates is what the first one has.
+    projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);
+  }
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
-  const estimate = inp.estimate && estimatePlates({ objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) });
+  const estimate = inp.estimate && estimatePlates(forEstimate, works);
   return {
     ok: true,
     bytes,
@@ -441,6 +469,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       triangles,
     },
+    ...(outside && { outside }),
     ...(estimate && { estimate, needs: needsOf(slots, estimate) }),
   };
 }
