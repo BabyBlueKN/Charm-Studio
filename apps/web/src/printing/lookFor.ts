@@ -10,10 +10,11 @@
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
+import { islandsOf } from './islands';
 import { growthOf, judge } from '@charm-studio/mesh/stand';
 
-/** `air`: starts in the air. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. */
-export type FaultKind = 'air' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring';
+/** `air`: starts in the air. `perch`: begins as a small piece on support alone. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. */
+export type FaultKind = 'air' | 'perch' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring';
 export interface Place {
   /** The layer to look at, counted from 0. */
   layer: number;
@@ -27,10 +28,13 @@ export interface Fault {
   part: { id: string; name: string } | null;
   /** The worst first. */
   places: Place[];
-  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `bare`), s for a layer (`hot`). */
+  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `bare`, `perch`: the smallest), s for a layer (`hot`). */
   much: number;
   /** `falls`, `wobbles`: thin and tall, rather than on a small foot; and a brim would hold it, by our estimate. */
   thin?: boolean;
+  /** `air`, `perch`: whole pieces of it begin like that, and on a small part. */
+  piece?: boolean;
+  small?: boolean;
   brim?: boolean;
 }
 /** A part as the page shows it. Its corners are where it lies on the plate, but for `by`. */
@@ -260,7 +264,21 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
       out.push({ kind: kindOf, part: called(list[0]!.part), places: list.slice(0, 50).map(placeOf), much: much(list) });
     }
   };
-  put('air', air.filter((s) => s.much >= S.airLines * line), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  const islands = islandsOf(p, isPart, (k) => k === SUPPORT || k === SUPPORT_TOP, all, S, S.slackLayers * set.layerMm, MOST_CELLS), perch: Spot[] = [], pieces = new Set<number>();
+  const hangs = air.filter((s) => s.much >= S.airLines * line);
+  for (const { part: k, layer, z, box, mm2, carried } of islands) {
+    if (carried >= 0.5) { if (mm2 < S.perchMm2) { perch.push({ part: k, layer, last: layer, z, box, much: mm2 }); pieces.add(k); } continue; }
+    pieces.add(k);
+    // A place that its lines have shown already is not another one.
+    if (!hangs.some((s) => s.part === k && Math.abs(s.layer - layer) <= S.nearLayers && s.box.x0 <= box.x1 && box.x0 <= s.box.x1 && s.box.y0 <= box.y1 && box.y0 <= s.box.y1)) hangs.push({ part: k, layer, last: layer, z, box, much: mm2 / line });
+  }
+  put('air', hangs, (l) => l.reduce((sum, s) => sum + s.much, 0));
+  put('perch', perch, (l) => l.at(-1)!.much);
+  for (const f of out) {
+    const mine = [...pieces].filter((k) => (f.part ? parts[who[k]!]?.id === f.part.id : who[k]! < 0));
+    if (mine.length) f.piece = true;
+    if (mine.some((k) => Math.max(boxes[k]!.x1 - boxes[k]!.x0, boxes[k]!.y1 - boxes[k]!.y0) <= S.smallMm)) f.small = true;
+  }
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));

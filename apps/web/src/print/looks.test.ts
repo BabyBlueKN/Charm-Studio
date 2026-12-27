@@ -26,6 +26,12 @@ describe('the rows of "Look at these"', () => {
     expect(rows.map((r) => r.kind)).toEqual(['empty-layer', 'floating', 'leans-out', 'other', 'skin', 'unsupported']);
     expect(rows.filter((r) => r.places.length === 0 && r.kind !== 'other').every((r) => r.help.at(-1) === 'Bambu Studio says so. It does not say where.')).toBe(true);
   });
+  it('names the small part of which pieces begin in the air, and what to do', () => {
+    const rows = looksOf(plate({ words: ['floating'], faults: [fault({ kind: 'perch', piece: true, small: true, much: 0.3 }), fault({ piece: true, small: true, much: 2, places: [spot(), spot()] }), fault({ piece: true, part: null, much: 2 })] }));
+    expect(rows.map((r) => [r.grade, r.line])).toEqual([[3, 'Body starts in the air: lay it on its flat side, or hold it'], [3, 'Body starts on a speck of support: lay it on its flat side, or hold it'], [2, 'A part starts in the air: lay it on its flat side, or hold it']]);
+    expect(rows[0]!.help[0]).toBe('2 pieces of it begin with nothing below. The nozzle can pull it along, and so small a part is spoilt then.');
+    expect(rows[1]!.help[0]).toContain('the smallest with less than 1 mm²');
+  });
   it('what floats over our own support is not said', () => {
     const floats = (sinks: boolean, own: boolean) => looksOf(plate({ words: ['floating', 'unsupported'], sinks }), own).map((r) => r.kind);
     expect(floats(true, true)).toEqual(['unsupported']);

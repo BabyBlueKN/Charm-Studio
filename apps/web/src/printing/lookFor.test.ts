@@ -36,6 +36,29 @@ describe('what starts in the air', () => {
     expect(look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 && z < 5.3 ? [rect(80, 50, 82, 51, { open: true })] : [])] })).toEqual([]);
     expect(look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 0.3 ? [rect(80, 50, 90, 60)] : [])] })).toEqual([]);
   });
+  /** A cup 16 mm wide that stands on a post: its rim begins as specks that grow until they meet it. `under`: what is below the specks. */
+  const rim = (under: 'nothing' | 'pillar' | 'support', first = 1, wide = 16, begins = 2.2, grows = 0.3): Made => ({ layers: 40, at: (z) => {
+    const out = Math.max(0, z - begins) * grows * 5, speck = z > begins + 1e-6 && begins + 1.2 > z ? [rect(50, 50, 50 + first + out, 50 + first + out)] : [], low = begins - 0.2 + 1e-6;
+    return [rect(50 + wide - 6, 50, 50 + wide, 56), ...speck, ...(z > begins + 1.2 - 1e-6 ? [rect(50, 50, 50 + wide, 56)] : []), ...(under !== 'nothing' && z < low ? [rect(49, 49, 54, 54, under === 'support' ? { kind: 'support' as const } : { id: 11 })] : [])];
+  } });
+  it('a speck that grows until it meets the part, too small for its lines to be told', () => {
+    const f = look(rim('nothing'), [box('Eye', 16, 6, 8, [50, 50, 0])]).filter((q) => q.kind === 'air');
+    expect(f).toMatchObject([{ piece: true, small: true, part: { name: 'Eye' }, places: [{ layer: 11 }] }]);
+    expect(look(rim('nothing', 1, 40)).find((q) => q.kind === 'air')).toMatchObject({ piece: true });
+    expect(look(rim('nothing', 1, 40)).find((q) => q.kind === 'air')!.small).toBeUndefined();
+  });
+  it('and one that begins as a speck on support alone, ours or the slicer’s, but not one that begins wide', () => {
+    for (const under of ['pillar', 'support'] as const) {
+      expect(look(rim(under)).find((q) => q.kind === 'perch'), under).toMatchObject({ piece: true, small: true });
+      expect(kinds(look(rim(under, 3))), under).not.toContain('perch');
+      expect(kinds(look(rim(under))), under).not.toContain('air');
+    }
+  });
+  it('not a speck that ends again, nor a slope or a hole that closes', () => {
+    expect(kinds(look({ layers: 40, at: (z) => [rect(50, 50, 70, 70), ...(z > 4 && z < 4.3 ? [rect(75, 50, 76.2, 51.2)] : [])] }))).toEqual([]);
+    expect(kinds(look({ layers: 60, at: (_, k) => [rect(50, 50, 60 + 0.3 * k, 60)] }))).toEqual([]);
+    expect(kinds(look({ layers: 40, at: (_, k) => { const r = Math.max(0, 5 - 0.2 * k); return r > 0.1 ? [rect(50, 50, 60 - r, 60), rect(60 + r, 50, 70, 60)] : [rect(50, 50, 70, 60)]; } }))).toEqual([]);
+  });
   it('two far apart on one part are two places of one fault, the larger first', () => {
     const f = look({ layers: 60, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 ? [rect(75, 50, 79, 54)] : []), ...(z > 5 ? [rect(90, 50, 100, 60)] : [])] });
     expect(kinds(f)).toEqual(['air']);
