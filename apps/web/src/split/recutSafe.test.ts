@@ -1,14 +1,15 @@
 /** Cutting again is all or nothing: what is shown, what is stored and what is saved as files are the same parts, whatever goes wrong. The app's own code and the model worker's. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { ballObj } from './testBall';
 import type { ModelWorkerApi, PartData } from './worker';
 
-const made = vi.hoisted(() => ({ api: null as unknown, said: [] as string[] }));
+const made = vi.hoisted(() => ({ api: null as unknown, desk: null as unknown, said: [] as string[] }));
 vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } }));
-vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => made.desk }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
-const { cutPlan, cutPlanOf, dropPlan, editPlanItem, fixPlan, lockPlanItem, modelLibrary, planFixed, planParts, recutPlan, redoModel, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, workerForTest } = await import('./model');
+const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockPlanItem, modelLibrary, openModelFile, partsOf, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Job = (...a: unknown[]) => unknown;
@@ -25,11 +26,15 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const at = (name: string): number => s().plan!.items.findIndex((i) => i.name === name), id = (name: string): string => s().plan!.items[at(name)]!.id;
 /** The ball with three of its knobs cut off. */
+const jobs = (): Asked => Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => { calls.push(name); return instead[name] ? instead[name](real[name]!, ...a) : real[name]!(...a); }]));
 async function cutBall(): Promise<string[]> {
-  workerForTest(Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => { calls.push(name); return instead[name] ? instead[name](real[name]!, ...a) : real[name]!(...a); }])) as never);
+  workerForTest(jobs() as never);
   const info = (await real.open!('ball.obj', ballObj())) as { size: number[] };
   useModel.setState({ id: 'ball', phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 60, turns: 0, info: info as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, selected: null });
   await resizeModel(info.size[2]!, 0);
+  return cutKnobs();
+}
+async function cutKnobs(): Promise<string[]> {
   await vi.waitFor(() => expect(s().rough).not.toBeNull(), { timeout: 20_000 });
   await planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
   const { parts } = await api.planLook(s().plan!.part, s().plan!.items.map((i) => (i.kind === 'plane' ? '' : i.object))), taken: number[] = [];
@@ -131,7 +136,123 @@ describe('cutting again', () => {
   }, 120_000);
 });
 
+describe('a model that is put away or opened again', () => {
+  it('closed before its file was written, it is stored with the parts it had, not with some that are half cut', async () => {
+    let written!: (id: string) => void;
+    vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
+    vi.spyOn(modelLibrary, 'add').mockReturnValue(new Promise((r) => { written = r; }));
+    made.desk = jobs();
+    await openModelFile(new File([ballObj()], 'ball.obj'));
+    const [one] = await cutKnobs(), had = s().now.cuts.map((c) => JSON.stringify(c)), shown = s().now.parts.length;
+    reopenPlan();
+    await wider(one!);
+    // Closed while the parts are cut again.
+    instead.cutOut = (own, ...a) => { closeModel(); return own(...a); };
+    await recutPlan();
+    expect(s().phase).toBe('none');
+    const kept = () => vi.mocked(modelLibrary.keep).mock.calls.filter(([id]) => id === 'later');
+    written('later');
+    await vi.waitFor(() => expect(kept()).not.toHaveLength(0));
+    expect(kept()).toHaveLength(1);
+    const [, recipe, about] = kept()[0]! as unknown as [string, { cuts: object[] }, { about: string }];
+    expect(recipe.cuts.map((c) => JSON.stringify(c))).toEqual(had);
+    expect(about.about).toBe(`${shown} parts`);
+  }, 300_000);
+  it('keeps every cut of a split whose parts were cut again before the sizes of the joining were kept', async () => {
+    const [one] = await cutBall();
+    reopenPlan();
+    await wider(one!);
+    await recutPlan();
+    await agrees();
+    const last = JSON.parse(JSON.stringify(stored.at(-1))) as { cuts: { rejoin?: { sizes?: object } }[] }, count = last.cuts.length;
+    for (const c of last.cuts) if (c.rejoin) delete c.rejoin.sizes;
+    const read = readRecipe(last)!;
+    expect(read.cuts).toHaveLength(count);
+    expect(read.cuts.find((c) => 'rejoin' in c)).toMatchObject({ rejoin: { sizes: splitterDefaults.planFix.rejoin } });
+  }, 300_000);
+});
+
+describe('names, connectors and locks', () => {
+  it('knows a part from what was cut out of it, and gives each its own name', () => {
+    const step = (id: string, at: string, pieces: string[], left: string[]) => ({ id, at, pieces, left }), part = (key: string, volumeMm3: number) => ({ key, volumeMm3 }) as never;
+    // A face, and an eye cut out of it: the eye is the first part that is left of it.
+    const steps = [step('face', '0', ['0.1'], ['0.2']), step('eye', '0.1', ['0.1.1'], ['0.1.2'])], parts = [part('0.1.1', 5), part('0.1.2', 50), part('0.2', 900)];
+    expect(steps.map((q) => partsOf(steps, q, parts).map((p) => p.key))).toEqual([['0.1.2'], ['0.1.1']]);
+  });
+  it('keeps the names given to corrections that wait, but for a part renamed since', async () => {
+    const [one, two, three] = await cutBall();
+    reopenPlan();
+    await wider(one!);
+    setPlanItem(at(one!), { name: 'Nose' });
+    setPlanItem(at(two!), { name: 'Hand' });
+    instead.rejoin = () => { throw new TypeError('A fault.'); };
+    await recutPlan();
+    expect(s().problem).toContain('A fault');
+    const other = s().now.parts.find((p) => s().names[p.key] === two)!;
+    renamePart(other.key, 'Paw');
+    reopenPlan();
+    expect(s().plan!.items.filter((i) => i.on).map((i) => i.name).sort()).toEqual(['Nose', 'Paw', three!].sort());
+    dropPlan();
+  }, 300_000);
+  it('does not let a locked part come out otherwise, whatever the way, and changes nothing then', async () => {
+    const [one, two] = await cutBall(), was = looks();
+    reopenPlan();
+    // Put right itself, and locked after that.
+    await wider(one!);
+    lockPlanItem(id(one!), true);
+    calls = [];
+    await recutPlan();
+    expect(s().problem).toContain(`“${one}” is locked`);
+    expect(calls).not.toContain('cutOut');
+    expect(looks()).toEqual(was);
+    // Another part that is locked comes out otherwise by a fault that nothing before saw: the last look finds it.
+    reopenPlan();
+    lockPlanItem(id(one!), false);
+    lockPlanItem(id(two!), true);
+    let asked = 0;
+    instead.prints = async (own, ...a) => { const r = { ...((await own(...a)) as Record<string, string>) }; if (++asked === 2) for (const k of Object.keys(r)) r[k] += '.'; return r; };
+    await recutPlan();
+    expect(asked).toBe(2);
+    expect(s().problem).toContain(`“${two}” is locked`);
+    expect(looks()).toEqual(was);
+    await agrees();
+    // Without the fault it goes, and the locked part is the very same.
+    instead = {};
+    const old = s().now.parts.find((p) => s().names[p.key] === two)!;
+    reopenPlan();
+    await recutPlan();
+    expect(s().problem).toBeNull();
+    expect(s().now.parts.find((p) => s().names[p.key] === two)).toBe(old);
+    await agrees();
+  }, 400_000);
+  it('keeps what was chosen by hand for a joint when one of its parts is cut again', async () => {
+    const [one] = await cutBall(), key = (name: string) => s().now.parts.find((p) => s().names[p.key] === name)!.key, before = jointKey(key(one!), key('Body'));
+    chooseJoints({ [before]: { mode: 'pin', widthMm: 3.5 } });
+    reopenPlan();
+    await wider(one!);
+    await recutPlan();
+    const after = jointKey(key(one!), key('Body'));
+    expect(after).not.toBe(before);
+    expect(s().pegs.joints![after]).toMatchObject({ mode: 'pin', widthMm: 3.5 });
+  }, 300_000);
+  it('measures a part with the pin that stands out of it', () => {
+    const p = { key: '0.1', min: [0, 0, 0], max: [1, 1, 1] } as never, box = { min: [0, 0, -4], max: [1, 1, 1] };
+    expect(finishedBox({ boxes: { '0.1': box } } as never, p)).toBe(box);
+    expect(finishedBox(null, p)).toBe(p);
+  });
+});
+
 describe('a plan that is put right', () => {
+  it('a locked rim stays when its shell would go', async () => {
+    await cutBall();
+    reopenPlan();
+    const [first, second] = s().plan!.items;
+    useModel.setState({ plan: { ...s().plan!, items: [{ ...first!, on: true }, { ...second!, name: 'Rim', on: true, locked: true, band: { loop: [], way: [0, 0, 1], round: first!.object } }] } });
+    setPlanItem(0, { on: false });
+    expect(s().plan!.items.map((i) => i.on)).toEqual([true, true]);
+    expect(s().problem).toContain('“Rim” is locked');
+    dropPlan();
+  }, 120_000);
   it('Undo during a stroke takes back that stroke only, and a lock set meanwhile stays', async () => {
     const [one, two] = await cutBall();
     reopenPlan();
@@ -175,10 +296,15 @@ it('whatever is done, in any order: shown, stored and saved parts are the same',
   let seed = 20261227;
   const dice = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); }, done: string[] = [];
   /** While the plan is open, the parts are put aside. */
-  let cuts = 0, was = s().now.parts;
-  for (let n = 0; n < 80 && cuts < 3; n++) {
+  let cuts = 0, forced = 0, was = s().now.parts;
+  // The first time the parts that stay cannot be kept apart: all of it is cut anew, and each old part is there again after Undo, to the last triangle.
+  instead.rejoin = (own, ...a) => { if (forced || !(a[2] as unknown[]).length) return own(...a); forced++; return { part: null, why: 'unsound' }; };
+  let saved: string[] = [];
+  const files = async (): Promise<string[]> => Promise.all(s().now.parts.map(async (p) => `${p.key} ${await inFile(p.key)}`));
+  for (let n = 0; n < 240 && cuts < 3; n++) {
     if (!s().plan) {
       was = s().now.parts;
+      saved = await files();
       const what = dice(4);
       if (what === 0 && s().past.length > 4) { undoModel(); done.push('undo'); }
       else if (what === 1 && s().future.length) { redoModel(); done.push('redo'); }
@@ -202,6 +328,7 @@ it('whatever is done, in any order: shown, stored and saved parts are the same',
           await agrees();
           undoModel();
           expect(s().now.parts).toBe(was);
+          expect((await files()).join() === saved.join(), 'each part from before is saved as it was').toBe(true);
           done.push('undo');
           // The first time it goes on from the parts as they were.
           if (cuts > 1) { await agrees(); redoModel(); done.push('redo'); }
@@ -212,6 +339,7 @@ it('whatever is done, in any order: shown, stored and saved parts are the same',
     if (!s().plan) await agrees();
   }
   expect(cuts, done.join(' > ')).toBe(3);
+  expect(forced).toBe(1);
   if (s().plan) dropPlan();
   expect(names).toHaveLength(3);
   // Read again and made from the start, it is what is shown.

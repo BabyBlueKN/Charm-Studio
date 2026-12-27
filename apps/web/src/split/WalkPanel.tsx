@@ -62,7 +62,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
         </>
       ) : (
         <label className="touch-area"><span>Area</span><small aria-hidden>Smaller</small>
-          <input type="range" className="cut-slider" min={0} max={Math.max(1, (w.click?.of ?? 1) - 1)} step={1} value={w.click?.size ?? 0} disabled={off || !w.click || w.click.of < 2} aria-label="How large the clicked area is" aria-valuetext={w.click ? `${w.click.size + 1} of ${w.click.of}` : 'Click on the model first'} data-testid="walk-size" onChange={(e) => sizeClick(Number(e.target.value))} />
+          <input type="range" className="cut-slider" min={0} max={Math.max(1, (w.click?.of ?? 1) - 1)} step={1} value={w.click?.size ?? 0} disabled={off || !w.click || w.click.of < 2} aria-label="How large the clicked area is" aria-valuetext={w.click ? `${w.click.size + 1} of ${w.click.of}` : 'Click on the model first'} data-testid="walk-area" onChange={(e) => sizeClick(Number(e.target.value))} />
           <small aria-hidden>Larger</small></label>
       )}
       <NumberField label="Edge" description="Moves the whole edge of this part out, or in with a minus." value={w.edge?.mm ?? 0} min={edgeRangeMm[0]} max={edgeRangeMm[1]} step={stepMm} slider={edgeRangeMm} disabled={off} testId="walk-edge" onSlide={slideEdge} onCommit={slideEdge} />

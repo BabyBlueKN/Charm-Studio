@@ -235,11 +235,12 @@
 
 .model-side > .model-parts { max-height: 132px; margin: 0 var(--sp-2) 6px; overflow-y: auto; border-block: 1px solid var(--border); }
 .model-side .model-parts li { min-height: 32px; }
-.model-side .model-part { grid-template-columns: 12px minmax(0, 1fr) auto; min-height: 30px; padding: 0 4px; }
-.model-side .model-part i { grid-row: 1; width: 12px; height: 12px; }
-.model-side .model-part span { font-size: var(--fs-sm); }
-.model-side .model-part small { grid-column: 3; font-size: var(--fs-xs); white-space: nowrap; }
-.model-side .model-part small + small { grid-column: 2 / -1; padding-bottom: 3px; }
+/* The size goes below the name where there is no room for both beside one another. */
+.model-side .model-part { display: flex; flex-wrap: wrap; gap: 0 6px; min-height: 30px; padding: 0 4px; }
+.model-side .model-part i { flex: none; width: 12px; height: 12px; }
+.model-side .model-part span { flex: 1 1 auto; max-width: calc(100% - 18px); font-size: var(--fs-sm); }
+.model-side .model-part small { flex: none; margin-left: auto; font-size: var(--fs-xs); white-space: nowrap; }
+.model-side .model-part small + small { flex-basis: 100%; padding: 0 0 3px 18px; white-space: normal; }
 .model-side .model-parts li:not(.on) small + small { display: none; }
 .model-side .model-parts .icon-btn { width: 28px; height: 28px; }
 

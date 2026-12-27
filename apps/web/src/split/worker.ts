@@ -11,6 +11,7 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
+import { sumOf } from '@charm-studio/persistence/results';
 import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
 import { loopTried, toolDesk } from './toolDesk';
@@ -1503,6 +1504,11 @@ const api = {
   /** How many bytes the cutting library holds now: it only gets less when a large one is let go after a step (`restEngine.ts`). */
   async memory(): Promise<number> {
     return engineBytes(await ready());
+  },
+
+  /** A print of each part as it is saved, with its holes and pegs: the same only for the very same shape. */
+  prints(keys: string[]): Record<string, string> {
+    return Object.fromEntries(keys.map((k) => { const { positions, indices } = pegged?.parts.get(k) ?? part(k); return [k, sumOf([positions, indices])]; }));
   },
 
   forget(keys: string[]): void {

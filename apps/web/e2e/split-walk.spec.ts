@@ -76,8 +76,9 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await id(page, 'walk-edge').press('Enter');
   await settled(page);
   const wide = await hair();
-  // The size goes with the edge.
-  await expect(id(page, 'walk-size')).not.toHaveText(size);
+  // The size is that of the skin it has now, also where the edge is not at its far ends.
+  const measured = (): Promise<string> => page.evaluate(async () => { const { askModel, plannedParts, useModel } = await import('/src/split/model.ts' as string), { sizeOf } = await import('/src/split/partSize.ts' as string), plan = useModel.getState().plan!, box = (await askModel((a: never) => (a as { planSizes(k: string, p: unknown): unknown }).planSizes(plan.part, plannedParts(plan.items))))[plan.items.findIndex((i: { id: string }) => i.id === plan.walk)]; return `about ${sizeOf(box).map((v: number) => v.toFixed(1)).join(' × ')} mm`; });
+  await expect.poll(async () => (await id(page, 'walk-size').innerText()) === (await measured())).toBe(true);
   expect(wide).not.toBe(was);
   await id(page, 'walk-edge').fill('0');
   await id(page, 'walk-edge').press('Enter');
@@ -121,7 +122,7 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await settled(page);
   if ((await page.getByTestId('model-problem').count()) === 0) {
     expect(await face()).not.toBe(faceWas);
-    const size = id(page, 'walk-size');
+    const size = id(page, 'walk-area');
     if (await size.isEnabled()) { await size.press('Home'); await settled(page); }
     await shot(page, 'click');
     await id(page, 'walk-undo').click();

@@ -204,6 +204,8 @@ export const setWalk = (change: Partial<Pick<WalkState, 'way' | 'add' | 'brushMm
 // Undo and redo, a part that was drawn, and the plan being closed.
 useModel.subscribe((m, was) => {
   if (m.plan === was.plan || m.plan?.items === was.plan?.items) return;
+  // Everything was one part, and that is taken back: there is something to go over again.
+  if (m.plan?.cut && was.plan?.cut && !m.plan.walk && !m.plan.edit && !partsOf(was.plan.items).length && partsOf(m.plan.items).length) return void openWalk();
   const { click, edge } = get();
   if (!m.plan?.walk) return;
   // A step back or forth: what the sliders stood for is no longer there.

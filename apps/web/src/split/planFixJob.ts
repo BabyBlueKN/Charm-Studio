@@ -53,7 +53,11 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
   const free = (area: Uint8Array): Uint8Array => (locked.length ? Uint8Array.from(area, (v, t) => (v && !locked.includes(owner[t]!) ? 1 : 0)) : area);
   /** What a locked part would get goes nowhere: it stays as it is. */
   const unlocked = <T extends readonly (Uint8Array | null)[]>(now: T): T => {
-    if (locked.some((i) => { const a = masks[i], b = now[i]; return !!a && !!b && !same(a, b); })) throw new Error('This would change a part that is locked. Unlock it first.');
+    if (locked.length) {
+      // What it has of the skin, not only what is said of it: something before it in the list that gives way leaves skin to it.
+      const is = ownersOf(now, n), lost = locked.some((i) => { const a = masks[i], b = now[i]; return !!a && (!b || !same(a, b)); });
+      if (lost || owner.some((o, t) => o !== is[t] && (locked.includes(o) || locked.includes(is[t]!)))) throw new Error('This would change a part that is locked. Unlock it first.');
+    }
     return now;
   };
   const moved = (area: Uint8Array, part: number, add: boolean): string[] => {
@@ -82,7 +86,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm);
       if (!area.includes(1)) return { objects: list };
       const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settled(painted, area, fix.part, fix.settle, fix.radiusMm) : painted;
-      left(now, fix.part);
+      left(unlocked(now), fix.part);
       return { objects: kept(now) };
     }
     case 'edge': {
