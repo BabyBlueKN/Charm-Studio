@@ -11,6 +11,9 @@ import { tell, useInventory } from './open';
 import { words } from './parts';
 import { dropJob, printed, useLow, useWaiting, type Waiting } from './waiting';
 
+/** Another window was still saving: then nothing was done, and that is said. */
+const notDone = (e: unknown): void => toast((e as Error).message, 'warning', 8000);
+
 /** What was just done, with the way back. */
 export function Done() {
   const done = useInventory((s) => s.done);
@@ -26,7 +29,7 @@ function One({ job: { item }, here }: { job: Waiting; /** On the page of the des
     if (!r) return;
     if (r.why) return toast(r.why, 'warning', 8000);
     const gone = r.missing.map((u) => shortSpool(u.of.name, u.of.colourName)), low = r.left.filter((l) => l.grams < useLow.getState().grams).map((l) => `${shortSpool(l.of.name, l.of.colourName)} (${Math.round(l.grams)} g left)`);
-    tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off your filaments.`, low.length > 0 && `Running low: ${low.join(' and ')}.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: () => void r.undo() });
+    tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off your filaments.`, low.length > 0 && `Running low: ${low.join(' and ')}.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: () => void r.undo().catch(notDone) });
   };
   const failed = <button type="button" className="link-btn" aria-expanded={open} aria-controls={id} data-testid="wait-failed" onClick={() => setOpen(!open)}>Did not finish</button>;
   return (
@@ -34,7 +37,7 @@ function One({ job: { item }, here }: { job: Waiting; /** On the page of the des
       <div className="wait-line">
         <span className="wait-what"><strong title={item.name}>{here ?? item.name}</strong><span><span className="wait-dots" aria-hidden>{item.uses.slice(0, 8).map((u, i) => <i key={i} style={{ background: u.of.hex }} />)}</span>{says(all)} {here && failed}</span></span>
         <button type="button" className="btn" data-testid="wait-printed" aria-label={`Printed: ${item.name}`} onClick={() => void off(1)}><Check aria-hidden /> Printed</button>
-        {!here && <>{failed}<button type="button" className="icon-btn" title="Do not print it" aria-label={`Do not print ${item.name}`} data-testid="wait-drop" onClick={() => void dropJob(item.id).then((undo) => tell({ text: `${item.name} does not wait any more.`, undo: () => void undo() }))}><X aria-hidden /></button></>}
+        {!here && <>{failed}<button type="button" className="icon-btn" title="Do not print it" aria-label={`Do not print ${item.name}`} data-testid="wait-drop" onClick={() => void dropJob(item.id).then((undo) => tell({ text: `${item.name} does not wait any more.`, undo: () => void undo().catch(notDone) })).catch(notDone)}><X aria-hidden /></button></>}
       </div>
       {open && (
         <div className="wait-part" id={id}>

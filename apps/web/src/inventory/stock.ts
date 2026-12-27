@@ -27,6 +27,10 @@ export const useStock = create<{ rows: Row[]; /** What each row is in the catalo
 interface Kept { all: Entries<Filament>; /** It has been joined with the file on the computer. */ joined: boolean }
 /** A list that could not be opened again is never written. The message is for the person. */
 export class StockRefused extends Error {}
+/** What another window stored has not reached this one, so nothing was done: it would have been written over. */
+export class StockLate extends Error {
+  constructor() { super('Another window of Charm Studio is still saving. Nothing was changed. Try again, or close the other window.'); }
+}
 const MANY = `The list holds ${FILAMENTS.most} filaments at most. Nothing was changed.`;
 const called = (f: Filament): string => `${nameWith(f.brand, f.product || f.material)} ${f.colour}`.trim();
 /**
@@ -111,21 +115,23 @@ const LOCK = 'charm-studio:inventory';
 /**
  * Reading, checking and writing the list, or the prints that take from it, is one piece of work, and one at a time over all windows of this browser: what another
  * window stored meanwhile is seen first (`turns.ts`). Where there are no locks (an address without https) it still goes without a pause, so nothing in this window comes between.
- * Someone who presses Enter and closes the page at once loses nothing: what still waits for its turn is done before the page goes.
+ * Someone who presses Enter and closes the page at once loses nothing: what still waits for its turn is done before the page goes. Only while something of another window
+ * is known to be missing here it is not, since that would be written over.
  */
 const inTurn = makeTurns(LOCK, () => ({ locks: navigator.locks, storage: localStorage, heard: (then) => { addEventListener('storage', then); return () => removeEventListener('storage', then); } }));
 const waits = new Set<() => void>();
-if (typeof addEventListener === 'function') addEventListener('pagehide', () => { for (const w of [...waits]) w(); });
-export function alone<T>(work: () => T): Promise<T> {
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (!inTurn.behind()) for (const w of [...waits]) w(); });
+export function alone<T>(work: () => T, /** What to say when what another window stored did not arrive; without it that is an error (`StockLate`). */ late?: (why: string) => T): Promise<T> {
   return new Promise<T>((done, fail) => {
     /** Once: when its turn comes, when there are no turns, or when the page is closed. */
     const now = (): void => {
       if (!waits.delete(now)) return;
       try { if (!isOld()) show(inUse().all); done(work()); } catch (e) { fail(e as Error); }
     };
+    const refuse = (): void => { if (waits.delete(now)) { const e = new StockLate(); if (late) done(late(e.message)); else fail(e); } };
     waits.add(now);
     if (typeof navigator === 'undefined' || !navigator.locks) return now();
-    inTurn(now).catch(now);
+    inTurn.take(now).then((did) => { if (!did) refuse(); }, now);
   });
 }
 
@@ -167,7 +173,7 @@ export type Undo = () => Promise<{ kept: boolean; why: string | null; skipped: n
 const NOTHING: Undo = () => Promise.resolve({ kept: true, why: null, skipped: 0 });
 type Work = (all: ReadonlyMap<string, Row>) => Map<string, Filament>;
 /** Change the rows, starting from what is stored: another window may have changed them. */
-const change = (work: Work): Promise<Change> => alone(() => changeNow(work));
+const change = (work: Work): Promise<Change> => alone(() => changeNow(work), (why) => ({ kept: false, why, undo: NOTHING }));
 /** The same within `alone`. */
 export function changeNow(work: Work): Change {
   if (isOld()) return { kept: false, why: null, undo: NOTHING };
@@ -190,7 +196,7 @@ function changed(work: Work): Change {
     const now = inUse().all, back = mine.filter(({ key, now: then }) => { const e = now.get(key); return e?.at === then?.at && sameItem(FILAMENTS, e?.item ?? null, then?.item ?? null); });
     const { kept, why } = changeNow((rows) => { const next = items(rows); for (const { key, was } of back) if (was) next.set(key, was); else next.delete(key); return next; });
     return { kept, why, skipped: mine.length - back.length };
-  }) };
+  }, (why) => ({ kept: false, why, skipped: 0 })) };
 }
 const items = (all: ReadonlyMap<string, Row>) => new Map([...all].map(([k, e]) => [k, e.item]));
 
@@ -226,7 +232,7 @@ export function setLefts(list: readonly Left[]): Promise<Change & { changed: Map
     const { all } = inUse(), changed = new Map(list.map((l) => [l.key, all.get(l.key)?.item ?? null] as const).filter(([, now], i) => !sameItem(FILAMENTS, now, list[i]!.was)));
     if (changed.size) return { kept: false, why: null, undo: NOTHING, changed };
     return { ...changeNow((rows) => { const next = items(rows); for (const l of list) next.set(l.key, withLeft(next.get(l.key)!, l.grams)); return next; }), changed };
-  });
+  }, (why) => ({ kept: false, why, undo: NOTHING, changed: new Map() }));
 }
 export const removeRow = (key: string): Promise<Change> => change((all) => { const next = items(all); next.delete(key); return next; });
 /** A list in which the numbers are what someone has: its filaments take the place of the same ones here, and others stay. */

@@ -11,6 +11,7 @@ import { plainText, readSent, toSend, type Entry } from './table';
 const { kept, leave } = vi.hoisted(() => {
   const gone: (() => void)[] = [];
   vi.stubGlobal('addEventListener', (what: string, f: () => void) => { if (what === 'pagehide') gone.push(f); });
+  vi.stubGlobal('removeEventListener', () => undefined);
   const kept = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
   vi.stubGlobal('Worker', class { postMessage() {} terminate() {} addEventListener() {} });
@@ -166,6 +167,14 @@ describe('several windows', () => {
     await go();
     expect((await more).kept).toBe(true);
     expect(row('Blue')!.rolls).toBe(2);
+  });
+  it('is refused, and written over nothing, while what another window stored has not arrived', async () => {
+    const before = localStorage.getItem('charm-studio:inventory-filaments'), named = vi.spyOn(navigator.locks, 'query').mockResolvedValue({ held: [{ name: 'charm-studio:inventory:1000000000' }], pending: [] });
+    const [done, left] = [await addRows([f('Green')]), await setLefts([{ key: FILAMENTS.keyOf(f('Blue')), was: f('Blue'), grams: 300 }])];
+    for (const r of [done, left]) expect([r.kept, r.why]).toEqual([false, expect.stringContaining('still saving. Nothing was changed.')]);
+    expect(localStorage.getItem('charm-studio:inventory-filaments')).toBe(before);
+    named.mockRestore();
+    expect((await addRows([f('Green')])).kept).toBe(true);
   });
   it('works without locks, and when they are refused', async () => {
     vi.stubGlobal('navigator', {});

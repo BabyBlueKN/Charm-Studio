@@ -17,7 +17,7 @@ const plusOne = (a: Around) => () => a.storage.setItem('rolls', String(Number(a.
 describe('windows that take turns', () => {
   it('lose nothing although the storage comes later than the lock', async () => {
     const [a, b] = windows(2, 6) as [Around, Around], name = 'turns-a', one = makeTurns(name, () => a), two = makeTurns(name, () => b);
-    await Promise.all(Array.from({ length: 20 }, () => [one(plusOne(a)), two(plusOne(b))]).flat());
+    await Promise.all(Array.from({ length: 20 }, () => [one.take(plusOne(a)), two.take(plusOne(b))]).flat());
     await wait(20);
     expect([a.storage.getItem('rolls'), b.storage.getItem('rolls')]).toEqual(['40', '40']);
   });
@@ -29,11 +29,31 @@ describe('windows that take turns', () => {
   });
   it('go on when the storage was emptied, or the browser does not list its locks', async () => {
     const [a] = windows(1, 0) as [Around], turn = makeTurns('turns-c', () => a);
-    await turn(plusOne(a));
+    await turn.take(plusOne(a));
     a.storage.setItem('turns-c-turn', '0');
-    await turn(plusOne(a));
+    await turn.take(plusOne(a));
     const none = makeTurns('turns-d', () => ({ ...a, locks: { request: navigator.locks.request.bind(navigator.locks), query: () => Promise.reject(new Error('no')) } as Around['locks'] }));
-    await none(plusOne(a));
+    await none.take(plusOne(a));
     expect(a.storage.getItem('rolls')).toBe('3');
+  });
+  it('do nothing when what another window stored does not arrive in time, and count on top of it when it has', async () => {
+    const [a, b] = windows(2, 150) as [Around, Around], one = makeTurns('turns-e', () => a, 40), two = makeTurns('turns-e', () => b, 40);
+    expect(await one.take(plusOne(a))).toBe(true);
+    // The other window is known to have stored something, but only the old state can be read here.
+    expect([await two.take(plusOne(b)), two.behind(), b.storage.getItem('rolls')]).toEqual([false, true, null]);
+    await wait(200);
+    expect([a.storage.getItem('rolls'), b.storage.getItem('rolls')]).toEqual(['1', '1']);
+    expect([await two.take(plusOne(b)), two.behind(), b.storage.getItem('rolls')]).toEqual([true, false, '2']);
+    await wait(200);
+    expect(a.storage.getItem('rolls')).toBe('2');
+  });
+  it('store the number again where the storage was emptied, so that the others do not wait in vain', async () => {
+    const [a, b] = windows(2, 1) as [Around, Around], one = makeTurns('turns-f', () => a, 60), two = makeTurns('turns-f', () => b, 60);
+    await one.take(plusOne(a));
+    await wait(10);
+    b.storage.setItem('turns-f-turn', '');
+    await wait(10);
+    expect(await two.take(plusOne(b))).toBe(true);
+    expect(b.storage.getItem('rolls')).toBe('2');
   });
 });

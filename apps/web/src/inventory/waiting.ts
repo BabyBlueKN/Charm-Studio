@@ -13,7 +13,7 @@ import { FILAMENTS, gramsLeft, type Filament } from './filaments';
 import { jobOf, JOBS, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
 import { lessGrams, levelOf, moreGrams, takeFrom, type Level, type Use, type UsedSpool } from './needs';
-import { alone, changeNow, useStock, type Row } from './stock';
+import { alone, changeNow, StockLate, useStock, type Row } from './stock';
 import { join, live, readSent, sameItem, toSend, type Entries, type Entry } from './table';
 
 const KEY = 'charm-studio:inventory-prints', LOW_KEY = 'charm-studio:inventory-low';
@@ -58,10 +58,13 @@ export const takeJobs = (there: Entries<Job>): Promise<void> => alone(() => {
 /** A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. */
 export async function noteJob({ subject, name, about, uses }: MadeJob, side?: string): Promise<void> {
   const item = jobOf({ id: side ? `${subject} ${side}` : subject, name: side ? `${name}, ${side}` : name, about, uses: [...uses] });
-  if (item) await alone(() => change((all) => {
+  if (!item) return;
+  const note = (): Promise<void> => alone(() => change((all) => {
     for (const e of [...all.values()]) if (e.item && e.key !== item.id && (side ? e.key === subject : e.key.startsWith(`${subject} `))) all.set(e.key, { key: e.key, at: later(e.at), item: null });
     all.set(item.id, { key: item.id, at: later(all.get(item.id)?.at), item });
   }));
+  // Nobody pressed a button for it, so nobody could try again.
+  for (let n = 1; ; n++) try { return await note(); } catch (e) { if (!(e instanceof StockLate) || n >= 5) throw e; }
 }
 /** It will not be printed. */
 export const dropJob = (id: string): Promise<() => Promise<void>> => alone(() => { const was = jobsNow().get(id)?.item; drop(id); return () => alone(() => { if (was) back(was); }); });
@@ -121,7 +124,7 @@ export const printed = (id: string, share = 1): Promise<Printed | null> => alone
       back(job);
     }),
   };
-});
+}, (why) => ({ missing: [], grams: 0, left: [], why, undo: () => Promise.resolve() }));
 /** Rows that are gone by now stay gone. */
 const put = (to: ReadonlyMap<string, Filament>): { why: string | null } => (to.size ? changeNow((all) => new Map([...all].map(([k, e]) => [k, to.get(k) ?? e.item]))) : { why: null });
 
