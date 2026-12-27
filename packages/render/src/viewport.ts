@@ -1915,6 +1915,41 @@ export class Viewport {
     this.stepTurn();
   }
 
+  /** The same by the name both 3D views have. */
+  lookTo(direction: Vec3, animate = true): void { this.lookFrom(direction, animate); }
+
+  /** Small square pictures of the parts alone, from these sides; the view stays as it is. Empty without parts. */
+  sidePictures(ways: readonly Vec3[], size: number): string[] {
+    const boxes = this.objects.children.filter((o) => o.visible).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty());
+    if (!boxes.length || this.pictureOn) return [];
+    const box = boxes.reduce((a, b) => a.union(b), new THREE.Box3()), { center, radius } = box.getBoundingSphere(new THREE.Sphere());
+    const eye = new THREE.PerspectiveCamera(35, 1, radius / 50, radius * 20), canvas = this.renderer.domElement, light = this.headLight.parent;
+    const helpers = [this.overlays, this.plate, this.workplaneGrid, this.gizmo.getHelper(), this.cookies].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const px = Math.min(canvas.width, canvas.height), c = document.createElement('canvas');
+    c.width = c.height = size;
+    eye.up.set(0, 0, 1);
+    eye.add(this.headLight);
+    this.scene.add(eye);
+    for (const o of helpers) o.visible = false;
+    this.renderer.setViewport(0, 0, px / this.renderer.getPixelRatio(), px / this.renderer.getPixelRatio());
+    try {
+      return ways.map((way) => {
+        eye.position.copy(center).addScaledVector(new THREE.Vector3(...way).normalize(), (radius * 1.02) / Math.sin(THREE.MathUtils.degToRad(eye.fov / 2)));
+        eye.lookAt(center);
+        this.renderer.render(this.scene, eye);
+        c.getContext('2d')!.drawImage(canvas, 0, canvas.height - px, px, px, 0, 0, size, size);
+        return c.toDataURL('image/jpeg', 0.8);
+      });
+    } finally {
+      for (const o of helpers) o.visible = true;
+      eye.removeFromParent();
+      light?.add(this.headLight);
+      const at = this.renderer.getSize(new THREE.Vector2());
+      this.renderer.setViewport(0, 0, at.x, at.y);
+      this.requestRender();
+    }
+  }
+
   /** Turn the view by a drag on the view cube, in pixels. */
   orbitBy(dx: number, dy: number): void {
     this.turn = null;

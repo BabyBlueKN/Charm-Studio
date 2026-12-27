@@ -142,7 +142,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(slider).toHaveValue('25');
     await slider.fill('100');
     await expect(slider).toHaveAttribute('aria-valuetext', 'Fully apart');
-    await page.getByTestId('model-fit').click();
+    await page.getByTestId('cube-fit').click();
     await page.getByTestId('by-part').click();
     await shot(page, `apart-${theme}`);
     await fits(page);
@@ -227,7 +227,7 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(3);
   await page.getByTestId('apart').fill('100');
-  await page.getByTestId('model-fit').click();
+  await page.getByTestId('cube-fit').click();
   await shot(page, 'three');
 });
 
@@ -655,7 +655,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('apart').fill('100');
     // A line from each object to the rest it came from.
     await expect(canvas).toHaveAttribute('data-lines', '2');
-    await page.getByTestId('model-fit').click();
+    await page.getByTestId('cube-fit').click();
     await shot(page, `objects-${theme}`);
     await fits(page);
     await page.getByTestId('undo').click();
@@ -2351,7 +2351,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
-  await page.getByTestId('model-fit').click();
+  await page.getByTestId('cube-fit').click();
   await page.getByTestId('model-cut-dots').click();
   const top: At = [cx, cy - 110];
   await page.mouse.click(...top);

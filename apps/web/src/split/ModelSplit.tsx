@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Bandage, Spline, Box, Download, Eye, EyeOff, ListOrdered, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, ScanEye, Scissors, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Bandage, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, ScanEye, Scissors, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut, type PlannedCut } from '@charm-studio/render';
@@ -32,7 +32,8 @@ import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
 import { useTouchView } from './TouchPanel';
-import { SixViews } from './SixViews';
+import { ModelCube, ModelSixViews } from './SixViews';
+import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
 import { JointsSection } from './JointsSection';
 import { usePrinting } from '../printing/printing';
@@ -47,6 +48,7 @@ const supportId = (key: string): string => `support ${key}`;
 const two = (v: number): number => Math.round(v * 100) / 100;
 
 export function ModelSplit() {
+  const corner = useWorkspace((s) => s.cubeCorner);
   const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
   const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse'));
   // Another model starts at the first step.
@@ -56,10 +58,11 @@ export function ModelSplit() {
   return (
     <section className={`model-split${tool}`} aria-label={`3D model ${name}`} data-testid="model-split">
       {tool && <ToolTop />}
-      <div className="model-view">
+      <div className="model-view" data-cube={corner}>
         <View />
         <Busy />
-        {!opening && <div className="model-foot">{!tool && <ViewBar />}<SixViews /></div>}
+        {!opening && <div className="model-foot">{!tool && <ViewBar />}<ModelSixViews /></div>}
+        {!opening && <ModelCube />}
         {tool ? <ToolOver /> : !opening && <SplitToolRail most={most} />}
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts" hidden={!!tool}>
@@ -172,6 +175,8 @@ function View() {
   }, []);
 
   useEffect(() => view.current?.setTheme(theme), [theme]);
+  const flat = useWorkspace((s) => s.flatView);
+  useEffect(() => view.current?.setFlat(flat), [flat]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
   const items = useMemo(() => {
@@ -275,7 +280,7 @@ function View() {
   return (
     <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
-      {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
+      
     </div>
   );
 }

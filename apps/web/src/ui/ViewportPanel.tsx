@@ -14,6 +14,9 @@ import { besidePicture, SLIDERS_ABOVE } from './besidePicture';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { ViewCube } from './ViewCube';
+import { SixViews } from './SixViews';
+import { hasViews, useHasStamp, useShownView } from '../state/shownView';
+import { modelInView, useModel } from '../split/model';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dragEnd, dragTo, dropAt } from '../state/carry';
@@ -145,6 +148,9 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     const b = splitter && split.cutting && n?.parentId === null && resultsProject === project ? results.get(n.id)?.bounds : null;
     return b ? cutLine(b, split.axis, split.at) : null;
   }, [splitter, split, selection, project, results, resultsProject]);
+  // A 3D model lies over this view, with the same buttons of its own.
+  const covered = useModel(modelInView) && splitter;
+  const tab = useAppTab(), stamped = useHasStamp(), shownView = useShownView();
   const simple = useSimple();
   const flatView = useWorkspace((s) => s.flatView);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
@@ -482,7 +488,9 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
       <LineGhost />
       {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
-      {ready && <ViewCube />}
+      {ready && !covered && <ViewCube view={() => viewportRef.current} home={() => A.viewFrom([1, -1.4, 1])} fit={A.fitAll} />}
+      {ready && !covered && !only && shownView === '3d' && <SixViews of={[meshes, project.nodes, project.rootIds, side]} within={hasViews(tab, stamped) ? null : '.workspace'}
+        pictures={(ways, px) => viewportRef.current?.sidePictures(ways, px) ?? []} look={A.viewFrom} />}
       <DetailPanel />
       {!splitter && <CookieHover host={host} />}
       {tool !== 'select' && (
