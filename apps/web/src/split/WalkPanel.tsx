@@ -6,6 +6,7 @@ import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
+import { quickShown } from './quick';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
 import { Either } from './ToolFrame';
 
@@ -83,7 +84,7 @@ export function useWalkView(view: RefObject<PartsView | null>): void {
   useEffect(() => {
     if (!id || !part || !look || !of) return;
     const p = doubt ?? look.parts[of.findIndex((i) => i.id === id)];
-    if (p) view.current?.showSpot(part, p.at, p.way, p.radiusMm);
+    if (p) view.current?.showSpot(quickShown(useModel.getState()) ? `quick ${id}` : part, p.at, p.way, p.radiusMm);
   }, [place, part, known]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
   const clicks = on && way === 'click', brushes = on && way === 'brush';
   useEffect(() => {

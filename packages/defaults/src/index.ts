@@ -81,6 +81,12 @@ export const splitterDefaults = {
    */
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50 },
   /**
+   * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
+   * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
+   * stand apart at first.
+   */
+  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 0.4 },
+  /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */

@@ -10,7 +10,10 @@
 .parts-stroke polyline { fill: none; stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; stroke-linecap: round; }
 .model-lost { margin: 20vh auto 0; max-width: 360px; text-align: center; }
 .model-fit { position: absolute; top: var(--sp-3); right: var(--sp-3); display: inline-flex; align-items: center; gap: 6px; }
-.model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; justify-items: center; pointer-events: none; }
+.model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; gap: var(--sp-2); justify-items: center; pointer-events: none; }
+/* The quick preview says what it is, and how many parts of it are ready. */
+.quick-note { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 2 * var(--sp-3)); padding: 2px 6px 2px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); white-space: nowrap; pointer-events: auto; }
+.quick-note strong { padding-right: 8px; }
 .model-busy { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); pointer-events: auto; }
 .model-busy .spinner { width: 16px; height: 16px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: model-spin 0.9s linear infinite; }
 @keyframes model-spin { to { transform: rotate(1turn); } }

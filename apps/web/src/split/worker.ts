@@ -19,6 +19,7 @@ import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { quickPieces, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
@@ -573,6 +574,11 @@ function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   }
   return { min, max };
 }
+
+/** What the quick preview was last made of. */
+let quickHeld: QuickHeld | null = null;
+/** A piece of the quick preview: `key` is what the plan calls it. */
+export type QuickData = PartData & Omit<QuickRef, 'id'>;
 
 function dataOf(key: string, m = part(key)): PartData {
   return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look) };
@@ -1933,6 +1939,17 @@ const api = {
     const last = ops.at(-1);
     return { ...planShape(mesh, list, PLAN_TINTS, edit.index), objects: list, ops, steps: last ? regionsAt(tree, last.triangle).regions.length : 0 };
   },
+  /**
+   * The quick preview: the parts of the plan as pieces, nothing cut (`quickPieces.ts`). `ids`: what each object is called, so that only the
+   * pieces that differ from those given out before are made again; `fresh`: none was.
+   */
+  planPieces(key: string, objects: string[], ids: string[], fresh: boolean): { pieces: QuickData[]; ids: string[] } {
+    const mesh = part(key), r = quickPieces(mesh, objects, ids, fresh || quickHeld?.mesh !== mesh ? null : quickHeld);
+    quickHeld = r.held;
+    const pieces = r.pieces.map(({ id, mesh: m, out, open }): QuickData => ({ ...dataOf(id, m), out, open }));
+    return Comlink.transfer({ pieces, ids: r.ids }, pieces.flatMap(buffersOf));
+  },
+  planPiecesDone(): void { quickHeld = null; },
   /** The plan with one part to look at, the others faint. */
   planOnly: (key: string, objects: string[], only: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, only),
   /** A correction to the plan (Go over the parts): the objects as they are then. `locked`: parts that stay exactly as they are. `suggested`: the connectors of those that changed. */

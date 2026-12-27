@@ -198,7 +198,16 @@ export interface ModelState {
   seeInside: boolean;
   /** The parts that Split it for me would cut, to be looked at and changed first. Nothing is cut until it is confirmed. */
   plan: PlanState | null;
+  /** The quick preview: the parts of the plan as pieces, to look at only (`quick.ts`). It stays while the plan is cut. */
+  quick: Quick | null;
+  /** While a plan is cut: the parts that are ready, by the `id` they have in the plan, and how many there will be. */
+  cutSoFar: { ready: Record<string, string[]>; of: number } | null;
 }
+export interface QuickPiece { id: string; shape: PartShape; volumeMm3: number; min: Vec3; max: Vec3; way: Vec3 }
+/** `body`: the piece that is left of `part`. `byPart`: how the parts were coloured before. */
+export interface Quick { part: string; pieces: QuickPiece[]; byPart: boolean; /** The parts in the order of the plan, for their colours. */ order: string[] }
+/** Nothing of a preview leaves the app: its edges and pegs are not the real ones. */
+export const PREVIEW_ONLY = 'This is only a quick preview. Press “Cut it” first, then the parts can be saved and printed.';
 /** `shown`: the finding that was turned to. */
 export interface Tried { now: Shown; joined: Joined | null; faults: PartsFault[]; shown: number | null }
 /** The dots are those of a cut of the plan, put there to change it (CX-45b): the plan, which waits, and the dots as they were put. */
@@ -226,6 +235,8 @@ export interface PlanState {
   shown: PlanShown;
   /** The same with the part lit up whose row is pointed at. */
   lit?: PlanShown;
+  /** Which part that is, when the quick preview shows it. */
+  litAt?: number;
   /** A part of the plan being changed by clicks. */
   edit: { index: number; ops: PlanOp[]; steps: number; objects: string[] } | null;
   /** Some part is too big for the printer: straight cuts are made after these. */
@@ -257,7 +268,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, cutPlans: 0, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null, quick: null, cutSoFar: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
@@ -2679,6 +2690,7 @@ const placingNow = async (): Promise<void> => {
 /** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile. */
 async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean } | null> {
   const s = get(), me = session;
+  if (s.quick) throw new Error(PREVIEW_ONLY);
   const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
   const pegs = wanted(s);
   if (pegs && get().joined?.now !== s.now) {
@@ -2706,6 +2718,7 @@ async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list:
 
 export async function saveParts(only?: string): Promise<void> {
   const s = get(), me = session;
+  if (s.quick) return void toast(PREVIEW_ONLY, 'info', 8000);
   if (s.busy) return;
   set({ busy: 'Making the files…', ...(s.rest.length ? {} : { problem: null }) }); // cuts are still missing: that stays said
   try {
@@ -2729,6 +2742,7 @@ export async function sheetInput(): Promise<SheetInput | null> {
   /** The way the second part goes off the first, where their connector leans. */
   const leans = ({ between: [a], made }: Joined['joints'][number]): { axis?: Vec3 } => (made?.axis ? { axis: made.on === a ? made.axis : (made.axis.map((v) => -v) as Vec3) } : {});
   const s = get(), me = session, { now } = s, keys = now.parts.map((p) => p.key);
+  if (s.quick) throw new Error(PREVIEW_ONLY);
   if (wanted(s) && s.joined?.now !== now) await placingNow();
   const [links, pieces] = await ask((a) => Promise.all([a.links(keys), a.pieces(keys)])), joined = get().joined?.now === now ? get().joined : null;
   if (me !== session) return null;
@@ -2751,6 +2765,7 @@ export async function sheetInput(): Promise<SheetInput | null> {
 /** Saves how to put the parts together, as one page with pictures. */
 export async function saveSheet(): Promise<void> {
   const s = get(), me = session;
+  if (s.quick) return void toast(PREVIEW_ONLY, 'info', 8000);
   if (s.busy || s.now.parts.length < 2) return;
   set({ busy: 'Making the assembly sheet…', ...(s.rest.length ? {} : { problem: null }) });
   try {
@@ -2795,6 +2810,7 @@ export async function saveProject(job: PrintJob): Promise<string | null> {
 /** The project of `saveProject`, made but not saved: also for looking at its layers. `text`: what to know about it. */
 export async function makeProject(job: PrintJob): Promise<(Made & { text: string }) | null> {
   const s = get(), me = session;
+  if (s.quick) return toast(PREVIEW_ONLY, 'info', 8000), null;
   if (s.busy) return null;
   set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
   try {
@@ -2988,7 +3004,7 @@ export function lightPlanItem(index: number | null): void {
   clearTimeout(lighting);
   const plan = get().plan;
   if (!plan) return;
-  if (index === null) { if (plan.lit) { const { lit: _, ...rest } = plan; set({ plan: rest }); } return; }
+  if (index === null) { if (plan.lit) { const { lit: _, litAt: _a, ...rest } = plan; set({ plan: rest }); } return; }
   const item = plan.items[index], me = session;
   if (!item?.object || plan.edit) return;
   lighting = window.setTimeout(async () => {
@@ -2997,10 +3013,13 @@ export function lightPlanItem(index: number | null): void {
     // The row is still pointed at: it lights up once the work at hand is done.
     if (get().busy) return lightPlanItem(index);
     // One that is not ticked comes last, so that the others keep their colours.
-    const objects = shownObjects(p), list = objects[index] ? objects : [...objects, item.object];
+    const objects = shownObjects(p);
+    // The pieces of the quick preview are there already.
+    if (get().quick && objects[index]) return set({ plan: { ...p, lit: p.shown, litAt: index } });
+    const list = objects[index] ? objects : [...objects, item.object];
     try {
       const lit = await ask((a) => a.planLit(p.part, list, objects[index] ? index : list.length - 1)), now = get().plan;
-      if (me === session && mine === lighting && now && now.items === p.items && !now.edit) set({ plan: { ...now, lit } });
+      if (me === session && mine === lighting && now && now.items === p.items && !now.edit) { const { litAt: _, ...rest } = now; set({ plan: { ...rest, lit } }); }
     } catch { /* the plan stays as it is shown */ }
   }, splitterDefaults.lightAfterMs);
 }
@@ -3214,7 +3233,8 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
   const items = plan.items.filter((i) => i.on), limit = Math.min(most ?? plan.most, plan.most), before = new Set(s.now.parts.map((p) => p.key)), hidden = new Set(s.hidden.filter((k) => before.has(k)));
   if (!items.length) return null;
   cutting = me;
-  set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
+  const kept = Object.fromEntries(ASIDE.map((k) => [k, s[k]])) as Aside;
+  set({ ...IDLE, busy: 'Cutting…', splitting: 'on', cutSoFar: { ready: {}, of: items.length } });
   const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], stayed: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
   let pegged = false;
   seamsNow = undefined;
@@ -3256,15 +3276,16 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
   // One that has something in front of it waits as long as another could still go with what hangs on it: that one may be what is in front.
   // One on which something large hangs, a face between the hair and the body, is cut as before only once each of the others was tried as well:
   // with the hair off, the face comes straight off too.
-  const log: PlanCutStep[] = [], queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>(), stuck = new Map<PlanItem, number>();
+  const log: PlanCutStep[] = [], logged = (step: PlanCutStep): void => { log.push(step); set((n) => ({ cutSoFar: n.cutSoFar && { ...n.cutSoFar, ready: { ...n.cutSoFar.ready, [step.id]: step.pieces } } })); }, queue = items.slice(), waited = new Map<PlanItem, number>(), hangs = new Set<PlanItem>(), alone = new Map<PlanItem, number>(), stuck = new Map<PlanItem, number>();
   const later = (item: PlanItem, n: number): void => {
     const end = queue.findIndex((i, k) => k > n && i.kind === 'plane');
     queue.splice(end < 0 ? queue.length : end, 0, item);
   };
+  let early = false;
   try {
     for (const [n, item] of queue.entries()) {
       const name = item.name || 'a part';
-      if (!goesOn()) break;
+      if (!goesOn()) { early = true; break; }
       if (counted() >= limit) {
         over.push(name);
         continue;
@@ -3281,7 +3302,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
           if (tooMany(name)) continue;
           const [piece] = get().now.parts.filter((p) => !was.has(p.key)).sort((a, b) => a.volumeMm3 - b.volumeMm3);
           if (piece) hold(item, piece.key, was);
-          log.push(stepOf(item, at, was, piece ? [piece.key] : []));
+          logged(stepOf(item, at, was, piece ? [piece.key] : []));
           continue;
         }
         // Anywhere on the planned part or what came of it: an ear on a head cut off before, the yellow under a tail.
@@ -3313,7 +3334,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
           // no pegs or pins: it lies on the lip of what goes through it, held between that and what that is seated on.
           if (middle && named) renamePart(middle, named);
           if (middle && round && isShell(round)) set((n) => ({ lay: { ...n.lay, tilt: { ...n.lay.tilt, [middle]: 'best' } } }));
-          log.push(stepOf(item, at, was, ring ? [ring] : []));
+          logged(stepOf(item, at, was, ring ? [ring] : []));
           if (ring) holdJoints(Object.fromEntries(get().now.parts.map((p) => p.key).filter((k) => k !== ring).map((k) => [jointKey(ring, k), { mode: 'off' as const }])));
           continue;
         }
@@ -3346,7 +3367,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
           // The new part with most of the limb in it is the limb.
           const fresh = get().now.parts.map((p) => p.key).filter((k) => !was.has(k)), limb = await ask((a) => a.locate(item.object, fresh));
           if (me !== session) return null;
-          log.push(stepOf(item, at, was, limb ? [limb] : []));
+          logged(stepOf(item, at, was, limb ? [limb] : []));
           if (limb) {
             if (item.name) renamePart(limb, item.name);
             made.push(limb);
@@ -3362,7 +3383,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
           if (!home || home === at) {
             if (item.name) renamePart(at, item.name);
             made.push(at);
-            log.push({ id: item.id, at, pieces: [at], left: [] });
+            logged({ id: item.id, at, pieces: [at], left: [] });
             continue;
           }
           at = home;
@@ -3426,7 +3447,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
         if (named && rest && !get().names[rest.key]) renamePart(rest.key, named);
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
-        log.push(stepOf(item, at, was, off));
+        logged(stepOf(item, at, was, off));
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
         if ((item.connector === 'auto' || item.connector === 'peg') && fresh.some((p) => p !== rest && p.clean && !p.clean.connectors.length)) pegged = true;
       } catch (e) {
@@ -3434,6 +3455,16 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
         if (stops(e)) throw e;
         skipped.push(name);
       }
+    }
+    // Stopped before all were cut: the plan is there again, and what was cut meanwhile is not, as half a plan is no use.
+    if (early && !quiet) {
+      asked++;
+      const made = new Set(kept.now.parts.map((p) => p.key)), gone = get().now.parts.map((p) => p.key).filter((k) => !made.has(k));
+      set({ ...IDLE, ...kept, future: cuts ? [] : kept.future, apart: get().apart, byPart: get().byPart, busy: null, splitting: null, cutSoFar: null, plan });
+      if (gone.length) ask((a) => a.forget(gone)).catch(() => undefined);
+      keep();
+      toast('Stopped. The plan is as it was, and nothing is cut.', 'info');
+      return null;
     }
     // After: rough places along the new seams are made smooth, keeping colours. Only on the planned part and what was cut from it.
     let smoothed = 0;
@@ -3460,7 +3491,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
     if (made.length && left.length) renamePart(left.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key, 'Body');
     if (pegged && !get().pegs.on) setPegs({ on: true });
     const goes = goesOn();
-    set((n) => ({ busy: null, splitting: null, plan: null, lay: laidAnew(n.lay) }));
+    set((n) => ({ busy: null, splitting: null, plan: null, cutSoFar: null, lay: laidAnew(n.lay) }));
     keep();
     const cut: PlanCut = { plan: { ...plan, walk: undefined }, before: s.now, steps: log, stopped: !goes };
     cutsOf.set(keysOf(get().now), cut);
@@ -3476,7 +3507,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
   } finally {
     if (cutting === me) cutting = -1;
     if (me === session) {
-      if (get().splitting) set({ splitting: null });
+      if (get().splitting || get().cutSoFar) set({ splitting: null, cutSoFar: null });
       if (get().busy) set({ busy: null });
       placeSoon();
       layLater();
@@ -3591,7 +3622,13 @@ export async function recutPlan(): Promise<void> {
     made = await cutPlan(undefined, true);
     if (me !== session) return;
     const lost = made ? wanted.filter((i) => !made!.steps.some((s) => s.id === i.id)).map((i) => i.name || 'a part') : [];
-    if (!made || made.stopped || lost.length) return back(made?.stopped ? 'Stopped.' : lost.length ? `Changed like that, this could not be cut off: ${lost.join(', ')}.` : (get().problem ?? 'It could not be cut again.'));
+    // Stopped: the corrections are not lost.
+    if (made?.stopped) {
+      back('Stopped.');
+      if (reopenPlan()) set((n) => ({ problem: null, plan: { ...n.plan!, items: fixed.items } }));
+      return;
+    }
+    if (!made || lost.length) return back(lost.length ? `Changed like that, this could not be cut off: ${lost.join(', ')}.` : (get().problem ?? 'It could not be cut again.'));
   }
   rename();
   const steps = all ? made!.steps : [...stays, ...(made?.steps ?? [])];

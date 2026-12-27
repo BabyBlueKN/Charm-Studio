@@ -1,0 +1,97 @@
+/**
+ * The quick preview of a plan: its parts as pieces that can be pulled apart, there seconds after the plan and renewed after each correction.
+ * It is only looked at. The exact cut (`cutPlan`) does not use it, and while that goes on each piece gives way to the exact part.
+ */
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { Vec3 } from '@charm-studio/core';
+import { goFor } from './apart';
+import { askModel, shownObjects, useModel, type ModelPart, type ModelState, type PlanState, type Quick, type QuickPiece } from './model';
+import { BODY } from './quickPieces';
+import { PLAN_TINTS } from './planShape';
+import type { QuickData } from './worker';
+
+const { getState: get, setState: set } = useModel;
+const planOf = (s: ModelState): PlanState | null => s.plan ?? s.dots?.plan?.state ?? null;
+
+/** Where the pieces go when they are pulled apart: each the way it comes off, and that far that it stands clear; the body stays. */
+export function placed(list: readonly (QuickData & { way?: Vec3 })[]): QuickPiece[] {
+  const lo = [0, 1, 2].map((k) => Math.min(...list.map((p) => p.min[k]!))), hi = [0, 1, 2].map((k) => Math.max(...list.map((p) => p.max[k]!))), whole = Math.hypot(...hi.map((v, k) => v - lo[k]!)), go = whole * splitterDefaults.apartShare;
+  const mid = (p: Pick<QuickData, 'min' | 'max'>): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3, base = list.find((p) => p.key === BODY), centre = base ? mid(base) : (lo.map((v, k) => (v + hi[k]!) / 2) as Vec3);
+  return list.map((p) => {
+    const away = mid(p).map((v, k) => v - centre[k]!) as Vec3, far = Math.hypot(...away) || 1, out = p.out ?? (away.map((v) => v / far) as Vec3), by = goFor(p, out, go, whole);
+    return { id: p.key, shape: p.picture, volumeMm3: p.volumeMm3, min: p.min, max: p.max, way: p.key === BODY ? [0, 0, 0] : (out.map((v) => v * by) as Vec3) };
+  });
+}
+
+let made = new Map<string, QuickData>(), sent = '', from: string | null = null, working: Promise<void> | null = null, turn = 0, seconds = 0;
+/** How long the last preview took to be there, s: for measuring. */
+export const quickSeconds = (): number => seconds;
+/** Waits until the preview shows the plan as it is. */
+export async function quickReady(): Promise<void> { await new Promise((r) => setTimeout(r)); while (working) await working; }
+
+function drop(): void {
+  turn++;
+  if (!from && !get().quick) return;
+  made = new Map();
+  sent = '';
+  from = null;
+  const was = get().quick;
+  if (was) set({ quick: null, byPart: was.byPart });
+  if (get().phase === 'open') askModel((a) => a.planPiecesDone()).catch(() => undefined);
+}
+async function renew(): Promise<void> {
+  const mine = turn;
+  for (;;) {
+    const s = get(), plan = s.plan;
+    if (mine !== turn || !plan || plan.edit) return;
+    const objects = shownObjects(plan), ids = plan.items.map((i) => i.id), now = JSON.stringify([plan.part, objects.flatMap((o, i) => (o ? [ids[i], o] : []))]);
+    if (now === sent || !objects.some(Boolean)) { if (!objects.some(Boolean) && s.quick) { made = new Map(); sent = ''; set({ quick: null, byPart: s.quick.byPart }); } return; }
+    const fresh = from !== plan.part || !sent, start = performance.now(), r = await askModel((a) => a.planPieces(plan.part, objects, ids, fresh));
+    if (mine !== turn || !planOf(get()) && !get().splitting) return;
+    if (fresh) made = new Map();
+    for (const p of r.pieces) made.set(p.key, p);
+    for (const id of made.keys()) if (!r.ids.includes(id)) made.delete(id);
+    from = plan.part;
+    sent = now;
+    seconds = (performance.now() - start) / 1000;
+    const first = !get().quick;
+    set((n) => ({ quick: { part: plan.part, pieces: placed([...made.values()]), byPart: n.quick?.byPart ?? n.byPart, order: ids.filter((_, i) => objects[i]) }, ...(first && { byPart: true, ...(!n.apart && { apart: splitterDefaults.planPieces.apart }) }) }));
+  }
+}
+function follow(): void {
+  const s = get();
+  if (!planOf(s) && !(s.splitting && s.cutSoFar)) return drop();
+  if (!s.plan || s.plan.edit) return;
+  if (working) { again = true; return; }
+  // Without a preview the plan is shown as it always was.
+  working = renew().catch(() => drop()).finally(() => { working = null; if (again) { again = false; follow(); } });
+}
+let waits = false, again = false;
+/** Once what is being changed is changed: a plan put there only to be cut at once needs no preview. */
+function later(): void {
+  if (waits) return;
+  waits = true;
+  setTimeout(() => { waits = false; follow(); });
+}
+let last: PlanState['items'] | null = null;
+useModel.subscribe((s, was) => {
+  if (s.plan === was.plan && s.splitting === was.splitting && s.dots === was.dots && s.phase === was.phase) return;
+  const items = s.plan && !s.plan.edit ? s.plan.items : null;
+  if (items && items === last && s.splitting === was.splitting) return;
+  last = items;
+  if (s.plan || s.quick || from) later();
+});
+
+/** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole. */
+export const quickShown = (s: ModelState): Quick | null => (s.quick && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? s.plan.part === s.quick.part : !!s.cutSoFar) ? s.quick : null);
+
+const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`), css = (c: readonly number[], faint: boolean): string => `rgb(${c.map((v) => Math.round(faint ? 0.3 * v + 0.7 * 215 : v)).join(',')})`;
+const GREY = [205, 205, 205];
+/** What stands in the view instead of the parts: the pieces, and in the place of each that is cut already its exact parts. */
+export function quickItems(s: ModelState, quick: Quick): { id: string; part?: ModelPart; shape: QuickPiece['shape']; way: Vec3; tint: string }[] {
+  const lit = s.plan ? s.plan.walk ?? (s.plan.lit && s.plan.litAt !== undefined ? s.plan.items[s.plan.litAt]?.id : undefined) : undefined, tints = new Map(quick.order.map((id, k) => [id, PLAN_TINTS[k % PLAN_TINTS.length]!])), ready = s.cutSoFar?.ready ?? {};
+  return quick.pieces.flatMap((p) => {
+    const tint = css(tints.get(p.id) ?? GREY, !!lit && lit !== p.id), exact = (ready[p.id] ?? []).flatMap((k) => s.now.parts.filter((q) => under(q.key, k)));
+    return exact.length ? exact.map((part) => ({ id: part.key, part, shape: part.shape, way: p.way, tint })) : [{ id: `quick ${p.id}`, shape: p.shape, way: p.way, tint }];
+  });
+}

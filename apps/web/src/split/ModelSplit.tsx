@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ArrowLeft, Bandage, Spline, Box, Download, Eye, EyeOff, ListOrdered, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, ScanEye, Scissors, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { PartsView, type LaidOut, type PlannedCut } from '@charm-studio/render';
+import { PartsView, type LaidOut, type PartItem, type PlannedCut } from '@charm-studio/render';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -42,6 +42,7 @@ import type { Health } from './worker';
 
 import { colourName, connectorLine, groupWords } from './clean';
 import { partTints } from './apart';
+import { quickItems, quickShown } from './quick';
 import './split.css';
 
 /** The support made with a part, as a thing of its own in the 3D view. */
@@ -135,6 +136,7 @@ function View() {
           // A click on a peg or a magnet (the parts apart) chooses its joint, to change it by hand.
           const j = useModel.getState().joined, peg = id && (j?.pegs.find((p) => p.id === id) ?? j?.discs.find((d) => d.id === id));
           if (peg) return pickPegJoint(jointKey(...peg.between));
+          if (quickShown(useModel.getState())) return; // nothing of a preview can be chosen
           if (id || useModel.getState().now.parts.length > 1) selectPart(id);
         },
         onConnectorDrag: dragJoin,
@@ -176,7 +178,13 @@ function View() {
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
-  const items = useMemo(() => {
+  const quick = useModel(quickShown), lit = useModel((s) => (s.plan?.walk ?? '') + (s.plan?.litAt ?? '')), soFar = useModel((s) => s.cutSoFar);
+  const items = useMemo((): PartItem[] => {
+    // The quick preview of a plan stands in the place of its part; the other parts of the model stay.
+    if (quick) {
+      const s = useModel.getState(), tints = partTints(now.parts);
+      return [...quickItems(s, quick).map((p): PartItem => ({ ...p, visible: true })), ...now.parts.filter((p) => p.key !== quick.part && !p.key.startsWith(`${quick.part}.`)).map((p): PartItem => ({ id: p.key, shape: p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! }))];
+    }
     const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
     return [
       ...parts.map((p) => ({ id: p.key, shape: before ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
@@ -192,7 +200,7 @@ function View() {
       // Support that is made with a part, only as it lies on the plate.
       ...(shown ? now.parts.flatMap((p) => { const added = supportNow(useModel.getState(), p.key); return added ? [{ id: supportId(p.key), shape: added, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.plates.supportColour, loose: true }] : []; }) : []),
     ];
-  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before, quick, lit, soFar]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -261,7 +269,7 @@ function View() {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [!!dots]); // eslint-disable-line react-hooks/exhaustive-deps
-  const planNow = plan && (plan.lit ?? plan.shown), planShown = planNow && { ...planNow, picks: [] };
+  const planNow = quick ? null : plan && (plan.lit ?? plan.shown), planShown = planNow && { ...planNow, picks: [] };
   useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, planNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another size or way up: show all of it again.
   useEffect(() => {
@@ -290,12 +298,26 @@ function Busy() {
       {busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={closeModel}>Cancel</button>}{stoppable && <button type="button" className="btn" data-testid="step-stop" onClick={stopStep}>Cancel</button>}</span>
         : finding ? <span className="model-busy" data-testid="model-finding"><span className="spinner" aria-hidden="true" /> {finding}</span>
         : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : null}
+      <QuickNote />
+    </div>
+  );
+}
+
+/** Says that what is seen is a preview, and how far the exact cut is. */
+function QuickNote() {
+  const on = useModel((s) => !!quickShown(s)), soFar = useModel((s) => s.cutSoFar), ready = soFar && Object.keys(soFar.ready).length;
+  if (!on) return null;
+  return (
+    <div className="quick-note" data-testid="quick-note">
+      <span>Quick preview: edges and pegs are not final</span>
+      <HelpMark what="the quick preview">{soFar ? 'Each part gives way to its exact one as soon as that is ready. The preview stays to look at meanwhile.' : 'It shows how the model comes apart. Put parts right with “Go over the parts”. “Cut it” then makes the exact parts, with smooth edges and pegs. A preview cannot be saved or printed.'}</HelpMark>
+      {soFar && <strong data-testid="quick-count">{ready} of {soFar.of} {soFar.of === 1 ? 'part' : 'parts'} ready</strong>}
     </div>
   );
 }
 
 function ViewBar() {
-  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured);
+  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1 || !!quickShown(s)), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured);
   // See inside works with one part too: a plan or a cut is set up on it before there are more. On the plates only Colour by part is left.
   if (onPlate && !(several && coloured)) return null;
   return (
