@@ -89,3 +89,4 @@ export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes }
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
 export { COLOUR, FOLD, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
+export { BrushSession, fineFor, madeFine, middleOf, type BrushHow } from './brushSession';

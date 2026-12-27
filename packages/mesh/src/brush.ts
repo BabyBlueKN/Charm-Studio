@@ -44,6 +44,8 @@ export interface BrushSizes {
 /** What a dab may turn a triangle by at most: the cosine. */
 const LEAST_COS = 0.2;
 
+/** Points, and where they were. */
+interface Moved { at: Uint32Array; was: Float32Array }
 export class Sculptor {
   /** Where the points are now. */
   readonly positions: Float32Array;
@@ -55,8 +57,8 @@ export class Sculptor {
   private far = new Float64Array(0);
   /** What the stroke that is under way began from, by its points. */
   private readonly was = new Map<number, Vec3>();
-  private readonly undo: Map<number, Vec3>[] = [];
-  private readonly redo: Map<number, Vec3>[] = [];
+  private readonly undo: Moved[] = [];
+  private readonly redo: Moved[] = [];
 
   constructor(mesh: TriMesh, private readonly net: Net, private readonly folds: Folds, private readonly sizes: BrushSizes) {
     this.positions = Float32Array.from(mesh.positions);
@@ -76,12 +78,14 @@ export class Sculptor {
   dab({ kind, radiusMm, strength, free }: Omit<BrushStroke, 'dabs' | 'by'>, dab: Dab, by?: Vec3): number[] {
     if (!(dab[0] >= 0 && 3 * dab[0] < this.x.length)) return [];
     const crisp = kind === 'sharpen';
-    this.reach(dab, radiusMm, crisp || !!free);
+    const pull = by ? Math.min(Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), this.sizes.mostPull * radiusMm) : 0;
+    // Move takes along what it comes to as well.
+    this.reach(dab, radiusMm + (kind === 'move' ? pull : 0), crisp || !!free);
     const { list, positions: p } = this;
     if (!list.length) return [];
     const old = new Float64Array(3 * list.length);
     list.forEach((v, i) => { for (let k = 0; k < 3; k++) old[3 * i + k] = p[3 * v + k]!; });
-    if (kind === 'move') this.pull(by ?? [0, 0, 0], radiusMm, strength);
+    if (kind === 'move') this.pull(dab, by ?? [0, 0, 0], pull * strength, radiusMm);
     else if (crisp) this.sharpen(dab, radiusMm, strength);
     else if (kind === 'smooth') this.smooth(strength);
     else if (kind === 'puff' || kind === 'press') this.lift((kind === 'puff' ? 1 : -1) * strength * this.sizes.lift * radiusMm);
@@ -106,7 +110,7 @@ export class Sculptor {
   /** The stroke is done: from here on it is one step to undo. False when it moved nothing. */
   endStroke(): boolean {
     if (!this.was.size) return false;
-    this.undo.push(new Map(this.was));
+    this.undo.push({ at: Uint32Array.from(this.was.keys()), was: Float32Array.from([...this.was.values()].flat()) });
     this.was.clear();
     this.redo.length = 0;
     return true;
@@ -116,10 +120,11 @@ export class Sculptor {
     this.dropStroke();
     const from = way === 'back' ? this.undo : this.redo, to = way === 'back' ? this.redo : this.undo, step = from.pop();
     if (!step) return [];
-    const other = new Map<number, Vec3>();
-    for (const [v, q] of step) { other.set(v, [this.positions[3 * v]!, this.positions[3 * v + 1]!, this.positions[3 * v + 2]!]); this.positions.set(q, 3 * v); }
-    to.push(other);
-    return [...step.keys()];
+    const { positions: p } = this;
+    // What was there before goes where it was, and what is there now is kept for the way back.
+    step.at.forEach((v, i) => { for (let k = 0; k < 3; k++) { const q = p[3 * v + k]!; p[3 * v + k] = step.was[3 * i + k]!; step.was[3 * i + k] = q; } });
+    to.push(step);
+    return [...step.at];
   }
   /** A saved stroke, made again. */
   stroke({ dabs, by, ...how }: BrushStroke): void {
@@ -162,7 +167,7 @@ export class Sculptor {
     return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
   }
   /** The way the surface faces at a point, as long as twice the area round it. */
-  private pointWay(v: number): Vec3 {
+  pointWay(v: number): Vec3 {
     const { start, at } = this.net, n: Vec3 = [0, 0, 0];
     for (let j = start[v]!; j < start[v + 1]!; j++) { const f = this.faceWay((at[j]! / 3) | 0); n[0] += f[0]; n[1] += f[1]; n[2] += f[2]; }
     return n;
@@ -302,9 +307,18 @@ export class Sculptor {
       for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * v + k]! + s * radius * ((x - a) * g[k]! + (h - z) * n[k]!);
     });
   }
-  private pull(by: Vec3, radius: number, strength: number): void {
-    const { list, weight, positions: p, sizes } = this, l = Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), s = (strength * Math.min(l, sizes.mostPull * radius)) / (l || 1);
-    list.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * v + k]! + s * weight[i]! * by[k]!; });
+  /** In small steps, the brush going along: so the skin before it is pushed on and not run over. */
+  private pull([, cx, cy, cz]: Dab, by: Vec3, far: number, radius: number): void {
+    const { list, positions: p } = this, l = Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), steps = Math.ceil(far / (0.15 * radius));
+    if (!(l > 0)) return;
+    const c = [cx, cy, cz], d = by.map((b) => (b * far) / (l * steps));
+    for (let step = 0; step < steps; step++) {
+      for (const v of list) {
+        const f = ((p[3 * v]! - c[0]!) ** 2 + (p[3 * v + 1]! - c[1]!) ** 2 + (p[3 * v + 2]! - c[2]!) ** 2) / (radius * radius), w = (1 - f) * (1 - f);
+        if (f < 1) for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * v + k]! + w * d[k]!;
+      }
+      for (let k = 0; k < 3; k++) c[k]! += d[k]!;
+    }
   }
   /** Points of a triangle that would be turned over or lose nearly all of its size, go back to where they were. */
   private noneTurned(old: Float64Array): void {
