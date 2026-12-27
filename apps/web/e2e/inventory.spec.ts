@@ -294,6 +294,25 @@ test('two windows: both changes stay, and Undo in one leaves what the other did'
   await expect.poll(read).toEqual(['Blue 60', 'Red 21']);
 });
 
+test('a number that was typed stays when the page is closed right after Enter', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-inventory').click();
+  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Colour,Rolls\nBambu Lab,PLA Basic,Blue,1') });
+  await page.getByTestId('check-add').click();
+  await expect(page.getByTestId('stock-row')).toHaveCount(1);
+  // Another window has its turn just then, so the change is still waiting when the page goes.
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.evaluate(() => new Promise<void>((begun) => { void navigator.locks.request('charm-studio:inventory', () => { begun(); return new Promise(() => undefined); }); }));
+  await page.getByTestId('stock-rolls').fill('4');
+  await page.getByTestId('stock-rolls').press('Enter');
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => context.pages().length).toBe(1);
+  await other.reload();
+  await other.getByTestId('tab-inventory').click();
+  await expect(other.getByTestId('stock-rolls')).toHaveValue('4');
+});
+
 test('a list from before with too many rolls is shown as it is, said, and put right', async ({ page }) => {
   const item = (colour: string, rolls: number) => ({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour, hex: [], code: '', rolls, grams: 1000, left: null, price: '', bought: '', shop: '', notes: '', more: {} });
   const list = { format: 'charm-studio-inventory', version: 1, kind: 'filaments', joined: false, removed: [], rows: [{ key: 'bambu lab | pla basic | blue', at: 5, item: item('Blue', 120) }, { key: 'bambu lab | pla basic | red', at: 5, item: item('Red', 2) }] };

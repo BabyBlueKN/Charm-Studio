@@ -5,11 +5,14 @@ import { FILAMENTS, gramsLeft, NEW_FILAMENT, withRolls, type Filament } from './
 import { addRows, removeRow, setLefts, setRow, STOCK_KEY, stockNow, takeList, takeStock, useStock } from './stock';
 import { plainText, readSent, toSend, type Entry } from './table';
 
-const kept = vi.hoisted(() => {
+/** The page is closed. */
+const { kept, leave } = vi.hoisted(() => {
+  const gone: (() => void)[] = [];
+  vi.stubGlobal('addEventListener', (what: string, f: () => void) => { if (what === 'pagehide') gone.push(f); });
   const kept = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
   vi.stubGlobal('Worker', class { postMessage() {} terminate() {} addEventListener() {} });
-  return kept;
+  return { kept, leave: () => gone.forEach((f) => f()) };
 });
 const f = (colour: string, more: Partial<Filament> = {}): Filament => ({ ...NEW_FILAMENT, more: {}, brand: 'Maker', product: 'PLA', material: 'PLA', colour, ...more });
 const entry = (item: Filament, at = 5): Entry<Filament> => ({ key: FILAMENTS.keyOf(item), at, item });
@@ -152,6 +155,15 @@ describe('several windows', () => {
   it('two quick steps are two rolls', async () => {
     await Promise.all([setRow(blue, f('Blue', { rolls: 2 }), f('Blue'), 1), setRow(blue, f('Blue', { rolls: 2 }), f('Blue'), 1)]);
     expect(row('Blue')!.rolls).toBe(3);
+  });
+  it('is not lost when the page is closed before its turn comes, and is done once', async () => {
+    const go = await other(() => undefined), more = setRow(blue, f('Blue', { rolls: 2 }), f('Blue'), 1);
+    expect(row('Blue')!.rolls).toBe(1);
+    leave();
+    expect(row('Blue')!.rolls).toBe(2);
+    await go();
+    expect((await more).kept).toBe(true);
+    expect(row('Blue')!.rolls).toBe(2);
   });
   it('works without locks, and when they are refused', async () => {
     vi.stubGlobal('navigator', {});

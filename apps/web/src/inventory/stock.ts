@@ -110,18 +110,21 @@ const LOCK = 'charm-studio:inventory';
 /**
  * Reading, checking and writing the list, or the prints that take from it, is one piece of work, and one at a time over all windows of this browser: what another
  * window stored meanwhile is seen first. Where there are no locks (an address without https) it still goes without a pause, so nothing in this window comes between.
+ * Someone who presses Enter and closes the page at once loses nothing: what still waits for its turn is done before the page goes.
  */
-export async function alone<T>(work: () => T): Promise<T> {
-  let begun = false;
-  const now = (): T => { begun = true; if (!isOld()) show(inUse().all); return work(); };
-  if (typeof navigator === 'undefined' || !navigator.locks) return now();
-  try {
-    // As a promise, so that a refusal also ends the turn wherever a throw would not.
-    return await navigator.locks.request(LOCK, () => new Promise<T>((done) => { done(now()); })) as T;
-  } catch (e) {
-    if (begun) throw e;
-    return now();
-  }
+const waits = new Set<() => void>();
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { for (const w of [...waits]) w(); });
+export function alone<T>(work: () => T): Promise<T> {
+  return new Promise<T>((done, fail) => {
+    /** Once: when its turn comes, when there are no turns, or when the page is closed. */
+    const now = (): void => {
+      if (!waits.delete(now)) return;
+      try { if (!isOld()) show(inUse().all); done(work()); } catch (e) { fail(e as Error); }
+    };
+    waits.add(now);
+    if (typeof navigator === 'undefined' || !navigator.locks) return now();
+    navigator.locks.request(LOCK, now).catch(now);
+  });
 }
 
 /** False when this browser keeps nothing. The whole list is looked at first: what could not be opened again is refused. Only within `alone`. */
