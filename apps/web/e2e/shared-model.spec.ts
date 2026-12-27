@@ -133,6 +133,27 @@ test('the parts of a split are in the 3D Editor, and a change there asks before 
   await expect(id(page, 'kept-model')).toHaveCount(2);
 });
 
+test('a page that is closed before its design was stored has it again after the reload, not an empty plate', async ({ page }) => {
+  test.setTimeout(240_000);
+  await openToy(page);
+  await toEditor(page);
+  await toSplitter(page);
+  await toEditor(page);
+  const before = await page.evaluate(() => window.__charmStudio.docStore.project.rootIds), full = await size(page);
+  // What a slow computer can do: neither the snapshot nor the last write of the closing page arrives.
+  await page.evaluate(async () => {
+    const { storage } = window.__charmStudio as unknown as { storage: { clearAutosave(): Promise<void>; endSession(): void } };
+    storage.endSession = () => undefined;
+    await storage.clearAutosave();
+  });
+  await page.reload();
+  await toEditor(page);
+  expect(await page.evaluate(() => window.__charmStudio.docStore.project.rootIds)).toEqual(before);
+  expect(await size(page)).toEqual(full);
+  await expect(id(page, 'doc-tab')).toHaveCount(1);
+  await expect(id(page, 'welcome')).toHaveCount(0);
+});
+
 test('a file opened in the 3D Editor is in the 3D Splitter without opening it again', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/');

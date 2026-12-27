@@ -229,6 +229,32 @@ describe('the last change before a page closes', () => {
     back.dispose();
   });
 
+  it('comes back when its snapshot was still being written', async () => {
+    const name = dbName(), s = new ProjectStorage({ sessionId: 'W', dbName: name });
+    await s.beginSession();
+    // The write that is on its way never arrives, nor does the last one.
+    Object.assign(s, { dbp: new Promise(() => undefined), ready: null });
+    void s.saveNow(projectWithBox(40));
+    s.endSession(projectWithBox(40));
+    s.dispose();
+    const back = new ProjectStorage({ sessionId: 'W', dbName: name });
+    expect(width((await back.loadAutosave())!.project)).toBe(40);
+    back.dispose();
+  });
+
+  it('comes back after a reload while the page of before is still closing', async () => {
+    const name = dbName(), s = new ProjectStorage({ sessionId: 'R', dbName: name });
+    await s.beginSession();
+    await s.saveNow(projectWithBox(50));
+    const type = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' }] as unknown as PerformanceEntryList);
+    const back = new ProjectStorage({ sessionId: 'R', dbName: name }), started = back.loadAutosave();
+    setTimeout(() => s.dispose(), 200);
+    expect(width((await started)!.project)).toBe(50);
+    expect(back.sessionId).toBe('R');
+    type.mockRestore();
+    back.dispose();
+  });
+
   it('is not brought back over something newer, nor after New project', async () => {
     const name = dbName();
     await closeLosingTheWrite(name, 'M', 10, 20);

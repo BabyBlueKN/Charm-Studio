@@ -393,7 +393,7 @@ export const showAllTools = (): void => openIn('editor');
 // ---------------------------------------------------------------- after a reload
 
 const KEY = 'charm-studio:tabs';
-interface Saved { session: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
+interface Saved { session: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
 
 function saveTabs(): void {
   if (!restored) return;
@@ -402,7 +402,7 @@ function saveTabs(): void {
   const row = tabs.map((t) => ({ t, id: entry(t), draw: storedAs(t.key) })).filter(({ t, id, draw }) => id || draw || t.key === active);
   const at = (key: number | undefined) => row.findIndex(({ t }) => t.key === key);
   const text = JSON.stringify({
-    session: storage.sessionId, active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(draw ? { draw } : {}) })),
+    session: storage.sessionId, active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(t.empty ? { empty: true } : {}), ...(draw ? { draw } : {}) })),
     last: Object.fromEntries(Object.entries(last).flatMap(([s, key]) => (at(key) < 0 ? [] : [[s, at(key)]]))),
   } satisfies Saved);
   try {
@@ -447,13 +447,30 @@ function readRow(session: string): Saved | null {
     try {
       const s = JSON.parse(globalThis[where]?.getItem(KEY) ?? 'null') as Saved | null;
       if (s?.session !== session || !Array.isArray(s.tabs)) continue;
-      const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces), ...(typeof t?.draw === 'string' && isStored(t.draw) ? { draw: t.draw } : {}) }));
+      const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces), ...(t?.empty === true ? { empty: true } : {}), ...(typeof t?.draw === 'string' && isStored(t.draw) ? { draw: t.draw } : {}) }));
       return { session, active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
     } catch {
       /* unreadable: as if there were none */
     }
   }
   return null;
+}
+
+/** The design that was on screen, for when the page closed before its last state could be stored: as it is in My designs. */
+export async function shownBefore(saved: Saved | null): Promise<{ project: Project; link: KeptLink } | null> {
+  const t = saved?.tabs[saved.active];
+  if (!t?.id || t.empty) return null;
+  const wait = setTimeout(() => toast(`Opening “${t.name}” again…`, 'info'), 1000);
+  try {
+    const d = await readDesign(t.id);
+    // Deleted in another window meanwhile: nothing is missing.
+    return d && d.project.rootIds.length ? d : null;
+  } catch (e) {
+    toast(withDetails(`“${t.name}” did not open again. It is in My designs.`, e), 'error', 8000);
+    return null;
+  } finally {
+    clearTimeout(wait);
+  }
 }
 
 /**

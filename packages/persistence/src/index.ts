@@ -54,6 +54,8 @@ const LEGACY_MARKER = 'web-cad:session-open';
 const HEARTBEAT_MS = 5000;
 const STALE_MS = 20000;
 const MAX_RECORDS = 10;
+/** How long a reloaded page waits for its own page of before to let go of the session. */
+const RELOAD_WAIT_MS = 5000;
 
 export interface RecoveryInfo {
   savedAt: string;
@@ -108,6 +110,15 @@ function tryLock(name: string): Promise<(() => void) | null> {
   });
 }
 
+/** The page was reloaded: it is the same tab, never a copy of one. */
+function reloaded(): boolean {
+  try {
+    return (globalThis.performance.getEntriesByType('navigation')[0] as { type?: string } | undefined)?.type === 'reload';
+  } catch {
+    return false;
+  }
+}
+
 export interface StorageOptions {
   /** Fixed session id (tests). */
   sessionId?: string;
@@ -120,6 +131,8 @@ export interface StorageOptions {
 export class ProjectStorage {
   private dbp: Promise<IDBPDatabase<CadDB>>;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Snapshots on their way to the database: a page that closes now may lose them. */
+  private writing = 0;
   private beat: ReturnType<typeof setInterval> | null = null;
   private lastError: string | null = null;
   private sid: string;
@@ -201,6 +214,8 @@ export class ProjectStorage {
   private async claim(): Promise<void> {
     if (locks()) {
       let release = await tryLock(LOCK_PREFIX + this.sid);
+      // On a slow computer the page of before the reload can still be closing. As a copy this one would start without its design.
+      for (const end = Date.now() + RELOAD_WAIT_MS; !release && reloaded() && Date.now() < end; release = await tryLock(LOCK_PREFIX + this.sid)) await new Promise((r) => setTimeout(r, 50));
       if (!release) {
         // Another live tab owns this id: this is a duplicated tab. Start a new session that
         // begins as a copy of the original tab's latest snapshot.
@@ -281,7 +296,7 @@ export class ProjectStorage {
    * The Web Lock is released by the browser when the page is gone.
    */
   endSession(project: Project): void {
-    const unsaved = this.timer !== null;
+    const unsaved = this.timer !== null || this.writing > 0;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (this.beat) clearInterval(this.beat);
@@ -351,6 +366,7 @@ export class ProjectStorage {
   }
 
   async saveNow(project: Project, clean = false): Promise<string | null> {
+    this.writing++;
     try {
       const db = await this.dbp;
       const record = this.record(project, clean);
@@ -361,6 +377,8 @@ export class ProjectStorage {
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
       return null;
+    } finally {
+      this.writing--;
     }
   }
 

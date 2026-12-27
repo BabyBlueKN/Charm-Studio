@@ -4,7 +4,7 @@ import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs } from './state/tabs';
+import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs, shownBefore } from './state/tabs';
 import { startSharing } from './state/sharedDesigns';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
@@ -120,11 +120,18 @@ export function App() {
           A.restoreSnapshot(own.project, own.kept);
           void A.fitWhenReady();
         }
+        // Its last state did not get stored before the reload: the one in My designs, never an empty plate.
+        const kept = own ? null : await shownBefore(mine);
+        if (cancelled) return;
+        if (kept && docStore.revision === initialRevision) {
+          A.restoreSnapshot(kept.project, kept.link);
+          void A.fitWhenReady();
+        }
         if (recovery && recovery.project.rootIds.length > 0) {
           // Read now: this window writes its own row over it.
           savedTabs(recovery.sessionId);
           useApp.setState({ recovery });
-        } else if (!own && !more) {
+        } else if (!own && !kept && !more) {
           // Reopen the last autosaved project of a closed tab, like a desktop app.
           // Never replace work the user started while storage was loading.
           if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(await rowWithDrawing()));
