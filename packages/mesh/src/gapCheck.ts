@@ -13,9 +13,10 @@ export interface GapCheckSizes {
   marginMm: number;
   wallMm: number;
   jointMm: number;
-  /** Skin that faces another to within this cosine of straight on is a wall, not a corner. */
+  /** A wedge sharper than this cosine is looked at as one of it, so its point has to be near. */
   flat: number;
-  taper: number;
+  /** Skin belongs to one face of a wedge down to this cosine. */
+  alike: number;
   fold: number;
 }
 /** What is judged. Triangles from `old` on are new skin; the ones before lay at `before`, with the same corners. */
@@ -93,8 +94,8 @@ export function meet(m: TriMesh, t: number, u: number, eps: number): number {
   return run > 4 * eps ? Math.min(run, s.reach, r.reach) : shared ? -1 : 0;
 }
 
-/** Triangles that run through or touch another and did not before, or less deep. New skin of the two sides lay on itself before, and still does where it stays joined. */
-export function crossed({ mesh, before, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby) {
+/** Triangles that run through or touch another and did not before, or less deep. New skin of the two sides lay on itself before, and still does where it stays joined; that of one side must not. */
+export function crossed({ mesh, before, side, old, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby) {
   const bad = new Set<number>(), was = { positions: before, indices: mesh.indices };
   let deepest = 0;
   ids.forEach((t, i) => {
@@ -104,7 +105,7 @@ export function crossed({ mesh, before, eps, tick }: Opened, changed: Uint8Array
       const u = ids[j]!;
       if (u === t || changed[u] && u < t) return;
       const depth = meet(mesh, t, u, eps);
-      if (depth > meet(was, t, u, eps) + (depth > 0 ? eps : 0)) { bad.add(t).add(u); deepest = Math.max(deepest, depth); }
+      if (depth > (t >= old && u >= old && side[t] === side[u] ? -1 : meet(was, t, u, eps)) + (depth > 0 ? eps : 0)) { bad.add(t).add(u); deepest = Math.max(deepest, depth); }
     });
   });
   return { bad, deepest };
@@ -159,32 +160,33 @@ const anywhere = (points: Corners, mm: number, bad: (q: Vec3) => boolean): boole
 /**
  * Triangles with less than `wallMm` of material straight behind them, and the ones there, where it or what lies behind it changed. Two things are allowed: old
  * skin that was already that near, and no more than `marginMm` nearer now; and an edge or corner of the model, where every solid is thin.
- * That is one where both triangles hang together by skin right beside the place: for skin at a slant, or nearer than `marginMm`, as far
- * as the point of such a wedge can lie; for skin that faces the other way (beyond `flat`) only beside an edge of the new skin or the joint, as far as that edge.
+ * That is one where the skin of the two triangles, each bent only a little, meets at one edge no further off than the point of such a
+ * wedge can lie, now or before the new edge was rounded; or both reach a joint or an edge of the new skin there. A side between them, however low, makes it a wall.
  */
-export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby, near: Int32Array, { wallMm, marginMm, flat, taper }: GapCheckSizes) {
+export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Uint8Array, { ids, tree }: Nearby, near: Int32Array, { wallMm, marginMm, flat, alike }: GapCheckSizes) {
   const { positions: p, indices: x } = mesh, ways = ids.map(t => unit(face(mesh, t)));
   const from = (list: Float32Array, t: number, q: Vec3) => Math.sqrt(toTriangle(list, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, ...q));
   const key = (a: number, b: number) => Math.min(a, b) * 2 ** 26 + Math.max(a, b), lines = new Set(Array.from({ length: edge.idx.length / 3 }, (_, i) => key(edge.idx[3 * i]!, edge.idx[3 * i + 1]!)));
-  /** Whether skin leads from `t` to `u` over edges that come within `reach` of `a`, or from both to the lines of the joint and the new edges there. */
-  const joined = (t: number, u: number, a: Vec3, reach: number) => {
-    // Round a point they share it always does.
+  const old3 = { positions: before, indices: x }, facing = (m: TriMesh) => { const known = new Map<number, Vec3>(); return (t: number) => known.get(t) ?? known.set(t, unit(face(m, t))).get(t)!; };
+  const shapes = [{ p, way: facing(mesh) }, { p: before, way: facing(old3) }];
+  /** Whether the faces of a wedge that `t` and `u` belong to meet within `reach` of `a`. */
+  const meets = ({ p, way }: typeof shapes[number], t: number, u: number, a: Vec3, deep: number) => {
+    const reach = deep / Math.sqrt(1 - Math.min(flat, Math.max(0, -dot(way(t), way(u)))) ** 2) + marginMm;
+    // Round a point they share they always do.
     for (let i = 3 * t; i < 3 * t + 3; i++) if (at(x, u).includes(x[i]!) && length(sub(at(p, x[i]!), a)) <= reach) return true;
-    let lined = 0;
-    for (const [first, goal] of [[t, u], [u, t]] as const) {
-      const seen = new Set([first]);
+    const sides = [t, u].map(first => {
+      const own = new Set([first]), beside = new Set<number>();
       let line = false;
-      for (const f of seen) for (let i = 3 * f; i < 3 * f + 3; i++) {
+      for (const f of own) for (let i = 3 * f; i < 3 * f + 3; i++) {
         const g = near[i]!, there: boolean = !line && lines.has(key(x[i]!, x[after(i)]!));
-        if (!there && seen.has(g) || toTriangle(p, 3 * x[i]!, 3 * x[after(i)]!, 3 * x[i]!, ...a) > reach ** 2) continue;
-        if (g === goal || there && lined) return true;
+        if (!there && own.has(g) || toTriangle(p, 3 * x[i]!, 3 * x[after(i)]!, 3 * x[i]!, ...a) > reach ** 2) continue;
         line ||= there;
-        seen.add(g);
+        beside.add(g);
+        if (dot(way(g), way(first)) >= alike) own.add(g);
       }
-      if (!line) return false;
-      lined++;
-    }
-    return false;
+      return { own, beside, line };
+    });
+    return sides.every(s => s.line) || [...sides[0]!.beside].some(g => sides[1]!.own.has(g));
   };
   const bad = new Set<number>();
   ids.forEach((t, i) => {
@@ -206,13 +208,10 @@ export function thin({ mesh, before, old, edge, eps, tick }: Opened, changed: Ui
       let part: Vec3[] = corners(mesh, o);
       for (const inside of within) if (part.length) part = clip(part, inside);
       if (!part.length) continue;
-      const facing = dot(ways[j]!, n), slant = 1 / Math.sqrt(1 - Math.min(flat, -facing) ** 2);
       const weak = (w: Vec3) => {
-        const a = plus(w, n, deep(w));
-        if (t < old && o < old) { const far = from(before, o, was(a)); if (far < wallMm && from(p, o, a) >= far - marginMm) return false; }
-        // A wall, not the point of a wedge.
-        if (facing < -flat && deep(w) > marginMm) { const far = edge.nearest(...a, wallMm); return far === Infinity || !joined(t, o, a, (1 + taper) * far + eps); }
-        return !joined(t, o, a, slant * deep(w) + marginMm);
+        const a = plus(w, n, deep(w)), a0 = was(a);
+        if (t < old && o < old) { const far = from(before, o, a0); if (far < wallMm && from(p, o, a) >= far - marginMm) return false; }
+        return !shapes.some((shape, k) => meets(shape, t, o, k ? a0 : a, deep(w)));
       };
       if (part.slice(2).some((c, k) => anywhere([part[0]!, part[k + 1]!, c], wallMm / 4, weak))) bad.add(t).add(o);
     }

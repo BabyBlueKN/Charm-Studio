@@ -1773,6 +1773,9 @@ export const smallGapDefaults = {
   fineMm: 0.4,
   /** Even the way off the body over about this distance. NOT TESTED in print. */
   wayMm: 6,
+  /** Stop up a tunnel beside the contact that is no further round than this, finer than one line across; and how far its two sides are followed. NOT TESTED in print. */
+  poreMm: 1.2,
+  poreFaces: 5000,
   /** How taut the body's new skin is against how evenly it bends, per square millimetre. Slack skin would fold over a pleat, taut skin shows its edge. NOT TESTED in print. */
   bodyTension: 1,
   /** The same where the shape around has sharp edges: it does not bend at all. NOT TESTED in print. */
@@ -1799,8 +1802,8 @@ export const smallGapDefaults = {
   leastAreaMm2: 0.002,
   /** Two neighbours count as folded onto each other when they face opposite ways to within this cosine. NOT TESTED in print. */
   fold: 0.98,
-  /** Beside an edge of the new skin a wall may taper to that edge: both sides reach it within its own distance and this share more. NOT TESTED in print. */
-  taper: 0.1,
+  /** Skin counts as one face of a wedge down to this cosine; thin is allowed only where two such faces meet at an edge. NOT TESTED in print. */
+  alike: 0.8,
   /** Refuse beyond so many triangles, before the memory is asked for. NOT TESTED in print. */
   mostTriangles: 4000000,
   /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */

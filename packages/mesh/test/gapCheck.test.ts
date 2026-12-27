@@ -3,7 +3,7 @@ import { smallGapDefaults } from '@charm-studio/defaults';
 import { loadEngine, MeshError, neighboursOf, smallGaps, TriTree, type Engine, type TriMesh } from '../src';
 import { crossings } from '../src/crossings';
 import { crossed, meet, region, thin, tight, type Opened } from '../src/gapCheck';
-import { gapCase, plainFault } from './gapCases';
+import { gapCase, gapModel, plainFault } from './gapCases';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -57,13 +57,21 @@ it('leaves out what lies beside the joint in the middle of a large triangle, and
   expect(near(5)).toBe(true);
 });
 
+it('refuses a slanted pit that breaks out beside the thing and leaves a low wall there', () => {
+  const box = engine.Manifold.cube, drill = box([0.4, 0.4, 6], true).translate([0, 0, 3]).rotate([30, 0, 0]), body = box([20, 10, 3], true).translate([0, 0, -1.5]).add(box([12, 4, 3], true).translate([0, 0, 1.5]));
+  const { mesh, chosen, stays } = gapModel(body.subtract(drill.translate([2, 1.78, 0.63 - drill.boundingBox().min[2]])), 12, 4);
+  let code = '';
+  try { smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }); } catch (e) { code = (e as MeshError).code; }
+  expect(code).toBe('too-deep');
+});
+
 /** The slow check and the sizes of the model alone must agree with what `smallGaps` says. */
-it.each(Array.from({ length: 24 }, (_, i) => i + 1))('agrees with the plain, slow check on model %s', seed => {
-  const { mesh, chosen, stays, thinMm, besideMm, open, told } = gapCase(engine, seed), { wallMm, gapMm, jointMm } = smallGapDefaults;
+it.each([...Array.from({ length: 24 }, (_, i) => i + 1), 4147])('agrees with the plain, slow check on model %s', seed => {
+  const { mesh, chosen, stays, thinMm, besideMm, told } = gapCase(engine, seed), { wallMm, gapMm, jointMm } = smallGapDefaults;
   let result: ReturnType<typeof smallGaps> | undefined;
   try { result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }); } catch (e) { if (!(e instanceof MeshError)) throw e; }
   // A bar with a post close by can still come free by moving aside; the plain check measures the air.
-  if (!open && thinMm < wallMm - 0.005) expect(result, JSON.stringify(told)).toBeUndefined();
-  if (!open && thinMm > wallMm + 0.3 && besideMm > gapMm + 0.35) expect(result, JSON.stringify(told)).toBeDefined();
+  if (thinMm < wallMm - 0.005) expect(result, JSON.stringify(told)).toBeUndefined();
+  if (thinMm > wallMm + 0.3 && besideMm > gapMm + 0.35) expect(result, JSON.stringify(told)).toBeDefined();
   if (result) expect(plainFault(result.mesh, result.chosen, gapMm, jointMm), JSON.stringify(told)).toBeUndefined();
 }, 60_000);

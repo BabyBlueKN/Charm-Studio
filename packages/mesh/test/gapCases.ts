@@ -4,16 +4,26 @@ import { connect, neighboursOf, TriTree } from '../src';
 /** The same numbers for the same seed. */
 export const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+/** A bar of this length and width on a plate with its top at 0, held at one end. A tip that ends above that belongs to the bar, one that ends below it to the plate. */
+export function gapModel(solid: InstanceType<Engine['Manifold']>, long: number, wide: number) {
+  const raw = solid.getMesh();
+  const mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts }), { positions: p, indices: x } = mesh, eps = 1e-4;
+  const all = (t: number, ok: (q: Vec3) => boolean, how: 'every' | 'some' = 'every') => [0, 1, 2][how](k => ok(Array.from(p.slice(3 * x[3 * t + k]!, 3 * x[3 * t + k]! + 3)) as Vec3));
+  const inBar = ([a, b]: Vec3) => Math.abs(a) <= long / 2 + eps && Math.abs(b) <= wide / 2 + eps;
+  const chosen = Uint8Array.from(mesh.source, (_, t) => Number(all(t, q => inBar(q) && q[2] > -eps) && all(t, q => q[2] > eps, 'some')));
+  const stays = chosen.map((yes, t) => Number(yes && all(t, q => q[0] < -long / 2 + eps)));
+  return { mesh, chosen, stays };
+}
+
 /**
  * A bar on a plate, held at one end, of random size, place and fineness, some with a pit from below or above that ends under the contact and
  * some with a post beside the bar. `thinMm`: the least material straight under or over the contact, `besideMm`: how near the post is, both from the sizes alone.
- * `open`: a slanted pit breaks out beside the bar and ends right there, so what is under it is the point of a wedge, not a wall; its `thinMm` says nothing.
  */
 export function gapCase({ Manifold: { cube } }: Engine, seed: number) {
   const next = random(seed), between = (a: number, b: number) => a + (b - a) * next(), pick = <T>(...list: T[]) => list[Math.floor(next() * list.length)]!;
   const long = between(8, 14), wide = between(1.2, 5), high = next() < 0.1 ? between(0.4, 1.1) : between(1.2, 4), plate = next() < 0.1 ? between(0.4, 1.1) : between(1.2, 4), kind = pick('plain', 'pit', 'pit', 'pit', 'post');
   let body = cube([long + between(2, 8), wide + between(2, 8), plate], true).translate([0, 0, -plate / 2]).add(cube([long, wide, high], true).translate([0, 0, high / 2]));
-  let thinMm = Math.min(plate, high), besideMm = Infinity, open = false, pit: object | undefined;
+  let thinMm = Math.min(plate, high), besideMm = Infinity, pit: object | undefined;
   if (kind === 'pit') {
     // The tip of the pit is a corner, an edge or a flat end; it lies anywhere under the contact, up to its very edge, well beyond the joint.
     const size = pick(0.05, 0.1, 0.4, 1), turn = pick(0, 0, between(5, 45)), under = next() < 0.6, left = between(0.05, 1.2), from = under ? plate : high;
@@ -23,7 +33,6 @@ export function gapCase({ Manifold: { cube } }: Engine, seed: number) {
       const tip = drill.trimByPlane([0, 0, 1], -Math.max(3, from)).translate([x, y, -left - reach]);
       body = body.subtract(under ? tip : tip.mirror([0, 0, 1]));
       thinMm = Math.min(thinMm, left);
-      open = turn > 0 && !under && wide / 2 - (y + size / 2 * Math.cos(turn * Math.PI / 180)) < 0.1;
       pit = { size, turn, under, x, y };
     }
   }
@@ -34,16 +43,10 @@ export function gapCase({ Manifold: { cube } }: Engine, seed: number) {
     const plateEnd = cube([size + 1, besideMm + size + 1, plate], true).translate([x, wide / 2 + (besideMm + size) / 2, -plate / 2]);
     body = body.add(plateEnd);
   }
-  const fine = pick(0, 0.3, 0.6), angle = pick(0, between(0, 360)), solid = (fine ? body.refineToLength(fine) : body), raw = solid.getMesh();
-  const mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts }), p = mesh.positions, x = mesh.indices, eps = 1e-4;
-  const all = (t: number, ok: (q: Vec3) => boolean, how: 'every' | 'some' = 'every') => [0, 1, 2][how](k => ok(Array.from(p.slice(3 * x[3 * t + k]!, 3 * x[3 * t + k]! + 3)) as Vec3));
-  const inBar = ([a, b]: Vec3) => Math.abs(a) <= long / 2 + eps && Math.abs(b) <= wide / 2 + eps;
-  const chosen = Uint8Array.from(mesh.source, (_, t) => Number(all(t, q => inBar(q) && q[2] > -eps) && all(t, q => q[2] > eps, 'some')));
-  // A tip that ends above z = 0 belongs to the bar, one that ends below it to the plate.
-  const stays = chosen.map((yes, t) => Number(yes && all(t, q => q[0] < -long / 2 + eps)));
+  const fine = pick(0, 0.3, 0.6), angle = pick(0, between(0, 360)), { mesh, chosen, stays } = gapModel(fine ? body.refineToLength(fine) : body, long, wide), p = mesh.positions;
   const [c, s] = [Math.cos(angle), Math.sin(angle)];
   for (let i = 0; i < p.length; i += 3) { const [a, b] = [p[i]!, p[i + 1]!]; p[i] = c * a - s * b; p[i + 1] = s * a + c * b; }
-  return { mesh, chosen, stays, thinMm, besideMm, open, told: { seed, kind, long, wide, high, plate, fine, thinMm, besideMm, pit } };
+  return { mesh, chosen, stays, thinMm, besideMm, told: { seed, kind, long, wide, high, plate, fine, thinMm, besideMm, pit } };
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
