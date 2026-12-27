@@ -17,6 +17,15 @@ export const inventoryDefaults = {
 } as const;
 
 /**
+ * What counts as a small part, which gets a flat back and no peg or pin of its own (packages/mesh/src/flatBack.ts; owner, 2026-12-27, after a
+ * figure of 100 mm was printed whose flowers, 9 mm wide, stood on a peg and a support holder). All of it has to be so: it covers at most
+ * `mostFootMm2`, is at most `mostHighMm` high and `mostSlender` times as high as what it covers is wide, and has at most `mostShare` of the
+ * volume of the model. Six real figures of 90 to 110 mm: flowers cover 54 to 78 mm2 and are 0.5 times as high as wide, a gem 8 to 12 mm2;
+ * a sleeve is 9.5 mm high, an arm 3 times as high as wide. NOT TESTED in print: only the flowers with the peg were printed.
+ */
+const SMALL_PART = { mostFootMm2: 150, mostHighMm: 8, mostSlender: 0.75, mostShare: 0.03 } as const;
+
+/**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
  * is a manufacturing dimension, and none is stored in a project.
  */
@@ -101,6 +110,8 @@ export const splitterDefaults = {
    * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
    */
   pegs: {
+    /** From layout 9 a part this small takes no peg or pin by itself: it is glued on flat. */
+    glued: SMALL_PART,
     /** Widths to choose from, the widest that fits first. */
     widthsMm: [6, 5, 4, 3] as const,
     /** How deep a peg goes into each part, times its width: the longest that fits first. */
@@ -536,6 +547,15 @@ export const splitterDefaults = {
     ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
+  smallPart: SMALL_PART,
+  /**
+   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 19). The seat is two layers of
+   * 0.2 mm deep at least, or there is none; the gap is that of the pegs. The rim is wider than the gap, so that the hole does not show.
+   * A cut that gives a small part a back of at least `enough` of what it covers, with at most `littleMm3` of support, is flat enough as it
+   * is: the rim alone, narrower than half a printed line, is counted as up to 4 mm3. Tried on the small parts of six real figures: first layers of 38 to 55 mm2 under flowers, as large as those made by hand. NOT TESTED in print.
+   */
+  flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, leastMm2: 5, leastShare: 0.35 },
+  flatEnough: { enough: 0.6, littleMm3: 4, /** So much of the back has to sit in the rest for it to line up there by itself. */ sits: 0.3 },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
    * (packages/mesh/src/unseen.ts, where each number is explained; cleanup 17). Tried on one real figure. NOT TESTED in print.

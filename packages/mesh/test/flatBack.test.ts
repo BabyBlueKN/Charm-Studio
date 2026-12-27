@@ -1,0 +1,145 @@
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { checkMesh, connect, cutAtPlane, cutFlatBack, isSmall, loadEngine, MeshError, pegParts, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import type { Local } from '../src/cut';
+import { movedIn } from '../src/flatBack';
+
+const D = splitterDefaults, sizes = { ...D.flatBack, gapMm: D.pegs.gapMm };
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+type Part = TriMesh & { source: Int32Array };
+const partOf = (m: Manifold): Part => { const g = m.getMesh(), c = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }); return { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) }; };
+const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+/** What of a model is skin of a thing on it: every triangle with its middle where `is` says. */
+const on = (m: Part, is: (c: Vec3) => boolean): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(is([0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]!, 0) / 3) as Vec3)));
+const far = (c: Vec3): number => Math.hypot(...c);
+const down = (way: Vec3): Vec3 => way.map((v) => -v) as Vec3;
+/** Lifted along its way by so much, how much of the part lies in the rest, mm3. */
+const meets = (part: TriMesh, rest: TriMesh, way: Vec3, by: number): number => solidOf(part).translate(way.map((v) => v * by) as Vec3).intersect(solidOf(rest)).volume();
+
+const HEAD = 20;
+/** A head with a flower on it, 9 mm wide, that stands a little off it: five round petals and a middle. It touches the head only in the middle. */
+function flower(): { model: Part; chosen: Uint8Array } {
+  const petal = engine.Manifold.sphere(1.7, 24), petals = Array.from({ length: 5 }, (_, i) => { const a = (2 * Math.PI * i) / 5; return petal.translate([2.8 * Math.cos(a), 2.8 * Math.sin(a), HEAD + 1.4]); });
+  const model = partOf(engine.Manifold.union([engine.Manifold.sphere(HEAD, 96), ...petals, engine.Manifold.sphere(1.9, 24).translate([0, 0, HEAD + 1.4])]));
+  return { model, chosen: on(model, (c) => far(c) > HEAD + 0.02) };
+}
+/** Everything a small part with a flat back has to be. */
+function sound(model: Part, chosen: Uint8Array): ReturnType<typeof cutFlatBack> & { up: ReturnType<typeof wayOf> } {
+  const cut = cutFlatBack(engine, model, chosen, sizes, D.smallPart), [part, rest] = cut.parts;
+  expect(cut.parts).toHaveLength(2);
+  expect(part!.chosen).toBe(true);
+  expect(cut.gates.passed).toBe(true);
+  for (const p of cut.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+  // It lies in the rest nowhere, neither in its place nor on its way out.
+  for (const by of [0, 0.3, 1, 3]) expect(meets(part!.mesh, rest!.mesh, cut.way, by)).toBeLessThan(0.02);
+  // All of the skin that was chosen is on it, and none of it on the rest.
+  const skin = (m: TriMesh & { source?: Int32Array }): number => m.source!.reduce((s, from, t) => s + (from >= 0 && chosen[from] ? triangleArea(m.positions, m.indices, t) : 0), 0);
+  let all = 0;
+  chosen.forEach((v, t) => { if (v) all += triangleArea(model.positions, model.indices, t); });
+  expect(skin(rest!.mesh)).toBeLessThan(0.05 * all);
+  // Its back is one plane: what lies on the plate is as large as said.
+  const up = wayOf(part!.mesh, down(cut.way), D.wayUp);
+  expect(up.contactMm2).toBeGreaterThan(0.85 * cut.backMm2);
+  return { ...cut, up };
+}
+
+describe('the flat back of a small part', () => {
+  it('lays a flower on a curved head flat: a back under its petals too, in a shallow seat, and nothing to support', () => {
+    const { model, chosen } = flower(), cut = sound(model, chosen);
+    expect(cut.way[2]).toBeGreaterThan(0.999);
+    // It touches the head in a spot of some 10 mm2; it lies on the plate with most of what it covers.
+    expect(cut.backMm2).toBeGreaterThan(0.6 * cut.footMm2);
+    expect(cut.up.supportMm3).toBeLessThan(D.flatEnough.littleMm3);
+    expect(cut.seatMm).toBeGreaterThan(0);
+    expect(cut.sits).toBeGreaterThan(D.flatEnough.sits);
+    // Seen from in front nothing of the hole shows: the head keeps its skin all round the flower.
+    const rest = cut.parts[1]!.mesh, covers = solidOf(model).trimByPlane([0, 0, 1], HEAD + 0.05).project(), hole = solidOf(model).subtract(solidOf(rest)).trimByPlane([0, 0, 1], 0).project();
+    expect(hole.subtract(covers).area()).toBeLessThan(0.1);
+  });
+
+  it('goes on one way only: turned by half a petal it does not go into its seat', () => {
+    const { model, chosen } = flower(), { parts: [part, rest] } = cutFlatBack(engine, model, chosen, sizes, D.smallPart);
+    expect(solidOf(part!.mesh).rotate([0, 0, 36]).intersect(solidOf(rest!.mesh)).volume()).toBeGreaterThan(1);
+    // By a fifth of a turn this one, with five petals alike, fits again.
+    expect(solidOf(part!.mesh).rotate([0, 0, 72]).intersect(solidOf(rest!.mesh)).volume()).toBeLessThan(0.05);
+  });
+
+  it('lays a button on a skirt flat, square to the slope it sits on', () => {
+    const skirt = engine.Manifold.cylinder(30, 25, 12, 96), at: Vec3 = [(25 + 12) / 2, 0, 15], slope = Math.atan2(13, 30), out: Vec3 = [Math.cos(slope), 0, Math.sin(slope)];
+    const button = engine.Manifold.cylinder(3, 2.5, 2.5, 32, true).rotate([0, 90 - (slope * 180) / Math.PI, 0]).translate(at), model = partOf(skirt.add(button));
+    const cut = sound(model, on(model, (c) => { const r = 25 - (13 / 30) * c[2]; return c[2] > 1 && c[2] < 29 && Math.hypot(c[0], c[1]) > r + 0.03; }));
+    expect(cut.way[0] * out[0] + cut.way[2] * out[2]).toBeGreaterThan(0.99);
+    expect(cut.backMm2).toBeGreaterThan(0.6 * Math.PI * 2.5 ** 2);
+    expect(cut.up.supportMm3).toBeLessThan(D.flatEnough.littleMm3);
+  });
+
+  it('lays a thin leaf flat that touches what is under it only in the middle, and glues it on where no seat has room', () => {
+    const leaf = engine.Manifold.sphere(1, 48).scale([6, 2.2, 0.6]).translate([0, 0, HEAD + 0.3]), model = partOf(engine.Manifold.sphere(HEAD, 96).add(leaf)), chosen = on(model, (c) => far(c) > HEAD + 0.02 && c[2] > HEAD - 1.5 && Math.abs(c[0]) < 6.1);
+    const cut = sound(model, chosen);
+    expect(cut.backMm2).toBeGreaterThan(0.5 * cut.footMm2);
+    expect(cut.up.supportMm3).toBeLessThan(D.flatEnough.littleMm3);
+    // On a wall of 1 mm there is no room for a seat: the back is flat on the flat wall.
+    const wall = partOf(engine.Manifold.cube([60, 60, 1], true).add(engine.Manifold.cylinder(1.5, 3, 3, 48).translate([0, 0, 0.4]))), glued = sound(wall, on(wall, (c) => c[2] > 0.51));
+    expect(glued.seatMm).toBe(0);
+    // No hole: only what the seam itself took, which the tilt of the plane by a degree or two makes a tenth of a millimetre at the most.
+    expect(volume(glued.parts[1]!.mesh)).toBeGreaterThan(3600 - 0.15 * Math.PI * 9);
+  });
+
+  it('takes no arm, no ring and nothing large for a small part', () => {
+    const body = engine.Manifold.cube([30, 30, 40], true), arm = partOf(body.add(engine.Manifold.cylinder(18, 4, 4, 48).rotate([0, 90, 0]).translate([14, 0, 0])));
+    const refused = (m: Part, is: (c: Vec3) => boolean): string => { try { cutFlatBack(engine, m, on(m, is), sizes, D.smallPart); } catch (e) { if (e instanceof MeshError) return e.code; } return 'cut'; };
+    expect(refused(arm, (c) => c[0] > 15.01)).toBe('bad-pick');
+    const band = partOf(engine.Manifold.cylinder(40, 4, 4, 64).add(engine.Manifold.cylinder(3, 5, 5, 64).translate([0, 0, 20])));
+    expect(refused(band, (c) => c[2] > 19.99 && c[2] < 23.01 && Math.hypot(c[0], c[1]) > 4.02)).not.toBe('cut');
+    // As measured on real figures of 90 to 110 mm: flowers and a gem are small, sleeves, arms and heads are not.
+    const small = (footMm2: number, highMm: number, share = 0.005): boolean => isSmall({ footMm2, highMm, share }, D.smallPart);
+    expect([small(65, 3.9), small(78, 2.9), small(8, 0.8), small(12, 2)]).toEqual([true, true, true, true]);
+    expect([small(95, 9.5), small(30, 16.5), small(466, 15.6), small(50, 7), small(100, 5, 0.2)]).toEqual([false, false, false, false, false]);
+  });
+
+  it('draws an outline further in and out with its points in order, and says so where nothing is left', () => {
+    const square: [number, number][] = [[0, 0], [2, 0], [4, 0], [4, 2], [4, 4], [2, 4], [0, 4], [0, 2]], size = (r: [number, number][]): number => r.reduce((s, a, i) => { const b = r[(i + 1) % r.length]!; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+    const inner = movedIn(engine, square, 0.5)!;
+    expect(inner).toHaveLength(8);
+    expect(size(inner)).toBeCloseTo(9, 1);
+    expect(size(movedIn(engine, square, -0.5)!)).toBeGreaterThan(20);
+    expect(movedIn(engine, square, 2.1)).toBeNull();
+  });
+});
+
+describe('the connector of a joint, by how both parts print', () => {
+  const cutOff = (m: Manifold, z: number): Local[] => cutAtPlane(engine, partOf(m), { normal: [0, 0, 1], point: [0, 0, z] }).parts.map((p) => p.mesh as Local);
+  /** Each part stands as it did, but the upper ones lie on their cut face. */
+  const stand = (): Vec3 => [0, 0, -1];
+
+  it('gives a button that a straight cut took off no peg: it is glued on flat, unless a peg is chosen, which then stands on the large part', () => {
+    const parts = cutOff(engine.Manifold.cube([40, 40, 20], true).add(engine.Manifold.cylinder(7, 5, 5, 48).translate([0, 0, 9])), 10.2), small = volume(parts[0]!) < volume(parts[1]!) ? 0 : 1;
+    const joint = pegParts(engine, parts, D.pegs, [], { down: stand }).joints[0]!;
+    expect(joint).toMatchObject({ why: 'small', prints: 'flat', pegs: [] });
+    expect(joint.posts ?? joint.pins ?? joint.taper).toBeUndefined();
+    const chosen = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
+    expect(chosen.posts?.[0]?.on).toBe(1 - small);
+    expect(chosen.prints).toBe('up');
+    // Put on the small part by hand, it lifts it off the plate, and the list can say so.
+    const lifted = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => ({ mode: 'pin', on: small }) }).joints[0]!;
+    if (lifted.pins) expect(lifted.prints).toBe('lifts');
+  });
+
+  it('leaves the peg of a limb and of a head, and a model kept with layout 8 as they were', () => {
+    const neck = engine.Manifold.cylinder(30, 5, 5, 48), head = engine.Manifold.union([engine.Manifold.cube([40, 30, 30], true), neck, engine.Manifold.sphere(12, 64).translate([0, 0, 36])]), arm = engine.Manifold.cube([40, 40, 40], true).add(engine.Manifold.cylinder(18, 4, 4, 48).translate([0, 0, 19]));
+    for (const parts of [cutOff(head, 22), cutOff(arm, 20.5)]) {
+      const { joints: [now], parts: made } = pegParts(engine, parts, D.pegs, [], { down: stand }), before = pegParts(engine, parts, D.pegs, [], { down: stand, layout: 8 });
+      expect(now!.why).toBeNull();
+      expect(now!.posts).toHaveLength(1);
+      expect(now!.posts).toEqual(before.joints[0]!.posts);
+      expect(now!.prints).toBeDefined();
+      expect(before.joints[0]!.prints).toBeUndefined();
+      expect(made.map((m) => volume(m))).toEqual(before.parts.map((m) => volume(m)));
+    }
+    const button = cutOff(engine.Manifold.cube([40, 40, 20], true).add(engine.Manifold.cylinder(7, 5, 5, 48).translate([0, 0, 9])), 10.2), kept = pegParts(engine, button, D.pegs, [], { down: stand, layout: 8 }).joints[0]!;
+    expect(kept.why).toBeNull();
+    expect(kept.posts).toHaveLength(1);
+  });
+});

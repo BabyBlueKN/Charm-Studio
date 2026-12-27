@@ -15,8 +15,10 @@ import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, sav
 import { isMagnet, type JoinKind } from './recipe';
 
 type Joint = Joined['joints'][number];
-const D = splitterDefaults.pegs;
-const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none' } as const;
+const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
+const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on' } as const;
+/** Why this connector, by what it does to the printing of the two parts. */
+const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'so both parts lie flat', lifts: 'needs support' } as const;
 /** Shapes a peg had in splits from before; they are kept, and not offered any more. */
 const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
 
@@ -29,10 +31,20 @@ function kindNow(s: Pick<ModelState, 'pegs'>, j: Joint): JoinKind | null {
 /** The one that all joints have, or null. Those that need none of their own do not count. */
 function kindOfAll(s: ModelState, joints: readonly Joint[]): JoinKind | null {
   if (!s.pegs.on) return 'none';
-  const kinds = new Set(joints.filter((j) => j.why !== 'held' && j.why !== 'seated').map((j) => kindNow(s, j)));
+  const kinds = new Set(joints.filter((j) => j.why !== 'held' && j.why !== 'seated' && j.why !== 'small').map((j) => kindNow(s, j)));
   return kinds.size > 1 ? null : kinds.size ? [...kinds][0]! : s.pegs.joints ? null : (s.pegs.all ?? 'peg');
 }
-function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string): string {
+/** The flat back that a small part got with its cut, in words; null for any other seat. */
+function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
+  const clean = j.why === 'seated' ? parts.find((p) => j.between.includes(p.key) && p.clean?.connectors.some((c) => c.flat))?.clean : undefined, flat = clean?.connectors.find((c) => c.flat)?.flat;
+  if (!clean || !flat) return null;
+  return `Flat back${flat === 'seat' ? ' in a shallow seat' : ' to glue on'}, ${(clean.supportMm3 ?? 0) <= D_FLAT.littleMm3 ? 'prints without support' : 'needs little support'}`;
+}
+function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
+  const said = baseLine(j, len, name), flat = flatWords(j, parts);
+  return flat ?? (j.why === 'small' ? (j.prints ? 'Glued on flat, no support under it' : 'Small, so it is glued on without a peg') : j.prints && (j.built || j.peg) ? `${said}, ${PRINTS[j.prints]}` : said);
+}
+function baseLine(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string): string {
   if (j.built) return `On ${name(j.built.on)}: ` + (j.built.kind === 'taper' ? `taper, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'one' : j.built.count} ${j.built.kind === 'pin' ? 'round pin' : 'square peg'}${j.built.count === 1 ? '' : 's'}, ${len(j.built.widthMm, 1)} wide`);
   if (j.peg) return `${j.pegs === 1 ? 'One' : j.pegs} loose ${SHAPES[j.peg.shape]}${j.pegs === 1 ? '' : 's'}, ${len(j.peg.widthMm, 1)} wide`;
   return j.why === 'seated' ? 'Its own taper, made with the cut' : `None: ${NONE_HERE[j.why ?? 'no-room']}`;
@@ -82,7 +94,7 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
             <li key={key} className={open ? 'on' : ''}>
               <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
                 <span>{name(j.between[0])} and {name(j.between[1])}</span>
-                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name)}{hand ? ' · set for this joint' : ''}</small>
+                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name, s.now.parts)}{hand ? ' · set for this joint' : ''}</small>
               </button>
               {open && <JointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} name={name} />}
             </li>
@@ -111,11 +123,13 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
       <ConnectorPictures value={kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onChoose={choose} />
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
-          {own ? <p className="hint">Its own taper was made with the cut, and it needs no other connector.</p>
+          {own ? <p className="hint" data-testid="joint-own">{flatWords(j, s.now.parts) ?? 'Its own taper was made with the cut, and it needs no other connector'}.</p>
             : sliders ? <JoinSliders key={sliders} of={key} kind={sliders} made={made} hand={hand ?? {}} smaller={ready ? j.smaller : undefined} disabled={blocked} testId={`joint-${sliders}`} /> : null}
           {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
-          {ready && !own && !j.built && !j.peg && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
+          {ready && !own && !j.built && !j.peg && j.why === 'small' && <p className="hint" role="status" data-testid="joint-small">A small part lies flat to print and is glued on. A peg would lift it off the plate.</p>}
+          {ready && !own && !j.built && !j.peg && j.why !== 'small' && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
           {j.smaller && made && <SmallerNote smaller={j.smaller} ask={made} />}
+          {ready && j.prints === 'lifts' && <p className="hint" role="status" data-testid="joint-lifts">With this one {name(j.built!.on)} cannot lie flat, so it needs support when it is printed.</p>}
           {ready && j.made?.props && !holdsItUp(s, j.made.on) && <p className="hint" role="status" data-testid="joint-props">Leaning like this it needs support when it is printed.</p>}
         </>
       )}

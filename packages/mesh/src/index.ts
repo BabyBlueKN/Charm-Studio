@@ -8,14 +8,15 @@ export { partPicture, place, type Look, type PartPicture, type Placement } from 
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
 export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
-export { cutObject, cutPull, type Deeper, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
+export { cutFlatBack, cutObject, cutPull, type Deeper, type FlatCutOut, type ObjectCut, type ObjectPart, type ObjectStage, type PullCut } from './object';
 export { type PullSizes } from './pull';
+export { isSmall, type FlatBack, type FlatBackSizes, type PartSize, type SmallSizes } from './flatBack';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFace, type TaperShape, type TaperSizes } from './builtIn';
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
 export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
-export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
+export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Prints, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
 export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
@@ -30,7 +31,7 @@ export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes }
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, crumbsIn, pullsIn, cuffsIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { asSaved, CLEANUP, crumbsIn, pullsIn, cuffsIn, flatsIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';

@@ -168,7 +168,7 @@ const CALM_MM = 0.15, CALM_ROUNDS = 10;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The place on a closed line nearest to `q`: how far along, counted in its points. */
-function alongLine(line: readonly (readonly number[])[], q: readonly number[]): number {
+export function alongLine(line: readonly (readonly number[])[], q: readonly number[]): number {
   let best = 0, least = Infinity;
   line.forEach((a, i) => {
     const b = line[(i + 1) % line.length]!, dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, f = Math.max(0, Math.min(1, ((q[0]! - a[0]!) * dx + (q[1]! - a[1]!) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(q[0]! - a[0]! - f * dx, q[1]! - a[1]! - f * dy);
@@ -177,13 +177,13 @@ function alongLine(line: readonly (readonly number[])[], q: readonly number[]): 
   return best;
 }
 /** Places round a closed line of `count` points, one after the other: none goes back behind the one before it. */
-function onward(spots: readonly number[], count: number): number[] {
+export function onward(spots: readonly number[], count: number): number[] {
   let last = spots[0]!;
   const end = last + count;
   return spots.map((s) => (last = Math.min(end, last + Math.max(0, ((((s - last) % count) + count * 1.5) % count) - count / 2))));
 }
 /** A closed line in `count` even steps. */
-function evenly(line: readonly (readonly [number, number])[], count: number): [number, number][] {
+export function evenly(line: readonly (readonly [number, number])[], count: number): [number, number][] {
   const long = line.map((a, i) => { const b = line[(i + 1) % line.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]); }), all = long.reduce((a, b) => a + b, 0);
   let k = 0, done = 0;
   return Array.from({ length: count }, (_, i) => {

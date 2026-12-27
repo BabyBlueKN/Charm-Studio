@@ -30,6 +30,13 @@ describe('words for a clean split', () => {
     expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Taper · stands on it with no support');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: 4, seat: true })).toBe('No connector: no room behind it · flat seat to lie on');
   });
+  it('says that a small part got a flat back, and whether it sits in a seat', () => {
+    const flat = (how: 'seat' | 'glue', supportMm3: number): Parameters<typeof connectorLine>[0] => ({ ...plug, supportMm3, connectors: [{ ...plug.connectors[0]!, kind: 'seat', flat: how }] });
+    expect(connectorLine(flat('seat', 0))).toBe('Flat back in a shallow seat · stands on it with no support');
+    expect(connectorLine(flat('glue', 2))).toBe('Flat back to glue on · needs next to no support, under 0.01 cm³');
+    expect(cleanWords([flat('seat', 0)], true, true, 0, null)).toBe('Split off. The small part got a flat back, so it lies flat to print.');
+    expect(holdsItself(flat('glue', 0))).toBe(true);
+  });
   it('tells what happened after the split', () => {
     expect(cleanWords([plug], true, true, 0, null)).toBe('Split off. The hidden sides are filled and the object got a taper to stand on.');
     expect(cleanWords([{ ...plug, filled: false }], true, true, 1, null)).toBe('Split off. The object got a taper to stand on. One object lies in the surface, so it was left as cut.');
