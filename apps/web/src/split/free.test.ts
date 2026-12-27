@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, loadEngine, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, connect, loadEngine, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { freeJob, TouchFinder } from './freeJob';
 import { PickJob } from './pickJob';
 import { freeSizes, readRecipe, uncutSteps, type FreeThing } from './recipe';
@@ -102,6 +102,19 @@ describe('colours where it came free', () => {
     expect(count(plain.mesh!, '185,95,95')).toBeGreaterThan(1000);
     expect(count(clean.mesh!, '185,95,95')).toBeLessThan(10);
     expect(count(clean.mesh!, '40,180,60')).toBe(count(plain.mesh!, '40,180,60'));
+  }, 60_000);
+  it('gives a strip that ran over the edge back to what it lies on, in the colour of that', async () => {
+    // Away from the joint the red of the bar runs 0.9 mm out over the plate, and was chosen with the bar.
+    const { positions: p, indices: x } = mesh, ran = Uint8Array.from(colours), on = unpackChoice(mesh, thing(-5).object);
+    const mid = (m: TriMesh, t: number): number[] => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0));
+    for (let t = 0; t < on.length; t++) {
+      const [a, b, c] = mid({ positions: p, indices: x }, t) as Vec3;
+      if (Math.abs(c) < 1e-6 && a > -2 && Math.max(a - 6, Math.abs(b + 5) - 2) < 0.9) { ran.set([220, 40, 40], 3 * t); on[t] = 1; }
+    }
+    const object = packChoice(mesh, on), { joined } = finder.joinAt(object, [-5.9, -5, 20], down)!, r = await freeJob(mesh, [{ name: 'Bar', object, joined }], freeSizes(0.4), ran);
+    expect(r.results).toEqual([null]);
+    const { source } = r.mesh!, red = [...source.keys()].filter((t) => { const [a, , c] = mid(r.mesh!, t) as Vec3, s = source[t]!; return ran[3 * (s < 0 ? -2 - s : s)] === 220 && Math.abs(c) < 0.01 && a > -3; });
+    expect(red).toHaveLength(0);
   }, 60_000);
 });
 
