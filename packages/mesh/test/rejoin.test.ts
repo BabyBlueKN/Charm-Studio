@@ -26,6 +26,11 @@ describe('rejoin', () => {
     // The skin tells the triangle of the model it was.
     again.source.forEach((s, t) => { if (s >= 0 && t % 37 === 0) for (let k = 0; k < 3; k++) expect(Math.hypot(...[0, 1, 2].map((j) => again.positions[3 * again.indices[3 * t + k]! + j]!))).toBeLessThan(20.001); });
   });
+  it('takes cuts made one after another as one', () => {
+    const top = cut(ball, 2, 12), side = cut(top.left, 0, 11), back = cut(side.left, 1, 10), again = rejoin(engine, ball, [{ before: top.left, left: [side.left] }, { before: side.left, left: [back.left] }]);
+    expect(volume(again)).toBeCloseTo(volume(ball) - volume(side.piece) - volume(back.piece), 1);
+    expect(edges(again.indices).shells).toBe(1);
+  });
   it('gives the whole back when nothing stays', () => { expect(volume(rejoin(engine, ball, []))).toBeCloseTo(volume(ball), 1); });
   it('takes a whole part out that came loose without a cut', () => {
     const top = cut(ball, 2, 12);

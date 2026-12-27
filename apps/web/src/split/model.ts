@@ -3541,6 +3541,12 @@ export async function toRecut(): Promise<{ again: number; of: number } | null> {
   const { cut } = aside, out = await changedOf(cut, plan);
   return { again: plan.items.filter((i) => i.on && out.has(i.id)).length + cut.plan.items.filter((i) => i.on && out.has(i.id) && !plan.items.some((n) => n.on && n.id === i.id)).length, of: plan.items.filter((i) => i.on).length };
 }
+const LOOSE = /loose pieces/;
+/** The parts that stay which touch one that is cut again. */
+async function heldBy(cut: PlanCut, out: ReadonlySet<string>, now: Shown): Promise<string[]> {
+  const of = (key: string): string | undefined => cut.steps.find((s) => s.pieces.some((p) => p !== s.at && (key === p || key.startsWith(`${p}.`))))?.id, links = await ask((a) => a.links(now.parts.map((p) => p.key)));
+  return [...new Set(links.flatMap(({ between: [a, b] }) => { const x = of(a), y = of(b); return [x && out.has(x) ? y : undefined, y && out.has(y) ? x : undefined]; }))].filter((id): id is string => !!id && !out.has(id));
+}
 /** Cuts again only what the corrections changed; the other parts stay to the last bit. When that fails the parts from before stay. One step to undo. */
 export async function recutPlan(): Promise<void> {
   const plan = get().plan, me = session;
@@ -3556,16 +3562,17 @@ export async function recutPlan(): Promise<void> {
   const kept = Object.fromEntries(ASIDE.map((k) => [k, get()[k]])) as Aside, now = kept.now, under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`);
   const rename = (): void => { for (const s of cut.steps) if (!out.has(s.id)) for (const p of s.pieces.slice(0, 1)) { const key = get().now.parts.find((q) => under(q.key, p))?.key, name = fixed.items.find((i) => i.id === s.id)?.name; if (key && name && get().names[key] !== name) renamePart(key, name); } };
   if (!out.size) { rename(); cutsOf.set(keysOf(get().now), { ...cut, plan: fixed }); toast('Nothing changed, so nothing was cut again.'); return; }
-  const first = cut.steps.find((s) => out.has(s.id)), stays = cut.steps.filter((s) => !out.has(s.id)), items = fixed.items.filter((i) => out.has(i.id));
+  let first = cut.steps.find((s) => out.has(s.id)), stays = cut.steps.filter((s) => !out.has(s.id));
   const back = (why: string): void => { set({ ...IDLE, ...kept, busy: null, splitting: null }); keep(); set({ problem: `${why} The parts are as they were before.` }); };
   /** The whole plan anew, when the parts that stay cannot be kept apart from the others. */
   let all = false, part = plan.part;
-  if (first) {
-    const root = cut.again ? plan.part : first.at, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
+  for (let wider = false; first;) {
+    const from: PlanCutStep = first;
+    const root = cut.again ? plan.part : from.at, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
     const parts = now.parts.filter((p) => under(p.key, root) && !stays.some((s) => off(s, p.key))), mine = parts.map((p) => p.key), leaf = largest(parts.filter((p) => !cut.steps.some((s) => off(s, p.key)))) ?? largest(parts);
     if (!leaf) all = true;
     else {
-      const gaps = stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(first) && under(s.at, root))).map((s) => [s.at, ...s.left]);
+      const gaps = stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(from) && under(s.at, root))).map((s) => [s.at, ...s.left]);
       cutting = me;
       set({ busy: 'Joining what is cut again…' });
       try {
@@ -3576,15 +3583,26 @@ export async function recutPlan(): Promise<void> {
       } catch (e) {
         if (me !== session) return;
         if (stops(e)) return back(e instanceof Error ? e.message : 'It could not be cut again.');
+        // It sits in a part that stays, as an eye in a face: then that one is cut again as well, not all of them.
+        const more = wider || !LOOSE.test(e instanceof Error ? e.message : '') ? [] : await heldBy(cut, out, now).catch(() => []);
+        if (me !== session) return;
+        if (more.length) {
+          for (const id of more) out.add(id);
+          first = cut.steps.find((s) => out.has(s.id));
+          stays = cut.steps.filter((s) => !out.has(s.id));
+          wider = true;
+          continue;
+        }
         all = true;
       } finally {
         if (cutting === me) cutting = -1;
         if (me === session) set({ busy: null });
       }
     }
+    break;
   }
   if (all) set({ ...IDLE, now: cut.before, past: [...kept.past], future: [], selected: plan.part, busy: null });
-  const todo = all ? fixed.items : items, wanted = todo.filter((i) => i.on && cut.steps.some((s) => s.id === i.id));
+  const todo = all ? fixed.items : fixed.items.filter((i) => out.has(i.id)), wanted = todo.filter((i) => i.on && cut.steps.some((s) => s.id === i.id));
   let made: PlanCut | null = null;
   if (todo.some((i) => i.on)) {
     set({ plan: { ...fixed, part, items: todo, most: Math.max(fixed.most, get().now.parts.length + todo.length + 1), walk: undefined, cut: undefined, after: null } });
