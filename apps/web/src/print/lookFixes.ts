@@ -33,7 +33,7 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
   if (subject.startsWith('model ')) return (row, plate) => {
     const part = partOf(row, model.now.parts, keyOf), key = part?.key;
     if (row.kind === 'waste') return splitOrder === 'layers' && model.now.parts.length > 1 ? apart(plate, () => chooseOrder('plates')) : null;
-    if (row.kind === 'hot') return (row.fault?.part && post?.(row.fault.part.id)) ?? null;
+    if (row.kind === 'hot') return (row.fault?.part?.id ? post?.(row.fault.part.id) : null) ?? null;
     if (row.fault?.piece && row.fault.small) {
       const way = part && (model.lay.hand?.[part.key] ?? (model.lay.on ? model.lay.goal : undefined) ?? 'own');
       // Only where that is not how it lies already.

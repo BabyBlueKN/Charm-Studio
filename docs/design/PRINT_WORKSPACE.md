@@ -377,7 +377,7 @@ Found on the way and put right: our own support, which is a part to the slicer, 
 
 **Time:** on top of reading 0.1 to 0.4 s for a cookie set (up to 144,000 lines) and 1.8 to 2.8 s for the largest plate of a figure (1,000,000 to 1,430,000 lines; up to 4.2 s while other work ran), all in the worker.
 
-**Not covered:** support that stands on the skin of a part (only what lies on support is looked at); how hard the slicer's support holds; parts of a design whose skin is not known; the name of a part where its outline does not match the page's; curling, warping and stringing.
+**Not covered:** support that stands on the skin of a part (only what lies on support is looked at); how hard the slicer's support holds; parts of a design whose skin is not known; a part that the page calls otherwise than the file: it goes by the name in the file (its label, `labels.ts`), without a button; curling, warping and stringing.
 
 ## Supports that leave no marks (2026-12-24)
 

@@ -73,7 +73,7 @@ export function looksOf(p: ShownPlate, own = false): LookRow[] {
   return rows.sort((a, b) => b.grade - a.grade || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.much - a.much).map(({ much: _, ...r }) => r);
 }
 /** The part that a row is about, never by its name: a figure has two eyes. */
-export const partOf = <P extends { key: string }>(row: Pick<LookRow, 'fault'>, parts: readonly P[], keyOf?: (part: string) => string | undefined): P | undefined => { const key = row.fault?.part && keyOf?.(row.fault.part.id); return key === undefined ? undefined : parts.find((p) => p.key === key); };
+export const partOf = <P extends { key: string }>(row: Pick<LookRow, 'fault'>, parts: readonly P[], keyOf?: (part: string) => string | undefined): P | undefined => { const key = row.fault?.part?.id ? keyOf?.(row.fault.part.id) : undefined; return key === undefined ? undefined : parts.find((p) => p.key === key); };
 export interface Held { row: LookRow; plate: ShownPlate; name: string; key: string }
 /** What holds up a file: what may spoil the print or a place, the worst first. A blemish or a waste does not: a warning that comes each time is not read. */
 export const holdsUp = (plates: readonly { key: string; name: string; sliced: ShownPlate }[], own?: boolean): Held[] =>

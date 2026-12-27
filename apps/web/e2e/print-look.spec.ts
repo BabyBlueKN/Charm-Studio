@@ -22,7 +22,7 @@ async function host(page: Page): Promise<Host> {
     const q = r.request(), path = new URL(q.url()).pathname;
     if (path.endsWith('/stop')) return r.fulfill({ json: { state: 'stopped', of: 1, plates: [] } });
     if (q.method() === 'POST') { h.sent++; return r.fulfill({ status: 202, json: { job: JOB } }); }
-    if (path.endsWith('/1')) { const body = Buffer.from(h.code); return r.fulfill({ body, headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } }); }
+    if (path.endsWith('/1')) { /* The first object of the file, by the number our files give it. */ const body = Buffer.from(h.code.replace(/label id: 10$/gm, 'label id: 1001')); return r.fulfill({ body, headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } }); }
     return r.fulfill({ json: h.state ?? { state: 'done', of: 1, plates: [{ plate: 1, bytes: 1, ...(h.words.length && { words: h.words }) }] } });
   });
   return h;

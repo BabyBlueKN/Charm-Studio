@@ -16,6 +16,8 @@ describe('what is done about them', () => {
     const parts = [{ key: 'left', name: 'Eye' }, { key: 'right', name: 'Eye' }], keyOf = (n: string) => ['right', 'left'][Number(n)], at = (id: string) => partOf({ fault: fault({ part: { id, name: 'Eye' } }) }, parts, keyOf)?.key;
     expect([at('0'), at('1'), at('7')]).toEqual(['right', 'left', undefined]);
     expect(partOf({ fault: fault({ part: null }) }, parts, keyOf)).toBeUndefined();
+    // The file's own name for something the page does not have: no part, and not the first one.
+    expect(at('')).toBeUndefined();
   });
   it('a file waits for what may spoil the print or a place, on any plate, the worst first; not for a blemish', () => {
     const on = (key: string, ...faults: Fault[]) => ({ key, name: key, sliced: plate({ faults }) });
