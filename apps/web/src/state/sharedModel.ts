@@ -18,6 +18,7 @@ import { openedDesign } from './designs';
 import { handPlaced } from './placement';
 import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, untouched, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
+import { takeOver, takesOf, type Takes } from './ownSettings';
 import { onlyIn, ownTab, ownWorkspace, roomForDesign, showTab, tabOfProject, useTabs } from './tabs';
 import { useUiMode } from './uiMode';
 import { withDetails } from './wording';
@@ -184,21 +185,23 @@ const bothNow = (): readonly unknown[] => {
   return [docStore.project, docStore.project.id, docStore.loadEpoch, useTabs.getState().active, openingNow(), sourceNow(), stampOf(steps), now, names, name];
 };
 /** What a hand-over may take out of the design: the parts it brought there itself, with how far each was moved since. */
-interface Place { base: Both; by: Vec3[] }
-/** Null when the design has to stay as it is: something was changed there too, or what went to the 3D Splitter was not only a model but also a shape, a text or a group. */
-function placeIn(p: Project, link: Link, keys: readonly string[]): Place | null {
+interface Place { base: Both; by: Vec3[]; takes: Takes[] }
+/**
+ * Null when the design has to stay as it is: something was changed there too, or what went to the 3D Splitter was not only a model but also a
+ * shape, a text or a group. 'own' when only what a part has of its own, such as print settings, cannot go over to the new ones.
+ */
+function placeIn(p: Project, link: Link, keys: readonly string[]): Place | 'own' | null {
   const { base } = atThatTime(link, p), roots = base.sent.map((x) => p.nodes[x.id]);
   if (base.source !== sourceNow() || roots.some((n) => n?.kind !== 'mesh' || !p.rootIds.includes(n.id))) return null;
-  // Several that became one there: it can only take the place of all of them while they are alike, and still have the names they went with.
-  if (base.sent.some((x, i) => { const n = roots[i]!, k = base.sent.findIndex((y) => y.key === x.key), first = roots[k]!; return base.sent.filter((y) => y.key === x.key).length > 1 && (n.name !== x.name || n.visible !== first.visible || n.locked !== first.locked); })) return null;
   const by = untouched(p, base.sent, base.parts) ? placesOf(p, base.sent, keys) : null;
-  return by && { base, by };
+  const takes = by && takesOf(p, base.sent, keys);
+  return by && (takes ? { base, by, takes } : 'own');
 }
 /**
  * The one place where parts from the 3D Splitter come into a design. `then`: what was on both sides when their making began. Only when
  * that is all still so do they replace the ones before (`place`); else they get a design of their own, and the one there stays.
  */
-function bringIn(made: { project: Project; ids: string[] }, keys: readonly string[], then: readonly unknown[], place: Place | null): boolean {
+function bringIn(made: { project: Project; ids: string[] }, then: readonly unknown[], place: Place | null): boolean {
   const { project, ids } = made, now = bothNow(), into = then.every((v, i) => v === now[i]) ? place : null;
   if (!into) {
     roomForDesign();
@@ -209,16 +212,18 @@ function bringIn(made: { project: Project; ids: string[] }, keys: readonly strin
   }
   const p = docStore.project, gone = new Set(into.base.sent.map((x) => x.id));
   ids.forEach((x, i) => {
-    const n = project.nodes[x]!, was = p.nodes[into.base.sent.find((q) => q.key === keys[i])?.id ?? ''];
+    const n = project.nodes[x] as MeshNode;
     n.transform.position = n.transform.position.map((v, k) => v + into.by[i]![k]!) as typeof n.transform.position;
-    if (was) Object.assign(n, { visible: was.visible, locked: was.locked });
+    takeOver(n, into.takes[i]!);
     handPlaced.add(x); // the parts of a split touch each other: not laid apart as parts just added are
   });
+  const needed = new Set(ids.flatMap((x) => { const n = project.nodes[x] as MeshNode; return [n.filamentId, ...(n.paint?.colours.map((c) => c.filamentId) ?? [])]; }));
   docStore.transact('Show the model as it is in the 3D Splitter', (d) => {
     for (const x of gone) delete d.nodes[x];
     d.rootIds = [...d.rootIds.filter((x) => !gone.has(x)), ...ids];
     for (const x of ids) d.nodes[x] = project.nodes[x] as (typeof d.nodes)[string];
-    d.printing.filaments = project.printing.filaments;
+    // A filament that was only added for a colour that has one already is not needed.
+    d.printing.filaments = project.printing.filaments.filter((f) => p.printing.filaments.some((g) => g.id === f.id) || needed.has(f.id));
   });
   useApp.setState({ selection: [] });
   return true;
@@ -259,7 +264,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     if (view) viewportRef.current?.setCameraView(view);
     return;
   }
-  const then = bothNow(), had = docStore.project, place = link && !waiting ? placeIn(had, link, keys) : null;
+  const then = bothNow(), had = docStore.project, may = link && !waiting ? placeIn(had, link, keys) : null, place = may === 'own' ? null : may;
   const bodies = await bodiesNow();
   if (!bodies || !still()) return instead();
   // A name given in the 3D Editor stays, unless the part has another one here since.
@@ -272,10 +277,12 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
   if (!mine()) return;
   const { project, ids, read } = made;
   ids.forEach((x, i) => { const n = project.nodes[x] as MeshNode; knownSize(n, read[i]!.size); knownMark(n, read[i]!.mark); });
-  const sent = named.map(({ key }, i) => sentOf(key, project.nodes[ids[i]!]!, project)), shapes = !!link?.sent.some(isExact);
+  const came = named.map(({ key }, i) => sentOf(key, project.nodes[ids[i]!]!, project)), shapes = !!link?.sent.some(isExact), alone = shapes || may === 'own';
   if (link) project.name = ownName(s.name);
-  const into = bringIn(made, keys, then, place);
-  if (!into && link) toast(`${shapes ? `“${s.name}” has shapes of its own in the 3D Editor, so it stays as it is` : `“${s.name}” was changed in both tabs`}. What the 3D Splitter has is here as “${project.name}”. ${shapes ? 'The other one is' : 'Your changes are'} in the tab beside it.`, 'info', 10_000);
+  const into = bringIn(made, then, place);
+  if (!into && link) toast(`${alone ? `“${s.name}” has ${shapes ? 'shapes' : 'settings'} of its own in the 3D Editor, so it stays as it is` : `“${s.name}” was changed in both tabs`}. What the 3D Splitter has is here as “${project.name}”. ${alone ? 'The other one is' : 'Your changes are'} in the tab beside it.`, 'info', 10_000);
+  // Where they stood when they came, and all else as it is now, with what they took over.
+  const sent = came.map((x) => ({ ...sentOf(x.key, docStore.project.nodes[x.id]!, docStore.project), at: x.at }));
   onlyIn('editor');
   // Another model was opened meanwhile: what came is what was shown when one left, and belongs to no model that is open.
   if (openingNow() === opening) {

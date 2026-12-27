@@ -15,6 +15,8 @@
 - Nothing is lost when both tabs were changed: the design in the 3D Editor stays in its own tab, and the split comes in one beside it.
   Undo in the 3D Editor, names given in the 3D Splitter, a mirror and a filament colour go along too.
 - Holes, groups, texts and shapes of one's own beside a model stay in the design whatever comes back from the 3D Splitter.
+- Supports, brim, seam, ironing and chosen filaments of a model go over to its pieces after a split. When several models have different ones,
+  the design stays as it is and the split comes in a tab beside it.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
   wrongly. Recipes without a turn are as they were.

@@ -28,8 +28,14 @@ Each side is compared with it, never with the other side:
 hand-over brought there or took along, by their recorded ids. Just before, it looks again: the same design at the same step, the same opening,
 file, steps and names as when the work began. If anything differs, or if a shape, a text or a group of one's own went along with the
 model, the design stays as it is, and the parts come in a tab beside it as "Toy (2)". Holes and hidden parts are never taken along nor out.
-Several models of a design become one in the 3D Splitter: what comes back takes the place of all of them, unless one was renamed, hidden or
-locked since; then it comes beside them. A model that is opened again is read once, so what is compared is what is opened.
+Several models of a design become one in the 3D Splitter: what comes back takes the place of all of them, unless one was renamed since; then
+it comes beside them. A model that is opened again is read once, so what is compared is what is opened.
+
+**What a part has of its own.** `ownSettings.ts` has one list of every field of a mesh part, and what becomes of it. Hidden, locked, supports,
+brim, seam and ironing go over to the new parts, also to each piece of a part that was cut, and each colour keeps the filament it was given.
+When several parts became one and do not have the same, nobody can say which is right: the design stays and the split comes beside it. The
+same goes for print settings of an opened file and for extra shaping, which hold only for the triangles they were made for. A new field that
+nobody decided about does not compile, fails a test, and until then counts as one that cannot go over.
 
 Undo in the Editor brings back parts of an earlier record, and that one is then what is compared with. Moves between the tabs come one
 after the other, and a later one ends the work of the one before.

@@ -105,6 +105,60 @@ function savedMeanwhile(w: Win): void {
 /** The model a second time in the design, beside it. */
 const again = (w: Win): string => w.doc.commands.duplicate(w.app.docStore, [doc(w).rootIds[0]!], [80 * doc(w).rootIds.length, 0, 0])[0]!;
 
+type Mesh = Extract<Project['nodes'][string], { kind: 'mesh' }>;
+const SETTINGS = ['support', 'brim', 'seam', 'ironing', 'filePrint'] as const;
+const settingsOf = (n: Project['nodes'][string]): string => JSON.stringify(SETTINGS.map((k) => (k === 'support' && n[k] === 'off' ? null : n[k] ?? null)));
+const PLAIN = JSON.stringify(SETTINGS.map(() => null));
+
+describe('what the fourth review found', () => {
+  const tree = { support: 'tree', brim: 'ears', seam: 'back', ironing: 'top' } as const;
+  const set = (w: Win, ids: string[], own: Partial<Mesh>): void => void w.app.docStore.transact('Settings', (d) => { for (const id of ids) Object.assign(d.nodes[id]!, own); });
+  for (const [how, change] of [['cut', (w: Win) => cut(w, 0.3)], ['resized', async (w: Win) => { await w.model.resizeModel(40, 0); await rest(w); }]] as const) for (const which of [0, 1]) {
+    it(`two models, number ${which + 1} with print settings of its own, ${how}: the design stays with them`, async () => {
+      const w = await openWindow();
+      await toy(w);
+      await go(w, 'editor');
+      again(w);
+      const was = doc(w).rootIds, id = was[which]!;
+      set(w, [id], tree);
+      await go(w, 'splitter');
+      await change(w);
+      await go(w, 'editor');
+      alike(inEditor(doc(w)), await inSplitter(w));
+      const stays = (await kept(w)).find((p) => p.nodes[id])!;
+      expect(stays.rootIds).toEqual(was);
+      expect(stays.nodes[id]).toMatchObject(tree);
+      expect(w.app.useApp.getState().toasts.some((t) => t.text.includes('has settings of its own'))).toBe(true);
+    });
+  }
+  it('with the same settings on all, what comes back has them', async () => {
+    const w = await openWindow();
+    await toy(w);
+    await go(w, 'editor');
+    again(w);
+    const was = doc(w).rootIds, design = doc(w).id;
+    set(w, [...was], tree);
+    await go(w, 'splitter');
+    await cut(w, 0.3);
+    await go(w, 'editor');
+    expect(doc(w).id).toBe(design);
+    expect(doc(w).rootIds.length).toBeGreaterThan(1);
+    for (const id of doc(w).rootIds) { expect(was).not.toContain(id); expect(doc(w).nodes[id]).toMatchObject(tree); }
+  });
+  it('settings given to one model while the 3D Splitter has it are on both its halves', async () => {
+    const w = await openWindow();
+    await toy(w);
+    await go(w, 'editor');
+    const design = doc(w).id;
+    set(w, [doc(w).rootIds[0]!], tree);
+    await go(w, 'splitter');
+    await cut(w, 0.3);
+    await go(w, 'editor');
+    expect(doc(w).id).toBe(design);
+    expect(doc(w).rootIds.map((id) => settingsOf(doc(w).nodes[id]!))).toEqual(doc(w).rootIds.map(() => settingsOf(tree as unknown as Mesh)));
+  });
+});
+
 describe('what the third review found', () => {
   for (const [how, change] of [['cut', (w: Win) => cut(w, 0.3)], ['resized', async (w: Win) => { await w.model.resizeModel(40, 0); await rest(w); }]] as const) {
     it(`two models of the 3D Editor, ${how} in the 3D Splitter, come back once`, async () => {
@@ -325,8 +379,10 @@ describe('any order of steps', () => {
       const roll = dice(order + 1), told: string[] = [], windows = [await openWindow()], agreed = new Set<string>();
       // Designs with a change that the 3D Splitter has not been given, or that was not wanted there.
       const unsent = new Set<string>();
+      // Every part that was ever on screen, and each design as each window had it last: another window can have an older or a newer one.
+      const met = new Set<string>(), last = new Map<string, Project>();
       // What only shows after several steps in the right order comes first in some, so that it is not left to chance.
-      const first = [['to editor', 'mirror', 'to splitter', 'to editor', 'undo', 'to splitter meanwhile', 'to editor'], ['to editor', 'again', 'to splitter'], [], []][order % 4]!;
+      const first = [['to editor', 'mirror', 'to splitter', 'to editor', 'undo', 'to splitter meanwhile', 'to editor'], ['to editor', 'again', 'to splitter'], ['to editor', 'again', 'print settings', 'to splitter', 'size', 'to editor'], []][order % 4]!;
       const fail = (what: string): never => { throw new Error(`Order ${order}: ${what}\n${told.join(', ')}`); };
       try {
         await toy(windows[0]!);
@@ -353,6 +409,8 @@ describe('any order of steps', () => {
             if (meshes.length) {
               const id = meshes[roll(meshes.length)]!;
               can.push(['rename', () => w.doc.commands.rename(store, id, `Mine ${i}`)], ['mirror', () => { store.transact('Mirror', (d) => { const m = d.nodes[id]!.transform.mirror; m[0] = !m[0]; }); }], ['hide', () => { store.transact('Hide', (d) => { d.nodes[id]!.visible = !d.nodes[id]!.visible; }); }]);
+              const own = [{ support: 'tree' }, { brim: 'ears' }, { seam: 'back' }, { ironing: 'top' }, { filePrint: { object: '1', part: 0, tallMm: 60, aboveMm: 0 } }][roll(5)] as Partial<Mesh>;
+              can.push(['print settings', () => { store.transact('Settings', (d) => { Object.assign(d.nodes[id]!, own); }); }]);
               if (meshes.length < 3) can.push(['again', () => void w.doc.commands.duplicate(store, [id], [80 * meshes.length, 0, 0])]);
             }
             can.push(['undo', () => { store.undo(); }]);
@@ -397,7 +455,18 @@ describe('any order of steps', () => {
             }
           }
           // What a hand-over has brought into a design is known in the 3D Splitter.
-          const came = name === 'to editor' && tab === 'splitter' ? doc(w).rootIds.filter((id) => ![...before.designs.values()].some((d) => d.nodes[id])) : [];
+          const came = name === 'to editor' && tab === 'splitter' ? doc(w).rootIds.filter((id) => !met.has(id)) : [];
+          // Print settings go along, or their part stays.
+          const old = last.get(`${at} ${doc(w).id}`), gone = came.length && old ? Object.values(old.nodes).filter((n) => n.kind === 'mesh' && !doc(w).nodes[n.id]) : [];
+          const had = new Set(gone.map(settingsOf)), have = came.map((id) => settingsOf(doc(w).nodes[id]!));
+          if (gone.some((n) => n.kind === 'mesh' && n.filePrint)) fail('the settings of a file are gone');
+          for (const x of had) if (x !== PLAIN && !have.includes(x)) fail(`print settings ${x} are gone`);
+          if (had.size) for (const x of have) if (!had.has(x)) fail(`print settings ${[...had].join(' and ')} became ${x}`);
+          const here = name === 'second window' ? windows.length - 1 : at;
+          if (name === 'reload') for (const k of [...last.keys()]) if (k.startsWith(`${at} `)) last.delete(k);
+          for (const d of now.designs.values()) if (name === 'reload' || name === 'second window') last.set(`${here} ${d.id}`, d);
+          last.set(`${here} ${doc(w).id}`, doc(w));
+          for (const id of Object.keys(doc(w).nodes)) met.add(id);
           for (const id of came) agreed.add(seenAs(doc(w).nodes[id]!));
           if (came.length) alike(inEditor(doc(w), came), await inSplitter(w));
           // Nothing is there twice, and nothing passes for the same that is not.
