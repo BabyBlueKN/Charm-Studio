@@ -1785,7 +1785,7 @@ export async function touchModel(mark: HealMark): Promise<void> {
     if (cutting === me) cutting = -1;
   }
 }
-/** Keeps what was brushed as one step. False when nothing was. */
+/** Keeps what was brushed as one step, if anything was. False when it could not be. */
 export async function sculptModel(): Promise<boolean> {
   const s = get(), me = session, key = s.now.parts[0]?.key;
   if (!key || s.busy || !uncut(s)) return false;
@@ -1795,7 +1795,7 @@ export async function sculptModel(): Promise<boolean> {
   try {
     const sculpt = await ask((a) => a.sculptSteps());
     if (me !== session) return false;
-    if (!sculpt) { set({ busy: null }); return false; }
+    if (!sculpt) { set({ busy: null }); return true; }
     await make({ part: key, sculpt }, 0);
     if (me === session) done(key);
     return true;

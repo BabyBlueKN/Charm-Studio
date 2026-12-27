@@ -56,6 +56,14 @@ export class BrushSession {
   }
 
   begin(how: BrushHow): void { this.sculptor.dropStroke(); this.now = { how, dabs: [], last: null, held: null, by: [] }; }
+  /** Lets go of all that is protected, as a stroke of its own. Gives those points. */
+  clear(how: BrushHow): number[] {
+    this.begin({ ...how, kind: 'clear' });
+    const dab: Dab = [0, 0, 0, 0], points = this.sculptor.dab(this.plain(this.now!.how), dab);
+    this.now!.dabs.push(dab);
+    this.end();
+    return points;
+  }
   /** The pointer went on through these ways. Gives the points that moved. */
   to(eye: Vec3, ways: readonly Vec3[]): number[] {
     const { now } = this, moved: number[] = [];

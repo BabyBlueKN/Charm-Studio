@@ -24,6 +24,8 @@ export interface FoldSizes {
   times: number;
   /** A line is at least so long, mm; one where two colours meet too. */
   longMm: number;
+  /** A fold shorter than so many times the radius of a spot is a dent or a wrinkle in it, and is made smooth with it. */
+  wrinkle: number;
 }
 /** For each point: not held, on a fold, on a line between two colours. */
 export const FREE = 0, FOLD = 1, COLOUR = 2;
@@ -207,14 +209,31 @@ export function panelOf({ positions: p, indices: x }: TriMesh, near: Int32Array,
   return on;
 }
 
+/** How long each fold is: across the box round it. A wrinkle no longer than the brush is wide is brushed over, a seam is not. */
+export function foldLengths(p: Float32Array, { first, to }: Net, { held }: Pick<Folds, 'held'>): Float32Array {
+  const long = new Float32Array(held.length);
+  for (let s = 0; s < held.length; s++) {
+    if (!held[s] || long[s]) continue;
+    if (held[s] !== FOLD) { long[s] = Infinity; continue; }
+    const list = [s], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    long[s] = 1;
+    for (const v of list) {
+      for (let k = 0; k < 3; k++) { const q = p[3 * v + k]!; if (q < lo[k]!) lo[k] = q; if (q > hi[k]!) hi[k] = q; }
+      for (let j = first[v]!; j < first[v + 1]!; j++) { const o = to[j]!; if (held[o] === FOLD && !long[o]) { long[o] = 1; list.push(o); } }
+    }
+    const l = Math.sqrt((hi[0]! - lo[0]!) ** 2 + (hi[1]! - lo[1]!) ** 2 + (hi[2]! - lo[2]!) ** 2) || 1e-6;
+    for (const v of list) long[v] = l;
+  }
+  return long;
+}
 /**
  * What a smoothing leaves as it is, a 1 for each triangle: for spots all but the panels they lie in; without spots, as under a loop drawn round
  * more than one panel, only what lies on the lines, with a triangle on each side.
  */
-export function staysOf(mesh: TriMesh, near: Int32Array, { held }: Folds, spots: readonly { triangle: number; radiusMm: number }[] | null): Uint8Array {
+export function staysOf(mesh: TriMesh, near: Int32Array, { held }: Folds, spots: readonly { triangle: number; radiusMm: number }[] | null, long?: { long: Float32Array; wrinkle: number }): Uint8Array {
   const { indices: x } = mesh, stay = new Uint8Array(x.length / 3);
   if (!spots) return stay.map((_, t) => ((held[x[3 * t]!] ? 1 : 0) + (held[x[3 * t + 1]!] ? 1 : 0) + (held[x[3 * t + 2]!] ? 1 : 0) >= 2 ? 1 : 0));
   stay.fill(1);
-  for (const { triangle, radiusMm } of spots) panelOf(mesh, near, held, triangle, 2 * radiusMm).forEach((on, t) => { if (on) stay[t] = 0; });
+  for (const { triangle, radiusMm } of spots) panelOf(mesh, near, long ? held.map((h, v) => (long.long[v]! > long.wrinkle * radiusMm ? h : 0)) : held, triangle, 2 * radiusMm).forEach((on, t) => { if (on) stay[t] = 0; });
   return stay;
 }

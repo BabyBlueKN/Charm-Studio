@@ -43,7 +43,7 @@ for (const [name, m] of [['a fine one', whole(slab((x) => -0.5 * Math.abs(x)))],
 });
 it('says so when strokes belong to another model', async () => {
   const { d } = desk(whole(box(20, 20, 20)));
-  await expect(d.sculpt('0', { strokes: [{ kind: 'smooth', radiusMm: 3, strength: 1, dabs: [[99, 0, 0, 0]] }], folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4 }, sizes: {} as never })).rejects.toThrow('another model');
+  await expect(d.sculpt('0', { strokes: [{ kind: 'smooth', radiusMm: 3, strength: 1, dabs: [[99, 0, 0, 0]] }], folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4, wrinkle: 3 }, sizes: {} as never })).rejects.toThrow('another model');
 });
 it('is read back from a kept model only when nothing of it is damaged', () => {
   const sculpt = { strokes: [{ kind: 'smooth', radiusMm: 3, strength: 0.5, dabs: [[1, 0, 0, 5]] }, { kind: 'move', radiusMm: 3, strength: 1, free: true, dabs: [[1, 0, 0, 5]], by: [[0, 0, 1]] }], folds: { ...splitterDefaults.folds }, sizes: { ...splitterDefaults.brush.sizes } }, read = (s: unknown) => readRecipe({ version: 1, tallMm: 100, turns: 0, names: {}, cuts: [structuredClone({ part: '0', sculpt: s })] });

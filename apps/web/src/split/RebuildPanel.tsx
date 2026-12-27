@@ -21,7 +21,7 @@ const show = (was: boolean): void => { const r = get().review; if (r) set({ revi
 let back = false;
 export function RebuildStart() {
   const off = useModel((s) => !!s.busy || !s.health?.ready || !uncut(s)), button = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (back && (!document.activeElement || document.activeElement === document.body)) button.current?.focus(); back = false; }, []);
+  useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
   return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="rebuild-start" onClick={startRebuild}><SquareDashedMousePointer aria-hidden /> Rebuild a patch</button><HelpMark what="Rebuild a patch">For a crumpled place that no brush can save. It is taken out, and a smooth surface with clean colours grows over it from what is round it. You see before and after, and choose whether it stays.</HelpMark></div>;
 }
 

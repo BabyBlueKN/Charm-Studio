@@ -12,7 +12,7 @@ import type { PartData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** Points of the picture of the model, where they are now and the way the surface faces there. */
-export interface MovedPoints { at: Uint32Array; positions: Float32Array; normals: Float32Array; back: number; forth: number }
+export interface MovedPoints { at: Uint32Array; positions: Float32Array; normals: Float32Array; /** A 1 for each that is protected, and whether any point of the model is. */ kept: Uint8Array; some: boolean; back: number; forth: number }
 export interface SculptMade { part: PartData; movedMm: number; /** In how many places more the surface goes through itself. */ crossed: number }
 interface Tools {
   part: (key: string) => Mesh;
@@ -35,16 +35,17 @@ export function sculptDesk({ part, engine, paint, picture, keep, buffers }: Tool
     for (const v of points) for (let j = first[v]!; j < first[v + 1]!; j++) list.push([to[j]!, v]);
     // In order, so that they are sent on in as few pieces as can be.
     list.sort((a, b) => a[0] - b[0]);
-    const at = new Uint32Array(list.length), positions = new Float32Array(3 * list.length), normals = new Float32Array(3 * list.length);
+    const at = new Uint32Array(list.length), positions = new Float32Array(3 * list.length), normals = new Float32Array(3 * list.length), kept = new Uint8Array(list.length);
     list.forEach(([i, v], n) => {
       const w = sculptor.pointWay(v), l = Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) || 1;
       at[n] = i;
+      kept[n] = sculptor.kept[v]!;
       for (let k = 0; k < 3; k++) { positions[3 * n + k] = sculptor.positions[3 * v + k]!; normals[3 * n + k] = w[k]! / l; }
     });
-    return Comlink.transfer({ at, positions, normals, ...steps }, [at.buffer, positions.buffer, normals.buffer]);
+    return Comlink.transfer({ at, positions, normals, kept, some: sculptor.kept.includes(1), ...steps }, [at.buffer, positions.buffer, normals.buffer, kept.buffer]);
   }
   function stepsNow(): SculptStep['sculpt'] | null {
-    if (!open?.session.strokes.length) return null;
+    if (!open?.session.strokes.some(({ kind }) => kind !== 'protect' && kind !== 'clear')) return null;
     return { strokes: open.session.strokes as BrushStroke[], folds: { ...splitterDefaults.folds }, sizes: { ...splitterDefaults.brush.sizes }, ...(open.fineMm !== null && { fineMm: open.fineMm }) };
   }
   return {
@@ -66,6 +67,7 @@ export function sculptDesk({ part, engine, paint, picture, keep, buffers }: Tool
     sculptGo(how: BrushHow | null, eye: Vec3, ways: Vec3[], after: 'end' | 'drop' | null): MovedPoints | null {
       if (!open) return null;
       const { session } = open;
+      if (how?.kind === 'clear') return shown(session.clear(how));
       if (how) session.begin(how);
       const moved = session.to(eye, ways);
       if (after === 'drop') moved.push(...session.drop());

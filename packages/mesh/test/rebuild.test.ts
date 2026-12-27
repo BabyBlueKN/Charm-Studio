@@ -67,6 +67,13 @@ it('leaves a fold that runs across the loop, and takes the side with more of it'
   for (let v = 0; v < mesh.positions.length; v += 3) { const [x, y, z] = [mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!]; if (z > -12 && x > 0.3 && Math.hypot(x - 2.6, y) < 2) most = Math.max(most, Math.abs(z - roof(x))); }
   expect(most).toBeLessThan(0.08);
 });
+it('takes no colour from beyond a line of colours it ends at', () => {
+  const m = slab(() => 0), part = whole(m), kindOf = Int32Array.from(part.source, (t) => ([0, 1, 2].reduce((n, k) => n + m.positions[3 * m.indices[3 * t + k]!]!, 0) > 0 && m.indices[3 * t]! < m.top ? 1 : 0)), colours = Uint8Array.from([...kindOf].flatMap((k) => (k ? [70, 120, 200] : [240, 220, 180])));
+  const folds = foldsOf(m, netOf(m), splitterDefaults.folds, kindOf), stay = staysOf(m, neighboursOf(m.indices, m.positions.length / 3), folds, null), folded = Uint8Array.from(folds.held, (h) => (h === 1 ? 1 : 0));
+  const { mesh } = rebuildArea(engine, part, { loop: ring(2, 0, 3.5), stay, folded }, colours, (s) => kindOf[s]!), made = [...mesh.source].filter((s) => s < 0).map((s) => kindOf[likeOf(s)]);
+  expect(made.length).toBeGreaterThan(50);
+  expect(made).not.toContain(0);
+});
 it('leaves what is in front of the place alone', () => {
   // A plank over the slab, a millimetre above it, that reaches a little into the loop.
   const m = slab(() => 0), b = box(8, 8, 2), n = m.positions.length / 3, part = whole({ positions: Float32Array.from([...m.positions, ...Array.from(b.positions, (v, i) => v + [6, 0, 3][i % 3]!)]), indices: Uint32Array.from([...m.indices, ...Array.from(b.indices, (v) => v + n)]) });

@@ -136,3 +136,48 @@ test('it stops at the line of two colours, turns beside the model, and works by 
   await expect(page.getByTestId('sculpt-start')).toBeVisible();
   await expect(undo).toBeDisabled();
 });
+
+test('what is protected stays, and a patch is rebuilt, looked at before and after, and taken back or kept', async ({ page }) => {
+  await open(page, 'light');
+  const undo = page.getByTestId('undo'), at = await middle(page), drag = async (points: [number, number][]): Promise<void> => {
+    await page.mouse.move(at.x + points[0]![0], at.y + points[0]![1]);
+    await page.mouse.down();
+    for (const [x, y] of points.slice(1)) await page.mouse.move(at.x + x, at.y + y, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.move(5, 5);
+  };
+  await start(page);
+  const plain = await look(page);
+  await page.getByTestId('sculpt-protect').click();
+  await drag([[-50, 60], [50, 60]]);
+  await expect(page.getByTestId('sculpt-clear')).toBeEnabled({ timeout: 15_000 });
+  // It is shown in stripes, and all of it fits beside the model.
+  await expect.poll(async () => unlike(page, plain, await look(page))).toBeGreaterThan(300);
+  await fits(page);
+  await shot(page, 'protected');
+  await page.getByTestId('sculpt-clear').click();
+  await expect(page.getByTestId('sculpt-clear')).toHaveCount(0);
+  await expect.poll(async () => unlike(page, plain, await look(page))).toBeLessThan(30);
+  // Nothing of the shape changed: Done makes no step.
+  await page.getByTestId('sculpt-done').click();
+  await expect(page.getByTestId('sculpt-start')).toBeFocused({ timeout: 15_000 });
+  await expect(undo).toBeDisabled();
+  await page.getByTestId('rebuild-start').click();
+  await expect(page.getByTestId('rebuild-go')).toBeDisabled();
+  await drag(Array.from({ length: 17 }, (_, i) => [40 * Math.cos((i * Math.PI) / 8), -70 + 40 * Math.sin((i * Math.PI) / 8)]));
+  await expect(page.getByTestId('rebuild-chosen')).toContainText('wide chosen', { timeout: 30_000 });
+  await fits(page);
+  await shot(page, 'rebuild');
+  const before = await look(page);
+  await page.getByTestId('rebuild-go').click();
+  await expect(page.getByTestId('rebuild-keep')).toBeFocused({ timeout: 60_000 });
+  await fits(page);
+  expect(await unlike(page, before, await look(page))).toBeGreaterThan(300);
+  await page.getByTestId('rebuild-before').click();
+  await expect(page.getByTestId('rebuild-says')).toContainText('how it was before');
+  await page.getByTestId('rebuild-drop').click();
+  await expect(page.getByTestId('rebuild-start')).toBeFocused();
+  await expect(undo).toBeDisabled();
+  await page.getByTestId('redo').click();
+  await expect(undo).toBeEnabled({ timeout: 30_000 });
+});

@@ -1,7 +1,7 @@
 /** Brushes and the lines they stop at (folds.ts, brush.ts), on made-up surfaces whose right shape is known. */
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { COLOUR, FOLD, foldsOf, otherSide, netOf, Sculptor, volume, type BrushKind, type BrushStroke, type Dab, type TriMesh, type Vec3 } from '../src/index';
+import { BRUSHES, COLOUR, FOLD, foldsOf, otherSide, netOf, Sculptor, volume, type BrushKind, type BrushStroke, type Dab, type TriMesh, type Vec3 } from '../src/index';
 import { edges } from '../src/topology';
 import { TriTree } from '../src/tree';
 import { noise, slab } from './brushShapes';
@@ -139,4 +139,26 @@ it('finds the place on the other side', () => {
   const m = sphere(6, 32), tree = new TriTree(m.positions, m.indices), near = (q: Vec3, within: number) => { const [, t] = tree.near(...q, within); return t < 0 ? null : { triangle: t, at: q }; };
   expect(otherSide([0, 3, 1, Math.sqrt(26)], 0, 2, near)?.slice(1)).toEqual([-3, 1, Math.sqrt(26)]);
   expect(otherSide([0, 3, 1, 20], 0, 2, near)).toBeNull();
+});
+describe('what is protected', () => {
+  const m = slab((x, y) => 0.3 * noise(Math.round(x * 3), Math.round(y * 3), 4)), net = netOf(m), folds = { held: new Uint8Array(m.positions.length / 3), strong: new Float32Array(m.positions.length / 3) }, dab = (x: number): Dab => { let best = 0, d = Infinity; for (let t = 0; t < m.indices.length / 3; t++) { const v = m.indices[3 * t]!, w = Math.hypot(m.positions[3 * v]! - x, m.positions[3 * v + 1]!); if (v < m.top && w < d) { d = w; best = t; } } const v = 3 * m.indices[3 * best]!; return [best, m.positions[v]!, m.positions[v + 1]!, m.positions[v + 2]!]; };
+  it('stays to the last bit under every brush, is undone as a step, and can be let go', () => {
+    for (const kind of BRUSHES.filter((k) => k !== 'protect' && k !== 'clear')) {
+      const s = new Sculptor(m, net, folds, splitterDefaults.brush.sizes);
+      s.stroke({ kind: 'protect', radiusMm: 2, strength: 1, dabs: [dab(0)] });
+      const kept = [...s.kept.keys()].filter((v) => s.kept[v]);
+      expect(kept.length).toBeGreaterThan(30);
+      s.stroke({ kind, radiusMm: 4, strength: 1, dabs: [dab(0), dab(2.4)], ...(kind === 'move' && { by: [[0, 0, 1], [0, 0, 1]] as [number, number, number][] }) });
+      for (const v of kept) for (let k = 0; k < 3; k++) expect(s.positions[3 * v + k]).toBe(m.positions[3 * v + k]);
+      if (kind !== 'sharpen') expect(s.positions).not.toEqual(m.positions);
+      while (s.steps.back) s.step('back');
+      expect(s.kept.includes(1)).toBe(false);
+      s.step('forth');
+      expect([...s.kept.keys()].filter((v) => s.kept[v])).toEqual(kept);
+      s.stroke({ kind: 'clear', radiusMm: 1, strength: 1, dabs: [[0, 0, 0, 0]] });
+      expect(s.kept.includes(1)).toBe(false);
+      s.step('back');
+      expect([...s.kept.keys()].filter((v) => s.kept[v])).toEqual(kept);
+    }
+  });
 });

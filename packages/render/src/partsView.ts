@@ -263,17 +263,22 @@ export class PartsView {
 
   /**
    * Points of the skin of a part go to other places, while it is brushed: only these are sent to the graphics card. The numbers of its shape are
-   * changed with it, so it has to be a shape of its own. `at`: which points, in order.
+   * changed with it, so it has to be a shape of its own. `at`: which points, in order. `kept`: a 1 for each that is protected, shown in stripes.
    */
-  movePoints(id: string, at: Uint32Array, positions: Float32Array, normals: Float32Array): void {
+  movePoints(id: string, at: Uint32Array, positions: Float32Array, normals: Float32Array, kept?: Uint8Array): void {
     const s = this.shown.get(id);
     if (!s || !at.length) return;
-    for (const [name, to] of [['position', positions], ['normal', normals]] as const) {
-      const a = s.skin.geometry.getAttribute(name) as THREE.BufferAttribute, all = a.array as Float32Array;
-      for (let i = 0; i < at.length; i++) { const o = 3 * at[i]!; all[o] = to[3 * i]!; all[o + 1] = to[3 * i + 1]!; all[o + 2] = to[3 * i + 2]!; }
+    const g = s.skin.geometry, striped = g.hasAttribute('kept') || !!kept?.includes(1);
+    if (striped && !g.hasAttribute('kept')) {
+      g.setAttribute('kept', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count), 1, false));
+      stripeKept(s.skin.material);
+    }
+    for (const [name, to, w] of [['position', positions, 3], ['normal', normals, 3], ...(striped && kept ? [['kept', kept, 1] as const] : [])] as const) {
+      const a = g.getAttribute(name) as THREE.BufferAttribute, all = a.array as Float32Array;
+      for (let i = 0; i < at.length; i++) for (let k = 0; k < w; k++) all[w * at[i]! + k] = to[w * i + k]!;
       // Points near each other go in one piece: many small ones take longer than a few with some that did not move.
       let from = at[0]!, last = from, pieces = 0;
-      const send = (): void => { a.addUpdateRange(3 * from, 3 * (last - from + 1)); pieces++; };
+      const send = (): void => { a.addUpdateRange(w * from, w * (last - from + 1)); pieces++; };
       for (const v of at) { if (v - last > 2000 && pieces < 60) { send(); from = v; } last = v; }
       send();
       a.needsUpdate = true;
@@ -1671,6 +1676,15 @@ const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
   return g.boundingBox!;
 };
 
+/** What is protected (the numbers in `kept`) is drawn in stripes over its own colour. */
+function stripeKept(m: THREE.Material): void {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kept;\nvarying float vKept;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKept = kept;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKept;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vKept > 0.5) diffuseColor.rgb = mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) < 5.0 ? vec3(0.02, 0.09, 0.35) : mix(diffuseColor.rgb, vec3(1.0), 0.45);');
+  };
+  m.customProgramCacheKey = () => 'kept';
+  m.needsUpdate = true;
+}
 /** Screen colours to the linear light the shader works with, still one byte each. */
 const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
 export function linear(c: Uint8Array): Uint8Array {

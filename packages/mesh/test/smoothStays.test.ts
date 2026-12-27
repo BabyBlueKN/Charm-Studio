@@ -1,7 +1,7 @@
 /** Smoothing a spot that stops at folds and colour lines (`staysOf`). */
 import { beforeAll, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, foldsOf, loadEngine, neighboursOf, netOf, smoothArea, smoothSpots, staysOf, type Engine } from '../src';
+import { checkMesh, foldLengths, foldsOf, loadEngine, neighboursOf, netOf, smoothArea, smoothSpots, staysOf, type Engine } from '../src';
 import { slab } from './brushShapes';
 
 let engine: Engine;
@@ -35,4 +35,13 @@ it('leaves a colour line alone, and the lines under a loop drawn over more than 
   const { mesh } = smoothArea(engine, part, { loop, keepColours: true, stay: lines }), now = off(mesh.positions);
   expect(now.crest).toBe(off(m.positions).crest);
   expect(now.bump).toBeLessThan(0.12);
+});
+it('takes a short crease in the spot away, and keeps the long fold beside it', () => {
+  // A dent with a sharp bottom, 5 mm long, in a panel of the roof.
+  const dent = (x: number, y: number): number => -0.6 * Math.max(0, 1 - Math.abs(x - 3) / 0.9) * Math.max(0, 1 - (y / 2.5) ** 2), d = slab((x, y) => roof(x) + dent(x, y)), own = { positions: d.positions, indices: d.indices, source: part.source }, at = [{ triangle: nearest(4.2, 0), radiusMm: 4 }];
+  const folds = foldsOf(d, netOf(d), splitterDefaults.folds), deep = (p: Float32Array): number => { let most = 0; for (let v = 0; v < p.length; v += 3) if (p[v + 2]! > -15 && Math.abs(p[v]! - 3) < 0.9 && Math.abs(p[v + 1]!) < 2) most = Math.max(most, roof(p[v]!) - p[v + 2]!); return most; };
+  const { mesh } = smoothSpots(engine, own, { spots: at, keepColours: false, stay: staysOf(d, near, folds, at, { long: foldLengths(d.positions, netOf(d), folds), wrinkle: splitterDefaults.folds.wrinkle }) });
+  expect(deep(d.positions)).toBeGreaterThan(0.5);
+  expect(deep(mesh.positions)).toBeLessThan(0.15);
+  expect(off(mesh.positions).crest).toBe(off(d.positions).crest);
 });

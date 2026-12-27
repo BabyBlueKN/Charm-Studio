@@ -25,6 +25,8 @@ interface SculptState {
   mirror: boolean;
   back: number;
   forth: number;
+  /** Something is protected. */
+  some: boolean;
   /** The model as it is brushed; its numbers change as it goes. */
   shape: PartShape | null;
   /** The model before is looked at. */
@@ -32,7 +34,7 @@ interface SculptState {
   problem: string | null;
 }
 const { wideMm, strength } = splitterDefaults.brush;
-const CLOSED: SculptState = { open: false, opening: false, kind: 'smooth', wideMm, strength, stops: true, mirror: false, back: 0, forth: 0, shape: null, was: false, problem: null };
+const CLOSED: SculptState = { open: false, opening: false, kind: 'smooth', wideMm, strength, stops: true, mirror: false, back: 0, forth: 0, some: false, shape: null, was: false, problem: null };
 export const useSculpt = create<SculptState>(() => CLOSED);
 const { getState: get, setState: set } = useSculpt;
 /** The view, which shows the points that moved. */
@@ -55,7 +57,7 @@ function close(): void {
   turn++;
   jobs = [];
   leaving = false;
-  set({ open: false, opening: false, shape: null, was: false, back: 0, forth: 0, problem: null });
+  set({ open: false, opening: false, shape: null, was: false, back: 0, forth: 0, some: false, problem: null });
   useModel.setState({ handSteps: null });
   askModel((a) => a.sculptClose()).catch(() => undefined);
 }
@@ -93,7 +95,7 @@ function ask(job: Job | 'back' | 'forth'): void {
         const j = jobs.shift()!, p = await askModel((a) => (typeof j === 'string' ? a.sculptBack(j) : a.sculptGo(j.how, j.eye, j.ways, j.after)));
         if (mine !== turn || !p) continue;
         sculptView.move?.(p);
-        if (p.back !== get().back || p.forth !== get().forth) { set({ back: p.back, forth: p.forth }); useModel.setState({ handSteps: { back: p.back > 0, forth: p.forth > 0 } }); }
+        if (p.back !== get().back || p.forth !== get().forth || p.some !== get().some) { set({ back: p.back, forth: p.forth, some: p.some }); useModel.setState({ handSteps: { back: p.back > 0, forth: p.forth > 0 } }); }
       }
     } catch {
       if (mine === turn) set({ problem: 'That stroke could not be made. Undo it, and try a smaller brush.' });
@@ -106,6 +108,11 @@ export function sculptStroke(eye: Vec3, ways: Vec3[], when: 'down' | 'move' | 'u
   const { open, opening, shape, kind, wideMm, strength, stops, mirror, was } = get();
   if (!open || opening || !shape || leaving || was) return;
   ask({ how: when === 'down' ? { kind, radiusMm: wideMm / 2, strength, free: !stops, mirror } : null, eye, ways, after: when === 'up' ? 'end' : when === 'drop' ? 'drop' : null });
+}
+/** Lets go of all that is protected: a step to undo as well. */
+export function clearKept(): void {
+  const { open, some, wideMm } = get();
+  if (open && some && !leaving) ask({ how: { kind: 'clear', radiusMm: wideMm / 2, strength: 1, free: false, mirror: false }, eye: [0, 0, 0], ways: [], after: 'end' });
 }
 const step = (way: 'back' | 'forth'): boolean => {
   const s = get();

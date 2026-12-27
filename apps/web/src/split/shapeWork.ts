@@ -1,5 +1,5 @@
 /** In the worker: the folds and colour lines of a part, which smoothing a spot and the brushes stop at. */
-import { FOLD, foldsOf, likeOf, neighboursOf, netOf, staysOf, type Folds, type FoldSizes, type HealPaint, type Net, type TriMesh } from '@charm-studio/mesh';
+import { FOLD, foldLengths, foldsOf, likeOf, neighboursOf, netOf, staysOf, type Folds, type FoldSizes, type HealPaint, type Net, type TriMesh } from '@charm-studio/mesh';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** The colour of each triangle as a number, or null for a model without colours. */
@@ -29,6 +29,6 @@ export function linesOf(mesh: Mesh, paint: HealPaint | null, sizes: FoldSizes, h
 /** A 1 for each point on a fold, a line between colours is none. */
 export const foldedFor = (mesh: Mesh, paint: HealPaint | null, sizes: FoldSizes): Uint8Array => Uint8Array.from(linesOf(mesh, paint, sizes).folds.held, (h) => (h === FOLD ? 1 : 0));
 export function staysFor(mesh: Mesh, paint: HealPaint | null, sizes: FoldSizes, spots: readonly { triangle: number; radiusMm: number }[] | null): Uint8Array {
-  const { folds, near } = linesOf(mesh, paint, sizes);
-  return staysOf(mesh, near, folds, spots);
+  const { net, folds, near } = linesOf(mesh, paint, sizes);
+  return staysOf(mesh, near, folds, spots, spots ? { long: foldLengths(mesh.positions, net, folds), wrinkle: sizes.wrinkle } : undefined);
 }

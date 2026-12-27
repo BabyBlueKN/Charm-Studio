@@ -171,7 +171,7 @@ export function rebuildArea(engine: Engine, part: Local, { loop, stay, folded }:
   });
   for (const f of skin) { indices.push(...f); source.push(madeLike(0)); marks.push(FILL); }
   const open: Marked = { positions: fine.positions, indices: Uint32Array.from(indices), source: Int32Array.from(source), mark: Uint8Array.from(marks) }, areaMm2 = filled(open), around = stripAround(areaMm2);
-  return { ...renew(engine, part, finer(open, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, false, kinds), 'this place', folded), areaMm2 };
+  return { ...renew(engine, part, finer(open, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, false, kinds), 'this place', { folded }), areaMm2 };
 }
 
 /**
@@ -251,8 +251,8 @@ function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<numb
 }
 
 /** Makes the marked faces and the strip around them new, and checks what comes out. */
-function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string, folded?: ArrayLike<number>): RepairResult {
-  const patch = new Patch(marked, aroundMm, folded);
+function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string, fresh?: { folded?: ArrayLike<number> }): RepairResult {
+  const patch = new Patch(marked, aroundMm, fresh);
   for (let k = 0; k < ROUNDS; k++) {
     patch.even();
     patch.shape();
@@ -446,13 +446,14 @@ class Patch {
   /** The box of what is made new, as it was. */
   private readonly was: { lo: number[]; hi: number[] };
 
-  constructor(private readonly part: Marked, around: number, folded?: ArrayLike<number>) {
+  /** `fresh`: what is to be filled is a plain skin over a hole (`closeOver`), so all of it is made new, also a triangle with no point that may move. */
+  constructor(private readonly part: Marked, around: number, fresh?: { folded?: ArrayLike<number> }) {
     const { positions, indices: x, source, mark } = part, n = positions.length / 3;
     this.p = Array.from(positions);
     const near: number[][] = Array.from({ length: n }, () => []);
     for (let i = 0; i < x.length; i++) near[x[i]!]!.push((i / 3) | 0);
     const far = fromCut(part, around);
-    mark.forEach((m, t) => { if (m === KEEP) for (let k = 0; k < 3; k++) if (source[t] === -1 || folded?.[x[3 * t + k]!] !== 0) this.edgeAt.add(x[3 * t + k]!); });
+    mark.forEach((m, t) => { if (m === KEEP) for (let k = 0; k < 3; k++) if (source[t] === -1 || fresh?.folded?.[x[3 * t + k]!] !== 0) this.edgeAt.add(x[3 * t + k]!); });
     // A piece that lies in the strip altogether, such as a bead beside the cut, has nothing to carry on from: it stays.
     const seen = new Uint8Array(n);
     for (let v = 0; v < n; v++) if (far[v]! < Infinity && !seen[v]) {
@@ -474,6 +475,7 @@ class Patch {
       this.free.add(v);
       for (const t of near[v]!) this.gone[t] = 1;
     }
+    if (fresh) mark.forEach((m, t) => { if (m === FILL) this.gone[t] = 1; });
     let area = 0;
     const rim = new Set<number>(), lengths: number[] = [];
     this.gone.forEach((yes, t) => {

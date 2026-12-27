@@ -572,14 +572,14 @@ export const splitterDefaults = {
    * Lines that a repair does not run over (packages/mesh/src/folds.ts, where each number is explained; owner, 2026-12-26). Chosen on made-up
    * folds and on two figures of 150 mm, whose triangles are 0.3 to 0.4 mm. NOT TESTED on prints.
    */
-  folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4 },
+  folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4, wrinkle: 3 },
   /**
    * Brushes on the shape (packages/mesh/src/brush.ts explains `sizes`). A dab every `apartShare` of the half width. A model of larger triangles than
-   * `fineMm` is divided first, up to `mostTriangles`. `undoMost` strokes can be taken back while the tool is open.
+   * `fineMm` is divided first, up to `mostTriangles`. Every stroke can be taken back while the tool is open.
    */
   brush: {
     wideMm: 6, wideRangeMm: [1, 30] as const, wideStepMm: 0.5, strength: 0.5, strengthRange: [0.05, 1] as const, apartShare: 0.25, fineMm: 0.8, mostTriangles: 1_200_000, strokeMost: 4000, mostStrokes: 5000,
-    sizes: { rounds: 8, roundSteps: 6, keep: 0.9, lift: 0.04, crispWide: 1.6, crispCalm: 0.25, crispLeast: 0.2, crispMost: 0.5, mostPull: 1 },
+    sizes: { rounds: 8, roundSteps: 6, keep: 0.9, lift: 0.05, fade: 0.4, crisp: 0.01, crispMost: 0.012, crispMm: 0.8, crispSteps: 3, crispWide: 0.5, wrinkle: 4, mostPull: 1 },
   },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
   thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
