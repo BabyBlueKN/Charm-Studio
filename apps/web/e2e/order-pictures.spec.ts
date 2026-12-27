@@ -147,7 +147,8 @@ test('whose price it is, is asked beside a row that stays ticked', async ({ page
   await expect(row.getByTestId('stock-price')).toHaveValue('$12.00');
   if (OUT) await page.screenshot({ path: `${OUT}/price-answered.png` });
   // The sum of the line stays what it is when the number of rolls is put right.
-  await row.getByTestId('rolls-more').click();
+  // The row's own button; the fields below have one more for narrow windows, which is not shown here.
+  await row.getByTestId('rolls-more').first().click();
   await expect(row.getByTestId('stock-price')).toHaveValue('$8.00');
   await row.getByTestId('price-one').click();
   await expect(row.getByTestId('stock-price')).toHaveValue('$23.99');

@@ -378,7 +378,8 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
       r.item.price = each ? p.text : r.rollsAt === undefined ? priceOf(paid, r.item.rolls) : '';
       Object.assign(r, paid);
     }
-    else if (priced.length > read.length / 2) r.asks.push('No price could be read.');
+    // Beside others that have one: the line was not read well, and then its number of rolls may be wrong too.
+    else if (priced.length) r.unsure.push('No price could be read beside it. Check the number of rolls too.');
     out.push({ ...r, item: { ...r.item, bought, shop } });
   }
   return { rows: out, bought, shop, order };

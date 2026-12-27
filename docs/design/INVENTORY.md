@@ -51,7 +51,7 @@ One number of grams for each filament: whole rolls are full, the rest is the ope
 - Before anything is written, the whole result is checked with the same reader that opens it (`stock.ts`, `keep`). A list with more than 2000 filaments, or a filament with more than 99 rolls, is refused in plain words and nothing changes.
 - The last good list stays beside the new one in the browser. If the list cannot be read when the app opens, that one comes back and the page says so; the unreadable one is kept too, and never shown as an empty list.
 - A list of an older version can hold more than that (120 rolls of one filament, 2100 filaments). It is opened as it stands, nothing is cut, and a line over the list says what to put right. It can only become less, and until it fits it is not joined with the computer. The original stays beside it.
-- Reading, checking and writing is one piece of work under a lock over all windows of the browser (`alone`), and so are the saved prints that take from it. A row is changed on top of what it is by then: another column changed elsewhere stays, and the same one is not written over but said. Known limit: browsers have no locks on an address without https. There changes take turns only within one window, and two windows that change the list at the same moment can lose one of the changes. The hosted app has https, so the lock works there.
+- Reading, checking and writing is one piece of work under a lock over all windows of the browser (`alone`), and so are the saved prints that take from it. A row is changed on top of what it is by then: another column changed elsewhere stays, and the same one is not written over but said. A lock can reach another window before what was stored under it does, so each turn has a number, and the next one waits until that number has arrived (`turns.ts`); without it, one of 40 quick presses in two windows was lost once on GitHub. Known limit: browsers have no locks on an address without https. There changes take turns only within one window, and two windows that change the list at the same moment can lose one of the changes. The hosted app has https, so the lock works there.
 - "Undo" puts back only the rows of that change, and only those nobody changed since.
 - Of the removed rows the newest 5000 are remembered, enough for a phone that was off for a long time.
 - Two rolls with a different full weight (250 g and 1 kg) are two rows, since one row has one weight for a roll. So are two purchases with another price, day or shop, and what one picture shows as two orders. Pickers and the counter add them up. Two prices are the same when their texts are, or when both are one clear amount and nothing else ("$20" and "20.00 USD"); "1.234" or "$19.99 / 2" is not worked out, since a row too many does no harm and a lost price does. A price without a currency takes that of the same amount it is joined with, so another currency is another purchase. Fewer rolls set in a picker are taken from the first purchase, then from the next; each keeps its row and price, also at 0 rolls, and new rolls of a purchase go to its own row.
@@ -87,8 +87,9 @@ What is short is also said once over the save button. Saving is never stopped. O
 
 | Against the slicer | Before | Now |
 | --- | --- | --- |
-| Three plain shapes on the X2D, one after another (`estimate-check.ts`), 307 g | 107 g, 65 % too low | 279 g, 9 % too low |
-| The same, all together, 138 g | not run again | 128 g, 7 % too low |
+| Three plain shapes on the X2D, one after another (`estimate-check.ts`), with the orange filament on the second nozzle, 307 g | 107 g, 65 % too low | 279 g, 9 % too low |
+| The same as it is saved since 2026-12-27, with the white one there, which the estimate chooses: 113 g | | 110 g, 3 % too low |
+| The same shapes, all together, 138 g | not run again | 128 g, 7 % too low |
 | 86 plates of figures on the X2D, all together, each colour counted: one filament | 11 % too low in all | 6 % too low |
 | two filaments | 9 % too low | 7 % too low |
 | three or more | 29 % too low | 11 % too low |
@@ -117,7 +118,7 @@ Measured on 41 made-up pictures (shops, invoices, receipts, phone screenshots, d
 | Third set, at the first try | 5 of 14, with 2 wrong and not marked (put right since) |
 | Fourth set, at the first try | 6 of 7 |
 
-Of the 9 partly right, 7 lack only the shop, which is left empty and not said; 1 has no price (said), 1 a wrong number of rolls (marked). No filament, number of rolls or weight was wrong without a mark. 115 rows came out ticked. The later sets were counted before weight, day and shop were compared.
+Of the 9 partly right, 7 lack only the shop, which is left empty and not said; 1 has no price (said), 1 a wrong number of rolls (marked). No filament, number of rolls or weight was wrong without a mark. 115 rows came out ticked. GitHub's computer draws the letters otherwise: there it was 132 of 148, with one number of rolls wrong and not marked. That row had no price either, so a row without a price beside others that have one is now marked. The later sets were counted before weight, day and shop were compared.
 
 The first line is therefore not what to expect of a new shop: a layout it has not met can fail, and a wrong row without a mark cannot be ruled out. Real orders have not been measured. Known to fail: handwriting, small letters photographed at a strong angle, some accents, and "3 items" as a number of rolls. For those there is the second way.
 

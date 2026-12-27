@@ -41,6 +41,13 @@ describe('a picture of an order', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.unsure.length).toBeGreaterThan(0);
   });
+  it('marks a row without a price beside others that have one, since its number of rolls may be read wrong too', () => {
+    const order = (prices: readonly string[]) => readRows([['PLA Basic Blue', 'x 2'], ['PLA Matte Plum', 'x 2'], ['PLA Basic Red', 'x 1'], ['PETG HF Black', 'x 1']].map(([name, n], i) => line(60 * i, [[0, `Bambu Lab ${name} 1kg`], [700, n!], ...(prices[i] ? [[800, prices[i]] as [number, string]] : [])])), cat).rows.map((r) => r.unsure.length > 0);
+    expect(order(['$39.98', '', '', '$18.99'])).toEqual([false, true, true, false]);
+    expect(order(['$39.98', '', '', ''])).toEqual([false, true, true, true]);
+    // A packing slip has no prices at all.
+    expect(order([])).toEqual([false, false, false, false]);
+  });
   it('does not take a maker it does not know for Bambu Lab', () => {
     const [r] = readRows([line(0, [[0, 'Nordlicht PETG 1.75mm 1kg'], [700, 'Qty: 1'], [820, '$23.00']]), line(30, [[0, 'Color: Fjord Blue']])], cat).rows;
     expect(r!.item).toMatchObject({ brand: 'Nordlicht', colour: 'Fjord Blue' });
