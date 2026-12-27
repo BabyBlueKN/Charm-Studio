@@ -1,0 +1,371 @@
+/**
+ * Raised and sunken text on the surface of a model (docs/design/TEXT_ON_MODEL.md). The letters come as outlines in millimetres. They are laid
+ * on the skin by a flat map (`textOnMap`), cut into it (`textOnCut`), and lifted or let down square to the surface by the same height
+ * everywhere. The model itself is never changed: the result says which triangles go and which come in their place.
+ */
+import { TriTree } from './tree';
+import type { TriMesh, Vec3 } from './types';
+import { across, cornersOfFace, cross, dot, faceAt, faceNormal, flatMap, pointAt, sub, textFrame, textSurface, unit, weightsOn, type FlatBox, type FlatMap, type TextPlace, type TextSurface } from './textOnMap';
+import { LETTER, NoRoom, ringArea, SKIN, SkinCut, WALL, within, type Ring2, type Vec2 } from './textOnCut';
+
+export { textSurface, type TextPlace, type TextSurface } from './textOnMap';
+
+/** Numbers of `modelTextDefaults` (packages/defaults). */
+export interface TextOnSizes {
+  marginMm: number;
+  rounds: number;
+  most: number;
+  smoothMm: number;
+  /** Folds and bumps deeper than this are evened out under the letters, and up to `foldShare` of a letter, or `foldMm`, that can be done. */
+  roughMm: number;
+  foldMm: number;
+  foldShare: number;
+  creaseDeg: number;
+  sharpDeg: number;
+  sharpEdgeMm: number;
+  sharpShare: number;
+  stretch: number;
+  stretchShare: number;
+  coveredShare: number;
+  leastWallMm: number;
+}
+
+export interface TextOn extends TextPlace {
+  /** Outer rings counter-clockwise, x along the line and y up, 0, 0 at the place. */
+  regions: readonly { outer: Ring2; holes: readonly Ring2[] }[];
+  raised: boolean;
+  /** Over the skin. Where the skin is folded: over the highest folds, so that no letter sinks in; a sunken text is at least this deep. */
+  depthMm: number;
+  /** The height of a letter, mm: folds smaller than this do not bend the text. */
+  letterMm: number;
+  /** Laid on seen in a mirror: for a part that is shown mirrored, so that it reads the right way there. */
+  mirrored?: boolean;
+}
+
+/**
+ * What is wrong with a place. `no-room`: the surface ends or closes on itself under the text. `sharp`: it goes over a sharp edge or a tight
+ * bend. `through`: a sunken text would come out on the other side. Those three are not made. `stretched`, `covered` (the letters run into
+ * something beside them) and `thin` (little is left behind a sunken text) are made, and said.
+ */
+export type TextProblem = 'no-room' | 'sharp' | 'through' | 'stretched' | 'covered' | 'thin';
+export const TEXT_STOPS: readonly TextProblem[] = ['no-room', 'sharp', 'through'];
+
+export interface TextOnMade {
+  /** Triangles of the model that go, lowest first. */
+  drop: Uint32Array;
+  /** New points, numbered on from those of the model. */
+  points: Float32Array;
+  /** New triangles. */
+  faces: Uint32Array;
+  /** For each new triangle: the one of the model it lies on. */
+  from: Uint32Array;
+  /** For each new triangle: the number of the text whose letter it is part of, -1 for the skin around. The sides of sunken letters are skin. */
+  text: Int32Array;
+  problems: { text: number; problem: TextProblem }[];
+}
+
+export interface TextShown {
+  /** The letters alone, as they would stand on the model, or the shapes they would sink into. */
+  positions: Float32Array;
+  indices: Uint32Array;
+  /** A line round the text on the surface, x y z per point; the corners stand at `corners` in it: lower left, lower right, upper right, upper left. */
+  frame: Float32Array;
+  corners: [number, number, number, number];
+  problems: TextProblem[];
+}
+
+const DEG = Math.PI / 180;
+
+/** The outlines as the cut wants them. */
+function ringsOf({ regions, mirrored }: TextOn): Ring2[] {
+  const out: Ring2[] = [];
+  for (const g of regions) [g.outer, ...g.holes].forEach((r, i) => {
+    const ring: Vec2[] = [];
+    for (const [x, y] of r) { const q = ring[ring.length - 1], u = mirrored ? -x : x; if (!q || Math.hypot(q[0] - u, q[1] - y) > 2e-3) ring.push([u, y]); }
+    while (ring.length > 3 && Math.hypot(ring[0]![0] - ring[ring.length - 1]![0], ring[0]![1] - ring[ring.length - 1]![1]) <= 2e-3) ring.pop();
+    const a = ringArea(ring);
+    if (ring.length < 3 || Math.abs(a) < 1e-4) return;
+    out.push(a > 0 === (i === 0) ? ring : ring.reverse());
+  });
+  return out;
+}
+function boxOf(rings: readonly Ring2[]): FlatBox {
+  const min: [number, number] = [Infinity, Infinity], max: [number, number] = [-Infinity, -Infinity];
+  for (const r of rings) for (const p of r) for (let d = 0; d < 2; d++) { min[d] = Math.min(min[d]!, p[d]!); max[d] = Math.max(max[d]!, p[d]!); }
+  return { min, max };
+}
+
+/** The way the skin looks at the points under a text, evened out over `smoothMm`; edges of the model sharper than `creaseDeg` beside it do not count. */
+function normalsUnder(s: TextSurface, map: FlatMap, letter: ReadonlySet<number>, { smoothMm, creaseDeg }: TextOnSizes): Map<number, Vec3> {
+  const inMap = new Set(map.faces), use = new Set(letter), crease = Math.cos(creaseDeg * DEG), p = s.positions;
+  let edge = 0, many = 0;
+  for (const t of letter) { const c = cornersOfFace(s, t); edge += Math.hypot(...sub(pointAt(p, c[1]), pointAt(p, c[0]))); if (++many >= 2000) break; }
+  edge /= many || 1;
+  const rounds = Math.max(1, Math.min(30, Math.ceil((smoothMm / (edge || 1)) ** 2)));
+  let rim = [...letter];
+  for (let i = 0; i < Math.min(12, Math.ceil(smoothMm / (edge || 1)) + 2) && rim.length; i++) {
+    const more: number[] = [];
+    for (const t of rim) {
+      const c = cornersOfFace(s, t), n = unit(faceNormal(s, t));
+      for (let k = 0; k < 3; k++) { const o = across(s, t, c[k]!, c[(k + 1) % 3]!); if (o >= 0 && !use.has(o) && inMap.has(o) && dot(unit(faceNormal(s, o)), n) > crease) { use.add(o); more.push(o); } }
+    }
+    rim = more;
+  }
+  const out = new Map<number, Vec3>(), weight = new Map<number, number>(), beside = new Map<number, Set<number>>();
+  for (const t of use) {
+    const c = cornersOfFace(s, t), n = faceNormal(s, t), area = Math.hypot(...n), u = unit(n);
+    for (let k = 0; k < 3; k++) {
+      const a = pointAt(p, c[k]!), e = unit(sub(pointAt(p, c[(k + 1) % 3]!), a)), f = unit(sub(pointAt(p, c[(k + 2) % 3]!), a)), angle = Math.acos(Math.max(-1, Math.min(1, dot(e, f)))), was = out.get(c[k]!) ?? [0, 0, 0];
+      out.set(c[k]!, [was[0] + angle * u[0], was[1] + angle * u[1], was[2] + angle * u[2]]);
+      weight.set(c[k]!, (weight.get(c[k]!) ?? 0) + area);
+      let b = beside.get(c[k]!);
+      if (!b) beside.set(c[k]!, b = new Set());
+      b.add(c[(k + 1) % 3]!); b.add(c[(k + 2) % 3]!);
+    }
+  }
+  const ids = [...out.keys()], at = new Map(ids.map((v, i) => [v, i])), near: number[][] = ids.map((v) => [...beside.get(v)!].flatMap((o) => { const d = Math.hypot(...sub(pointAt(p, o), pointAt(p, v))), w = Math.exp(-((d / smoothMm) ** 2)) * weight.get(o)!; return w > 1e-6 * weight.get(v)! ? [at.get(o)!, w] : []; }));
+  let now = ids.map((v) => unit(out.get(v)!));
+  if (near.some((l) => l.length)) for (let r = 0; r < rounds; r++) {
+    const was = now;
+    now = ids.map((v, i) => {
+      const w = weight.get(v)!, n: Vec3 = [w * was[i]![0], w * was[i]![1], w * was[i]![2]], l = near[i]!;
+      for (let j = 0; j < l.length; j += 2) { const o = was[l[j]!]!, k = l[j + 1]!; n[0] += k * o[0]; n[1] += k * o[1]; n[2] += k * o[2]; }
+      return unit(n);
+    });
+  }
+  ids.forEach((v, i) => out.set(v, now[i]!));
+  return out;
+}
+
+/** What is wrong with the place, from the skin under the letters alone. */
+function look(s: TextSurface, map: FlatMap, cut: SkinCut, text: number, spot: (v: number) => Vec3, { depthMm, letterMm }: TextOn, sizes: TextOnSizes): TextProblem[] {
+  // Over folds the letters stand off the skin more or less by plan; only a skin that nearly stands on edge there, or folds too deep to even out, will not do.
+  const deepest = map.even ? depthMm + 2 * Math.max(sizes.foldMm, sizes.foldShare * letterMm) : Infinity;
+  const out: TextProblem[] = [], sharp = Math.cos((map.even ? 75 : sizes.sharpDeg) * DEG), turned = map.even ? 0 : 0.2, at = new Map(Array.from(map.faces, (t, i) => [t, i])), letter = new Set<number>();
+  let all = 0, bent = 0, stretched = 0;
+  for (const f of cut.faces) {
+    if (f.kind !== LETTER || f.text !== text) continue;
+    letter.add(f.from);
+    const under = [f.a, f.b, f.c].map((v) => spot(cut.lifted.get(v)!.under)) as [Vec3, Vec3, Vec3], over = [f.a, f.b, f.c].map(spot) as [Vec3, Vec3, Vec3];
+    const n = cross(sub(under[1], under[0]), sub(under[2], under[0])), m = cross(sub(over[1], over[0]), sub(over[2], over[0])), area = Math.hypot(...n);
+    if (!(area > 0)) continue;
+    all += area;
+    const skin = unit(faceNormal(s, f.from)), way = unit([over[0][0] - under[0][0], over[0][1] - under[0][1], over[0][2] - under[0][2]]);
+    if (Math.abs(dot(way, skin)) < sharp || dot(m, skin) < turned * area || Math.hypot(over[0][0] - under[0][0], over[0][1] - under[0][1], over[0][2] - under[0][2]) > deepest) bent += area;
+    const i = at.get(f.from);
+    if (i !== undefined && (map.stretch[2 * i]! > sizes.stretch || map.stretch[2 * i + 1]! < 1 / sizes.stretch)) stretched += area;
+  }
+  // A long edge of the model with letters on both sides is a real one; short ones are the roughness of a scanned or generated skin.
+  let edge = false;
+  for (const t of letter) {
+    const c = cornersOfFace(s, t);
+    for (let k = 0; k < 3 && !edge; k++) {
+      const o = across(s, t, c[k]!, c[(k + 1) % 3]!);
+      if (o > t && letter.has(o) && Math.hypot(...sub(pointAt(s.positions, c[k]!), pointAt(s.positions, c[(k + 1) % 3]!))) > sizes.sharpEdgeMm && dot(unit(faceNormal(s, t)), unit(faceNormal(s, o))) < sharp) edge = true;
+    }
+  }
+  if (edge || bent > sizes.sharpShare * all) out.push('sharp');
+  if (stretched > sizes.stretchShare * all) out.push('stretched');
+  return out;
+}
+
+/** Whether letters run into something beside them, or through the wall behind. Measured on the model within reach of the text. */
+function reach(s: TextSurface, cut: SkinCut, text: number, spot: (v: number) => Vec3, { raised, depthMm }: TextOn, sizes: TextOnSizes): TextProblem[] {
+  const ups = [...cut.lifted].filter(([, l]) => l.text === text), step = Math.max(1, Math.floor(ups.length / 1500)), marks = ups.filter((_, i) => i % step === 0).map(([v, l]) => [spot(l.under), spot(v)] as const);
+  if (!marks.length) return [];
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], deep = marks.map(([a, b]) => Math.hypot(...sub(a, b))), room = deep.reduce((a, b) => Math.max(a, b), 0) + sizes.leastWallMm + 0.5, p = s.positions, x = s.indices;
+  for (const m of marks) for (const q of m) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d]!, q[d]! - room); hi[d] = Math.max(hi[d]!, q[d]! + room); }
+  const near: number[] = [];
+  for (let t = 0; t < x.length; t += 3) {
+    let out = false;
+    for (let d = 0; d < 3 && !out; d++) { const a = p[3 * x[t]! + d]!, b = p[3 * x[t + 1]! + d]!, c = p[3 * x[t + 2]! + d]!; out = (a < lo[d]! && b < lo[d]! && c < lo[d]!) || (a > hi[d]! && b > hi[d]! && c > hi[d]!); }
+    if (!out) near.push(x[t]!, x[t + 1]!, x[t + 2]!);
+  }
+  const tree = new TriTree(p, Uint32Array.from(near));
+  let close = 0, through = 0, thin = 0;
+  for (const [i, [under, over]] of marks.entries()) {
+    if (raised) { if (tree.nearest(over[0], over[1], over[2], depthMm) < 0.6 * depthMm) close++; continue; }
+    const way = unit(sub(over, under)), from: Vec3 = [under[0] + 0.02 * way[0], under[1] + 0.02 * way[1], under[2] + 0.02 * way[2]];
+    let wall = Infinity;
+    tree.ray(from, way, (_t, d) => { if (d + 0.02 < wall && d > 0.03) wall = d + 0.02; }, room);
+    if (wall <= deep[i]! + 0.02) through++;
+    else if (wall < deep[i]! + sizes.leastWallMm) thin++;
+  }
+  const most = sizes.coveredShare * marks.length;
+  return close > most ? ['covered'] : through > most ? ['through'] : thin + through > most ? ['thin'] : [];
+}
+
+const nothing = (): Pick<TextOnMade, 'drop' | 'points' | 'faces' | 'from' | 'text'> => ({ drop: new Uint32Array(0), points: new Float32Array(0), faces: new Uint32Array(0), from: new Uint32Array(0), text: new Int32Array(0) });
+
+/** What `flatMap` needs of the sizes and the text. */
+const mapSizes = (t: TextOn, z: TextOnSizes) => ({ marginMm: z.marginMm, rounds: z.rounds, most: z.most, roughMm: z.roughMm, letterMm: t.letterMm });
+
+/**
+ * The faces of letters that stand on the evened skin need not have the triangles of the skin below: long thin ones there fold over in space.
+ * Each pair of neighbours is joined along the better diagonal (Delaunay). The rim stays, so what is closed stays closed.
+ */
+function fairFaces(cut: SkinCut, text: number, spot: (v: number) => Vec3): void {
+  const faces = cut.faces.filter((f) => f.kind === LETTER && f.text === text), at = new Map<number, Vec3>(), P = (v: number): Vec3 => { let p = at.get(v); if (!p) at.set(v, p = spot(v)); return p; };
+  const number = new Map<number, number>(), of = (v: number): number => { let k = number.get(v); if (k === undefined) number.set(v, k = number.size); return k; }, wide = 3 * faces.length + 1, key = (a: number, b: number): number => of(a) * wide + of(b);
+  const sides = new Map<number, number>(), todo: [number, number][] = [], corners = faces.map((f): Vec3 => [f.a, f.b, f.c]);
+  const enter = (t: number): void => { const c = corners[t]!; for (let k = 0; k < 3; k++) { sides.set(key(c[k]!, c[(k + 1) % 3]!), t); todo.push([c[k]!, c[(k + 1) % 3]!]); } };
+  const angle = (a: Vec3, o: Vec3, b: Vec3): number => { const p = sub(a, o), q = sub(b, o); return Math.atan2(Math.hypot(...cross(p, q)), dot(p, q)); }, square = (a: Vec3, b: Vec3, c: Vec3): Vec3 => cross(sub(b, a), sub(c, a));
+  corners.forEach((_, t) => enter(t));
+  for (let left = 40 * faces.length; todo.length && left > 0; left--) {
+    const [a, b] = todo.pop()!, t = sides.get(key(a, b)), o = sides.get(key(b, a));
+    if (t === undefined || o === undefined || t === o) continue;
+    const c = corners[t]!.find((v) => v !== a && v !== b)!, d = corners[o]!.find((v) => v !== a && v !== b)!;
+    if (c === d || sides.has(key(c, d)) || sides.has(key(d, c))) continue;
+    const [A, B, C, D] = [P(a), P(b), P(c), P(d)];
+    if (angle(A, C, B) + angle(A, D, B) <= Math.PI + 1e-3) continue;
+    // The two together must be a shape that has this diagonal inside it.
+    const n = square(A, B, C), m = square(B, A, D), way: Vec3 = [n[0] + m[0], n[1] + m[1], n[2] + m[2]];
+    if (!(dot(square(A, D, C), way) > 0) || !(dot(square(D, B, C), way) > 0)) continue;
+    sides.delete(key(a, b)); sides.delete(key(b, a));
+    corners[t] = [a, d, c]; corners[o] = [d, b, c];
+    enter(t); enter(o);
+  }
+  faces.forEach((f, t) => { [f.a, f.b, f.c] = corners[t]!; });
+}
+
+interface Laid { cut: SkinCut; spot: (v: number) => Vec3; maps: (FlatMap | null)[]; problems: { text: number; problem: TextProblem }[] }
+
+/** The letters of all texts cut into the skin and lifted. A text that finds no room is left out. */
+function lay(s: TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): Laid {
+  const cut = new SkinCut(s), problems: Laid['problems'] = [], maps: Laid['maps'] = [], places = new Map<number, number[] | null>(), ways = texts.map(() => new Map<number, number[] | null>()), normals: Map<number, Vec3>[] = [], flats: Map<number, number[]>[] = [], laid = texts.map(() => new Map<number, number[] | null>());
+  const skin = (v: number): number[] => cut.blend(v, 3, (b) => [s.positions[3 * b]!, s.positions[3 * b + 1]!, s.positions[3 * b + 2]!], places)!;
+  const spot = (v: number): Vec3 => {
+    const l = cut.lifted.get(v);
+    if (!l) return skin(v) as Vec3;
+    const t = texts[l.text]!, even = maps[l.text]!.even;
+    if (even) {
+      const [u, w] = cut.blend(l.under, 2, (b) => flats[l.text]!.get(b) ?? null, laid[l.text]!)! as [number, number], e = even.at(u, w), h = t.raised ? even.up(u, w) + t.depthMm : even.down(u, w) - t.depthMm;
+      return [e.point[0] + h * e.n[0], e.point[1] + h * e.n[1], e.point[2] + h * e.n[2]];
+    }
+    const n = cut.blend(l.under, 3, (b) => normals[l.text]!.get(b) ?? null, ways[l.text]!), at = skin(l.under), u = unit((n ?? [0, 0, 0]) as Vec3), h = t.raised ? t.depthMm : -t.depthMm;
+    return [at[0]! + h * u[0], at[1]! + h * u[1], at[2]! + h * u[2]];
+  };
+  texts.forEach((t, i) => {
+    const rings = ringsOf(t);
+    normals.push(new Map()); flats.push(new Map());
+    if (!rings.length) return void maps.push(null);
+    const map = flatMap(s, t, boxOf(rings), mapSizes(t, sizes));
+    maps.push(map);
+    try {
+      if (!map) throw new NoRoom('end');
+      cut.cut(map, rings, i);
+    } catch (e) {
+      if (!(e instanceof NoRoom)) throw e;
+      return void problems.push({ text: i, problem: 'no-room' });
+    }
+    if (map.even) { map.points.forEach((v, k) => flats[i]!.set(v, [map.uv[2 * k]!, map.uv[2 * k + 1]!])); fairFaces(cut, i, spot); }
+    else normals[i] = normalsUnder(s, map, new Set(cut.faces.filter((f) => f.kind === LETTER && f.text === i).map((f) => f.from)), sizes);
+    for (const problem of look(s, map, cut, i, spot, t, sizes)) problems.push({ text: i, problem });
+  });
+  return { cut, spot, maps, problems };
+}
+
+/**
+ * All texts of a model at once, each on the model as it is without any text. Those with a problem of `TEXT_STOPS` are left out of the result,
+ * and the problem says why.
+ */
+export function makeTexts(mesh: TriMesh | TextSurface, texts: readonly TextOn[], sizes: TextOnSizes): TextOnMade {
+  const s = 'around' in mesh ? mesh : textSurface(mesh);
+  let { cut, spot, problems } = lay(s, texts, sizes);
+  texts.forEach((t, i) => { if (!problems.some((p) => p.text === i && TEXT_STOPS.includes(p.problem))) for (const problem of reach(s, cut, i, spot, t, sizes)) problems.push({ text: i, problem }); });
+  const stopped = texts.map((_, i) => problems.some((p) => p.text === i && TEXT_STOPS.includes(p.problem)));
+  if (stopped.some((x, i) => x && cut.faces.some((f) => f.text === i))) ({ cut, spot } = lay(s, texts.map((t, i) => (stopped[i] ? { ...t, regions: [] } : t)), sizes));
+  if (!cut.faces.length) return { ...nothing(), problems };
+  const base = s.positions.length / 3, number = new Map<number, number>(), points: number[] = [], id = (v: number): number => {
+    if (v < base) return v;
+    let k = number.get(v);
+    if (k === undefined) { number.set(v, k = base + number.size); points.push(...spot(v)); }
+    return k;
+  };
+  const n = cut.faces.length, faces = new Uint32Array(3 * n), from = new Uint32Array(n), text = new Int32Array(n);
+  // The skin first, so that what takes the place of a triangle that went is skin where it can be.
+  [...cut.faces].sort((a, b) => a.kind - b.kind).forEach((f, i) => {
+    faces[3 * i] = id(f.a); faces[3 * i + 1] = id(f.b); faces[3 * i + 2] = id(f.c);
+    from[i] = f.from;
+    text[i] = f.kind === SKIN || (f.kind === WALL && !texts[f.text]!.raised) ? -1 : f.text;
+  });
+  return { drop: Uint32Array.from(cut.dropped).sort(), points: Float32Array.from(points), faces, from, text, problems };
+}
+
+/** One text as it would come out, for looking at while it is typed or moved: the letters alone, a line round it, and what is wrong with the place. */
+export function showText(s: TextSurface, text: TextOn, sizes: TextOnSizes): TextShown {
+  const { cut, spot, maps, problems } = lay(s, [text], sizes), map = maps[0], positions: number[] = [], indices: number[] = [], number = new Map<number, number>();
+  // A sunken letter would lie under the skin that is still there: its shape is shown just above it.
+  const above = (v: number): Vec3 => { const l = cut.lifted.get(v); if (!l || text.raised) return spot(v); const a = spot(l.under), u = unit(sub(a, spot(v))); return [a[0] + 0.03 * u[0], a[1] + 0.03 * u[1], a[2] + 0.03 * u[2]]; };
+  for (const f of cut.faces) if (f.kind === LETTER || (f.kind === WALL && text.raised)) for (const v of [f.a, f.b, f.c]) {
+    let k = number.get(v);
+    if (k === undefined) { number.set(v, k = number.size); positions.push(...above(v)); }
+    indices.push(k);
+  }
+  const rings = ringsOf(text), frame = map && rings.length ? frameOf(s, map, boxOf(rings), text.raised ? text.depthMm : 0) : { frame: new Float32Array(0), corners: [0, 0, 0, 0] as [number, number, number, number] };
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), ...frame, problems: problems.map((p) => p.problem) };
+}
+
+/** A line round the text, a little outside it, on the surface. Where there is no surface it goes straight on. */
+function frameOf(s: TextSurface, map: FlatMap, box: FlatBox, lift: number): Pick<TextShown, 'frame' | 'corners'> {
+  const pad = 0.08 * (box.max[1] - box.min[1]) + 0.4, [x0, y0, x1, y1] = [box.min[0] - pad, box.min[1] - pad, box.max[0] + pad, box.max[1] + pad], ring: Vec2[] = [], corners: number[] = [];
+  const ends: Vec2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  ends.forEach((a, i) => {
+    const b = ends[(i + 1) % 4]!, n = Math.max(2, Math.min(32, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.5)));
+    corners.push(ring.length);
+    for (let k = 0; k < n; k++) ring.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  });
+  const found: (Vec3 | null)[] = ring.map(() => null), p = s.positions;
+  map.points.forEach((v, i) => { s.slot[v] = i; });
+  for (const t of map.faces) {
+    const c = cornersOfFace(s, t), q = c.map((v): Vec2 => [map.uv[2 * s.slot[v]!]!, map.uv[2 * s.slot[v]! + 1]!]), lo = [Math.min(q[0]![0], q[1]![0], q[2]![0]), Math.min(q[0]![1], q[1]![1], q[2]![1])], hi = [Math.max(q[0]![0], q[1]![0], q[2]![0]), Math.max(q[0]![1], q[1]![1], q[2]![1])];
+    if (lo[0]! > x1 || hi[0]! < x0 || lo[1]! > y1 || hi[1]! < y0) continue;
+    ring.forEach(([x, y], i) => {
+      if (found[i] || x < lo[0]! || x > hi[0]! || y < lo[1]! || y > hi[1]!) return;
+      const w = weightsOn([x, y, 0], [q[0]![0], q[0]![1], 0], [q[1]![0], q[1]![1], 0], [q[2]![0], q[2]![1], 0]);
+      if (!w || w.some((v) => v < -1e-9)) return;
+      const n = unit(faceNormal(s, t)), [a, b, d] = c.map((v) => pointAt(p, v)) as [Vec3, Vec3, Vec3], up = lift + 0.05;
+      found[i] = [0, 1, 2].map((k) => w[0] * a[k]! + w[1] * b[k]! + w[2] * d[k]! + up * n[k]!) as Vec3;
+    });
+  }
+  for (const v of map.points) s.slot[v] = -1;
+  const kept: Vec3[] = [], where: number[] = [];
+  found.forEach((f, i) => { where[i] = Math.max(0, f ? kept.length : kept.length - 1); if (f) kept.push(f); });
+  return { frame: Float32Array.from(kept.flat()), corners: corners.map((i) => where[i]!) as [number, number, number, number] };
+}
+
+/** Which text of a model a point on its surface belongs to: the one whose letters, or the room between them, it is on. -1 for none. */
+export function textAt(s: TextSurface, texts: readonly TextOn[], at: Vec3, sizes: TextOnSizes): number {
+  for (const [i, t] of texts.entries()) {
+    const rings = ringsOf(t);
+    if (!rings.length) continue;
+    const box = boxOf(rings), far = Math.hypot(Math.max(-box.min[0], box.max[0]), Math.max(-box.min[1], box.max[1])) + t.depthMm + t.letterMm;
+    if (Math.hypot(...sub(at, t.point)) > far) continue;
+    const { face, distance } = faceAt(s, at, t.normal), map = distance < t.depthMm + 2 * Math.max(sizes.foldMm, sizes.foldShare * t.letterMm) ? flatMap(s, t, box, mapSizes(t, sizes)) : null, k = map ? map.faces.indexOf(face) : -1;
+    if (!map || k < 0) continue;
+    const c = cornersOfFace(s, face), w = weightsOn(at, pointAt(s.positions, c[0]), pointAt(s.positions, c[1]), pointAt(s.positions, c[2]));
+    if (!w) continue;
+    map.points.forEach((v, j) => { s.slot[v] = j; });
+    const uv = [0, 1].map((d) => c.reduce((sum, v, j) => sum + w[j]! * map.uv[2 * s.slot[v]! + d]!, 0)) as [number, number];
+    for (const v of map.points) s.slot[v] = -1;
+    const pad = 0.4;
+    if (within(uv, [[box.min[0] - pad, box.min[1] - pad], [box.max[0] + pad, box.min[1] - pad], [box.max[0] + pad, box.max[1] + pad], [box.min[0] - pad, box.max[1] + pad]])) return i;
+  }
+  return -1;
+}
+
+/** The turn that makes the text's own up look most like `up` (both in the model's coordinates), to the nearest 15 degrees. */
+export function turnFor(normal: Vec3, up: Vec3): number {
+  const { x, y } = textFrame({ normal, turnDeg: 0 }), a = Math.atan2(-dot(up, x), dot(up, y)) / DEG;
+  return Math.round(a / 15) * 15 || 0;
+}
+
+/** The whole model with its texts: the triangles that went are replaced where they stood, and the rest are added at the end. */
+export function withTexts(mesh: TriMesh, made: Pick<TextOnMade, 'drop' | 'points' | 'faces'>): TriMesh {
+  const positions = new Float32Array(mesh.positions.length + made.points.length), indices = new Uint32Array(mesh.indices.length + made.faces.length - 3 * made.drop.length), n = made.drop.length;
+  positions.set(mesh.positions); positions.set(made.points, mesh.positions.length);
+  indices.set(mesh.indices);
+  for (let i = 0; i < n; i++) indices.set(made.faces.subarray(3 * i, 3 * i + 3), 3 * made.drop[i]!);
+  indices.set(made.faces.subarray(3 * n), mesh.indices.length);
+  return { positions, indices };
+}
