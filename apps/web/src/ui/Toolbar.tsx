@@ -66,7 +66,7 @@ function SimpleToolbar() {
   // With a 3D model in view, Undo, Redo and the main button are about the model.
   const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   // While drawing dots the steps are those of the dots.
-  const dots = useModel((s) => !!s.dots), back = useModel((s) => (s.dots ? dotSteps(s).back : s.past.length > 0)), forth = useModel((s) => (s.dots ? dotSteps(s).forth : s.future.length > 0));
+  const dots = useModel((s) => !!s.dots), back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : s.future.length > 0));
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);

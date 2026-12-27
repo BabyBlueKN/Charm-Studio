@@ -1,0 +1,138 @@
+/** Brush the shape in the 3D Splitter: the model changes under the pointer, stroke by stroke. On a made-up ball. SHOTS=<folder> saves pictures. */
+import AxeBuilder from './axe';
+import { expect, test, type Page } from '@playwright/test';
+import { bare } from './bare';
+import { pictureBall } from './pictureBall';
+import { side } from './side';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
+test.setTimeout(150_000);
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
+const shot = async (page: Page, name: string): Promise<void> => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sculpt-${name}.png` }); };
+
+/** Blue above, cream below: the line between them is across the middle of the front. */
+const halves = (_: number, up: number): readonly [number, number, number] => (up > 0 ? [70, 120, 200] : [240, 220, 180]);
+async function open(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(halves) });
+  await side(page, 'ready', 'model-ready');
+  await expect(page.getByTestId('sculpt-start')).toBeEnabled({ timeout: 60_000 });
+  for (const x of await page.locator('.toasts button').all()) await x.click();
+  await page.getByTestId('view-front').click();
+  await page.waitForTimeout(600);
+}
+async function start(page: Page): Promise<void> {
+  await page.getByTestId('sculpt-start').click();
+  await expect(page.getByTestId('sculpt-says')).toContainText('Brush over bumps', { timeout: 30_000 });
+}
+const look = (page: Page): Promise<Buffer> => page.getByTestId('parts-view').screenshot({ ...bare, style: `${bare.style} .parts-brush { visibility: hidden !important; }` });
+/** How many dots of the picture are not as in the other: with some room for what the graphics card rounds. */
+const unlike = (page: Page, a: Buffer, b: Buffer): Promise<number> => page.evaluate(async ([p, q]) => {
+  const [u, v] = await Promise.all([p, q].map(async (s) => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d')!; c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; })) as [Uint8ClampedArray, Uint8ClampedArray];
+  let n = 0;
+  for (let k = 0; k < u.length; k += 4) if (Math.abs(u[k]! - v[k]!) + Math.abs(u[k + 1]! - v[k + 1]!) + Math.abs(u[k + 2]! - v[k + 2]!) > 24) n++;
+  return n;
+}, [a.toString('base64'), b.toString('base64')] as const);
+const middle = async (page: Page): Promise<{ x: number; y: number }> => { const b = (await page.getByTestId('parts-view').boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+async function fits(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+  expect(await page.locator('.side-step:not([hidden])').evaluateAll((all) => all.flatMap((s) => [...s.querySelectorAll<HTMLElement>('button, p, label')]).filter((e) => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => e.textContent!))).toEqual([]);
+}
+
+for (const theme of ['light', 'dark'] as const) test(`the shape changes while brushing, is undone stroke by stroke, and is kept as one step (${theme})`, async ({ page }) => {
+  await open(page, theme);
+  const undo = page.getByTestId('undo'), redo = page.getByTestId('redo'), at = await middle(page), plain = await look(page);
+  await start(page);
+  await expect(undo).toBeDisabled();
+  await fits(page);
+  // Opened, it looks as before, though its triangles are smaller.
+  expect(await unlike(page, plain, await look(page))).toBeLessThan(2500);
+  const whole = await look(page);
+  await page.getByTestId('sculpt-puff').click();
+  await page.getByTestId('sculpt-strength').fill('100');
+  await page.getByTestId('sculpt-strength').press('Enter');
+  await page.mouse.move(at.x - 60, at.y - 70);
+  await page.mouse.down();
+  for (let i = 0; i < 6; i++) await page.mouse.move(at.x + (i % 2 ? -60 : 60), at.y - 70, { steps: 12 });
+  // Still held: it is seen already.
+  await expect.poll(async () => unlike(page, whole, await look(page)), { timeout: 15_000 }).toBeGreaterThan(400);
+  await page.mouse.up();
+  await expect(undo).toBeEnabled({ timeout: 15_000 });
+  await page.mouse.move(5, 5);
+  await shot(page, `puffed-${theme}`);
+  const one = await look(page);
+  await page.getByTestId('sculpt-smooth').click();
+  await page.mouse.move(at.x - 60, at.y - 70);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 60, at.y - 70, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(async () => unlike(page, one, await look(page)), { timeout: 15_000 }).toBeGreaterThan(20);
+  await page.mouse.move(5, 5);
+  await page.getByTestId('sculpt-before').click();
+  await expect.poll(async () => unlike(page, plain, await look(page))).toBeLessThan(100);
+  await page.getByTestId('sculpt-after').click();
+  await undo.click();
+  await expect.poll(async () => unlike(page, one, await look(page))).toBeLessThan(30);
+  await undo.click();
+  await expect.poll(async () => unlike(page, whole, await look(page))).toBeLessThan(30);
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect.poll(async () => unlike(page, one, await look(page))).toBeLessThan(30);
+  await page.getByTestId('sculpt-done').click();
+  await expect(page.locator('.toasts')).toContainText('The new shape is kept', { timeout: 60_000 });
+  await expect(page.getByTestId('sculpt-start')).toBeFocused();
+  for (const x of await page.locator('.toasts button').all()) await x.click();
+  const kept = await look(page);
+  expect(await unlike(page, whole, kept)).toBeGreaterThan(400);
+  // Opened again it is made again from its strokes, the same.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(undo).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await page.getByTestId('view-front').click();
+  await page.waitForTimeout(600);
+  await expect.poll(async () => unlike(page, kept, await look(page))).toBeLessThan(30);
+  await undo.click();
+  await expect.poll(async () => unlike(page, plain, await look(page))).toBeLessThan(30);
+});
+
+test('it stops at the line of two colours, turns beside the model, and works by keyboard on a narrow window', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 640 });
+  await open(page, 'light');
+  await start(page);
+  await fits(page);
+  const undo = page.getByTestId('undo'), whole = await look(page), looks = (): Promise<number[]> => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way);
+  // By the arrow keys through the brushes, and one dab in the middle of the view.
+  await page.getByTestId('sculpt-smooth').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('sculpt-puff')).toBeFocused();
+  await expect(page.getByTestId('sculpt-puff')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('.parts-canvas').focus();
+  await page.keyboard.press('Enter');
+  await expect(undo).toBeEnabled({ timeout: 15_000 });
+  await undo.click();
+  await expect.poll(async () => unlike(page, whole, await look(page))).toBeLessThan(30);
+  // Beside the model a drag turns the view.
+  const box = (await page.getByTestId('parts-view').boundingBox())!, was = await looks();
+  await page.mouse.move(box.x + box.width / 2, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + 12, { steps: 6 });
+  await page.mouse.up();
+  expect(await looks()).not.toEqual(was);
+  // Escape leaves it; with nothing done there is no step.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sculpt-start')).toBeVisible();
+  await expect(undo).toBeDisabled();
+});

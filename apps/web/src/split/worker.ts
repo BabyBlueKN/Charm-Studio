@@ -30,6 +30,7 @@ import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbL
 import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { sculptDesk } from './sculptDesk';
 import { staysFor } from './shapeWork';
 import { type FoldSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
@@ -1488,6 +1489,11 @@ const api = {
     for (const k of keys) parts.delete(k);
   },
 
+  /** Brushes on the shape. */
+  ...sculptDesk({
+    part, engine: ready, paint: () => paintToTouch(touchSizes()), picture: (mesh) => partPicture(mesh, placed!, look), buffers: buffersOf,
+    keep: (name, mesh, from) => { if (fixed.has(from)) fixed.add(mesh); parts.set(name, mesh); return dataOf(name); },
+  }),
   /** The splitting tools (CX-56). */
   ...toolDesk({
     part, engine: ready, loopSizes, skin: (key) => { seamSkinOf(key, false); void edgesOf(key).catch(() => undefined); }, around: (key, plane) => lineOf(key, { plane }),

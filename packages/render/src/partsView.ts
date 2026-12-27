@@ -63,6 +63,8 @@ export interface PartsViewEvents {
   onStroke?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While brushing: a stroke over the model, as the eye and the ways from it, close together, in the place of the part it began on. */
   onBrush?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While brushing `live`: the same bit by bit as the pointer goes on. `drop`: the stroke is given up. */
+  onBrushLive?(id: string, eye: Vec3, ways: Vec3[], when: 'down' | 'move' | 'up' | 'drop'): void;
   /** While stroking: a line was drawn that does not cross a part from outside it to outside it again. */
   onStrokeMissed?(): void;
   /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
@@ -259,6 +261,26 @@ export class PartsView {
     this.restyle();
   }
 
+  /**
+   * Points of the skin of a part go to other places, while it is brushed: only these are sent to the graphics card. The numbers of its shape are
+   * changed with it, so it has to be a shape of its own. `at`: which points, in order.
+   */
+  movePoints(id: string, at: Uint32Array, positions: Float32Array, normals: Float32Array): void {
+    const s = this.shown.get(id);
+    if (!s || !at.length) return;
+    for (const [name, to] of [['position', positions], ['normal', normals]] as const) {
+      const a = s.skin.geometry.getAttribute(name) as THREE.BufferAttribute, all = a.array as Float32Array;
+      for (let i = 0; i < at.length; i++) { const o = 3 * at[i]!; all[o] = to[3 * i]!; all[o + 1] = to[3 * i + 1]!; all[o + 2] = to[3 * i + 2]!; }
+      // Points near each other go in one piece: many small ones take longer than a few with some that did not move.
+      let from = at[0]!, last = from, pieces = 0;
+      const send = (): void => { a.addUpdateRange(3 * from, 3 * (last - from + 1)); pieces++; };
+      for (const v of at) { if (v - last > 2000 && pieces < 60) { send(); from = v; } last = v; }
+      send();
+      a.needsUpdate = true;
+    }
+    s.skin.geometry.boundingSphere = s.skin.geometry.boundingBox = null;
+    this.draw();
+  }
   /** 0: together, 1: fully apart. */
   setApart(apart: number): void {
     this.apart = apart;
@@ -507,9 +529,10 @@ export class PartsView {
 
   /**
    * A brush so wide, mm: a drag that begins on a part brushes over it (`onBrush`), one that begins beside the model turns the view, as do two
-   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in.
+   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in. `live`: it is
+   * told as it goes (`onBrushLive`), and not drawn, as the model itself changes.
    */
-  setBrush(wideMm: number | null, colour: string = LIT.light): void {
+  setBrush(wideMm: number | null, colour: string = LIT.light, live = false): void {
     const { controls } = this;
     if (wideMm === null && this.brush) {
       this.dropStroke();
@@ -524,12 +547,12 @@ export class PartsView {
         ring.setAttribute('class', 'parts-line parts-brush');
         ring.appendChild(document.createElementNS(SVG, 'circle'));
         this.host.appendChild(ring);
-        this.brush = { wideMm, colour, ring, stroke: null, pixels: 0, read: 0 };
+        this.brush = { wideMm, colour, live, ring, stroke: null, pixels: 0, read: 0 };
         controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
         controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
         this.renderer.domElement.focus({ preventScroll: true });
       }
-      Object.assign(this.brush, { wideMm, colour });
+      Object.assign(this.brush, { wideMm, colour, live });
       this.brush.read = 0;
       this.showRing(null);
       this.renderer.domElement.style.cursor = 'crosshair';
@@ -537,8 +560,19 @@ export class PartsView {
   }
   /** The last stroke is done with: it stays to be seen until then. */
   endBrush(): void { if (this.brush?.stroke && this.brush.stroke.pointer === null) this.dropStroke(); }
-  private brush: { wideMm: number; colour: string; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
-  private dropStroke(): void { if (this.brush?.stroke) { this.brush.stroke.svg.remove(); this.brush.stroke = null; } }
+  private brush: { wideMm: number; colour: string; live: boolean; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
+  private dropStroke(): void {
+    const s = this.brush?.stroke;
+    if (!s) return;
+    if (this.brush!.live && s.pointer !== null) this.tellBrush(s.id, [], 'drop');
+    s.svg.remove();
+    this.brush!.stroke = null;
+  }
+  private tellBrush(id: string, at: readonly Px[], when: 'down' | 'move' | 'up' | 'drop'): void {
+    const off = this.offsetOf(id), eye = this.camera.position;
+    if (when === 'down') this.camera.updateMatrixWorld();
+    this.events.onBrushLive?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }), when);
+  }
   private pixelsAt(at: Px): number {
     const far = this.depthAt(at[0], at[1]), ray = this.ray(at), along = new THREE.Vector3(ray.x, ray.y, ray.z).dot(this.camera.getWorldDirection(new THREE.Vector3()));
     return far === Infinity ? 0 : this.host.clientHeight / (2 * far * along * Math.tan((this.camera.fov * Math.PI) / 360));
@@ -568,13 +602,19 @@ export class PartsView {
     l.style.stroke = b.colour;
     l.style.strokeWidth = `${Math.max(1, b.wideMm * b.pixels)}px`;
     svg.appendChild(l);
-    this.host.appendChild(svg);
+    if (!b.live) this.host.appendChild(svg);
     b.stroke = { pointer: e.pointerId, id: hit.part, at: [], svg };
     this.brushTo(at);
   }
   private brushTo(at: Px): void {
     const s = this.brush?.stroke, last = s?.at.at(-1);
     if (!s || (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 1.5)) return;
+    if (this.brush!.live) {
+      // A quick hand leaves gaps: they are filled.
+      const n = last ? Math.min(200, Math.ceil(Math.hypot(at[0] - last[0], at[1] - last[1]) / 4)) : 1;
+      s.at = [at];
+      return this.tellBrush(s.id, last ? Array.from({ length: n }, (_, k): Px => [last[0] + ((k + 1) * (at[0] - last[0])) / n, last[1] + ((k + 1) * (at[1] - last[1])) / n]) : [at], last ? 'move' : 'down');
+    }
     s.at.push(at);
     // A line of one point is not drawn.
     s.svg.firstElementChild!.setAttribute('points', (s.at.length > 1 ? s.at : [at, [at[0] + 0.01, at[1]]]).map((q) => q!.join(',')).join(' '));
@@ -583,11 +623,13 @@ export class PartsView {
     const s = this.brush?.stroke;
     if (!s || s.pointer === null) return;
     s.pointer = null;
+    if (this.brush!.live) { this.tellBrush(s.id, [], 'up'); return this.dropStroke(); }
     // Close together, as a quick hand leaves gaps: what lies between two places on the model has to be seen.
     const close = s.at.flatMap((q, i): Px[] => { const p = s.at[i - 1], n = p ? Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3) : 1; return Array.from({ length: n }, (_, k) => (p ? [p[0] + ((k + 1) * (q[0] - p[0])) / n, p[1] + ((k + 1) * (q[1] - p[1])) / n] : q)); });
     this.brushOver(s.id, thinOut(close, this.brushMost));
   }
   private brushOver(id: string, at: readonly Px[]): void {
+    if (this.brush?.live) { this.tellBrush(id, at, 'down'); return this.tellBrush(id, [], 'up'); }
     const off = this.offsetOf(id), eye = this.camera.position;
     this.camera.updateMatrixWorld();
     this.events.onBrush?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));

@@ -16,10 +16,10 @@ export function kindsOf({ source }: Mesh, paint: Pick<HealPaint, 'rgb' | 'kind'>
   });
 }
 const lines = new WeakMap<Mesh, { by: string; net: Net; folds: Folds; near: Int32Array }>();
-/** Worked out once for a part. */
-export function linesOf(mesh: Mesh, paint: HealPaint | null, sizes: FoldSizes): { net: Net; folds: Folds; near: Int32Array } {
+/** Worked out once for a part. `had`: what is there already will do. */
+export function linesOf(mesh: Mesh, paint: HealPaint | null, sizes: FoldSizes, had = false): { net: Net; folds: Folds; near: Int32Array } {
   const by = JSON.stringify(sizes), was = lines.get(mesh);
-  if (was?.by === by) return was;
+  if (was && (had || was.by === by)) return was;
   const net = netOf(mesh), made = { by, net, folds: foldsOf(mesh, net, sizes, kindsOf(mesh, paint)), near: neighboursOf(mesh.indices, mesh.positions.length / 3) };
   lines.set(mesh, made);
   return made;

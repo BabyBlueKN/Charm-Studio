@@ -327,3 +327,11 @@
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }
+
+/* Brush the shape: the brushes, two in a row. */
+.sculpt-brushes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sculpt-brushes button { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.sculpt-brushes button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sculpt-brushes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sculpt-brushes svg { flex: none; width: 16px; height: 16px; }
+@media (pointer: coarse) { .sculpt-brushes button { min-height: 44px; } }
