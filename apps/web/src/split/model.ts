@@ -206,8 +206,8 @@ export interface ModelState {
   cutSoFar: { ready: Record<string, string[]>; of: number } | null;
 }
 export interface QuickPiece { id: string; shape: PartShape; volumeMm3: number; min: Vec3; max: Vec3; way: Vec3 }
-/** `body`: the piece that is left of `part`. `byPart`: how the parts were coloured before. */
-export interface Quick { part: string; pieces: QuickPiece[]; byPart: boolean; /** The parts in the order of the plan, for their colours. */ order: string[] }
+/** `masks`: the areas of the plan that the pieces were made of. `colours`: shown each in the colour of its part; the user's own Colour by part stays as it is. `apart`: where the slider was before. */
+export interface Quick { part: string; pieces: QuickPiece[]; masks: string[]; colours: boolean; apart?: { before: number; now: number }; /** The parts in the order of the plan, for their colours. */ order: string[] }
 /** Nothing of a preview leaves the app: its edges and pegs are not the real ones. */
 export const PREVIEW_ONLY = 'This is only a quick preview. Press “Cut it” first, then the parts can be saved and printed.';
 /** `shown`: the finding that was turned to. */
@@ -3535,7 +3535,7 @@ export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | n
     const numbers = [...placed.keys()].map((k) => get().now.parts.find((p) => p.key === k)!.number).sort((a, b) => a - b), numbered = new Map([...placed.keys()].sort((a, b) => at(a) - at(b)).map((k, i) => [k, numbers[i]!]));
     const looks = (p: ModelPart): ModelPart => { if (!placed.has(p.key)) return p; const id = placed.get(p.key), tint = id ? tints.get(id) : BODY_TINT; return { ...p, number: numbered.get(p.key)!, ...(tint && { tint: rgbOf(tint) }) }; };
     // The switch for the colours stays as it is.
-    set((n) => ({ now: { ...n.now, parts: n.now.parts.map(looks) }, ...(n.quick && { quick: { ...n.quick, byPart: n.byPart } }), busy: null, splitting: null, plan: null, cutSoFar: null, lay: laidAnew(n.lay) }));
+    set((n) => ({ now: { ...n.now, parts: n.now.parts.map(looks) }, ...(n.quick?.apart && { quick: { ...n.quick, apart: undefined } }), busy: null, splitting: null, plan: null, cutSoFar: null, lay: laidAnew(n.lay) }));
     if (mine) endOperation();
     const cut: PlanCut = { plan: { ...plan, walk: undefined }, before: s.now, steps: log, stopped: false };
     cutsOf.set(keysOf(get().now), cut);

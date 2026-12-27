@@ -74,8 +74,25 @@ it('moves each piece the way it comes off and leaves the body', () => {
   expect(up!.way[2]).toBeGreaterThan(4);
   expect(side!.way[0]).toBeGreaterThan(4);
 });
+it('is not shown from the moment that the plan is another one', () => {
+  const s = useModel.getState(), item = (id: string, on: boolean) => ({ id, on, object: id }), plan = (on: boolean) => ({ part: '0', items: [item('a', true), item('b', on)], shown: null }) as never, quick = { part: '0', pieces: [], masks: ['a', 'b'], colours: true, order: ['a', 'b'] };
+  useModel.setState({ quick, plan: plan(true) });
+  expect(quickShown(useModel.getState())).toBe(quick);
+  useModel.setState({ plan: plan(false) });
+  expect(quickShown(useModel.getState())).toBeNull();
+  useModel.setState(s, true);
+});
+it('lays the pieces free of each other, also as seen from the front', () => {
+  // Two eyes and a sleeve that come off the same way, one before the other.
+  const box = (key: string, at: Vec3, half: number, out: Vec3 | null) => { const positions = new Float32Array([0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [0, 1, 2, 3, 4, 5, 6, 7, 8].map((j) => [i, j])).flatMap(([i, j]) => [-1, 1].flatMap((k) => [at[0] + half * (i! / 4 - 1), at[1] + half * k, at[2] + half * (j! / 4 - 1)]))); return { ...data(key, at.map((v) => v - half) as Vec3, at.map((v) => v + half) as Vec3, out), picture: { ...shape, positions } }; };
+  const list = placed([box(BODY, [0, 0, 0], 10, null), box('eye', [4, -10, 5], 1, [0.3, -1, 0]), box('eye2', [5, -12, 5], 1, [0.3, -1, 0]), box('sleeve', [12, 0, 5], 4, [1, 0, 0])]);
+  // As the view looks at them: no point of one lies within 0.5 mm of a point of another.
+  const front = [0.28, -1, 0.22], l = Math.hypot(...front), flat = Math.hypot(0.28, 1), eye = front.map((v) => v / l), right = [1 / flat, 0.28 / flat, 0], up = [eye[1]! * right[2]! - eye[2]! * right[1]!, eye[2]! * right[0]! - eye[0]! * right[2]!, eye[0]! * right[1]! - eye[1]! * right[0]!];
+  const seen = list.map((p) => Array.from({ length: p.shape.positions.length / 3 }, (_, i) => { const q = [0, 1, 2].map((k) => p.shape.positions[3 * i + k]! + p.way[k]!); return [right, up].map((w) => w.reduce((s, v, k) => s + v * q[k]!, 0)); }));
+  for (const [i, a] of seen.entries()) for (const b of seen.slice(i + 1)) expect(a.every((q) => b.every((o) => Math.hypot(q[0]! - o[0]!, q[1]! - o[1]!) > 0.5))).toBe(true);
+});
 it('gives way to the areas of the plan while a connector is chosen, as the model is faded then', () => {
-  const s = useModel.getState(), quick = { part: '0', pieces: [], byPart: true, order: ['a'] };
+  const s = useModel.getState(), quick = { part: '0', pieces: [], masks: [] as string[], colours: true, order: ['a'] };
   useModel.setState({ quick, plan: { part: '0', items: [], shown: null } as never });
   expect(quickShown(useModel.getState())).toBe(quick);
   useModel.setState({ joinShown: { of: 0 } as never });
@@ -86,7 +103,7 @@ it('gives way to the areas of the plan while a connector is chosen, as the model
 });
 it('puts the exact parts in the place of a piece once they are ready, and gives nothing of it away', async () => {
   const s = useModel.getState(), piece = (id: string) => ({ id, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [0, 0, id === 'a' ? 5 : 0] as Vec3 }), part = (key: string) => ({ key, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [9, 9, 9] as Vec3, number: 1 });
-  const quick = { part: '0', pieces: [piece(BODY), piece('a'), piece('b')], byPart: false, order: ['a', 'b'] };
+  const quick = { part: '0', pieces: [piece(BODY), piece('a'), piece('b')], masks: ['x', 'y'], colours: true, order: ['a', 'b'] };
   useModel.setState({ quick, splitting: 'on', cutSoFar: { ready: { a: ['0.1'] }, of: 2 }, now: { parts: [part('0.1.2'), part('0.3')], cuts: [] } });
   const shown = quickShown(useModel.getState()), items = quickItems(useModel.getState(), shown!);
   expect(items.map((i) => i.id)).toEqual([`quick ${BODY}`, '0.1.2', 'quick b']);

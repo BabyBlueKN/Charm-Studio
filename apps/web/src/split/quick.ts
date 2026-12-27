@@ -12,14 +12,27 @@ import type { QuickData } from './worker';
 const { getState: get, setState: set } = useModel;
 const planOf = (s: ModelState): PlanState | null => s.plan ?? s.dots?.plan?.state ?? null;
 
-/** Where the pieces go when they are pulled apart: each the way it comes off, and that far that it stands clear; the body stays. */
+/** Where the pieces go when they are pulled apart: each the way it comes off, and that far that it lies free of all others as the view looks at it first; the body stays. */
 export function placed(list: readonly (QuickData & { way?: Vec3 })[]): QuickPiece[] {
   const lo = [0, 1, 2].map((k) => Math.min(...list.map((p) => p.min[k]!))), hi = [0, 1, 2].map((k) => Math.max(...list.map((p) => p.max[k]!))), whole = Math.hypot(...hi.map((v, k) => v - lo[k]!)), go = whole * splitterDefaults.apartShare;
   const mid = (p: Pick<QuickData, 'min' | 'max'>): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3, base = list.find((p) => p.key === BODY), centre = base ? mid(base) : (lo.map((v, k) => (v + hi[k]!) / 2) as Vec3);
-  return list.map((p) => {
-    const away = mid(p).map((v, k) => v - centre[k]!) as Vec3, far = Math.hypot(...away) || 1, out = p.out ?? (away.map((v) => v / far) as Vec3), by = goFor(p, out, go, whole);
-    return { id: p.key, shape: p.picture, volumeMm3: p.volumeMm3, min: p.min, max: p.max, way: p.key === BODY ? [0, 0, 0] : (out.map((v) => v * by) as Vec3) };
-  });
+  // Compared in cells of this size, turned as the view looks at it first: to the right, up, and to the eye. The largest finds its place first.
+  const { cell, step, steps, front } = splitterDefaults.planPieces.free, wide = whole * cell, on = step * whole, taken = new Set<string>(), long = Math.hypot(...front), flat = Math.hypot(front[0], front[1]);
+  const eye = front.map((v) => v / long) as Vec3, right: Vec3 = [-front[1] / flat, front[0] / flat, 0], up: Vec3 = [eye[1] * right[2] - eye[2] * right[1], eye[2] * right[0] - eye[0] * right[2], eye[0] * right[1] - eye[1] * right[0]], dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const size = (p: QuickData): number => Math.hypot(...p.max.map((v, k) => v - p.min[k]!)), ways = new Map<string, Vec3>();
+  for (const p of [...list].sort((a, b) => Number(b.key === BODY) - Number(a.key === BODY) || size(b) - size(a))) {
+    const away = mid(p).map((v, k) => v - centre[k]!) as Vec3, far = Math.hypot(...away) || 1, out = p.out ?? (away.map((v) => v / far) as Vec3), by = goFor(p, out, go, whole), own = new Set<string>(), at = p.picture.positions;
+    for (let i = 0; i < at.length; i += 3) { const q: Vec3 = [at[i]!, at[i + 1]!, at[i + 2]!]; own.add(`${Math.round(dot(q, right) / wide)},${Math.round(dot(q, up) / wide)}`); }
+    // First the way it comes off; as far again as it needs to the side it is on, so that nothing lies before anything else.
+    const cells = [...own].map((c) => c.split(',').map(Number) as [number, number]), start = out.map((v) => v * by) as Vec3, h = dot(away, right) + dot(start, right), v = dot(away, up) + dot(start, up), l = Math.hypot(h, v) || 1, side = right.map((r, k) => (h * r + v * up[k]!) / l || Number(l === 1 && k === 0)) as Vec3;
+    let way: Vec3 = [0, 0, 0];
+    const shown = (): [number, number][] => { const a = Math.round(dot(way, right) / wide), b = Math.round(dot(way, up) / wide); return cells.map((c) => [c[0] + a, c[1] + b]); };
+    if (p.key !== BODY) for (let n = 0; n <= steps; n++) { way = start.map((q, k) => q + n * on * side[k]!) as Vec3; if (shown().every(([a, b]) => !taken.has(`${a},${b}`))) break; }
+    // With two cells of room round it.
+    for (const [a, b] of shown()) for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) taken.add(`${a + i},${b + k}`);
+    ways.set(p.key, way);
+  }
+  return list.map((p) => ({ id: p.key, shape: p.picture, volumeMm3: p.volumeMm3, min: p.min, max: p.max, way: ways.get(p.key)! }));
 }
 
 let made = new Map<string, QuickData>(), sent = '', from: string | null = null, working: Promise<void> | null = null, turn = 0, seconds = 0;
@@ -35,17 +48,19 @@ function drop(): void {
   sent = '';
   from = null;
   const was = get().quick;
-  // Turned off meanwhile it stays off.
-  if (was) set({ quick: null, byPart: was.byPart && get().byPart });
+  // The slider goes back to where it was, unless it was moved meanwhile.
+  if (was) set((n) => ({ quick: null, ...(was.apart && n.apart === was.apart.now && { apart: was.apart.before }) }));
   if (get().phase === 'open') askModel((a) => a.planPiecesDone()).catch(() => undefined);
 }
+/** Whether pieces made for these areas are those of the plan as it is. */
+const fits = (masks: readonly string[], plan: PlanState): boolean => { const now = shownObjects(plan); return now.length === masks.length && now.every((o, i) => o === masks[i]); };
 async function renew(): Promise<void> {
   const mine = turn;
   for (;;) {
     const s = get(), plan = s.plan;
     if (mine !== turn || !plan || plan.edit) return;
     const objects = shownObjects(plan), ids = plan.items.map((i) => i.id), now = JSON.stringify([plan.part, objects.flatMap((o, i) => (o ? [ids[i], o] : []))]);
-    if (now === sent || !objects.some(Boolean)) { if (!objects.some(Boolean) && s.quick) { made = new Map(); sent = ''; set({ quick: null, byPart: s.quick.byPart }); } return; }
+    if (now === sent || !objects.some(Boolean)) { if (!objects.some(Boolean) && s.quick) drop(); return; }
     const fresh = from !== plan.part || !sent, start = performance.now(), r = await askModel((a) => a.planPieces(plan.part, objects, ids, fresh));
     if (mine !== turn || !planOf(get()) && !get().splitting) return;
     if (fresh) made = new Map();
@@ -54,8 +69,13 @@ async function renew(): Promise<void> {
     from = plan.part;
     sent = now;
     seconds = (performance.now() - start) / 1000;
-    const first = !get().quick;
-    set((n) => ({ quick: { part: plan.part, pieces: placed([...made.values()]), byPart: n.quick?.byPart ?? n.byPart, order: ids.filter((_, i) => objects[i]) }, ...(first && { byPart: true, ...(!n.apart && { apart: splitterDefaults.planPieces.apart }) }) }));
+    // The plan was changed while this was made: these pieces are not shown, the next round makes those of the plan as it is.
+    const then = get().plan;
+    if (then && !fits(objects, then)) continue;
+    set((n) => {
+      const apart = n.quick ? n.quick.apart : n.apart ? undefined : { before: n.apart, now: splitterDefaults.planPieces.apart };
+      return { quick: { part: plan.part, pieces: placed([...made.values()]), masks: objects, colours: n.quick?.colours ?? true, order: ids.filter((_, i) => objects[i]), ...(apart && { apart }) }, ...(!n.quick && apart && { apart: apart.now }) };
+    });
   }
 }
 function follow(): void {
@@ -83,8 +103,9 @@ useModel.subscribe((s, was) => {
 });
 
 /** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole,
- * nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. */
-export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? s.plan.part === s.quick.part : !!s.cutSoFar) ? s.quick : null);
+ * nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. Nor
+ * from the moment that the plan is changed until its new pieces are there: old ones are never shown for a new plan. */
+export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? s.plan.part === s.quick.part && fits(s.quick.masks, s.plan) : !!s.cutSoFar) ? s.quick : null);
 
 const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`), css = (c: readonly number[], faint: boolean): string => rgbOf(c.map((v) => Math.round(faint ? 0.3 * v + 0.7 * 215 : v)));
 /** The piece of the preview that something in the view is; undefined for anything else. */

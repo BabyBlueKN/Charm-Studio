@@ -8,7 +8,9 @@
 - Cutting a plan is one operation. Stop, a failure or closing the page during it leaves the plan and the model as they were: nothing is stored on the way, and what could be redone before still can. Stop is asked after every step of the cut. Before, the parts cut so far stayed or were stored, and the plan was gone.
 - Corrections on pieces that are pulled apart reach the surface that is seen, also where another part stood before it. On a closing face the app says that this is the inside of the part.
 - A part that comes as several pieces is shown as several. The note says that the number of parts is not final either.
-- The exact parts keep the colours of the plan, and the switch for the colours stays as it was set.
+- The preview has the colours of the plan without touching the switch Colour by part, and the slider goes back to where it was when the plan is closed.
+- Pulled apart, the parts lie free of each other, and the view goes back as far as it takes to show them all.
+- From the moment that a plan is changed, no piece of the plan before is shown.
 - The picture in the list of models is never one of a preview.
 - A preview cannot be saved or printed, and the app says why.
 - While the options of a connector are open, the areas of the plan are shown on the whole model as before, with the peg or pin over them. In a narrow window the note stands beside the tools and says the rest behind its "?".

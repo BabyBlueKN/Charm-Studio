@@ -83,9 +83,9 @@ export const splitterDefaults = {
   /**
    * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
    * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
-   * stand apart at first.
+   * stand apart at first. `free`: pulled apart they lie free of each other: compared in cells of this share of the model, moved on in steps of that share, so many at most; `front`: the way the view looks at a model first.
    */
-  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 0.4, crumb: 0.002 },
+  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 1, free: { cell: 0.02, step: 0.03, steps: 60, front: [0.28, -1, 0.22] as const }, crumb: 0.002 },
   /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
