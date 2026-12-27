@@ -1528,10 +1528,13 @@ export const cradleDefaults = {
   liftMm: 2, footMm: 1.2,
   /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
   lowerMm: 0.8, leastHighMm: 0.2, leastBodyMm: 0.8,
+  /** A face starts to need holding so high above the plate; the room round a post is not measured on the last `postEndMm`, where it is to be close. */
+  fromMm: 0.5, postEndMm: 1.5,
   /** Posts under what shows: `leastUpMm` above the plate, where the face rises by no more than `slope` over the width of the post, and with nothing beside them up to `freeBelowMm` under it. */
   seen: { offMm: 0.25, postMm: 3, borderMm: 2, flatNz: 0.7, most: 4, apartMm: 5, leastUpMm: 2, slope: 0.6, freeBelowMm: 1.5 },
   taper: { fromMm: 6, perMm: 7, mostMm: 1 },
-  buttress: { reachMm: 40, halfMm: 1, widerPerMm: 0.16, tipMm: 1.2, steep: 1.9, leanDeg: 45, leastTouchMm2: 0.5, leastFootMm2: 10, ways: 16, most: 6 },
+  /** A buttress is `halfMm` wide to each side as far as `evenMm` from its tip and grows wider from there; its top starts `overMm` above the point it holds, and skin more than `splitMm` under that point is what it leans over. */
+  buttress: { reachMm: 40, evenMm: 3, overMm: 0.6, splitMm: 0.4, halfMm: 1, widerPerMm: 0.16, tipMm: 1.2, steep: 1.9, leanDeg: 45, leastTouchMm2: 0.5, leastFootMm2: 10, ways: 16, most: 6 },
 } as const;
 
 /**

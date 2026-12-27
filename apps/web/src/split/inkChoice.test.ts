@@ -5,8 +5,9 @@ import { spoolsToPrint } from '../printing/spools';
 
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
-vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] } }) }), inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false }));
-const { joinedNow, joinInks, setInks, splitJob, undoJoin, useInks } = await import('./inkChoice');
+const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null> }));
+vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
+const { joinedNow, joinInks, joinSupport, setInks, splitJob, undoJoin, useInks } = await import('./inkChoice');
 const { useSplitPrinter } = await import('./plates');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
@@ -40,4 +41,33 @@ it('tells the file by itself that support only touches where a face shows, whate
   setInks({ touchSeen: false, touch: true });
   expect(job()!.touchSeen).toBeUndefined();
   expect(job()).toMatchObject({ touch: true });
+});
+it('joins support to a part only as long as it is the very support that was asked about', () => {
+  const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], job = () => splitJob(bambuCatalog, plan);
+  useSplitPrinter.setState({ id: 'N2S' });
+  model.held = { a: {}, b: {} };
+  setInks({ left: [], touch: true, touchSeen: true });
+  joinSupport(['a']);
+  expect(job()!.joinOk).toEqual(['a']);
+  // Asked about another one later: both hold.
+  joinSupport(['b']);
+  expect(job()!.joinOk).toEqual(['a', 'b']);
+  // What has nothing to do with it leaves it be, the same choice again too.
+  setInks({ left: [], touch: true });
+  expect(job()!.joinOk).toEqual(['a', 'b']);
+  // Its support was made anew: that was never asked about.
+  model.held = { ...model.held, a: {} };
+  expect(job()!.joinOk).toEqual(['b']);
+  // To small necks and back.
+  setInks({ touch: false });
+  setInks({ touch: true });
+  expect(job()!.joinOk).toBeUndefined();
+  joinSupport(['b']);
+  setInks({ touchSeen: false });
+  setInks({ touchSeen: true });
+  expect(job()!.joinOk).toBeUndefined();
+  // Another cut.
+  joinSupport(['b']);
+  model.now = { parts: [{}, {}] };
+  expect(job()!.joinOk).toBeUndefined();
 });

@@ -14,10 +14,10 @@ export const TOUCHES = { wall_loops: '3' } as const;
 export interface CradleRules {
   cellMm: number; gapMm: number; clearMm: number; besideMm: number; edgeMm: number; hangDeg: number; steepNz: number; leastMm: number; leastMm2: number; worthMm2: number; rimMm: number; leftMm2: number;
   neck: { mm: number; flatNz: number; everyMm: number; most: number; intoMm: number; belowMm: number; least: number };
-  liftMm: number; footMm: number; lowerMm: number; leastHighMm: number; leastBodyMm: number;
+  liftMm: number; footMm: number; lowerMm: number; leastHighMm: number; leastBodyMm: number; fromMm: number; postEndMm: number;
   taper: { fromMm: number; perMm: number; mostMm: number };
   seen: { offMm: number; postMm: number; borderMm: number; flatNz: number; most: number; apartMm: number; leastUpMm: number; slope: number; freeBelowMm: number };
-  buttress: { reachMm: number; halfMm: number; widerPerMm: number; tipMm: number; steep: number; leanDeg: number; leastTouchMm2: number; leastFootMm2: number; ways: number; most: number };
+  buttress: { reachMm: number; evenMm: number; overMm: number; splitMm: number; halfMm: number; widerPerMm: number; tipMm: number; steep: number; leanDeg: number; leastTouchMm2: number; leastFootMm2: number; ways: number; most: number };
 }
 export interface Cradled {
   /** So far above the plate the part is held; 0: it stands on the plate itself. The coordinates below are those of the part as it was given, so the foot reaches lower. */
@@ -261,7 +261,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
   const reach = disc(r.rimMm, f), heldAt = (c: number, z: number): boolean => reach.some(({ by }) => on[c + by] === 1 && Math.abs(low[c + by]! - z) < 1);
   const outer = (q: V3): number => Math.hypot(q[0] - mx, q[1] - my);
   for (let q = 0; q < n; q++) {
-    if (!hidden[q] || look.nz[q]! >= deep || look.z[q]! < z0 + 0.5) continue;
+    if (!hidden[q] || look.nz[q]! >= deep || look.z[q]! < z0 + r.fromMm) continue;
     const before = heldMm2;
     over(f, p, 3 * t[3 * q]!, 3 * t[3 * q + 1]!, 3 * t[3 * q + 2]!, (c, z) => {
       const mm2 = (h * h) / -look.nz[q]!;
@@ -299,13 +299,13 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
   foot.part.name = 'Joined foot of the support';
   let clearMm = Infinity;
   // The posts end nearer to what they are to touch.
-  for (let i = 0; i < body.positions.length; i += 3) if (!posts.some((c) => Math.hypot(xOf(f, c) - body.positions[i]!, yOf(f, c) - body.positions[i + 1]!) < r.seen.postMm / 2 + h && body.positions[i + 2]! > top[c]! - 1.5)) clearMm = Math.min(clearMm, skin.near(body.positions[i]!, body.positions[i + 1]!, body.positions[i + 2]!));
+  for (let i = 0; i < body.positions.length; i += 3) if (!posts.some((c) => Math.hypot(xOf(f, c) - body.positions[i]!, yOf(f, c) - body.positions[i + 1]!) < r.seen.postMm / 2 + h && body.positions[i + 2]! > top[c]! - r.postEndMm)) clearMm = Math.min(clearMm, skin.near(body.positions[i]!, body.positions[i + 1]!, body.positions[i + 2]!));
   return { liftMm: lift ? r.liftMm : 0, parts: [{ name: 'Support of our own', mesh: body, filament: part.filament, settings: {} }, ...(tips.length ? [{ name: 'Tips that only touch', mesh: joined(tips), filament: part.filament, settings: { ...TOUCHES } }] : [])], foot, necks, touches: posts.length, sure: !posts.length, buttresses, held: heldOnes, heldMm2, leftMm2, clearMm };
 }
 
 /** One buttress for a hidden place with skin below it: from the plate beside the part, over the skin without touching it, to just below the place. The lightest of several ways round. */
 function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<number>, nz: Float32Array, tip: V3, z0: number, skin: Skin, clear: number, r: CradleRules): { mesh: { positions: number[]; indices: number[] }; touchMm2: number } | null {
-  const B = r.buttress, h = r.cellMm, m = 2 * Math.ceil(B.reachMm / h), f: Field = { x0: tip[0] - (m / 2) * h, y0: tip[1] - (m / 2) * h, nx: m, ny: m, h }, size = m * m, split = tip[2] - 0.4;
+  const B = r.buttress, h = r.cellMm, m = 2 * Math.ceil(B.reachMm / h), f: Field = { x0: tip[0] - (m / 2) * h, y0: tip[1] - (m / 2) * h, nx: m, ny: m, h }, size = m * m, split = tip[2] - B.splitMm;
   /** The highest of what lies below the place, and the lowest above it. */
   const below = new Float64Array(size).fill(-Infinity), above = new Float64Array(size).fill(Infinity), hid = new Uint8Array(size);
   for (let q = 0; q < t.length / 3; q++) over(f, p, 3 * t[3 * q]!, 3 * t[3 * q + 1]!, 3 * t[3 * q + 2]!, (c, z) => { if (z < split) below[c] = Math.max(below[c]!, z); else if (z < above[c]!) { above[c] = z; hid[c] = hidden[q] && nz[q]! < 0 ? 1 : 0; } });
@@ -326,8 +326,8 @@ function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<numb
     for (let c = 0; c < size; c++) {
       if (!inner(c)) continue;
       const x = xOf(f, c) - tip[0], y = yOf(f, c) - tip[1], out = x * ux + y * uy, off = Math.abs(y * ux - x * uy);
-      if (out < -B.tipMm || off > B.halfMm + Math.max(0, out - 3) * B.widerPerMm) continue;
-      top[c] = Math.min(roof[c]!, tip[2] + 0.6 - Math.max(0, out - B.tipMm) * B.steep);
+      if (out < -B.tipMm || off > B.halfMm + Math.max(0, out - B.evenMm) * B.widerPerMm) continue;
+      top[c] = Math.min(roof[c]!, tip[2] + B.overMm - Math.max(0, out - B.tipMm) * B.steep);
       if (top[c]! - bottom[c]! < r.leastBodyMm) continue;
       on[c] = 1;
       if (bottom[c]! <= z0) { base[c] = z0; todo.push(c); }
