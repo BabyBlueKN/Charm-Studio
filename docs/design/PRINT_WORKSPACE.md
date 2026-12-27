@@ -89,7 +89,7 @@ Cookie parts are left out: the standard says how they lie.
 
 **Support.** Ours where we have one, Bambu Studio's, or none.
 
-**The other settings** are below these, reached by scrolling and never behind a fold (owner, 2026-12-24): see "The settings".
+**The other settings** are below these, reached by scrolling and not behind a fold (owner, 2026-12-24), except two: "More about support", closed, which says how many were changed, and "Before you print", closed once it was read: see "The settings".
 
 **Show the layers** is the main button.
 
