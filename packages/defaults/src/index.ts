@@ -741,6 +741,8 @@ export const modelingDefaults = {
   duplicateOffsetMm: 5,
   historyDepth: 200,
   autosaveDebounceMs: 1000,
+  /** How long the start waits for the folder on the owner's computer to say whether another device has a newer design. */
+  otherDeviceWaitMs: 1500,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
    * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding

@@ -8,13 +8,13 @@
  */
 import { create } from 'zustand';
 import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
-import type { KeptLink, RecoveryInfo } from '@charm-studio/persistence';
+import { after, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
 import { fitWhenReady, setRenderMode } from './actions';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
-import { designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
+import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
@@ -184,7 +184,7 @@ function resume(key: number, p: Parked): void {
   linkFile(p.file);
   if (p.dirty) markSaved(-1);
   // What was on screen is this tab's design now: a reload must not bring the other one back here.
-  if (p.doc.project.rootIds.length === 0) void storage.clearAutosave();
+  if (p.doc.project.rootIds.length === 0) clearWhenKept();
   const { rightOpen } = useWorkspace.getState();
   useApp.setState({ side: p.side, selection: p.selection, fileName: p.fileName });
   // Choosing a part opens its properties; coming back to a chosen one does not.
@@ -253,10 +253,16 @@ async function close(key: number): Promise<void> {
   else drop(key);
 }
 
+/** Nothing is on screen: the snapshot goes, once the design that was there is in My designs. */
+export function clearWhenKept(): void {
+  const epoch = docStore.loadEpoch;
+  void allKept().then(() => { if (docStore.loadEpoch === epoch && docStore.project.rootIds.length === 0) return storage.clearAutosave(true); }).catch(() => undefined);
+}
+
 /** An empty design in the tab on screen. */
 export function loadEmpty(project: Project = emptyDesign()): void {
   docStore.load(project);
-  void storage.clearAutosave();
+  clearWhenKept();
   useApp.setState({ selection: [], fileName: null });
 }
 
@@ -278,21 +284,21 @@ export async function tabOfProject(id: string, name: string): Promise<number | n
 }
 
 /** The entry of an open design became another one, with another name (`sharedDesigns.ts`): its tab goes on with that. */
-export function movedApart(was: KeptLink, link: KeptLink, name: string): void {
+export function movedApart(was: KeptLink, moved: KeptLink, name: string): void {
   const same = (l: KeptLink | null | undefined) => l?.id === was.id && l.version === was.version;
   if (openDesignId() === was.id && same(keptState().link)) {
-    keptState().link = link;
+    const link = (keptState().link = { ...moved, step: keptState().link?.step });
     // Not a step of the person's own, so not one to undo.
     docStore.transact('Rename project', (d) => { d.name = name; }, { untracked: true });
     void storage.setKept(link, docStore.project.id);
   }
   for (const [key, p] of parked) {
     if ('designId' in p) {
-      if (p.designId === was.id) parked.set(key, { designId: link.id });
+      if (p.designId === was.id) parked.set(key, { designId: moved.id });
     } else if (same(p.kept.link)) {
       const safe = p.kept.safe === p.doc.project;
       p.doc = { ...p.doc, project: { ...p.doc.project, name } };
-      p.kept.link = link;
+      p.kept.link = { ...moved, step: p.kept.link?.step };
       if (safe) p.kept.safe = p.doc.project;
     } else continue;
     useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, name } : t)) }));
@@ -396,7 +402,7 @@ export const showAllTools = (): void => openIn('editor');
 // ---------------------------------------------------------------- after a reload
 
 const KEY = 'charm-studio:tabs';
-export interface Saved { session: string; /** When it was written. */ at?: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
+export interface Saved { session: string; /** When it was written: time, and in the row of this window's steps. */ at?: string; tick?: number; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
 
 function saveTabs(): void {
   if (!restored) return;
@@ -405,7 +411,7 @@ function saveTabs(): void {
   const row = tabs.map((t) => ({ t, id: entry(t), draw: storedAs(t.key) })).filter(({ t, id, draw }) => id || draw || t.key === active);
   const at = (key: number | undefined) => row.findIndex(({ t }) => t.key === key);
   const text = JSON.stringify({
-    session: storage.sessionId, at: new Date().toISOString(), active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(t.empty ? { empty: true } : {}), ...(draw ? { draw } : {}) })),
+    session: storage.sessionId, at: new Date().toISOString(), tick: tick(), active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(t.empty ? { empty: true } : {}), ...(draw ? { draw } : {}) })),
     last: Object.fromEntries(Object.entries(last).flatMap(([s, key]) => (at(key) < 0 ? [] : [[s, at(key)]]))),
   } satisfies Saved);
   try {
@@ -440,6 +446,8 @@ export const rowOf = (session: string): Saved | null => rows.get(session) ?? nul
 /** The row of an earlier window or of this one before its reload; read it before any tab changes. */
 export function savedTabs(session: string): Saved | null {
   const row = readRow(session);
+  // The steps of this window go on from there.
+  after(row?.tick);
   rows.set(session, row);
   return row;
 }
@@ -451,7 +459,7 @@ function readRow(session: string): Saved | null {
       const s = JSON.parse(globalThis[where]?.getItem(KEY) ?? 'null') as Saved | null;
       if (s?.session !== session || !Array.isArray(s.tabs)) continue;
       const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces), ...(t?.empty === true ? { empty: true } : {}), ...(typeof t?.draw === 'string' && isStored(t.draw) ? { draw: t.draw } : {}) }));
-      return { session, ...(typeof s.at === 'string' ? { at: s.at } : {}), active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
+      return { session, ...(typeof s.at === 'string' ? { at: s.at } : {}), ...(typeof s.tick === 'number' ? { tick: s.tick } : {}), active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
     } catch {
       /* unreadable: as if there were none */
     }
@@ -459,27 +467,13 @@ function readRow(session: string): Saved | null {
   return null;
 }
 
-/** The tabs were written after this snapshot, and with another design on screen than it has. */
+/** The tabs were written after this snapshot, and with another design on screen than it has, or none. */
 export function turnedSince(row: Saved | null, own: RecoveryInfo): boolean {
   const t = row?.tabs[row.active];
-  return !!t?.id && !t.empty && t.id !== own.kept?.id && (row?.at ?? '') > own.savedAt;
-}
-
-/** The design that was on screen, for when the page closed before its last state could be stored: as it is in My designs. */
-export async function shownBefore(saved: Saved | null): Promise<{ project: Project; link: KeptLink } | null> {
-  const t = saved?.tabs[saved.active];
-  if (!t?.id || t.empty) return null;
-  const wait = setTimeout(() => toast(`Opening “${t.name}” again…`, 'info'), 1000);
-  try {
-    const d = await readDesign(t.id);
-    // Deleted in another window meanwhile: nothing is missing.
-    return d && d.project.rootIds.length ? d : null;
-  } catch (e) {
-    toast(withDetails(`“${t.name}” did not open again. It is in My designs.`, e), 'error', 8000);
-    return null;
-  } finally {
-    clearTimeout(wait);
-  }
+  if (!row || !t || (t.id !== null && !t.empty && t.id === own.kept?.id)) return false;
+  // One that is not in My designs yet has no id: then it is the one of the snapshot.
+  if (!t.id && !t.empty) return false;
+  return row.tick !== undefined && own.tick !== undefined ? row.tick > own.tick : (row.at ?? '') > own.savedAt;
 }
 
 /**

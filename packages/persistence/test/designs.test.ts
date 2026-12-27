@@ -26,7 +26,8 @@ describe('my designs', () => {
     expect((await l.list()).map((c) => c.name)).toEqual(['A', 'B']);
     const back = (await l.open(a.link.id))!;
     expect(width(back.project)).toBe(11);
-    expect(back.link).toEqual(a2.link);
+    // What is opened has nothing that its entry does not: it starts at the beginning (`steps.ts`).
+    expect(back.link).toEqual({ ...a2.link, step: 0 });
   });
 
   it('two windows with the same design never overwrite each other', async () => {

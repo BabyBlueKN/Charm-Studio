@@ -199,9 +199,18 @@ export function startSharing(): () => void {
   const stop = new AbortController(), { signal } = stop;
   let soon: ReturnType<typeof setTimeout> | undefined;
   const now = () => void copyDesigns();
+  // Set at once: the start waits for the answer, for a short time.
+  let known: (offered: boolean) => void = () => undefined;
+  const offers = new Promise<boolean>((done) => { known = done; });
+  outside.refresh = async (id) => {
+    if (!(await offers)) return;
+    if (!useShared.getState().folder) await look();
+    await bring(id);
+  };
   void fetch('/__charm_status', { redirect: 'error', cache: 'no-store', signal }).then((r) => (r.ok ? r.json() : null)).then((s: { designs?: unknown; lists?: unknown } | null) => {
-    if (signal.aborted || s?.designs !== true) return;
+    if (signal.aborted || s?.designs !== true) return known(false);
     changed({ offered: true });
+    known(true);
     if (s.lists === true) shareLists(signal);
     outside.bring = bring;
     outside.kept = () => { clearTimeout(soon); soon = setTimeout(() => void copyDesigns(false), SOON); };
@@ -211,6 +220,6 @@ export function startSharing(): () => void {
       if (document.visibilityState === 'hidden') { clearTimeout(soon); void copyDesigns(false); } else now();
     }, { signal });
     now();
-  }).catch(() => undefined);
+  }).catch(() => known(false));
   return () => { stop.abort(); clearTimeout(soon); clearTimeout(again); };
 }

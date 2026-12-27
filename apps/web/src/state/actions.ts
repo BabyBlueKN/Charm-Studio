@@ -39,10 +39,9 @@ import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browse
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
-import type { KeptLink } from '@charm-studio/persistence';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
-import { newest } from './newest';
-import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
+import { newest, type Opened } from './newest';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import type { WayGoal } from '@charm-studio/mesh';
@@ -757,7 +756,7 @@ export async function openProjectFile(file: File): Promise<void> {
     openedDesign(null, true);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
     // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
-    if (p.rootIds.length === 0) void storage.clearAutosave();
+    if (p.rootIds.length === 0) clearWhenKept();
     useApp.setState({ selection: [], fileName: file.name });
     await fitWhenReady();
     toast(`Opened ${file.name}`, 'success');
@@ -923,7 +922,7 @@ export async function recover(accept: boolean): Promise<void> {
   }
   const newer = await newest(r);
   roomForDesign();
-  restoreSnapshot(newer.project, newer.kept);
+  restoreSnapshot(newer);
   // The other tabs of that window come back too, unless something was opened here since.
   await restoreTabs(rowOf(r.sessionId));
   await fitWhenReady();
@@ -931,11 +930,11 @@ export async function recover(accept: boolean): Promise<void> {
 }
 
 /** Browser snapshots have no verified link to a saved project file. */
-export function restoreSnapshot(snapshot: typeof docStore.project, kept?: KeptLink): void {
+export function restoreSnapshot(s: Opened): void {
   closePages();
-  docStore.load(snapshot);
-  // It can be newer than its entry in My designs, so it is kept again.
-  openedDesign(kept ?? null, false);
+  docStore.load(s.project);
+  // When it is newer than its entry in My designs, it is kept again.
+  openedDesign(s.kept ?? null, s.safe, s.step);
   markSaved(-1);
 }
 

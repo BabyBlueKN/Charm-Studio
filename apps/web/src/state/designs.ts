@@ -3,7 +3,7 @@
  * starting or opening another one loses nothing. Saving a file stays the way to have it elsewhere.
  */
 import { isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
-import { DesignLibrary, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
+import { DesignLibrary, setStep, stepOf, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
 import { splitResults } from '../split/splitResults';
 import { drawPart } from '../ui/MeshPicture';
 import { cookiePaths } from '../ui/PartPicture';
@@ -13,7 +13,7 @@ import { withDetails } from './wording';
 export const designs = new DesignLibrary(undefined, splitResults);
 
 /** The folder on the owner's computer, when there is one (`sharedDesigns.ts`): fetch a design from it before it is opened, and hear that one was kept. */
-export const outside: { bring: (id: string) => Promise<void>; kept: () => void } = { bring: async () => undefined, kept: () => undefined };
+export const outside: { bring: (id: string) => Promise<void>; /** The same at the start, when what is in the folder is not known yet. */ refresh: (id: string) => Promise<void>; kept: () => void } = { bring: async () => undefined, refresh: async () => undefined, kept: () => undefined };
 
 /** Open a design of the list, wherever it is. */
 export async function readDesign(id: string): ReturnType<DesignLibrary['open']> {
@@ -36,9 +36,11 @@ const here = () => {
 
 /**
  * Call right after a document was loaded. `unchanged`: what is open is also somewhere else (a file, or
- * its entry), so it is only kept once it changes.
+ * its entry), so it is only kept once it changes. `step`: that of the snapshot it was in.
  */
-export function openedDesign(link: KeptLink | null, unchanged: boolean): void {
+export function openedDesign(link: KeptLink | null, unchanged: boolean, step?: number): void {
+  const at = step ?? (unchanged ? link?.step : undefined);
+  if (at !== undefined) setStep(docStore.project, at);
   open = { epoch: docStore.loadEpoch, link, safe: unchanged ? docStore.project : null, told: false };
   void storage.setKept(link, docStore.project.id);
 }
@@ -110,35 +112,43 @@ export function inTurn<T>(work: () => Promise<T>): Promise<T> {
 /** When everything that is being kept now has been written, so a list read after it is complete. */
 export const allKept = (): Promise<unknown> => queue;
 
-/** Keep the open design as it is now. False when it has changes that could not be kept. */
-export function keepDesign(): Promise<boolean> {
-  return keepState(here(), docStore.project);
+/** Keep the open design as it is now. False when it has changes that could not be kept. `quiet`: the one who asks says so. */
+export function keepDesign(quiet = false): Promise<boolean> {
+  return keepState(here(), docStore.project, false, quiet);
 }
 
 /** Keep one document as it is now, also when another one is on screen by the time it is written. */
-export function keepState(at: KeptState, project: Project, /** Its tab closes: make sure another window did not delete it. */ closing = false): Promise<boolean> {
+export function keepState(at: KeptState, project: Project, /** Its tab closes: make sure another window did not delete it. */ closing = false, quiet = false): Promise<boolean> {
   const { results, meshes } = useApp.getState();
   const next = queue.then(async () => {
     if (closing && at.link && !(await designs.has(at.link.id).catch(() => false))) at.safe = null;
-  }).then(() => keepNow(at, project, { results, meshes }));
+  }).then(() => keepNow(at, project, { results, meshes }, quiet));
   queue = next;
   return next;
 }
 
-async function keepNow(at: KeptState, project: Project, shapes: Shapes): Promise<boolean> {
+async function keepNow(at: KeptState, project: Project, shapes: Shapes, quiet: boolean): Promise<boolean> {
   // Nothing to keep. What was there before everything was deleted stays in the list.
-  if (project.rootIds.length === 0 || at.safe === project) return true;
+  if (project.rootIds.length === 0) return true;
+  if (at.safe === project) {
+    // The same as then, perhaps by Undo.
+    if (at.link) void storage.markKept((at.link = { ...at.link, step: stepOf(project) }), project.id);
+    return true;
+  }
   try {
     let picture: DesignPicture | null = null;
     try { picture = pictureOf(project, shapes); } catch { /* a design without a picture is still kept */ }
     const { link, apart } = await designs.keep(project, { name: designName(project), about: aboutDesign(project), picture }, at.link);
     at.link = link;
     at.safe = project;
-    if (open === at && docStore.loadEpoch === at.epoch) void storage.setKept(link, project.id);
+    at.told = false;
+    if (open === at && docStore.loadEpoch === at.epoch) await storage.setKept(link, project.id); else await storage.markKept(link, project.id);
     outside.kept();
     if (apart) toast('You also changed this design in another window. Both are in My designs.', 'info', 7000);
     return true;
   } catch (e) {
+    storage.backUp(project, false, at.link);
+    if (quiet) return false;
     if (!at.told) toast(withDetails('This design could not be kept in My designs. Save it as a file to be safe.', e), 'warning', 9000);
     at.told = true;
     return false;

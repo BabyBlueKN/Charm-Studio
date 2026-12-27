@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
 import { withRoom, type ResultLibrary } from './results';
+import { stepOf } from './steps';
 import { parseProject, serializeProject, type Project } from '@charm-studio/document';
 
 /**
@@ -14,6 +15,8 @@ export interface KeptLink {
   id: string;
   /** The version this window read or wrote last. */
   version: string;
+  /** That version has everything of this window up to this step (`steps.ts`). Missing: from before there were steps. */
+  step?: number;
 }
 
 /** What a design looks like in the list. Pictures are SVG path data or a small image, never markup. */
@@ -71,18 +74,18 @@ export class DesignLibrary {
     return withRoom(this.results, () => this.write(project, card, link));
   }
   private async write(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
-    const text = serializeProject(project);
+    const text = serializeProject(project), step = stepOf(project);
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     const cards = tx.objectStore('cards');
     const now = link ? await cards.get(link.id) : undefined;
     const apart = !!link && !!now && now.version !== link.version;
-    const next: KeptLink = { id: link && !apart ? link.id : newId(), version: newId() };
+    const next = { id: link && !apart ? link.id : newId(), version: newId() };
     await Promise.all([
       cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }) }),
       tx.objectStore('data').put({ id: next.id, text }),
       tx.done,
     ]);
-    return { link: next, apart };
+    return { link: { ...next, step }, apart };
   }
 
   async has(id: string): Promise<boolean> {
@@ -93,7 +96,7 @@ export class DesignLibrary {
     const tx = (await this.db()).transaction(['cards', 'data']);
     const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
     await tx.done;
-    return card && data ? { project: parseProject(data.text), link: { id, version: card.version } } : null;
+    return card && data ? { project: parseProject(data.text), link: { id, version: card.version, step: 0 } } : null;
   }
 
   /** A second design that starts as this one. */
