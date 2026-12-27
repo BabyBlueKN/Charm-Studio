@@ -34,6 +34,8 @@ export interface DesignCard {
   picture: DesignPicture | null;
   /** The version that was last known to be in the folder on the owner's computer as well (W-27). The same as `version`: it is copied. */
   copied?: string;
+  /** Entries it was before it moved apart, and the version it had here right after. A snapshot can still name those (`follow`). Only on this device. */
+  was?: { id: string; version: string; as: string }[];
 }
 
 interface DesignsDB extends DBSchema {
@@ -81,7 +83,7 @@ export class DesignLibrary {
     const apart = !!link && !!now && now.version !== link.version;
     const next = { id: link && !apart ? link.id : newId(), version: newId() };
     await Promise.all([
-      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }) }),
+      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }), ...(!apart && now?.was && { was: now.was }) }),
       tx.objectStore('data').put({ id: next.id, text }),
       tx.done,
     ]);
@@ -106,6 +108,7 @@ export class DesignLibrary {
     if (!card || !data) return tx.done;
     const next = newId();
     delete card.copied;
+    delete card.was;
     await Promise.all([
       tx.objectStore('cards').put({ ...card, id: next, version: newId(), name, savedAt: new Date().toISOString() }),
       tx.objectStore('data').put({ id: next, text: serializeProject({ ...parseProject(data.text), id: newId(), name }) }),
@@ -148,11 +151,19 @@ export class DesignLibrary {
     if (!card || !was || card.version !== at.version) return tx.done.then(() => null);
     const next: KeptLink = { id: newId(), version: newId() };
     delete card.copied;
+    // What had this version as its own has the next one now.
+    const moves = [...(card.was ?? []).map((w) => (w.as === at.version ? { ...w, as: next.version } : w)), { id: at.id, version: at.version, as: next.version }].slice(-5);
     await Promise.all([
-      cards.put({ ...card, ...next, name }), data.put({ id: next.id, text: serializeProject({ ...parseProject(was.text), id: newId(), name }) }),
+      cards.put({ ...card, ...next, name, was: moves }), data.put({ id: next.id, text: serializeProject({ ...parseProject(was.text), id: newId(), name }) }),
       cards.delete(at.id), data.delete(at.id), tx.done,
     ]);
     return next;
+  }
+
+  /** Where the version in this link is now: its page can have ended before its snapshot was told that the design moved apart. */
+  async follow(link: KeptLink): Promise<KeptLink> {
+    for (const c of await this.list()) for (const w of c.was ?? []) if (w.id === link.id && w.version === link.version) return { ...link, id: c.id, version: w.as };
+    return link;
   }
 
   /** Deleted on the other device: gone here too, unless it has changes that were never copied. */

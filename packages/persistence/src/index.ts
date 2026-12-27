@@ -288,7 +288,11 @@ export class ProjectStorage {
       await this.withDeadSession(sid, async () => {
         try {
           const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(sid);
-          if (!cur || isLater(last, cur)) {
+          if (cur && cur.data === last.data) {
+            // The page that closed got both written: one state, with what either knows about its entry.
+            const kept = (last.kept?.step ?? -1) > (cur.kept?.step ?? -1) ? last.kept : cur.kept ?? last.kept;
+            await tx.store.put({ ...(isLater(last, cur) ? last : cur), ...(kept && { kept }) });
+          } else if (!cur || isLater(last, cur)) {
             if (cur && (cur.projectId !== last.projectId || !inRow(last, cur))) await putAside(tx.store, cur);
             await tx.store.put(last);
           } else if (cur.projectId !== last.projectId || !inRow(last, cur)) await putAside(tx.store, last);
@@ -403,8 +407,10 @@ export class ProjectStorage {
   async loadAutosave(): Promise<RecoveryInfo | null> {
     await this.beginSession();
     const db = await this.dbp;
-    const all = await db.getAll('autosave');
-    const inDb = all.find((r) => r.key === this.sid), here = this.left.get(this.sid), own = here && (!inDb || isLater(here, inDb)) ? here : inDb;
+    const stored = await db.getAll('autosave'), inDb = stored.find((r) => r.key === this.sid);
+    // What the full database did not take from the small store counts too, also from other windows.
+    const all = [...stored.filter((r) => !this.left.has(r.key) || isLater(r, this.left.get(r.key)!)), ...[...this.left.values()].filter((l) => { const r = stored.find((x) => x.key === l.key); return !r || !isLater(r, l); })];
+    const own = all.find((r) => r.key === this.sid);
     if (own) {
       this.inDb = inDb?.projectId ?? null;
       after(own.step, own.tick, own.kept?.step);
@@ -495,7 +501,8 @@ export class ProjectStorage {
     if (info.sessionId === this.sid) return true;
     try {
       const ok = await this.withDeadSession(info.sessionId, async () => {
-        const db = await this.dbp;
+        const db = await this.dbp, small = this.left.get(info.sessionId);
+        if (small && small.savedAt === info.savedAt) return this.moveSmall(small);
         const tx = db.transaction('autosave', 'readwrite');
         const src = await tx.store.get(info.sessionId);
         if (!src || src.savedAt !== info.savedAt) {
@@ -516,6 +523,26 @@ export class ProjectStorage {
       this.lastError = e instanceof Error ? e.message : String(e);
       return false;
     }
+  }
+
+  /** The same within the small store, while the database is full. An earlier state of the design in the database goes: this one was made from it. */
+  private async moveSmall(r: AutosaveRecord): Promise<boolean> {
+    const box = ls()!, k = `${LAST_PREFIX}${r.key}:${r.projectId}`, text = box.getItem(k);
+    if (text === null) return false;
+    box.removeItem(k);
+    const mine: AutosaveRecord = { ...r, key: this.sid, clean: false, savedAt: new Date().toISOString() };
+    try {
+      box.setItem(`${LAST_PREFIX}${this.sid}:${r.projectId}`, JSON.stringify(mine));
+    } catch {
+      box.setItem(k, text);
+      return false;
+    }
+    this.left.delete(r.key);
+    this.left.set(this.sid, mine);
+    const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(r.key);
+    if (cur && cur.projectId === r.projectId && inRow(r, cur) && isLater(r, cur)) await tx.store.delete(r.key);
+    await tx.done;
+    return true;
   }
 
   /**
@@ -571,8 +598,13 @@ export class ProjectStorage {
     this.kept = link;
     if (link && projectId !== undefined) await this.markKept(link, projectId);
   }
-  /** My designs has this design up to `link.step`, whether or not it is still the one on screen. */
+  /**
+   * My designs has this design up to `link.step`, whether or not it is still the one on screen. Only after this window's own state was kept.
+   * A design that was only opened (step 0) can be from another device: the snapshot that is there has not become a part of it, and keeps its
+   * own link until contents, step and link are replaced in one write.
+   */
   async markKept(link: KeptLink, projectId: string): Promise<void> {
+    if (link.step === 0) return;
     if (link.step !== undefined) {
       if (this.open?.id === projectId && stepOf(this.open) <= link.step) this.open = null;
       this.dropBackUp(projectId, link.step);

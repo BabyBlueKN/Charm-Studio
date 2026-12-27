@@ -71,6 +71,20 @@ it('when My designs cannot be written, the snapshot is opened and never goes ove
   await keep(got.project, got.kept);
   expect(await widths()).toEqual([15, 40]);
 });
+it('a design that moved apart just before the page ended is found where it is now, also after a second move', async () => {
+  const p = design(10), link = await keep(p), s = snapshot(p, at(0), link), moved = (await designs.moveApart(link, 'Toy (phone)'))!;
+  // The entry it was has something else now, from the other device.
+  await keep(design(40, p), link);
+  expect([wide((await newest(s)).project), (await newest(s)).kept?.id]).toEqual([10, moved.id]);
+  const again = (await designs.moveApart(moved, 'Toy (phone 2)'))!;
+  expect((await newest(s)).kept?.id).toBe(again.id);
+  expect(await widths()).toEqual([10, 40]);
+});
+it('a design whose page ended right after its first keeping is not kept twice', async () => {
+  const p = design(10), link = await keep(p), got = await newest(snapshot(p, at(0)));
+  expect(got.kept?.id).toBe(link.id);
+  expect(got.safe).toBe(true);
+});
 it('a snapshot whose design is not in My designs is opened as it is', async () => {
   const p = design(10);
   expect(wide((await newest(snapshot(p, at(-1000), { id: 'gone', version: 'v', step: 0 }))).project)).toBe(10);

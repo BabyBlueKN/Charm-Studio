@@ -8,7 +8,7 @@ import { parseProject, serializeProject, type Project } from '@charm-studio/docu
 import { hasMore, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast } from './app';
-import { aboutDesign, designName, designs, inTurn, keepDesign, keptState, openDesignId, outside, readDesign } from './designs';
+import { aboutDesign, designName, designs, inTurn, keepDesign, keptState, openDesignId, outside } from './designs';
 import { turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
@@ -17,13 +17,27 @@ export interface Opened { project: Project; kept?: KeptLink; step?: number; safe
 
 const same = (a: Project, b: Project): boolean => serializeProject(a) === serializeProject(b);
 const keepBeside = (p: Project, link: KeptLink | null): Promise<KeptLink> => inTurn(async () => (await designs.keep(p, { name: designName(p), about: aboutDesign(p), picture: null }, link)).link);
+/** The entry that has just this already, for instance from a start that was broken off right after keeping it. */
+async function entryWith(p: Project): Promise<KeptLink | null> {
+  for (const c of (await designs.list()).filter((x) => x.name === designName(p))) {
+    const other = await designs.open(c.id).catch(() => null);
+    if (other && same(other.project, p)) return other.link;
+  }
+  return null;
+}
+/** With the entry it belongs to now, when that moved apart just before the page ended. */
+const followed = async (s: RecoveryInfo): Promise<RecoveryInfo> => (s.kept ? { ...s, kept: await designs.follow(s.kept).catch(() => s.kept!) } : s);
 /** Its next writing becomes an entry of its own, whatever is in My designs. */
 const apart = (link: KeptLink): KeptLink => ({ ...link, version: '' });
 
 /** `s`: a snapshot, with the entry of My designs it belongs to. */
-export async function newest(s: RecoveryInfo): Promise<Opened> {
-  const mine: Opened = { project: s.project, safe: false, ...(s.kept && { kept: s.kept }), ...(s.step !== undefined && { step: s.step }) };
-  if (!s.kept) return mine;
+export async function newest(found: RecoveryInfo): Promise<Opened> {
+  const s = await followed(found), mine: Opened = { project: s.project, safe: false, ...(s.kept && { kept: s.kept }), ...(s.step !== undefined && { step: s.step }) };
+  if (!s.kept) {
+    // The page can have ended right after its first keeping.
+    const link = await entryWith(s.project).catch(() => null);
+    return link ? { ...mine, kept: link, step: 0, safe: true } : mine;
+  }
   await freshened(s.kept.id);
   try {
     const d = await designs.read(s.kept.id);
@@ -34,7 +48,7 @@ export async function newest(s: RecoveryInfo): Promise<Opened> {
     // Nobody wrote it since this window did, so the snapshot goes on from it.
     if (more === 'yes' && d.card.version === s.kept.version) return mine;
     // Another window or device went on with it, or nothing says which came later.
-    const link = await keepBeside(s.project, null);
+    const link = (await entryWith(s.project)) ?? (await keepBeside(s.project, null));
     await storage.markSafe(s, link).catch(() => undefined);
     const later = d.card.savedAt > s.savedAt;
     toast(`“${d.card.name}” was also changed in another place. ${later ? 'That one is open, and the one from here is' : 'The one from here is open, and the other one is'} in My designs too.`, 'info', 9000);
@@ -45,19 +59,16 @@ export async function newest(s: RecoveryInfo): Promise<Opened> {
 }
 
 /** Puts a snapshot that is not opened in My designs, when it has something that is not there. False when that did not work. */
-export async function keepSafe(s: RecoveryInfo): Promise<boolean> {
+export async function keepSafe(found: RecoveryInfo): Promise<boolean> {
+  const s = await followed(found);
   if (hasMore(s) === 'no' || !s.project.rootIds.length) return true;
   try {
     const d = s.kept ? await designs.read(s.kept.id) : null;
     let link: KeptLink | null = null;
     if (d && same(parseProject(d.text), s.project)) link = { id: d.card.id, version: d.card.version };
-    // Of a design that had no entry yet when it was written, the entry may be there by now.
-    else if (!s.kept) for (const c of (await designs.list()).filter((x) => x.name === designName(s.project))) {
-      const other = await designs.open(c.id).catch(() => null);
-      if (other && same(other.project, s.project)) { link = other.link; break; }
-    }
     // Over its entry only when that is the version this one goes on from.
-    link ??= await keepBeside(s.project, s.kept && hasMore(s) === 'yes' && (!d || d.card.version === s.kept.version) ? s.kept : null);
+    const goesOn = s.kept && hasMore(s) === 'yes' && (!d || d.card.version === s.kept.version) ? s.kept : null;
+    link ??= (goesOn ? null : await entryWith(s.project)) ?? (await keepBeside(s.project, goesOn));
     await storage.markSafe(s, link).catch(() => undefined);
     return true;
   } catch {
@@ -71,9 +82,11 @@ async function shownBefore(row: Saved | null): Promise<Opened | null> {
   if (!t?.id || t.empty) return null;
   const wait = setTimeout(() => toast(`Opening “${t.name}” again…`, 'info'), 1000);
   try {
-    await freshened(t.id);
-    const d = await readDesign(t.id);
-    // Deleted in another window meanwhile: nothing is missing.
+    const fresh = await freshened(t.id);
+    // Only what is here: the folder was asked, and its time is over.
+    const d = await designs.open(t.id);
+    if (!d && !fresh) toast(`“${t.name}” did not open again. Look for it in My designs.`, 'warning', 8000);
+    // Else deleted in another window meanwhile: nothing is missing.
     return d && d.project.rootIds.length ? { project: d.project, kept: d.link, step: 0, safe: true } : null;
   } catch (e) {
     toast(withDetails(`“${t.name}” did not open again. It is in My designs.`, e), 'error', 8000);
@@ -91,12 +104,13 @@ export async function onScreenBefore(own: RecoveryInfo | null, row: Saved | null
   return shownBefore(row);
 }
 
-/** What another device did with a design is known, or cannot be known soon. When the answer comes later, it is offered. */
-async function freshened(id: string): Promise<void> {
-  let late = false, wait: ReturnType<typeof setTimeout> | undefined;
-  const asked = outside.refresh(id).then(() => (late ? offerNewer(id) : undefined)).catch(() => undefined);
+/** What another device did with a design is known, or cannot be known soon (then false). When the answer comes later, it is offered. */
+async function freshened(id: string): Promise<boolean> {
+  let late = false, known = false, wait: ReturnType<typeof setTimeout> | undefined;
+  const asked = outside.refresh(id).then(() => { known = true; return late ? offerNewer(id) : undefined; }).catch(() => undefined);
   await Promise.race([asked, new Promise<void>((done) => { wait = setTimeout(() => { late = true; done(); }, modelingDefaults.otherDeviceWaitMs); })]);
   clearTimeout(wait);
+  return known;
 }
 async function offerNewer(id: string): Promise<void> {
   const link = openDesignId() === id ? keptState().link : null, card = link && (await designs.read(id))?.card;

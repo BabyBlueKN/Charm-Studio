@@ -78,7 +78,7 @@ const refused = new Set<string>();
 async function copyOne(id: string): Promise<boolean> {
   const d = await designs.read(id);
   if (!d || refused.has(d.card.version)) return false;
-  const { copied, ...card } = d.card;
+  const { copied, was: _, ...card } = d.card;
   const never = (why: string) => {
     refused.add(card.version);
     toast(`“${card.name}” ${why}. Save it as a file to have it elsewhere.`, 'warning', 9000);

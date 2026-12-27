@@ -266,6 +266,9 @@ export function loadEmpty(project: Project = emptyDesign()): void {
   useApp.setState({ selection: [], fileName: null });
 }
 
+/** The designs of all tabs that are in memory. */
+export const openProjects = (): Project[] => [docStore.project, ...[...parked.values()].flatMap((p) => ('designId' in p ? [] : [p.doc.project]))];
+
 /** The open tab that has this design of My designs. */
 export function tabOfDesign(id: string): number | null {
   if (openDesignId() === id) return useTabs.getState().active;

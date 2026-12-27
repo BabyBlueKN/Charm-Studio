@@ -4,6 +4,7 @@
  * fallback used where Web Locks are missing.
  */
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, type ProfileRegion, type Project, CURRENT_SCHEMA_VERSION } from '@charm-studio/document';
 import { ProjectStorage } from '../src/index';
@@ -227,6 +228,28 @@ describe('the last change before a page closes', () => {
     expect(width((await back.loadAutosave())!.project)).toBe(20);
     expect(localStorage.getItem('web-cad:last:L')).toBeNull();
     back.dispose();
+  });
+
+  it('is one design, not two, when both writes of the closing page arrived, also from before there were steps', async () => {
+    for (const steps of [true, false]) {
+      const name = dbName(), s = new ProjectStorage({ sessionId: 'B', dbName: name }), p = projectWithBox(30), link = { id: 'd', version: 'v' };
+      await s.beginSession();
+      await s.saveNow(p);
+      const db = await openDB(name), { step, tick, ...plain } = await db.get('autosave', 'B') as Record<string, unknown>, r = steps ? { ...plain, step, tick } : plain;
+      await db.put('autosave', { ...r, kept: link });
+      db.close();
+      s.dispose();
+      await new Promise((r) => setTimeout(r, 20)); // its lock is free
+      localStorage.setItem('web-cad:last:B', JSON.stringify({ ...r, savedAt: new Date(Date.now() + 5).toISOString(), clean: true }));
+      const back = new ProjectStorage({ sessionId: 'B', dbName: name });
+      expect(await back.beginSession()).toBeNull();
+      expect((await back.loadAutosave())!.kept).toEqual(link);
+      expect(localStorage.getItem('web-cad:last:B')).toBeNull();
+      back.dispose();
+      const after = await openDB(name);
+      expect(await after.count('autosave')).toBe(1);
+      after.close();
+    }
   });
 
   it('comes back when its snapshot was still being written', async () => {

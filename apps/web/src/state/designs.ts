@@ -42,7 +42,8 @@ export function openedDesign(link: KeptLink | null, unchanged: boolean, step?: n
   const at = step ?? (unchanged ? link?.step : undefined);
   if (at !== undefined) setStep(docStore.project, at);
   open = { epoch: docStore.loadEpoch, link, safe: unchanged ? docStore.project : null, told: false };
-  void storage.setKept(link, docStore.project.id);
+  // Only for the snapshots to come: the one that is stored is of another state.
+  void storage.setKept(link);
 }
 
 /** For a tab that is set aside: what is known about the document on screen. Saves that are still running go on in it. */
@@ -51,7 +52,7 @@ export const keptState = (): KeptState => here();
 export function resumeKept(k: KeptState): void {
   open = k;
   open.epoch = docStore.loadEpoch;
-  void storage.setKept(k.link, docStore.project.id);
+  void storage.setKept(k.link);
 }
 
 export const openDesignId = (): string | null => (open.epoch === docStore.loadEpoch ? open.link?.id ?? null : null);
@@ -147,9 +148,10 @@ async function keepNow(at: KeptState, project: Project, shapes: Shapes, quiet: b
     if (apart) toast('You also changed this design in another window. Both are in My designs.', 'info', 7000);
     return true;
   } catch (e) {
-    storage.backUp(project, false, at.link);
+    const inSmallStore = storage.backUp(project, false, at.link);
     if (quiet) return false;
-    if (!at.told) toast(withDetails('This design could not be kept in My designs. Save it as a file to be safe.', e), 'warning', 9000);
+    // Once is enough, unless this change is nowhere at all.
+    if (!at.told || !inSmallStore) toast(withDetails('This design could not be kept in My designs. Save it as a file to be safe.', e), 'warning', 9000);
     at.told = true;
     return false;
   }
