@@ -44,6 +44,8 @@
 .six-views :is(img, svg) { width: var(--picture); height: var(--picture); border-radius: 4px; }
 .six-views svg { padding: 8px; }
 @media (max-width: 1100px), (max-height: 760px) { .six-views { --picture: 44px; } }
+/* A message in the middle of the window keeps off them. */
+@media (min-width: 1101px) { body:has(.six-views) .toasts { left: 40%; } }
 .model-foot > .six-views { flex: none; margin-left: auto; }
 .viewport > .six-views { position: absolute; right: calc(var(--sp-3) + var(--over, 0px)); bottom: var(--sp-3); z-index: 2; }
 .viewport:has(> .six-views) > .plate-bar { right: calc(250px + var(--over, 0px)); }

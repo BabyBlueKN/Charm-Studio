@@ -1,4 +1,5 @@
 /** W-20a, W-61: the workspaces, the places inside them, and the tool panel of the 3D Editor. Nothing is cut off at any width or with a wide font. */
+import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openTools, openView, ribbonTool } from './ribbon';
@@ -45,7 +46,8 @@ test('going to another workspace or place changes nothing in the design; the las
   await tab(page, 'editor').click();
   await expect(page.getByTestId('sketch-start')).toHaveCount(0);
 
-  // Arrow keys move between the workspaces, and only that.
+  // Arrow keys move between the workspaces, and only that. The design is open in both here.
+  await openIn(page, 'cookie');
   await tab(page, 'editor').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'cookie')).toBeFocused();

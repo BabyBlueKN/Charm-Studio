@@ -83,6 +83,10 @@ test('a model opened in the 3D Splitter is in the 3D Editor, and what is changed
 test('the parts of a split are in the 3D Editor, and a change there asks before the split is made again', async ({ page }) => {
   test.setTimeout(240_000);
   await openToy(page);
+  // There before it is split too, so that the parts come into an open design.
+  await toEditor(page);
+  const [whole] = await size(page);
+  await toSplitter(page);
   await side(page, 'cut', 'model-cut');
   await id(page, 'model-cut-flat').click();
   await expect(id(page, 'cut-place').first()).toBeVisible();
@@ -90,6 +94,10 @@ test('the parts of a split are in the 3D Editor, and a change there asks before 
   await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   await toEditor(page, 3);
+  // Each where it was in the model, not laid apart as parts that are added are.
+  await page.waitForTimeout(1500);
+  const all = await page.evaluate(() => { const b = [...window.__charmStudio.useApp.getState().results.values()].map((r) => r.bounds!); return [0, 1, 2].map((k) => Math.max(...b.map((x) => x.max[k]!)) - Math.min(...b.map((x) => x.min[k]!))); });
+  all.forEach((v, k) => expect(v).toBeCloseTo(whole![k]!, 0));
   await shot(page, 'split-in-editor');
   // Laid apart in the 3D Editor: the split stays as it is.
   await page.evaluate(() => { const cs = window.__charmStudio; cs.docStore.transact('Move', (d) => { d.nodes[d.rootIds[1]!]!.transform.position[0] += 80; }); });

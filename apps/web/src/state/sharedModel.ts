@@ -11,6 +11,7 @@ import { bodiesNow, keptId, lookAgain, openChanged, openingNow, openKeptModel, o
 import { fitWhenReady } from './actions';
 import { docStore, toast, useApp, viewportRef } from './app';
 import { openedDesign } from './designs';
+import { handPlaced } from './placement';
 import { changeOf, sentOf, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
 import { enterWorkspace, onlyIn, ownTab, roomForDesign, showTab, useTabs } from './tabs';
@@ -127,6 +128,7 @@ export async function toEditor(seen: CameraView | null): Promise<void> {
     const sent = now.parts.map((p, i) => sentOf(p.key, project.nodes[ids[i]!] as MeshNode, marks[i]));
     if (into) {
       const old = new Set(into.sent.map((x) => x.id));
+      for (const x of ids) handPlaced.add(x); // the parts of a split touch each other: not laid apart as parts just added are
       docStore.transact('Show the model as it is in the 3D Splitter', (d) => {
         for (const x of old) delete d.nodes[x];
         d.rootIds = [...d.rootIds.filter((x) => !old.has(x)), ...ids];

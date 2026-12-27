@@ -1,4 +1,5 @@
 /** The 3D Editor is for making and editing 3D models, and looks like that at first sight (owner, 2026-12-24): slim tools, an obvious way to open a 3D file, no cookie steps, no empty 2D page. */
+import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openTools, openView, ribbonTool } from './ribbon';
@@ -150,7 +151,7 @@ test('2D and Split come with a stamp and go with it; with two stamps the 2D view
   await expect(id(page, 'workspace')).toHaveAttribute('data-view', '3d');
   await expect(id(page, 'view-switch')).toHaveCount(0);
   // The Cookie Cutter keeps its own page for a design without a picture, and its steps.
-  await id(page, 'tab-cookie').click();
+  await openIn(page, 'cookie');
   await expect(id(page, 'workspace')).toHaveAttribute('data-view', '2d');
   await expect(id(page, 'flowbar')).toBeVisible();
 });
