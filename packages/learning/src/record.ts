@@ -71,8 +71,12 @@ const isValue = (v: unknown): v is Value => (typeof v === 'number' ? Number.isFi
 const isTime = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= recordLimits.latest;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Kinds that are the setting of a control: a value it cannot have is damage. */
+/** Kinds that are the setting of a control. An older app kept values that its control cannot have, such as the 0.4 mm lines of a picture: they are read and stay, but none is kept anew, and none is proposed. */
 const CONTROLS: Readonly<Record<string, { min: number; max: number }>> = { 'picture-line-width': learnedLineDefaults.width, 'picture-line-smooth': learnedLineDefaults.smooth };
+
+const controlOf = (about: string) => (Object.hasOwn(CONTROLS, about) ? CONTROLS[about]! : null);
+/** Whether the control of its kind can be set to all of these. */
+export const canBeSet = (about: string, ...values: readonly Value[]): boolean => { const c = controlOf(about); return !c || values.every((v) => typeof v === 'number' && v >= c.min && v <= c.max); };
 
 /** An entry with only what belongs in it, or null when anything in it is broken. */
 export function cleanDecision(v: unknown): Decision | null {
@@ -81,8 +85,7 @@ export function cleanDecision(v: unknown): Decision | null {
   if (!isCode(about) || !isCode(of) || !isTime(when)) return null;
   if (typeof app !== 'string' || !VERSION.test(app) || !isValue(usual) || !isValue(proposed) || !isValue(kept)) return null;
   if (typeof usual !== typeof kept || typeof proposed !== typeof kept) return null;
-  const control = Object.hasOwn(CONTROLS, about) ? CONTROLS[about]! : null;
-  if (control && ![usual, proposed, kept].every((x) => typeof x === 'number' && x >= control.min && x <= control.max)) return null;
+  if (controlOf(about) && typeof kept !== 'number') return null;
   if (facts.length > recordLimits.facts || !facts.every(([k, x]) => /^[a-z][a-zA-Z0-9]{0,29}$/.test(k) && isValue(x))) return null;
   if (from !== undefined && !SOURCES.includes(from as Source)) return null;
   // In one order, so that the same entry is the same text on every device.
@@ -143,8 +146,27 @@ const cleanEntry = (v: unknown): Entry | null => {
   return d && isCode(by) && isTime(n) ? { ...d, by, n } : null;
 };
 
+/** Those that `read` understands, and the others as they are. */
+function sorted<T>(all: readonly unknown[], read: (v: unknown) => T | null): { good: T[]; aside: unknown[] } {
+  const good: T[] = [], aside: unknown[] = [];
+  for (const v of all) { const d = read(v); if (d) good.push(d); else aside.push(v); }
+  return { good, aside };
+}
+
 /** What the devices of one person share: one file in the folder on their computer. The switch is not in it, it stays with each device. */
-export interface Shared { decisions: readonly Entry[]; seen: Seen }
+export interface Shared {
+  decisions: readonly Entry[];
+  seen: Seen;
+  /** Entries that could not be read, as they were found; missing when there are none. They stay in the file, are used for nothing and never count as removed. */
+  aside?: readonly unknown[];
+}
+/** Each of them once, in one order, without those that are there in a readable form. */
+function asideOf(decisions: readonly Kept[], ...all: readonly (readonly unknown[] | undefined)[]): unknown[] {
+  const has = new Set(decisions.flatMap((d) => (d.by === undefined ? [] : `${d.by} ${d.n}`)));
+  const texts = new Set(all.flatMap((l) => l ?? []).filter((v) => !(isObj(v) && has.has(`${String(v.by)} ${String(v.n)}`))).map((v) => JSON.stringify(v)));
+  return [...texts].sort(byWord).map((t) => JSON.parse(t) as unknown);
+}
+const withAside = <T extends object>(s: T, aside: readonly unknown[]): T & { aside?: readonly unknown[] } => (aside.length ? { ...s, aside } : s);
 export const SHARED_FORMAT = 'charm-studio-learned', SHARED_VERSION = 1;
 export const noShared: Shared = { decisions: [], seen: {} };
 const names = (s: { decisions: readonly Entry[] }): Set<string> => new Set(s.decisions.map((d) => `${d.by} ${d.n}`));
@@ -154,18 +176,18 @@ const without = (mine: readonly Entry[], there: Shared): Entry[] => { const has 
 export function joinShared(a: Shared, b: Shared, me: string | null = null): Shared | null {
   const all = new Map([...without(a.decisions, b), ...without(b.decisions, a)].map((d) => [JSON.stringify(d), d]));
   const decisions = tidy([...all.values()]), seen = joinSeen(decisions, me, a.seen, b.seen);
-  return seen && { seen, decisions };
+  return seen && withAside({ seen, decisions }, asideOf(decisions, a.aside, b.aside));
 }
-export const sharedFile = (s: Shared): { format: string; version: number } & Shared => ({ format: SHARED_FORMAT, version: SHARED_VERSION, seen: s.seen, decisions: s.decisions });
+export const sharedFile = (s: Shared): { format: string; version: number } & Shared => ({ format: SHARED_FORMAT, version: SHARED_VERSION, seen: s.seen, decisions: [...s.decisions, ...((s.aside ?? []) as Entry[])] });
 const isSeen = (v: unknown): v is Seen => isObj(v) && Object.keys(v).length <= recordLimits.devices && Object.entries(v).every(([by, n]) => isCode(by) && isTime(n));
-/** Null when anything in it is not as it should be: a file that is only half understood is never written again. */
+/** Null when it is no such file, or what was seen cannot be read. An entry that cannot be read is left `aside` and costs none of the others. */
 export function readShared(v: unknown): Shared | null {
-  if (!isObj(v) || v.format !== SHARED_FORMAT || v.version !== SHARED_VERSION || !Array.isArray(v.decisions) || v.decisions.length > recordLimits.entries || !isSeen(v.seen)) return null;
-  const { seen } = v, decisions = v.decisions.map(cleanEntry);
+  if (!isObj(v) || v.format !== SHARED_FORMAT || v.version !== SHARED_VERSION || !Array.isArray(v.decisions) || !isSeen(v.seen)) return null;
+  const { seen } = v, { good, aside } = sorted(v.decisions, (o) => { const d = cleanEntry(o); return d && hasSeen(seen, d) ? d : null; });
   // An entry that its own list has not seen would come back after it was removed.
-  if (!decisions.every((d): d is Entry => d !== null && hasSeen(seen, d))) return null;
-  const kept = tidy(decisions), known = joinSeen(kept, null, seen);
-  return known && { seen: known, decisions: kept };
+  if (good.length > recordLimits.entries) return null;
+  const kept = tidy(good), known = joinSeen(kept, null, seen);
+  return known && withAside({ seen: known, decisions: kept }, asideOf(good, aside));
 }
 export const sameShared = (a: Shared, b: Shared): boolean => JSON.stringify(sharedFile(a)) === JSON.stringify(sharedFile(b));
 
@@ -177,6 +199,8 @@ interface State {
   shared: { me: string; seen: Seen } | null;
   /** Written by a newer app: not understood, so left alone. */
   newer: boolean;
+  /** Entries that could not be read, as they are: this device's own, and those of the shared file. They are stored again with the others. */
+  aside: readonly unknown[];
   /** There is something, but it could not be read. */
   damaged?: true;
 }
@@ -184,7 +208,7 @@ interface State {
 const newName = (): string => `d-${Array.from({ length: 3 }, () => Math.floor(Math.random() * 2 ** 32).toString(36)).join('')}`;
 
 function parse(text: string | null): State {
-  const none: State = { on: true, decisions: [], shared: null, newer: false };
+  const none: State = { on: true, decisions: [], shared: null, newer: false, aside: [] };
   if (!text) return none;
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { ...none, damaged: true }; }
@@ -192,11 +216,15 @@ function parse(text: string | null): State {
   const on = raw.on !== false;
   if (typeof raw.version === 'number' && raw.version > RECORD_VERSION) return { ...none, on, newer: true };
   if ((raw.version !== 1 && raw.version !== RECORD_VERSION) || !Array.isArray(raw.decisions)) return { ...none, on, damaged: true };
-  if (raw.shared !== true || !isObj(raw.seen)) return { ...none, on, decisions: tidy(raw.decisions.flatMap((d) => cleanDecision(d) ?? [])) };
-  const decisions = tidy(raw.decisions.flatMap((d) => cleanEntry(d) ?? []));
-  const me = isCode(raw.me) ? raw.me : newName();
-  const seen = joinSeen(decisions, me, Object.fromEntries(Object.entries(raw.seen).filter((e): e is [string, number] => isCode(e[0]) && isTime(e[1]))), ...decisions.map((d) => ({ [d.by]: d.n })));
-  return seen ? { on, newer: false, decisions, shared: { me, seen } } : { ...none, on, damaged: true };
+  if (raw.shared !== true || !isObj(raw.seen)) {
+    const { good, aside } = sorted(raw.decisions, cleanDecision);
+    return { ...none, on, decisions: tidy(good), aside: asideOf([], aside) };
+  }
+  const me = isCode(raw.me) ? raw.me : newName(), known = Object.fromEntries(Object.entries(raw.seen).filter((e): e is [string, number] => isCode(e[0]) && isTime(e[1])));
+  // One of another device with a number that was not seen: taking that number as seen would remove what that device made before it.
+  const { good, aside } = sorted(raw.decisions, (v) => { const d = cleanEntry(v); return d && (d.by === me || hasSeen(known, d)) ? d : null; });
+  const decisions = tidy(good), seen = joinSeen(decisions, me, known, ...good.filter((d) => d.by === me).map((d) => ({ [me]: d.n })));
+  return seen ? { on, newer: false, decisions, shared: { me, seen }, aside: asideOf(good, aside) } : { ...none, on, damaged: true };
 }
 
 export class LearningRecord {
@@ -211,10 +239,10 @@ export class LearningRecord {
     return this.seen.state;
   }
   /** False when it could not be stored. */
-  private write({ on, decisions, shared }: Pick<State, 'on' | 'shared'> & { decisions: readonly Decision[] }): boolean {
-    const plain = !shared && !decisions.some((d) => d.from);
+  private write({ on, decisions, shared, aside }: Pick<State, 'on' | 'shared' | 'aside'> & { decisions: readonly Decision[] }): boolean {
+    const plain = !shared && !decisions.some((d) => d.from), all = [...decisions, ...aside];
     try {
-      this.store.write(on && !shared && !decisions.length ? null : JSON.stringify(plain ? { version: 1, on, decisions } : { version: RECORD_VERSION, on, decisions, ...(shared && { shared: true, ...shared }) }));
+      this.store.write(on && !shared && !all.length ? null : JSON.stringify(plain ? { version: 1, on, decisions: all } : { version: RECORD_VERSION, on, decisions: all, ...(shared && { shared: true, ...shared }) }));
       return true;
     } catch {
       return false;
@@ -234,12 +262,15 @@ export class LearningRecord {
     return about === undefined ? all : all.filter((d) => d.about === about);
   }
 
-  /** Keep these. Broken ones are left out. False when nothing was kept. */
+  /** Entries that could not be read, as they are. */
+  get unread(): readonly unknown[] { return this.state.aside; }
+
+  /** Keep these. Broken ones are left out, and those with a value their control cannot have. False when nothing was kept. */
   keep(...given: readonly Decision[]): boolean { return this.keepFor(given) !== null; }
   /** The same, with what is needed to take back exactly this. */
   keepFor(given: readonly Decision[]): Change | null {
     if (!this.on) return null;
-    const good = given.flatMap((d) => cleanDecision(d) ?? []);
+    const good = given.flatMap((d) => cleanDecision(d) ?? []).filter((d) => canBeSet(d.about, d.usual, d.proposed, d.kept));
     if (!good.length) return null;
     const s = this.state, had = new Map<string, number>(), of = new Set(good.map(thing));
     for (const d of s.decisions) had.set(thing(d), Math.max(had.get(thing(d)) ?? -1, d.when));
@@ -279,17 +310,18 @@ export class LearningRecord {
     const s = this.state;
     // One kind cannot be picked out of a record that is not understood; all of it can go.
     if (s.newer && about !== undefined) return false;
-    return this.write({ ...s, decisions: s.decisions.filter((d) => !((about === undefined || d.about === about) && (of === undefined || d.of === of))) });
+    const goes = (d: Partial<Decision>) => (about === undefined || d.about === about) && (of === undefined || d.of === of);
+    return this.write({ ...s, decisions: s.decisions.filter((d) => !goes(d)), aside: s.aside.filter((v) => !goes(isObj(v) ? v : {})) });
   }
 
   /** False for the record of a newer app. */
   get understood(): boolean { return !this.state.newer; }
-  /** Every entry there is was read: what is not among them is really gone. */
+  /** The record was read: what is neither among its entries nor `unread` is really gone. */
   get complete(): boolean { return !this.state.newer && !this.state.damaged; }
   /** Whether that can be joined: not when there would be entries of more devices than may be known. */
   fits(there: Shared): boolean { const s = this.state; return s.newer || this.joined(s, there) !== null; }
   private joined(s: State, there: Shared) {
-    const { entries, shared } = s.shared ? { entries: s.decisions as Entry[], shared: s.shared } : this.number(s.decisions, { me: newName(), seen: {} }), mine: Shared = { decisions: entries, seen: shared.seen };
+    const { entries, shared } = s.shared ? { entries: s.decisions as Entry[], shared: s.shared } : this.number(s.decisions, { me: newName(), seen: {} }), mine: Shared = withAside({ decisions: entries, seen: shared.seen }, s.aside);
     const all = s.on ? joinShared(mine, there, shared.me) : { ...mine, decisions: without(entries, there) };
     return all && { all, mine, shared };
   }
@@ -300,9 +332,9 @@ export class LearningRecord {
     const joined = this.joined(s, there);
     if (!joined) return false;
     const { all, mine, shared } = joined;
-    return (s.shared !== null && sameShared(all, mine)) || this.write({ ...s, decisions: all.decisions, shared: { ...shared, seen: all.seen } });
+    return (s.shared !== null && sameShared(all, mine)) || this.write({ ...s, decisions: all.decisions, shared: { ...shared, seen: all.seen }, aside: all.aside ?? [] });
   }
-  /** What the others have to know after `take`: all of it, or while learning is off only what was removed here. Null when there is nothing new for them. */
+  /** What the others have to know after `take`, without what could not be read here: all of it, or while learning is off only what was removed here. Null when there is nothing new for them. */
   answer(there: Shared): Shared | null {
     const { newer, on, decisions, shared } = this.state;
     if (newer || !shared) return null;

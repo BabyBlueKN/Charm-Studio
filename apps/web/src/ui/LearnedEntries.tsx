@@ -1,7 +1,7 @@
 /** Under What I learned (W-72): results from outside, and each entry it goes by with where it is from, one by one to remove. */
 import { useEffect, useRef, useState } from 'react';
 import { EVIDENCE_MAX } from '@charm-studio/learning';
-import { decisionsKept, forget, isLearning, photoKey, useLearning } from '../state/learning';
+import { decisionsKept, forget, isLearning, photoKey, unreadCount, useLearning } from '../state/learning';
 import { bringIn } from '../state/learnedUse';
 import { entryWords, fromWords } from '../state/learnedLines';
 import { photoOf, tidyPhotos } from '../state/printPhotos';
@@ -44,10 +44,11 @@ export function LearnedEntries({ say }: { say: Say }) {
   const { rev } = useLearning(), lengths = useLengths(), [open, setOpen] = useState(false), [most, setMost] = useState(STEP), [photos, setPhotos] = useState<readonly string[]>([]), toggle = useRef<HTMLButtonElement>(null);
   const all = [...decisionsKept()].reverse(), shown = all.slice(0, most);
   useEffect(() => { let gone = false; void tidyPhotos().then((l) => { if (!gone) setPhotos(l); }); return () => { gone = true; }; }, [rev]);
-  if (!all.length) return null;
+  const unread = unreadCount();
   return (
     <>
-      <button ref={toggle} type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="learned-each">{open ? 'Hide' : `Show each one (${all.length})`}</button>
+      {unread > 0 && <p data-testid="learned-unread">{unread === 1 ? '1 result could not be read. It is kept, but not used.' : `${unread} results could not be read. They are kept, but not used.`}</p>}
+      {all.length > 0 && <button ref={toggle} type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="learned-each">{open ? 'Hide' : `Show each one (${all.length})`}</button>}
       {open && (
         <ul className="learned-each" data-testid="learned-entries">
           {shown.map((d) => {

@@ -66,7 +66,14 @@ export const decisionsKept = (): readonly Decision[] => record.decisions();
 /** What the photo of an entry goes under: this one answer and no later one. Null for an entry of another device, whose photos are there. */
 export const photoKey = (d: Decision): string | null => (record.isMine(d) ? `${d.about}|${d.of}|${d.when}` : null);
 /** Those of every entry that is kept; null while the record cannot be read, for then nobody knows. */
-export const keptKeys = (): ReadonlySet<string> | null => (record.complete ? new Set(record.decisions().flatMap((d) => photoKey(d) ?? [])) : null);
+export const keptKeys = (): ReadonlySet<string> | null => {
+  if (!record.complete) return null;
+  const keys = new Set(record.decisions().flatMap((d) => photoKey(d) ?? []));
+  for (const v of record.unread) { const { about, of, when } = (v ?? {}) as Partial<Decision>; if (about === undefined || of === undefined || when === undefined) return null; keys.add(`${about}|${of}|${when}`); }
+  return keys;
+};
+/** Entries that could not be read. They stay as they are and are used for nothing. */
+export const unreadCount = (): number => record.unread.length;
 
 export const isLearning = (): boolean => record.on;
 export function setLearning(on: boolean): boolean {
@@ -100,9 +107,12 @@ export function startValue(setting: Setting, situation: Decision['situation'], r
 
 /** Told what was forgotten, so that a design made before does not bring it back. */
 export const onForget = new Set<(about?: string) => void>();
+/** The same for single entries too, for what is kept beside them. */
+export const onRemove = new Set<(about?: string, of?: string) => void>();
 /** `of`: only that one entry. */
 export function forget(about?: string, of?: string): boolean {
   const ok = record.forget(about, of);
+  if (ok) for (const f of onRemove) f(about, of);
   if (ok && of === undefined) { setAlways(false, ...(about === undefined ? alwaysNow() : [about])); for (const f of onForget) f(about); }
   changed();
   if (ok) learnedOutside.changed();

@@ -35,7 +35,7 @@ export function LinesOffer({ stampId, offer, more, disabled }: { stampId: string
   const names = [width && `Line thickness ${L.seen(width.start)}`, smooth && `Smooth lines ${smooth.start} %`].filter(Boolean).join(' and ');
   return (
     <p ref={line} className="from-pictures" data-testid="lines-offer">
-      <span>{/* What is offered is always there to read. */}{step < 1 ? `Suggested: ${what}` : step < 2 ? `${what}?` : `${say('')}?`} <HelpMark what="Suggested lines">{`From your last ${from} pictures the app offers: ${names}. Nothing changes until you press Use. Always also uses it for the next pictures, without asking. ${more ? `${more} ` : ''}You can change that in Settings, under What I learned.`}</HelpMark></span>
+      <span>{/* What is offered is always there to read. */}{step < 1 ? `Suggested: ${what}` : step < 2 ? `${what}?` : `${say('')}?`} <HelpMark what="Suggested lines">{`From your last ${from} pictures the app offers: ${names}. Nothing changes until you press Use. Always also uses what you usually choose for every next picture, photo or drawing, without asking. ${more ? `${more} ` : ''}You can change that in Settings, under What I learned.`}</HelpMark></span>
       <span className="offer-ways">
         <button type="button" className="link-btn" disabled={disabled || busy} aria-label={`Use ${names}`} data-testid="use-lines" onClick={() => take(false)}>Use</button>
         <button type="button" className="link-btn" disabled={disabled || busy} aria-label={`Always use ${names}`} data-testid="always-lines" onClick={() => take(true)}>Always</button>

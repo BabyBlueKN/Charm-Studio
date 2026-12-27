@@ -123,11 +123,21 @@ const only = (f: Found, which: (about: string) => boolean): Found | null => {
 };
 const drop = (of: typeof useStarts, stampId: NodeId) => of.setState((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== stampId)), true);
 
-/** Gives the stamp these lines in one undo step. `thin`: more of it would be too thin to print, `warned`: the finished stamp had a new warning; both leave it as it was. `busy`: someone else is at it. */
-async function giveLines(stampId: NodeId, found: Found, asImported: boolean): Promise<'done' | 'thin' | 'warned' | 'busy'> {
-  const n = stampAt(stampId), code = codeOf(stampId), epoch = docStore.loadEpoch;
-  if (!n) return 'busy';
-  const { artwork } = n, design = designOf(n), marks = marksFor(design, asImported), next = changeMarks(marks, await designChecks().openLines(design, marks), found.change);
+/**
+ * Tells whether the stamp is still as it is now, with the same undo steps before and after it. Lines that were measured before an edit or an Undo are for another state, and putting them in
+ * would take a Redo away. That the app itself gives a new set its place belongs to the same step and changes nothing here.
+ */
+function asNow(stampId: NodeId): () => boolean {
+  const is = () => { const n = stampAt(stampId); return [docStore.loadEpoch, docStore.historyMark(), docStore.canRedo(), n?.artwork, n?.settings]; }, was = is();
+  return () => is().every((v, i) => v === was[i]);
+}
+
+/** Gives the stamp these lines in one undo step. `thin`: more of it would be too thin to print, `warned`: the finished stamp had a new warning; both leave it as it was. `busy`: someone else is at it, or the design is not
+ * the `same` any more as when the lines were measured. `asked`: `may` says no by now. */
+async function giveLines(stampId: NodeId, found: Found, asImported: boolean, same: () => boolean, may: () => boolean): Promise<'done' | 'thin' | 'warned' | 'busy' | 'asked'> {
+  const n = stampAt(stampId), code = codeOf(stampId);
+  if (!n || !same()) return 'busy';
+  const design = designOf(n), marks = marksFor(design, asImported), next = changeMarks(marks, await designChecks().openLines(design, marks), found.change);
   const [lines, thinBefore] = await Promise.all([designChecks().applyLines(design, next), designChecks().thinPieces(design)]);
   // Never more that is too thin to print than there was.
   if ((await designChecks().thinPieces(lines)).length > thinBefore.length) return 'thin';
@@ -135,7 +145,8 @@ async function giveLines(stampId: NodeId, found: Found, asImported: boolean): Pr
   await kernel.whenIdle();
   // Someone who is at the sliders already has decided.
   const { asked, ghost } = useLines.getState();
-  if (asked || ghost || docStore.loadEpoch !== epoch || stampAt(stampId)?.artwork !== artwork || !isLearning() || isEffectivelyLocked(docStore.project, stampId)) return 'busy';
+  if (asked || ghost || !same() || !isLearning() || isEffectivelyLocked(docStore.project, stampId)) return 'busy';
+  if (!may()) return 'asked';
   const said = problems(stampId), w = read().get(code), before = useStarts.getState()[stampId];
   if (!putLines(stampId, design, lines, next, 'Lines from your last pictures')) return 'busy';
   const step = docStore.historyMark(), { width, smooth } = found.start;
@@ -166,24 +177,29 @@ export async function startLines(stampId: NodeId): Promise<void> {
   drop(useStarts, stampId);
   drop(useOffers, stampId);
   if (!n.artwork.source || useUiMode.getState().mode !== 'simple') return;
-  const epoch = docStore.loadEpoch, { source } = n.artwork;
+  const epoch = docStore.loadEpoch, unchanged = asNow(stampId), { source } = n.artwork, same = () => docStore.loadEpoch === epoch && stampAt(stampId)?.artwork.source === source;
   try {
     const design = designOf(n), marks = marksFor(design, true), facts = await designChecks().openLines(design, marks);
-    // Switched off while the lines were measured.
-    if (!isLearning()) return;
+    // Switched off while the lines were measured, or the picture is another one, also after an Undo.
+    if (!isLearning() || !same()) return;
     // The kind of file says it: a drawing has exact lines, all else was traced.
     const base = { kind: source.kind === 'svg' ? 'drawing' as const : 'photo' as const, stamp: n.settings.mode, sizeMm: sizeOf(n) };
     const usual = startWidth(facts);
     put(code, { ...base, made: pieceKeys(design).slice(0, PIECES).map((p) => p.now), width: usual === null ? null : { usual, start: usual }, smooth: { usual: 0, start: 0, now: 0 } });
     const found = changeFor(marks, facts, situationOf(base));
     if (!found) return;
-    const given = only(found, isAlways), offer = only(found, (about) => !isAlways(about));
-    if (given) await giveLines(stampId, given, true);
+    // Asked again right before the change: "Ask first" may be pressed meanwhile. What it is pressed for is offered.
+    for (let how = 'asked'; how === 'asked';) {
+      const given = only(found, isAlways);
+      if (!given) break;
+      how = await giveLines(stampId, given, true, unchanged, () => [...(given.start.width ? [LINE_WIDTH.about] : []), ...(given.start.smooth ? [LINE_SMOOTH.about] : [])].every(isAlways));
+    }
+    const offer = only(found, (about) => !isAlways(about));
     if (!offer) return;
     // What could not be used is not offered.
     const [lines, thinBefore] = await Promise.all([designChecks().applyLines(design, changeMarks(marks, facts, offer.change)), designChecks().thinPieces(design)]);
     if ((await designChecks().thinPieces(lines)).length > thinBefore.length) return;
-    if (docStore.loadEpoch !== epoch || stampAt(stampId)?.artwork.source !== source || !isLearning() || !read().has(code)) return;
+    if (!same() || !isLearning() || !read().has(code)) return;
     useOffers.setState({ [stampId]: offer.start });
   } catch {
     // A start value is a help, not a step of the import: the lines are as they were imported.
@@ -197,7 +213,7 @@ export async function takeOffer(stampId: NodeId, offer: Start, always = false): 
   if (always && !setAlways(true, ...kinds)) toast('This browser could not store that, so the app will ask again next time.', 'error');
   try {
     const { width, smooth } = offer;
-    const how = await giveLines(stampId, { change: { ...(width && { widthMm: width.start }), ...(smooth && { smooth: smooth.start / 100 }) }, start: offer }, false);
+    const how = await giveLines(stampId, { change: { ...(width && { widthMm: width.start }), ...(smooth && { smooth: smooth.start / 100 }) }, start: offer }, false, asNow(stampId), () => true);
     if (how === 'thin' || how === 'warned') { drop(useOffers, stampId); toast(NOT_DONE[how], 'error'); }
   } catch {
     toast('That did not work. Nothing was changed.', 'error');

@@ -67,10 +67,22 @@ describe('the record of two devices', () => {
     for (const r of [phone, pc]) expect(r.answer(folder)).toBeNull();
   });
 
-  it('is read from the file whole or not at all', () => {
+  it('is read from the file; what cannot be read is left aside, stays in the file and costs nothing else', () => {
     const good = from('d-a', [one({ from: 'slice' })], { 'd-b': 3 });
     expect(readShared(JSON.parse(JSON.stringify(sharedFile(good))))).toEqual(good);
-    for (const bad of [null, [], {}, { ...sharedFile(good), version: 2 }, { ...sharedFile(good), decisions: [one(), 5] }, { ...sharedFile(good), seen: { ...good.seen, 'No Code': 1 } }, { ...sharedFile(good), seen: {} }, { ...sharedFile(good), decisions: [one()] }, sharedFile(from('d-a', [{ ...one(), from: 'guess' as never }]))]) expect(readShared(bad)).toBeNull();
+    for (const bad of [null, [], {}, { ...sharedFile(good), version: 2 }, { ...sharedFile(good), seen: { ...good.seen, 'No Code': 1 } }]) expect(readShared(bad)).toBeNull();
+    // Damaged, without its device, from a source nobody knows, and one that the file itself has not seen.
+    for (const odd of [5, null, one(), { ...one(), by: 'd-b', n: 2, from: 'guess' }, { ...one({ of: 'p-9' }), by: 'd-b', n: 4 }]) {
+      const read = readShared({ ...sharedFile(good), decisions: [odd, ...good.decisions] })!;
+      expect(read).toEqual({ ...good, aside: [odd] });
+      expect(readShared(JSON.parse(JSON.stringify(sharedFile(read))))).toEqual(read);
+      // A device that joins keeps it too, says nothing about it, and the folder still has it, once.
+      const r = new LearningRecord(memory());
+      r.keep(one({ of: 'mine' }));
+      const folder = meet(read, r, r);
+      expect([folder.aside, r.unread, folder.decisions.length, r.decisions().length, r.answer(folder)]).toEqual([[odd], [odd], 2, 2, null]);
+      expect(r.answer(read)).not.toHaveProperty('aside');
+    }
   });
 
   it('a record without sources that never met another device is stored as before', () => {

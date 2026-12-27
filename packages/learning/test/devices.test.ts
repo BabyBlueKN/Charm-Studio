@@ -215,9 +215,12 @@ describe('what is written can be read again', () => {
     expect(joinShared(folder, { decisions: [{ ...one({ of: 'y', when: 9999 }), by: 'y-1', n: 1 }], seen: { 'y-1': 1 } })).toBeNull();
     expect(words(r)).toEqual(['line-width mine 1.4']);
   });
-  it.each([['picture-line-smooth', 130], ['picture-line-smooth', -5], ['picture-line-width', 40], ['picture-line-width', 0.1]])('%s at %d, which its control cannot have, is refused with the whole file', (about, kept) => {
+  it.each([['picture-line-smooth', 130], ['picture-line-smooth', -5], ['picture-line-width', 40], ['picture-line-width', 0.4]])('%s at %d, which its control cannot have, is read as it is, never kept anew and never proposed', (about, kept) => {
     const ok = about === 'picture-line-smooth' ? 0 : 1, d = one({ about, usual: ok, proposed: ok, kept });
-    expect(readShared(JSON.parse(JSON.stringify(sharedFile({ seen: { 'd-1': 5 }, decisions: [{ ...d, by: 'd-1', n: 5 }] }))))).toBeNull();
+    expect(readShared(JSON.parse(JSON.stringify(sharedFile({ seen: { 'd-1': 5 }, decisions: [{ ...d, by: 'd-1', n: 5 }] }))))).toEqual({ seen: { 'd-1': 5 }, decisions: [{ ...d, by: 'd-1', n: 5 }] });
     expect(new LearningRecord(memory()).keep(d)).toBe(false);
+    const old = Array.from({ length: 9 }, (_, i) => ({ ...d, of: `p-${i}` })), r = new LearningRecord(memory(JSON.stringify({ version: 1, on: true, decisions: old })));
+    expect(r.decisions()).toHaveLength(9);
+    expect(learn(r.decisions(), { about, min: 0, max: 200, step: 0.1 }, {}, ok)).toMatchObject({ value: ok, learned: false, from: 0 });
   });
 });

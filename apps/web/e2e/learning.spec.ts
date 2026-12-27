@@ -3,6 +3,7 @@
  * was imported until the person takes it, for this one or always; with one press back, and Settings shows and forgets it. The decisions put in beforehand are made up. Each safeguard on its
  * own is in `src/state/pictureLines.test.ts`.
  */
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { axe, reach, settle, textSize } from './reach';
@@ -103,6 +104,9 @@ test('what the last pictures say is offered in one line, used in one press, and 
   await goat(page);
   const offer = id(page, 'lines-offer');
   await expect(offer).toContainText(/1\.20? mm, (smooth )?25 %/, { timeout: 60_000 });
+  await offer.getByRole('button', { name: 'What is Suggested lines?' }).click();
+  await expect(page.locator('[popover]:popover-open')).toContainText('for every next picture, photo or drawing, without asking');
+  await page.keyboard.press('Escape');
   // Nothing has changed.
   await expect(id(page, 'piece-line-width')).toHaveValue(/^0\.80?$/);
   await expect(id(page, 'piece-smooth')).toHaveValue('0');
@@ -208,6 +212,26 @@ test('switched off, nothing learned is used and nothing new is kept', async ({ p
   await expect(id(page, 'piece-line-width')).toHaveValue(/^0\.80?$/);
   expect(await widths(page)).toHaveLength(6);
   expect(await page.evaluate(() => localStorage.getItem('charm-studio:learning-open'))).toBeNull();
+});
+
+test('what an earlier version stored is still there, and what cannot be read is said and kept', async ({ page }) => {
+  // Written by the code of that version, with one picture that has lines of 0.4 mm.
+  const { storage } = JSON.parse(readFileSync(new URL('../../../tools/fixtures/learned-before/626872cb.json', import.meta.url), 'utf8')) as { storage: Record<string, string> };
+  const record = JSON.parse(storage[KEY]!) as { decisions: unknown[] };
+  await page.goto('/');
+  await page.evaluate(([k, all, text]) => { for (const [key, v] of Object.entries(all)) localStorage.setItem(key, v); localStorage.setItem(k, text); }, [KEY, storage, JSON.stringify({ ...record, decisions: [...record.decisions, { about: 'later kind' }] })] as const);
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(id(page, 'kernel-status')).toContainText('Ready', { timeout: 60_000 });
+    await openLearned(page);
+    await expect(id(page, 'learned-each')).toHaveText('Show each one (6)');
+    await expect(id(page, 'learned-unread')).toHaveText('1 result could not be read. It is kept, but not used.');
+    expect((await widths(page)).map((d) => d.kept).sort()).toEqual([0.4, 1.2, 1.4]);
+  }
+  await id(page, 'learned-each').click();
+  await expect(id(page, 'learned-entries')).toContainText('0.4 mm chosen');
+  if (process.env.LEARNING_PICTURES) await page.screenshot({ path: `${process.env.LEARNING_PICTURES}/an-older-record.png` });
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
 });
 
 for (const theme of ['light', 'dark'] as const) test(`the note and the page can be read and reached in small windows, with a wide font and larger letters, ${theme}`, async ({ page }) => {

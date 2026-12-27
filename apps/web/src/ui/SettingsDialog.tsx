@@ -20,7 +20,7 @@ import { applyLayout, deleteLayout, LAYOUT_NAME_MAX, refuseLayoutName, saveLayou
 import { openPage } from '../state/pages';
 import { resetRibbon, RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
 import { applySettings, parseSettingsFile, SETTINGS_FILE_MAX_BYTES, settingsFileName, settingsFileText } from '../state/settingsFile';
-import { decisionsKept, forget, isAlways, learnedLines, setAlways, setLearning, useLearning } from '../state/learning';
+import { decisionsKept, forget, isAlways, learnedLines, setAlways, setLearning, unreadCount, useLearning } from '../state/learning';
 import { usedLines } from '../state/learnedLines';
 import { BringIn, LearnedEntries } from './LearnedEntries';
 import { SharedLine } from './SharedLine';
@@ -265,7 +265,7 @@ function useOptions(say: Say): Option[] {
       control: <>{isAlways(l.about) && <button type="button" className="btn" aria-label={`Ask first: ${l.title}`} onClick={() => { const ok = setAlways(false, l.about); say(ok ? 'From now on the app asks first.' : NOT_STORED, !ok); document.querySelector<HTMLElement>(`[data-testid="forget-${l.about}"]`)?.focus(); }} data-testid={`ask-${l.about}`}>Ask first</button>}<button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button></>,
     })),
     // Whatever is kept can be seen and removed, also a kind this version has no sentence for.
-    ...(decisionsKept().length
+    ...(decisionsKept().length || unreadCount()
       ? [{ id: 'learned-each', section: 'learned', title: 'What it goes by', text: 'Every single result, with where it is from. Each can be removed.', words: 'source evidence results remove photo', more: <LearnedEntries say={say} /> } satisfies Option,
         { id: 'learned-all', section: 'learned', title: 'Everything', text: 'Forgets all of the above. This cannot be undone. What another device learned and did not share yet stays there.', words: 'forget delete clear reset learned', control: <ForgetAll say={say} /> } satisfies Option]
       : [{ id: 'learned-none', section: 'learned', title: 'Nothing yet', says: true, text: 'Make a cookie from a picture, and save it.', words: 'learned remember' } satisfies Option]),

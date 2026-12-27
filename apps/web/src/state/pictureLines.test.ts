@@ -143,6 +143,44 @@ describe('a picture that was just imported', () => {
   });
 });
 
+describe('while the lines of a new picture are measured, with "Always"', () => {
+  beforeEach(() => { setAlways(true, 'picture-line-width', 'picture-line-smooth'); decided(Array(6).fill(1.6)); });
+  const LABEL = 'Lines from your last pictures';
+  /** At this measurement, counted from 1. */
+  const during = (which: number, what: () => void) => { let n = 0; at.api.openLines = vi.fn(async (design: never, marks: never) => { if (++n === which) what(); return lineFacts(design, marks); }); };
+  it.each([1, 2])('Undo of a replaced picture: the one that is back stays as it was (measurement %d)', async (which) => {
+    const first = structuredClone(stamp().artwork);
+    commands.replaceStampArtwork(at.doc, id, { detail: [box(-20, -8, 20, -7), box(-20, 8, 20, 9.2)], silhouette: [box(-30, -15, 30, 15)], source: { kind: 'png', fileName: 'other.png' } });
+    during(which, () => at.doc.undo());
+    await startLines(id);
+    expect(at.doc.undoLabel()).not.toBe(LABEL);
+    expect(stamp().artwork).toEqual(first);
+    expect([useStarts.getState()[id], useOffers.getState()[id]]).toEqual([undefined, undefined]);
+  });
+  it('another change of the design: they are not put on top of it', async () => {
+    during(1, () => at.doc.transact('x', (d) => { (d.nodes[id] as StampNode).name = 'B'; }));
+    await startLines(id);
+    expect([at.doc.undoLabel(), useStarts.getState()[id]]).toEqual(['x', undefined]);
+    // Undone again: a Redo is not taken away either.
+    during(1, () => { at.doc.transact('y', (d) => { (d.nodes[id] as StampNode).name = 'C'; }); at.doc.undo(); });
+    await startLines(id);
+    expect([at.doc.undoLabel(), at.doc.redoLabel()]).toEqual(['x', 'y']);
+  });
+  it('the place the app gives the new set, in the same step, is no change: they are put in', async () => {
+    during(1, () => at.doc.transact('place', (d) => { (d.nodes[id] as StampNode).transform.position = [80, 0, 0]; }, { amendLast: true }));
+    await startLines(id);
+    expect([at.doc.undoLabel(), stamp().transform.position[0]]).toEqual([LABEL, 80]);
+  });
+  it('"Ask first": nothing is changed, and they are offered', async () => {
+    const before = stamp();
+    at.idle = vi.fn(async () => { setAlways(false, 'picture-line-width'); return true; });
+    await startLines(id);
+    expect(stamp()).toBe(before);
+    expect(useStarts.getState()[id]).toBeUndefined();
+    expect(useOffers.getState()[id]?.width?.start).toBeGreaterThan(1.2);
+  });
+});
+
 describe('learned lines are offered', () => {
   const offer = () => useOffers.getState()[id];
   it('the stamp stays as it was imported until the person takes them, and Undo gives it back', async () => {

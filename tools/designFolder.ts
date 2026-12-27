@@ -361,7 +361,8 @@ export class DesignFolder {
   /** As `joinFilaments`. The oldest entries go when there are too many. */
   joinLearned(given: unknown): Promise<object> {
     const more = readShared(given);
-    if (!more) throw new Refused(422, 'not-a-design');
+    // What cannot be read stays in the file, but nothing like that is taken from a device.
+    if (!more || more.aside) throw new Refused(422, 'not-a-design');
     return this.alone(async () => {
       const there = await this.known(), all = joinShared(there, more);
       // Entries of more devices than may be known: nothing is changed.
