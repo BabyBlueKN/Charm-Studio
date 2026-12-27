@@ -776,11 +776,17 @@ function pulled(engine: Engine, own: Own, part: TriMesh, on: Uint8Array, shift: 
   for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) turned[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
   const [tight, wide] = [0, sizes.gapMm].map((roomMm) => own(cutterFor(engine, { positions: turned, indices: part.indices }, on, shift, false, undefined, { ...pull, roomMm }))) as [Manifold, Manifold];
   const block = ({ at, deg, widthMm }: PullPeg, more: number, from: number, to: number): Manifold => own(own(own(engine.Manifold.cube([widthMm + 2 * more, widthMm + 2 * more, to - from], true)).rotate([0, 0, deg])).translate([at[0], at[1], (from + to) / 2]));
+  const bevel = sizes.pegBevelMm ?? 0, tipped = (q: PullPeg): Manifold => {
+    const b = Math.min(bevel, q.widthMm / 4, q.deepMm / 3);
+    if (!(b > 0)) return block(q, 0, q.from, q.to);
+    const h = q.widthMm / 2, square = (r: number, z: number): Vec3[] => [[-r, -r, z], [r, -r, z], [r, r, z], [-r, r, z]];
+    return own(own(own(engine.Manifold.hull([...square(h, q.from), ...square(h, q.to - b), ...square(h - b, q.to)])).rotate([0, 0, q.deg])).translate([q.at[0], q.at[1], 0]));
+  };
   const joined = (list: Manifold[]): Manifold => (list.length > 1 ? own(engine.Manifold.union(list)) : list[0]!), back = (m: Manifold): Manifold => own(m.transform(lies as Parameters<Manifold['transform']>[0]));
   if (!pegs.length) return { cutter: back(tight), rest: back(wide) };
   return {
     cutter: back(own(tight.subtract(joined(pegs.map((q) => block(q, sizes.pegGapMm, q.from, q.to + sizes.endGapMm)))))),
-    rest: back(own(wide.subtract(joined(pegs.map((q) => block(q, 0, q.from, q.to)))))),
+    rest: back(own(wide.subtract(joined(pegs.map(tipped))))),
   };
 }
 

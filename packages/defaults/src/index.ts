@@ -537,6 +537,18 @@ export const splitterDefaults = {
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
   /**
+   * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
+   * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm
+   * a side pressed in well, so small parts keep what they had). Start values from a joint worked by hand (rim 0.13, inside 0.38 mm).
+   * NOT TESTED in print: nothing has been printed with them yet.
+   */
+  jointRoom: {
+    bandMm: 1.2, rampMm: 1.2, ledgeMm: 0.2, slope: 0.5, rimMm: 0.13, bentLeast: 0.02, bentFull: 0.15, flatMm: 0.2, bowlMm: 0.38, leastAcrossMm: 6, largeMm: 25, wallMm: 0.8,
+    alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
+    /** The tip of a square peg that goes in along the way of the part leans in over this much. */
+    bevelMm: 0.5,
+  },
+  /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
    * (packages/mesh/src/unseen.ts, where each number is explained; cleanup 17). Tried on one real figure. NOT TESTED in print.
    */
