@@ -3,6 +3,7 @@ export * from './model';
 export * from './step';
 export * from './slicerSettings';
 export * from './trianglePaint';
+export * from './glb';
 
 /** A file the app made, before it goes anywhere. */
 export interface MadeFile { name: string; bytes: Uint8Array; type: string }

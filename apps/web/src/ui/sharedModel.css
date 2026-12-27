@@ -1,0 +1,9 @@
+.shared-busy { position: fixed; z-index: 30; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); }
+.shared-busy .spinner { width: 16px; height: 16px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: shared-spin 0.9s linear infinite; }
+@keyframes shared-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .shared-busy .spinner { animation-duration: 4s; } }
+.shared-ask { width: min(460px, 92vw); padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); }
+.shared-ask::backdrop { background: rgb(0 0 0 / 0.35); }
+.shared-ask h2 { margin: 0 0 8px; font-size: var(--fs-lg, 18px); }
+.shared-ask p { margin: 0 0 16px; }
+.shared-ask footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

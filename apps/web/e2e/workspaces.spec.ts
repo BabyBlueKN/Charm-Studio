@@ -88,8 +88,15 @@ test('each workspace has its own designs, and each design its own undo steps', a
   await page.keyboard.press('Control+z');
   await expect.poll(() => names(page)).toEqual(['Star stamp', 'Star cutter']);
 
-  // The 3D Editor starts with the design that was on screen; a new one there is not in Cookie Cutter.
+  // The 3D Editor has designs of its own. A cookie design is there when it is asked for; a new one there is not in Cookie Cutter.
   await page.getByTestId('tab-editor').click();
+  await expect.poll(() => docs(page)).toEqual(['New design']);
+  await page.getByTestId('tab-cookie').click();
+  await expect.poll(() => names(page)).toEqual(['Star stamp', 'Star cutter']);
+  await page.getByTestId('doc-name').nth(1).click({ button: 'right' });
+  await page.getByTestId('doc-menu-editor').click();
+  await page.getByTestId('doc-name').filter({ hasText: 'New design' }).click();
+  await page.getByTestId('doc-close').first().click();
   expect(await docs(page)).toEqual(['Star']);
   await page.getByTestId('doc-new').click();
   await page.evaluate(`(${cs})().commands.addPrimitive((${cs})().docStore, 'box', {})`);

@@ -37,6 +37,7 @@ import { TextEditorDialog } from './ui/TextEditor';
 import { HandlesStart } from './ui/HandlesStart';
 import { MoreSizesPage } from './ui/MoreSizes';
 import { OpenShapes } from './ui/OpenShapes';
+import { SharedModel } from './ui/SharedModel';
 import { MyDesignsPage } from './ui/MyDesigns';
 import { ShapeNameDialog } from './ui/MyShapes';
 import { PrintingDialog } from './ui/PrintingDialog';
@@ -214,6 +215,7 @@ export function App() {
       <MoreSizesPage />
       <MyDesignsPage />
       {editor && <OpenShapes />}
+      <SharedModel />
       <PrintingDialog />
       <ExportDialog />
       <SketchDialog />

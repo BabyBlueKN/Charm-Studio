@@ -13,7 +13,7 @@ import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
-  overModel, viewOfModel, WAYS, waysApart, type ModelPart,
+  overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, uncutSteps, type JoinKind } from './recipe';
@@ -168,6 +168,7 @@ function View() {
     viewOfModel.picture = () => v.picture();
     viewOfModel.view = v;
     return () => {
+      leaveLook(v.cameraView());
       viewOfModel.picture = viewOfModel.view = null;
       view.current = null;
       v.dispose();
@@ -270,7 +271,8 @@ function View() {
   useEffect(() => {
     const p = useModel.getState().now.parts[0];
     if (phase !== 'open' || !p) return;
-    view.current?.fit(true);
+    const back = lookBefore();
+    if (back) view.current?.setCameraView(back); else view.current?.fit(true);
   }, [phase, tallMm, turns]);
   useToolView(view);
   useTouchView(view);

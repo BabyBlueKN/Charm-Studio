@@ -342,6 +342,26 @@ export function enterWorkspace(space: WorkspaceId): void {
   else addSpace(now.key, space);
 }
 
+/** Go to a workspace that shares nothing with the one before, except a design that was opened in both. */
+export const ownWorkspace = (space: WorkspaceId): void => (activeTab().spaces.includes(space) ? enterWorkspace(space) : ownTab(space));
+
+/** The design on screen belongs to this workspace alone: a 3D model has a tab of its own in the other one. */
+export const onlyIn = (space: WorkspaceId): void => useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === s.active ? { ...t, spaces: [space] } : t)), last: { ...s.last, [space]: s.active } }));
+/** Under a 3D model that is shown in this workspace: a design of its own, an empty one when it has none. The one on screen is set aside with its steps. */
+export function ownTab(space: WorkspaceId): void {
+  const { tabs, last } = useTabs.getState(), row = tabsIn(tabs, space);
+  if (row.some((t) => t.key === useTabs.getState().active)) return;
+  const target = row.find((t) => t.key === last[space]) ?? row.at(-1);
+  if (target) return void showTab(target.key);
+  opening++;
+  park();
+  const key = ++lastKey;
+  useTabs.setState((s) => ({ tabs: [...s.tabs, { key, name: '', empty: true, spaces: [space] }] }));
+  show(key);
+  linkFile(null);
+  loadEmpty();
+}
+
 /** Show the design on screen in another workspace as well. An open page stays, with that workspace's choices. */
 export function openIn(space: WorkspaceId): void {
   addSpace(useTabs.getState().active, space);

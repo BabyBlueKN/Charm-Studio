@@ -1,6 +1,7 @@
 import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
+import { openedFrom } from '../state/sharedModel';
 import { openExactShapes, openProjectFile, openShapes } from '../state/actions';
 import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
@@ -28,6 +29,8 @@ export function OpenShapes() {
   const worker = useRef<Worker | null>(null);
   const [preview, show] = useState<Preview>();
   const [unit, choose] = useState(1);
+  /** The size that was chosen, for the file that is being opened. */
+  const taken = useRef(1);
   /** Use the print settings of the file, and which of its code. Off until the user says so. */
   const [use, setUse] = useState(false);
   const [code, setCode] = useState<ReadonlySet<string>>(new Set());
@@ -84,6 +87,8 @@ export function OpenShapes() {
           if (data.preview.followup) dialog.current?.showModal();
         } else if ('project' in data) {
           dialog.current?.close();
+          // Colours that came from files beside it are only in the design.
+          if (!companions.length) openedFrom(data.project, file, taken.current);
           openShapes(data.project);
           epoch = docStore.loadEpoch;
           if (!pending) stop();
@@ -136,6 +141,7 @@ export function OpenShapes() {
   }, []);
   function open(fix: boolean) {
     show(undefined);
+    taken.current = unit;
     worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
   const L = useLengths(), plate = usePlate();

@@ -4,6 +4,8 @@
  */
 import { goFor, partTints } from './apart';
 import { goToStep } from './side';
+import { poseInFile, type Pose } from './pose';
+import type { CameraView } from '@charm-studio/render';
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
@@ -35,7 +37,7 @@ import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
-import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, ToSave } from './worker';
+import type { Body, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, ToSave } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
@@ -103,6 +105,8 @@ export interface ModelState {
   info: Opened | null;
   tallMm: number;
   turns: number;
+  /** How the 3D Editor turned or stretched it (`Recipe`). `info.size` is with that. */
+  pose: Pose | null;
   health: Health | null;
   /** What is being worked on, in words for the screen. */
   busy: string | null;
@@ -239,7 +243,7 @@ export interface PlanState {
 const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, dotEdit: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, joinShown: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, pose: null, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -376,7 +380,7 @@ let closedEarly: { session: number; recipe: Recipe; about: string } | null = nul
 /** While the size is being changed: the steps as they were before, which are kept if the change fails and the model is closed. */
 let lastGood: Recipe | null = null;
 
-async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, recipe: Recipe | null): Promise<void> {
+async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, known: Recipe | null | ((info: Opened) => Recipe)): Promise<void> {
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
   await adding;
   clearTimeout(note);
@@ -395,8 +399,10 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const data = await read();
     const info = await ask((a) => a.open(fileName, data));
     if (!mine()) return;
-    const r = recipe ?? defaultRecipe(info);
-    set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }) });
+    const recipe = typeof known === 'function' ? known(info) : known, r = recipe ?? defaultRecipe(info);
+    if (r.pose) info.size = await ask((a) => a.sizeWith(r.pose!));
+    if (!mine()) return;
+    set({ info, pose: r.pose ?? null, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }) });
     if (!(await settle(r.tallMm, r.turns))) return;
     // A first size that is a guess is said aloud; a model kept before has the size it was given.
     const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
@@ -485,14 +491,14 @@ async function add(fileName: string, data: ArrayBuffer, name: string, me: number
 
 /** Puts the model at its size. False when another model took over. */
 async function settle(tallMm: number, turns: number): Promise<boolean> {
-  const info = get().info!, me = session, high = info.size[turns % 2 ? 1 : 2]!;
+  const info = get().info!, { pose } = get(), me = session, high = info.size[turns % 2 ? 1 : 2]!;
   if (!(high > 0)) throw new Error('This model is flat. Only models with a height can be split.');
   // From here on the model in view changes: a failure after this leaves it half changed.
   settling = true;
   ready = null;
   asked++;
   set({ ...IDLE, busy: get().phase === 'open' ? 'Changing the size…' : 'Opening the model…', health: null });
-  const d = await ask((a) => a.settle(tallMm / high, turns));
+  const d = await ask((a) => (pose ? a.settle(tallMm / high, turns, pose) : a.settle(tallMm / high, turns)));
   if (me !== session) return false;
   // From here on this is the model; the one before it is let go.
   before?.desk.end();
@@ -514,11 +520,13 @@ let roughLooked: Promise<void> = Promise.resolve();
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
-export async function resizeModel(tallMm: number, turns: number): Promise<void> {
+export async function resizeModel(tallMm: number, turns: number, shape?: { pose: Pose; size: Vec3 }): Promise<void> {
   if (get().busy || get().now.cuts.length || !desk) return;
   const me = session;
   lastGood = recipeNow();
   settling = false;
+  const before = { pose: get().pose, info: get().info };
+  if (shape) set({ pose: shape.pose, info: { ...before.info!, size: shape.size } });
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
     if (await settle(tallMm, turns)) {
@@ -531,12 +539,63 @@ export async function resizeModel(tallMm: number, turns: number): Promise<void> 
     // Refused before anything changed (such as a flat model): the model stays as it was, and that is said.
     if (!settling && !fatal(e)) {
       lastGood = null;
-      return void set({ problem: words(e) });
+      return void set({ ...before, problem: words(e) });
     }
     // Failed half way, the model would have its new size and the old steps still waiting: it is closed instead, and what is stored stays.
     toast(`${words(e)} The model was closed; it stays stored as it was. Open it again${fatal(e) ? ', perhaps after closing other tabs' : ''}.`, 'error', 10000);
     giveUp();
   }
+}
+
+/* What the tabs share (`state/sharedModel.ts`). */
+/** The parts as they are now, with a colour for each triangle; null when another model took over. */
+export async function bodiesNow(): Promise<Body[] | null> {
+  const me = session, keys = get().now.parts.map((p) => p.key), list = await ask((a) => a.bodies(keys));
+  return me === session ? list : null;
+}
+/** Which opening this is: it stays the same while the model is cut, and is another one when it is opened again. */
+export const openingNow = (): number => session;
+/** Opens a file with steps that are known already, as a new model of the list. The one that was open stays in the list. */
+export const openWith = (fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe): Promise<void> => load(fileName, name, () => Promise.resolve(data), null, recipe);
+/** The place of the model in the list, once its file is written there. */
+export async function keptId(): Promise<string | null> {
+  await adding;
+  return get().id;
+}
+/** The model with a turn or a stretch made in the 3D Editor, as steps that make it so. */
+async function withChange(change: Pose): Promise<Pick<Recipe, 'tallMm' | 'turns'> & { pose: Pose; size: Vec3 }> {
+  const { tallMm, turns, pose: had, info } = get(), k = turns % 2 ? 1 : 2, pose = poseInFile(change, turns, had ?? undefined), size = await ask((a) => a.sizeWith(pose));
+  return { tallMm: (tallMm / info!.size[k]!) * size[k]!, turns, pose, size };
+}
+/** Turns or stretches the model that is open, before its first step. False when it did not come to that. */
+export async function reshape(change: Pose): Promise<boolean> {
+  if (get().busy || get().now.cuts.length || !desk) return false;
+  const me = session, to = await withChange(change);
+  if (me !== session || get().busy) return false;
+  await resizeModel(to.tallMm, to.turns, to);
+  return me === session && get().pose === to.pose;
+}
+/** The same file turned or stretched, as a new model without the steps of this one, which stays in the list. False when it did not open. */
+export async function openChanged(change: Pose): Promise<boolean> {
+  const was = session, name = get().name, file = await fileNow(), { size: _size, ...to } = await withChange(change);
+  if (!file || was !== session) return false;
+  await openWith(file.fileName, name, file.data, () => ({ version: 1, ...to, cuts: [], names: {} }));
+  return session !== was && get().phase === 'open';
+}
+/** Where the 3D view looked from, for when it comes back to the same parts. */
+let lastLook: { now: Shown; view: CameraView } | null = null;
+export function leaveLook(view: CameraView): void { lastLook = { now: get().now, view }; }
+export const lookBefore = (): CameraView | null => (lastLook?.now === get().now ? lastLook.view : null);
+/** Shows the model from there, now or once its view is there. */
+export function lookAgain(view: CameraView): void {
+  leaveLook(view);
+  viewOfModel.view?.setCameraView(view);
+}
+/** The file the model came from, as it is kept in the browser. */
+export async function fileNow(): Promise<{ fileName: string; data: ArrayBuffer } | null> {
+  await adding;
+  const { id } = get(), kept = id && (await modelLibrary.open(id));
+  return kept ? { fileName: kept.fileName, data: kept.data } : null;
 }
 
 /** Work that is only here is not thrown away without a question. */
@@ -2571,7 +2630,7 @@ const recipeNow = (): Recipe => {
     const { made: _now, ...plain } = c;
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
-  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
+  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
