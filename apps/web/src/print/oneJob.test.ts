@@ -1,5 +1,10 @@
 /** The picture, the figures and the shares of a figure are asked for with the same job as its file. */
-import { expect, it } from 'vitest';
+import 'fake-indexeddb/auto';
+import { expect, it, vi } from 'vitest';
+
+// The choices of the page come with the app, which starts its workers: none is asked anything here.
+vi.hoisted(() => { globalThis.Worker = class { addEventListener() {} postMessage() {} terminate() {} } as unknown as typeof Worker; });
+
 import type { FigureLook } from '../export/shownPart';
 import type { PrintJob } from '../split/model';
 import { whyWords } from './HoldCheck';
