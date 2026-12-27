@@ -1,7 +1,7 @@
 /** What someone gives to put on the list, as rows to check first (W-71): a pasted order or list, a CSV, or the list saved by an older version. */
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { norm, readList, rollsIn, LIST_MAX } from '../printing/readList';
-import { AMOUNT, centsOf, FILAMENTS, NEW_FILAMENT, signOf, type Filament } from './filaments';
+import { AMOUNT, centsOf, FILAMENTS, NEW_FILAMENT, samePrice, type Filament } from './filaments';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText, readTable, badLines, type BadLine } from './table';
 
@@ -48,10 +48,7 @@ export function canCost({ item, cost, total }: Paid & { item: Filament }): { pri
   return [{ price: cost, about: false }, ...(item.rolls > 1 ? [{ price: eachOf(cost, item.rolls), about: true }] : [])];
 }
 /** Those of `a` that `b` allows as well. The sign of the money counts only when both have one. */
-export const bothCost = (a: ReturnType<typeof canCost>, b: ReturnType<typeof canCost>): ReturnType<typeof canCost> => a.filter((x) => b.some((y) => {
-  const [m, n] = [centsOf(x.price), centsOf(y.price)], [s, t] = [signOf(x.price), signOf(y.price)];
-  return (!s || !t || s === t) && m !== null && n !== null && Math.abs(m - n) <= (x.about || y.about ? 1 : 0);
-}));
+export const bothCost = (a: ReturnType<typeof canCost>, b: ReturnType<typeof canCost>): ReturnType<typeof canCost> => a.filter((x) => b.some((y) => samePrice(x.price, y.price, x.about || y.about ? 1 : 0)));
 
 export function readGiven(text: string, cat: BambuCatalog): Reading | { problem: string } {
   if (text.length > LIST_MAX) return { problem: 'This is too long to be a list of filaments.' };

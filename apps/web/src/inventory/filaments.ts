@@ -117,12 +117,25 @@ type Bought = Pick<Filament, 'price' | 'bought' | 'shop'>;
 export const AMOUNT = /\d{1,3}(?:[.,' ]\d{3})+(?:[.,]\d{2})?(?![.,]?\d)|\d+(?:[.,]\d{1,2})?(?!\d)|\d+/;
 /** The amount in a price, in whole cents: fractions of a dollar are not exact in a computer. */
 export const centsOf = (price: string): number | null => { const s = AMOUNT.exec(price)?.[0], end = s && /[.,](\d{1,2})$/.exec(s); return !s ? null : end ? 100 * Number(s.slice(0, end.index).replace(/\D/g, '')) + Number(end[1]!.padEnd(2, '0')) : 100 * Number(s.replace(/\D/g, '')); };
-const SIGNS: Readonly<Record<string, string>> = { usd: '$', 'us$': '$', eur: '€', euro: '€', gbp: '£' };
-/** The currency beside it; none when only the amount stands there. */
-export const signOf = (price: string): string => { const s = price.replace(/[\d.,'\s]/g, '').toLowerCase(); return SIGNS[s] ?? s; };
+const SIGNS: Readonly<Record<string, string>> = { $: '$', 'us$': '$', usd: '$', '€': '€', eur: '€', '£': '£', gbp: '£', cad: 'cad', aud: 'aud', chf: 'chf' }, SIGN = '(us\\$|[$€£]|usd|eur|gbp|cad|aud|chf)?';
+const PRICE = new RegExp(`^${SIGN} ?(\\d{1,3}(?:(?:,\\d{3})+\\.|(?:\\.\\d{3})+,|(?:(?:'\\d{3})+|(?: \\d{3})+)[.,])\\d{1,2}|\\d{1,9}(?:[.,]\\d{1,2})?) ?${SIGN}$`, 'i');
+const spaced = (s: string): string => s.trim().replace(/\s+/g, ' ');
+/**
+ * A whole text that is one amount and nothing else, with one currency at most. Null for everything that is not clear, as "1.234" (is it a thousand?), "$.99" or
+ * "$19.99 / 2": that is never worked out, only compared as it stands.
+ */
+function amountIn(price: string): { cents: number; sign: string; number: string } | null {
+  const m = PRICE.exec(spaced(price)), number = m?.[2];
+  if (!m || !number || (m[1] && m[3])) return null;
+  const [, part = ''] = /[.,](\d{1,2})$/.exec(number) ?? [], whole = part ? number.slice(0, -part.length - 1) : number;
+  return { cents: 100 * Number(whole.replace(/\D/g, '')) + Number(part.padEnd(2, '0')), sign: SIGNS[(m[1] ?? m[3] ?? '').toLowerCase()] ?? '', number };
+}
 /** With the currency that `other` names, when it has none of its own: else the next one with another currency would seem to cost as much. */
-export const withSign = (price: string, other: string): string => { const amount = AMOUNT.exec(price)?.[0]; return amount && !signOf(price) && signOf(other) && AMOUNT.test(other) ? other.replace(AMOUNT, () => amount) : price; };
-/** The currency counts only when both have one. */
-const samePrice = (a: string, b: string): boolean => { const [x, y, s, t] = [centsOf(a), centsOf(b), signOf(a), signOf(b)]; return x !== null && x === y && (!s || !t || s === t); };
+export const withSign = (price: string, other: string): string => { const a = amountIn(price), b = amountIn(other); return a && b && !a.sign && b.sign ? spaced(other).replace(b.number, () => a.number) : price; };
+/**
+ * The same text, or the same amount when both are clear; a currency speaks against it only when both name one. When in doubt they are not the same: a row too many
+ * does no harm, a lost price does. `off`: so many cents may lie between them.
+ */
+export const samePrice = (a: string, b: string, off = 0): boolean => { const x = amountIn(a), y = amountIn(b); return spaced(a) === spaced(b) || (!!x && !!y && Math.abs(x.cents - y.cents) <= off && (!x.sign || !y.sign || x.sign === y.sign)); };
 /** Nothing that is known of the one speaks against the other: bought for as much, on the same day, in the same shop. */
-export const samePurchase = (a: Bought, b: Bought): boolean => (!a.price || !b.price || a.price === b.price || samePrice(a.price, b.price)) && (['bought', 'shop'] as const).every((id) => !a[id] || !b[id] || a[id] === b[id]);
+export const samePurchase = (a: Bought, b: Bought): boolean => (!a.price || !b.price || samePrice(a.price, b.price)) && (['bought', 'shop'] as const).every((id) => !a[id] || !b[id] || a[id] === b[id]);
