@@ -14,6 +14,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
+import type { TidyColours } from './colourAsk';
 import { inksOfModel, makeProject, noSupportNow, useModel, type PrintJob } from './model';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
@@ -37,7 +38,7 @@ interface InkChoice {
   /** Filaments that were put together at once, and what was chosen before, as long as nothing else is chosen since. */
   joined: { words: string; was: Pick<InkChoice, 'chosen' | 'left' | 'joined'>; chosen: InkChoice['chosen']; left: InkChoice['left'] } | null;
   /** `inks`: null for a file without colours. */
-  found: { of: object; most: number; inks: Ink[] | null; failed?: string } | null;
+  found: { of: object; /** How the colours of the parts were cleaned then. */ tidy: TidyColours; most: number; inks: Ink[] | null; failed?: string } | null;
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
@@ -69,13 +70,13 @@ useModel.subscribe((s, was) => {
 
 /** The colours of the parts as they are now, looked for as soon as they are asked for. */
 export function useFoundInks(): InkChoice['found'] {
-  const now = useModel((s) => s.now), busy = useModel((s) => !!s.busy || s.phase !== 'open'), { on, most, found } = useInks();
+  const now = useModel((s) => s.now), tidy = useModel((s) => s.tidyColours), busy = useModel((s) => !!s.busy || s.phase !== 'open'), { on, most, found } = useInks();
   useEffect(() => {
-    if (!on || busy || (found?.of === now && found.most === most)) return;
+    if (!on || busy || (found?.of === now && found.tidy === tidy && found.most === most)) return;
     let gone = false;
-    inksOfModel(most).then((inks) => { if (!gone) setInks({ found: { of: now, most, inks } }); }, (e: unknown) => { if (!gone) setInks({ found: { of: now, most, inks: [], failed: e instanceof Error ? e.message : String(e) } }); });
+    inksOfModel(most).then((inks) => { if (!gone) setInks({ found: { of: now, tidy, most, inks } }); }, (e: unknown) => { if (!gone) setInks({ found: { of: now, tidy, most, inks: [], failed: e instanceof Error ? e.message : String(e) } }); });
     return () => { gone = true; };
-  }, [on, busy, now, most, found]);
+  }, [on, busy, now, tidy, most, found]);
   return found;
 }
 /** The filament of every colour. Null until the colours and the list of filaments are there. */

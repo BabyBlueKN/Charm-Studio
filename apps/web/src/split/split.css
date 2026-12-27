@@ -235,10 +235,10 @@
 
 .model-side > .model-parts { max-height: 132px; margin: 0 var(--sp-2) 6px; overflow-y: auto; border-block: 1px solid var(--border); }
 .model-side .model-parts li { min-height: 32px; }
-.model-side .model-part { grid-template-columns: 12px minmax(0, 1fr) auto; min-height: 30px; padding: 0 4px; }
+.model-side .model-part { grid-template-columns: 12px minmax(0, 1fr) auto auto; min-height: 30px; padding: 0 4px; }
 .model-side .model-part i { grid-row: 1; width: 12px; height: 12px; }
 .model-side .model-part span { font-size: var(--fs-sm); }
-.model-side .model-part small { grid-column: 3; font-size: var(--fs-xs); white-space: nowrap; }
+.model-side .model-part small { grid-column: 4; font-size: var(--fs-xs); white-space: nowrap; }
 .model-side .model-part small + small { grid-column: 2 / -1; padding-bottom: 3px; }
 .model-side .model-parts li:not(.on) small + small { display: none; }
 .model-side .model-parts .icon-btn { width: 28px; height: 28px; }
@@ -327,3 +327,10 @@
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }
+
+/* The colours of a part, as small dots in its row, and the box that keeps them clean. */
+.part-dots { display: inline-flex; align-items: center; gap: 2px; color: var(--text-2); font-style: normal; font-size: var(--fs-xs); }
+.part-dots b { width: 9px; height: 9px; border: 1px solid var(--text-2); border-radius: 50%; }
+.model-side .part-dots { grid-column: 3; grid-row: 1; }
+.model-parts .icon-btn.on { color: var(--sec); background: var(--bg-2, var(--panel)); }
+.clean-colors { display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 0 6px; }

@@ -359,18 +359,24 @@ function lender(s: Skin, now: Uint8Array, colours: readonly Vec3[], mixed: Uint8
 
 /**
  * What a mesh made from a part, with pegs or rooms, is shown as: its skin says which triangles of the model it lies on, as that of the part does.
- * Where pieces of one of those are shown differently on the part, the nearest one there decides.
+ * Where pieces of one of those are shown differently on the part, the nearest one there decides, or for a mesh that was `moved` the one of the same shape.
  */
-export function carryColours(from: Local, shown: Int32Array, to: Local): Int32Array {
+export function carryColours(from: Local, shown: Int32Array, to: Local, moved = false): Int32Array {
   const as = new Map<number, number>(), split = new Map<number, number[]>(), middle = ({ positions: p, indices: x }: Local, t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
   from.source.forEach((s, t) => { if (s !== -1) { const had = as.get(s); if (had === undefined) as.set(s, shown[t]!); else if (had !== shown[t]) split.set(s, []); } });
+  /** The middle of a triangle, or its sides by length: those are the same wherever it lies. */
+  const mark = (m: Local, t: number): number[] => {
+    if (!moved) return [0, 1, 2].map((k) => middle(m, t, k));
+    const c = [0, 1, 2].map((k) => { const v = 3 * m.indices[3 * t + k]!; return [m.positions[v]!, m.positions[v + 1]!, m.positions[v + 2]!]; });
+    return [far(c[0]!, c[1]!), far(c[1]!, c[2]!), far(c[2]!, c[0]!)].sort((a, b) => a - b);
+  };
   if (split.size) from.source.forEach((s, t) => split.get(s)?.push(t));
   return to.source.map((s, t) => {
     const list = s === -1 ? undefined : split.get(s);
     if (!list) return s === -1 ? s : as.get(s) ?? s;
-    const at = [0, 1, 2].map((k) => middle(to, t, k));
+    const at = mark(to, t);
     let best = s, least = Infinity;
-    for (const o of list) { const d = far(at, [0, 1, 2].map((k) => middle(from, o, k))); if (d < least) [best, least] = [shown[o]!, d]; }
+    for (const o of list) { const d = far(at, mark(from, o)); if (d < least) [best, least] = [shown[o]!, d]; }
     return best;
   });
 }

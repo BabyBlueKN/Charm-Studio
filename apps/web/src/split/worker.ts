@@ -34,6 +34,8 @@ import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { PartPaint, type PartColours } from './partPaint';
+import type { ColourAsk } from './colourAsk';
 import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -191,16 +193,19 @@ async function holding<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T
 /** The part as it was cut, when it was finished since. */
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
+/** The clean colours of the parts (`partPaint.ts`): asked for with whatever shows or saves them, and never put into the parts. */
+const partPaint = new PartPaint((key) => part(key), async () => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && { rgb, mixed: mixedTriangles }; });
 /** A part as it is saved: as it lies, with what holds it. */
-function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
+function toSave({ key, lay, held }: ToSave, finished: boolean, shown = (_: string, m: Mesh, _moved?: boolean): Mesh => m): { mesh: Mesh; positions: Float32Array } {
   const closed = (m: Mesh): { mesh: Mesh; positions: Float32Array } => { const mesh = asSaved(m); return { mesh, positions: mesh.positions }; };
   const mesh = finished ? pegged!.parts.get(key)! : part(key);
   if (held) {
     const made = heldOf.get(mesh)?.[held];
     if (!made) throw new Error('The support of a part is not worked out yet. Try again.');
-    return closed(made);
+    return closed(shown(key, made, true));
   }
-  return closed(lay ? { ...mesh, positions: laid(mesh.positions, lay) } : mesh);
+  const own = shown(key, mesh);
+  return closed(lay ? { ...own, positions: laid(own.positions, lay) } : own);
 }
 function dropPegs(): void {
   pegging?.end();
@@ -885,6 +890,7 @@ const api = {
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
+    partPaint.forget();
     triangleColours = objects = mixedTriangles = strayColours = readPicture = touchPaint = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
@@ -1283,13 +1289,21 @@ const api = {
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */
-  async inks(keys: string[], most: number): Promise<Ink[] | null> {
+  async inks(keys: string[], most: number, clean: ColourAsk | null = null): Promise<Ink[] | null> {
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) return null;
-    const p = paletteOf(placed, rgb, most), of = keys.map((k) => { const m = part(k); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
+    const shown = await partPaint.over(clean), p = paletteOf(placed, rgb, most), of = keys.map((k) => { const m = shown(k, part(k)); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
     return p.colours.map((c, i) => ({ hex: hexOf(c.rgb), share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
       // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
       .filter((ink) => Object.values(ink.parts).some((v) => v > splitterDefaults.heal.goneShare));
+  },
+
+  /** The parts with their colours clean: what is known of each, and pictures of those that then look otherwise. `holed`: parts to be shown with their holes. Null without colours. */
+  async cleanParts(ask: ColourAsk, holed: string[]): Promise<{ shapes: Record<string, PartData['picture']>; about: Record<string, PartColours> } | null> {
+    const about = await partPaint.about(ask), shown = await partPaint.over(ask);
+    if (!about || !placed) return null;
+    const order = pegged ? [...pegged.parts.keys()] : [], made = ask.keys.flatMap((k) => { const i = holed.includes(k) ? order.indexOf(k) : -1, m = i < 0 ? part(k) : pegged!.holed[i]!, as = shown(k, m); return as === m ? [] : [dataOf(k, as)]; });
+    return Comlink.transfer({ shapes: Object.fromEntries(made.map((d) => [d.key, d.picture])), about }, made.flatMap(buffersOf));
   },
 
   /** Which parts were joined, and where: also one that sits in a seat or on a plug with room cut all round it (up to the end gap). */
@@ -2030,15 +2044,16 @@ const api = {
    * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each of the `colours` that `inks` gives for
    * `most`, counted from 1. Faces made by a cut get the part's own, and so does what is left of a colour that `inks` does not name any more.
    */
-  async painted(list: ToSave[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean): Promise<PaintedPart[]> {
+  async painted(list: ToSave[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean, clean: ColourAsk | null = null): Promise<PaintedPart[]> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) throw new Error('This file has no colours.');
     const { of, colours: all } = paletteOf(placed, rgb, most), D = splitterDefaults.project, hexes = all.map((c) => hexOf(c.rgb)), filamentOf = hexes.map((h) => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; });
     if (filamentOf.includes(undefined as never) || !colours.every((h) => hexes.includes(h))) throw new Error('The colours have changed. Try again.');
+    const shown = await partPaint.over(clean);
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
+      const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished, shown), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;

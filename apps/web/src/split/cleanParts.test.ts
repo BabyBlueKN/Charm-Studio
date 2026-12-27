@@ -1,0 +1,75 @@
+/** The choice for clean colours on the page: remembered, kept with the model, undone, and never put on a split from before. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+vi.mock('../state/app', () => ({ toast: vi.fn() }));
+vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
+vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
+
+import { redoModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
+import { cleanShapes, setCleanColours, setOneColour, useClean } from './cleanParts';
+import { colourAsk, inOneColour, readTidy, usualTidy, withOneColour, type ColourAsk } from './colourAsk';
+import { readRecipe } from './recipe';
+
+const part = (key: string): ModelPart => ({ key, shape: { raw: key } as never, volumeMm3: 1, min: [0, 0, 0], max: [1, 1, 1], way: [0, 0, 0], number: 1 });
+const now = () => useModel.getState(), shapes = () => cleanShapes(now(), useClean.getState().made), later = () => vi.advanceTimersByTimeAsync(300);
+let asked: ColourAsk[] = [], store: Record<string, string> = {}, fail = false;
+beforeEach(() => {
+  vi.stubGlobal('window', globalThis);
+  store = {};
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+  vi.useFakeTimers();
+  asked = [];
+  fail = false;
+  workerForTest({
+    cleanParts: async (a: ColourAsk) => { asked.push(a); if (fail) throw new Error('no'); return { shapes: { '0.1': { clean: a } }, about: Object.fromEntries(a.keys.map((k) => [k, { colours: [], one: false, recolouredMm2: 0, left: [] }])) }; },
+    links: async () => [],
+  } as never);
+  useModel.setState({ phase: 'open', inView: true, busy: null, splitting: null, info: { coloured: true, pictureMissing: false } as never, name: 'Pebble', now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], joined: null, tidyColours: { on: true, one: [] } });
+});
+afterEach(() => { useModel.setState({ phase: 'none' }); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it('shows the clean pictures once they are there, takes them away at once with the box, and brings them back with Undo', async () => {
+  await later();
+  expect(shapes()).toHaveProperty('0.1');
+  setCleanColours(false);
+  expect(shapes()).toBeNull();
+  await later();
+  expect([shapes(), asked.length, usualTidy().on, now().past.length]).toEqual([{}, 1, false, 1]);
+  undoModel();
+  await later();
+  expect([now().tidyColours.on, now().past.length, shapes()]).toMatchObject([true, 0, { '0.1': {} }]);
+  redoModel();
+  expect(now().tidyColours.on).toBe(false);
+});
+it('a part in one colour is one step, and Undo and Redo know it', async () => {
+  setOneColour('0.2', true);
+  setOneColour('0.2', true);
+  await later();
+  expect([now().past.length, asked.at(-1)]).toMatchObject([1, { on: true, one: ['0.2'] }]);
+  undoModel();
+  expect(now().tidyColours.one).toEqual([]);
+  redoModel();
+  expect(now().tidyColours.one).toEqual(['0.2']);
+});
+it('says when it failed, and shows the parts as they were cut', async () => {
+  fail = true;
+  useModel.setState({ now: { ...now().now } });
+  await later();
+  expect([useClean.getState().failed, shapes()]).toEqual([true, null]);
+});
+it('gives the choice on to the pieces of a part, and takes it back from one of them alone', () => {
+  const t = { on: true, one: ['0.1'] }, keys = ['0.1.1', '0.1.2', '0.10'];
+  expect(keys.map((k) => inOneColour(t, k))).toEqual([true, true, false]);
+  expect(withOneColour(t, '0.1.1', false, keys).one).toEqual(['0.1.2']);
+  expect([colourAsk({ on: false, one: [] }, keys), colourAsk(t, ['0'])]).toEqual([null, null]);
+});
+it('a split from before has no such choice, a damaged one is left out, and the cuts stay', () => {
+  const old = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {} };
+  expect(readRecipe(old)).not.toHaveProperty('clean');
+  expect(readRecipe({ ...old, clean: { on: true, one: ['0.1'] } })).toMatchObject({ clean: { on: true, one: ['0.1'] } });
+  const bad = readRecipe({ ...old, clean: { on: 'yes' } });
+  expect(bad).not.toBeNull();
+  expect(bad).not.toHaveProperty('clean');
+  expect(readTidy(null)).toBeUndefined();
+  expect(usualTidy()).toEqual({ on: true, one: [] });
+});
