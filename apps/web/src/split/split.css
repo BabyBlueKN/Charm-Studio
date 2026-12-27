@@ -245,6 +245,7 @@
 .model-side .model-parts .icon-btn { width: 28px; height: 28px; }
 
 .model-side :is(.hint, .check small, .choice-list small, .peg-joint small, .lay-list small, .inks small) { font-size: var(--fs-xs); }
+.model-side .long-choice > span { font-size: var(--fs-sm); }
 .model-side .hint { margin: 0; }
 .model-side .hint .help { vertical-align: middle; }
 .model-side .check { display: flex; align-items: center; gap: 8px; }
