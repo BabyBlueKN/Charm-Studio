@@ -1,0 +1,130 @@
+/** The colours of the parts made clean after a cut: made-up skins, painted by place, with every colour known. */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { describe, expect, it } from 'vitest';
+import { carryColours, cleanColours, likeOf, type CleanedPart, type TriMesh } from '../src/index';
+
+type Part = TriMesh & { source: Int32Array };
+type Rgb = [number, number, number];
+const SIZES = splitterDefaults.cleanColours.sizes;
+const SKIN: Rgb = [253, 203, 178], DARK: Rgb = [14, 13, 11], WHITE: Rgb = [250, 248, 248], RED: Rgb = [226, 26, 40], BLUE: Rgb = [30, 90, 200], GOLD: Rgb = [250, 210, 80], BLUSH: Rgb = [248, 168, 160];
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => a.map((v, k) => Math.round(v + t * (b[k]! - v))) as Rgb;
+
+/** A flat skin from -half to half in small squares, without what lies in the hole; its rim there meets a cut face. `paint`: the colour at a place. */
+class Model {
+  readonly colours: number[] = [];
+  sheet(half: number, keep: (x: number, y: number) => boolean, paint: (x: number, y: number) => Rgb, z = (_x: number, _y: number): number => 0, stepMm = 0.2): Part {
+    const n = Math.round((2 * half) / stepMm), points: number[] = [], indices: number[] = [], source: number[] = [], id = new Map<string, number>();
+    const at = (i: number, j: number, low: boolean): number => { const key = `${i},${j},${low}`; let v = id.get(key); if (v === undefined) { id.set(key, (v = points.length / 3)); const x = i * stepMm - half, y = j * stepMm - half; points.push(x, y, low ? -2 : z(x, y)); } return v; };
+    const on = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < n && j < n && keep((i + 0.5) * stepMm - half, (j + 0.5) * stepMm - half);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (on(i, j)) {
+      const [a, b, c, d] = [at(i, j, false), at(i + 1, j, false), at(i + 1, j + 1, false), at(i, j + 1, false)], rgb = paint((i + 0.5) * stepMm - half, (j + 0.5) * stepMm - half);
+      for (const t of [[a, b, c], [a, c, d]]) { indices.push(...(t as number[])); source.push(this.colours.length / 3); this.colours.push(...rgb); }
+      // The wall of the cut, only where the skin ends inside.
+      const wall = (oi: number, oj: number, p: [number, number], q: [number, number]): void => {
+        if (on(oi, oj) || oi < 0 || oj < 0 || oi >= n || oj >= n) return;
+        const [e, f, g, h] = [at(...p, false), at(...q, false), at(...q, true), at(...p, true)];
+        indices.push(f, e, h, f, h, g); source.push(-1, -1);
+      };
+      wall(i, j - 1, [i, j], [i + 1, j]); wall(i + 1, j, [i + 1, j], [i + 1, j + 1]); wall(i, j + 1, [i + 1, j + 1], [i, j + 1]); wall(i - 1, j, [i, j + 1], [i, j]);
+    }
+    return { positions: Float32Array.from(points), indices: Uint32Array.from(indices), source: Int32Array.from(source) };
+  }
+  clean(...parts: Part[]): CleanedPart[] { return cleanColours(parts, Uint8Array.from(this.colours), null, SIZES); }
+  /** What a cleaned part shows at a place. */
+  at(part: Part, r: CleanedPart, x: number, y: number): Rgb {
+    let best = -1, least = Infinity;
+    for (let t = 0; t < part.source.length; t++) if (part.source[t] !== -1) {
+      const [px, py] = [0, 1].map((k) => (part.positions[3 * part.indices[3 * t]! + k]! + part.positions[3 * part.indices[3 * t + 1]! + k]! + part.positions[3 * part.indices[3 * t + 2]! + k]!) / 3), d = Math.hypot(px! - x, py! - y);
+      if (d < least) [best, least] = [t, d];
+    }
+    const s = (r.shown ?? part.source)[best]!, c = Math.max(s, likeOf(s));
+    return [0, 1, 2].map((k) => this.colours[3 * c + k]!) as Rgb;
+  }
+}
+const near = (a: Rgb, b: Rgb, most = 12): void => expect(Math.hypot(...a.map((v, k) => v - b[k]!)), `${a} against ${b}`).toBeLessThan(most);
+const r = Math.hypot, EYE = 4;
+/** An eye that was taken out of a face: what is left round the hole, and the eye. */
+const faceWith = (m: Model, more: (x: number, y: number) => Rgb | null, eyePaint: (x: number, y: number) => Rgb = () => DARK): [Part, Part] => [
+  m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => more(x, y) ?? SKIN), m.sheet(12, (x, y) => r(x, y) <= EYE, eyePaint),
+];
+
+describe('the colours of the parts after a cut', () => {
+  it('takes the dark rim and its pale mixes off the face, and skin off the eye', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : r(x, y) < 4.8 ? mix(SKIN, DARK, 0.5) : r(x, y) < 5.4 ? mix(SKIN, DARK, 0.08) : null), (x, y) => (x > 3.2 ? SKIN : DARK)), [a, b] = m.clean(face, eye);
+    for (const d of [4.2, 4.6, 5.1, 8]) near(m.at(face, a!, d, 0), SKIN, 8);
+    near(m.at(eye, b!, 3.6, 0), DARK);
+    expect([a!.one, b!.one]).toEqual([true, true]);
+    expect(b!.colours).toHaveLength(1);
+  });
+  it('takes a speck of the eye a little away from the cut', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 6.5, y) < 0.4 ? DARK : null)), [a] = m.clean(face, eye);
+    near(m.at(face, a!, 6.5, 0), SKIN);
+  });
+  it('keeps a button in the colour of the part that was cut off', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 8.5, y) < 1.5 ? DARK : r(x, y) < 4.4 ? DARK : null)), [a] = m.clean(face, eye);
+    near(m.at(face, a!, 8.5, 0), DARK);
+    near(m.at(face, a!, -4.2, 0), SKIN);
+    expect(a!.one).toBe(false);
+    expect(a!.colours.map((c) => c.rgb)).toHaveLength(2);
+  });
+  it('keeps blush beside the cut', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y + 7) < 2.6 ? BLUSH : null)), [a] = m.clean(face, eye);
+    near(m.at(face, a!, 0, -7), BLUSH);
+    near(m.at(face, a!, 0, -4.7), BLUSH);
+  });
+  it('keeps the white and the shine of an eye', () => {
+    const m = new Model(), [face, eye] = faceWith(m, () => null, (x, y) => (x > 1.5 || r(x + 1.5, y - 1.5) < 0.8 ? WHITE : DARK)), [, b] = m.clean(face, eye);
+    near(m.at(eye, b!, 2.5, 0), WHITE);
+    near(m.at(eye, b!, -1.5, 1.5), WHITE);
+    near(m.at(eye, b!, -2, -1), DARK);
+  });
+  it('keeps both colours of a flower, with no mixes between them', () => {
+    const m = new Model(), flower = m.sheet(6, (x, y) => r(x, y) < 5 && r(x, y + 4) > 1, (x, y) => (r(x, y) < 1.6 ? GOLD : r(x, y) < 1.9 ? mix(GOLD, RED, 0.5) : RED)), stem = m.sheet(6, (x, y) => r(x, y + 4) <= 1, () => BLUE), [a] = m.clean(flower, stem);
+    expect(a!.colours).toHaveLength(2);
+    near(m.at(flower, a!, 0, 0), GOLD);
+    near(m.at(flower, a!, 3, 0), RED);
+    for (let x = 1.5; x < 2.1; x += 0.1) { const is = m.at(flower, a!, x, 0); expect([GOLD, RED].some((c) => Math.hypot(...is.map((v, k) => v - c[k]!)) < 12)).toBe(true); }
+  });
+  it('makes an uneven part of one colour the same all over', () => {
+    const m = new Model(), hair = m.sheet(10, (x, y) => r(x, y) > 2, (x, y) => mix(BLUE, [10, 50, 130], 0.5 + 0.3 * Math.sin(x) * Math.cos(y))), pin = m.sheet(10, (x, y) => r(x, y) <= 2, () => GOLD), [a] = m.clean(hair, pin);
+    expect(a!.one).toBe(true);
+    expect(new Set([...a!.shown!].filter((s) => s !== -1)).size).toBe(1);
+  });
+  it('keeps two real tones of one colour', () => {
+    const m = new Model(), pale: Rgb = [173, 238, 226], deep: Rgb = [60, 180, 160], skirt = m.sheet(12, (x, y) => r(x, y) > 2, (x) => (x > 0 ? pale : deep)), pin = m.sheet(12, (x, y) => r(x, y) <= 2, () => GOLD), [a] = m.clean(skirt, pin);
+    near(m.at(skirt, a!, 6, 0), pale);
+    near(m.at(skirt, a!, -6, 0), deep);
+  });
+  it('names a piece of the other part that stands up from the skin, and keeps its colour', () => {
+    const m = new Model(), lash = (x: number, y: number): boolean => x > 0 && x < 6 && Math.abs(y) < 1.2;
+    const face = m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (lash(x, y) ? DARK : SKIN), (x, y) => (lash(x, y) ? 1.5 * (1.2 - Math.abs(y)) : 0)), eye = m.sheet(12, (x, y) => r(x, y) <= EYE, () => DARK), [a] = m.clean(face, eye);
+    near(m.at(face, a!, 5, 0), DARK);
+    expect(a!.raised).toHaveLength(1);
+    near(a!.raised[0]!.rgb, DARK);
+  });
+  it('cleans a part that was cut twice beside both cuts, each of its own remains', () => {
+    const m = new Model(), hole = (x: number, y: number, at: number): number => r(x - at, y), body = m.sheet(12, (x, y) => hole(x, y, -5) > 3 && hole(x, y, 5) > 3, (x, y) => (hole(x, y, -5) < 3.4 ? DARK : hole(x, y, 5) < 3.4 ? RED : SKIN));
+    const [a] = m.clean(body, m.sheet(12, (x, y) => hole(x, y, -5) <= 3, () => DARK), m.sheet(12, (x, y) => hole(x, y, 5) <= 3, () => RED));
+    expect(a!.one).toBe(true);
+    near(m.at(body, a!, -8.2, 0), SKIN);
+    near(m.at(body, a!, 8.2, 0), SKIN);
+  });
+  it('changes no shape, gives only colours the part has, and says the colour of all of it', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : null)), before = [face, eye].map((p) => structuredClone(p)), out = m.clean(face, eye);
+    [face, eye].forEach((p, i) => {
+      expect(p).toEqual(before[i]);
+      const own = new Set(p.source);
+      for (const s of out[i]!.shown ?? []) expect(s === -1 || own.has(Math.max(s, likeOf(s)))).toBe(true);
+      expect(own.has(likeOf(out[i]!.main))).toBe(true);
+    });
+  });
+  it('is carried over to the part with its pegs', () => {
+    const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : null)), [a] = m.clean(face, eye), turned = face.source.length - 1;
+    const pegged: Part = { positions: face.positions, indices: Uint32Array.from({ length: face.indices.length }, (_, i) => face.indices[3 * (turned - Math.floor(i / 3)) + (i % 3)]!), source: face.source.slice().reverse() };
+    expect([...carryColours(face, a!.shown!, pegged)].reverse()).toEqual([...a!.shown!]);
+  });
+  it('leaves parts with no skin alone', () => {
+    const m = new Model(), [face] = faceWith(m, () => null), bare: Part = { ...face, source: new Int32Array(face.source.length).fill(-1) };
+    expect(m.clean(bare, face)[0]).toMatchObject({ shown: null, colours: [], one: false });
+  });
+});
