@@ -159,7 +159,7 @@ export function takeTextsOff(store: DocumentStore, id: NodeId, label = 'Delete t
   const plain = plainMesh(node), { was } = node.texts.plain;
   if (!plain) throw new Error('This model was changed after the text was made, so the text is part of it now.');
   store.transact(label, (d) => {
-    const n = d.nodes[id] as MeshNode, { support, brim, seam, ironing, name, transform, visible, locked, role, color, filamentId } = n, slots = new Set(d.printing.filaments.map((f) => f.id));
+    const n = d.nodes[id] as MeshNode, { support, brim, seam, ironing, name, visible, locked, role, color, filamentId } = n, slots = new Set(d.printing.filaments.map((f) => f.id));
     // What was chosen for the body of a part that had one colour stays chosen.
     const body = node.texts!.plain.colours ? filamentId : n.paint?.colours[0]?.filamentId ?? filamentId;
     if (!was) {

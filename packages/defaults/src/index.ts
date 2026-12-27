@@ -1220,6 +1220,8 @@ export const modelTextDefaults = {
   arcDeg: 90,
   lineWidths: 1,
   lineRatio: 1.05,
+  /** Taken when the design has no printer yet. */
+  nozzleMm: 0.4,
   map: { marginMm: 2.5, rounds: 12, quickRounds: 3, most: 400_000 },
   smoothMm: 1.2,
   roughMm: 0.12,

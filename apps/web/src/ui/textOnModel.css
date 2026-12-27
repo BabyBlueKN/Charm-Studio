@@ -1,0 +1,13 @@
+/* Text on a model: the handles in the view and the colours in the panel. */
+.viewport.placing-text .viewport-canvas { cursor: crosshair; }
+.viewport.over-text .viewport-canvas { cursor: move; }
+.text-handle {
+  position: absolute; z-index: 3; display: grid; place-items: center; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  border: 2px solid var(--accent); border-radius: 50%; background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); touch-action: none;
+}
+.text-on-colours { display: flex; flex-wrap: wrap; gap: 6px; }
+.text-on-colours button { width: 32px; height: 32px; padding: 0; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; }
+.text-on-colours button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.text-on-list { display: flex; flex-direction: column; gap: 6px; }
+.text-on-list .btn { justify-content: flex-start; min-height: 32px; }
+.text-on-list .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
