@@ -1,5 +1,5 @@
 /** Corrections to the plan of Split it for me, as the model's worker makes them. Plain functions, so that they can be tested and timed without it. */
-import { brushed, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { maskOf, near } from './planShape';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -24,7 +24,7 @@ export interface PlanFixed {
   /** Of a click: the triangle, which of the areas it took, and how many there are. */
   click?: { triangle: number; size: number; of: number };
 }
-const same = (a: Uint8Array, b: Uint8Array): boolean => a.every((v, t) => !!v === !!b[t]);
+const same = (a: Uint8Array, b: Uint8Array): boolean => { if (a !== b) for (let t = 0; t < a.length; t++) if (!a[t] !== !b[t]) return false; return true; };
 const trees = new WeakMap<Mesh, TriTree>();
 export function treeFor(mesh: Mesh): TriTree {
   let t = trees.get(mesh);
@@ -60,6 +60,14 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
     left(now, part);
     return kept(now);
   };
+  /** A stroke that would mostly go back again, as it was not beside a line, stays as it was painted but for its edge. */
+  const settled = (painted: (Uint8Array | null)[], area: Uint8Array, part: number, sizes: SettleSizes, radiusMm: number): (Uint8Array | null)[] => {
+    const to = ownersOf(painted, n), stays = (now: readonly (Uint8Array | null)[]): number => { const is = ownersOf(now, n); let all = 0, kept = 0; for (let t = 0; t < n; t++) if (to[t] !== owner[t]) { all++; if (is[t] === to[t]) kept++; } return all ? kept / all : 1; };
+    const first = settle(mesh, regions(), painted, area, part, sizes, locked);
+    if (stays(first) >= sizes.keepShare) return first;
+    const less = settle(mesh, regions(), painted, area, part, { ...sizes, slipMm: Math.min(sizes.slipMm, radiusMm / 3) }, locked);
+    return stays(less) >= sizes.keepShare ? less : painted;
+  };
   switch (fix.kind) {
     case 'click': {
       const t = 'triangle' in fix.at ? fix.at.triangle : rayHit(mesh, fix.at.from, fix.at.way);
@@ -72,7 +80,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
     case 'brush': {
       const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm);
       if (!area.includes(1)) return { objects: list };
-      const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settle(mesh, regions(), painted, area, fix.part, fix.settle, locked) : painted;
+      const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settled(painted, area, fix.part, fix.settle, fix.radiusMm) : painted;
       left(now, fix.part);
       return { objects: kept(now) };
     }
@@ -118,17 +126,19 @@ export interface PlanLook { parts: (PlanPartLook | null)[]; strays: PlanStray[] 
 export function planLook(mesh: Mesh, objects: readonly string[], paint: Uint8Array | null, sizes: PlanBitSizes & { thinMm: number }): PlanLook {
   const n = mesh.source.length, beside = near(mesh), masks = masksFor(mesh, objects), owner = ownersOf(masks, n);
   const parts = objects.map((_, i): PlanPartLook | null => {
-    const on = Uint8Array.from(owner, (o) => (o === i ? 1 : 0)), look = lookAt(mesh, on);
+    const on = new Uint8Array(n);
+    for (let t = 0; t < n; t++) if (owner[t] === i) on[t] = 1;
+    const look = lookAt(mesh, on);
     if (!look) return null;
     // Further than half a wall from its edge somewhere: wide enough there.
     const half = sizes.thinMm / 2, far = fromEdge(mesh, beside, on, half, true);
-    return { ...look, thin: far.some((d) => d < Infinity) && !on.some((v, t) => v === 1 && far[t] === Infinity) };
+    return { ...look, way: clearWay(mesh, treeFor(mesh), on, look.way), thin: far.some((d) => d < Infinity) && !on.some((v, t) => v === 1 && far[t] === Infinity) };
   });
   const strays = planBits(mesh, beside, masks, paint, sizes).map(({ from, to, why, mm2, triangles }): PlanStray => {
     const on = new Uint8Array(n);
     for (const t of triangles) on[t] = 1;
     const { at, way, radiusMm } = lookAt(mesh, on)!;
-    return { from, to, loose: why === 'loose', mm2, triangle: triangles[0]!, at, way, radiusMm };
+    return { from, to, loose: why === 'loose', mm2, triangle: triangles[0]!, at, way: clearWay(mesh, treeFor(mesh), on, way), radiusMm };
   });
   return { parts, strays };
 }

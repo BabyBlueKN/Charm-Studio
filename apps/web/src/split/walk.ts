@@ -107,7 +107,13 @@ export const itemAt = (plan: PlanState | null, id: string | undefined): number =
 
 type Made = Awaited<ReturnType<typeof fixPlan>>;
 /** The list follows the plan: parts that went leave it, new ones come in, and doubts that were put right are no longer told. */
+let later: ReturnType<typeof setTimeout> | undefined;
+/** Looked at once nothing was changed for a moment: the next correction does not wait for it. */
 function follow(): void {
+  clearTimeout(later);
+  later = setTimeout(followNow, 700);
+}
+function followNow(): void {
   const plan = planNow();
   if (!plan?.walk) return;
   void lookAnew().then((look) => {
@@ -188,7 +194,9 @@ export async function fixDoubt(): Promise<void> {
   if (!d || !plan) return;
   if (!d.give) return void set({ way: 'brush', add: true });
   const { stray, to } = d.give, from = stray.from < 0 ? -1 : itemAt(plan, plan.walk);
-  await run(fixPlan({ kind: 'bit', from, to: to === null ? -1 : itemAt(plan, to), triangle: stray.triangle, loose: stray.loose }));
+  const made = await run(fixPlan({ kind: 'bit', from, to: to === null ? -1 : itemAt(plan, to), triangle: stray.triangle, loose: stray.loose }));
+  // It is right now: on to the next one.
+  if (made) fine();
 }
 /** Another tool, or its size. */
 export const setWalk = (change: Partial<Pick<WalkState, 'way' | 'add' | 'brushMm' | 'settle'>>): void => set({ ...change, click: null });

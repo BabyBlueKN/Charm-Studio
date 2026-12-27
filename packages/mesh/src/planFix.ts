@@ -19,19 +19,40 @@ const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const facing = (m: Skin, t: number): Vec3 => cross(sub(corner(m, t, 1), corner(m, t, 0)), sub(corner(m, t, 2), corner(m, t, 0)));
-const areaOf = (m: Skin, t: number): number => Math.hypot(...facing(m, t)) / 2;
+/** The area of each triangle, worked out once for a mesh. */
+const areasOf = new WeakMap<Skin, Float32Array>();
+function areas(mesh: Skin): Float32Array {
+  let all = areasOf.get(mesh);
+  if (!all) {
+    const { positions: p, indices: x } = mesh;
+    all = new Float32Array(x.length / 3);
+    for (let t = 0; t < all.length; t++) {
+      const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      all[t] = Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
+    }
+    areasOf.set(mesh, all);
+  }
+  return all;
+}
+/** A list of 0 and 1: where this holds. Several times as quick on a million triangles as `Uint8Array.from`. */
+function where(n: number, is: (t: number) => unknown): Uint8Array {
+  const on = new Uint8Array(n);
+  for (let t = 0; t < n; t++) if (is(t)) on[t] = 1;
+  return on;
+}
 const sideOf = (m: Skin, t: number, k: number): number => Math.hypot(...sub(corner(m, t, k), corner(m, t, k + 1)));
 /** The place on a stretch from `a` to `b` that is nearest to `q`. */
 function onStretch(q: Vec3, a: Vec3, b: Vec3): Vec3 {
   const d = sub(b, a), l = dot(d, d), f = l ? Math.max(0, Math.min(1, dot(sub(q, a), d) / l)) : 0;
   return [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
 }
-const far = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const far = (a: Vec3, b: Vec3): number => { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); };
 
 /** Which part each triangle comes off with, -1 for what stays on the body. */
 export function ownersOf(masks: Masks, count: number): Int32Array {
   const owner = new Int32Array(count).fill(-1);
-  for (let i = masks.length - 1; i >= 0; i--) masks[i]?.forEach((v, t) => { if (v) owner[t] = i; });
+  for (let i = masks.length - 1; i >= 0; i--) { const on = masks[i]; if (on) for (let t = 0; t < count; t++) if (on[t]) owner[t] = i; }
   return owner;
 }
 /**
@@ -40,7 +61,7 @@ export function ownersOf(masks: Masks, count: number): Int32Array {
  * smoothing leaves of it at the seam is then face and not body.
  */
 export function giveTo(near: Int32Array, masks: Masks, area: Uint8Array, to: number): (Uint8Array | null)[] {
-  const owner = ownersOf(masks, area.length), out = masks.map((m) => m && m.slice()), goes = Uint8Array.from(area, (v, t) => (v && owner[t] !== to ? 1 : 0));
+  const owner = ownersOf(masks, area.length), out = masks.map((m) => m && m.slice()), goes = where(area.length, (t) => area[t] && owner[t] !== to);
   for (const bit of bitsOf(near, goes, (a, b) => owner[a] === owner[b])) {
     const was = owner[bit[0]!]!, under = to >= 0 && was > to && bit.every((t) => [0, 1, 2].every((k) => { const o = near[3 * t + k]!; return o < 0 || owner[o] === was || owner[o] === to; }));
     for (const t of bit) {
@@ -76,14 +97,16 @@ function beside(mesh: Skin, near: Int32Array, bit: readonly number[], owner: Int
 }
 /** An area taken off a part: each bit of it goes to what lies beside it, the one it has the longest border with. A bit in the middle of the part, with nothing else beside it, goes to the body. */
 export function takeFrom(mesh: Skin, near: Int32Array, masks: Masks, area: Uint8Array, from: number): (Uint8Array | null)[] {
-  const owner = ownersOf(masks, area.length), mine = Uint8Array.from(area, (v, t) => (v && owner[t] === from ? 1 : 0));
+  const owner = ownersOf(masks, area.length), mine = where(area.length, (t) => area[t] && owner[t] === from), goes = new Map<number, Uint8Array>();
   let out = masks.map((m) => m);
   for (const bit of bitsOf(near, mine)) {
     const [to] = [...beside(mesh, near, bit, owner, mine)].filter(([i]) => i !== from).sort((a, b) => b[1] - a[1])[0] ?? [-1];
-    const one = new Uint8Array(area.length);
+    // All that goes to the same part together: each time takes a look at the whole model.
+    const one = goes.get(to) ?? new Uint8Array(area.length);
+    goes.set(to, one);
     for (const t of bit) one[t] = 1;
-    out = giveTo(near, out, one, to);
   }
+  for (const [to, all] of goes) out = giveTo(near, out, all, to);
   return out;
 }
 
@@ -126,17 +149,22 @@ export interface SettleSizes { /** How far a hand slips, mm: the edge moves so f
  * they are then; as they were painted where nothing is found, or where a part would lose too much.
  */
 export function settle(mesh: Skin, tree: RegionTree, masks: Masks, area: Uint8Array, part: number, { slipMm, widthShare, keepShare }: SettleSizes, locked: readonly number[] = []): (Uint8Array | null)[] {
-  const near = tree.neighbours, n = area.length, owner = ownersOf(masks, n), round = fromEdge(mesh, near, area, slipMm), may = Uint8Array.from(area, (v, t) => (v || round[t]! <= slipMm ? 1 : 0));
+  const near = tree.neighbours, n = area.length, owner = ownersOf(masks, n), round = fromEdge(mesh, near, area, slipMm), may = where(n, (t) => area[t] || round[t]! <= slipMm);
   const there = new Set<number>([part]);
-  may.forEach((v, t) => { if (v && owner[t]! >= 0) there.add(owner[t]!); });
+  for (let t = 0; t < n; t++) if (may[t] && owner[t]! >= 0) there.add(owner[t]!);
   let band = slipMm;
-  for (const i of there) band = Math.min(band, widthShare * widthOf(mesh, near, Uint8Array.from(owner, (o) => (o === i ? 1 : 0)), slipMm / widthShare));
-  owner.forEach((o, t) => { if (locked.includes(o)) may[t] = 0; });
-  const on = Uint8Array.from(owner, (o) => (o === part ? 1 : 0)), now = snapEdge(tree, on, band * scaleOf(mesh.positions), may);
-  let out = giveTo(near, masks, Uint8Array.from(now, (v, t) => (v && !on[t] ? 1 : 0)), part);
-  out = takeFrom(mesh, near, out, Uint8Array.from(on, (v, t) => (v && !now[t] ? 1 : 0)), part);
-  const after = ownersOf(out, n), size = (of: Int32Array, i: number): number => of.reduce((s, o, t) => (o === i ? s + areaOf(mesh, t) : s), 0);
-  return [...there].some((i) => size(after, i) < keepShare * size(owner, i)) || locked.some((i) => after.some((o, t) => (o === i) !== (owner[t] === i))) ? masks.map((m) => m) : out;
+  for (const i of there) band = Math.min(band, widthShare * widthOf(mesh, near, where(n, (t) => owner[t] === i), slipMm / widthShare));
+  if (locked.length) for (let t = 0; t < n; t++) if (locked.includes(owner[t]!)) may[t] = 0;
+  const on = where(n, (t) => owner[t] === part), now = snapEdge(tree, on, band * scaleOf(mesh.positions), may);
+  let out = giveTo(near, masks, where(n, (t) => now[t] && !on[t]), part);
+  out = takeFrom(mesh, near, out, where(n, (t) => on[t] && !now[t]), part);
+  const after = ownersOf(out, n), had = new Float64Array(masks.length + 1), has = new Float64Array(masks.length + 1), mm2 = areas(mesh);
+  for (let t = 0; t < n; t++) {
+    if (owner[t] !== after[t] && (locked.includes(owner[t]!) || locked.includes(after[t]!))) return masks.map((m) => m);
+    had[owner[t]! + 1]! += mm2[t]!;
+    has[after[t]! + 1]! += mm2[t]!;
+  }
+  return [...there].some((i) => has[i + 1]! < keepShare * had[i + 1]!) ? masks.map((m) => m) : out;
 }
 /** How wide an area is where it is widest, mm; no more than `mostMm` is told. */
 export function widthOf(mesh: Skin, near: Int32Array, on: Uint8Array, mostMm: number): number {
@@ -233,7 +261,7 @@ export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: re
     bits.forEach((bit, i) => { const { left, right } = lies[i]!; if (left || right) { const yes = left >= right === (inner > 0) ? 1 : 0; for (const t of bit) on[t] = yes; } });
     return on;
   };
-  const of = (on: Uint8Array, not: Uint8Array | null): number => on.reduce((s, v, t) => s + ((v ? 1 : 0) !== (not?.[t] ? 1 : 0) ? areaOf(mesh, t) : 0), 0), one = made(1), two = made(-1);
+  const of = (on: Uint8Array, not: Uint8Array | null): number => on.reduce((s, v, t) => s + ((v ? 1 : 0) !== (not?.[t] ? 1 : 0) ? areas(mesh)[t]! : 0), 0), one = made(1), two = made(-1);
   // One piece of skin against both sides of the line: it does not go all the way round.
   if (!was && lies.some(({ left, right }) => Math.min(left, right) > 0.25 * Math.max(left, right))) return null;
   const on = of(one, was) <= of(two, was) ? one : two;
@@ -270,7 +298,7 @@ export interface PlanBitSizes {
 export interface PlanBit { from: number; to: number; why: 'colour' | 'loose'; mm2: number; triangles: number[] }
 /** Bits that seem to belong to the part beside them, largest first: skin on the edge of the hair, a scrap of a sleeve that hangs on nothing. */
 export function planBits(mesh: Skin, near: Int32Array, masks: Masks, paint: Uint8Array | null, sizes: PlanBitSizes): PlanBit[] {
-  const n = mesh.indices.length / 3, owner = ownersOf(masks, n), all = new Uint8Array(n).fill(1), mm2 = new Map<number, number>(), by = new Map<number, Map<number, number>>(), found: PlanBit[] = [], size = Float32Array.from({ length: n }, (_, t) => areaOf(mesh, t));
+  const n = mesh.indices.length / 3, owner = ownersOf(masks, n), all = new Uint8Array(n).fill(1), mm2 = new Map<number, number>(), by = new Map<number, Map<number, number>>(), found: PlanBit[] = [], size = areas(mesh);
   for (let t = 0; t < n; t++) {
     const i = owner[t]!, c = paint?.[t] ?? 255;
     mm2.set(i, (mm2.get(i) ?? 0) + size[t]!);
@@ -300,10 +328,40 @@ export function planBits(mesh: Skin, near: Int32Array, masks: Masks, paint: Uint
 export function lookAt(mesh: Skin, on: Uint8Array): { at: Vec3; way: Vec3; radiusMm: number; mm2: number } | null {
   const at: Vec3 = [0, 0, 0], way: Vec3 = [0, 0, 0];
   let mm2 = 0, radiusMm = 0;
-  on.forEach((v, t) => { if (v) { const a = areaOf(mesh, t), m = middle(mesh, t), f = facing(mesh, t); mm2 += a; for (let k = 0; k < 3; k++) { at[k]! += a * m[k]!; way[k]! += f[k]!; } } });
+  const size = areas(mesh);
+  on.forEach((v, t) => { if (v) { const a = size[t]!, m = middle(mesh, t), f = facing(mesh, t); mm2 += a; for (let k = 0; k < 3; k++) { at[k]! += a * m[k]!; way[k]! += f[k]!; } } });
   if (!mm2) return null;
   for (let k = 0; k < 3; k++) at[k]! /= mm2;
   on.forEach((v, t) => { if (v) radiusMm = Math.max(radiusMm, far(middle(mesh, t), at)); });
   const l = Math.hypot(...way);
   return { at, way: l > 0.05 * mm2 ? (way.map((v) => v / l) as Vec3) : [0, -1, 0], radiusMm, mm2 };
+}
+/** Places of an area that are looked for from each side. */
+const SAMPLES = 16;
+/**
+ * The side an area is seen best from, with nothing of the model before it: the way it faces when that is free, else the nearest way that is. Never from
+ * under the plate. What a sleeve or a skirt hides from all sides keeps the best there is.
+ */
+export function clearWay(mesh: Skin, tree: TriTree, on: Uint8Array, way: Vec3): Vec3 {
+  const list: number[] = [];
+  on.forEach((v, t) => { if (v) list.push(t); });
+  const spots = Array.from({ length: Math.min(SAMPLES, list.length) }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / Math.min(SAMPLES, list.length))]!);
+  const from = spots.map((t) => { const f = facing(mesh, t), l = Math.hypot(...f) || 1, m = middle(mesh, t); return { n: f.map((v) => v / l) as Vec3, at: m.map((v, k) => v + (0.02 * f[k]!) / l) as Vec3 }; });
+  const flat: Vec3 = [way[0], way[1], Math.max(way[2], 0.05)], fl = Math.hypot(...flat), tries: Vec3[] = [flat.map((v) => v / fl) as Vec3];
+  for (const z of [0.1, 0.4, 0.75]) for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6, r = Math.sqrt(1 - z * z); tries.push([r * Math.sin(a), -r * Math.cos(a), z]); }
+  let best = tries[0]!, most = -Infinity;
+  for (const w of tries) {
+    let free = 0;
+    for (const { n, at } of from) {
+      const to = n[0] * w[0] + n[1] * w[1] + n[2] * w[2];
+      if (to <= 0.05) continue;
+      let hit = false;
+      tree.ray(at, w, () => { hit = true; });
+      // Seen from its side it counts for less.
+      if (!hit) free += Math.min(1, 0.4 + to);
+    }
+    const score = free / from.length + 0.3 * (w[0] * way[0] + w[1] * way[1] + w[2] * way[2]);
+    if (score > most + 1e-6) { most = score; best = w; }
+  }
+  return best;
 }
