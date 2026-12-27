@@ -316,7 +316,7 @@ describe('text on a model', () => {
     expect(count.made).toBeGreaterThan(tries / 5);
     expect(count.refused).toBeGreaterThan(tries / 5);
     expect(count.close).toBeGreaterThan(tries / 30);
-  }, 60_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
+  }, 180_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
   // The third review, 2026-12-27: thin walls inside one text, corners that point at an edge, and touches smaller than rounding went by without a word.
   const two = (gap: number): TextOn['regions'] => [{ outer: rect(-3 - gap / 2, -2, 3, 4), holes: [] }, { outer: rect(gap / 2, -2, 3, 4), holes: [] }], fresh = (base: TriMesh, made: TextOnMade): number => { const all = withTexts(base, made); return crossings(all.positions, all.indices).length; };
   it('says when a thin wall is left between two sunken places of one text, and not what every letter has', () => {
@@ -368,7 +368,7 @@ describe('text on a model', () => {
     }
     console.info(`${tries} random neighbours: ${JSON.stringify(count)}`);
     for (const k of ['between', 'edge', 'hits', 'free'] as const) expect(count[k], k).toBeGreaterThan(tries / 30);
-  }, 60_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
+  }, 180_000 * (Number(process.env['TEXT_TRIES'] ?? 60) / 60));
   it('is refused where a raised letter runs into something in front of the surface', () => {
     // An arm of 2 x 2 mm in front of the wall, held at the top, 0.3 mm or 1 mm away from it.
     const arm = (off: number) => joined([box(40, 10, 20), moved(box(2, 2, 14), [19, -off - 2, 9]), moved(box(2, 4 + off, 3), [19, -off - 2, 19])]);

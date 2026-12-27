@@ -14,7 +14,7 @@ The same panel puts a drawing there instead of words: a shape of the library, or
 
 ## The model
 
-`MeshNode.positions`, `indices` and `paint` hold the part **with** its letters, so display, export, painting and the splitter need to know nothing about text. Beside them `MeshNode.texts` (packages/document/src/modelText.ts, schema 30):
+`MeshNode.positions`, `indices` and `paint` hold the part **with** its letters, so display, export, painting and the splitter need to know nothing about text. Beside them `MeshNode.texts` (packages/document/src/modelText.ts; schema: `CURRENT_SCHEMA_VERSION` in packages/document/src/project.ts):
 
 - `list`: the texts. Each has an id, the text settings (`TextSpec`), its outlines, `point` and `normal` in the part's own coordinates, `turnDeg`, `raised`, `depthMm`, `colour` (null: that of the part) and `mirrored`.
 - `plain`: what is needed to get the part without letters back: the points and triangles the letters replaced, the number of colours before them, a check sum, and `was`: for a solid of the editor, the solid itself.

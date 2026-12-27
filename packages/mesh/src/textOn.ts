@@ -4,7 +4,7 @@
  * everywhere. The model itself is never changed: the result says which triangles go and which come in their place.
  */
 import { roundingOf } from './bodies';
-import { crossings } from './crossings';
+import { crossingDepth, crossings } from './crossings';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 import { across, cornersOfFace, cross, dot, faceAt, faceNormal, flatMap, pointAt, sub, textFrame, textSurface, unit, weightsOn, type FlatBox, type FlatMap, type TextPlace, type TextSurface } from './textOnMap';
@@ -307,14 +307,16 @@ function judge(s: TextSurface, { cut, spot, maps }: Laid, { made, kind, owner }:
   const idx = Uint32Array.from(near), tree = new TriTree(pos, idx), rounding = 4 * roundingOf(pos), mine = (t: number): boolean => t < n && owner[t]! >= 0;
   // Which triangles are the skin round a text: there its sides stand in the pleats.
   const round = maps.map((m) => new Set(m?.faces)), isOwn = (t: number, i: number): boolean => (t < n ? owner[t] === i || (owner[t]! < 0 && round[i]!.has(made.from[t]!)) : round[i]!.has(olds[t - n]!));
-  let met = crossings(pos, idx, mine, Infinity, tree);
+  // Pieces of skin that pass through each other did so before when the triangles they come from do; otherwise the cutting did it.
+  const parent = (t: number): number => (t < n ? made.from[t]! : olds[t - n]!), ours = (c: { a: number; b: number }): boolean => mine(c.a) || mine(c.b) || parent(c.a) === parent(c.b) || !(crossingDepth(s.positions, x, parent(c.a), parent(c.b)) > 0);
+  let met = crossings(pos, idx, (t) => t < n, Infinity, tree).filter(ours);
   // What rounding alone did between a text and the skin it stands on is put right. Everything else that is left counts, however little it is.
-  const slight = met.filter((c) => c.depthMm <= rounding && (mine(c.a) ? isOwn(c.b, owner[c.a]!) : isOwn(c.a, owner[c.b]!)));
+  const slight = met.filter((c) => c.depthMm <= rounding && (mine(c.a) ? isOwn(c.b, owner[c.a]!) : !mine(c.b) || isOwn(c.a, owner[c.b]!)));
   if (slight.length && slight.length === met.length && settle(pos, idx, tree, slight, (v) => v >= base / 3, rounding / 2)) { made.points.set(pos.subarray(base)); met = []; }
   for (const c of met) for (const [t, o] of [[c.a, c.b], [c.b, c.a]] as const) if (mine(t)) {
     const i = owner[t]!;
     found[i]!.add(isOwn(o, i) ? 'tangled' : texts[i]!.raised ? 'hits' : 'through');
-  }
+  } else if (!mine(o)) { const near = [...round.keys()].filter((i) => round[i]!.has(parent(t))); for (const i of near.length ? near : round.keys()) if (round[i]!.size) found[i]!.add('tangled'); }
 
   const P = (v: number): Vec3 => [pos[3 * v]!, pos[3 * v + 1]!, pos[3 * v + 2]!], corner = (t: number): Tri => [P(idx[3 * t]!), P(idx[3 * t + 1]!), P(idx[3 * t + 2]!)];
   // A small body or hollow that lies whole within a letter crosses nothing: one corner of each is looked at.

@@ -177,7 +177,7 @@ export interface MeshNode extends NodeBase {
   indices: string;
   /** One hexadecimal palette digit per triangle, in source order. */
   paint?: { of: string; colours: { hex: string; filamentId: string | null }[] };
-  /** Schema 30. Texts on its surface. The triangles above have the letters in them. */
+  /** Texts on its surface. The triangles above have the letters in them. */
   texts?: MeshTexts;
 }
 

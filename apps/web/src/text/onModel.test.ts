@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, defaultTextSpec, DocumentStore, meshSize, packed, parseProject, plainMesh, putTexts, partAndInside, serializeProject, takeTextsOff, textsOf, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
+import { commands, createProject, CURRENT_SCHEMA_VERSION, defaultTextSpec, DocumentStore, meshSize, packed, parseProject, plainMesh, putTexts, partAndInside, serializeProject, takeTextsOff, textsOf, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
 import { readFileSync } from 'node:fs';
 import { defaultContourOptions, importSvgArtwork } from '@charm-studio/contours';
 import { checkMesh, loadEngine, textSurface } from '@charm-studio/mesh';
@@ -77,7 +77,7 @@ describe('text kept on a part', () => {
     expect(JSON.parse(serializeProject(t.s.project)).schemaVersion).toBe(28);
     put(t, [wanted({ colour: RED })]);
     const file = serializeProject(t.s.project);
-    expect(JSON.parse(file).schemaVersion).toBe(30);
+    expect(JSON.parse(file).schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     const back = parseProject(file);
     expect(back.nodes[t.id]).toEqual(t.node());
     expect(plainMesh(back.nodes[t.id] as MeshNode)!.of).toHaveLength(768);

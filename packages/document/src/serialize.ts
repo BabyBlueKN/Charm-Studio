@@ -28,7 +28,7 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 29 only added two things that a design may remember, schema 30 only texts on models. A design with none of
+ * Schema 29 only added two things that a design may remember, the one after it only texts on models. A design with none of
  * them is written as the older one, which it also is, so an app from before can still open it.
  */
 const WITHOUT_MEMORIES = 28, WITH_MEMORIES = 29;
