@@ -87,8 +87,6 @@ const HEIGHTS: readonly OwnKey[] = ['layer_height', 'fine_layer_height', 'initia
 /** The speeds of a print, without the first layer, places in the air and moves: those are slow or fast for a reason of their own. */
 const SPEEDS = ['outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed', 'small_perimeter_speed'] as const;
 /** What Bambu Studio does where a profile says nothing. */
-/** What sets how support lies against a part. */
-const CONTACT: readonly OwnKey[] = ['support_top_z_distance', 'support_interface_top_layers', 'support_interface_spacing'];
 const USUAL: Settings = { brim_type: 'auto_brim', brim_width: String(D.usualBrimMm), flush_into_infill: '0', reduce_crossing_wall: '0' };
 
 /** Whether even gloss changes anything: profiles for looks have slow outside walls already. */
@@ -136,9 +134,7 @@ export function withOwnChanges(plan: PrintPlan, changes: OwnChanges, fixed: Read
     const settings = solid(made, from('sparse_infill_density'), from('sparse_infill_pattern'));
     return { ...o, settings, ranges: o.ranges.map((r) => ({ ...r, settings: over(r.settings) })), ...(o.partSettings && { partSettings: over(o.partSettings) }) };
   });
-  // What is changed here is no longer as the maker of an opened file chose it, so our rules for it hold.
-  const gap = (v: OwnValues | undefined): boolean => !!v && CONTACT.some((k) => v[k] !== undefined), file = plan.fromFile && { ...plan.fromFile, remade: [...new Set([...plan.fromFile.remade, ...plan.objects.filter((o) => gap(own.all) || gap(own.parts[o.id])).map((o) => o.id)])], ...(own.all.flush_into_infill !== undefined && { rinse: plan.fromFile.rinse.map((r) => r && { ...r, kept: false }) }) };
-  return { ...plan, ...(file && { fromFile: file }), globalSettings, objects, ...(plan.fromFile && own.all.layer_height && { structuralLayerMm: Number(own.all.layer_height) }) };
+  return { ...plan, globalSettings, objects, ...(plan.fromFile && own.all.layer_height && { structuralLayerMm: Number(own.all.layer_height) }) };
 }
 
 /* ------------------------------------------------------------------ what a plan prints with */

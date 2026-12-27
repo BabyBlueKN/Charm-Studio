@@ -1,6 +1,6 @@
 /** "Contact layers" on the Print page (W-65): support of Bambu Studio that touches the part in another material. Only with such a roll at home. Made-up rolls. */
 import { mkdirSync, readFileSync } from 'node:fs';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 import { sampleCode } from '../src/printing/layersSample';
 import { slicerSample } from '../src/printing/slicerSample';
@@ -137,23 +137,38 @@ test('without such a roll it is not offered', async ({ page }) => {
   await expect(id(page, 'print-contact')).toHaveCount(0);
 });
 
-test('an opened file that rinses a mix of materials into its parts is shown as it is, until something is changed', async ({ page }) => {
+/** An A1 file with PLA and PETG on its first plate, whose maker rinses the nozzle inside the parts. `apart`: not in the one on the second plate. */
+function rinsed(apart: boolean): Buffer {
+  const file = slicerSample({ settings: { flush_into_infill: '1', filament_type: ['PLA', 'PETG'], filament_ids: ['GFA00', 'GFG02'], filament_settings_id: ['Bambu PLA Basic @BBL A1', 'Bambu PETG HF @BBL A1'] } }), z = unzipSync(file), M = 'Metadata/model_settings.config';
+  if (apart) z[M] = strToU8(strFromU8(z[M]!).replace('<metadata key="brim_type" value="no_brim"/>', '$&<metadata key="flush_into_infill" value="0"/>'));
+  return Buffer.from(zipSync(z));
+}
+for (const apart of [false, true]) test(`an opened file that rinses a mix of materials into ${apart ? 'some of ' : ''}its parts is shown as it is, until something is changed`, async ({ page }) => {
   await page.goto('/');
   await id(page, 'tab-editor').click();
-  await id(page, 'open-input').setInputFiles({ name: 'blocks.3mf', mimeType: 'model/3mf', buffer: Buffer.from(slicerSample({ settings: { flush_into_infill: '1', filament_type: ['PLA', 'PETG'], filament_ids: ['GFA00', 'GFG02'], filament_settings_id: ['Bambu PLA Basic @BBL A1', 'Bambu PETG HF @BBL A1'] } })) });
+  await id(page, 'open-input').setInputFiles({ name: 'blocks.3mf', mimeType: 'model/3mf', buffer: rinsed(apart) });
   await id(page, 'open-with-settings').check();
   await id(page, 'open-shapes').click();
   await expect(id(page, 'open-with-settings')).toHaveCount(0, { timeout: 60_000 });
   await id(page, 'tab-print').click();
   const rinse = id(page, 'set-flush_into_infill-value'), note = id(page, 'set-flush_into_infill-note'), kept = id(page, 'rinse-kept');
-  await expect(rinse).toBeChecked({ timeout: 60_000 });
+  await expect(kept).toBeVisible({ timeout: 60_000 });
+  const asOpened = async () => { if (apart) { await expect(note).toHaveText('Different for each part'); expect(await rinse.evaluate((e: HTMLInputElement) => e.indeterminate)).toBe(true); } else await expect(rinse).toBeChecked(); };
+  await asOpened();
   await expect(kept).toHaveText('On, as in the file. PETG and PLA share a nozzle, and a mix of them makes a part weak.');
   await kept.scrollIntoViewIfNeeded();
-  if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/rinse-file.png` }); }
+  if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/rinse-file${apart ? '-some' : ''}.png` }); }
+  if (apart) {
+    // On for all: the one it was off for is alone on its plate. Where the materials meet nothing is changed, so the warning stays.
+    await rinse.click();
+    await expect(rinse).toBeChecked();
+    await expect(note).toHaveCount(0);
+    await expect(kept).toBeVisible();
+  }
   await rinse.uncheck();
-  await expect(rinse).not.toBeChecked();
+  await expect(rinse).not.toBeDisabled();
   await expect(kept).toHaveCount(0);
   await expect(note).toHaveText('Off on 1 of 2 plates: PETG and PLA share a nozzle');
   await id(page, 'set-flush_into_infill-back').click();
-  await expect(rinse).toBeChecked();
+  await asOpened();
 });

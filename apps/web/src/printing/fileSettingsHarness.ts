@@ -52,7 +52,7 @@ export async function planFile(project: Project, own: OwnChanges = NO_CHANGES) {
     const r = buildBambuProject({ project, catalog: cat, presets: bambuPresets, vendorPresets, plan: { ...result.plan, fromFile: same.plan }, geometry: g, plateOf, meshes: same.meshes });
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join(' '));
     const z = unzipSync(r.bytes), text = (k: string) => (z[k] ? strFromU8(z[k]) : '');
-    return { bytes: r.bytes, issues: r.issues, cfg: JSON.parse(text('Metadata/project_settings.config')) as Record<string, string | string[]>, model: text('Metadata/model_settings.config'), ranges: text('Metadata/layer_config_ranges.xml') };
+    return { bytes: r.bytes, issues: r.issues, cfg: JSON.parse(text('Metadata/project_settings.config')) as Record<string, string | string[]>, model: text('Metadata/model_settings.config'), ranges: text('Metadata/layer_config_ranges.xml'), events: text('Metadata/custom_gcode_per_layer.xml') };
   };
   return { result, plateOf, save };
 }

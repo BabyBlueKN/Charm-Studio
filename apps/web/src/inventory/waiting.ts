@@ -80,17 +80,21 @@ export function rowsOf(known: Known | null): Row[] {
   return known ? rows.filter((r) => { const o = refs.get(r.key); return o?.productId === known.productId && o.colour === known.colour; }) : [];
 }
 export const keyOfSpool = (k: Known): string => `${k.productId}\n${k.colour}`;
-/** What each filament is planned for, g. `but`: jobs of what is in view, which a new file takes the place of. `most`: what estimates could really come to. */
-export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null = null, most = false): Map<string, number> {
+/** What is about to be saved: a design, whose files stand in for each other, or a figure for these printers. */
+export interface Saving { subject: string; printers?: readonly string[] | undefined }
+/** Whether a waiting print goes when that is saved: of a figure only the one for the same printer, never one that names none. */
+const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p)) : id === subject || id.startsWith(`${subject} `));
+/** What each filament is planned for, g. `but`: what a new file would be saved as, see `replaced`. `most`: what estimates could really come to. */
+export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null = null, most = false): Map<string, number> {
   const out = new Map<string, number>();
   for (const { item } of jobs) {
-    if (but && (item.id === but || item.id.startsWith(`${but} `))) continue;
+    if (but && replaced(item.id, but)) continue;
     for (const u of item.uses) { const k = spoolOfSlot(cat, u.of); if (k) out.set(keyOfSpool(k), (out.get(keyOfSpool(k)) ?? 0) + (most && item.about ? couldTake(u.grams, item.uses.length > 1 ? 'several' : 'one') : u.grams)); }
   }
   return out;
 }
 export interface Planned { sure: ReadonlyMap<string, number>; most: ReadonlyMap<string, number> }
-export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
+export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
 export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuCatalog | null, planned: Planned): Level | null => {
   const k = spoolOfSlot(cat, of), rows = rowsOf(k);
   if (!k || !rows.length) return null;

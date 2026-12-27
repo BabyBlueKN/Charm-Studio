@@ -35,7 +35,7 @@ describe('saved prints that wait', () => {
     expect(left(one)).toEqual([1, 1000]);
     // What is in view does not count against itself.
     expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog).values()]).toEqual([110]);
-    expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog, 'design a').values()]).toEqual([20]);
+    expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog, { subject: 'design a' }).values()]).toEqual([20]);
     expect(printed('design a')).toMatchObject({ grams: 90, missing: [] });
     expect([left(one), useWaiting.getState().jobs.map((j) => j.key)]).toEqual([[1, 910], ['design b']]);
     // Tapped twice, or on two devices one after the other: once.
@@ -67,14 +67,17 @@ describe('saved prints that wait', () => {
     const old = useWaiting.getState().jobs[0]!;
     saveFor(N2S, 30);
     saveFor(N6, 50);
-    const waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.item.name, j.item.uses[0]!.grams])), planned = (but: string | null = null) => [...plannedFor(useWaiting.getState().jobs, bambuCatalog, but).values()];
+    const waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.item.name, j.item.uses[0]!.grams])), planned = (but: Parameters<typeof plannedFor>[2] = null) => [...plannedFor(useWaiting.getState().jobs, bambuCatalog, but).values()];
     expect(waits()).toEqual({ Bunny: 7, 'Bunny, A1': 30, 'Bunny, X2D': 50 });
     expect(planned()).toEqual([87]);
     saveFor(N2S, 35);
     expect(waits()).toEqual({ Bunny: 7, 'Bunny, A1': 35, 'Bunny, X2D': 50 });
     // Looking at the A1, only its own file is replaced by saving.
-    expect(planned(jobId('model a', 'N2S'))).toEqual([57]);
-    expect(planned('model a')).toEqual([]);
+    expect(planned({ subject: 'model a', printers: ['N2S'] })).toEqual([57]);
+    // Shared over both, all of it on one of them, and before a printer is chosen.
+    expect(planned({ subject: 'model a', printers: ['N2S', 'N6'] })).toEqual([7]);
+    expect(planned({ subject: 'model a', printers: ['N6'] })).toEqual([42]);
+    expect(planned({ subject: 'model a', printers: [] })).toEqual([92]);
     expect([old.key, jobsNow().get('model a')?.item]).toEqual(['model a', old.item]);
     expect(printed(jobId('model a', 'N6'))).toMatchObject({ grams: 50 });
     expect(printed('model a')).toMatchObject({ grams: 7 });

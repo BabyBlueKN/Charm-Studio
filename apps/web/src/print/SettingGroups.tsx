@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { RinseSaid } from '../printing/contact';
-import { ownPrintDefaults, touchFilamentDefaults } from '@charm-studio/defaults';
+import { ownPrintDefaults } from '@charm-studio/defaults';
 import { glossCounts, isUnchanged, NO_CHANGES, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
 import { MY_NAME_MAX, removeMine, saveMine, useOwnPrint, type MySettings } from '../printing/ownPrint';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -66,12 +66,12 @@ export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: st
 /** Under the choice of support, while Bambu Studio makes some. */
 const SUPPORT_KEYS = ['support_on_build_plate_only', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers', 'support_interface_spacing'] as const;
 /** Closed: few need them. What was changed there is said on the outside. `contact`: the layers that touch are of another material, which sets the gap, the layers and their lines. */
-export const SupportRows = ({ h, contact }: { h: SettingsHost; contact?: boolean }) => { const n = SUPPORT_KEYS.slice(0, contact ? 2 : undefined).filter((k) => h.own.all[k] !== undefined).length; return h.base && h.plan ? (
+export const SupportRows = ({ h, contact, back }: { h: SettingsHost; contact?: boolean; /** Of an opened file: support without a gap would stick to a part now. */ back?: boolean }) => { const n = SUPPORT_KEYS.slice(0, contact ? 2 : undefined).filter((k) => h.own.all[k] !== undefined).length; return h.base && h.plan ? (
   <details className="print-more" data-testid="support-more"><summary><span>More about support</span>{n > 0 && <small>{n} changed</small>}</summary>
     <ChoiceRow h={h} k="support_on_build_plate_only" />
     <NumberRow h={h} k="support_threshold_angle" />
     {!contact && <><NumberRow h={h} k="support_top_z_distance" /><NumberRow h={h} k="support_interface_top_layers" /><ChoiceRow h={h} k="support_interface_spacing" />
-      {!!h.plan.fromFile?.remade.length && Number(h.base.all.support_top_z_distance) < touchFilamentDefaults.sameLeastMm && <p className="print-hint" data-testid="support-gap-back">Parts whose material or support was changed get the usual gap, else support would stick to them.</p>}</>}
+      {back && <p className="print-hint" data-testid="support-gap-back">Parts that were changed after the file was opened get the usual gap, else support would stick to them.</p>}</>}
   </details>
 ) : null; };
 /** Where a plate has several colours. `tower`: whether Bambu Studio would make one, which it never does part by part. */

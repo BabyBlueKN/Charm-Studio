@@ -1,7 +1,7 @@
 /** The layers of Bambu Studio's support that a part lies on, printed in another material from a roll at home (W-65): which rolls can, and what it cost. */
 import { findSpool, type BambuCatalog, type Spool } from '@charm-studio/catalog';
 import { mayTouch, mixes } from '@charm-studio/bambu3mf/touch';
-import type { FilePlan } from '@charm-studio/printopt';
+import type { FileRules } from '@charm-studio/printopt';
 import type { ShownPlate } from './shownLayers';
 import type { OwnedSpool } from './spools';
 
@@ -21,10 +21,10 @@ const stopped = (off: readonly (readonly string[])[], plates: number): RinseSaid
 /** Why nothing is rinsed out inside the parts, though it is switched on: different materials share a nozzle. Null: nothing in the way. `typeOf`: the material of a filament, by its number. */
 export const rinseStops = (plates: readonly { uses?: readonly number[] | undefined; outside?: number | null | undefined }[], typeOf: (n: number) => string | undefined): RinseSaid | null =>
   stopped(plates.map((p) => (p.uses ?? []).filter((n) => n !== p.outside).flatMap((n) => typeOf(n) ?? [])).filter(mixes), plates.length);
-/** The same for an opened file, as the plan says it, which the saved file follows too: what nobody changed stays on as its maker chose, and that is said. `on`: it is switched on. */
-export function fileRinse(rinse: FilePlan['rinse'], plates: readonly number[], on: boolean): RinseSaid | null {
-  const here = plates.flatMap((k) => rinse[k] ?? []), off = stopped(here.filter((r) => !r.kept).map((r) => r.types), plates.length);
-  return off ?? (on && here.length ? { all: false, kept: true, why: `On, as in the file. ${both(here.flatMap((r) => r.types))}, and a mix of them makes a part weak.` } : null);
+/** The same for an opened file, by the rules that the saved one follows too: what nobody changed stays on as its maker chose, and that is said, also where only some parts have it. */
+export function fileRinse(rinse: FileRules['rinse'], plates: readonly number[]): RinseSaid | null {
+  const here = plates.flatMap((k) => rinse[k] ?? []), kept = here.filter((r) => r.kept && r.on), off = stopped(here.filter((r) => !r.kept).map((r) => r.types), plates.length);
+  return kept.length ? { all: false, kept: true, why: `On, as in the file. ${both(kept.flatMap((r) => r.types))}, and a mix of them makes a part weak.${off ? ` ${off.why}.` : ''}` } : off;
 }
 
 /** `changes`: to it and away from it. `grams`: thrown away for it; on a plate of one other filament the prime tower is there for it alone. `minutes`: null where nothing is loaded for it. */

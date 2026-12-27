@@ -8,7 +8,6 @@ import { printingDefaults } from '@charm-studio/defaults';
 import { fixedPrintPart, type FilePartSettings, type FilePrintSettings, type FileValues, type Project, type SceneNode } from '@charm-studio/document';
 import type { ObjectFeatures } from './features';
 import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, printSetting, type PrintSetting } from './printSettings';
-import { mayTouch, mixes, touchingOf, type Touching } from './touching';
 import { processesFor, type FilePlan, type FilePlatePlan, type PlanObject, type PlanRange, type PlanResult, type Settings } from './strategy';
 
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
@@ -22,39 +21,6 @@ export function fileInUse(project: Project): FilePrintSettings | null {
 
 /** Settings are there and wanted, but a cookie part keeps them from being used. */
 export const fileHeldBack = (project: Project): FilePrintSettings | null => (project.printing.fromFile?.use && !fileInUse(project) ? project.printing.fromFile : null);
-
-const label = (s: Project['printing']['filaments'][number] | undefined): string => (s ? `${s.type}${/support/i.test(s.name) ? ' for support' : ''}` : '-');
-/** All filaments that come together at a part, by their id, as the design has them now. */
-export function touchingIn(project: Project, n: SceneNode): Touching {
-  const f = n.filePrint, file = project.printing.fromFile, events = f?.plate && file?.plates && has(file.plates, f.plate.id) ? file.plates[f.plate.id]!.events ?? [] : [];
-  const inside = f ? Object.values(project.nodes).filter((h) => h.filePrint?.helper === 'modifier' && !h.visible && h.filePrint.object === f.object) : [];
-  return touchingOf({
-    own: [n.filamentId ?? project.printing.filaments[0]?.id ?? '', ...(n.kind === 'mesh' ? n.paint?.colours ?? [] : []).flatMap((c) => c.filamentId ?? []), ...events.flatMap((e) => (e.kind === 'filament' ? [e.filamentId] : []))],
-    places: [f?.settings, f?.partSettings, ...(f?.ranges ?? []).map((r) => r.settings), ...inside.map((h) => h.filePrint!.partSettings)], all: file?.settings, object: f?.settings,
-  });
-}
-/** Their materials: those of the part, sorted, then that of the layers it lies on and that of the rest of its support. What is remembered when a file is opened. */
-export function materialsOf(project: Project, n: SceneNode): string[] {
-  const t = touchingIn(project, n), of = (id: string | null): string => (id === null ? '0' : label(project.printing.filaments.find((s) => s.id === id)));
-  return [...[...new Set(t.prints.map(of))].sort(), of(t.contact), of(t.body)];
-}
-/** Whether support may lie against this part without a gap, as the design is now. */
-export function comesOff(project: Project, n: SceneNode): boolean {
-  const t = touchingIn(project, n), type = (id: string): string => project.printing.filaments.find((s) => s.id === id)?.type ?? '';
-  return t.touches !== null && mayTouch(type(t.touches), t.prints.map(type));
-}
-/**
- * Whether the part and all that touches it are of other materials than when the file was opened. Designs saved before that was remembered, and
- * parts cut since: only what can be seen, a filament that is gone or one of the part's own material.
- */
-function otherMaterials(project: Project, file: FilePrintSettings, n: SceneNode): boolean {
-  if (n.filePrint?.types) return materialsOf(project, n).join() !== n.filePrint.types.join();
-  const slots = project.printing.filaments, t = touchingIn(project, n), slot = slots.find((s) => s.id === t.touches);
-  if (t.touches === null) return false;
-  if (!slot || (file.types && slot.type !== file.types[slot.id])) return true;
-  // A filament made for support has the type of what it is made for.
-  return !/support/i.test(slot.name) && t.prints.some((id) => slots.find((s) => s.id === id)?.type.split('-')[0] === slot.type.split('-')[0]);
-}
 
 /** Standing as it was opened, with the height it had: settings for a range of heights still fit. */
 function asOpened(n: SceneNode, f: FilePartSettings, heightMm: number): boolean {
@@ -267,14 +233,6 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
     }
     return out;
   });
-  const other = new Set(objects.filter((o) => otherMaterials(project, file, node(o.id))).map((o) => o.id));
-  const rinse = project.printing.plates.map((pl, k): FilePlan['rinse'][number] => {
-    const on = objects.filter((o) => plateOf.get(o.id) === k), ids = new Set(on.flatMap((o) => { const n = node(o.id), t = touchingIn(project, n); return [...t.prints, ...((n.support ?? 'off') === 'off' ? [] : [t.contact, t.body])]; }));
-    // Which nozzle prints a filament is only known where the file says so; else they may share one.
-    const { mapMode, maps } = plates[k]!, nozzle = (i: number): number => (mapMode === 'Manual' ? maps?.[i] ?? 1 : 1), used = slots.flatMap((s, i) => (ids.has(s.id) ? [{ type: s.type, nozzle: nozzle(i) }] : []));
-    const types = [...new Set(used.map((u) => u.nozzle))].map((z) => used.filter((u) => u.nozzle === z).map((u) => u.type)).filter(mixes).flat();
-    return types.length ? { types: [...new Set(types)].sort(), kept: own && on.every((o) => !other.has(o.id) && node(o.id).filePrint?.plate?.id === pl.id) } : null;
-  });
   const flush = own && file.flush && file.flush.filaments.length === slots.length && file.flush.filaments.every((f, i) => f.id === slots[i]!.id && f.hex === slots[i]!.hex && f.type === slots[i]!.type) &&
     file.flush.matrix.length === slots.length ** 2 * sc.model.extruders.length && [...file.flush.matrix, ...(file.flush.multiplier ?? [])].every((v) => /^\d{1,5}(\.\d{1,9})?$/.test(v)) ? file.flush : null;
 
@@ -300,7 +258,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
       objects: plans,
       nozzle: null,
       notes: [],
-      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates, remade: objects.filter((o) => other.has(o.id) && !comesOff(project, node(o.id))).map((o) => o.id), rinse, flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
+      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates,  flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
     },
   };
 }

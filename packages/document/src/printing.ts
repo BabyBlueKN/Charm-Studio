@@ -168,7 +168,7 @@ export interface FilePartSettings {
   tallMm: number;
   /** How far the part stood above the bottom of the object, mm. */
   aboveMm: number;
-  /** Schema 30. The materials that came together at it when it was opened: its own, sorted, then those of its support. Absent in designs saved before. */
+  /** Schema 30. The material at each place of it when it was opened: "own PLA", and for each colour that is on it "paint 1 PETG". Absent in designs saved before. */
   types?: string[];
   /** For the whole object. */
   settings?: FileValues;

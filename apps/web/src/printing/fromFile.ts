@@ -16,7 +16,7 @@ import {
   MAX_FILE_CODE, triangles, validateCustomFilament, validateFilamentSlot, type CustomFilament, type FileFilament, type FileHelper, type FileObject, type FilamentSlot, type FilePlate, type FileValue, type FileValues, type MeshNode, type PaintedMarks, type PrinterSetup, type Project,
 } from '@charm-studio/document';
 import { paintStates, renumberPaint, type SlicerSettings, type SlicerValues } from '@charm-studio/io';
-import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, FILAMENT_SETTINGS, materialsOf, PRINT_SETTINGS, printSetting, settingValueText } from '@charm-studio/printopt';
+import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, FILAMENT_SETTINGS, materialName, openedMaterials, PRINT_SETTINGS, printSetting, settingValueText } from '@charm-studio/printopt';
 import { MOST_MARKS, packMarks, type MarkKind, type Marks } from '../state/marks';
 import { isHelper, type PaintedFor, type Shape } from '../state/read3mf';
 import { fileSupport } from './exportQuality';
@@ -566,7 +566,7 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
     ...(Object.keys(code).length && { code }),
     ...(found.standard.length && { standard: found.standard }),
     ...(left.length && { left }),
-    ...(p.filaments.length && { types: Object.fromEntries(p.filaments.map((f) => [f.id, f.type])) }),
+    ...(p.filaments.length && { types: Object.fromEntries(p.filaments.map((f) => [f.id, materialName(f)])) }),
     ...(found.flush && slotIds.length && { flush: { filaments: p.filaments.map((f): FileFilament => ({ id: f.id, hex: f.hex, type: f.type })), ...found.flush } }),
   };
   const by = (n: number) => slotIds[n - 1]!, about: Record<string, FilePlate> = {};
@@ -631,8 +631,7 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
     const support = fileSupport(found.settings, v.settings);
     if (support !== 'off') node.support = support;
   }
-  // Once all is there: the modifiers in a part belong to it too.
-  if (p.filaments.length) for (const { node } of made) if (node.filePrint && !node.filePrint.helper) node.filePrint.types = materialsOf(project, node);
+  if (p.filaments.length) for (const { node } of made) if (node.filePrint && !node.filePrint.helper) node.filePrint.types = openedMaterials(project, node);
   const kept = Object.entries(whole).filter(([, o]) => o.layers || o.ears);
   if (kept.length) p.fromFile.objects = Object.fromEntries(kept);
 }
