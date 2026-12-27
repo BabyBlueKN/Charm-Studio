@@ -12,6 +12,7 @@ import { ROLLS_MAX } from '../printing/ownedLimits';
 import type { Roll } from '../state/joinLists';
 import { FILAMENTS, gramsLeft, LEFT_MOST, nameWith, samePurchase, withLeft, withRolls, withSign, type Filament } from './filaments';
 import { fromRolls, plainCatalogue, canChoose, resolve, rowOf, withOwn, type Known, type Ref } from './known';
+import { makeTurns } from './turns';
 import { freeKey, GONE_MAX, join, live, readSent, sameItem, toSend, type Entries, type Entry, type Sent } from './table';
 
 export const STOCK_KEY = 'charm-studio:inventory-filaments';
@@ -109,9 +110,10 @@ const inUse = (): Kept => unsaved ?? stored() ?? NONE;
 const LOCK = 'charm-studio:inventory';
 /**
  * Reading, checking and writing the list, or the prints that take from it, is one piece of work, and one at a time over all windows of this browser: what another
- * window stored meanwhile is seen first. Where there are no locks (an address without https) it still goes without a pause, so nothing in this window comes between.
+ * window stored meanwhile is seen first (`turns.ts`). Where there are no locks (an address without https) it still goes without a pause, so nothing in this window comes between.
  * Someone who presses Enter and closes the page at once loses nothing: what still waits for its turn is done before the page goes.
  */
+const inTurn = makeTurns(LOCK, () => ({ locks: navigator.locks, storage: localStorage, heard: (then) => { addEventListener('storage', then); return () => removeEventListener('storage', then); } }));
 const waits = new Set<() => void>();
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => { for (const w of [...waits]) w(); });
 export function alone<T>(work: () => T): Promise<T> {
@@ -123,7 +125,7 @@ export function alone<T>(work: () => T): Promise<T> {
     };
     waits.add(now);
     if (typeof navigator === 'undefined' || !navigator.locks) return now();
-    navigator.locks.request(LOCK, now).catch(now);
+    inTurn(now).catch(now);
   });
 }
 
