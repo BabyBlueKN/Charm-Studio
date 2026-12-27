@@ -80,6 +80,12 @@ export function leaveSculpt(): boolean {
 }
 export function setSculpt(change: Partial<Pick<SculptState, 'kind' | 'wideMm' | 'strength' | 'stops' | 'mirror' | 'was'>>): void { set({ problem: null, ...change }); }
 
+const SAYS: Record<NonNullable<MovedPoints['why']>, string> = {
+  crosses: 'That would have pushed the surface through itself, so it was taken back. Press less, or use a smaller brush.',
+  many: 'That is as many strokes as can be kept at once. Press Done to keep them, then go on.',
+  long: 'That is as long as one stroke can be. Let go, and begin a new one.',
+  failed: 'That stroke could not be made, so it was taken back. Try a smaller brush.',
+};
 /** What is still to be asked of the worker, one after the other. The pointer is quicker: its ways are put together while the last are worked on. */
 interface Job { how: BrushHow | null; eye: Vec3; ways: Vec3[]; after: 'end' | 'drop' | null }
 let jobs: (Job | 'back' | 'forth')[] = [], line: Promise<void> = Promise.resolve(), running = false;
@@ -96,10 +102,11 @@ function ask(job: Job | 'back' | 'forth'): void {
         const j = jobs.shift()!, p = await askModel((a) => (typeof j === 'string' ? a.sculptBack(j) : a.sculptGo(j.how, j.eye, j.ways, j.after)));
         if (mine !== turn || !p) continue;
         sculptView.move?.(p);
+        if (p.why || (typeof j === 'object' && j.how)) set({ problem: p.why ? SAYS[p.why] : null });
         if (p.back !== get().back || p.forth !== get().forth || p.some !== get().some) { set({ back: p.back, forth: p.forth, some: p.some }); useModel.setState({ handSteps: { back: p.back > 0, forth: p.forth > 0 } }); }
       }
     } catch {
-      if (mine === turn) set({ problem: 'That stroke could not be made. Undo it, and try a smaller brush.' });
+      if (mine === turn) set({ problem: SAYS.failed });
     } finally {
       running = false;
     }

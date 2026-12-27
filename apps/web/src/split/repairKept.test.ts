@@ -1,0 +1,111 @@
+/**
+ * What the repair tools leave with the design, by the app's own code with its worker run here: protected places are there again when it is opened,
+ * and a rebuilt place is saved only once it is kept.
+ */
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { writeBinaryStl } from '@charm-studio/io';
+import type { Vec3 } from '@charm-studio/mesh';
+import { box } from '../../../../packages/mesh/test/shapes';
+import type { Recipe } from './recipe';
+
+type Jobs = Record<string, (...args: unknown[]) => unknown>;
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], kept: null as unknown }));
+// Each worker's code runs here. What goes to it and comes back is copied, as between the page and a worker.
+vi.mock('comlink', () => ({
+  expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+  wrap: (worker: { of: 'pegs' | 'model' }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
+}));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => run.said.push(text) }));
+vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
+vi.stubGlobal('window', globalThis);
+vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
+await import('./worker');
+await import('./pegs.worker');
+await import('./sculpt');
+const { leaveSculpt, openSculpt, sculptStroke, useSculpt } = await import('./sculpt'), { letGo, useKept } = await import('./kept'), { goRebuild, keepRebuilt, useRebuilt } = await import('./rebuilt');
+const { modelLibrary, openKeptModel, loopAround, quiet, resizeModel, saveParts, startRebuild, undoModel, useModel } = await import('./model');
+
+
+const stored = (): Recipe => run.kept as Recipe, settle = async (): Promise<void> => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!useModel.getState().busy && !useSculpt.getState().opening && i > 6) break; } await quiet(); await new Promise((r) => setTimeout(r, 90)); };
+const open = async (recipe: unknown): Promise<void> => {
+  run.said.length = 0;
+  const data = writeBinaryStl([box(40, 40, 10)]).slice().buffer as ArrayBuffer;
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Block' }, fileName: 'block.stl', data, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never);
+  await openKeptModel('kept');
+  await settle();
+};
+const plain = { version: 1, checked: 1, tallMm: 10, turns: 0, cuts: [], names: {} }, eye: Vec3 = [0, 0, 60], down = (x: number, y = 0): Vec3 => { const l = Math.hypot(x, y, 50); return [x / l, y / l, -50 / l]; };
+const top = (): number[] => { const { positions } = useModel.getState().now.parts[0]!.shape; return Array.from(positions).filter((_, i) => i % 3 === 2 && positions[i]! > 10.0005); };
+const stroke = (xs: number[]): void => { sculptStroke(eye, [down(xs[0]!)], 'down'); for (const x of xs.slice(1)) sculptStroke(eye, [down(x)], 'move'); sculptStroke(eye, [down(xs.at(-1)!)], 'up'); };
+const brushed = async (kind: 'protect' | 'puff', xs: number[]): Promise<void> => { openSculpt(); await settle(); useSculpt.setState({ kind, wideMm: 8, strength: 1, stops: false }); stroke(xs); await settle(); leaveSculpt(); await settle(); };
+beforeAll(() => { vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { run.kept = JSON.parse(JSON.stringify(recipe)); return true; }); });
+beforeEach(async () => { run.kept = null; await open(plain); });
+
+it('protected places are there again when the design is opened, on a model of a few large triangles too', async () => {
+  await brushed('protect', [-1, 0, 1]);
+  expect(useKept.getState().some).toBe(true);
+  const saved = stored();
+  expect(saved.kept).toMatchObject({ cuts: 0 });
+  await open(saved);
+  expect(useKept.getState().some).toBe(true);
+  // A brush over all of it leaves them as they are, now and in what is made again of the step.
+  await brushed('puff', [-9, -6, -3, 0, 3, 6, 9]);
+  expect(top().length).toBeGreaterThan(10);
+  const { positions } = useModel.getState().now.parts[0]!.shape, middle = (): number => Math.max(...Array.from({ length: positions.length / 3 }, (_, v) => (Math.hypot(positions[3 * v]!, positions[3 * v + 1]!) < 2 && positions[3 * v + 2]! > 9 ? positions[3 * v + 2]! : 0)));
+  expect(middle()).toBe(10);
+  const after = stored();
+  expect(after.cuts).toHaveLength(1);
+  expect(after.kept).toMatchObject({ cuts: 1 });
+  await open(after);
+  expect([useModel.getState().problem, useKept.getState().some, run.said]).toEqual([null, true, []]);
+  expect(useModel.getState().now.parts[0]!.shape.positions).toEqual(positions);
+  // Taken back they go with the model before, and let go they are gone for good.
+  undoModel();
+  await settle();
+  expect(useKept.getState().some).toBe(true);
+  await letGo();
+  await settle();
+  expect(stored().kept).toBeUndefined();
+}, 60_000);
+it('says so when what was saved of them does not fit, or the model gets another size', async () => {
+  await open({ ...plain, kept: { cuts: 0, faces: [4000, 3] } });
+  expect(useKept.getState().some).toBe(false);
+  expect(run.said.join()).toContain('protected');
+  await open({ ...plain, kept: 'broken' });
+  expect(useModel.getState().phase).toBe('open');
+  expect(run.said.join()).toContain('protected');
+  await open(plain);
+  await brushed('protect', [0]);
+  run.said.length = 0;
+  await resizeModel(20, 0);
+  await settle();
+  expect(useKept.getState().some).toBe(false);
+  expect(run.said.join()).toContain('protected');
+  expect(stored().kept).toBeUndefined();
+}, 60_000);
+it('a rebuilt place is saved once it is kept, and not before', async () => {
+  const rebuilt = async (): Promise<void> => {
+    startRebuild();
+    loopAround('0', eye, Array.from({ length: 24 }, (_, i) => down(5 * Math.cos((i * Math.PI) / 12), 5 * Math.sin((i * Math.PI) / 12))));
+    await settle();
+    await goRebuild();
+    await settle();
+    expect(useRebuilt.getState().review).not.toBeNull();
+    expect(useModel.getState().now.cuts).toHaveLength(1);
+  };
+  await rebuilt();
+  expect(stored()?.cuts ?? []).toEqual([]);
+  undoModel();
+  await settle();
+  expect(stored()?.cuts ?? []).toEqual([]);
+  await rebuilt();
+  // Until that is answered nothing else is done to it, and no files are made of it.
+  await resizeModel(20, 0);
+  await saveParts();
+  expect(run.saved).toEqual([]);
+  expect(useModel.getState().problem).toContain('rebuilt place');
+  keepRebuilt();
+  await settle();
+  expect(stored().cuts).toHaveLength(1);
+}, 60_000);

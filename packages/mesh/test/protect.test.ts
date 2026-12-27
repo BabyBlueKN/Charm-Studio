@@ -1,7 +1,7 @@
 /** What is protected stays exactly as it is, whichever tool works beside it or over it (`Protection`). */
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, foldsOf, fromStretches, loadEngine, netOf, Protection, rebuildArea, samePaint, Sculptor, smoothArea, smoothSpots, stretches, madeFine, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, foldsOf, fromStretches, loadEngine, makeReady, netOf, Protection, rebuildArea, samePaint, Sculptor, smoothArea, smoothSpots, stretches, madeFine, type Engine, type ReadyJob, type ReadySizes, type TriMesh, type Vec3 } from '../src';
 import { noise, slab } from './brushShapes';
 
 let engine: Engine;
@@ -29,13 +29,13 @@ it('holds when a spot, an area or a whole place under it is made new', () => {
   for (const { mesh } of [
     smoothSpots(engine, part, { spots: [{ triangle: at, radiusMm: 3 }], keepColours: false, stay }),
     smoothArea(engine, part, { loop: ring(3), keepColours: false, stay }),
-    rebuildArea(engine, part, { loop: ring(3), stay, kept }),
+    rebuildArea(engine, part, { sizes: splitterDefaults.rebuild, loop: ring(3), stay, kept }),
   ]) {
     same(mesh);
     expect(mesh.source.some((s) => s < -1)).toBe(true);
     expect(checkMesh(engine, mesh).ready).toBe(true);
   }
-  expect(() => rebuildArea(engine, part, { loop: { ...ring(1), ways: ring(1).ways.map(([a, b, c]) => [a + 4, b, c] as Vec3) }, stay, kept })).toThrow('All of this place is protected.');
+  expect(() => rebuildArea(engine, part, { sizes: splitterDefaults.rebuild, loop: { ...ring(1), ways: ring(1).ways.map(([a, b, c]) => [a + 4, b, c] as Vec3) }, stay, kept })).toThrow('All of this place is protected.');
 });
 it('holds under a brush that began with it', () => {
   const net = netOf(part), hand = new Sculptor(part, net, foldsOf(part, net, splitterDefaults.folds), splitterDefaults.brush.sizes, guard.points(part));
@@ -48,4 +48,31 @@ it('keeps its colours, and says when nothing else was painted', () => {
   back.source.forEach((s, t) => expect(s).toBe(faces[t] ? t : 7));
   expect(samePaint(part, back)).toBe(false);
   expect(samePaint(part, guard.coloursBack({ ...part, source: part.source.map((s, t) => (faces[t] ? 7 : s)) }))).toBe(true);
+});
+describe('a place of which only a part of a large triangle is protected', () => {
+  const large: TriMesh & { source: Int32Array } = { positions: Float32Array.from([0, 0, 0, 20, 0, 0, 0, 20, 0, 0, 0, 20]), indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]), source: Int32Array.from([0, 1, 2, 3]) };
+  it('holds on the finer model, and bars the large triangle it lies on', () => {
+    const fine = madeFine(large, 0.8), some = Uint8Array.from(fine.source, (s, t) => (s === 3 && fine.positions[3 * fine.indices[3 * t]! + 2]! > 12 ? 1 : 0)), g = new Protection(fine, some);
+    expect(g.faces(fine)).toEqual(some);
+    expect([...g.faces(large)]).toEqual([0, 0, 0, 1]);
+    expect(g.heldBy(large)).toBe(true);
+    expect(g.heldBy({ ...large, positions: large.positions.map((v, i) => (i === 11 ? v + 0.05 : v)) })).toBe(false);
+    expect(g.heldBy({ ...large, source: Int32Array.from([0, 1, 2, 0]) })).toBe(false);
+  });
+});
+describe('the jobs for the whole model', () => {
+  const D = splitterDefaults, { ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, lighten: { moveMm, colour, mostLeft } } = D;
+  const sizes: ReadySizes = { mend, through, loose, facets, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: D.colourLines, picture: D.alongPicture, mostColours: D.filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  // Two halves in two colours with specks of the other in each, a rough place on the line, and a triangle thrown out of place far off.
+  const rgb = Uint8Array.from([...part.source].flatMap((t) => ((x(t) > 0) !== (noise(t, 2, 9) > 0.93) ? [200, 40, 40] : [40, 60, 200]))), paint = { rgb, mixed: null };
+  it.each([['smooth'], ['colours'], ['simplify'], ['smooth', 'colours', 'simplify']] as ReadyJob[][])('leave it as it is: %s %s %s', (...jobs) => {
+    const list = jobs.filter(Boolean), free = makeReady(engine, part, paint, list, sizes), kept = makeReady(engine, part, paint, list, sizes, { guard });
+    // It would have been changed, or this says nothing.
+    expect(guard.heldBy(free.mesh!)).toBe(false);
+    expect(guard.heldBy(kept.mesh!)).toBe(true);
+    same(kept.mesh!);
+    expect(checkMesh(engine, kept.mesh!).ready).toBe(true);
+    const again = makeReady(engine, part, paint, list, sizes, { guard, again: kept.done });
+    expect(again.mesh!.positions).toEqual(kept.mesh!.positions);
+  }, 120_000);
 });

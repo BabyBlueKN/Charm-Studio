@@ -90,5 +90,6 @@ export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes }
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
-export { fromStretches, Protection, samePaint, stretches } from './protect';
-export { BrushSession, fineFor, madeFine, middleOf, type BrushHow } from './brushSession';
+export { fromStretches, pointsOf, Protection, samePaint, stretches } from './protect';
+export { BrushSession, fineFor, fineWithin, madeFine, middleOf, type BrushHow, type BrushLimits, type BrushWhy } from './brushSession';
+export type { RebuildSizes } from './rebuild';

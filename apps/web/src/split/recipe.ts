@@ -1,9 +1,10 @@
 /** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { BrushSizes, BrushStroke, FoldSizes, FillSizes, HealMark, HealSizes } from '@charm-studio/mesh';
+import type { BrushSizes, BrushStroke, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes } from '@charm-studio/mesh';
 import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
+import type { Spared } from './keptDesk';
 import type { Opened } from './worker';
 import { readySizes } from './readyWords';
 
@@ -94,7 +95,7 @@ export interface DrawnArea { eye: [number, number, number]; ways: [number, numbe
  * Spots of a part made smooth, each around the middle of one of its triangles, or the place a loop was drawn around (`area`, then no
  * spots). `keepColours`: what was painted there stays.
  */
-export interface SmoothStep { part: string; smooth: { /** Protected triangles, as in `TouchStep`. */ protect?: number[]; spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean; /** Stops at folds and colour lines, found with these sizes. Missing: goes over them, as before 2026-12-26. */ stops?: FoldSizes; /** The place in `area` is taken out and grown again from what is round it. */ fresh?: true } }
+export interface SmoothStep { part: string; smooth: { /** What was protected. */ protect?: Spared; spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean; /** Stops at folds and colour lines, found with these sizes. Missing: goes over them, as before 2026-12-26. */ stops?: FoldSizes; /** The place in `area` is taken out and grown again from what is round it, with these sizes. */ fresh?: RebuildSizes } }
 /**
  * Pegs that join the parts again. They are not a step: they follow from the parts. `shape`: of every peg not chosen by hand (missing:
  * square). `joints`: what was chosen by hand for the joint of two parts, by `jointKey` (owner, 2026-12-21: as in KitCut).
@@ -224,7 +225,7 @@ export interface LightenStep { part: string; lighten: { moveMm: number; colour: 
  * did (`done`, missing only before it is made). Made again, only what was done is done. `all`: by the button for all of it. `from`: the
  * triangles it had.
  */
-export interface ReadyStep { part: string; ready: { jobs: ReadyJob[]; sizes: ReadySizes; all?: true; from?: number; done?: ReadyDone } }
+export interface ReadyStep { part: string; ready: { /** What was protected. */ protect?: Spared; jobs: ReadyJob[]; sizes: ReadySizes; all?: true; from?: number; done?: ReadyDone } }
 /**
  * A part in two pieces along a line drawn across it (CX-36): points in the part's own place, in order, and the way the cut goes in
  * (the way it was looked at). The smaller piece gets the connector across the new face.
@@ -254,9 +255,9 @@ export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) 
  * Colours of the whole model touched up by hand (CX-66): what was clicked and brushed, in the order it was done, each on what the ones before
  * it left. One step for all that was done in a row; each can still be undone by itself.
  */
-export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: TouchSizes; /** Protected triangles of the part, as stretches: the first of each and how many. */ protect?: number[] } }
+export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: TouchSizes; /** What was protected. */ protect?: Spared } }
 /** The shape brushed by hand, stroke after stroke (`Sculptor` in packages/mesh). `fineMm`: its triangles were divided first, to sides no longer than this. */
-export interface SculptStep { part: string; sculpt: { strokes: BrushStroke[]; folds: FoldSizes; sizes: BrushSizes; fineMm?: number; protect?: number[] } }
+export interface SculptStep { part: string; sculpt: { strokes: BrushStroke[]; folds: FoldSizes; sizes: BrushSizes; fineMm?: number; protect?: Spared } }
 /** `fill`: of a click that fills an area between grooves (CX-67). */
 export type TouchSizes = HealSizes & { fill: FillSizes };
 export const touchSizes = (): TouchSizes => {
@@ -305,7 +306,7 @@ export function planTries(part: string, object: string, connector: ConnectorChoi
   return [...(connector === 'none' ? [] : [filled(connector === 'seat' ? 'plug' : connector)]), filled('none'), { part, object }];
 }
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
-export interface Recipe { version: 1 | 2; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
+export interface Recipe { version: 1 | 2; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice; /** Protected places: of the one part there is after so many cuts. No triangles: they could not be read. */ kept?: Spared & { cuts: number } }
 
 /** What is read of a file to give it a first size: here, and where the 3D Editor opens one. */
 export type FileSize = Pick<Opened, 'size' | 'up' | 'unitMm'>;
@@ -408,8 +409,9 @@ export function readRecipe(raw: unknown): Recipe | null {
   const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));
   const stops = (f: FoldSizes | undefined): boolean => f === undefined || (!!f && typeof f === 'object' && (['closeMm', 'wideTimes', 'turn', 'weak', 'round', 'times', 'longMm', 'wrinkle'] as const).every((k) => typeof f[k] === 'number' && f[k] > 0 && f[k] <= 100));
   // Stretches of triangles, one after the other: none is named twice.
-  const spared = (l: number[] | undefined): boolean => l === undefined || (Array.isArray(l) && l.length > 0 && l.length % 2 === 0 && l.every((v, i) => Number.isSafeInteger(v) && (i % 2 ? v > 0 && v <= 1e9 : v >= (i ? l[i - 2]! + l[i - 1]! : 0) && v <= 1e9)));
-  const smooth = (c: SmoothStep): boolean => spared(c.smooth?.protect) && stops(c.smooth?.stops) && (c.smooth?.fresh === undefined || (c.smooth.fresh === true && !!c.smooth.area)) && typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
+  const spared = (s: Spared | undefined): boolean => s === undefined || (!!s && typeof s === 'object' && (s.fineMm === undefined || num(s.fineMm, 0.05, 1000)) && list(s.faces));
+  const list = (l: number[]): boolean => (Array.isArray(l) && l.length > 0 && l.length % 2 === 0 && l.every((v, i) => Number.isSafeInteger(v) && (i % 2 ? v > 0 && v <= 1e9 : v >= (i ? l[i - 2]! + l[i - 1]! : 0) && v <= 1e9)));
+  const smooth = (c: SmoothStep): boolean => spared(c.smooth?.protect) && stops(c.smooth?.stops) && (c.smooth?.fresh === undefined || (alike(c.smooth.fresh, splitterDefaults.rebuild) && !!c.smooth.area)) && typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   const whole = (v: unknown, lo: number, hi: number): boolean => num(v, lo, hi) && Number.isInteger(v);
   const enhance = (c: EnhanceStep): boolean => {
@@ -427,7 +429,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, ...rest } = readySizes(), { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
   const ready = (c: ReadyStep): boolean => {
     const y = c.ready, d = y?.done, n = (v: unknown): boolean => whole(v, 0, 1e9);
-    if (!y || typeof y !== 'object' || !Array.isArray(y.jobs) || !y.jobs.length || new Set(y.jobs).size !== y.jobs.length || !y.jobs.every((j) => READY_JOBS.includes(j)) || !readyAlike(y)) return false;
+    if (!y || typeof y !== 'object' || !Array.isArray(y.jobs) || !y.jobs.length || new Set(y.jobs).size !== y.jobs.length || !y.jobs.every((j) => READY_JOBS.includes(j)) || !readyAlike(y) || !spared(y.protect)) return false;
     if ((y.all !== undefined && y.all !== true) || (y.from !== undefined && !n(y.from)) || !d || typeof d !== 'object') return false;
     const { repair: p, through: u, loose: l, smooth: s, picture: g, colours: k, simplify: z } = d;
     return READY_JOBS.every((j) => d[j] === undefined || (typeof d[j] === 'object' && d[j] !== null && y.jobs.includes(j)))
@@ -499,7 +501,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   });
   // A divide keeps only the sizes it names, so nothing else it carries can reach the connector.
   const cuts = plain.map((c) => ('divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
-  return { version: r.version, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay, ...(r.lay.tilt && { tilt: r.lay.tilt }), ...(r.lay.props !== undefined && { props: r.lay.props }), ...(r.lay.goal && { goal: r.lay.goal }), ...(r.lay.hand && { hand: r.lay.hand }) } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  return { version: r.version, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay, ...(r.lay.tilt && { tilt: r.lay.tilt }), ...(r.lay.props !== undefined && { props: r.lay.props }), ...(r.lay.goal && { goal: r.lay.goal }), ...(r.lay.hand && { hand: r.lay.hand }) } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), ...(r.kept !== undefined && { kept: spared(r.kept) && whole(r.kept.cuts, 0, cuts.length) ? { cuts: r.kept.cuts, faces: r.kept.faces, ...(r.kept.fineMm !== undefined && { fineMm: r.kept.fineMm }) } : { cuts: 0, faces: [] } }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

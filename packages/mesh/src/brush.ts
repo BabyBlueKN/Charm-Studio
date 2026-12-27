@@ -43,11 +43,20 @@ export interface BrushSizes {
   crispWide: number;
   /** A fold shorter than so many times the brush is a wrinkle of the place and goes along; Smooth keeps those longer than its own width. */
   wrinkle: number;
-  /** Move: at most so many times the brush. */
+  /** Move: at most so many times the brush, in steps of this share of it. */
   mostPull: number;
+  pullStep: number;
+  /** What a dab may turn a triangle by at most: the cosine. */
+  turnCos: number;
+  /** Smooth keeps to a fold longer than so many times the brush, and how much of a bump one round takes. */
+  smoothWrinkle: number;
+  smoothBy: number;
+  /** Fill and flatten: how much of the way one dab goes. Fill: what lies this share of the brush below the first sheet has half a say in the next. */
+  levelBy: number;
+  fillLow: number;
+  /** Sharpen: the bend of the whole place is evened out over at most so many steps. */
+  crispMostSteps: number;
 }
-/** What a dab may turn a triangle by at most: the cosine. */
-const LEAST_COS = 0.2;
 
 /** Points, and where they were. */
 interface Moved { at: Uint32Array; was: Float32Array; /** Points that became protected, or no longer are. */ kept: Uint32Array }
@@ -97,7 +106,7 @@ export class Sculptor {
     const crisp = kind === 'sharpen';
     const pull = by ? Math.min(Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), this.sizes.mostPull * radiusMm) : 0;
     // Move takes along what it comes to as well.
-    this.reach(dab, radiusMm + (kind === 'move' ? pull : 0), crisp || !!free, kind === 'protect', kind === 'smooth' ? 2 : this.sizes.wrinkle);
+    this.reach(dab, radiusMm + (kind === 'move' ? pull : 0), crisp || !!free, kind === 'protect', kind === 'smooth' ? this.sizes.smoothWrinkle : this.sizes.wrinkle);
     // Smooth keeps to what is beside it by itself, and Sharpen works on the line.
     if (kind !== 'smooth' && !crisp && kind !== 'protect') this.fade(this.sizes.fade * radiusMm);
     const { list, positions: p } = this;
@@ -105,12 +114,18 @@ export class Sculptor {
     if (kind === 'protect') { for (const v of list) this.slot[v] = -1; return this.keep(list.filter((v) => !this.kept[v])); }
     const old = new Float64Array(3 * list.length);
     list.forEach((v, i) => { for (let k = 0; k < 3; k++) old[3 * i + k] = p[3 * v + k]!; });
-    if (kind === 'move') this.pull(dab, by ?? [0, 0, 0], pull * strength, radiusMm);
-    else if (crisp) this.sharpen(radiusMm, strength);
-    else if (kind === 'smooth') this.smooth(strength);
-    else if (kind === 'puff' || kind === 'press') this.lift((kind === 'puff' ? 1 : -1) * strength * this.sizes.lift * radiusMm);
-    else this.level(dab, radiusMm, strength, kind === 'fill');
-    this.noneTurned(old);
+    try {
+      if (kind === 'move') this.pull(dab, by ?? [0, 0, 0], pull * strength, radiusMm);
+      else if (crisp) this.sharpen(radiusMm, strength);
+      else if (kind === 'smooth') this.smooth(strength);
+      else if (kind === 'puff' || kind === 'press') this.lift((kind === 'puff' ? 1 : -1) * strength * this.sizes.lift * radiusMm);
+      else this.level(dab, radiusMm, strength, kind === 'fill');
+      this.noneTurned(old);
+    } catch (e) {
+      // A dab is done as a whole or not at all; what the stroke did before it is `dropStroke`'s.
+      list.forEach((v, i) => { this.slot[v] = -1; for (let k = 0; k < 3; k++) p[3 * v + k] = old[3 * i + k]!; });
+      throw e;
+    }
     const moved: number[] = [];
     list.forEach((v, i) => {
       if (p[3 * v] === old[3 * i] && p[3 * v + 1] === old[3 * i + 1] && p[3 * v + 2] === old[3 * i + 2]) return;
@@ -120,6 +135,8 @@ export class Sculptor {
     for (const v of list) this.slot[v] = -1;
     return moved;
   }
+  /** The points the stroke under way moved so far, and where they were. */
+  get strokeWas(): ReadonlyMap<number, Vec3> { return this.was; }
   /** Protects these points, or lets them go when they are. */
   private keep(points: number[]): number[] {
     for (const v of points) { this.kept[v] = this.kept[v] ? 0 : 1; if (!this.turned.delete(v)) this.turned.add(v); }
@@ -236,7 +253,7 @@ export class Sculptor {
 
   private smooth(strength: number): void {
     const { list, weight, slot, positions: p, net: { first, to }, sizes } = this, n = list.length, ways = this.ways(3), high = new Float64Array(n);
-    const rounds = Math.max(1, Math.round(sizes.rounds * strength)), by = 0.6 * Math.min(1, sizes.rounds * strength);
+    const rounds = Math.max(1, Math.round(sizes.rounds * strength)), by = sizes.smoothBy * Math.min(1, sizes.rounds * strength);
     for (let round = 0; round < rounds; round++) {
       for (let i = 0; i < n; i++) {
         const v = list[i]!, from = first[v]!, end = first[v + 1]!;
@@ -283,14 +300,14 @@ export class Sculptor {
     for (let round = 0; round < (fill ? 3 : 1); round++) {
       sums.fill(0);
       for (let i = 0; i < list.length; i++) {
-        const [q, z] = row(list[i]!), low = sheet ? z - sheet.reduce((s, c, k) => s + c * q[k]!, 0) : 0, much = fill ? far[i]! * far[i]! * (low < 0 ? 1 / (1 + (low / 0.01) ** 2) : 1) + 1e-6 : weight[i]!;
+        const [q, z] = row(list[i]!), low = sheet ? z - sheet.reduce((s, c, k) => s + c * q[k]!, 0) : 0, much = fill ? far[i]! * far[i]! * (low < 0 ? 1 / (1 + (low / this.sizes.fillLow) ** 2) : 1) + 1e-6 : weight[i]!;
         for (let r = 0; r < size; r++) { for (let c = 0; c < size; c++) sums[r * (size + 1) + c]! += much * q[r]! * q[c]!; sums[r * (size + 1) + size]! += much * q[r]! * z; }
       }
       const made = solved(sums, size);
       if (!made) return;
       sheet = made;
     }
-    const by = 0.5 * strength;
+    const by = this.sizes.levelBy * strength;
     list.forEach((v, i) => {
       const [q, z] = row(v), d = (sheet!.reduce((s, c, k) => s + c * q[k]!, 0) - z) * radius;
       if (fill && d <= 0) return;
@@ -324,12 +341,12 @@ export class Sculptor {
       }
       return now;
     };
-    const near = even(bend, sizes.crispSteps), wide = even(near, Math.min(40, Math.ceil(((sizes.crispWide * radius) / (edge || 1)) ** 2))), most = sizes.crispMost * radius, by = even(near.map((b, i) => Math.max(0, 1 - Math.abs(b) * sizes.crispMm) * (b - wide[i]!)), 2);
+    const near = even(bend, sizes.crispSteps), wide = even(near, Math.min(sizes.crispMostSteps, Math.ceil(((sizes.crispWide * radius) / (edge || 1)) ** 2))), most = sizes.crispMost * radius, by = even(near.map((b, i) => Math.max(0, 1 - Math.abs(b) * sizes.crispMm) * (b - wide[i]!)), 2);
     for (let i = 0; i < n; i++) { const v = 3 * list[i]!, d = -strength * weight[i]! * Math.max(-most, Math.min(most, sizes.crisp * radius * radius * by[i]!)); for (let k = 0; k < 3; k++) p[v + k] = p[v + k]! + d * ways[3 * i + k]!; }
   }
   /** In small steps, the brush going along: so the skin before it is pushed on and not run over. */
   private pull([, cx, cy, cz]: Dab, by: Vec3, far: number, radius: number): void {
-    const { list, positions: p } = this, l = Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), steps = Math.ceil(far / (0.15 * radius));
+    const { list, positions: p } = this, l = Math.sqrt(by[0] ** 2 + by[1] ** 2 + by[2] ** 2), steps = Math.ceil(far / (this.sizes.pullStep * radius));
     if (!(l > 0)) return;
     const c = [cx, cy, cz], d = by.map((b) => (b * far) / (l * steps));
     for (let step = 0; step < steps; step++) {
@@ -351,7 +368,7 @@ export class Sculptor {
         const now = this.faceWay(t), [a, b, c] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!];
         const ux = was(b, 0) - was(a, 0), uy = was(b, 1) - was(a, 1), uz = was(b, 2) - was(a, 2), vx = was(c, 0) - was(a, 0), vy = was(c, 1) - was(a, 1), vz = was(c, 2) - was(a, 2);
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz), m = Math.sqrt(now[0] ** 2 + now[1] ** 2 + now[2] ** 2);
-        if (nx * now[0] + ny * now[1] + nz * now[2] > LEAST_COS * l * m && m > 0.02 * l) continue;
+        if (nx * now[0] + ny * now[1] + nz * now[2] > this.sizes.turnCos * l * m && m > 0.02 * l) continue;
         let back = false;
         for (const v of [a, b, c]) { const o = slot[v]!; if (o < 0) continue; for (let k = 0; k < 3; k++) if (p[3 * v + k] !== old[3 * o + k]) { p[3 * v + k] = old[3 * o + k]!; back = true; } }
         if (back) bad++;

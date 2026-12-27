@@ -578,9 +578,11 @@ export const splitterDefaults = {
    * `fineMm` is divided first, up to `mostTriangles`. Every stroke can be taken back while the tool is open.
    */
   brush: {
-    wideMm: 6, wideRangeMm: [1, 30] as const, wideStepMm: 0.5, strength: 0.5, strengthRange: [0.05, 1] as const, apartShare: 0.25, fineMm: 0.8, mostTriangles: 1_200_000, strokeMost: 4000, mostStrokes: 5000,
-    sizes: { rounds: 8, roundSteps: 6, keep: 0.98, lift: 0.05, fade: 0.4, crisp: 0.01, crispMost: 0.012, crispMm: 0.8, crispSteps: 3, crispWide: 0.5, wrinkle: 4, mostPull: 1 },
+    wideMm: 6, wideRangeMm: [1, 30] as const, wideStepMm: 0.5, strength: 0.5, strengthRange: [0.05, 1] as const, apartShare: 0.25, fineMm: 0.8, mostTriangles: 1_200_000, strokeMost: 4000, mostStrokes: 5000, mirrorCos: 0.5,
+    sizes: { rounds: 8, roundSteps: 6, keep: 0.98, lift: 0.05, fade: 0.4, crisp: 0.01, crispMost: 0.012, crispMm: 0.8, crispSteps: 3, crispWide: 0.5, crispMostSteps: 40, wrinkle: 4, mostPull: 1, pullStep: 0.15, turnCos: 0.2, smoothWrinkle: 2, smoothBy: 0.6, levelBy: 0.5, fillLow: 0.01 },
   },
+  /** Rebuild a patch (packages/mesh/src/rebuild.ts explains each). Chosen on made-up crumples and on two figures of 150 mm. */
+  rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04 },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
   thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
   /**

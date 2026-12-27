@@ -8,14 +8,18 @@ import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { MeshError, type TriMesh } from './types';
 
-/** A rim of more points than this takes too long to close. */
-const MOST_RIM = 1500;
-/** A line between two places on the edge of the choice is a fold of the model when it is no longer than this many times the way straight across. */
-const STRAIGHT = 1.6;
-/** Two ends of lines nearer than this share of the size of the choice are one. */
-const APART = 0.35;
-/** What the patch closes in is a part of it when it lies within this many times its size; more is a limb with the choice round it. */
-const WITHIN = 1.3;
+export interface RebuildSizes {
+  /** A rim of more points than this takes too long to close. */
+  mostRim: number;
+  /** A line between two places on the edge of the choice is a fold of the model when it is no longer than this many times the way straight across. */
+  straight: number;
+  /** Two ends of lines nearer than this share of the size of the choice are one. */
+  apart: number;
+  /** What the patch closes in is a part of it when it lies within this many times its size; more is a limb with the choice round it. */
+  within: number;
+  /** A colour on less than this share of the edge does not grow into the new skin. */
+  colourShare: number;
+}
 
 /** The triangles joined over their sides, as far as `on` says the same. */
 function pieces(near: Int32Array, on: (t: number) => boolean, from: Iterable<number>): number[][] {
@@ -40,7 +44,7 @@ function pieces(near: Int32Array, on: (t: number) => boolean, from: Iterable<num
  * Lines that begin and end in the choice are its crumple. One that runs across it, from edge to edge, is a fold of the model: it stays, and only
  * the larger side of it is taken. What hangs together with the rest only outside the loop, as a lock of hair in front of a dress, is left alone.
  */
-export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: number) => boolean, line: (t: number) => boolean): Uint8Array {
+export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: number) => boolean, line: (t: number) => boolean, { straight, apart }: Pick<RebuildSizes, 'straight' | 'apart'>): { on: Uint8Array; /** Folds that come into the place over its edge and end in it. */ foldsIn: number } {
   const { positions: p, indices: x } = mesh, tris = x.length / 3, near = neighboursOf(x, p.length / 3), on = new Uint8Array(tris), all: number[] = [], lines: number[] = [];
   const middle = (t: number): number[] => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3), far = (a: number, b: number): number => { const u = middle(a), v = middle(b); return Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!, u[2]! - v[2]!); };
   let area = 0;
@@ -53,14 +57,14 @@ export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: numb
   const inside = new Set(lines);
   for (const t of lines) for (const o of beside(t)) if (!inside.has(o) && under(o)) { inside.add(o); lines.push(o); }
   const wide = 2 * Math.sqrt(area / Math.PI), ends: number[] = [];
-  for (const t of lines) if (beside(t).some((o) => !inside.has(o)) && !ends.some((e) => far(e, t) < APART * wide)) ends.push(t);
-  const stay = new Set<number>();
+  for (const t of lines) if (beside(t).some((o) => !inside.has(o)) && !ends.some((e) => far(e, t) < apart * wide)) ends.push(t);
+  const stay = new Set<number>(), through = new Set<number>();
   for (const from of ends) {
     // The shortest way along the lines to each of the other ends, a triangle at a time.
     const back = new Map([[from, -1]]), long = new Map([[from, 0]]), walk = [from];
     for (const t of walk) for (const o of beside(t)) if (inside.has(o) && !back.has(o)) { back.set(o, t); long.set(o, long.get(t)! + far(t, o)); walk.push(o); }
     // Going from middle to middle of a row of triangles is longer than the row.
-    for (const to of ends) if (to > from && back.has(to) && long.get(to)! <= 1.5 * STRAIGHT * far(from, to)) for (let t = to; t >= 0; t = back.get(t)!) stay.add(t);
+    for (const to of ends) if (to > from && back.has(to) && long.get(to)! <= 1.5 * straight * far(from, to)) { through.add(from).add(to); for (let t = to; t >= 0; t = back.get(t)!) stay.add(t); }
   }
   // The line with the triangles on both sides of it.
   const kept = new Uint8Array(tris);
@@ -68,14 +72,14 @@ export function onePlace(mesh: TriMesh, seen: ArrayLike<number>, under: (t: numb
   const left = all.filter((t) => on[t]);
   const parts = pieces(near, (t) => on[t] === 1, left).map((list) => ({ list, area: list.reduce((n, t) => n + triangleArea(p, x, t), 0) })).sort((a, b) => b.area - a.area), out = new Uint8Array(tris);
   if (parts.length) for (const t of pieces(near, (o) => !kept[o] && (on[o] === 1 || under(o)), [parts[0]!.list[0]!])[0]!) out[t] = on[t]!;
-  return out;
+  return { on: out, foldsIn: ends.length - through.size };
 }
 
 /**
  * Which triangles go (a 1 for each of `chosen`, with what it closes in), and the skin over the holes they leave, as points of the mesh. `fixed`:
  * triangles that may not go. `held`: those that go only when the patch closes them in. The sides of the skin run the way the surface around needs.
  */
-export function closeOver(mesh: TriMesh, chosen: ArrayLike<number>, fixed: (t: number) => boolean, held: (t: number) => boolean = fixed): { gone: Uint8Array; skin: [number, number, number][] } {
+export function closeOver(mesh: TriMesh, chosen: ArrayLike<number>, fixed: (t: number) => boolean, held: (t: number) => boolean, { within, mostRim }: Pick<RebuildSizes, 'within' | 'mostRim'>): { gone: Uint8Array; skin: [number, number, number][] } {
   const { positions: p, indices: x } = mesh, tris = x.length / 3, near = neighboursOf(x, p.length / 3), gone = Uint8Array.from({ length: tris }, (_, t) => (chosen[t] ? 1 : 0)), all: number[] = [];
   for (let t = 0; t < tris; t++) if (gone[t]) all.push(t);
   const at = new Map<number, number[]>(), skin: [number, number, number][] = [];
@@ -90,7 +94,7 @@ export function closeOver(mesh: TriMesh, chosen: ArrayLike<number>, fixed: (t: n
   for (const list of pieces(near, (t) => gone[t] === 1, all)) {
     const mid = [0, 0, 0];
     for (const t of list) for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) mid[k]! += p[3 * x[3 * t + i]! + k]! / (3 * list.length);
-    const off = (t: number): number => Math.max(...[0, 1, 2].map((i) => Math.hypot(...mid.map((m, k) => p[3 * x[3 * t + i]! + k]! - m)))), wide = WITHIN * list.reduce((n, t) => Math.max(n, off(t)), 0);
+    const off = (t: number): number => Math.max(...[0, 1, 2].map((i) => Math.hypot(...mid.map((m, k) => p[3 * x[3 * t + i]! + k]! - m)))), wide = within * list.reduce((n, t) => Math.max(n, off(t)), 0);
     const rim = new Set<number>();
     for (const t of list) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !gone[o]) rim.add(o); }
     // Closed in: a piece of the rest that comes to its end near the patch. The walk stops as soon as it is out.
@@ -140,16 +144,16 @@ export function closeOver(mesh: TriMesh, chosen: ArrayLike<number>, fixed: (t: n
       ring.push(v);
     }
     if (++rims[of.get(start)!]! > 1) throw new MeshError('cut-failed', 'This place goes all the way round. Draw around one side of it at a time.');
-    skin.push(...close(p, ring));
+    for (const f of close(p, ring, mostRim)) skin.push(f);
   }
   if (rims.some((n) => !n)) throw new MeshError('cut-failed', 'Nothing of the old surface is left here to carry on.');
   return { gone, skin };
 }
 
 /** The triangles over a ring of points with the least area, each going round as the ring does. */
-export function close(p: ArrayLike<number>, ring: readonly number[]): [number, number, number][] {
+export function close(p: ArrayLike<number>, ring: readonly number[], mostRim: number): [number, number, number][] {
   const n = ring.length, q = Float64Array.from(ring.flatMap((v) => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]));
-  if (n > MOST_RIM) throw new MeshError('cut-failed', 'This place is too large to rebuild at once. Draw around a smaller one.');
+  if (n > mostRim) throw new MeshError('cut-failed', 'This place is too large to rebuild at once. Draw around a smaller one.');
   const best = new Float64Array(n * n), by = new Int32Array(n * n);
   for (let wide = 2; wide < n; wide++) for (let i = 0; i + wide < n; i++) {
     const j = i + wide, ux = q[3 * j]! - q[3 * i]!, uy = q[3 * j + 1]! - q[3 * i + 1]!, uz = q[3 * j + 2]! - q[3 * i + 2]!;

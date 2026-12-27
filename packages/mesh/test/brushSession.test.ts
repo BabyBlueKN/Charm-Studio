@@ -23,8 +23,9 @@ describe('a stroke', () => {
   });
   it('puts dabs evenly, however often the pointer tells where it is, and keeps what it did', () => {
     const m = slab((x, y) => 0.2 * Math.sin(2 * x) * Math.sin(2 * y)), a = open(m), b = open(m), go = (s: BrushSession, n: number) => { s.begin(how({ kind: 'smooth' })); for (let i = 0; i <= n; i++) s.to([-4 + (8 * i) / n, 0, 50], [down]); s.end(); return s.strokes[0]!.dabs.length; };
-    expect(go(a, 200)).toBeGreaterThanOrEqual(10);
-    expect(go(a, 200) - go(b, 2000)).toBeLessThanOrEqual(1);
+    const few = go(a, 200), many = go(b, 2000);
+    expect(few).toBeGreaterThanOrEqual(10);
+    expect(Math.abs(few - many)).toBeLessThanOrEqual(1);
     const again = new Sculptor(m, netOf(m), foldsOf(m, netOf(m), splitterDefaults.folds), D.sizes);
     for (const k of JSON.parse(JSON.stringify(b.strokes)) as typeof b.strokes) again.stroke(k);
     expect(again.positions).toEqual(b.sculptor.positions);

@@ -181,6 +181,59 @@ test('what is protected stays, and a patch is rebuilt, looked at before and afte
   await expect(undo).toBeDisabled();
   await page.getByTestId('redo').click();
   await expect(undo).toBeEnabled({ timeout: 30_000 });
+  await undo.click();
+  // Rebuilt and not answered, the page closed: the model is as it was. Nothing of it was saved.
+  await page.getByTestId('rebuild-start').click();
+  await drag(Array.from({ length: 17 }, (_, i) => [40 * Math.cos((i * Math.PI) / 8), -70 + 40 * Math.sin((i * Math.PI) / 8)]));
+  await expect(page.getByTestId('rebuild-go')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('rebuild-go').click();
+  await expect(page.getByTestId('rebuild-keep')).toBeFocused({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const again = async (): Promise<void> => {
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByTestId('kept-model').click();
+    await expect(page.getByTestId('rebuild-start')).toBeEnabled({ timeout: 60_000 });
+    await page.getByTestId('view-front').click();
+    await page.waitForTimeout(600);
+  };
+  await again();
+  await expect(undo).toBeDisabled();
+  await page.getByTestId('rebuild-start').click();
+  await drag(Array.from({ length: 17 }, (_, i) => [40 * Math.cos((i * Math.PI) / 8), -70 + 40 * Math.sin((i * Math.PI) / 8)]));
+  await expect(page.getByTestId('rebuild-go')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('rebuild-go').click();
+  await page.getByTestId('rebuild-keep').click({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  await again();
+  await expect(undo).toBeEnabled();
+});
+
+test('a stroke that would push the surface through itself is taken back, and it says so', async ({ page }) => {
+  await open(page, 'light');
+  const at = await middle(page);
+  await start(page);
+  await page.getByTestId('sculpt-press').click();
+  await page.getByTestId('sculpt-strength').fill('100');
+  await page.getByTestId('sculpt-strength').press('Enter');
+  await page.getByTestId('sculpt-size').fill('30');
+  await page.getByTestId('sculpt-size').press('Enter');
+  // Pressed in at one place until the front would come out behind.
+  const says = page.getByTestId('sculpt-says');
+  for (let i = 0; i < 40 && !(await says.textContent())!.includes('through itself'); i++) {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 12, at.y, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+  }
+  await expect(says).toContainText('That would have pushed the surface through itself, so it was taken back.');
+  await page.mouse.move(5, 5);
+  await fits(page);
+  await shot(page, 'refused');
+  // What was brushed before it is kept, and the model is sound.
+  await page.getByTestId('sculpt-done').click();
+  await expect(page.locator('.toasts')).toContainText('The new shape is kept', { timeout: 60_000 });
 });
 
 test('what is protected holds for the other tools too, until it is let go', async ({ page }) => {
@@ -200,6 +253,17 @@ test('what is protected holds for the other tools too, until it is let go', asyn
   // Still in stripes when the brushes are closed.
   await expect.poll(async () => unlike(page, plain, await look(page)), { timeout: 15_000 }).toBeGreaterThan(300);
   await shot(page, 'protected-after');
+  // It is saved with the design: opened again it is there, in the same place.
+  const striped = await look(page);
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('kept-line')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await page.getByTestId('view-front').click();
+  await page.mouse.move(5, 5);
+  await expect.poll(async () => unlike(page, striped, await look(page)), { timeout: 15_000 }).toBeLessThan(30);
   await page.getByTestId('rebuild-start').click();
   await expect(page.getByTestId('kept-line')).toBeVisible();
   await fits(page);

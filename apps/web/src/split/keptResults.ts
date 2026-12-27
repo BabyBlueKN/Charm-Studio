@@ -8,6 +8,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
+import type { Spared } from './keptDesk';
 import type { HealMark, MeshHealth, TriMesh } from '@charm-studio/mesh';
 // Not all of that package: what else is in it does not decide how a split comes out (`splitCode.ts`).
 import { ResultLibrary, sizeOf, sumOf } from '@charm-studio/persistence/results';
@@ -31,7 +32,7 @@ export interface Desk {
   fixed: WeakSet<Mesh>;
   planned: { get(mesh: Mesh): Mesh | undefined; set(mesh: Mesh, before: Mesh): unknown };
   /** Puts back what goes with a model whose colours were touched up (`wasTouched` in worker.ts). What a plan is made on is not kept: it is worked out when a plan asks for it. */
-  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes, protect?: number[]): Promise<void>;
+  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes, protect?: Spared): Promise<void>;
   held: WeakMap<TriMesh, Partial<Record<Held, Mesh>>>;
   ways: WeakMap<TriMesh, PartWay>;
   /** False when the colours of the model could not be read: what is made then is not what it should be. */
@@ -51,8 +52,8 @@ type Args = unknown[];
 const without = (o: unknown, name: string): Record<string, unknown> => { const { [name]: _, ...rest } = o as Record<string, unknown>; return rest; };
 /** What decides how a model made ready before comes out: only the jobs that did something are done again. What was `left` is only told. */
 function readyAs(ask: unknown, done: unknown): unknown {
-  const { jobs, sizes } = ask as { jobs: string[]; sizes: unknown };
-  return done ? { jobs: jobs.filter((j) => (done as Record<string, unknown>)[j]), sizes, done: without(done, 'left') } : { jobs, sizes };
+  const { jobs, sizes, protect } = ask as { jobs: string[]; sizes: unknown; protect?: unknown }, spared = protect ? { protect } : {};
+  return done ? { jobs: jobs.filter((j) => (done as Record<string, unknown>)[j]), sizes, done: without(done, 'left'), ...spared } : { jobs, sizes, ...spared };
 }
 /**
  * The steps that give new parts. `from`: the parts they are made from. `again`: how the same step is asked for when it is made again from the
@@ -179,7 +180,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
         if (under) desk.planned.set(mesh, under);
         if (typeof aside.under === 'object' && aside.under.fixed) desk.fixed.add(aside.under.own);
       });
-      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes, a[4] as number[] | undefined);
+      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes, a[4] as Spared | undefined);
       const pictures: Transferable[] = [];
       const answer = eachPart(kept.answer, (p) => { const d = desk.dataOf(p.key); pictures.push(...desk.buffersOf(d)); return { ...p, picture: d.picture }; }) as object;
       return Comlink.transfer(said ? said(a, answer) : answer, pictures);

@@ -5,7 +5,7 @@
 import type { Local } from './cut';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
-import type { TriMesh, Vec3 } from './types';
+import { likeOf, type TriMesh, type Vec3 } from './types';
 
 /** On the surface, mm: points are kept as 32-bit numbers, and halving a side rounds them. */
 const ON_MM = 1e-3;
@@ -24,6 +24,7 @@ export class Protection {
   private readonly which: number[] = [];
   private readonly tree: TriTree;
   private readonly found = new WeakMap<TriMesh, Int32Array>();
+  private readonly marked = new WeakMap<TriMesh, Uint8Array>();
 
   constructor(private readonly mesh: Local, faces: ArrayLike<number>) {
     for (let t = 0; t < mesh.source.length; t++) if (faces[t]) this.which.push(t);
@@ -48,13 +49,41 @@ export class Protection {
     this.found.set(mesh, out);
     return out;
   }
-  /** A 1 for each protected triangle of a model, and for each of its points. */
-  faces(mesh: TriMesh): Uint8Array { return Uint8Array.from(this.within(mesh), (t) => (t >= 0 ? 1 : 0)); }
-  points(mesh: TriMesh): Uint8Array {
-    const out = new Uint8Array(mesh.positions.length / 3);
-    this.within(mesh).forEach((of, t) => { if (of >= 0) for (let k = 0; k < 3; k++) out[mesh.indices[3 * t + k]!] = 1; });
+  /** A 1 for each protected triangle of a model, and for each larger one with something protected on it: it cannot move and leave that as it is. */
+  faces(mesh: TriMesh): Uint8Array {
+    const had = this.marked.get(mesh);
+    if (had) return had;
+    const out = Uint8Array.from(this.within(mesh), (t) => (t >= 0 ? 1 : 0));
+    if (!this.allOn(mesh)) {
+      const tree = new TriTree(mesh.positions, mesh.indices);
+      this.eachMiddle((x, y, z, t) => { const on = tree.nearestTriangle(x, y, z, ON_MM); if (on >= 0 && this.facesAs(mesh, on, t)) out[on] = 1; });
+    }
+    this.marked.set(mesh, out);
     return out;
   }
+  /** Whether all of it is on that model as triangles of their own, none a part of a larger one. */
+  allOn(mesh: TriMesh): boolean {
+    const own = this.within(mesh), area = (m: TriMesh, on: (t: number) => boolean): number => { let sum = 0; for (let t = 0; t < m.indices.length / 3; t++) if (on(t)) sum += triangleArea(m.positions, m.indices, t); return sum; }, all = area(this.own, () => true);
+    return all - area(mesh, (t) => own[t]! >= 0) <= 1e-6 * all;
+  }
+  points(mesh: TriMesh): Uint8Array { return pointsOf(mesh, this.faces(mesh)); }
+  /** Whether all that is protected is still there on a model as it was: the skin where it was, and in the colours it had. */
+  heldBy(made: Local): boolean {
+    if (this.none) return true;
+    const tree = new TriTree(made.positions, made.indices), { positions: p, indices: x } = this.own, like = (s: number): number => (s < -1 ? likeOf(s) : s), on = (v: number): boolean => tree.nearest(p[v]!, p[v + 1]!, p[v + 2]!, 2 * ON_MM) < 2 * ON_MM;
+    let held = true;
+    this.eachMiddle((a, b, c, t) => {
+      if (!held) return;
+      const at = tree.nearestTriangle(a, b, c, 2 * ON_MM);
+      held = at >= 0 && this.facesAs(made, at, t) && like(made.source[at]!) === like(this.mesh.source[this.which[t]!]!) && [0, 1, 2].every((k) => on(3 * x[3 * t + k]!));
+    });
+    return held;
+  }
+  private eachMiddle(go: (x: number, y: number, z: number, t: number) => void): void {
+    const { positions: p, indices: x } = this.own, at = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+    for (let t = 0; t < x.length / 3; t++) go(at(t, 0), at(t, 1), at(t, 2), t);
+  }
+  private facesAs(mesh: TriMesh, t: number, own: number): boolean { const m = wayOf(mesh, t), n = wayOf(this.own, own); return !m || !n || m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > SAME_WAY; }
   /** A model that was recoloured, with the protected places in the colours they had. */
   coloursBack(made: Local): Local {
     const of = this.within(made), source = made.source.map((s, t) => (of[t]! >= 0 ? this.mesh.source[of[t]!]! : s));
@@ -64,6 +93,12 @@ export class Protection {
   }
 }
 
+/** A 1 for each point of these triangles. */
+export function pointsOf({ positions, indices: x }: TriMesh, faces: ArrayLike<number>): Uint8Array {
+  const out = new Uint8Array(positions.length / 3);
+  for (let t = 0; t < x.length / 3; t++) if (faces[t]) for (let k = 0; k < 3; k++) out[x[3 * t + k]!] = 1;
+  return out;
+}
 /** Whether two models of one shape are painted the same, however their triangles are divided. */
 export function samePaint(a: Local, b: Local): boolean {
   const mm2 = new Map<number, number>();
