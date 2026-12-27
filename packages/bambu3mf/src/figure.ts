@@ -3,17 +3,18 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { cradleDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
+import { cradleFor, hangingHidden, TOUCHES, type Cradled, type CradleSaid } from './cradle';
 import { holdOf, joinedFoot } from './hold';
-import { headRoom, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
+import { headRoom, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED } from './writer';
 
-export type FigurePart = OrderPart & { /** What was changed for this part alone. */ own?: OwnValues };
+export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is hidden once the parts are together: our own support goes there (`own_cradle`). */ hidden?: ArrayLike<number>; /** What was changed for this part alone. */ own?: OwnValues };
 /** How a figure is printed, where it is not as `splitterDefaults.project` says. */
 export interface FigureWay { strategy?: StrategyKind; nozzleMm?: number; /** The plate; without: the usual one of the printer. */ bedType?: string | undefined; /** What was changed for all parts. */ own?: OwnValues }
 export interface FigureInput extends FigureWay {
@@ -74,11 +75,34 @@ function standsAlone(p: FigurePart): FigurePart {
   return { ...rest, positions, indices, ...(p.paint && { paint: Uint8Array.from({ length: indices.length / 3 }, (_, t) => p.paint![t] ?? 0) }) };
 }
 
+/** Printed one after another, two objects cannot touch: the support goes into the object of its part, as a volume that keeps its own outline. */
+function inside({ beside, ...p }: FigurePart): FigurePart {
+  return beside ? { ...p, with: [...(p.with ?? []), { name: `${p.name}, support`, mesh: beside, filament: p.filament, settings: { ...TOUCHES } }] } : p;
+}
+/** Worked out once for each shape, as the plates are laid again after every choice. */
+const cradles = new WeakMap<object, { made: Cradled | null }>();
+/** A part with the support it asks for: that has a joined foot always, and a brim unless another was chosen. */
+function cradled(p: FigurePart): { part: FigurePart; said: CradleSaid } {
+  const R = cradleDefaults, { hidden } = p, none = { can: false, asked: false, made: null };
+  if (!hidden || p.support === false || p.beside) return { part: p, said: none };
+  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || weak || hangingHidden(p, hidden, R) >= R.worthMm2;
+  if (!asked) return { part: p, said: { ...none, can } };
+  // The same corners without their colours are another case: the colours say where nothing may touch.
+  const key = p.paint ?? p.positions;
+  let known = cradles.get(key);
+  // On its support alone where the part holds badly by itself; else, or where that cannot carry it, beside what it stands on.
+  if (!known) cradles.set(key, (known = { made: (weak ? cradleFor(p, hidden, { lift: true }, R, holdDefaults) : null) ?? cradleFor(p, hidden, { lift: false, weak }, R, holdDefaults) }));
+  const { made } = known;
+  if (!made) return { part: p, said: { can, asked, made: null } };
+  const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = made.leftMm2 > R.leftMm2 || hangingHidden(p, shows, { hangDeg: R.showDeg }) > R.leftMm2;
+  const part: FigurePart = { ...p, with: made.parts, foot: made.foot, brimMm: p.brimMm ?? holdDefaults.brimMm, ...(slicerToo ? { marks: new Map([['paint_supports', new Map(made.held.map((t) => [t, '8']))]]) } : { support: false as const }) };
+  return { part, said: { can, asked, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
+}
+
 export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts: given, inTurn, alone: apart, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
-  const parts = given.map(standsAlone), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
+  const own = given.map((p) => cradled(standsAlone(inTurn ? inside(p) : p))), parts = own.map((o) => o.part), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
   if (!parts.length) return fail('There is no part to save.');
-  if (inTurn && parts.some((p) => p.beside)) return fail('A support that only touches cannot be printed when the parts are printed one after another.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {
     const used = new Set<number>(), n = p.indices.length / 3;
@@ -93,10 +117,10 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   const setup = { ...makeSetup(model, way.nozzleMm ?? splitterDefaults.project.nozzleMm), ...(way.bedType && { bedType: way.bedType }) }, { width, depth } = modelingDefaults.buildPlate, geometry = plateGeometry(model, { width, depth, height: width }, printingDefaults.plateGapRatio);
   const brimOf = (p: FigurePart): number => { const own = { ...way.own, ...(p.brimMm && { brim_type: 'outer_only', brim_width: String(p.brimMm) }), ...p.own }; return own.brim_type === 'outer_only' ? Number(own.brim_width ?? ownPrintDefaults.usualBrimMm) : 0; };
   // A foot that nothing could stand on is left out, and the part is then said not to hold.
-  const footed = parts.map((p): FigurePart => { const foot = p.own?.joined_foot === '1' ? joinedFoot(p, holdDefaults) : null; return foot ? { ...p, foot } : p; });
+  const footed = parts.map((p): FigurePart => { const foot = p.own?.joined_foot === '1' && !p.foot ? joinedFoot(p, holdDefaults) : null; return foot ? { ...p, foot } : p; });
   const boxes = footed.map((p, i) => {
     const min: [number, number, number] = [Infinity, Infinity, Infinity], max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-    for (const points of [p.positions, p.beside?.positions ?? []]) for (let k = 0; k < points.length; k++) {
+    for (const points of [p.positions, p.beside?.positions ?? [], ...(p.with ?? []).map((w) => w.mesh.positions)]) for (let k = 0; k < points.length; k++) {
       const a = k % 3, v = points[k]!;
       if (v < min[a]!) min[a] = v;
       if (v > max[a]!) max[a] = v;
@@ -125,7 +149,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   const postOf = (p: FigurePart, i: number): ThinPost | null => {
     const cool = usedBy[i]!.flatMap((f) => coolingOf({ catalog, presets, vendorPresets: vendorPresets ?? null, plan }, slots[numberOf(f) - 1]!) ?? []).sort((a, b) => b.seconds - a.seconds)[0], R = splitterDefaults.post;
     const wide = Number.parseFloat(String(resolvePreset(presets, 'process', plan.process.name).outer_wall_line_width));
-    return cool ? thinPost(p, layersOf(i), { ...R, roomMm: R.roomMm + brimOf(p), foot: splitterDefaults.purge.foot, coolSeconds: cool.seconds, slowestMmS: cool.slowestMmS, lineMm: wide > 0 ? wide : setup.nozzles[0]!.diameterMm }) : null;
+    return cool ? thinPost({ ...p, ...wholeOf(p) }, layersOf(i), { ...R, roomMm: R.roomMm + brimOf(p), foot: splitterDefaults.purge.foot, coolSeconds: cool.seconds, slowestMmS: cool.slowestMmS, lineMm: wide > 0 ? wide : setup.nozzles[0]!.diameterMm }) : null;
   };
   const posts = footed.map((p, i) => (p.own?.thin_post === '1' ? postOf(p, i) : null));
   if (needPost && parts.some((p, i) => p.own?.thin_post === '1' && !posts[i])) return fail('A thin post would not help here.');
@@ -157,7 +181,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       },
       catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
     });
-    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, holds: footed.map((p) => holdOf([p, ...(p.beside ? [p.beside] : [])], { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, given: used, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), holds: footed.map((p) => holdOf([p, ...(p.beside ? [p.beside] : []), ...(p.with ?? []).map((w) => w.mesh), ...(p.with && p.foot ? [p.foot.part.mesh] : [])], { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const saved = (posted: boolean): FigureResult => {
     const together = build(!!apart && !inTurn, posted);

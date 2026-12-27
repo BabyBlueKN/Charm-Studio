@@ -100,3 +100,29 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await id(page, 'hold-remove').click();
   await expect(id(page, 'hold-weak')).toBeVisible({ timeout: 90_000 });
 });
+
+test('support of our own is offered for parts that lean or hang, shows on the plate, and goes into the file with its foot and brim', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await split(page);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  const row = id(page, 'own-support-row').first();
+  await expect(row).toHaveAttribute('data-on', 'false', { timeout: 90_000 });
+  await expect(id(page, 'own-support')).toContainText('Not yet proven by a print.');
+  await row.getByRole('checkbox').check();
+  await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
+  await laid(page);
+  await expect(id(page, 'print-view')).toHaveAttribute('data-feet', /[1-9]/);
+  await shot(id(page, 'own-support'), 'own-support');
+  await settle(page);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!).split('<object ').find((o) => o.includes('Support of our own'))!;
+  expect(cfg).toContain('Joined foot of the support');
+  expect(cfg).toContain('key="brim_type" value="outer_only"');
+  await row.getByRole('checkbox').uncheck();
+  await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '0', { timeout: 90_000 });
+});

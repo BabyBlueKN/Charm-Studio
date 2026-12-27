@@ -1,6 +1,6 @@
 /**
  * A test piece for support that leaves few marks (W-65, docs/design/PRINT_WORKSPACE.md): how our own support holds a part today, beside two other ways, on a slope and on a flat
- * underside (packages/mesh/src/contactPiece.ts). It makes the file for an A1 (0.4 mm, 0.2 mm layers, PLA), and with `--check` asks the installed Bambu Studio to slice it, with a
+ * underside (packages/mesh/src/contactPiece.ts). It makes the file for an A1 (0.4 mm, 0.2 mm layers, PLA), and `--one`: part and support as one object, `--turn`: that, and one block after another. With `--check` it asks the installed Bambu Studio to slice it, with a
  * settings folder of its own, and reads in the G-code what became of each contact. How it breaks off and what it leaves can only be seen on a print.
  *
  *   node --import tsx tools/bambu/contact-test.ts <output.3mf> [--check] [--studio "C:/Program Files/Bambu Studio"]
@@ -10,18 +10,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { slotFor } from '@charm-studio/catalog';
+import { plateGeometry, printerById, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { buildFigureProject } from '@charm-studio/bambu3mf';
-import { contactTestDefaults, propDefaults, shellWayDefaults } from '@charm-studio/defaults';
+import { buildFigureProject, TOUCHES } from '@charm-studio/bambu3mf';
+import { contactTestDefaults, printingDefaults, propDefaults, shellWayDefaults } from '@charm-studio/defaults';
 import { contactPiece, loadEngine } from '@charm-studio/mesh';
 
 const file = process.argv[2], arg = (name: string, or: string): string => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1]! : or; };
+/** Part and support in one object, printed one after another. */
+const turn = process.argv.includes('--turn'), one = turn || process.argv.includes('--one');
 if (!file) throw new Error('Usage: contact-test.ts <output.3mf> [--check]');
 const engine = await loadEngine(), props = { ...propDefaults.sizes, ...propDefaults.filaments.PLA }, blocks = contactPiece(engine, props, { ...contactTestDefaults, wallMm: shellWayDefaults.wallMm, crestMm: shellWayDefaults.crestMm });
-const pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [slotFor(pla, pla.colours[0]!)];
-const project = buildFigureProject({ title: 'Support contact test', catalog, presets, printerId: 'N2S', filaments, parts: blocks.map((b) => ({ name: b.letter, filament: 1, support: false, ...b.part, ...(b.support && { beside: b.support }) })) });
+const pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [slotFor(pla, pla.colours[0]!), ...(turn ? [slotFor(pla, pla.colours[1]!)] : [])];
+const project = buildFigureProject({ title: 'Support contact test', catalog, presets, printerId: 'N2S', filaments, parts: blocks.map((b) => ({ name: b.letter, filament: 1, support: false, ...b.part, ...(turn && { paint: Uint8Array.from({ length: b.part.indices.length / 3 }, (_, t) => (t < 2 ? 2 : 0)) }), ...(b.support && (one ? { with: [{ name: 'Support', filament: 1, settings: TOUCHES, mesh: b.support }] } : { beside: b.support })) })), ...(turn && { inTurn: true, noPiece: true }) });
 if (!project.ok) throw new Error(project.issues.map((i) => i.message).join('; '));
 writeFileSync(file, project.bytes);
 console.log(`${file}: ${blocks.length} blocks, ${project.plates.length} plate`);
@@ -58,16 +60,15 @@ if (process.argv.includes('--check')) {
     await new Promise((done) => spawn(exe, ['--datadir', join(dir, 'data'), '--outputdir', out, '--slice', '0', '--export-3mf', 'sliced.3mf', resolve(file)], { cwd: dir, stdio: 'ignore' }).on('exit', done));
     const sliced = join(out, 'sliced.3mf');
     if (!existsSync(sliced)) throw new Error(`Not sliced: ${existsSync(join(out, 'result.json')) ? readFileSync(join(out, 'result.json'), 'utf8').slice(0, 400) : 'no answer'}`);
-    const s = unzipSync(readFileSync(sliced)), code = strFromU8(s['Metadata/plate_1.gcode']!), info = strFromU8(s['Metadata/slice_info.config']!), lines = linesOf(code);
+    const s = unzipSync(readFileSync(sliced)), codes = Object.keys(s).filter((f) => /plate_\d+\.gcode$/.test(f)).sort().map((f) => strFromU8(s[f]!)), code = codes.join('\n'), info = strFromU8(s['Metadata/slice_info.config']!), linesOn = codes.map(linesOf);
     if (process.argv.includes('--keep')) writeFileSync(`${file}.gcode`, code);
     console.log(`${/key="weight" value="([0-9.]+)"/.exec(info)?.[1]} g, ${Math.round(Number(/key="prediction" value="([0-9.]+)"/.exec(info)?.[1]) / 60)} min; support of the slicer: ${/FEATURE: Support/.test(code) ? 'YES' : 'none'}; warnings: ${[...info.matchAll(/<warning msg="([^"]+)"/g)].map((m) => m[1]).join(', ') || 'none'}`);
-    // Where the blocks lie in the G-code: by the boxes of the objects, in the order they were written.
-    const model = strFromU8(unzipSync(project.bytes)['3D/3dmodel.model']!), at = [...model.matchAll(/<item [^>]*transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) \S+"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
-    const ids = [...new Set(lines.map((l) => l.object))];
-    let k = 0;
+    // Where the blocks lie in the G-code: by the boxes of the objects, found by their names, as the project may lay them in another order.
+    const files = unzipSync(project.bytes), model = strFromU8(files['3D/3dmodel.model']!), settings = strFromU8(files['Metadata/model_settings.config']!), pitch = plateGeometry(printerById(catalog, 'N2S')!, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio).pitchMm;
+    const at = new Map([...model.matchAll(/<item objectid="(\d+)"[^>]*transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) \S+"/g)].map((m) => { const plate = Math.floor(Number(m[2]) / pitch); return [new RegExp(`<object id="${m[1]}">\\s*<metadata key="name" value="([^"]*)"`).exec(settings)?.[1], { plate, x: Number(m[2]) - plate * pitch, y: Number(m[3]) }] as const; }));
+    const ids = [...new Set(linesOn.flat().map((l) => l.object))];
     for (const b of blocks) {
-      const p = b.part.positions, mid = [0, 1].map((a) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); } return (lo + hi) / 2; }), [px, py] = at[k]!, dx = px - mid[0]!, dy = py - mid[1]!;
-      k += b.support ? 2 : 1;
+      const p = b.part.positions, mid = [0, 1].map((a) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); } return (lo + hi) / 2; }), { plate, x: px, y: py } = at.get(b.letter)!, lines = linesOn[plate]!, dx = px - mid[0]!, dy = py - mid[1]!;
       const look = ([x, y, z]: readonly [number, number, number]): { through: number; layers: number; gap: number; partFirst: number } => {
         const cx = x + dx, cy = y + dy, near = lines.filter((l) => Math.min(l.ax, l.bx) < cx + 1 && Math.max(l.ax, l.bx) > cx - 1 && Math.min(l.ay, l.by) < cy + 1.5 && Math.max(l.ay, l.by) > cy - 1.5);
         if (b.slope) {
@@ -84,7 +85,7 @@ if (process.argv.includes('--check')) {
       const range = (list: number[]): string => { const ok = list.filter(Number.isFinite); return ok.length ? `${(Math.min(...ok) + 0).toFixed(2)} to ${(Math.max(...ok) + 0).toFixed(2)} mm` : 'nothing to measure'; }, layers = said.reduce((n, q) => n + q.layers, 0), through = said.reduce((n, q) => n + q.through, 0);
       console.log(`${b.letter} ${b.slope ? 'slope' : 'flat '} ${b.contact.padEnd(5)}: ${b.slope ? `${b.at.length} necks, ${through} of ${layers} layers drawn through from the part${b.support ? `; between the edges of the lines ${range(said.map((q) => q.gap))}; the part first in ${said.reduce((n, q) => n + q.partFirst, 0)} layers` : ''}` : `${b.at.length ? `empty above its ${b.at.length} necks ${range(said.map((q) => q.gap))}` : 'no necks'}, above its walls ${range(between)}`}`);
     }
-    console.log(`${ids.length} objects in the G-code`);
+    console.log(`${ids.length} objects in the G-code, printed ${/; print_sequence = (.*)/.exec(code)?.[1]}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

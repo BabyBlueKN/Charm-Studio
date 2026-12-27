@@ -60,7 +60,25 @@ describe('a figure as a Bambu Studio project', () => {
     expect(at[0]!.map((v, k) => Number((v - at[1]![k]!).toFixed(4)))).toEqual([12, 8, 0]);
     // It counts for the room on the plate.
     expect(make([{ ...block('Wide', 252, 1), beside: { ...support, positions: support.positions.map((v, i) => (i % 3 === 0 ? 4 * v : v)) } }]).ok).toBe(false);
-    expect(buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, inTurn: true, parts: [{ ...block('Shell', 20, 1), beside: support }] }).ok).toBe(false);
+    // One after another two objects cannot touch: it is a volume of the part's object then, with walls of its own, which keeps the lines of both apart (tools/bambu/contact-test.ts).
+    const t = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, inTurn: true, parts: [{ ...block('Shell', 20, 1), beside: support }] });
+    if (!t.ok) throw new Error(t.issues.map((i) => i.message).join('; '));
+    const [one, ...more] = strFromU8(unzipSync(t.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1);
+    expect(more).toHaveLength(0);
+    expect(one!.split('<part ').slice(1).map((v) => [/key="name" value="([^"]*)"/.exec(v)![1], /key="wall_loops" value="([^"]+)"/.exec(v)?.[1]])).toEqual([['Shell', undefined], ['Shell, support', '3']]);
+  });
+  it('gives a part that asks for it a support of ours with a joined foot and a brim, and says what it is', () => {
+    // On nothing but a thin leg at one side, with a hidden underside 12 mm up.
+    const leg = block('', 6, 1), slab = block('', 20, 1), n = 8, part: FigurePart = { name: 'Arm', filament: 1, positions: [...(leg.positions as number[]).map((v, i) => (i % 3 === 2 ? 3.6 * v : i % 3 ? v : v - 6)), ...(slab.positions as number[]).map((v, i) => (i % 3 === 2 ? 12 + v / 2 : v))], indices: [...(leg.indices as number[]), ...(slab.indices as number[]).map((v) => v + n)], hidden: Array.from({ length: 24 }, (_, t) => (t < 2 || t === 12 || t === 13 ? 1 : 0)) };
+    const at = (own: Record<string, string>, layoutOnly = false) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, layoutOnly, parts: [{ ...part, own }, block('Body', 20, 1)] }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+    expect(at({}, true).cradles).toEqual([{ can: true, asked: false, made: null }, { can: false, asked: false, made: null }]);
+    const look = at({ own_cradle: '1' }, true), said = look.cradles![0]!, z = unzipSync(at({ own_cradle: '1' }).bytes), arm = strFromU8(z['Metadata/model_settings.config']!).split('<object ')[1]!;
+    expect(said.made).toMatchObject({ touches: 0, sure: true, slicerToo: false });
+    expect(look.holds![0]).toMatchObject({ need: 'ok', fine: true, has: { brimMm: 6, foot: true } });
+    expect(arm).toContain('Support of our own');
+    expect(arm).toContain('Joined foot of the support');
+    for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', '6'], ['brim_object_gap', '0'], ['enable_support', '0']]) expect(arm).toContain(`key="${k}" value="${v}"`);
+    expect(arm).not.toContain('own_cradle');
   });
   it('gives a part its brim, and leaves room for it', () => {
     const r = make([{ ...block('Arm', 20, 1), brimMm: 5 }, block('Body', 20, 1)]);

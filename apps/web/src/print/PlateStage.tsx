@@ -54,7 +54,7 @@ export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate:
   useEffect(() => view.current?.fitPlate(), [key, on, widthMm, depthMm]);
   return (
     <>
-      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`), ...feet.map((p) => `joined foot of ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length} data-feet={feet.length}>
+      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`), ...feet.map((p) => `support and foot of ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length} data-feet={feet.length}>
         {lost && <p className="print-note">This browser shows no 3D here. Saving works all the same.</p>}
       </div>
       {purge && pieces.length > 0 && <PurgeCard pieces={pieces} room={shown} host={purge} />}

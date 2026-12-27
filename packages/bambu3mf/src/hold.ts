@@ -42,14 +42,14 @@ export interface Hold {
   fine: boolean;
 }
 
-interface Grid { x0: number; y0: number; w: number; h: number; cell: number }
-const boundsOf = (m: readonly Pick<Mesh, 'positions'>[]): { lo: number[]; hi: number[] } => {
+export interface Grid { x0: number; y0: number; w: number; h: number; cell: number }
+export const boundsOf = (m: readonly Pick<Mesh, 'positions'>[]): { lo: number[]; hi: number[] } => {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const { positions: p } of m) for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
   return { lo, hi };
 };
 /** Which squares are inside at this height. Shapes that overlap count once. */
-function sectionAt(meshes: readonly Pick<Mesh, 'positions' | 'indices'>[], z: number, g: Grid): Uint8Array {
+export function sectionAt(meshes: readonly Pick<Mesh, 'positions' | 'indices'>[], z: number, g: Grid): Uint8Array {
   const rows: [number, number][][] = Array.from({ length: g.h }, () => []), out = new Uint8Array(g.w * g.h);
   for (const { positions: p, indices: t } of meshes) for (let q = 0; q < t.length; q += 3) {
     const v = [t[q]!, t[q + 1]!, t[q + 2]!], up = v.map((i) => p[3 * i + 2]! > z);
@@ -129,12 +129,12 @@ export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has:
 
 export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }
 /** The joined foot round a part as it lies, in its coordinates; null when there is nothing on the plate. `thickMm`: another thickness, as under a support of our own. */
-export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm): JoinedFoot | null {
+export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>): JoinedFoot | null {
   const F = r.foot, { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
   if (!count) return null;
   // What stands over the sheet without standing on the plate: a belly that curves up, the arch of a foot.
   const over = new Uint8Array(w * h);
-  for (let z = z0 + r.atMm; z < z0 + thickMm + F.clearMm + 1e-9; z += r.atMm) { const at = sectionAt([part], z, g); for (let i = 0; i < over.length; i++) if (at[i]) over[i] = 1; }
+  for (let z = z0 + r.atMm; z < z0 + thickMm + F.clearMm + 1e-9; z += r.atMm) { const at = sectionAt([part], z, g), other = avoid && sectionAt([avoid], z, g); for (let i = 0; i < over.length; i++) if (at[i] || other?.[i]) over[i] = 1; }
   const out = farFrom((i) => !!on[i], g), into = farFrom((i) => !on[i], g), away = farFrom((i) => !!over[i] && !on[i], g), at = (i: number): [number, number] => [g.x0 + ((i % w) + 0.5) * cell, g.y0 + (Math.floor(i / w) + 0.5) * cell];
   // The strips that join the places: always the shortest one that is left.
   const strips: [number, number, number, number][] = [];

@@ -1492,6 +1492,29 @@ export const holdDefaults = {
 } as const;
 
 /**
+ * Cradles of our own under the hidden faces of a part that leans or hangs (W-65, packages/bambu3mf/src/cradle.ts): solid from the plate up to just below them, with thin
+ * necks that hold the part. Sizes of the file that answers a real print whose thin parts came loose from cradles without a wide foot; that file has not been printed.
+ * NOT YET PROVEN BY A PRINT.
+ * - `clearMm`: from every face that shows, in space. `besideMm`: and seen from above, from skin that hangs as low.
+ * - `neck`: 1 mm wide, snaps off; `everyMm` apart, at least three with the weight between them, else the part is not lifted.
+ * - `liftMm`: a part that would hold badly by itself stands on the cradle alone, so that one joined foot of `footMm` carries all of it.
+ * - `taper`: a tall thin post gets wider towards the plate, 1 mm for each `perMm` of height, at most `mostMm`.
+ * - `buttress`: where a cradle would have to stand on skin that shows, it leans in from the plate beside the part, at most `leanDeg` from upright.
+ * - `seen`: posts that touch a face that shows, only for a part that would tip over without them. They stay `offMm` below it (a short way across, so that the piece in the air does
+ *   not sag), keep `borderMm` from where two colours meet, and there are at most `most`.
+ * - `rimMm`: what reaches this far past the edge of a cradle counts as held: some three lines, each laid half on the one before.
+ * - `leftMm2`: more overhang than this without a cradle, hidden or (flatter than `showDeg`) showing, and the slicer supports the rest, kept away from what the cradle holds.
+ */
+export const cradleDefaults = {
+  cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
+  neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
+  liftMm: 2, footMm: 1.2,
+  seen: { offMm: 0.25, postMm: 3, borderMm: 2, flatNz: 0.7, most: 4, apartMm: 5 },
+  taper: { fromMm: 6, perMm: 7, mostMm: 1 },
+  buttress: { reachMm: 40, halfMm: 1, widerPerMm: 0.16, tipMm: 1.2, steep: 1.9, leanDeg: 45, leastTouchMm2: 0.5, leastFootMm2: 10, ways: 16, most: 6 },
+} as const;
+
+/**
  * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting
  * values, NOTHING HERE HAS BEEN PRINTED:
  * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in
@@ -1548,9 +1571,9 @@ export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm:
 
 /**
  * The test piece for the places where our own support holds a part (packages/mesh/src/contactPiece.ts). `offMm`: as far as the strip of the brace stays off (`clearMm` of the props).
- * `pressMm`: a quarter of a line; lines are round at the edge, so lines that only touch by their edges may hardly hold. To be found out: NOTHING HERE HAS BEEN PRINTED.
+ * `nearMm`: the shorter way across of the last block. `pressMm`: a quarter of a line; lines are round at the edge, so lines that only touch by their edges may hardly hold. To be found out: NOTHING HERE HAS BEEN PRINTED.
  */
-export const contactTestDefaults = { offMm: 0.5, pressMm: 0.1 } as const;
+export const contactTestDefaults = { offMm: 0.5, nearMm: 0.25, pressMm: 0.1 } as const;
 /**
  * Our own support as an object that only touches its part (packages/mesh/src/looseHold.ts). `aroundMm`: the foot this far around the place where the part stands stays one with it: some
  * seven lines, as a small brim. Measured on real parts: without it Bambu Studio refused 2 of 6 for lines that cross, with it none. Not printed.

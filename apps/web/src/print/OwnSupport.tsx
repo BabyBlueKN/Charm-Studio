@@ -1,0 +1,40 @@
+/** Support of our own (W-65): under the faces that are hidden later, for the parts that lean or hang. One row for each part, to turn it on or off, and how it comes off. */
+import type { CradleSaid } from '@charm-studio/bambu3mf';
+import { HelpMark, helpLines } from '../ui/HelpMark';
+import { Group } from './parts';
+
+export interface AidedPart { key: string; name: string; said: CradleSaid }
+/** How it comes off, and what else to know, in one line each. */
+export function comesOff({ asked, made }: CradleSaid): string {
+  if (!asked) return 'Leans or hangs. Ours could hold it.';
+  if (!made) return 'No room for ours without touching what shows.';
+  const { necks, touches, sure, slicerToo } = made, tips = `${touches} ${touches === 1 ? 'tip' : 'tips'}`;
+  return [
+    necks ? `Snap ${necks === 1 ? 'the thin neck' : `${necks} thin necks`}, then lift it off.` : touches ? 'Pull it away sideways.' : 'Lift it off.',
+    ...(touches ? [`Touches a face that shows with ${tips}, as it would tip over without.`] : []),
+    ...(sure ? [] : ['May let go early: watch this print.']),
+    ...(slicerToo ? ['Bambu Studio supports the rest.'] : []),
+  ].join(' ');
+}
+export function OwnSupport({ parts, disabled, onSet }: { parts: readonly AidedPart[]; disabled: boolean; onSet: (keys: readonly string[], on: boolean) => void }) {
+  const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.said.asked);
+  if (!list.length) return null;
+  return (
+    <Group title="Our own support" testId="own-support" help={<HelpMark name="What is our own support?">{helpLines(
+      'Solid support from the plate up, only under faces that are hidden once the parts are together. It keeps clear of faces that show.',
+      'It stands on one wide foot with a brim, and thin necks hold the part. A part that would hold badly stands on it a little above the plate.',
+      'Only a part that would tip over is also touched where it shows, by a few tips that are not joined to it.',
+      'Not yet proven by a print.',
+    )}</HelpMark>}>
+      {off.length > 1 && <button type="button" className="btn" disabled={disabled} data-testid="own-support-all" onClick={() => onSet(off.map((p) => p.key), true)}>Use it for {off.length === list.length ? `all ${off.length}` : `the other ${off.length}`}</button>}
+      <ul className="hold-rows">
+        {list.map((p) => (
+          <li key={p.key} data-testid="own-support-row" data-on={p.said.asked} data-made={!!p.said.made}>
+            <label className="check"><input type="checkbox" checked={p.said.asked} disabled={disabled} data-testid="own-support-on" onChange={(e) => onSet([p.key], e.target.checked)} /> <span>{p.name}<span className="goes-note">{comesOff(p.said)}</span></span></label>
+          </li>
+        ))}
+      </ul>
+      <p className="print-hint">Not yet proven by a print.</p>
+    </Group>
+  );
+}
