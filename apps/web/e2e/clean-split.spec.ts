@@ -245,24 +245,23 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   console.log(`eye cut as an inlay in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
-  await expect(line).toHaveText('Taper · stands on it with no support');
-  await expect(toasts).toContainText('The object got a taper to stand on.');
+  await expect(line).toHaveText('Deep flat back · stands on it with no support');
+  await expect(toasts).toContainText('The small part got a flat back, so it lies flat to print.');
   const files = await saved(page), volumes = files.map(stlVolume).sort((a, b) => a - b);
   for (const f of files) expect(closed(f)).toBe(true);
-  // It narrows to a plug about 70 % as wide (CX-43): less than straight back 3 mm with all of its outline, which was over 200 mm3, and
-  // well over the seat that follows the skin, which had under 100.
-  // From cleanup 16 (CX-68) cut along all that is seen of it, with its plug 4.1 mm deep in place of 3.2: 252 mm3 in the worker, 176 before.
+  // From cleanup 19 it keeps all of its outline of 10 mm on the way back, 7.5 mm deep in all, its sides closing by 3 degrees: 79 mm2 in front, about 65 at
+  // its back, some 530 mm3. The tapered plug before was half as wide in area, 252 mm3.
   console.log(`inlay volumes: ${volumes.map((v) => v.toFixed(0)).join(' + ')} mm3`);
-  expect(volumes[0]!).toBeGreaterThan(140);
-  expect(volumes[0]!).toBeLessThan(270);
-  // Straight back with all of its outline the back would be as large as the face; the plug is about 70 % as wide, half the area.
+  expect(volumes[0]!).toBeGreaterThan(420);
+  expect(volumes[0]!).toBeLessThan(640);
+  // So its back is nearly as large as its face.
   const share = await page.evaluate(async () => {
     const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { now: { parts: { clean?: { connectors: { share: number }[] } }[] } } } };
     return useModel.getState().now.parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.share);
   });
   expect(share).toHaveLength(1);
-  expect(share[0]!).toBeGreaterThan(0.35);
-  expect(share[0]!).toBeLessThan(0.6);
+  expect(share[0]!).toBeGreaterThan(0.7);
+  expect(share[0]!).toBeLessThan(0.95);
   // The two together are the ball less the room beside the inlay.
   const ball = (4 / 3) * Math.PI * 25 ** 3;
   expect(volumes[0]! + volumes[1]!).toBeLessThan(ball);
@@ -276,7 +275,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await page.getByTestId('kept-model').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  await expect(line).toHaveText('Taper · stands on it with no support');
+  await expect(line).toHaveText('Deep flat back · stands on it with no support');
   expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(volumes);
 });
 
