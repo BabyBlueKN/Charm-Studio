@@ -122,6 +122,21 @@
 
 @container inventory (min-width: 40em) { .stock-pick.several { grid-column: span 2; } }
 
+/* A picture of a purchase, and the piece of it that each row was read from. */
+.stock-picture { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
+.stock-picture .stock-say { gap: var(--sp-1); align-items: center; }
+.stock-drop { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-4); border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--panel); text-align: center; }
+.stock-drop > .btn { display: inline-flex; align-items: center; gap: 6px; }
+.stock-drop > .btn-primary { min-height: 44px; padding-inline: var(--sp-4); }
+.stock-drop > .stock-camera { display: none; }
+.stock-drop > .stock-note:empty { display: none; }
+.stock-drop > progress { width: min(18em, 100%); }
+.stock-drop-hint { color: var(--text-2); font-size: var(--fs-sm); }
+@media (pointer: coarse) { .stock-drop > .stock-camera { display: inline-flex; } .stock-drop-hint { display: none; } }
+.stock-cut { display: block; max-width: 100%; max-height: 64px; margin: 2px 0 6px; border: 1px solid var(--border); border-radius: 4px; }
+.stock-cut.large { max-height: none; }
+.stock-check .stock-row > .stock-cut { margin-left: calc(46px + 2 * var(--sp-3)); max-width: calc(100% - 46px - 2 * var(--sp-3)); }
+
 /* Narrow, or large letters: the numbers go under the name. */
 @container inventory (max-width: 40em) {
   .stock-top { display: none; }
@@ -136,6 +151,7 @@
   .stock-name > .stock-times:not(:empty) { display: inline; color: var(--text); font-weight: 600; }
   .stock-field.stock-narrow { display: grid; }
   .stock-row > .stock-note, .stock-check .stock-row > .stock-note { padding-left: 0; }
+  .stock-check .stock-row > .stock-cut { max-width: 100%; margin-left: 0; }
   .stock-fields { grid-template-columns: repeat(auto-fill, minmax(min(8.5em, 100%), 1fr)); }
   .stock-hand .filament-row { grid-template-columns: minmax(0, 1fr) auto; }
   .stock-hand .filament-dots { display: none; }

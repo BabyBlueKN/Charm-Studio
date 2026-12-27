@@ -14,9 +14,11 @@ export interface Given {
   unsure: string[];
   /** It is added. */
   on: boolean;
+  /** The piece of the picture it was read from, as an address to show. */
+  cut?: string;
 }
 /** `stock`: its numbers are what someone has, not more rolls. */
-export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean }
+export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean; /** What could not be read at all, in words. */ notes?: string[]; /** Read from pictures: what stands for this order. */ mark?: string }
 
 export function readGiven(text: string, cat: BambuCatalog): Reading | { problem: string } {
   if (text.length > LIST_MAX) return { problem: 'This is too long to be a list of filaments.' };

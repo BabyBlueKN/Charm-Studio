@@ -220,6 +220,7 @@ test('with the keyboard alone', async ({ page }) => {
   await start(page);
   await id(page, 'stock-add').focus();
   await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(id(page, 'mine-text')).toBeFocused();
   await page.keyboard.type('PLA Matte Plum');

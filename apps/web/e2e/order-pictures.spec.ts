@@ -1,0 +1,93 @@
+/**
+ * Reading pictures of a purchase (W-71), measured on made-up ones (orderPictures.ts): which filaments are right, wrong or missed, whether every
+ * wrong one is marked, and how long it takes. Nothing may be fetched from another site, and nothing of a picture may be kept.
+ * PICTURES=<folder> saves the pictures and the tables; PICTURE=<number> takes one of them.
+ */
+import AxeBuilder, { settle } from './axe';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { drawPicture, ORDER_PICTURES, type Bought, type OrderPicture } from './orderPictures';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 900 } });
+const OUT = process.env.PICTURES, id = (page: Page, name: string) => page.getByTestId(name), file = (p: OrderPicture) => `${p.name.replace(/[ ,]+/g, '-')}.${p.jpeg ? 'jpg' : 'png'}`;
+interface Read { name: string; colour: string; rolls: number; price: string; marked: boolean }
+async function rowsOf(page: Page): Promise<Read[]> {
+  const out: Read[] = [];
+  for (const r of await id(page, 'check-row').all()) {
+    await r.getByTestId('check-open').click();
+    const of = (n: string) => r.getByTestId(n).first().inputValue();
+    out.push({ name: `${await of('stock-brand')} ${await of('stock-product')}`, colour: await of('stock-colour'), rolls: Number(await of('stock-rolls')), price: await of('stock-price'), marked: (await r.getByTestId('check-unsure').count()) > 0 });
+    await r.getByTestId('check-open').click();
+  }
+  return out;
+}
+/** The catalogue says Gray and PLA-Meta, the shop Grey and PLA Meta: the same thing. */
+const plain = (s: string) => s.toLowerCase().replace(/grey/g, 'gray').replace(/-/g, ' ').trim();
+const is = (r: Read, w: Bought) => plain(r.name) === plain(`${w.brand} ${w.product}`) && plain(r.colour) === plain(w.colour);
+/** Beyond the filament itself: its rolls, and the price of one of them. */
+const whole = (r: Read, w: Bought, p: OrderPicture) => r.rolls === w.rolls && (!w.price || !!p.noPrices || r.price.replace(',', '.').includes(w.price));
+
+test('made-up orders, receipts and labels', async ({ page, browser }) => {
+  test.setTimeout(600_000);
+  const elsewhere: string[] = [], said: string[] = [];
+  page.on('console', (m) => said.push(m.text()));
+  await page.route((u) => u.protocol.startsWith('http') && u.hostname !== 'localhost', (r) => { elsewhere.push(r.request().url()); return r.abort(); });
+  await page.goto('/');
+  await id(page, 'tab-inventory').click();
+  if (OUT) mkdirSync(OUT, { recursive: true });
+  const lines: string[] = [], sum = { all: 0, right: 0, part: 0, missed: 0, more: 0, hidden: 0 };
+  for (const [i, p] of ORDER_PICTURES.entries()) {
+    if (process.env.PICTURE && !process.env.PICTURE.split(',').includes(String(i + 1))) continue;
+    const bytes = await drawPicture(browser, p);
+    if (OUT) writeFileSync(`${OUT}/${file(p)}`, bytes);
+    if (!(await id(page, 'stock-picture').isVisible())) { await id(page, 'stock-add').click(); await id(page, 'add-picture').click(); }
+    const t = Date.now();
+    await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: p.jpeg ? 'image/jpeg' : 'image/png', buffer: bytes });
+    await expect(id(page, 'stock-check').or(id(page, 'picture-said').filter({ hasText: /\w/ }))).toBeVisible({ timeout: 60_000 });
+    const seconds = (Date.now() - t) / 1000, rows = await rowsOf(page);
+    if (OUT) await page.screenshot({ path: `${OUT}/table-${p.name.slice(0, 2)}.png`, fullPage: true });
+    const left = [...rows], wrong: string[] = [];
+    let right = 0;
+    for (const w of p.what) {
+      sum.all++;
+      const k = left.findIndex((r) => is(r, w));
+      if (k < 0) { sum.missed++; wrong.push(`missed ${w.product} ${w.colour}`); continue; }
+      const [r] = left.splice(k, 1);
+      if (whole(r!, w, p)) { right++; sum.right++; } else { sum.part++; if (!r!.marked) sum.hidden++; wrong.push(`${w.product} ${w.colour}: ${r!.rolls} x ${r!.price} for ${w.rolls} x ${w.price}${r!.marked ? ', marked' : ', NOT MARKED'}`); }
+    }
+    for (const r of left) { sum.more++; if (!r.marked) sum.hidden++; wrong.push(`read as ${r.name} ${r.colour}${r.marked ? ', marked' : ', NOT MARKED'}`); }
+    lines.push(`${p.name}: ${right} of ${p.what.length} right, ${rows.filter((r) => r.marked).length} marked, ${seconds.toFixed(1)} s${wrong.length ? `; ${wrong.join('; ')}` : ''}`);
+    if (await id(page, 'check-back').isVisible()) await id(page, 'check-back').click();
+  }
+  console.log([...lines, JSON.stringify(sum)].join('\n'));
+  expect(elsewhere, 'asked of another site').toEqual([]);
+  expect(said.filter((s) => /plum|jade|sample street/i.test(s)), 'said in the console').toEqual([]);
+  const kept = await page.evaluate(async () => ({ stores: (await indexedDB.databases()).map((d) => d.name), local: JSON.stringify({ ...localStorage }) }));
+  expect(kept.stores).not.toContain('keyval-store');
+  expect(kept.local).not.toMatch(/Testville|EX-204817|EX-5521/);
+  if (process.env.PICTURE) return;
+  expect(sum.hidden, 'wrong and not marked').toBe(0);
+  expect(sum.right / sum.all).toBeGreaterThan(0.9);
+});
+
+for (const [theme, width] of [['light', 1280], ['dark', 768], ['dark', 390]] as const) test(`the page and its table are readable (${theme}, ${width} px)`, async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width, height: 844 });
+  await page.emulateMedia({ colorScheme: theme });
+  const look = async (what: string) => {
+    await settle(page);
+    if (OUT) await page.screenshot({ path: `${OUT}/${what}-${theme}-${width}.png` });
+    const r = await new AxeBuilder({ page }).include('.inventory').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`), what).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${what} is wider than the window`).toBeLessThanOrEqual(0);
+  };
+  await page.goto('/');
+  if (width < 768) { await id(page, 'phone-menu').click(); await page.getByRole('menuitem', { name: /Inventory/ }).click(); } else await id(page, 'tab-inventory').click();
+  await id(page, 'stock-add').click();
+  await id(page, 'add-picture').click();
+  await look('page');
+  const p = ORDER_PICTURES[2]!;
+  await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
+  await expect(id(page, 'check-row')).toHaveCount(p.what.length, { timeout: 60_000 });
+  await look('check');
+});

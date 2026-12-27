@@ -1,6 +1,6 @@
 /** Inventory, Filaments (W-71): what someone has at home, with brand, colour, rolls and grams left, and the ways to add to it. The list is Filaments.csv; stock.ts keeps it. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, Download, FileUp, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
+import { BookOpen, ChevronDown, Download, FileUp, ImagePlus, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { downloadBytes } from '@charm-studio/io';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
@@ -15,10 +15,12 @@ import { CheckTable } from './CheckTable';
 import { Draft, Fields, GramsLeft, Rolls } from './Fields';
 import { decodeText } from './csv';
 import { FILAMENTS, gramsLeft, NEW_FILAMENT, type Filament } from './filaments';
+import { FromPicture, picturesIn } from './FromPicture';
 import { readGiven, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
-import { tell, useInventory } from './open';
+import { tell, useInventory, type View } from './open';
 import { kilos, spoken, StockName, words } from './parts';
+import { forgetAdded, noteAdded } from './readBefore';
 import { Done, WaitingAll } from './SavedPrints';
 import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
 import { addRows, removeRow, setRow, takeBack, takeList, useStock, type Row } from './stock';
@@ -29,18 +31,41 @@ const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').to
 const ease = (f: Filament): number => { const m = f.material || f.product; return /^PLA\+?$/i.test(m) ? 0 : /^PLA\b/i.test(m) ? 1 : /^PETG$/i.test(m) ? 2 : 3; };
 const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour, undefined, { numeric: true }) || (a.key < b.key ? -1 : 1);
 const kept = (ok: boolean): void => { if (!ok) toast('This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
-const show = (view: 'list' | 'text' | 'catalogue' | 'free'): void => useInventory.setState({ view });
+const show = (view: View): void => useInventory.setState({ view });
+const NONE: readonly File[] = [];
 
 export function FilamentsPage() {
   const view = useInventory((s) => s.view), cat = usePrinting((s) => s.catalog), vendors = usePrinting((s) => s.vendors), failed = usePrinting((s) => s.catalogError);
-  const [reading, setReading] = useState<Reading | null>(null);
-  useEffect(() => { void loadCatalog(); return () => { show('list'); tell(null); }; }, []);
+  const [reading, setNow] = useState<Reading | null>(null), [pictures, setPictures] = useState(NONE), cuts = useRef<string[]>([]);
+  /** The pieces of a picture are let go with the table that shows them. */
+  const letGo = (): void => { cuts.current.forEach((c) => URL.revokeObjectURL(c)); cuts.current = []; };
+  const setReading = (r: Reading | null): void => { letGo(); cuts.current = r?.rows.flatMap((x) => x.cut || []) ?? []; setPictures(NONE); setNow(r); };
+  useEffect(() => { void loadCatalog(); return () => { letGo(); show('list'); tell(null); }; }, []);  
+  // A picture can be dropped or pasted anywhere here, but not over a table that is being checked.
+  useEffect(() => {
+    if (reading) return;
+    const take = (e: Event, d: DataTransfer | null): void => {
+      const all = document.querySelector('.inventory[inert]') ? [] : picturesIn(d);
+      if (!all.length) return;
+      e.preventDefault();
+      setPictures(all);
+      show('picture');
+    };
+    const drop = (e: DragEvent): void => take(e, e.dataTransfer), over = (e: DragEvent): void => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    // Cells copied from Excel come as text and as a picture: then the text is meant.
+    const paste = (e: ClipboardEvent): void => { if (!e.clipboardData?.types.includes('text/plain')) take(e, e.clipboardData); };
+    window.addEventListener('drop', drop);
+    window.addEventListener('dragover', over);
+    window.addEventListener('paste', paste);
+    return () => { window.removeEventListener('drop', drop); window.removeEventListener('dragover', over); window.removeEventListener('paste', paste); };
+  }, [reading]);
   const back = (): void => { setReading(null); show('list'); };
-  const add = (items: readonly Filament[], stock: boolean): void => {
+  const add = (items: readonly Filament[], stock: boolean, mark?: string): void => {
     const undo = takeBack(), r = stock ? takeList(items) : addRows(items);
     useOwned.setState({ mine: true });
     kept(r.kept);
-    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => kept(undo()) });
+    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => { kept(undo()); if (mark) forgetAdded(mark); } });
+    if (mark) noteAdded(mark);
     back();
   };
   const open = async (f: File | undefined): Promise<void> => {
@@ -53,7 +78,8 @@ export function FilamentsPage() {
     setReading(r);
   };
   if (failed) return <p className="hint">The list of filaments did not load. Reload the page to try again.</p>;
-  if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(items) => add(items, reading.stock)} />;
+  if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(items) => add(items, reading.stock, reading.mark)} />;
+  if (view === 'picture') return <FromPicture first={pictures} onRead={setReading} onBack={back} />;
   if (view === 'text') return <FromText onRead={setReading} onBack={back} />;
   if (view === 'free') return <ByHand onAdd={(f) => add([f], false)} onBack={back} />;
   if (view === 'catalogue') return (
@@ -103,6 +129,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
   const add = (
     <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [
+      { label: 'From a picture', hint: 'An order, a receipt or a label', icon: ImagePlus, testId: 'add-picture', run: () => show('picture') },
       { label: 'From a list', hint: 'Paste an order, or one filament on each line', icon: ListPlus, testId: 'add-text', run: () => show('text') },
       { label: 'By hand', hint: 'Choose it from the catalogue, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
       'separator',

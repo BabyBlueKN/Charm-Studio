@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { goToTab } from '../ui/AppTabs';
 
 /** What the filaments show: the list, or one of the ways to add to it. */
-export type View = 'list' | 'text' | 'catalogue' | 'free';
+export type View = 'list' | 'picture' | 'text' | 'catalogue' | 'free';
 /** What was just done, and how to take it back. It stands in the line over the list, where it covers nothing. */
 export interface Done { text: string; undo: () => void }
 export const useInventory = create<{ onPhone: boolean; view: View; done: Done | null }>(() => ({ onPhone: false, view: 'list', done: null }));

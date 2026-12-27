@@ -8,6 +8,7 @@ import { FILAMENTS, type Filament } from './filaments';
 import type { Given, Reading } from './given';
 import { plainCatalogue, resolve } from './known';
 import { StockName, words } from './parts';
+import { wasAdded } from './readBefore';
 import { sameRow } from './stock';
 
 export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd: (items: Filament[]) => void; onBack: () => void }) {
@@ -21,6 +22,8 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
         <h2>Check before adding</h2>
         <p role="status" data-testid="check-says">{rows.length ? `${words(rows.length, 'filament')} read.${look ? ` ${look === 1 ? 'One is' : `${look} are`} marked: look at ${look === 1 ? 'it' : 'them'}.` : ''}` : 'No filament was recognised. Write the brand, the name and the colour.'}</p>
       </div>
+      {reading.mark && wasAdded(reading.mark) && <Problem severity="warning" testId="check-again" message="The same filaments with the same day were added from a picture before. Add them only if this is another order." />}
+      {reading.notes?.map((n) => <Problem key={n} severity="warning" message={n} />)}
       {reading.bad.map((b) => <Problem key={b.line} severity="warning" message={`Line ${b.line} is left out. ${b.why}`} />)}
       <ul className="stock-list">
         {rows.map((r) => {
@@ -34,6 +37,7 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
                 <GramsLeft item={r.item} set={set} name={name} />
                 <button type="button" className="icon-btn stock-open" aria-expanded={open === r.id} aria-label={`Change ${name}`} title="Change it" data-testid="check-open" onClick={() => setOpen(open === r.id ? null : r.id)}><ChevronDown aria-hidden /></button>
               </div>
+              {r.cut && <img className={`stock-cut${open === r.id ? ' large' : ''}`} src={r.cut} alt={`${name} in the picture`} data-testid="check-cut" />}
               {r.unsure.map((u) => <p key={u} className="stock-note warn" data-testid="check-unsure"><strong>Look at this.</strong> {u}</p>)}
               {had && <p className="stock-note" data-testid="check-had">{reading.stock ? 'Already on your list: this takes its place.' : `Already on your list: ${words(had.item.rolls, 'roll')}, then ${had.item.rolls + r.item.rolls}.`}</p>}
               {open === r.id && <Fields item={r.item} set={set} maker={ref && !ref.own ? ref.spool : undefined} numbers={false} />}
