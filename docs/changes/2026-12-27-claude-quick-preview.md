@@ -12,4 +12,7 @@
 
 ### Quick preview of a split
 
-TODO
+- Unit tests of the pieces (10), the preview job (4), Stop with a real cut and the split state (31) pass; type check and lint pass.
+- Measured in the app on four private figures of 440,000 to 740,000 triangles, one run each on a busy computer: the plan stands 70 to 124 s after the click, the preview 2.1 to 2.7 s after the plan. The page used 165 to 219 MB. A correction shows in the preview after 4.3 to 5.7 s the first time and 2.4 to 2.6 s the second time.
+- Not reached: under a minute from the click, and corrections in 1 to 2 s. The time from the click goes into planning.
+- Not measured yet: two of the six private figures. The browser tests of this change run on GitHub.
