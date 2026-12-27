@@ -111,7 +111,7 @@ const LARGEST = 1e9;
 const MOST_UNKNOWN = 50, LONGEST_PRINT = 1e6;
 /** What is kept of the settings and totals in the file. */
 const KEPT = new Set(['filament', 'filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time',
-  'line_width', 'nozzle_diameter', 'layer_height', 'support_top_z_distance', 'sparse_infill_density', 'slow_down_layer_time', 'slow_down_for_layer_cooling']);
+  'filament_map', 'machine_switch_extruder_time', 'line_width', 'nozzle_diameter', 'layer_height', 'support_top_z_distance', 'sparse_infill_density', 'slow_down_layer_time', 'slow_down_for_layer_cooling']);
 
 const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(?<!\\d)(\\d{1,7})${u}`).exec(t)?.[1] ?? 0) * f, 0);
 const numbers = (t: string): number[] => t.split(/[,;]/).map((v) => Number.parseFloat(v)).filter((v) => Math.abs(v) <= LARGEST);
@@ -127,6 +127,21 @@ function longer<T extends Float32Array | Uint8Array | Uint16Array>(a: T): T {
 
 /** The head going from one place to another, for measuring (tools/bambu/even-check.ts). `kind`: what it draws, by `LINE_KINDS`; -1 when it draws nothing. A curve is one, as if it were straight. */
 export interface Move { layer: number; kind: number; part: number; x0: number; y0: number; x1: number; y1: number; mm: number; /** mm/s. */ speed: number }
+
+/** Of the changes of filament, the share for which one has to be loaded: all with one nozzle. `nozzle`: of each filament, counted from 1. */
+export function loadedShare(order: readonly (readonly number[])[], nozzle: readonly number[]): number {
+  if (new Set(nozzle).size < 2) return 1;
+  const holds = new Map<number, number>();
+  let now = -1, changes = 0, loads = 0;
+  for (const f of order.flat()) {
+    if (f === now) continue;
+    const e = nozzle[f] ?? 1, has = holds.get(e);
+    if (now >= 0) { changes++; if (has !== undefined && has !== f) loads++; }
+    holds.set(e, f);
+    now = f;
+  }
+  return changes ? loads / changes : 1;
+}
 
 /** Give it the file with `push`, in pieces of any size, then ask for `end`. */
 export class LayerReader {
@@ -426,7 +441,9 @@ export class LayerReader {
     const heavy = (f: number) => within(densities[f] ?? densities[0], 0.01, 30, 1.24), perMm = Array.from({ length: count }, (_, f) => ((Math.PI * (within(wide[f] ?? wide[0], 0.5, 5, 1.75) / 2) ** 2) / 1000) * heavy(f));
     const gramsOf = (e: Float64Array): number[] => perMm.map((g, f) => Math.max(0, e[f]! * g));
     const layers = found.slice(0, last).map((l, k): SlicedLayer => ({ z: l.z, heightMm: l.height, from: l.from, to: l.to, seconds: Math.max(0, time(found[k + 1]?.at ?? this.clock) - time(l.at)), grams: gramsOf(l.e), flushedGrams: gramsOf(l.flushed).reduce((s, g) => s + g, 0), changes: l.changes, order: l.order }));
-    const pairs = [...this.pairs], changes = pairs.reduce((s, [, p]) => s + p.count, 0), loading = within(numbers(has('machine_load_filament_time'))[0], 0, 600, 0) + within(numbers(has('machine_unload_filament_time'))[0], 0, 600, 0);
+    const pairs = [...this.pairs], changes = pairs.reduce((s, [, p]) => s + p.count, 0), one = (name: string): number => within(numbers(has(name))[0], 0, 600, 0);
+    // With two nozzles some changes only go over to the other one, whose filament is there already.
+    const share = loadedShare(layers.map((l) => l.order), numbers(has('filament_map'))), loading = share * (one('machine_load_filament_time') + one('machine_unload_filament_time')) + (1 - share) * one('machine_switch_extruder_time');
     const hex = (c: string | undefined): string => (/^#[0-9a-f]{6}/i.exec(c?.trim() ?? '')?.[0] ?? '#808080').toUpperCase();
     return {
       layers, count: n, xy: this.xy.slice(0, 4 * n), kind: this.kindOf.slice(0, n), filament: this.filamentOf.slice(0, n), part: this.partOf.slice(0, n), width: this.widthOf.slice(0, n), height: this.heightOf.slice(0, n),

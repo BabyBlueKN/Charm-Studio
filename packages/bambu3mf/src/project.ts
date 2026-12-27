@@ -441,6 +441,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       triangles,
     },
-    ...(estimate && { estimate, needs: needsOf(slots, estimate, plates, Array.isArray(projectSettings.nozzle_diameter) ? projectSettings.nozzle_diameter.length : 1) }),
+    ...(estimate && { estimate, needs: needsOf(slots, estimate) }),
   };
 }

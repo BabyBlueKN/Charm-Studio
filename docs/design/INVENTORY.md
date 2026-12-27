@@ -73,14 +73,20 @@ What is short is also said once over the save button. Saving is never stopped. O
 
 **What it counts.** The grams of each filament with what is flushed, the tower, the purge piece and support. When the layers have been worked out these are the slicer's own figures; before that they are our estimate, marked ≈. What saved prints that wait still take comes off first ("23 g planned"), but not the file of the same design, which the new one replaces. The most used roll of a colour counts as the opened one.
 
-**How near the estimate is** (2026-12-24, Bambu Studio 02.09.02.65, `tools/bambu/check-cookie-set.ts` and `estimate-check.ts`; sliced, not printed):
+**How near the estimate is** (2026-12-26, Bambu Studio 02.09.02.65; sliced, not printed and not weighed). Three filaments, one part after another, on the X2D were known to be far too low. Bambu Studio flushes there at every change as if the filament from before the part were still in the nozzle; the estimate now does the same.
 
-- Cookie sets on the A1: 1 to 7 % too high in ten files. In two colours on the X2D 8 % too low.
-- In one colour, without a change of filament: at most 6 % too low.
-- Painted figures, for one filament: large amounts up to 24 % too low; small ones 17.9 g for 29.4 and 5.6 g for 13.3.
-- Known to be far too low: figures in three colours or more, one after another, on the X2D (one filament 27 g instead of 224 g, all together 107 g instead of 307 g). The slicer flushes at every change there. The estimate of branch `claude/less-waste` does not cover it either. Until it is solved the app says "over 110 g", with a warning over the save button that "All together" takes far less (138 g).
+| Against the slicer | Before | Now |
+| --- | --- | --- |
+| Three plain shapes on the X2D, one after another (`estimate-check.ts`), 307 g | 107 g, 65 % too low | 279 g, 9 % too low |
+| The same, all together, 138 g | not run again | 128 g, 7 % too low |
+| 86 plates of figures on the X2D, all together, each colour counted: one filament | 11 % too low in all | 6 % too low |
+| two filaments | 9 % too low | 7 % too low |
+| three or more | 29 % too low | 11 % too low |
+| Cookie sets (`check-cookie-set.ts`, four) | 7 % too low to 7 % too high | the same |
 
-So "Tight" has a margin for each of the three (`printEstimateDefaults.off`): a tenth and at least 2 g; two fifths and at least 10 g; nine tenths. With them every one of these files is on the safe side. They come from a few files, were not weighed, and support in one colour was not among them. A saved print that waits counts with its margin too.
+The figures are the ones of `estimate-sliced.ts`, which reads plates that were sliced before. The numbers for support were fitted on these plates, so they are not a test on something new. A single plate can still be 37 % too low (over 10 g). Which colour is flushed most is known less well than the whole plate: one colour was 6 g for 22 g. 13 more plates, one part after another, whose parts lie in each other came out 21 to 36 % too high; the tool counts the plastic there twice, so they say little.
+
+So "Tight" has a margin (`printEstimateDefaults.off`): a fifth and at least 3 g on a plate without a change of filament, two fifths and at least 16 g with changes. With them all 230 amounts of these plates are on the safe side. A saved print that waits counts with its margin too.
 
 **Saved, not printed yet.** The app cannot see what the printer does, so saving takes nothing off. The file waits with its grams, on Print and in the Inventory, each design once: saved again it takes the place of the first, and stamps and cutters in two files take the place of the whole set. "Printed" takes the grams off, "Did not finish" a share that can be set, both with "Undo"; the cross removes it and takes nothing off. A filament that is not on the list is named, and nothing is taken off for it. At most 300 wait; with the folder on, they are in `saved-prints.json`, joined like the filaments.
 

@@ -16,9 +16,9 @@ import { useStock } from './stock';
 import { keyOfSpool, levelFor, plannedOf, useWaiting } from './waiting';
 
 /** What the print in view takes. `subject`: its design or model, whose own saved files do not count twice. */
-export interface Needs { uses: readonly Use[]; about: boolean; subject: string; /** The estimate is known to be far too low. */ far?: true | undefined }
+export interface Needs { uses: readonly Use[]; about: boolean; subject: string; }
 export function useNeeds(cost: PrintCost | undefined, subject: string): Needs | null {
-  return useMemo(() => (cost && !('problem' in cost) ? { uses: cost.uses, about: cost.about, subject, far: cost.far } : null), [cost, subject]);
+  return useMemo(() => (cost && !('problem' in cost) ? { uses: cost.uses, about: cost.about, subject } : null), [cost, subject]);
 }
 const InView = createContext<Needs | null>(null);
 export const NeedsOf = ({ of, children }: { of: Needs | null; children: ReactNode }) => <InView value={of}>{children}</InView>;
@@ -72,13 +72,12 @@ export function NeedLine({ now, disabled, onPick }: { now: { productId: string |
   );
 }
 
-const FAR = 'On this printer, “One after another” with three filaments or more can take several times this much. “All together” takes far less.';
 /** Once above the save button: the filaments that are short, then those that need another roll. */
 export function NeedWarning({ needs }: { needs: Needs | null }) {
   const all = useLevels(needs), short = all.filter((n) => n.level?.lasts === 'short'), second = all.filter((n) => n.level?.lasts === 'second'), hair = all.filter((n) => n.level?.lasts === 'tight' && n.level.hair);
-  if (!needs || (!short.length && !second.length && !hair.length && !needs.far)) return null;
+  if (!needs || (!short.length && !second.length && !hair.length)) return null;
   const list = [...short.map((n) => `Not enough ${n.name}: ${says(n.level!.short, needs.about)} short.`), ...second.map((n) => (n.level!.full ? `${n.name}: take a full roll.` : `${n.name} needs a second roll.`)), ...hair.map((n) => `${n.name}. ${tight(n, n.level!, needs.about)}`)], more = list.length - 2;
-  return <Problem severity="warning" testId="need-warning" message={[needs.far && FAR, ...list.slice(0, 2), more > 0 && `And ${more} more, see Colours.`].filter(Boolean).join('\n')} />;
+  return <Problem severity="warning" testId="need-warning" message={[...list.slice(0, 2), more > 0 && `And ${more} more, see Colours.`].filter(Boolean).join('\n')} />;
 }
 
 /** All filaments of the print, for a page without rows of its own for them. Only those on the list. */

@@ -31,17 +31,20 @@ describe('what each filament gives', () => {
     for (const e of [one, three]) expect(e.needs.reduce((n, u) => n + u.grams, 0)).toBeCloseTo(e.grams, 6);
     expect(three.each).toEqual(three.needs.map((n) => n.grams));
   });
-  it('says where it is known to be far too low: three filaments, one part after another, two nozzles', () => {
-    const of = (count: number, printerId: string, inTurn: boolean) => {
-      const r = buildFigureProject({ title: 'Blocks', catalog: cat, presets: bambuPresets, printerId, filaments: filaments.slice(0, count), parts: [part(count), part(count)], inTurn, layoutOnly: true, estimate: true });
+  it('counts what the slicer flushes for three filaments, one part after another, on two nozzles', () => {
+    // Three plain shapes, sliced for the X2D: 307 g in turns and 138 g together (tools/bambu/estimate-check.ts); it said 107 g in turns once.
+    const of = (count: number, inTurn: boolean) => {
+      const r = buildFigureProject({ title: 'Blocks', catalog: cat, presets: bambuPresets, printerId: 'N6', filaments: filaments.slice(0, count), parts: [part(count), part(count), part(count)], inTurn, layoutOnly: true, estimate: true });
       if (!r.ok) throw new Error(r.issues[0]!.message);
-      return r.needs!;
+      return { grams: r.estimate!.reduce((n, e) => n + e.grams, 0), needs: r.needs! };
     };
-    expect(of(3, 'N6', true).every((n) => n.far && n.most! >= 10 * n.grams - 1e-6)).toBe(true);
-    for (const needs of [of(3, 'N6', false), of(3, 'N2S', true), of(2, 'N6', true)]) for (const n of needs) { expect(n.far).toBeUndefined(); expect(n.most! / n.grams).toBeGreaterThan(1.6); }
+    // During the first part it flushes nothing, during every later one at each change.
+    const turns = of(3, true);
+    expect(turns.grams).toBeGreaterThan(1.3 * of(3, false).grams);
+    for (const n of turns.needs) expect(n.most! - n.grams).toBeGreaterThanOrEqual(16 - 1e-6);
     // A plate without a change is nearer.
-    const [one] = of(1, 'N6', true);
-    expect(one!.most! - one!.grams).toBeCloseTo(Math.max(2, one!.grams / 9), 6);
+    const [one] = of(1, true).needs;
+    expect(one!.most! - one!.grams).toBeCloseTo(Math.max(3, one!.grams / 4), 6);
   });
   it('flushes nothing when each of two nozzles keeps its filament, and only the shared one with three', () => {
     // Sliced for the X2D, a cookie set in two colours had 43 changes and nothing flushed (tools/bambu/check-cookie-set.ts).
