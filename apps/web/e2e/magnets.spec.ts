@@ -124,7 +124,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.keyboard.press('Control+z');
     await expect(joint(page, 0)).toContainText('Two magnets in each part, 5 × 2 mm', { timeout: 60_000 });
     await page.keyboard.press('Control+z');
-    await expect(joint(page, 0)).toContainText(/peg, .* wide$/, { timeout: 60_000 }); // as it was: nothing chosen
+    await expect(joint(page, 0)).toContainText(/peg, .* wide(?!.*set for this joint)/, { timeout: 60_000 }); // as it was: nothing chosen
     await expect(page.getByTestId('model-part')).toHaveCount(3);
     for (let i = 0; i < 3; i++) await page.keyboard.press('Control+y');
     await expect.poll(() => joint(page, 0).innerText(), { timeout: 60_000 }).toBe(line);
@@ -145,7 +145,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // And back to a glued peg: the parts as they were.
     await joint(page, 0).click();
     await page.getByTestId('join-one-peg').click();
-    await expect(joint(page, 0)).toContainText(/peg, .* wide · set for this joint$/, { timeout: 60_000 });
+    await expect(joint(page, 0)).toContainText(/peg, .* wide.* · set for this joint$/, { timeout: 60_000 });
     await expect(page.getByTestId('join-one-peg')).toHaveAttribute('aria-checked', 'true');
     expect(volume(await save(page))).toBeCloseTo(volume(plain), 0);
     await side(page, 'save', 'model-magnets');

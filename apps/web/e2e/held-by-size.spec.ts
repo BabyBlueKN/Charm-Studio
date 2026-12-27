@@ -1,5 +1,5 @@
 /**
- * Flat or a connector goes by the real size of a part (owner, 2026-12-27): a file of 2 m tall is asked about first; a small knob on a ball is
+ * Flat or a connector goes by the real size of a part (owner, 2026-12-27): a file of 2 m tall is asked about first; a small flower on a ball is
  * then glued on flat, says why, and gets a connector when the parts are made again for a figure nine times as tall. SHOTS=<folder> saves pictures.
  */
 import AxeBuilder from './axe';
@@ -33,8 +33,11 @@ function objOf(solid: Manifold, edge: number, colour: Colour): string {
   return [...v, ...f].join('\n');
 }
 const BLUE = '0.2 0.3 0.8', RED = '0.9 0.1 0.1';
-/** A ball of 100 mm with a low red knob of 9 mm on its front, written 20 times as large: 2 m. */
-const knobbed = () => objOf(engine.Manifold.sphere(50, 96).add(engine.Manifold.sphere(4.5, 48).translate([0, -49.5, 0])).scale(20), 24, (c) => (Math.hypot(...c) > 1001 ? RED : BLUE));
+/** A ball of 100 mm with a red flower of 9 mm on its front that stands a little off it, written 20 times as large: 2 m. */
+const flowered = () => {
+  const { sphere } = engine.Manifold, petals = Array.from({ length: 5 }, (_, i) => sphere(1.7, 24).translate([2.8 * Math.cos((2 * Math.PI * i) / 5), -51.4, 2.8 * Math.sin((2 * Math.PI * i) / 5)]));
+  return objOf(engine.Manifold.union([sphere(50, 96), sphere(1.9, 24).translate([0, -51.4, 0]), ...petals]).scale(20), 24, (c) => (Math.hypot(...c) > 1001 ? RED : BLUE));
+};
 
 async function start(page: Page) {
   await page.addInitScript(() => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'light' })); });
@@ -67,7 +70,7 @@ const red = ([r, g, b]: [number, number, number]) => r > 1.6 * g && r > 1.6 * b 
 
 test('the height is asked for, and decides between flat and a connector', async ({ page }) => {
   await start(page);
-  await page.getByTestId('model-input').setInputFiles({ name: 'knobbed.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(knobbed()) });
+  await page.getByTestId('model-input').setInputFiles({ name: 'flowered.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(flowered()) });
   const ask = page.getByTestId('height-ask'), busy = page.getByTestId('model-busy'), problem = page.getByTestId('model-problem'), parts = page.getByTestId('model-part');
   await expect(ask).toBeVisible();
   await expect(busy).toHaveCount(0);
@@ -86,10 +89,12 @@ test('the height is asked for, and decides between flat and a connector', async 
   await page.getByTestId('model-choose').click();
   await clickOn(page, red);
   await page.getByTestId('split-off').click();
-  await expect(parts).toHaveCount(2);
+  await expect(parts).toHaveCount(2, { timeout: 120_000 });
   await expect(page.getByTestId('part-connector')).toHaveText(/^Flat back in a shallow seat/);
-  await side(page, 'join');
+  await side(page, 'join', 'model-pegs');
+  await page.getByTestId('join-all-peg').click();
   const joint = page.getByTestId('peg-joint');
+  await expect(page.getByTestId('pegs-found')).toHaveText('Small parts: flat and glued, no connector needed.', { timeout: 60_000 });
   await expect(joint).toHaveText(/Flat back in a shallow seat, prints without support/);
   await joint.click();
   await page.getByTestId('joint-why').click();

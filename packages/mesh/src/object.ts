@@ -81,13 +81,13 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   let last: MeshError | undefined;
-  // Along the smooth line first. The first seat that has room is taken; where the parts do not pass the checks with it, the next.
-  for (const smooth of smoothSeam ? [true, false] : [false]) try {
+  // Along the smooth line first, and in the plane of the part before square to its seam. The first seat that has room is taken; where the parts do not pass the checks with it, the next.
+  for (const [smooth, inPlane] of (smoothSeam ? [true, false] : [false]).flatMap((v) => [[v, true], [v, false]] as const)) try {
     return withSolids((own) => {
       const shapes: Shapes = new Map(), backs = backsOf(shapes);
-      let seatsMm = [...sizes.seatsMm];
+      let seatsMm = [...sizes.seatsMm], slopes = sizes.slopes;
       for (;;) {
-        const flat = { ...sizes, seatsMm, small }, cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, 0.37, own, mesh.source, mesh.shown, (stage) => onStage(stage, smooth ? 1 : 2), shapes, null, room, smooth, null, flat);
+        const flat = { ...sizes, seatsMm, slopes, small, inPlane }, cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, 0.37, own, mesh.source, mesh.shown, (stage) => onStage(stage, smooth ? 1 : 2), shapes, null, room, smooth, null, flat);
         try {
           const part = cut(false), made = backs(), rest = cut(true);
           if (made.length !== 1) throw new MeshError('bad-pick', 'What was chosen is not one piece.');
@@ -97,9 +97,11 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
           if (parts.some((p) => p.chosen && parts.some((o) => !o.chosen && heldIn(engine, solid(p.mesh), solid(o.mesh), frame, null)))) throw new MeshError('held', 'Something of the rest is in its way.');
           return { ...part, parts, ...made[0]! };
         } catch (e) {
-          const used = backs()[0]?.seatMm;
-          if (!(e instanceof MeshError) || e.code === 'bad-pick' || used === undefined) throw e;
-          seatsMm = seatsMm.filter((mm) => mm < used);
+          const used = backs()[0];
+          if (!(e instanceof MeshError) || e.code === 'bad-pick' || !used) throw e;
+          // First the same seat with steeper walls, then a shallower one.
+          if (used.slope) [seatsMm, slopes] = [seatsMm.filter((mm) => mm <= used.seatMm), slopes.filter((v) => v < used.slope)];
+          else [seatsMm, slopes] = [seatsMm.filter((mm) => mm < used.seatMm), sizes.slopes];
           if (!seatsMm.length) throw e;
           for (const shape of shapes.values()) delete shape.flat;
         }
@@ -500,7 +502,7 @@ function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, o
   }
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null, flat: (FlatBackSizes & { small: HoldSizes }) | null = null): ObjectCut {
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null, flat: (FlatBackSizes & { small: HoldSizes; inPlane: boolean }) | null = null): ObjectCut {
   const skin = skinOf(model, mine, hollow);
   // Hidden faces of cuts before have no colour, so it does not matter on which side they end.
   if (pull && source) model.source.forEach((s, t) => { if (source[s] !== -1 || !skin.sure[t]) return; skin.sure[t] = 0; skin.areaMm2[skin.island[t]!]! -= triangleArea(model.positions, model.indices, t); });
@@ -533,7 +535,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
       const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); })));
       shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
     }
-    if (flat) shape.flat ??= flatShaft(engine, own, whole, shape.cutter, originalId, flat, flat.small);
+    if (flat) shape.flat ??= flatShaft(engine, own, whole, shape.cutter, originalId, flat, flat.small, flat.inPlane);
     // Their skin is on another part than its colour says, which is what was asked for.
     for (const s of [...(shape.along ?? []), ...((room ? shape.gave : shape.scraped) ?? []), ...(shape.flat?.hidden ?? []).filter((t) => !mine[t])]) skin.sure[s] = 0;
     const back = shape.flat;

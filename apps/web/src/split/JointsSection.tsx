@@ -68,7 +68,7 @@ export function JointsSection() {
       <ConnectorPictures value={kindOfAll(s, joints)} disabled={!!busy} label="Connector for all joints" testId="join-all" onChoose={setAllJoints} />
       {!pegs.on ? <p className="hint">Flat faces, glued as they are.</p> : (
         <>
-          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || 'No place has room for a connector.')}</p>
+          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : 'No place has room for a connector.'))}</p>
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">

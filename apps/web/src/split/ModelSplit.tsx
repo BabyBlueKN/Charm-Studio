@@ -365,7 +365,7 @@ function OtherHeight({ size }: { size: string }) {
       <NumberField label="Height" value={two(otherTall ?? tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={askOtherTall} />
       {otherTall === null ? <p className="hint">{size}</p> : (
         <>
-          <p className="hint" role="status" data-testid="other-height">{!other.length ? 'Every part is held as it is now.' : [names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')} <HelpMark what="making them again">The cuts are made again, so that the gaps stay right. Connectors you chose by hand stay.</HelpMark></p>
+          <p className="hint" role="status" data-testid="other-height">{joined?.now !== now ? 'How each part is held is decided anew for that height.' : !other.length ? 'Every part is held as it is now.' : [names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')} <HelpMark what="making them again">The cuts are made again, so that the gaps stay right. Connectors you chose by hand stay.</HelpMark></p>
           <button type="button" className="btn btn-primary" disabled={!!busy} data-testid="other-height-make" onClick={() => void remakeAt(otherTall)}>Make the parts again at {L.len(otherTall, 1)}</button>
           <button type="button" className="btn" disabled={!!busy} data-testid="other-height-keep" onClick={() => askOtherTall(null)}>Keep {L.len(tallMm, 1)}</button>
         </>

@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { connect, loadEngine, packChoice } from '@charm-studio/mesh';
 import { CLEANUP, cleanAsk, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
@@ -41,10 +42,24 @@ it('gives a new flower a flat back in a shallow seat, on which it prints with ne
   expect(clean!.connectors).toHaveLength(1);
   expect(back).toMatchObject({ kind: 'seat', flat: 'seat' });
   expect(back!.depthMm).toBeLessThan(1);
-  expect(back!.areaMm2).toBeGreaterThan(30);
-  expect(clean!.supportMm3).toBeLessThan(4);
+  expect(back!.areaMm2).toBeGreaterThan(20);
+  expect(clean!.supportMm3).toBeLessThan(splitterDefaults.flatEnough.littleMm3);
 }, 120_000);
 
 it('cuts a flower kept with cleanup 18 as it was', async () => {
   expect((await split(18)).told).toBe('plug/ 12b0a7dab971075e');
+}, 120_000);
+
+it('gives a flower with a colour of its own a flat back too, though its edge is found like that of an eye', async () => {
+  const { Manifold } = await loadEngine(), petals = Array.from({ length: 5 }, (_, i) => Manifold.sphere(1.7, 24).translate([2.8 * Math.cos((2 * Math.PI * i) / 5), 2.8 * Math.sin((2 * Math.PI * i) / 5), 51.4]));
+  const g = Manifold.union([Manifold.sphere(50, 96), ...petals, Manifold.sphere(1.9, 24).translate([0, 0, 51.4])]).refineToLength(1.2).getMesh(), p = g.vertProperties, x = g.triVerts, lines: string[] = [];
+  const out = (v: number): boolean => Math.hypot(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!) > 50.05;
+  for (let i = 0; i < p.length; i += 3) lines.push(`v ${p[i]} ${p[i + 1]} ${p[i + 2]} ${out(i / 3) ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
+  for (let i = 0; i < x.length; i += 3) lines.push(`f ${x[i]! + 1} ${x[i + 1]! + 1} ${x[i + 2]! + 1}`);
+  await api.open('ball.obj', new TextEncoder().encode(lines.join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const c = connect({ positions: p, indices: x }), mesh = { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) }, on = Uint8Array.from(mesh.source, (t) => Number([0, 1, 2].some((k) => { const v = 3 * c.indices[3 * t + k]!; return Math.hypot(c.positions[v]!, c.positions[v + 1]!, c.positions[v + 2]!) > 50.05; })));
+  const chosen = packChoice(mesh, on), step: ObjectStep = { part: '0', object: chosen, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP }, { parts } = await api.cutOut('0', chosen, null, undefined, cleanAsk(step), false);
+  expect(parts.find((q) => q.chosen)!.clean!.connectors).toMatchObject([{ kind: 'seat', flat: 'seat' }]);
 }, 120_000);

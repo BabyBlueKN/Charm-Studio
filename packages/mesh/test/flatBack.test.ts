@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, cutFlatBack, howHeld, sizedBy, type PartSize, loadEngine, MeshError, pegParts, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
-import { movedIn } from '../src/flatBack';
+import { movedIn, planeOf } from '../src/flatBack';
 
 const D = splitterDefaults, sizes = { ...D.flatBack, gapMm: D.pegs.gapMm };
 let engine: Engine;
@@ -50,7 +50,7 @@ describe('the flat back of a small part', () => {
     const { model, chosen } = flowerModel(), cut = sound(model, chosen);
     expect(cut.way[2]).toBeGreaterThan(0.999);
     // It touches the head in a spot of some 10 mm2; it lies on the plate with most of what it covers.
-    expect(cut.backMm2).toBeGreaterThan(0.6 * cut.footMm2);
+    expect(cut.backMm2).toBeGreaterThan(0.4 * cut.footMm2);
     expect(cut.up.supportMm3).toBeLessThan(D.flatEnough.littleMm3);
     expect(cut.seatMm).toBeGreaterThan(0);
     expect(cut.sits).toBeGreaterThan(D.flatEnough.sits);
@@ -59,11 +59,29 @@ describe('the flat back of a small part', () => {
     expect(hole.subtract(covers).area()).toBeLessThan(0.1);
   });
 
+  it('lets the wall under the petals go in at 45 degrees as it goes down, and no flatter, so that it lies in their shadow', () => {
+    const { model, chosen } = flowerModel(), cut = cutFlatBack(engine, model, chosen, sizes, D.heldBy), plain = cutFlatBack(engine, model, chosen, { ...sizes, slopes: [0] }, D.heldBy);
+    expect([cut.slope, plain.slope]).toEqual([1, 0]);
+    const part = solidOf(cut.parts[0]!.mesh), low = part.boundingBox().min[2], at = (h: number): ReturnType<typeof part.slice> => part.slice(low + h);
+    // Narrow at the plate, and wider by no more than it goes up.
+    expect(at(0.9).area()).toBeLessThan(0.8 * solidOf(plain.parts[0]!.mesh).slice(low + 0.9).area());
+    for (let h = 0.4; h < 2; h += 0.2) expect(at(h + 0.2).subtract(at(h).offset(0.24, 'Round')).area()).toBeLessThan(0.6);
+  });
+
+  it('finds the plane that a part lies in, and tells what is flat from what is not', () => {
+    const lean = (12 * Math.PI) / 180, at = (m: Manifold): ReturnType<typeof planeOf> => planeOf(partOf(m.rotate([0, 12, 0]).translate([3, 4, 5])), [0, 0, 1]), disc = at(engine.Manifold.cylinder(1.2, 5, 5, 48));
+    expect(disc.way[0]).toBeCloseTo(Math.sin(lean), 3);
+    expect(disc.way[2]).toBeCloseTo(Math.cos(lean), 3);
+    expect(disc.thin).toBeLessThan(D.flatBack.ownPlane.thin);
+    expect(at(engine.Manifold.sphere(3, 32)).thin).toBeGreaterThan(D.flatBack.ownPlane.thin);
+  });
+
   it('goes on one way only: turned by half a petal it does not go into its seat', () => {
     const { model, chosen } = flowerModel(), { parts: [part, rest] } = cutFlatBack(engine, model, chosen, sizes, D.heldBy);
-    expect(solidOf(part!.mesh).rotate([0, 0, 36]).intersect(solidOf(rest!.mesh)).volume()).toBeGreaterThan(1);
-    // By a fifth of a turn this one, with five petals alike, fits again.
-    expect(solidOf(part!.mesh).rotate([0, 0, 72]).intersect(solidOf(rest!.mesh)).volume()).toBeLessThan(0.05);
+    const meet = (deg: number): number => solidOf(part!.mesh).rotate([0, 0, deg]).intersect(solidOf(rest!.mesh)).volume();
+    expect(meet(36)).toBeGreaterThan(4);
+    // By a fifth of a turn this one, with five petals nearly alike, fits again but for the corners of their triangles.
+    expect(meet(72)).toBeLessThan(0.1 * meet(36));
   });
 
   it('lays a button on a skirt flat, square to the slope it sits on', () => {

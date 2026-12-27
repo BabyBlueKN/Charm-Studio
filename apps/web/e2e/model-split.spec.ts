@@ -917,7 +917,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('peg-smaller')).toContainText(/20(\.0)? mm wide does not fit here/);
     // Round pins, part of one of the two; undone and made again.
     await page.getByTestId('join-one-pin').click();
-    await expect(first).toContainText(/round pins?, .* wide · set for this joint/);
+    await expect(first).toContainText(/round pins?, .* wide.* · set for this joint/);
     await page.getByTestId('undo').click();
     await expect(first).toContainText(/square peg/);
     await page.getByTestId('redo').click();
