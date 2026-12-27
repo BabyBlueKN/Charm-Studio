@@ -17,6 +17,17 @@ const addSet = (page: Page, name = 'Bar') => page.evaluate((name) => {
   const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
   w.actions.setSelection([w.commands.addCookieSet(w.docStore, { name, artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } }).stampId]);
 }, name);
+/** Wait until the shapes are made and the parts have stopped moving, so that each edit is one undo step. */
+const placed = (page: Page) => page.evaluate(async () => {
+  const w = window.__charmStudio as unknown as { docStore: { project: unknown }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { resultsProject: unknown; project: unknown } } };
+  for (let quiet = 0, last = w.docStore.project; quiet < 5;) {
+    await w.kernel.whenIdle();
+    await new Promise((r) => setTimeout(r, 100));
+    const s = w.useApp.getState();
+    quiet = w.docStore.project === last && s.resultsProject === s.project ? quiet + 1 : 0;
+    last = w.docStore.project;
+  }
+});
 /** A tetrahedron, 30 mm high. */
 const STL = `solid t\n${[[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${[[0, 0, 0], [0, 20, 0], [20, 0, 0], [5, 5, 30]][i]!.join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid t\n`;
 /** Hold a file over the window, or let go of it there. */
@@ -138,10 +149,14 @@ test('2D and Split come with a stamp and go with it; with two stamps the 2D view
   await start(page);
   await id(page, 'start-box').click();
   await expect(id(page, 'view-switch')).toHaveCount(0);
+  // Each part has its place before the next comes: otherwise "Make room" is an undo step of its own (see settleAndMakeRoom), and two undos leave a set.
+  await placed(page);
   await addSet(page);
   await id(page, 'view-2d').click();
   await expect(id(page, 'artwork-canvas')).toBeVisible();
+  await placed(page);
   await addSet(page, 'Second');
+  await placed(page);
   await page.evaluate(() => (window.__charmStudio as unknown as { actions: { setSelection: (i: string[]) => void } }).actions.setSelection([]));
   await expect(id(page, 'artwork-choose')).toHaveCount(2);
   await id(page, 'artwork-choose').last().click();
