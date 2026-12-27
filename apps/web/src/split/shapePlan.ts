@@ -26,6 +26,8 @@ export interface ShapePlanSizes {
   stray: { halfMm: number; mostMm2: number; border: number };
   /** Two tones of one colour that meet in a groove are two things: each with this share of the part and of the figure, and this much of the line in the groove. */
   tones: { share: number; ofAll: number; fold: number };
+  /** So many small things of one colour on the same part, none so many times as large as another, are its trim, and worth this. */
+  row: { least: number; times: number; worth: number };
   /** A small thing with this much of its skin right behind something else, within so many mm, is not seen: it stays on what it lies on. */
   hidden: { farMm: number; share: number };
   /** The line round a mouth may move so far, mm. */
@@ -60,7 +62,7 @@ export interface ShapePart { pieces: number[]; name: string; mm2: number; small:
 
 export const LEAST_PARTS = 2;
 const closes = (q: Piece): number => 1 - Math.hypot(...q.n) / 2 / (q.mm2 || 1);
-const longest = (q: Piece): [number, number] => [...q.beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
+const longest = (q: Pick<Piece, 'beside'>): [number, number] => [...q.beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0];
 const round = (q: Piece): number => [...q.beside.values()].reduce((a, b) => a + b, 0);
 
 /** The skin, the colours, the place and the neighbours of each piece. */
@@ -166,6 +168,10 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   // Bits seen from nowhere, skin under hair, are no parts of their own.
   const tree = new TriTree(p, mesh.indices);
   pieces.forEach((q, i) => { if (q.small && q.mm2 && q.worth > 0.02 && !q.name && hidden(mesh, tree, split.of, i, sizes.hidden.farMm * mm) > sizes.hidden.share) q.worth = 0.02; });
+  // Many alike in a row on one thing, buttons or beads, are its trim: parts only when more are asked for.
+  const row = pieces.map((q, i) => (i && q.small && q.mm2 && !q.name && !split.cuts[i - base.length] ? { on: longest(q)[0], colour: longest({ beside: q.by })[0], mm2: q.mm2 } : null));
+  const alike = row.map((a) => (a ? row.filter((b) => b && b.on === a.on && b.colour === a.colour && Math.max(a.mm2, b.mm2) < sizes.row.times * Math.min(a.mm2, b.mm2)).length : 0));
+  pieces.forEach((q, i) => { if (alike[i]! >= sizes.row.least) q.worth = Math.min(q.worth, sizes.row.worth); });
   // An arm hole of each arm, when two came apart.
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 

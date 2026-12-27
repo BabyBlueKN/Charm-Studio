@@ -55,6 +55,12 @@ describe.each(['round', 'tall'] as const)('the %s doll', (look) => {
   });
 });
 
+it('leaves a row of buttons on the skirt, and takes them off when more parts are asked for', async () => {
+  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, buttons: true }), plan = planOf(doll), few = planAt(plan, plan.figure.natural).items, many = planAt(plan, plan.figure.most).items;
+  expect(few.map((i) => i.name).sort()).toEqual(made.tall.names.slice().sort());
+  expect(many.length).toBeGreaterThanOrEqual(few.length + 8);
+});
+
 describe('changes by hand', () => {
   it('leaves kept parts exactly as they are at every number of parts', () => {
     const { plan } = made.tall, { items, levels } = planAt(plan, plan.figure.natural), k = items.findIndex((i) => i.name === 'Bodice'), j = items.findIndex((i) => i.name === 'Left eye'), list = had(items, [k], [j]);
