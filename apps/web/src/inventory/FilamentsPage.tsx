@@ -1,6 +1,6 @@
 /** Inventory, Filaments (W-71): what someone has at home, with brand, colour, rolls and grams left, and the ways to add to it. The list is Filaments.csv; stock.ts keeps it. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, Download, FileUp, ImagePlus, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
+import { BookOpen, Bot, ChevronDown, Download, FileUp, ImagePlus, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { downloadBytes } from '@charm-studio/io';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
@@ -11,6 +11,7 @@ import { FilamentPicker } from '../ui/FilamentPicker';
 import { HelpMark } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { SharedLine } from '../ui/SharedLine';
+import { useAssistant } from './assistant';
 import { CheckTable } from './CheckTable';
 import { Draft, Fields, GramsLeft, Rolls } from './Fields';
 import { decodeText } from './csv';
@@ -25,6 +26,7 @@ import { Done, WaitingAll } from './SavedPrints';
 import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
 import { addRows, removeRow, setRow, takeBack, takeList, useStock, type Row } from './stock';
 import { writeTable } from './table';
+import { WithAssistant } from './WithAssistant';
 
 const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** PLA is always on top (owner, 2026-12-24). */
@@ -41,6 +43,12 @@ export function FilamentsPage() {
   const letGo = (): void => { cuts.current.forEach((c) => URL.revokeObjectURL(c)); cuts.current = []; };
   const setReading = (r: Reading | null): void => { letGo(); cuts.current = r?.rows.flatMap((x) => x.cut || []) ?? []; setPictures(NONE); setNow(r); };
   useEffect(() => { void loadCatalog(); return () => { letGo(); show('list'); tell(null); }; }, []);  
+  // What an assistant proposes opens here to check, but never over another table.
+  const proposed = useAssistant((s) => s.proposed);
+  useEffect(() => {
+    if (proposed && !reading) { setReading(proposed); useAssistant.setState({ proposed: null, page: 'checking' }); } else useAssistant.setState({ page: reading ? 'checking' : 'open' });
+  }, [proposed, reading]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => useAssistant.setState({ page: 'closed' }), []);
   // A picture can be dropped or pasted anywhere here, but not over a table that is being checked.
   useEffect(() => {
     if (reading) return;
@@ -80,6 +88,7 @@ export function FilamentsPage() {
   if (failed) return <p className="hint">The list of filaments did not load. Reload the page to try again.</p>;
   if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(items) => add(items, reading.stock, reading.mark)} />;
   if (view === 'picture') return <FromPicture first={pictures} onRead={setReading} onBack={back} />;
+  if (view === 'assistant') return <WithAssistant onBack={back} />;
   if (view === 'text') return <FromText onRead={setReading} onBack={back} />;
   if (view === 'free') return <ByHand onAdd={(f) => add([f], false)} onBack={back} />;
   if (view === 'catalogue') return (
@@ -131,6 +140,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [
       { label: 'From a picture', hint: 'An order, a receipt or a label', icon: ImagePlus, testId: 'add-picture', run: () => show('picture') },
       { label: 'From a list', hint: 'Paste an order, or one filament on each line', icon: ListPlus, testId: 'add-text', run: () => show('text') },
+      { label: 'With Claude or Codex', hint: 'It reads an order for you, and you check it', icon: Bot, testId: 'add-assistant', run: () => show('assistant') },
       { label: 'By hand', hint: 'Choose it from the catalogue, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
       'separator',
       { label: 'Open a CSV', hint: 'A list from Excel or another program', icon: FileUp, testId: 'open-csv', run: () => file.current?.click() },

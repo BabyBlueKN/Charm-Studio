@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline';
 import { fields, schema } from '../apps/web/src/ai/contract.ts';
 import { designInstructions, designSchema } from '../apps/web/src/ai/designContract.ts';
 import { isSplitTool, splitTools } from '../apps/web/src/ai/splitContract.ts';
+import { isStockTool, stockTools } from '../apps/web/src/ai/stockContract.ts';
 
 import { loadSecrets } from './mcp-secrets.mjs';
 
@@ -24,18 +25,23 @@ const tools = [
   { name: 'set_dimensions', description: 'Submit one dimension proposal for manual review using the inspected ticket. Millimetres and degrees.', inputSchema: spec },
   { name: 'edit_design', description: 'When the shared selection has kind "design": submit one set of artwork piece edits using the inspected ticket. ' + designInstructions, inputSchema: design },
   ...splitTools,
+  ...stockTools,
 ];
-/** A step or a question for the 3D Splitter: the app answers in words, and with pictures if the user allows them. */
-async function splitter(name, args) {
+const AWAY = {
+  __charm_splitter: 'The 3D Splitter is not connected. Ask the user to open a model in the 3D Splitter and turn on "Let Claude or Codex work on this model".',
+  __charm_inventory: 'The Inventory is not connected. Ask the user to open Inventory, "Add filaments", "With Claude or Codex", and turn it on.',
+};
+/** A question for the 3D Splitter or the Inventory: the app answers in words, and with pictures if the user allows them. */
+async function inApp(path, name, args) {
   let response;
   try {
-    response = await fetch('http://127.0.0.1:4173/__charm_splitter', {
+    response = await fetch(`http://127.0.0.1:4173/${path}`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(59_000),
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, args }),
     });
   } catch { /* Offline */ }
   if (!response?.ok) {
-    const why = { 409: 'The 3D Splitter is not connected. Ask the user to open a model in the 3D Splitter and turn on "Let Claude or Codex work on this model".', 429: 'Another request is still being answered. Try again in a moment.', 504: 'The app did not answer in time. Call splitter_state.' };
+    const why = { 409: AWAY[path], 429: 'Another request is still being answered. Try again in a moment.', 504: `The app did not answer in time.${path === '__charm_splitter' ? ' Call splitter_state.' : ''}` };
     return { isError: true, content: [{ type: 'text', text: why[response?.status] ?? 'Charm Studio is not running with its link. Ask the user to start it with "npm run mcp".' }] };
   }
   const { ok, text, pictures = [] } = await response.json();
@@ -68,7 +74,8 @@ for await (const line of input) {
     } else if (method === 'ping') result({});
     else if (!initialized && !modern) send({ error: { code: -32600, message: 'Initialize first' } });
     else if (method === 'tools/list') result({ ...fresh, tools });
-    else if (method === 'tools/call' && isSplitTool(params.name)) result(await splitter(params.name, params.arguments));
+    else if (method === 'tools/call' && isSplitTool(params.name)) result(await inApp('__charm_splitter', params.name, params.arguments));
+    else if (method === 'tools/call' && isStockTool(params.name)) result(await inApp('__charm_inventory', params.name, params.arguments));
     else if (method === 'tools/call' && tools.some((t) => t.name === params.name)) {
       let response;
       try {

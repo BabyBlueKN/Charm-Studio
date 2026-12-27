@@ -62,6 +62,15 @@ Five tools: `splitter_state`, `splitter_colours`, `splitter_views`, `splitter_st
 - Prices and stock come from the assistant's own look at the web. Charm Studio does not check them, and says so.
 - An answer comes within 40 s. A longer step goes on, and `splitter_state` waits for it. One window and one request at a time (`apps/web/splitterBridge.ts`).
 
+## The Inventory
+
+In the window that `npm run mcp` opened, choose **Inventory**, **Add filaments**, **With Claude or Codex** and turn it on. Two tools (`apps/web/src/ai/stockContract.ts`):
+
+- `filament_list` reads brand, product, material, colour, rolls and grams left. Prices, shops, days and notes are not in it.
+- `filament_propose` proposes filaments to add, or the grams that are left. The rows open in the table "Check before adding". What the assistant marks as unsure, and what is not in the catalogue, is marked and not chosen. Only the button there changes the list. A second proposal is refused until the first is checked.
+
+An order in a picture goes into the chat of the assistant, so to its provider. Charm Studio does not send it. The app on the owner's own address (`npm run host`) has no assistant on purpose, so this window keeps a list of its own; save it as a CSV and open it there.
+
 ## Second opinion
 
 Before applying a provider proposal, specify a model for the other provider and choose Review. This sends the original dimensions, proposed changes, measured draft bounds, volume, kernel measurements and up to five warning codes. The reviewer has no tools and cannot apply a change. Review is limited to dimensional evidence. It does not inspect rendered artwork.
