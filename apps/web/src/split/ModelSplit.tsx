@@ -12,7 +12,7 @@ import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, askOtherTall, cutsAt, remakeAt, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
@@ -35,6 +35,7 @@ import { useTouchView } from './TouchPanel';
 import { SixViews } from './SixViews';
 import { ConnectorPictures } from './Connectors';
 import { JointsSection } from './JointsSection';
+import { heldOtherwise } from './heldWords';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 
@@ -67,6 +68,7 @@ export function ModelSplit() {
           <button type="button" className="icon-btn place-back" onClick={leaveModel} title="Back to the start" aria-label="Back" data-testid="model-back"><ArrowLeft aria-hidden /></button>
           {!opening && <Steps />}
         </div>
+        {!opening && <HeightAsk />}
         {!opening && (
           <>
             <PartsList />
@@ -341,16 +343,47 @@ function Problem() {
   );
 }
 
+/** One line that asks for the height when the file does not say one that can be right: which connector a part gets goes by its real size. */
+function HeightAsk() {
+  const { heightSure, heightAsked, now, tallMm, busy } = useModel();
+  const [typed, setTyped] = useState<number | null>(null);
+  if (heightSure || now.cuts.length) return null;
+  return (
+    <div className={`simple-line height-ask${heightAsked ? ' asked' : ''}`} data-testid="height-ask">
+      <NumberField label="How tall will it be printed?" value={two(typed ?? tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="height-ask-mm" onCommit={setTyped} />
+      <button type="button" className="btn btn-primary" disabled={!!busy} data-testid="height-ask-ok" onClick={() => void sayHeight(typed ?? tallMm).then(() => setTyped(null))}>OK</button>
+    </div>
+  );
+}
+/** Another height for a model that is split: which parts would be held in another way, and making them again. */
+function OtherHeight({ size }: { size: string }) {
+  const L = useLengths(), s = useModel(), { tallMm, otherTall, busy, joined, now, pegs } = s;
+  const mine = joined?.now === now ? joined.joints : [], other = otherTall === null ? [] : heldOtherwise(mine, otherTall / tallMm, (j) => !!pegs.joints?.[jointKey(...j.between)]);
+  const names = (flat: boolean): string => other.filter((o) => o.flat === flat).map((o) => partNamed(s, now.parts.find((p) => p.key === o.part)!)).join(', ');
+  return (
+    <>
+      <NumberField label="Height" value={two(otherTall ?? tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={askOtherTall} />
+      {otherTall === null ? <p className="hint">{size}</p> : (
+        <>
+          <p className="hint" role="status" data-testid="other-height">{!other.length ? 'Every part is held as it is now.' : [names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')} <HelpMark what="making them again">The cuts are made again, so that the gaps stay right. Connectors you chose by hand stay.</HelpMark></p>
+          <button type="button" className="btn btn-primary" disabled={!!busy} data-testid="other-height-make" onClick={() => void remakeAt(otherTall)}>Make the parts again at {L.len(otherTall, 1)}</button>
+          <button type="button" className="btn" disabled={!!busy} data-testid="other-height-keep" onClick={() => askOtherTall(null)}>Keep {L.len(tallMm, 1)}</button>
+        </>
+      )}
+    </>
+  );
+}
+
 function SizeSection() {
   const L = useLengths();
-  const { info, tallMm, turns, now, busy } = useModel();
+  const { info, tallMm, turns, now, busy, rest } = useModel();
   if (!info) return null;
   const high = info.size[turns % 2 ? 1 : 2], deep = info.size[turns % 2 ? 2 : 1], k = tallMm / high;
   const only = now.cuts.length && now.parts.length === 1 ? now.parts[0]! : null; // a base makes it lower
   const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [info.size[0] * k, deep * k, tallMm], 1);
   return (
     <Section kind="size" title="Size" id="model-size" hint={size}>
-      {now.cuts.length > 0 ? <p className="hint">It is {size}. {uncutSteps(now.cuts) ? 'Undo the changes' : 'Undo the cuts'} to change that.</p> : (
+      {now.cuts.length > 0 ? (cutsAt({ now, rest, tallMm }, tallMm) ? <OtherHeight size={size} /> : <p className="hint">It is {size}. {uncutSteps(now.cuts) ? 'Undo the changes' : 'Undo the cuts'} to change that.</p>) : (
         <>
           <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
           <div className="simple-line">

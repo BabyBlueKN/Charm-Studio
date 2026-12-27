@@ -17,13 +17,17 @@ export const inventoryDefaults = {
 } as const;
 
 /**
- * What counts as a small part, which gets a flat back and no peg or pin of its own (packages/mesh/src/flatBack.ts; owner, 2026-12-27, after a
- * figure of 100 mm was printed whose flowers, 9 mm wide, stood on a peg and a support holder). All of it has to be so: it covers at most
- * `mostFootMm2`, is at most `mostHighMm` high and `mostSlender` times as high as what it covers is wide, and has at most `mostShare` of the
- * volume of the model. Six real figures of 90 to 110 mm: flowers cover 54 to 78 mm2 and are 0.5 times as high as wide, a gem 8 to 12 mm2;
- * a sleeve is 9.5 mm high, an arm 3 times as high as wide. NOT TESTED in print: only the flowers with the peg were printed.
+ * When a part is glued on flat and when it gets a connector (packages/mesh/src/howHeld.ts; owner, 2026-12-27, after a figure of 100 mm was
+ * printed whose flowers, 9 mm wide, stood on a peg and a support holder: small parts are "typically between 10 to 15mm on a small figure",
+ * and on a figure of 150 cm the same part is not small). It goes by the size at which the part is printed. NOT TESTED in print, but for the flowers with the peg.
+ * - `smallMm`: the owner's 15 mm. `mostHighMm`: flowers stand out 3 to 5 mm, a sleeve that needs its peg 9.5 mm.
+ * - `mostSlender`: flowers are 0.5 to 0.6 times as high as wide, a small hand cut at the wrist 1, an arm 3.
+ * - `betweenMm`: twice the small size; wider than that a part has room for a peg of 4 mm and more, and glue alone does not line it up.
+ * - `lightG`: 3 g, a flower of 24 mm. Heavier ones are held while the glue sets, which a peg does. `lowShare`: `mostHighMm` / `smallMm`, so that the
+ *   choice never goes back when a model is made larger. `faceShare`: on less than about a third of itself a part rocks.
+ * - `gPerMm3`: PLA, printed solid. `growMm`: up to this width connectors are as they were tried on figures of about 100 mm; above it they grow with the part.
  */
-const SMALL_PART = { mostFootMm2: 150, mostHighMm: 8, mostSlender: 0.75, mostShare: 0.03 } as const;
+const HELD_BY = { smallMm: 15, mostHighMm: 8, mostSlender: 0.75, betweenMm: 30, lightG: 3, lowShare: 0.53, faceShare: 0.35, mostShare: 0.03, gPerMm3: 0.00124, growMm: 100 } as const;
 
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
@@ -69,6 +73,8 @@ const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [
 export const splitterDefaults = {
   /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
+  /** A height in a file between these is taken as the one to print at. Any other, or a guess, is asked for before connectors are chosen, since these go by the real size (owner, 2026-12-27). */
+  likelyHeightMm: [20, 400] as const,
   heightRangeMm: [5, 2000] as const,
   /** How long a cut has to stay still before its places are looked for. */
   lookAfterMs: 40,
@@ -110,8 +116,8 @@ export const splitterDefaults = {
    * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
    */
   pegs: {
-    /** From layout 9 a part this small takes no peg or pin by itself: it is glued on flat. */
-    glued: SMALL_PART,
+    /** From layout 9 a part that is small at its printed size takes no peg or pin by itself: it is glued on flat. */
+    glued: HELD_BY,
     /** Widths to choose from, the widest that fits first. */
     widthsMm: [6, 5, 4, 3] as const,
     /** How deep a peg goes into each part, times its width: the longest that fits first. */
@@ -547,7 +553,7 @@ export const splitterDefaults = {
     ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
-  smallPart: SMALL_PART,
+  heldBy: HELD_BY,
   /**
    * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 19). The seat is two layers of
    * 0.2 mm deep at least, or there is none; the gap is that of the pegs. The rim is wider than the gap, so that the hole does not show.

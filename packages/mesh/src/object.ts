@@ -8,7 +8,8 @@ import { around, concat, prepare, read, type Local, type Own, type Piece } from 
 import { findBodies, roundingOf } from './bodies';
 import { wayOut } from './choice';
 import { isFatal, withSolids, type Engine } from './engine';
-import { flatShaft, type FlatBack, type FlatBackSizes, type FlatShaft, type SmallSizes } from './flatBack';
+import { flatShaft, type FlatBack, type FlatBackSizes, type FlatShaft } from './flatBack';
+import type { HoldSizes } from './howHeld';
 import { heldIn } from './cleanSplit';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
@@ -76,7 +77,7 @@ export interface FlatCutOut extends ObjectCut, FlatBack {}
  * A small part cut off along its own edge as by `cutObject`, but with a flat back (`flatBack.ts`): where the rest has room, in a shallow seat
  * of its own outline. Throws where it is no small part, or where no such back passes the same checks as `cutObject`.
  */
-export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: FlatBackSizes, small: SmallSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, smoothSeam = false): FlatCutOut {
+export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: FlatBackSizes, small: HoldSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, smoothSeam = false): FlatCutOut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   let last: MeshError | undefined;
@@ -499,7 +500,7 @@ function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, o
   }
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null, flat: (FlatBackSizes & { small: SmallSizes }) | null = null): ObjectCut {
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null, flat: (FlatBackSizes & { small: HoldSizes }) | null = null): ObjectCut {
   const skin = skinOf(model, mine, hollow);
   // Hidden faces of cuts before have no colour, so it does not matter on which side they end.
   if (pull && source) model.source.forEach((s, t) => { if (source[s] !== -1 || !skin.sure[t]) return; skin.sure[t] = 0; skin.areaMm2[skin.island[t]!]! -= triangleArea(model.positions, model.indices, t); });

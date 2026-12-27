@@ -6,11 +6,12 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { HEIGHT_FIRST, remakeAt, sayHeight, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
 const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], picture: {} as PartData['picture'] });
+import { CLEANUP, PEG_LAYOUT } from './recipe';
 // Blue is the body; then red, green, black, and the eyes (shown white).
 const groups = [{ rgb: [40, 90, 220], object: 'blue' }, { rgb: [220, 40, 40], object: 'red' }, { rgb: [40, 200, 60], object: 'green' }, { rgb: [10, 10, 10], object: 'black' }, { rgb: [250, 250, 250], object: 'eyes', whole: true as const }];
 
@@ -583,5 +584,55 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
   it('goes on without them when there are none, or when they could not be looked for', async () => {
     expect(await asks(true, async () => [])).toEqual(['plan 0']);
     expect(await asks(true, async () => { throw new Error('No room.'); })).toEqual(['plan 0']);
+  });
+});
+
+describe('the height that connectors go by', () => {
+  const said: string[] = [];
+  beforeEach(() => {
+    vi.stubGlobal('window', globalThis);
+    vi.useFakeTimers();
+    said.length = 0;
+    workerForTest({
+      settle: async (k: number) => { said.push(`settle ${k}`); return data('0'); },
+      check: async () => ({ ready: true }), rough: async () => ({ places: [], triangles: [], roughMm: [] }),
+      cutOut: async (key: string, object: string, ...more: unknown[]) => { said.push(`cut ${object} ${(more[2] as { cleanup: number }).cleanup}`); if (object === 'fails') throw new Error('It is too thin.'); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), chosen: false, out: null }], blocked: false }; },
+      plan: async () => { said.push('plan'); return { items: [{ chosen: true, kind: 'colour', name: 'Eye', object: 'eye' }], straight: false }; },
+      forget: async () => undefined, prepare: async () => undefined,
+    } as never);
+    useModel.setState({ phase: 'open', inView: true, busy: null, problem: null, health: { ready: true } as never, plan: null, tallMm: 150, turns: 0, info: { size: [50, 50, 100], up: 'z', unitMm: 1 } as never, now: { parts: [{ ...(data('0') as never as ModelPart), way: [0, 0, 0], number: 1 }], cuts: [] }, past: [], future: [], rest: [], names: {}, heightSure: false, heightAsked: false, otherTall: null });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); useModel.setState({ heightSure: true }); });
+  const step = (object: string, part = '0'): never => ({ part, object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 16, made: [1, 2] }) as never;
+
+  it('is asked for before parts are planned, and the plan goes on once it is known', async () => {
+    const plate = { widthMm: 200, depthMm: 200, heightMm: 200 } as never;
+    await planParts(8, plate);
+    expect(useModel.getState()).toMatchObject({ heightAsked: true, problem: HEIGHT_FIRST });
+    expect(said).toEqual([]);
+    await sayHeight(150);
+    expect(useModel.getState()).toMatchObject({ heightSure: true, heightAsked: false, problem: null });
+    await planParts(8, plate);
+    expect(said).toContain('plan');
+  });
+  it('makes the parts again at another height with connectors chosen anew, and keeps those chosen by hand', async () => {
+    const hand = { '0.1|0.2': { mode: 'on' } } as never;
+    useModel.setState((s) => ({ now: { ...s.now, cuts: [step('flower')] }, pegs: { ...s.pegs, layout: 8, joints: hand } }));
+    await remakeAt(300);
+    expect(said).toEqual(['settle 3', `cut flower ${CLEANUP}`]);
+    expect(useModel.getState()).toMatchObject({ tallMm: 300, busy: null, problem: null, otherTall: null, pegs: { layout: PEG_LAYOUT, joints: hand } });
+    expect(useModel.getState().now.cuts).toHaveLength(1);
+  });
+  it('says so when a cut cannot be made at that height, and keeps it', async () => {
+    useModel.setState((s) => ({ now: { ...s.now, cuts: [step('fails'), step('next', '0.2')] } }));
+    await remakeAt(300);
+    expect(useModel.getState().problem).toContain('At this height cut 1 of 2 could not be made again: It is too thin.');
+    expect(useModel.getState().rest).toHaveLength(2);
+  });
+  it('leaves a model alone whose cuts belong to their size', async () => {
+    useModel.setState((s) => ({ now: { ...s.now, cuts: [{ part: '0', repair: { places: [0], aroundMm: 2, fit: false } }] as never } }));
+    await remakeAt(300);
+    expect(said).toEqual([]);
+    expect(useModel.getState().tallMm).toBe(150);
   });
 });

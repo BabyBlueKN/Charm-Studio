@@ -327,3 +327,6 @@
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }
+/* The one question before connectors are chosen: how tall it will be printed. */
+.height-ask { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.height-ask.asked { box-shadow: inset 3px 0 0 var(--accent); }

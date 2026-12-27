@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, cutFlatBack, isSmall, loadEngine, MeshError, pegParts, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutAtPlane, cutFlatBack, howHeld, sizedBy, type PartSize, loadEngine, MeshError, pegParts, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { movedIn } from '../src/flatBack';
 
@@ -20,14 +20,14 @@ const meets = (part: TriMesh, rest: TriMesh, way: Vec3, by: number): number => s
 
 const HEAD = 20;
 /** A head with a flower on it, 9 mm wide, that stands a little off it: five round petals and a middle. It touches the head only in the middle. */
-function flower(): { model: Part; chosen: Uint8Array } {
+function flowerModel(): { model: Part; chosen: Uint8Array } {
   const petal = engine.Manifold.sphere(1.7, 24), petals = Array.from({ length: 5 }, (_, i) => { const a = (2 * Math.PI * i) / 5; return petal.translate([2.8 * Math.cos(a), 2.8 * Math.sin(a), HEAD + 1.4]); });
   const model = partOf(engine.Manifold.union([engine.Manifold.sphere(HEAD, 96), ...petals, engine.Manifold.sphere(1.9, 24).translate([0, 0, HEAD + 1.4])]));
   return { model, chosen: on(model, (c) => far(c) > HEAD + 0.02) };
 }
 /** Everything a small part with a flat back has to be. */
 function sound(model: Part, chosen: Uint8Array): ReturnType<typeof cutFlatBack> & { up: ReturnType<typeof wayOf> } {
-  const cut = cutFlatBack(engine, model, chosen, sizes, D.smallPart), [part, rest] = cut.parts;
+  const cut = cutFlatBack(engine, model, chosen, sizes, D.heldBy), [part, rest] = cut.parts;
   expect(cut.parts).toHaveLength(2);
   expect(part!.chosen).toBe(true);
   expect(cut.gates.passed).toBe(true);
@@ -47,7 +47,7 @@ function sound(model: Part, chosen: Uint8Array): ReturnType<typeof cutFlatBack> 
 
 describe('the flat back of a small part', () => {
   it('lays a flower on a curved head flat: a back under its petals too, in a shallow seat, and nothing to support', () => {
-    const { model, chosen } = flower(), cut = sound(model, chosen);
+    const { model, chosen } = flowerModel(), cut = sound(model, chosen);
     expect(cut.way[2]).toBeGreaterThan(0.999);
     // It touches the head in a spot of some 10 mm2; it lies on the plate with most of what it covers.
     expect(cut.backMm2).toBeGreaterThan(0.6 * cut.footMm2);
@@ -60,7 +60,7 @@ describe('the flat back of a small part', () => {
   });
 
   it('goes on one way only: turned by half a petal it does not go into its seat', () => {
-    const { model, chosen } = flower(), { parts: [part, rest] } = cutFlatBack(engine, model, chosen, sizes, D.smallPart);
+    const { model, chosen } = flowerModel(), { parts: [part, rest] } = cutFlatBack(engine, model, chosen, sizes, D.heldBy);
     expect(solidOf(part!.mesh).rotate([0, 0, 36]).intersect(solidOf(rest!.mesh)).volume()).toBeGreaterThan(1);
     // By a fifth of a turn this one, with five petals alike, fits again.
     expect(solidOf(part!.mesh).rotate([0, 0, 72]).intersect(solidOf(rest!.mesh)).volume()).toBeLessThan(0.05);
@@ -89,14 +89,10 @@ describe('the flat back of a small part', () => {
 
   it('takes no arm, no ring and nothing large for a small part', () => {
     const body = engine.Manifold.cube([30, 30, 40], true), arm = partOf(body.add(engine.Manifold.cylinder(18, 4, 4, 48).rotate([0, 90, 0]).translate([14, 0, 0])));
-    const refused = (m: Part, is: (c: Vec3) => boolean): string => { try { cutFlatBack(engine, m, on(m, is), sizes, D.smallPart); } catch (e) { if (e instanceof MeshError) return e.code; } return 'cut'; };
+    const refused = (m: Part, is: (c: Vec3) => boolean): string => { try { cutFlatBack(engine, m, on(m, is), sizes, D.heldBy); } catch (e) { if (e instanceof MeshError) return e.code; } return 'cut'; };
     expect(refused(arm, (c) => c[0] > 15.01)).toBe('bad-pick');
     const band = partOf(engine.Manifold.cylinder(40, 4, 4, 64).add(engine.Manifold.cylinder(3, 5, 5, 64).translate([0, 0, 20])));
     expect(refused(band, (c) => c[2] > 19.99 && c[2] < 23.01 && Math.hypot(c[0], c[1]) > 4.02)).not.toBe('cut');
-    // As measured on real figures of 90 to 110 mm: flowers and a gem are small, sleeves, arms and heads are not.
-    const small = (footMm2: number, highMm: number, share = 0.005): boolean => isSmall({ footMm2, highMm, share }, D.smallPart);
-    expect([small(65, 3.9), small(78, 2.9), small(8, 0.8), small(12, 2)]).toEqual([true, true, true, true]);
-    expect([small(95, 9.5), small(30, 16.5), small(466, 15.6), small(50, 7), small(100, 5, 0.2)]).toEqual([false, false, false, false, false]);
   });
 
   it('draws an outline further in and out with its points in order, and says so where nothing is left', () => {
@@ -106,6 +102,37 @@ describe('the flat back of a small part', () => {
     expect(size(inner)).toBeCloseTo(9, 1);
     expect(size(movedIn(engine, square, -0.5)!)).toBeGreaterThan(20);
     expect(movedIn(engine, square, 2.1)).toBeNull();
+  });
+});
+
+describe('flat or a connector, by the real size', () => {
+  /** As measured on a real figure of 100 mm, on made-up numbers near it. */
+  const flower: PartSize = { footMm2: 65, acrossMm: 10, highMm: 4, mm3: 175, share: 0.004 }, button: PartSize = { footMm2: 12, acrossMm: 4, highMm: 1.5, mm3: 14, share: 0.0003 }, leaf: PartSize = { footMm2: 30, acrossMm: 12, highMm: 1.2, mm3: 25, share: 0.001 };
+  const arm: PartSize = { footMm2: 30, acrossMm: 7, highMm: 16.5, mm3: 400, share: 0.01 }, sleeve: PartSize = { footMm2: 95, acrossMm: 13, highMm: 9.5, mm3: 600, share: 0.015 }, head: PartSize = { footMm2: 466, acrossMm: 27, highMm: 24, mm3: 8000, share: 0.2 };
+  const at = (p: PartSize, tallMm: number): ReturnType<typeof howHeld> => howHeld(sizedBy(p, tallMm / 100), D.heldBy);
+
+  it('glues a flower on at 9, 10 and 15 cm and gives it a connector at 30 and 150 cm; a button that is still tiny at 30 cm stays glued', () => {
+    expect([90, 100, 150, 300, 1500].map((t) => at(flower, t).flat)).toEqual([true, true, true, false, false]);
+    expect([90, 100, 150, 300, 1500].map((t) => at(button, t).flat)).toEqual([true, true, true, true, false]);
+    expect([at(flower, 100).why, at(flower, 160).why, at(flower, 260).why, at(flower, 1500).why]).toEqual(['small', 'light', 'heavy', 'large']);
+  });
+  it('keeps the connector of an arm, a sleeve and a head at every size', () => {
+    for (const p of [arm, sleeve, head]) for (const t of [60, 90, 150, 300, 1500]) expect(at(p, t).flat).toBe(false);
+  });
+  it('changes once at most, however slowly the size goes up, for parts of any shape', () => {
+    for (const across of [3, 8, 14, 20]) for (const slim of [0.2, 0.5, 0.9]) for (const high of [0.05, 0.3, 0.5, 0.54, 0.7, 1.5]) for (const face of [0.2, 0.5, undefined]) {
+      const foot = slim * across ** 2, p: PartSize = { footMm2: foot, acrossMm: across, highMm: high * across, mm3: 0.5 * foot * high * across, share: 0.01, ...(face && { faceMm2: face * foot }) };
+      let was = true, changes = 0;
+      for (let k = 0.05; k < 60; k *= 1.02) { const { flat } = howHeld(sizedBy(p, k), D.heldBy); if (flat && !was) throw new Error(`back to flat at ${k}`); if (flat !== was) changes++; was = flat; }
+      expect(changes).toBe(1);
+    }
+    expect(D.heldBy.lowShare).toBeLessThanOrEqual(D.heldBy.mostHighMm / D.heldBy.smallMm);
+    for (const p of [flower, button, leaf]) expect(at(p, 100).flat).toBe(true);
+  });
+  it('cuts the same flower flat at one size and refuses to at three times that size', () => {
+    const { model, chosen } = flowerModel(), large = { ...model, positions: model.positions.map((v) => 3 * v) };
+    expect(cutFlatBack(engine, model, chosen, sizes, D.heldBy).seatMm).toBeGreaterThan(0);
+    expect(() => cutFlatBack(engine, large, chosen, sizes, D.heldBy)).toThrow('This is no small part.');
   });
 });
 
@@ -125,6 +152,16 @@ describe('the connector of a joint, by how both parts print', () => {
     // Put on the small part by hand, it lifts it off the plate, and the list can say so.
     const lifted = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => ({ mode: 'pin', on: small }) }).joints[0]!;
     if (lifted.pins) expect(lifted.prints).toBe('lifts');
+  });
+
+  it('gives the same button a connector on a model ten times as large, with a peg that grew with it', () => {
+    const at = (k: number): ReturnType<typeof pegParts>['joints'][number] => pegParts(engine, cutOff(engine.Manifold.cube([40, 40, 20], true).add(engine.Manifold.cylinder(4, 4.5, 4.5, 48).translate([0, 0, 9])).scale(k), 10.2 * k), D.pegs, [], { down: stand }).joints[0]!;
+    expect(at(1)).toMatchObject({ why: 'small', size: { flat: true, why: 'small' } });
+    const wide = (j: ReturnType<typeof at>): number => Math.max(0, ...[...(j.posts ?? []), ...(j.pins ?? []), ...j.pegs].map((p) => p.widthMm));
+    const [ten, thirty] = [at(10), at(30)];
+    expect(ten.size).toMatchObject({ flat: false, why: 'large' });
+    expect(wide(ten)).toBeGreaterThanOrEqual(8);
+    expect(wide(thirty)).toBeGreaterThan(1.5 * wide(ten));
   });
 
   it('leaves the peg of a limb and of a head, and a model kept with layout 8 as they were', () => {

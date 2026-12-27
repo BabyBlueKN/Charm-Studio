@@ -327,6 +327,21 @@ export function sizeSource(o: FileSize): { from: 'file' | 'as-mm' | 'usual'; /**
   const unit = likelyUnit(o);
   return { from: unit === null ? 'usual' : unit === o.unitMm ? 'file' : 'as-mm', saysMm: highOf(o) * o.unitMm };
 }
+/** Whether the height in a file can be the one it is to be printed at. If not, the person is asked before connectors are chosen. */
+export const heightLikely = (o: FileSize): boolean => { const { from, saysMm } = sizeSource(o), [least, most] = splitterDefaults.likelyHeightMm; return from === 'file' && saysMm >= least && saysMm <= most; };
+/**
+ * The steps of a split for the same model `k` times as large, made anew: places grow with it, connectors do not, for they are chosen again.
+ * Null when one of them belongs to its size: then the cuts have to be undone before the size can change.
+ */
+export function scaledCuts(cuts: readonly CutStep[], k: number): CutStep[] | null {
+  const by = (v: Vec3): Vec3 => v.map((n) => n * k) as Vec3, out: CutStep[] = [];
+  for (const { made: _made, seams: _seams, ...step } of cuts) {
+    if ('object' in step && !step.deeper) out.push({ ...step, ...(step.stand && { stand: { ...step.stand, at: step.stand.at * k } }), ...(step.end && { end: { ...step.end, point: by(step.end.point) } }), ...((step.connector || step.fill) && { cleanup: CLEANUP }) } as CutStep);
+    else if ('plane' in step) out.push({ ...step, plane: { ...step.plane, point: by(step.plane.point) }, at: step.at && step.at.map((s) => ({ centre: by(s.centre), areaMm2: s.areaMm2 * k * k, reachMm: s.reachMm * k })) } as CutStep);
+    else return null;
+  }
+  return out;
+}
 /** What is said about a size that is a guess, or null for one that is in the file. `tall`: a length in words. */
 export function sizeGuessWords(o: Opened, tall: (mm: number) => string): string | null {
   const { from, saysMm } = sizeSource(o), is = saysMm > 0 && Number.isFinite(saysMm) ? ` (${saysMm >= 1000 ? `${+(saysMm / 1000).toPrecision(3)} m` : `${+saysMm.toPrecision(3)} mm`} tall)` : '';

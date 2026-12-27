@@ -13,6 +13,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { read, type Own } from './cut';
 import type { Engine } from './engine';
+import { howHeld, widest, type HoldSizes } from './howHeld';
 import { alongLine, evenly, onward } from './inlay';
 import { MeshError, type Vec3 } from './types';
 
@@ -38,20 +39,6 @@ export interface FlatBackSizes {
   leastMm2: number;
   leastShare: number;
 }
-/** What counts as a small part. All of it has to be so. */
-export interface SmallSizes {
-  /** What it covers, seen along the way it comes off, at most, mm2, and how high it stands, mm. */
-  mostFootMm2: number;
-  mostHighMm: number;
-  /** It is at most this many times as high as what it covers is wide: an arm is not, however thin. */
-  mostSlender: number;
-  /** Its share of the volume of the model, at most. */
-  mostShare: number;
-}
-export interface PartSize { footMm2: number; highMm: number; share: number }
-export const isSmall = ({ footMm2, highMm, share }: PartSize, s: SmallSizes): boolean =>
-  footMm2 > 0 && footMm2 <= s.mostFootMm2 && highMm <= s.mostHighMm && highMm <= s.mostSlender * Math.sqrt(footMm2) && share <= s.mostShare;
-
 /** What was made: the way the part comes off, how deep its seat is (0: none), and how large its back is and what the part covers. */
 export interface FlatBack { way: Vec3; /** Two ways across it, and it. */ frame: [Vec3, Vec3, Vec3]; seatMm: number; /** The share of its back that sits in the rest so deep; the rest of it hangs over a dip. */ sits: number; backMm2: number; footMm2: number }
 /** What is added to the cutter, for the part and for the rest with its room; and the height along `way` under which nothing is the part's. */
@@ -106,7 +93,7 @@ function loft(engine: Engine, own: Own, rings: readonly { ring: Ring; at: number
  * The seat for what the cutter takes off a body. `small`: refused when what comes off is no small part. Throws where there is no such back;
  * then the part is to be cut another way.
  */
-export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, s: FlatBackSizes, small: SmallSizes): FlatShaft {
+export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, s: FlatBackSizes, small: HoldSizes): FlatShaft {
   const [taken, left] = whole.split(cutter).map(own) as [Manifold, Manifold], flat: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (flat.push(c), c);
   try {
     const all = taken.decompose().map(own).sort((a, b) => b.volume() - a.volume()), piece = all[0];
@@ -135,7 +122,7 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
       if (from >= 0 && area) cover.push(area > 0 ? q : q.reverse());
     });
     const seen = keep(new engine.CrossSection(cover)), footMm2 = seen.area();
-    if (!isSmall({ footMm2, highMm: top - low, share: piece.volume() / whole.volume() }, small)) throw new MeshError('bad-pick', 'This is no small part.');
+    if (!howHeld({ footMm2, acrossMm: widest(cover.flat()), highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
     // What it covers, a little inside the edge, with round corners: the hole, with its room, stays behind the part as well.
     const inside = keep(keep(seen.offset(-s.rimMm - s.roundMm, 'Round')).offset(s.roundMm, 'Round')), rings = inside.toPolygons().map((r) => r as Ring).sort((a, b) => Math.abs(areaOf(b)) - Math.abs(areaOf(a))), outline = rings[0];
     // A ring goes round something of the rest.

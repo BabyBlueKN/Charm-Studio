@@ -20,9 +20,9 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { touchSizes, type TouchStep } from './recipe';
-import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
+import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, scaledCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
-import type { HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
+import type { Held, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -69,7 +69,7 @@ export interface Joined {
   /** The holes for pegs, pins and tapers, in the part `into`. */
   holes: { shape: PartShape; between: [string, string]; into: string }[];
   /** `peg`: the first of its pegs, as it was made. `smaller`: what was asked for by hand and did not fit. */
-  joints: { between: [string, string]; pegs: number; why: NoPeg | null; /** What its connector does to the printing of the two parts. */ prints?: Prints; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: Smaller; /** Pins or a taper that are part of one of the two, and of a taper its numbers. */ built?: BuiltIn & { shape?: TaperShape }; /** It in the numbers of its sliders. */ made?: MadeJoin; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
+  joints: { between: [string, string]; pegs: number; why: NoPeg | null; /** What its connector does to the printing of the two parts. */ prints?: Prints; /** The smaller part of the two at its real size, and what that asks for. */ size?: PartSize & Held & { key: string }; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: Smaller; /** Pins or a taper that are part of one of the two, and of a taper its numbers. */ built?: BuiltIn & { shape?: TaperShape }; /** It in the numbers of its sliders. */ made?: MadeJoin; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
   /** The joints that magnets were chosen for, and each magnet as it sits in its part, with the pen marks: only shown, never saved. */
   magnets: JointMagnets[];
   discs: ShownMagnet[];
@@ -101,6 +101,12 @@ export interface ModelState {
   name: string;
   info: Opened | null;
   tallMm: number;
+  /** The height is one somebody chose, or one the file says and that can be right. */
+  heightSure: boolean;
+  /** Something waits for the height: the line that asks for it is marked. */
+  heightAsked: boolean;
+  /** Another height for a model that is split already, until its parts are made again or it is left. */
+  otherTall: number | null;
   turns: number;
   health: Health | null;
   /** What is being worked on, in words for the screen. */
@@ -238,7 +244,7 @@ export interface PlanState {
 const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, dotEdit: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, joinShown: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, heightSure: true, heightAsked: false, otherTall: null, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -387,7 +393,10 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (!mine()) return;
     const r = recipe ?? defaultRecipe(info);
     set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }) });
+    // A model kept with cuts, or with a height other than the first guess, has the height somebody wanted.
+    const heightSure = heightLikely(info) || (!!recipe && (r.cuts.length > 0 || r.tallMm !== defaultRecipe(info).tallMm));
     if (!(await settle(r.tallMm, r.turns))) return;
+    set({ heightSure });
     // A first size that is a guess is said aloud; a model kept before has the size it was given.
     const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
     if (guess) toast(guess, 'warning', 10000);
@@ -504,8 +513,8 @@ let roughLooked: Promise<void> = Promise.resolve();
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
-export async function resizeModel(tallMm: number, turns: number): Promise<void> {
-  if (get().busy || get().now.cuts.length || !desk) return;
+export async function resizeModel(tallMm: number, turns: number, again: readonly CutStep[] = []): Promise<void> {
+  if (get().busy || (get().now.cuts.length && !again.length) || !desk) return;
   const me = session;
   lastGood = recipeNow();
   settling = false;
@@ -513,8 +522,17 @@ export async function resizeModel(tallMm: number, turns: number): Promise<void> 
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
     if (await settle(tallMm, turns)) {
       lastGood = null;
-      set({ rest: [] });
+      set((s) => ({ rest: [], heightSure: true, heightAsked: false, otherTall: null, ...(again.length && { pegs: { ...s.pegs, layout: PEG_LAYOUT } }) }));
+      // Only what is made again belongs to the new size: what cannot be stays stored after it, and that is said.
+      for (const [i, step] of again.entries()) {
+        set({ busy: `Making cut ${i + 1} of ${again.length} at the new size…` });
+        const why = await make(step, 0).then(() => null, (e: unknown) => { if (fatal(e)) throw e; return words(e); });
+        if (me !== session) return;
+        if (why !== null) { set({ rest: [...again.slice(i)], problem: `At this height cut ${i + 1} of ${again.length} could not be made again: ${why} It and the ones after it are missing. Change the height back, or cut on from here.` }); break; }
+      }
+      set({ busy: null });
       keep();
+      if (again.length) { placeSoon(); layLater(); }
     }
   } catch (e) {
     if (me !== session) return;
@@ -527,6 +545,30 @@ export async function resizeModel(tallMm: number, turns: number): Promise<void> 
     toast(`${words(e)} The model was closed; it stays stored as it was. Open it again${fatal(e) ? ', perhaps after closing other tabs' : ''}.`, 'error', 10000);
     giveUp();
   }
+}
+
+/** The cuts of this model for another height, or null when they belong to the one it has. */
+export const cutsAt = (s: Pick<ModelState, 'now' | 'rest' | 'tallMm'>, tallMm: number): CutStep[] | null => (s.now.cuts.length && !s.rest.length ? scaledCuts(s.now.cuts, tallMm / s.tallMm) : null);
+/** Makes the parts of a split again at another height: connectors that nobody chose by hand are chosen anew, by the new size. */
+export async function remakeAt(tallMm: number): Promise<void> {
+  const s = get(), again = cutsAt(s, tallMm);
+  if (again?.length) await resizeModel(tallMm, s.turns, again);
+}
+export const askOtherTall = (tallMm: number | null): void => set((s) => ({ otherTall: tallMm === s.tallMm ? null : tallMm }));
+/** Connectors go by the real size of the parts, so the height has to be known before the first cut. True when it is asked for now. */
+function heightFirst(): boolean {
+  const s = get();
+  if (s.heightSure || s.now.cuts.length) return false;
+  set({ heightAsked: true, problem: HEIGHT_FIRST });
+  return true;
+}
+export const HEIGHT_FIRST = 'First say how tall it will be printed.';
+/** The answer to that line. */
+export async function sayHeight(tallMm: number): Promise<void> {
+  const s = get();
+  if (s.busy) return;
+  if (Math.abs(tallMm - s.tallMm) > 1e-6) await resizeModel(tallMm, s.turns);
+  else set({ heightSure: true, heightAsked: false, problem: s.problem === HEIGHT_FIRST ? null : s.problem });
 }
 
 /** Work that is only here is not thrown away without a question. */
@@ -1206,7 +1248,7 @@ export function cancelModel(): void {
  */
 export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice; seat?: boolean }, smoothSeam: boolean = splitterDefaults.clean.smoothSeam, join?: JoinKind): Promise<void> {
   const s = get(), me = session;
-  if (!s.choice || s.busy || s.finding) return;
+  if (!s.choice || s.busy || s.finding || (clean && clean.connector !== 'none' && heightFirst())) return;
   const { part } = s.choice, picks = picksNow();
   const says = { shaping: 'Working out where to cut…', cutting: 'Cutting…', checking: 'Checking the parts…' };
   cutting = me;
@@ -2161,7 +2203,7 @@ function place(): Promise<void> {
         // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
         magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
-        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.prints && { prints: j.prints }), at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! } })),
+        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.prints && { prints: j.prints }), ...(j.size && { size: { ...j.size, key: keys[j.size.part]! } }), at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! } })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
     } catch (e) {
@@ -2833,7 +2875,7 @@ export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.pl
  * cancelled), then the parts worth cutting off are found and shown. Nothing is cut: `cutPlan` does that once the plan is right.
  */
 export async function planParts(most: number, plate: PlateSize): Promise<void> {
-  if (get().busy || get().phase !== 'open' || !get().health?.ready) return;
+  if (get().busy || get().phase !== 'open' || !get().health?.ready || heightFirst()) return;
   if (get().plan) dropPlan();
   const s = get(), me = session;
   clearTimeout(looking);

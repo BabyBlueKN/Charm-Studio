@@ -13,6 +13,7 @@ import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
 import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
 import { isMagnet, type JoinKind } from './recipe';
+import { whyHeld } from './heldWords';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
@@ -33,6 +34,10 @@ function kindOfAll(s: ModelState, joints: readonly Joint[]): JoinKind | null {
   if (!s.pegs.on) return 'none';
   const kinds = new Set(joints.filter((j) => j.why !== 'held' && j.why !== 'seated' && j.why !== 'small').map((j) => kindNow(s, j)));
   return kinds.size > 1 ? null : kinds.size ? [...kinds][0]! : s.pegs.joints ? null : (s.pegs.all ?? 'peg');
+}
+/** Why it is held like this, by its real size, for behind the "?". */
+function whyWords(j: Joint, len: (v: number, d?: number) => string, parts: ModelState['now']['parts']): string | null {
+  return whyHeld(j, len, j.why !== 'seated' ? null : flatWords(j, parts) ? 'flat' : 'taper');
 }
 /** The flat back that a small part got with its cut, in words; null for any other seat. */
 function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
@@ -108,6 +113,7 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
 /** Whether that part lies tilted on its own support, which was made for it with its connectors. */
 const holdsItUp = (s: ReturnType<typeof useModel.getState>, key: string): boolean => { const t = s.lay.on ? tiltNow(s, key) : null; return t ? !t.slicerToo && !t.looseSpots : s.lay.on && steadyNow(s, key)?.what === 'own'; };
 function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: Joint; jointKey: string; magnet: JointMagnets | undefined; ready: boolean; name: (key: string) => string }) {
+  const L = useLengths();
   const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
   const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated';
@@ -129,6 +135,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           {ready && !own && !j.built && !j.peg && j.why === 'small' && <p className="hint" role="status" data-testid="joint-small">A small part lies flat to print and is glued on. A peg would lift it off the plate.</p>}
           {ready && !own && !j.built && !j.peg && j.why !== 'small' && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
           {j.smaller && made && <SmallerNote smaller={j.smaller} ask={made} />}
+          {ready && j.size && <p className="hint" data-testid="joint-size">{name(j.size.key)} <HelpMark what="how it is held" name="Why is it held like this?" testId="joint-why">{whyWords(j, L.len, s.now.parts)}</HelpMark></p>}
           {ready && j.prints === 'lifts' && <p className="hint" role="status" data-testid="joint-lifts">With this one {name(j.built!.on)} cannot lie flat, so it needs support when it is printed.</p>}
           {ready && j.made?.props && !holdsItUp(s, j.made.on) && <p className="hint" role="status" data-testid="joint-props">Leaning like this it needs support when it is printed.</p>}
         </>
