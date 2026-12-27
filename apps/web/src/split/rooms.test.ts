@@ -5,7 +5,7 @@ import { checkMesh, CLEANUP, connect, cutAtPlane, loadEngine, measureJoint, ROOM
 import { faultWords, groupedFaults, verdictWords } from './beforePrint';
 import { joinSeams, seamWords } from './clean';
 import { CLEANUP as KEPT } from './recipe';
-import { upperGoes, withRooms } from './rooms';
+import { liesOn, upperGoes, withRooms } from './rooms';
 
 let engine: Engine, parts: { mesh: SourcedMesh; side: number; volumeMm3: number }[];
 beforeAll(async () => {
@@ -36,6 +36,24 @@ describe('room behind the seam', () => {
     expect(checkMesh(engine, at(-1).mesh).ready).toBe(true);
     const now = measureJoint(at(1).mesh, at(-1).mesh, splitterDefaults.jointRoom, { way: [0, 0, 1] })!;
     expect([now.touchRimMm! < 0.01, now.touchInsideMm! > 0.15]).toEqual([true, true]);
+  });
+  it('leaves a face flat that its part lies on while it prints: the other part gives the room', () => {
+    const top = parts.find((p) => p.side === 1)!, low = parts.find((p) => p.side === -1)!;
+    // The upper one, turned over to be the one that stays: it lies on that face, the lower one stands on its own foot.
+    expect([liesOn(top.mesh, low.mesh), liesOn(low.mesh, top.mesh)]).toEqual([true, false]);
+    const { list, rooms } = withRooms(engine, parts, (p) => p.side === -1, ROOM_CLEANUP, { way: [0, 0, -1] }), at = (s: number) => list.find((p) => p.side === s)!;
+    expect(rooms).toEqual({ made: 1, left: 0 });
+    expect(at(1)).toBe(top);
+    expect(at(-1).volumeMm3).toBeLessThan(low.volumeMm3 - 50);
+    const now = measureJoint(at(1).mesh, at(-1).mesh, splitterDefaults.jointRoom, { way: [0, 0, 1] })!;
+    expect([now.touchRimMm! < 0.01, now.touchInsideMm! > 0.15]).toEqual([true, true]);
+  });
+  it('two halves that both lie on their cut face stay flat, and are counted', () => {
+    const g = engine.Manifold.sphere(20, 96).getMesh(), m = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) });
+    const halves = cutAtPlane(engine, m, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => ({ mesh: p.mesh as SourcedMesh, side: p.side }));
+    const { list, rooms } = withRooms(engine, halves, goes, ROOM_CLEANUP, { way: [1, 0, 0] });
+    expect(rooms).toEqual({ made: 0, left: 1 });
+    list.forEach((p, i) => expect(p).toBe(halves[i]));
   });
   it('the lower part of a straight cut gives it, so that the upper one can stand on its face; of an upright cut the larger one', () => {
     expect(upperGoes(parts, [0, 0, 1])).toBe(1);

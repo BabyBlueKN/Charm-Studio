@@ -236,6 +236,25 @@ export function jointFace(part: SourcedMesh, rest: SourcedMesh, { withinMm = 0.5
   return c && { areaMm2: c.areaMm2, acrossMm: c.acrossMm, bent: c.bent };
 }
 
+/** A part could lie on a joint that has so much of it in one plane, mm2, within so much of its lowest place, mm. */
+const LIES_MM2 = 10, LEVEL_MM = 0.05;
+/** The ways down with which a part would lie on its joint with another: flat places of that joint with nothing of the part beyond them. */
+export function liesFlat(part: SourcedMesh, other: SourcedMesh, withinMm = 0.5): Vec3[] {
+  const c = contactOf(part, other, withinMm, []);
+  if (!c) return [];
+  const each = c.areaMm2 / c.samples.length, bins = new Map<string, Vec3>(), p = part.positions, x = part.indices, out: Vec3[] = [];
+  for (const n of c.out) { const key = n.map((v) => Math.round(20 * v)).join(), s = bins.get(key); if (s) for (let k = 0; k < 3; k++) s[k]! += each * n[k]!; else bins.set(key, n.map((v) => each * v) as Vec3); }
+  for (const sum of [...bins.values()].filter((s) => Math.hypot(...s) > LIES_MM2 / 4).sort((a, b) => Math.hypot(...b) - Math.hypot(...a)).slice(0, 8)) {
+    const n = unit(sum);
+    if (out.some((o) => dot(o, n) > 0.999)) continue;
+    let low = -Infinity, flat = 0;
+    for (const v of x) low = Math.max(low, p[3 * v]! * n[0] + p[3 * v + 1]! * n[1] + p[3 * v + 2]! * n[2]);
+    c.samples.forEach((q, i) => { if (dot(q, n) > low - LEVEL_MM && dot(c.out[i]!, n) > 0.99) flat += each; });
+    if (flat > LIES_MM2) out.push(n);
+  }
+  return out;
+}
+
 export type NoRoomWhy = /** The two do not meet. */ 'apart' | /** Too small a joint: it touches all over. */ 'small' | /** It would not have come out sound. */ 'unsafe' | /** All of it is band. */ 'narrow';
 export type RoomMade<M> = { mesh: M; why: null; face: JointFace; room: JointRoom; takenMm3: number } | { mesh: M; why: NoRoomWhy; face: JointFace | null };
 /** The rest with room behind the seam where a part lies against it. As it was, and why, where that cannot be had: nothing is ever half done. */
