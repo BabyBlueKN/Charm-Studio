@@ -196,7 +196,7 @@ function offLine(q: Vec3, line: readonly Vec3[], closed: boolean, i: number, rea
 
 /** One even line through one edge. */
 /** `folds`: for each point of the edge, whether the surface folds along it there. */
-function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
+export function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
   const long = edge.reduce((s, q, i) => s + (closed || i ? far(q, edge[(i + edge.length - 1) % edge.length]!) : 0), 0), bears = long / (SHORT * Math.PI);
   const sizes = closed && wanted.leastEvenMm && bears >= wanted.leastEvenMm && bears < wanted.evenMm ? { ...wanted, evenMm: bears, mostMm: Math.min(wanted.mostMm, bears / 2) } : wanted;
   if (long < SHORT * Math.PI * sizes.evenMm && closed) return { points: [...edge], closed, corners: [], offMm: 0 };

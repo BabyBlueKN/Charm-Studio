@@ -1,4 +1,5 @@
 /** Prepare a connected, indexed skin. All work is on a copy. The caller keeps the input on MeshError. */
+import { evenLine, type EvenSeamSizes } from './smoothSeam';
 import { roundingOf } from './bodies';
 import { crossings } from './crossings';
 import { unit } from './jointFace';
@@ -8,6 +9,10 @@ import { TriTree, toTriangle } from './tree';
 import { madeLike, MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface SmallGapSizes {
+  outline: EvenSeamSizes;
+  detailCorrection: number;
+  bodyCorrection: number;
+  correctionFloor: number;
   gapMm: number;
   wallMm: number;
   variationMm: number;
@@ -34,8 +39,8 @@ export interface SmallGapResult {
   contacts: number;
   /** Common lift for simple caps, maximum accumulated inward correction for fair fills. */
   liftMm: number;
-  /** Only available for an explicitly requested diagnostic preview. */
-  warnings?: { unchangedCrossings: number; thinSamples: number };
+  /** Tunnels enclosed by the contact that were covered when replacing its hidden skin. */
+  filledTunnels: number;
 }
 
 type Rim = { a: number; b: number; part: number; body: number; keep: boolean };
@@ -214,13 +219,15 @@ function apart(m: TriMesh, a: Vec3[], t: number, gap: number) {
 }
 
 /** Open contacts without changing the input or changing any split plan. Use in a worker. */
-export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSizes, pin?: GapAttachment, mode: 'apply' | 'diagnostic-preview' = 'apply'): SmallGapResult {
+export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSizes, pin?: GapAttachment): SmallGapResult {
   const { positions: p, indices: x } = mesh, count = x.length / 3;
   const { gapMm, wallMm, variationMm, blendMm, maxTurnDeg } = sizes, eps = 4 * roundingOf(p);
   if (chosen.length !== count || mesh.source && mesh.source.length !== count || mesh.shown && mesh.shown.length !== count ||
     p.length % 3 || !p.every(Number.isFinite) || x.some(i => i >= p.length / 3)) throw new MeshError('bad-pick', 'Choose faces on one closed model.');
   if (![gapMm, wallMm, variationMm, blendMm, maxTurnDeg].every(Number.isFinite) || !(gapMm > eps && wallMm > eps && blendMm > eps && variationMm >= 0 && maxTurnDeg > 0 && maxTurnDeg < 90)) throw room();
   if (![sizes.patchMm, sizes.detailBandMm, sizes.bodyBandMm, sizes.narrowBandMm, sizes.jointMm, sizes.reachMm, sizes.falloff, sizes.tension].every(v => Number.isFinite(v) && v > 0)) throw room();
+  if (![sizes.bodyCorrection, sizes.detailCorrection, sizes.correctionFloor].every(v => v > 0 && v <= 1) ||
+    !(sizes.outline?.stepMm > 0 && sizes.outline.evenMm > 0 && sizes.outline.mostMm > 0)) throw room();
   closed(mesh);
   const { open, attachment, confidence } = contacts(mesh, chosen, wallMm, pin);
   const loopsNeedHinge = (loop: Rim[], count: number) => {
@@ -236,7 +243,7 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
       if (!(error instanceof MeshError) || error.code !== 'bad-pick') throw error;
     }
   }
-  return fairGaps(mesh, chosen, sizes, open, attachment, confidence, mode === 'diagnostic-preview');
+  return fairGaps(mesh, chosen, sizes, open, attachment, confidence);
 }
 
 function simpleGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSizes, open: Rim[][], attachment: [number, number][], confidence: SmallGapResult['confidence']): SmallGapResult {
@@ -315,7 +322,7 @@ function simpleGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSizes, ope
   };
   closed(out);
   const tree = new TriTree(out.positions, out.indices);
-  if (crossings(out.positions, out.indices, undefined, 1, tree).length) throw room();
+  if (crossings(out.positions, out.indices, t => edited(mesh, out, t), 1, tree).length) throw room();
   const gap = gapMm - eps;
   for (let t = 0; t < source.length; t++) {
     const n = face(out, t);
@@ -349,7 +356,7 @@ function simpleGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSizes, ope
       if (!apart(out, points, u, facing && !root ? gap : eps)) throw room();
     });
   }
-  return { mesh: out, chosen: Uint8Array.from(side), attachment, confidence, contacts: open.length, liftMm };
+  return { mesh: out, chosen: Uint8Array.from(side), attachment, confidence, contacts: open.length, filledTunnels: 0, liftMm };
 }
 
 // Minimum-area disc in 3D. Peel alternate ears on very long loops to bound
@@ -403,7 +410,7 @@ function disc(points: Vec3[], target: number) {
   const third = (i: number, a: number, b: number) => faces[i]!.find(v => v !== a && v !== b)!;
   for (let pass = 0; pass < 16; pass++) {
     const long = inner().filter(([, b, d]) => d > target || b < rim).sort((a, b) => b[2] - a[2]);
-    if (!long.length) return faces;
+    if (!long.length) break;
     if (points.length > 100000) throw rough();
     for (const [a, b] of long) {
       const i = edges.get(key(a, b))!, j = edges.get(key(b, a))!;
@@ -422,6 +429,20 @@ function disc(points: Vec3[], target: number) {
       edges.delete(key(a, b)); edges.delete(key(b, a));
       put(i, c, d, b); put(j, d, c, a);
     }
+  }
+  // Balance valence before fairing so that dense ears cannot pull the fill into a spike.
+  const degree = new Int32Array(points.length);
+  for (const f of faces) for (const v of f) degree[v]!++;
+  for (let turn = 0; turn < 8; turn++) for (const [a, b] of inner()) {
+    const i = edges.get(key(a, b)), j = edges.get(key(b, a));
+    if (i === undefined || j === undefined) continue;
+    const c = third(i, a, b), d = third(j, a, b);
+    if (c === d || (c < rim && d < rim) || edges.has(key(c, d)) || edges.has(key(d, c))) continue;
+    const excess = (v: number) => degree[v]! - (v < rim ? 3 : 6);
+    if (excess(a) + excess(b) - excess(c) - excess(d) <= 2) continue;
+    degree[a]!--; degree[b]!--; degree[c]!++; degree[d]!++;
+    edges.delete(key(a, b)); edges.delete(key(b, a));
+    put(i, c, d, b); put(j, d, c, a);
   }
   return faces;
 }
@@ -500,7 +521,20 @@ function closeSides(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: R
       }
     }
     if (ids.length < 3) throw rough();
-    const points = ids.map(v => at(pos, v)), faces = disc(points, target);
+    const points = ids.map(v => at(pos, v));
+    if (ids.length === cut.length) {
+      // Use the line solve from evenSeam before triangulation, keeping the original
+      // vertex correspondence instead of subdividing painted triangles.
+      const line = evenLine(points, true, s.outline, ids.map(() => false)).points;
+      const perimeter = cut.reduce((sum, e) => sum + length(sub(at(pos, e.a), at(pos, e.b))), 0);
+      let along = 0;
+      for (const [i, e] of cut.entries()) {
+        const u = along * line.length / perimeter, j = Math.floor(u);
+        points[i] = plus(line[j]!, sub(line[(j + 1) % line.length]!, line[j]!), u - j);
+        along += length(sub(at(pos, e.a), at(pos, e.b)));
+      }
+    }
+    const faces = disc(points, target);
     const other = ids.map(v => {
       if (fixed.has(v)) return v;
       const w = pos.push(...at(pos, v)) / 3 - 1;
@@ -527,14 +561,14 @@ function closeSides(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: R
   for (let i = 0; i < mesh.indices.length; i++) if (chosen[Math.floor(i / 3)]) idx[i] = twin.get(idx[i]!) ?? idx[i]!;
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx), source: Int32Array.from(source), ...(shown && { shown: Int32Array.from(shown) }) };
   closed(out);
-  return { out, side, seeds, fixed, contacts: cuts.length };
+  return { out, side, seeds, fixed, pressure:s.outline.foldMm*4, contacts: cuts.length };
 }
 
 type ClosedSides = ReturnType<typeof closeSides>;
 
 // Build a local graph in solve order: new skin and rim, blend band,
 // nearby detail that needs clearance, then two rings of fixed neighbours.
-function neighbourhood({ out, side, seeds, fixed }: ClosedSides, s: SmallGapSizes, narrow: boolean) {
+function neighbourhood({ out, side, seeds, fixed }: ClosedSides, s: SmallGapSizes, narrow: boolean, roots: TriTree) {
   const idx = out.indices, p = out.positions, n = p.length / 3;
   const first = new Int32Array(n).fill(-1), next = new Int32Array(idx.length), mine = new Uint8Array(n);
   for (let i = 0; i < idx.length; i++) {
@@ -550,7 +584,7 @@ function neighbourhood({ out, side, seeds, fixed }: ClosedSides, s: SmallGapSize
     const v = queue[k]!;
     for (let j = first[v]!; j >= 0; j = next[j]!) {
       const u = to(j), d = dist[v]! + length(sub(at(p, u), at(p, v)));
-      if (d < dist[u]! && d < Math.min(s.reachMm, band(u) + (narrow ? 0 : s.detailBandMm)) && !fixed.has(u)) {
+      if (d < dist[u]! && d < (mine[u] ? band(u) + (narrow ? 0 : s.detailBandMm) : Math.min(s.reachMm, band(u))) && !fixed.has(u)) {
         dist[u] = d; queue.push(u);
       }
     }
@@ -558,15 +592,23 @@ function neighbourhood({ out, side, seeds, fixed }: ClosedSides, s: SmallGapSize
   const region = Array.from(new Set(queue));
   const verts = region.filter(v => dist[v]! < band(v)), fair = verts.length;
   for (const v of region) if (dist[v]! >= band(v)) verts.push(v);
+  // Clearance can require thinning the underside beyond the fairing band.
+  // Add only the detail side of such close pairs, never the facing body.
   const near = new Set<number>();
   const extra = new Set<number>();
-  const want = s.gapMm + s.variationMm;
+  const want = s.gapMm + 2 * s.variationMm;
   const all = new TriTree(p, out.indices);
   for (let v = 0; v < n; v++) if (mine[v] && !fixed.has(v) && !Number.isFinite(dist[v]!)) {
     const [x, y, z] = at(p, v);
     all.query(x - want, y - want, z - want, x + want, y + want, z + want, t => {
-      if (!side[t]) { near.add(t); extra.add(v); }
+      if (!side[t] && roots.nearest(x, y, z, s.jointMm) >= s.jointMm && toTriangle(p, 3 * idx[3 * t]!, 3 * idx[3 * t + 1]!, 3 * idx[3 * t + 2]!, x, y, z) < want ** 2) { near.add(t); extra.add(v); }
     });
+  }
+  for (let k = 0; k < 4; k++) for (const v of Array.from(extra)) {
+    for (let j = first[v]!; j >= 0; j = next[j]!) {
+      const u = to(j);
+      if (mine[u] && !fixed.has(u) && !Number.isFinite(dist[u]!) && roots.nearest(...at(p, u), s.blendMm) >= s.blendMm) extra.add(u);
+    }
   }
   for (const v of extra) verts.push(v);
   const free = verts.length;
@@ -601,7 +643,7 @@ function neighbourhood({ out, side, seeds, fixed }: ClosedSides, s: SmallGapSize
 // triangle check establishes clearance, including between sampled vertices.
 function separate(sides: ClosedSides, s: SmallGapSizes, narrow: boolean, roots: TriTree) {
   const { out } = sides, p = out.positions;
-  const { verts, links, local, free, fair, triangles, first, next, mine, band, dist, want } = neighbourhood(sides, s, narrow);
+  const { verts, links, local, free, fair, triangles, first, next, mine, band, dist, want } = neighbourhood(sides, s, narrow, roots);
   settle(p, verts, links, fair, s.tension);
   const ease = verts.map(v => Math.min(1, roots.nearest(...at(p, v), s.blendMm) / s.blendMm));
   const smooth = (values: Float64Array, rounds: number, taper = false) => {
@@ -620,45 +662,52 @@ function separate(sides: ClosedSides, s: SmallGapSizes, narrow: boolean, roots: 
   };
   for (let axis = 0; axis < 3; axis++) {
     const values = Float64Array.from(verts, v => p[v * 3 + axis]!);
-    smooth(values, narrow ? 8 : 26, true);
+    smooth(values, narrow ? 38 : 80, true);
     for (let i = 0; i < free; i++) p[3 * verts[i]! + axis] = values[i]!;
   }
   const total = new Float64Array(free);
   let liftMm = 0;
-  for (let turn = 0; turn < 10; turn++) {
-    const trees = triangles.map(x => new TriTree(p, x));
-    const need = new Float64Array(verts.length);
-    let max = 0;
-    for (let i = 0; i < free; i++) {
-      const v = verts[i]!, d = trees[1 - mine[v]!]!.nearest(...at(p, v), want);
-      need[i] = Math.max(0, want * ease[i]! - d);
-      max = Math.max(max, need[i]!);
-    }
-    if (!max || max < s.variationMm / 3) break;
-    const normals = [0, 1, 2].map(() => new Float64Array(verts.length));
-    for (let i = 0; i < free; i++) {
-      const v = verts[i]!;
-      for (let j = first[v]!; j >= 0; j = next[j]!) {
-        const f = face(out, Math.floor(j / 3));
-        for (let k = 0; k < 3; k++) normals[k]![i]! += f[k]!;
+  function correct() {
+    for (let turn = 0; turn < 20; turn++) {
+      const trees = triangles.map(x => new TriTree(p, x));
+      const need = new Float64Array(verts.length);
+      let max = 0;
+      for (let i = 0; i < free; i++) {
+        const v = verts[i]!, d = trees[1 - mine[v]!]!.nearest(...at(p, v), want);
+        if (ease[i]! < 1 && i >= fair) continue;
+        need[i] = Math.max(0, (Number.isFinite(dist[v]!) ? want : s.gapMm + s.variationMm / 2) * ease[i]! - d);
+        max = Math.max(max, need[i]!);
       }
-    }
-    for (const axis of normals) smooth(axis, 12);
-    for (let step = 0; step < 20; step++) for (let i = 0; i < free; i++) {
-      const v = verts[i]!;
-      for (const j of links[i]!) if (j < free && need[j]! > need[i]!) {
-        need[i] = Math.max(need[i]!, need[j]! - length(sub(at(p, v), at(p, verts[j]!))) * s.falloff);
+      if (!max || max < s.variationMm / 3) break;
+      const normals = [0, 1, 2].map(() => new Float64Array(verts.length));
+      for (let i = 0; i < free; i++) {
+        const v = verts[i]!;
+        for (let j = first[v]!; j >= 0; j = next[j]!) {
+          const f = face(out, Math.floor(j / 3));
+          for (let k = 0; k < 3; k++) normals[k]![i]! += f[k]!;
+        }
       }
-    }
-    smooth(need, 16);
-    for (let i = 0; i < free; i++) {
-      const v = verts[i]!, dir = unit([normals[0]![i]!, normals[1]![i]!, normals[2]![i]!]);
-      const offset = need[i]! * ease[i]! * 0.65;
-      p.set(plus(at(p, v), dir, -offset), 3 * v);
-      total[i]! += offset;
-      liftMm = Math.max(liftMm, total[i]!);
+      for (const axis of normals) smooth(axis, 12);
+      for (let step = 0; step < 20; step++) for (let i = 0; i < free; i++) {
+        const v = verts[i]!;
+        for (const j of links[i]!) if (j < free && need[j]! > need[i]!) {
+          need[i] = Math.max(need[i]!, need[j]! - length(sub(at(p, v), at(p, verts[j]!))) * s.falloff);
+        }
+      }
+      const raw = need.slice();
+      smooth(need, 12);
+      for (let i = 0; i < free; i++) need[i] = Math.max(raw[i]! * s.correctionFloor, need[i]!);
+      for (let i = 0; i < free; i++) {
+        const v = verts[i]!, dir = unit([normals[0]![i]!, normals[1]![i]!, normals[2]![i]!]);
+        if (ease[i]! < 1 && i >= fair) continue;
+        const offset = need[i]! * ease[i]! * (mine[v] ? s.detailCorrection : s.bodyCorrection);
+        p.set(plus(at(p, v), dir, -offset), 3 * v);
+        total[i]! += offset;
+        liftMm = Math.max(liftMm, total[i]!);
+      }
     }
   }
+  correct();
   // Relax local folds on one side only. Never weld the two skins back together.
   for (let pass = 0; pass < 6; pass++) {
     const affected = new Set<number>();
@@ -669,9 +718,21 @@ function separate(sides: ClosedSides, s: SmallGapSizes, narrow: boolean, roots: 
         }
       }
     }
+    for (const x of triangles) {
+      const tree = new TriTree(p, x);
+      for (let t = 0; t < x.length / 3; t++) {
+        const ids = at(x, t);
+        if (!ids.some(v => local[v]! >= 0 && local[v]! < fair)) continue;
+        const [a, b, c] = ids.map(v => at(p, v)) as [Vec3, Vec3, Vec3];
+        const mid = scale(plus(plus(a, b), c), 1 / 3);
+        tree.ray(mid, scale(unit(normal(a, b, c)), -1), (_, d, sign) => {
+          if (sign === 1 && d < s.wallMm) for (const v of ids) if (local[v]! >= 0 && local[v]! < fair) affected.add(local[v]!);
+        }, s.wallMm);
+      }
+    }
     if (!affected.size) break;
     for (let k = 0; k < 4; k++) for (const i of Array.from(affected)) for (const j of links[i]!) if (j < free) affected.add(j);
-    for (let k = 0; k < 10; k++) for (const i of affected) {
+    for (let k = 0; k < 25; k++) for (const i of affected) {
       const row = links[i]!, v = verts[i]!;
       for (let a = 0; a < 3; a++) {
         let sum = 0;
@@ -680,37 +741,290 @@ function separate(sides: ClosedSides, s: SmallGapSizes, narrow: boolean, roots: 
       }
     }
   }
-  return liftMm;
+  correct();
+  return { liftMm, movable: new Set(verts.slice(0, free)) };
 }
 
-function fairGaps(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: Rim[][], attachment: [number, number][], confidence: SmallGapResult['confidence'], diagnosticPreview: boolean, narrow = false): SmallGapResult {
+function thickness(m: TriMesh, t: number, tree: TriTree, hit?: (u: number) => void, fixed?: TriTree, wall = Infinity, other?: TriTree, skip?: (i:number)=>boolean) {
+  const [a, b, c] = at(m.indices, t);
+  const q = scale(plus(plus(at(m.positions, a), at(m.positions, b)), at(m.positions, c)), 1 / 3);
+  let exit = Infinity;
+  tree.ray(q, scale(unit(face(m, t)), -1), (u, d, sign) => { if (sign === 1 && d < exit) { exit = d; hit?.(u); } }, wall);
+  if (fixed) fixed.ray(q, scale(unit(face(m, t)), -1), (_, d, sign) => { if (sign === 1 && d < exit) exit = d }, wall);
+  if(other && exit>=wall)other.ray(q,scale(unit(face(m,t)),-1),(i,d,sign)=>{if(sign===1&&d<exit&&!skip?.(i))exit=d},wall);
+  return exit;
+}
+
+function edited(mesh: TriMesh, out: TriMesh, t: number) {
+  for (let i = 3 * t; i < 3 * t + 3; i++) {
+    const v = out.indices[i]!;
+    if (v !== mesh.indices[i]) return true;
+    for (let j = 3 * v; j < 3 * v + 3; j++) if (out.positions[j] !== mesh.positions[j]) return true;
+  }
+  return false;
+}
+
+// Limit candidate changes to the movable part of the edit. Keep the input
+// face number until compaction so a thin sample can be compared with itself.
+function trim(mesh: TriMesh, sides: ClosedSides, movable: Set<number>, wall: number) {
+  const { out, side } = sides, p = out.positions, x = out.indices;
+  const old = mesh.indices.length / 3;
+  let original: TriTree | undefined;
+  const live = new Set<number>(), stars = new Map<number, Set<number>>();
+  for (let t = 0; t < side.length; t++) {
+    if (!edited(mesh, out, t)) { for (const v of at(x, t)) movable.delete(v); continue; }
+    live.add(t);
+    for (const v of at(x, t)) {
+      if (!stars.has(v)) stars.set(v, new Set());
+      stars.get(v)!.add(t);
+    }
+  }
+  const removed = new Set<number>(), rebuilt = new Set<number>();
+  let filledTunnels = 0;
+  const neighbours = (v: number) => new Set(Array.from(stars.get(v)!).flatMap(t => at(x, t)));
+  // A contact can contain tiny tunnels. Replace only a single-boundary
+  // region that reaches the new fill and has no fixed interior vertex.
+  // Its Euler characteristic is 1 - 2g, where g counts those tunnels.
+  function coverContact(bad: Set<number>) {
+    for (const start of bad) {
+      if (side[start]) continue;
+      const region = new Set([start]);
+      for (let step = 0; step < 10; step++) {
+        const vs = new Set(Array.from(region).flatMap(t => at(x, t)));
+        const n = region.size;
+        for (const v of vs) if (movable.has(v)) for (const f of stars.get(v)!) region.add(f);
+        if (n === region.size) break;
+        const nodes = new Set<number>(), edges = new Set<number>(), base = p.length / 3;
+        for (const t of region) {
+          const ids = at(x, t);
+          for (let i = 0; i < 3; i++) {
+            const a = ids[i]!, b = ids[(i + 1) % 3]!;
+            nodes.add(a);
+            if (!edges.delete(b * base + a)) edges.add(a * base + b);
+          }
+        }
+        const chi = nodes.size - (region.size + edges.size) / 2;
+        if (chi >= 0 || !Array.from(region).some(t => t >= old)) continue;
+        const rim = new Map<number, number>();
+        for (const e of edges) rim.set(Math.floor(e / base), e % base);
+        if (rim.size !== edges.size || !rim.size) continue;
+        let v = rim.keys().next().value!;
+        const ids: number[] = [];
+        while (rim.has(v)) { ids.push(v); const w: number = rim.get(v)!; rim.delete(v); v = w; }
+        if (rim.size || v !== ids[0]) continue;
+        const inner = Array.from(nodes).filter(v => !ids.includes(v));
+        if (inner.some(v => !movable.has(v))) continue;
+        const points = ids.map(v => at(p, v));
+        const faces = disc(points, wall / 2);
+
+        if (faces.length > region.size) continue;
+        filledTunnels = (1 - chi) / 2;
+        const donors = Array.from(region).filter(t => t >= old);
+        const donorTree = new TriTree(p.slice(), Uint32Array.from(donors.flatMap(t => at(x, t))));
+        const colours = donors.map(t => out.source[t]!);
+        const shown = donors.map(t => out.shown?.[t]);
+        const slots = Array.from(region);
+        for (const t of region) {
+          for (const u of at(x, t)) stars.get(u)!.delete(t);
+          removed.add(t); live.delete(t);
+        }
+        for (let i = ids.length; i < points.length; i++) {
+          const w = inner.pop()!;
+          ids.push(w); p.set(points[i]!, 3 * w);
+        }
+        for (const f of faces) {
+          const t = slots.pop()!;
+          removed.delete(t); live.add(t); rebuilt.add(t);
+          const mid = scale(f.reduce<Vec3>((sum, i) => plus(sum, points[i]!), [0, 0, 0]), 1 / 3);
+          const donor = donorTree.nearestTriangle(...mid);
+          out.source[t] = colours[donor]!;
+          if (out.shown) out.shown[t] = shown[donor]!;
+          x.set(f.map(i => ids[i]!), 3 * t);
+          for (const u of at(x, t)) stars.get(u)!.add(t);
+        }
+        const free = ids.slice(edges.size);
+        for (let k = 0; k < 60; k++) for (const u of free) {
+          const row = neighbours(u);
+          p.set(scale(Array.from(row).reduce<Vec3>((q, w) => plus(q, at(p, w)), [0, 0, 0]), 1 / row.size), 3 * u);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+  const fixedIds = Array.from(side.keys()).filter(t => !live.has(t));
+  const fixed = new TriTree(p, x.filter((_, i) => !live.has(Math.floor(i / 3))));
+  const incoming = new Set<number>(), guards = new Map<number, number>();
+  // A stationary face can lose its opposite wall to the new gap. Include
+  // those inward rays as constraints on whichever triangle now stops them.
+  for (const t of live) {
+    const points = at(x, t).map(v => at(p, v));
+    const lo = (k: number) => Math.min(...points.map(q => q[k]!)) - wall;
+    const hi = (k: number) => Math.max(...points.map(q => q[k]!)) + wall;
+    fixed.query(lo(0),lo(1),lo(2),hi(0),hi(1),hi(2),i=>incoming.add(fixedIds[i]!));
+  }
+  const around = new Set<number>();
+  for (let t = 0; t < side.length; t++) if (!live.has(t) && at(x, t).some(v => stars.has(v))) around.add(t);
+  for (let pass = 0; pass < 34; pass++) {
+    const list = [...live, ...around], local = { positions: p, indices: Uint32Array.from(list.flatMap(t => at(x, t))) };
+    const tree = new TriTree(p, local.indices);
+    const bad = new Set<number>();
+    const hits = new Map<number, number>();
+    for (const { a, b } of crossings(p, local.indices, undefined, Infinity, tree)) {
+      if (live.has(list[a]!)) bad.add(list[a]!);
+      if (live.has(list[b]!)) bad.add(list[b]!);
+    }
+    for (let i = 0; i < live.size; i++) {
+      const t = list[i]!, d = thickness(local, i, tree, u => hits.set(t, list[u]!), fixed, wall);
+      if (d < wall && (rebuilt.has(t) || t >= old || d < thickness(mesh, t, original ??= new TriTree(mesh.positions, mesh.indices)))) bad.add(t);
+    }
+    if(pass>28)console.log("outgoing",Array.from(bad).slice(0,8));
+    const pressure = new Map<number,Vec3>();
+    for (const t of incoming) {
+      let opposite = -1;
+      const d = thickness(out,t,tree,i=>opposite=list[i]!,undefined,wall);
+      if (d >= wall || !live.has(opposite)) continue;
+      const before = thickness(mesh,t,original ??= new TriTree(mesh.positions,mesh.indices));
+      if (d < before) {
+        guards.set(t,Math.min(before,wall));
+        bad.add(opposite);
+        if (side[opposite] || pass > 3) continue;
+        const inward=scale(unit(face(out,t)),-1), outward=unit(face(out,opposite));
+        const push=scale(outward,(Math.min(before,wall)-d)*Math.max(0,dot(inward,outward)));
+        for(const v of at(x,opposite))if(movable.has(v)&&length(push)>length(pressure.get(v)??[0,0,0]))pressure.set(v,push);
+      }
+    }
+    console.log("remaining",pass,bad.size,guards.size);if(bad.size<3)console.log([...bad].slice(0,10).map(t=>[t, ...at(p,x[3*t]!).map(x=>x.toFixed(2)),at(x,t).map(v=>movable.has(v))]));
+    // Bound the local search. Larger failures go directly to the refusal gates.
+    if (!bad.size || bad.size > 250) break;
+    if (!pass && coverContact(bad)) continue;
+    if(pressure.size){
+      for(let k=0;k<5;k++)for(const [v,delta] of Array.from(pressure)){
+        for(const w of neighbours(v))if(movable.has(w)&&!pressure.has(w))pressure.set(w,scale(delta,0.75));
+      }
+      for(const [v,delta] of pressure)p.set(plus(at(p,v),delta,sides.pressure),3*v);
+      continue;
+    }
+    // Score a move or edge collapse against its incident triangles and
+    // nearby faces. The final checks still run on the complete solid.
+    const used = new Set<number>();
+    for (const t of bad) {
+      if (removed.has(t)) continue;
+      const ids = at(x, t);
+      if (ids.some(v => used.has(v))) continue;
+      const zone = new Set<number>();
+      for (const v of ids) for (const f of stars.get(v)!) zone.add(f);
+      const env = new Set<number>(zone);
+      for (const f of zone) for (const v of at(x, f)) for (const g of stars.get(v)!) env.add(g);
+      for (const f of zone) if (hits.has(f) && !removed.has(hits.get(f)!)) env.add(hits.get(f)!);
+      const fs = Array.from(env);
+      const score = (a = -1, b = -1) => {
+        const faces = fs.filter(f => !(at(x, f).includes(a) && at(x, f).includes(b)));
+        const m = { positions: p, indices: Uint32Array.from(faces.flatMap(f => at(x, f).map(v => v === a ? b : v))) };
+        const index = new TriTree(p, m.indices);
+        let penalty = 10 * crossings(p, m.indices, undefined, Infinity, index).length;
+        for (const [t,limit] of guards) {
+          const d = thickness(out,t,index,undefined,undefined,limit);
+          if (d < limit) penalty += 2 - d / wall;
+        }
+        for (let i = 0; i < faces.length; i++) {
+          const f = faces[i]!;
+          if (!zone.has(f)) continue;
+          if (!length(face(m, i))) return Infinity;
+          const d = thickness(m, i, index, undefined, fixed, wall,tree,j=>env.has(list[j]!)||removed.has(list[j]!));
+          if (d < wall && (rebuilt.has(f) || f >= old || d < thickness(mesh, f, original ??= new TriTree(mesh.positions, mesh.indices)))) penalty += 2 - d / wall;
+        }
+        return penalty;
+      };
+      let best = score(), from = -1, to = -1, move: Vec3 | undefined;
+      if (!best) continue;
+      for (const a of ids) {
+        if (!movable.has(a)) continue;
+        const na = neighbours(a);
+        if (Array.from(na).some(v => used.has(v))) continue;
+        const here = at(p, a);
+        const goals = Array.from(na, v => at(p, v));
+        if (3 * a < mesh.positions.length) goals.push(at(mesh.positions, a));
+        if(bad.size<6) {
+          for(let i=0;i<48;i++){
+            const h=2*(i+0.5)/48-1,r=Math.sqrt(1-h*h),az=(i+pass)*Math.PI*(3-Math.sqrt(5));
+            goals.push(plus(here,[r*Math.cos(az),r*Math.sin(az),h],wall/3));
+          }
+        }
+        if (pass > 1) for (const k of [0, 1, 2]) for (const sign of [-1, 1]) { const q = at(p, a); q[k]! += wall * sign / 4; goals.push(q); }
+        for (const goal of goals) for (const f of bad.size<6?[0.01,0.05,0.2,0.5,0.9]:[0.2,0.5,0.9]) {
+          p.set(plus(here, sub(goal, here), f), 3 * a);
+          const cost = score() + length(sub(at(p, a), here)) / wall;
+          if (cost < best) { best = cost; from = a; move = at(p, a); }
+        }
+        p.set(here, 3 * a);
+        for (const b of na) {
+          if (a === b) continue;
+          const nb = neighbours(b);
+          // The link of a manifold edge contains its two opposing vertices.
+          // These sets also contain the two endpoints.
+          if (Array.from(na).filter(v => nb.has(v)).length !== 4) continue;
+          const cost = score(a, b) + length(sub(at(p, a), at(p, b))) / wall;
+          if (cost < best) { best = cost; from = a; to = b; move = undefined; }
+        }
+      }
+      if (from < 0) continue;
+      for (const v of neighbours(from)) used.add(v);
+      if (move) { p.set(move, 3 * from); continue; }
+      for (const f of stars.get(from)!) {
+        const vs = at(x, f);
+        if (vs.includes(to)) {
+          for (const v of vs) stars.get(v)!.delete(f);
+          removed.add(f); live.delete(f);
+        } else {
+          x[3 * f + vs.indexOf(from)] = to;
+          stars.get(to)!.add(f);
+        }
+      }
+    }
+    if (!used.size) break;
+  }
+  const changed = new Uint8Array(side.length), prior = new Int32Array(side.length);
+  let count = 0;
+  for (let t = 0; t < side.length; t++) if (!removed.has(t)) {
+    changed[count] = Number(live.has(t));
+    prior[count] = rebuilt.has(t) ? old : t;
+    x.copyWithin(3 * count, 3 * t, 3 * t + 3);
+    out.source[count] = out.source[t]!;
+    if (out.shown) out.shown[count] = out.shown[t]!;
+    side[count++] = side[t]!;
+  }
+  side.length = count;
+  out.indices = x.slice(0, count * 3);
+  out.source = out.source.slice(0, count);
+  if (out.shown) out.shown = out.shown.slice(0, count);
+  return { changed, prior, filledTunnels };
+}
+
+function fairGaps(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: Rim[][], attachment: [number, number][], confidence: SmallGapResult['confidence'], narrow = false): SmallGapResult {
   const sides = closeSides(mesh, chosen, s, open, attachment);
   const { out, side, contacts } = sides, p = out.positions;
   const roots = new TriTree(p, Uint32Array.from(attachment.flatMap(([a, b]) => [a, b, b])));
-  const liftMm = separate(sides, s, narrow, roots);
+  const { liftMm, movable } = separate(sides, s, narrow, roots);
   if (!p.every(Number.isFinite)) throw rough();
+  const { changed, prior, filledTunnels } = trim(mesh, sides, movable, s.wallMm);
   const tree = new TriTree(p, out.indices);
   closed(out);
-  // A pair can be reported as inherited only when all six original corners
-  // and their indices are identical. Edited crossings always fail.
-  const unchanged = (t: number) => t < chosen.length && at(out.indices, t).every((v, k) =>
-    v === mesh.indices[3 * t + k] && at(p, v).every((x, j) => x === mesh.positions[3 * v + j]));
-  const cross = crossings(p, out.indices, undefined, Infinity, tree);
-  if (cross.some(({ a, b }) => !unchanged(a) || !unchanged(b))) {
-    if (!narrow) return fairGaps(mesh, chosen, s, open, attachment, confidence, diagnosticPreview, true);
+  // Only pairs with six unchanged corners and unchanged indices are inherited.
+  if (crossings(p, out.indices, t => !!changed[t], 1, tree).length) {
+    if (!narrow) return fairGaps(mesh, chosen, s, open, attachment, confidence, true);
     throw room();
   }
-  if (cross.length && !diagnosticPreview)
-    throw new MeshError('not-closed', 'The original model has crossing faces outside the edit. Fix those faces first.');
-  let thinCount = 0;
-  for (let t = chosen.length; t < side.length; t++) {
-    const [a, b, c] = at(out.indices, t);
-    const q = scale(plus(plus(at(p, a), at(p, b)), at(p, c)), 1 / 3);
-    let exit = Infinity;
-    tree.ray(q, scale(unit(face(out, t)), -1), (_, d, s) => { if (s === 1) exit = Math.min(exit, d) });
-    if (exit < s.wallMm || !Number.isFinite(exit)) thinCount++;
+  const altered = new TriTree(p,out.indices.filter((_,i)=>!!changed[Math.floor(i/3)]));
+  let original: TriTree | undefined;
+  for (let t = 0; t < side.length; t++) {
+    const prev = prior[t]!;
+    const d = changed[t] ? thickness(out, t, tree) : thickness(out,t,altered,undefined,undefined,s.wallMm);
+    if (!changed[t] && d >= s.wallMm) continue;
+    if (!Number.isFinite(d) || d < s.wallMm && (prev >= chosen.length || d < thickness(mesh, prev, original ??= new TriTree(mesh.positions, mesh.indices)))) {
+      console.log("rejected",prev,d,at(out.indices,t)); thickness(out,t,tree,(u)=>console.log("opposite",prior[u],at(out.indices,t).map(v=>at(p,v)),at(out.indices,u).map(v=>at(p,v)),unit(face(out,t))));throw thin();
+    }
   }
-  if (thinCount && !diagnosticPreview) throw thin();
   for (let t = 0; t < side.length; t++) if (!length(face(out, t))) throw rough();
   // Certify each near pair by separation, or by containment of the whole
   // detail triangle in one convex tube around an attachment segment.
@@ -736,6 +1050,5 @@ function fairGaps(mesh: TriMesh, chosen: Uint8Array, s: SmallGapSizes, open: Rim
       if (!side[u] && !clearAtJoint(points, u, 0)) throw room();
     });
   }
-  const warnings = diagnosticPreview ? { unchangedCrossings: cross.length, thinSamples: thinCount } : undefined;
-  return { mesh: out, chosen: Uint8Array.from(side), attachment, confidence, contacts, liftMm, warnings };
+  return { mesh: out, chosen: Uint8Array.from(side), attachment, confidence, contacts, liftMm, filledTunnels };
 }

@@ -1,3 +1,4 @@
+import { crossings } from '../src/crossings';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, expect, it } from 'vitest';
 import { smallGapDefaults } from '@charm-studio/defaults';
@@ -189,7 +190,7 @@ it.each([0.4, 0.55])('frees a winding strip over folds at %s mm', gapMm => {
   expect(roof - floor).toBeGreaterThanOrEqual(gapMm);
 });
 
-it('keeps a thin fair fill out of Apply and reports it in a diagnostic preview', () => {
+it('refuses a newly thin fair fill without changing the model', () => {
   const box = engine.Manifold.cube;
   const base = box([16, 12, 4], true).translate([0, 0, -2]);
   const detail = box([12, 4, 2], true).translate([0, 0, 1]);
@@ -197,8 +198,49 @@ it('keeps a thin fair fill out of Apply and reports it in a diagnostic preview',
   const stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => mesh.positions[3 * mesh.indices[3 * t + k]!]! < -4)));
   const before = structuredClone(mesh), sizes = { ...smallGapDefaults, wallMm: 3, gapMm: 0.4 };
   expect(() => smallGaps(mesh, chosen, sizes, { triangles: stays })).toThrow(/thin/);
-  const preview = smallGaps(mesh, chosen, sizes, { triangles: stays }, 'diagnostic-preview');
-  expect(preview.warnings?.thinSamples).toBeGreaterThan(0);
-  expect(preview.warnings?.unchangedCrossings).toBe(0);
   expect(mesh).toEqual(before);
+});
+it('keeps the height of a raised rib to within 0.6 mm of the contact', () => {
+  const box = engine.Manifold.cube;
+  const base = box([16, 12, 4], true).translate([0, 0, -2]);
+  const detail = box([12, 4, 3], true).translate([0, 0, 1.5]);
+  const { mesh, chosen } = fixture(base.add(detail).refineToLength(0.22));
+  const stays = chosen.map((yes, t) => Number(yes && [0, 1, 2].every(k => mesh.positions[3 * mesh.indices[3 * t + k]!]! < -4)));
+  const p = mesh.positions, rib: number[] = [];
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i + 2]! < 0) continue;
+    const h = 0.5 * Math.max(0, 1 - Math.abs(p[i]!) / 0.8);
+    if (h && p[i + 1]! >= 2.6 && p[i + 1]! < 2.9) rib.push(i);
+    p[i + 2]! += h;
+  }
+  expect(rib.length).toBeGreaterThan(0);
+  const before = p.slice();
+  const result = smallGaps(mesh, chosen, { ...smallGapDefaults, gapMm: 0.4 }, { triangles: stays });
+  for (const i of rib) expect(result.mesh.positions.slice(i, i + 3)).toEqual(before.slice(i, i + 3));
+});
+
+it('allows a crossing between untouched folds and leaves the same pair in place', () => {
+  const { mesh, chosen, stays } = arm();
+  const p = mesh.positions;
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i + 2] === 3 && p[i + 1]! > 4.5) p[i + 1]! -= 1.2;
+  }
+  const before = crossings(p, mesh.indices);
+  expect(before.length).toBeGreaterThan(0);
+  const result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
+  expect(crossings(result.mesh.positions, result.mesh.indices)).toEqual(before);
+});
+
+it('keeps both an end and a held object joined and opens only the remaining contact', () => {
+  const { mesh, chosen } = braid();
+  const pins = chosen.map((yes, t) => Number(yes && [0, 1, 2].some(k => {
+    const v = 3 * mesh.indices[3 * t + k]!;
+    return mesh.positions[v + 2] === 0 && Math.abs(mesh.positions[v]!) > 5;
+  })));
+  const result = smallGaps(mesh, chosen, smallGapDefaults, { triangles: pins });
+  expect(result.contacts).toBe(1);
+  const measure = air(result.mesh);
+  expect(measure(-10, 0).roof).toBe(Infinity);
+  expect(measure(10, 0).roof).toBe(Infinity);
+  expect(measure(0, 0).roof).toBeCloseTo(smallGapDefaults.gapMm);
 });

@@ -1752,17 +1752,25 @@ export const smallGapDefaults = {
   /** Lower limit for refinement of dense contact patches. NOT TESTED in print. */
   patchMm: 0.45,
   /** Smooth this much existing detail skin around a cut. NOT TESTED in print. */
-  detailBandMm: 1.2,
+  detailBandMm: 0.6,
   /** Blend the continuation into this much surrounding body. NOT TESTED in print. */
-  bodyBandMm: 1.5,
+  bodyBandMm: 0.6,
   /** Retry with just the immediate rim if the broader fill folds over. NOT TESTED in print. */
   narrowBandMm: 0.35,
   /** Outer limit for changing original body skin from the contact. NOT TESTED in print. */
-  reachMm: 5,
+  reachMm: 0.6,
   /** Drop in local clearance correction per mm along the skin. NOT TESTED in print. */
   falloff: 0.25,
   /** Air tapers to zero within this distance of a joint. NOT TESTED in print. */
   jointMm: 3,
   /** Membrane weight stabilising the squared Laplacian on large fills. NOT TESTED in print. */
-  tension: 0.25,
+  tension: 2,
+  /** Use the colour boundary smoother on free loops before triangulation. NOT TESTED in print. */
+  outline: splitterDefaults.colourLines,
+  /** Fraction of clearance error taken from the underside per pass. NOT TESTED in print. */
+  detailCorrection: 0.65,
+  /** Smaller fraction taken from the body to keep the visible edge. NOT TESTED in print. */
+  bodyCorrection: 0.18,
+  /** Keep this share of the local correction after smoothing. NOT TESTED in print. */
+  correctionFloor: 0.7,
 } as const;
