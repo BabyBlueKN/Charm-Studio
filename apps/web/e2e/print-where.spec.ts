@@ -1,6 +1,6 @@
 /** What goes where (W-65): the list of slots says the same as the saved file. */
 import { mkdirSync, readFileSync } from 'node:fs';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
 import { side } from './side';
@@ -79,16 +79,21 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
-  await expect(id(page, 'hold-weak')).toContainText('may come off the plate', { timeout: 90_000 });
-  await expect(id(page, 'hold-row')).toContainText('36 mm² for 60 mm of height');
-  await expect(id(page, 'hold-warning')).toBeVisible();
-  await shot(id(page, 'hold-check'), 'hold-before');
+  // Said once, by the button that saves.
+  const warning = id(page, 'hold-warning');
+  await expect(warning).toContainText('may come off the plate', { timeout: 90_000 });
+  await expect(warning).toHaveCount(1);
+  await expect(page.getByText('may come off the plate')).toHaveCount(1);
+  await id(page, 'hold-why').click();
+  await expect(id(page, 'help-text')).toContainText('60 mm tall, on about 6 mm of width');
+  await page.keyboard.press('Escape');
+  await shot(warning, 'hold-before');
   await id(page, 'hold-fix').click();
-  await expect(id(page, 'hold-fine')).toContainText('Every part has what it needs.', { timeout: 90_000 });
+  await expect(id(page, 'hold-fine')).toContainText('held by a joined foot', { timeout: 90_000 });
   await laid(page);
   await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '1');
   await expect(id(page, 'hold-warning')).toHaveCount(0);
-  await shot(id(page, 'hold-check'), 'hold-after');
+  await shot(id(page, 'hold-fine'), 'hold-after');
   await settle(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
@@ -98,7 +103,7 @@ test('a part that is tall on little is named, and one button gives it a brim and
   expect(cfg).toContain('value="Joined foot"');
   expect(cfg).toContain('key="brim_object_gap" value="0"');
   await id(page, 'hold-remove').click();
-  await expect(id(page, 'hold-weak')).toBeVisible({ timeout: 90_000 });
+  await expect(warning).toBeVisible({ timeout: 90_000 });
 });
 
 /** Two legs with a bar across, 40 mm tall; the lower half of one leg is cut off. What is left stands on the other, with a hidden face that hangs. */
@@ -164,6 +169,21 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  const file = async (count: number) => {
+    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }); };
+    const all: Promise<void>[] = [], on = (d: Download) => void all.push(take(d));
+    page.on('download', on);
+    await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+    await id(page, 'print-save').click();
+    await expect.poll(() => all.length, { timeout: 120_000 }).toBe(count);
+    await Promise.all(all);
+    page.off('download', on);
+    return got;
+  };
+  // Everything that is printed, the loose pegs among it: nothing may be lost or made twice.
+  const whole = (await file(1))[0]!.parts.sort();
+  expect(whole.length).toBeGreaterThan(2);
+  await expect(id(page, 'goes-where')).toHaveCount(1);
   await id(page, 'two-on').check();
   const sides = id(page, 'two-side'), count = (k: number) => sides.nth(k).getByTestId('two-part').count();
   await expect(sides).toHaveCount(2, { timeout: 120_000 });
@@ -171,15 +191,57 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   expect(Math.min(a, b)).toBeGreaterThan(0);
   await expect(sides.nth(0).getByTestId('two-time')).toContainText('≈', { timeout: 90_000 });
   await expect(sides.nth(1).getByTestId('goes-where')).toBeVisible({ timeout: 90_000 });
+  // One list for each printer, none for all parts together, and one button.
+  await expect(id(page, 'goes-where')).toHaveCount(2);
+  await expect(id(page, 'print-save')).toHaveText('Save both files');
+  await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(1);
+  await laid(page);
+  await expect(id(page, 'print-plate').first()).toContainText('A1, plate 1');
+  await expect(id(page, 'print-plate').last()).toContainText('X2D, plate');
+  await id(page, 'print-plate').last().click();
   await shot(id(page, 'two-printers'), 'two-printers');
   await settle(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
-  const file = async (k: number) => { const button = sides.nth(k).getByTestId('two-save'); await expect(button).toBeEnabled({ timeout: 90_000 }); const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), button.click()]), z = unzipSync(readFileSync((await d.path())!)); return { name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }; };
-  const one = await file(0), two = await file(1);
-  expect([one.printer, two.printer]).toEqual(['Bambu Lab A1 0.4 nozzle', 'Bambu Lab X2D 0.4 nozzle']);
-  expect(one.name).not.toBe(two.name);
-  expect(one.parts.filter((n) => two.parts.includes(n))).toEqual([]);
+  const both = await file(2);
+  expect(both.map((f) => f.printer)).toEqual(['Bambu Lab A1 0.4 nozzle', 'Bambu Lab X2D 0.4 nozzle']);
+  expect(both[0]!.name).not.toBe(both[1]!.name);
+  expect(both.flatMap((f) => f.parts).sort()).toEqual(whole);
   await sides.nth(0).getByTestId('two-move').first().click();
   await expect(sides.nth(0).getByTestId('two-part')).toHaveCount(a - 1);
   await expect(sides.nth(1).getByTestId('two-part')).toHaveCount(b + 1);
+  await expect(id(page, 'print-save')).toHaveText(a > 1 ? 'Save both files' : 'Save the file');
+  const after = await file(a > 1 ? 2 : 1);
+  expect(after.flatMap((f) => f.parts).sort()).toEqual(whole);
+  // Another cut makes other parts: the page goes on with those.
+  await id(page, 'two-on').uncheck();
+  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
+  await expect(id(page, 'goes-where')).toHaveCount(1);
+});
+
+for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-dark', 1440, 900, true], ['768', 768, 1024, false], ['768-dark', 768, 1024, true]] as const) test(`the whole panel, ${name}`, async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), dark ? 'dark' : 'light');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await gate(page);
+  await page.setViewportSize({ width, height });
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await expect(id(page, 'own-support-row').first()).toBeVisible({ timeout: 90_000 });
+  await shot(id(page, 'print-quality'), `panel-top-${name}`);
+  await shot(id(page, 'own-support'), `panel-support-${name}`);
+  await id(page, 'two-on').check();
+  await expect(id(page, 'two-side').getByTestId('goes-where').first()).toBeVisible({ timeout: 120_000 });
+  await laid(page);
+  await shot(id(page, 'two-printers'), `panel-two-${name}`);
+  await settle(page);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // Read once, "Before you print" is closed the next time.
+  await id(page, 'print-first').locator('summary').click();
+  await id(page, 'print-back').click();
+  await id(page, 'tab-print').click();
+  await expect(id(page, 'print-first').locator('details')).not.toHaveAttribute('open', /.*/, { timeout: 30_000 });
+  await expect(id(page, 'support-more')).not.toHaveAttribute('open', /.*/);
 });

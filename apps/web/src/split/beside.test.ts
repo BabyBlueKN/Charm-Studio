@@ -5,19 +5,20 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
-import { partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
+import { makeProject, partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
 const part = (key: string): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], way: [0, 0, 0], number: Number(key.slice(2)) });
 const job = { most: 4, to: [1] } as unknown as PrintJob;
 /** What the worker is asked, answered by the test: the ways up, and whether a part stands. */
-let ways: () => void, stands: Record<string, () => void>, domes: Record<string, () => void>, saved: { key: string; held?: string }[], painted: { key: string; loose?: unknown }[], stand: Record<string, object>;
+let ways: () => void, stands: Record<string, () => void>, domes: Record<string, () => void>, saved: { key: string; held?: string }[], painted: { key: string; loose?: unknown }[], stand: Record<string, object>, stuck: boolean;
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   vi.useFakeTimers();
   stands = {};
   stand = {};
+  stuck = false;
   domes = {};
   const dome = (what: string) => (key: string) => new Promise((r) => { domes[`${key} ${what}`] = () => r({ dome: true, worth: true, words: '', down: [0, 0, -1], lay, shows: { levelMm2: 0, marksMm2: 0 }, usual: { levelMm2: 0, marksMm2: 0 } }); });
   workerForTest({
@@ -28,7 +29,7 @@ beforeEach(() => {
     twins: async () => [],
     noHolding: async () => undefined,
     links: async () => [],
-    painted: async (list: typeof painted) => { painted = list; return [...list.map((l) => ({ name: l.key })), { name: 'Pegs' }]; },
+    painted: async (list: typeof painted) => { painted = list; return [...list.map((l) => ({ name: l.key, ...(l.loose && stuck ? { stuck } : {}) })), { name: 'Pegs' }]; },
     save: async (list: typeof saved) => { saved = list; return { name: 'parts.zip', bytes: new Uint8Array(1) }; },
   } as never);
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, splitting: null, problem: null, name: 'Pebble', health: { ready: true, issues: [] } as never, now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], rest: [], joined: null, ways: null, holds: null, holding: [], pegs: { ...now().pegs, on: false }, hollow: {}, lay: { on: true, stay: [], props: true } });
@@ -117,6 +118,25 @@ it('support of ours only touches where it holds a face that shows, and has its n
   expect(await loose({ touch: true })).toEqual(['0.1', '0.2']);
   // Also when they are printed one after another.
   expect(await loose({ touchSeen: true, noPiece: true })).toEqual(['0.1']);
+});
+
+it('never joins support that should only touch without asking: it names the part, and saves once that is chosen', async () => {
+  stuck = true;
+  stand = { '0.1': { what: 'props', now: { verdict: 'falls', why: null, atMm: 5 }, down: [0, 0, -1], lay, support: { positions: new Float32Array(9), indices: new Uint32Array([0, 1, 2]) }, props: 2, seen: 1, grams: 1, brimMm: 0 } };
+  const make = async (more: Partial<PrintJob>): Promise<string | null> => {
+    const made = makeProject({ ...job, touchSeen: true, ...more });
+    await later();
+    ways();
+    for (const key of ['0.1', '0.2']) { await later(1000); stands[key]?.(); }
+    await later(1000);
+    await made;
+    return now().problem;
+  };
+  expect(await make({})).toMatch(/^The support of 0\.1 cannot only touch it\. Choose/);
+  // Another part was asked about: this one still is not.
+  expect(await make({ joinOk: ['0.2'] })).toMatch(/cannot only touch/);
+  // Then it goes on to the file, which this test has no worker for.
+  expect(await make({ joinOk: ['0.1'] })).not.toMatch(/cannot only touch/);
 });
 
 it('takes only the parts for one of two printers, and the loose pegs with one of them', async () => {

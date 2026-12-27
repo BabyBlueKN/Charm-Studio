@@ -61,6 +61,8 @@ export interface Saving {
   /** Why nothing can be saved now, in words; null when it can. */
   wait: string | null;
   busy: boolean;
+  /** On the button, where one file is not all. */
+  label?: string | undefined;
   said: string | null;
   /** What to see to before it is saved. It never stops saving. */
   warn?: ReactNode;
@@ -97,7 +99,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
           <div role="radiogroup" aria-label="Plate to show" className="plate-list" data-testid="print-plates">
             {shown && plates.map((p) => (
               <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => setKey(p.key)}>
-                <PlatePicture shown={shown} plate={p} />
+                <PlatePicture shown={p.size ?? shown} plate={p} />
                 <span><strong>{p.name}</strong><span>{plateWords(p.parts.length, p.filaments)}</span>
                   {fresh && plates.length > 1 && kept.plates.has(p.key) && <span>{timeWords(kept.plates.get(p.key)!.seconds)}, {gramWords(kept.plates.get(p.key)!.grams)}</span>}</span>
               </button>
@@ -112,7 +114,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         <div className="print-stage">
           {layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }} plate={plate ?? NO_PLATE} purge={purge} />}
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
         </div>
@@ -146,7 +148,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
           <div className="print-buttons">
             {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
-            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy} data-testid="print-save" onClick={() => saving.save(fresh ? kept.made : null)}><Download aria-hidden /> {busy && !run ? 'Saving…' : 'Save for Bambu Studio'}</button>
+            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy} data-testid="print-save" onClick={() => saving.save(fresh ? kept.made : null)}><Download aria-hidden /> {busy && !run ? 'Saving…' : saving.label ?? 'Save for Bambu Studio'}</button>
             {fresh && before}
           </div>
         </div>

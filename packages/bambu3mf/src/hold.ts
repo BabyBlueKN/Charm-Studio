@@ -191,11 +191,13 @@ function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readon
   // A sliver that stands alone for a while does not take the part with it.
   return seen.reduce((worst, [v, sum]) => (sum >= r.lever.share * all0 ? Math.max(worst, v) : worst), 0);
 }
+/** The same part with another brim or foot. */
+export const holdWith = (h: Omit<Hold, 'has' | 'fine'>, has: Hold['has']): Hold => ({ ...h, has, fine: h.need === 'ok' || (h.need === 'brim' ? has.brimMm > 0 || has.foot : has.foot) });
 /** `all`: the part and what is printed with it as one, such as its own support. */
 export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has: Hold['has'], r: HoldRules, supported = false): Hold {
   const { lo, hi } = boundsOf(all), heightMm = hi[2]! - lo[2]!, g = gridOf(lo, hi, r.cellMm, r.cellMm), on = sectionAt(all, lo[2]! + Math.min(r.atMm, heightMm / 2), g), areaMm2 = on.reduce((n, v) => n + v, 0) * r.cellMm ** 2;
   const lever = leverOf(all, lo, hi, r, supported), need: HoldNeed = lever < r.lever.brimFrom ? 'ok' : lever < r.lever.footFrom || heightMm <= r.lowMm ? 'brim' : 'foot';
-  return { areaMm2, heightMm, places: placesIn(on, g).count, lever, need, has, fine: need === 'ok' || (need === 'brim' ? has.brimMm > 0 || has.foot : has.foot) };
+  return holdWith({ areaMm2, heightMm, places: placesIn(on, g).count, lever, need }, has);
 }
 
 export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }

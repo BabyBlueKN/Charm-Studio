@@ -63,15 +63,17 @@ export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: st
   );
 }
 /** Under the choice of support, while Bambu Studio makes some. */
-export const SupportRows = ({ h }: { h: SettingsHost }) => (h.base && h.plan ? (
-  <>
+const SUPPORT_KEYS = ['support_on_build_plate_only', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers', 'support_interface_spacing'] as const;
+/** Closed: few need them. What was changed there is said on the outside. */
+export const SupportRows = ({ h }: { h: SettingsHost }) => { const n = SUPPORT_KEYS.filter((k) => h.own.all[k] !== undefined).length; return h.base && h.plan ? (
+  <details className="print-more" data-testid="support-more"><summary><span>More about support</span>{n > 0 && <small>{n} changed</small>}</summary>
     <ChoiceRow h={h} k="support_on_build_plate_only" />
     <NumberRow h={h} k="support_threshold_angle" />
     <NumberRow h={h} k="support_top_z_distance" />
     <NumberRow h={h} k="support_interface_top_layers" />
     <ChoiceRow h={h} k="support_interface_spacing" />
-  </>
-) : null);
+  </details>
+) : null; };
 /** Where a plate has several colours. `tower`: whether Bambu Studio would make one, which it never does part by part. */
 export const ChangeRows = ({ h, tower }: { h: SettingsHost; tower: boolean }) => (h.base && h.plan ? <>{tower && <SwitchRow h={h} k="enable_prime_tower" />}<SwitchRow h={h} k="flush_into_infill" /></> : null);
 

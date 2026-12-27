@@ -78,7 +78,7 @@ function around(parts: PrintPlate['parts'], widthMm: number, depthMm: number): {
   return { mm: Math.min(Math.max(widthMm, depthMm), Math.max(1.1 * Math.max(x1 - x0, y1 - y0), LEAST * widthMm)), parts: parts.map((p) => ({ ...p, at: [p.at[0] - by[0], p.at[1] - by[1], p.at[2]] })) };
 }
 /** The parts of a plate from above, small. */
-export function PlatePicture({ shown, plate }: { shown: PlatesShown; plate: PrintPlate }) {
+export function PlatePicture({ shown, plate }: { shown: Pick<PlatesShown, 'widthMm' | 'depthMm'>; plate: PrintPlate }) {
   const canvas = useRef<HTMLCanvasElement>(null), { widthMm, depthMm } = shown, { parts, pieces = NO_PIECES, posts = NO_POSTS } = plate;
   useEffect(() => {
     // After the page is on screen: the picture is only nice to have.

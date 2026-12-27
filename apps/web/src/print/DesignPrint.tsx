@@ -18,9 +18,10 @@ import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
 import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
-import { holdDefaults, ownPrintDefaults } from '@charm-studio/defaults';
-import { holdOf } from '@charm-studio/bambu3mf/hold';
+import { ownPrintDefaults } from '@charm-studio/defaults';
+import { holdWith } from '@charm-studio/bambu3mf/hold';
 import { HoldCheck, type HeldPart } from './HoldCheck';
+import { useDesignHolds } from './useDesignHolds';
 import { GoesWhere, type Loaded } from './GoesWhere';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
@@ -51,7 +52,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const { costs, now: takes } = useDesignCosts(catalog, wait === null, sliced.none === undefined ? sliced.of : null), shape = usePieceShape((s) => s.shape), strategy = project.printing.optimisation.strategy;
   const subject = designSubject(project), needs = useNeeds(takes, subject);
   // Handles and locks keep the brim of their standard. Their first layer was settled there.
-  const holding = useMemo((): HeldPart[] => plates.shown.plates.flatMap((p) => p.parts).filter((p) => !fixed.has(p.id)).map((p) => ({ key: p.id, name: p.name, feet: false, hold: holdOf([p.shape], { brimMm: project.nodes[p.id]?.brim === 'full' ? Number(changes.parts[p.id]?.brim_width ?? changes.all.brim_width ?? ownPrintDefaults.usualBrimMm) : 0, foot: false }, holdDefaults) })), [plates.shown, fixed, project.nodes, changes]);
+  const checked = useMemo(() => (shapes || handlesOnly || !printer || inFile || plates.problem ? [] : plates.shown.plates.flatMap((p) => p.parts.map((q) => q.id)).filter((id) => !fixed.has(id))), [plates.shown, plates.problem, fixed, shapes, handlesOnly, printer, inFile]), holds = useDesignHolds(project, results, checked, !plates.working);
+  const holding = checked.flatMap((id): HeldPart[] => { const h = holds.get(id), n = project.nodes[id]; return h && n ? [{ key: id, name: n.name, feet: false, hold: holdWith(h, { brimMm: n.brim === 'full' ? Number(changes.parts[id]?.brim_width ?? changes.all.brim_width ?? ownPrintDefaults.usualBrimMm) : 0, foot: false }) }] : []; });
   if (!parts.length) return <Nothing title="All parts are hidden" go="your design" onGo={() => goToTab(useApp.getState().project.rootIds.length ? 'editor' : 'cookie')}>Show a part first, then come back here.</Nothing>;
 
   const done = saved && saved.project === project && saved.quality === quality && saved.order === `${order} ${shape}` && saved.changes === changes ? saved.files : null;
@@ -70,7 +72,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const loaded = project.printing.filaments.map((f): Loaded => { const c = colours.find((q) => q.now?.name === f.name && q.now.colour === f.colourName); return { name: f.name, colour: f.colourName, hex: f.hex, have: c?.have ?? null, near: c?.near ?? null }; });
   return (
     <PrintPage subject={subject} needs={needs} name={designName(project)} on={printer && `${printer.modelName}, ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm`} sliced={sliced} purge={{ disabled: exporting, move: (part, at) => putPiece(designSubject(project), part, at), off: () => choosePrintOrder('bare') }} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
-      saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.` }}>
+      saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.`, warn: holding.length > 0 && <HoldCheck parts={holding} disabled={exporting} onFix={(weak) => { for (const p of weak) changeDesign(p.key, 'brim_type', 'outer_only', false); }} onRemove={(keys) => { for (const k of keys) changeDesign(k, 'brim_type', null, false); }} /> }}>
       {(issues.length > 0 || !shapes) && (
         <div className="print-problems" data-testid="print-problems">
           {!ask && issues.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}
@@ -86,6 +88,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
               : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}
       </Group>
+      {settable && loaded.length > 0 && !plates.problem && <GoesWhere printer={printer.modelName.replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: null }))} names={plates.shown.plates.map((p) => p.name)} filaments={loaded} twoNozzles={printer.nozzles.length > 1 && plates.shown.plates.some((p) => p.filaments > 1)} disabled={exporting} onUseNear={() => { for (const c of colours) if (c.have === false && c.near) pick(c.on, c.near.spool.productId, c.near.spool.colour); }} />}
       {!shapes && (
         <Group title="Colours" testId="print-colours">
           <ul className="print-colour-list">
@@ -106,8 +109,6 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
         {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
       </Group>
-      {settable && !plates.problem && !inFile && <HoldCheck parts={holding} disabled={exporting} onFix={(weak) => { for (const p of weak) changeDesign(p.key, 'brim_type', 'outer_only', false); }} onRemove={(key) => changeDesign(key, 'brim_type', null, false)} />}
-      {settable && loaded.length > 0 && !plates.problem && <GoesWhere printer={printer.modelName.replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: null }))} names={plates.shown.plates.map((p) => p.name)} filaments={loaded} twoNozzles={printer.nozzles.length > 1 && plates.shown.plates.some((p) => p.filaments > 1)} disabled={exporting} onUseNear={() => { for (const c of colours) if (c.have === false && c.near) pick(c.on, c.near.spool.productId, c.near.spool.colour); }} />}
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}
       {settable && <SettingGroups h={host} parts={settableNodes(project, fixed).filter((n) => !known.plan?.fromFile?.partOf.some((pair) => pair.includes(n.id))).map((n) => ({ id: n.id, name: n.name }))} />}
       {!ask && !handlesOnly && printer && <Group title="Printer" testId="print-machine"><DesignPrinter catalog={catalog} /></Group>}
