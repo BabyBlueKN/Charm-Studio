@@ -4,9 +4,12 @@ import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { viewportRef } from '../state/app';
 import { isModel, toEditor, toSplitter } from '../state/sharedModel';
-import { goToPlace, ownWorkspace } from '../state/tabs';
+import { enterWorkspace, goToPlace, ownWorkspace, useTabs } from '../state/tabs';
 import { modelInView, viewOfModel } from '../split/model';
 import { APP_TABS, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+
+/** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
+const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
 
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {
@@ -28,8 +31,8 @@ export function goToTab(tab: AppTab): void {
   goToPlace(tab);
   if (along) void toEditor(seen);
   else if (bring) void toSplitter(seen);
-  // Cookie Cutter and the 3D Editor have designs of their own; one is in both only when that was asked for ("Show all tools", "Open in the …").
-  else if (was !== space) ownWorkspace(space);
+  // A design of exact shapes is in the 3D Editor and the 3D Splitter alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
+  else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
 }
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */

@@ -203,6 +203,13 @@ describe('what the second review found', () => {
     expect(doc(w).rootIds).not.toContain(id);
     await go(w, 'cookie');
     expect(doc(w).rootIds).toContain(id);
+    // One of the 3D Editor is in the 3D Splitter too, but not in Cookie Cutter.
+    await go(w, 'editor');
+    const own = box(w, [0, 0, 0]);
+    await go(w, 'splitter');
+    expect(doc(w).rootIds).toEqual([own]);
+    await go(w, 'cookie');
+    expect(doc(w).rootIds).toEqual([id]);
   });
   it('a closed model is let go of', async () => {
     const w = await openWindow();
