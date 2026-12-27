@@ -71,3 +71,19 @@ it('joins support to a part only as long as it is the very support that was aske
   model.now = { parts: [{}, {}] };
   expect(job()!.joinOk).toBeUndefined();
 });
+it('takes a roll of another material for the contact of the support, and none that would stick or has no place', () => {
+  const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, petg = bambuCatalog.filaments.find((f) => f.name === 'Bambu PETG HF')!, roll = (f: typeof pla) => ({ productId: f.id, colour: f.colours[0]!.name });
+  const plan: InkPlan[] = ['#ffffff', '#ff0000'].map((hex, i) => ({ hex, own: null, has: false, buy: [{ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Basic', colour: pla.colours[i]!.name, code: '', hex } }] }));
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: [], painted: true, contact: null });
+  expect(splitJob(bambuCatalog, plan, { order: 'layers' })!.contact).toBeUndefined();
+  setInks({ contact: roll(petg) });
+  const job = splitJob(bambuCatalog, plan, { order: 'layers' })!;
+  expect(job.contact).toBe(3);
+  expect(job.filaments[2]).toMatchObject({ productId: petg.id, type: 'PETG' });
+  expect(job.to).toEqual([1, 2]);
+  expect(splitJob(bambuCatalog, plan, { order: 'bare' })!.contact).toBeUndefined();
+  setInks({ contact: roll(pla) });
+  expect(splitJob(bambuCatalog, plan, { order: 'layers' })).toMatchObject({ filaments: [{ type: 'PLA' }, { type: 'PLA' }] });
+  setInks({ contact: null, painted: null });
+});

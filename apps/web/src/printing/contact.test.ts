@@ -1,0 +1,21 @@
+import { expect, it } from 'vitest';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { contactCost, contactRolls } from './contact';
+
+const roll = (name: string) => { const f = cat.filaments.find((x) => x.name === name)!; return { productId: f.id, colour: f.colours[0]!.name }; };
+const PLA = { type: 'PLA' }, PETG = { type: 'PETG' };
+it('offers only rolls at home of the other material, each once', () => {
+  const home = [roll('Bambu PLA Basic'), roll('Bambu PETG HF'), roll('Bambu PETG HF'), roll('Bambu PETG-CF')];
+  expect(contactRolls(home, [PLA, PLA], cat).map((s) => s.product)).toEqual(['Bambu PETG HF']);
+  expect(contactRolls(home, [PETG], cat).map((s) => s.product)).toEqual(['Bambu PLA Basic']);
+  expect(contactRolls(home, [PLA, PETG], cat)).toEqual([]);
+  expect(contactRolls([roll('Bambu PLA Basic')], [PLA], cat)).toEqual([]);
+});
+const plate = (flushes: { from: number; to: number; count: number; grams: number }[], order: number[][]) => ({ changing: { order, parts: [], flushes, changeSeconds: 90, binSeconds: 0 }, thrown: { flushed: 9, tower: 3, piece: 0, support: 0, brim: 0 } });
+it('counts what the contact costs: the tower only where it is there for nothing else', () => {
+  const pair = [{ from: 0, to: 1, count: 2, grams: 0.2 }, { from: 1, to: 0, count: 2, grams: 0.1 }];
+  expect(contactCost(plate(pair, [[0], [0, 1], [1, 0]]), 2, false)).toEqual({ changes: 4, grams: expect.closeTo(3.6) as number, minutes: 6 });
+  expect(contactCost(plate([...pair, { from: 0, to: 2, count: 9, grams: 1 }], [[0, 2], [0, 1]]), 2, false)).toMatchObject({ changes: 4, grams: expect.closeTo(0.6) as number });
+  expect(contactCost(plate(pair, [[0, 1]]), 2, true)!.minutes).toBeNull();
+  expect(contactCost(plate([], [[0]]), 2, false)).toBeNull();
+});

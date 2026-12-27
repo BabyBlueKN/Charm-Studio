@@ -1,0 +1,96 @@
+/** "Contact layers" on the Print page (W-65): support of Bambu Studio that touches the part in another material. Only with such a roll at home. Made-up rolls. */
+import { mkdirSync, readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
+import { expect, test, type Page } from '@playwright/test';
+import { axe, reach, settle } from './reach';
+import { side } from './side';
+
+test.use({ actionTimeout: 30_000, viewport: { width: 1280, height: 800 } });
+const errors: string[] = [], SHOTS = process.env.PRINT_SHOTS, id = (page: Page, name: string) => page.getByTestId(name);
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => expect(errors, 'console errors').toEqual([]));
+
+/** A table on one leg, 40 by 30 by 20 mm, in one colour. */
+function table(): string {
+  const x = [0, 15, 25, 40], z = [0, 14, 20], lines: string[] = [], at = (i: number, k: number, back: boolean) => 1 + 2 * (3 * i + k) + Number(back);
+  for (const u of x) for (const w of z) for (const y of [0, 30]) lines.push(`v ${u} ${w} ${-y} 0.95 0.95 0.95`);
+  const quad = (...q: number[]) => lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`), cells = [[1, 0], [0, 1], [1, 1], [2, 1]] as const, has = (i: number, k: number) => cells.some(([a, b]) => a === i && b === k);
+  for (const [i, k] of cells) {
+    const f = [at(i, k, false), at(i + 1, k, false), at(i + 1, k + 1, false), at(i, k + 1, false)] as const, b = f.map((v) => v + 1);
+    quad(...f); quad(b[3]!, b[2]!, b[1]!, b[0]!);
+    if (!has(i, k - 1)) quad(b[0]!, b[1]!, f[1], f[0]);
+    if (!has(i, k + 1)) quad(f[3], f[2], b[2]!, b[3]!);
+    if (!has(i - 1, k)) quad(b[0]!, f[0], f[3], b[3]!);
+    if (!has(i + 1, k)) quad(f[1], b[1]!, b[2]!, f[2]);
+  }
+  return lines.join('\n');
+}
+async function open(page: Page, rolls: readonly string[]) {
+  await page.goto('/');
+  await id(page, 'tab-inventory').click();
+  await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left', ...rolls].join('\n')) });
+  await id(page, 'check-add').click();
+  await expect(id(page, 'stock-row')).toHaveCount(rolls.length);
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(table()) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('20');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+}
+const laid = (page: Page) => expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 90_000 });
+async function saved(page: Page) {
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
+  return { all: JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, string | string[]>, parts: strFromU8(z['Metadata/model_settings.config']!) };
+}
+const WHITE = 'Bambu Lab,PLA Basic,PLA,Jade White,1,1000,900', PETG = 'Bambu Lab,PETG HF,PETG,Black,1,1000,900';
+
+test('a roll of PETG at home can be the contact of the support: in the lists, in the file, and gone again', async ({ page }) => {
+  test.setTimeout(400_000);
+  await open(page, [WHITE, PETG]);
+  const pick = id(page, 'print-contact'), usual = await saved(page);
+  await expect(pick).toHaveValue('');
+  expect(Number(usual.all['support_top_z_distance'])).toBeGreaterThan(0);
+  await pick.selectOption({ index: 1 });
+  await laid(page);
+  await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time and plastic', { timeout: 90_000 });
+  await expect(id(page, 'print-contact-note')).toContainText('Not yet proven by a print');
+  await expect(id(page, 'goes-where')).toContainText('PETG HF, Black');
+  // The gap, the layers and their lines belong to it now.
+  await id(page, 'support-more').locator('summary').click();
+  await expect(id(page, 'support-more').locator('.print-set-row')).toHaveCount(2);
+  if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await id(page, 'print-contact').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/contact-a1.png` }); }
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  const a1 = await saved(page);
+  expect(a1.all).toMatchObject({ filament_type: ['PLA', 'PETG'], support_interface_filament: '2', support_filament: '0', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3', support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0' });
+
+  await id(page, 'print-printer').first().selectOption('N6');
+  await laid(page);
+  await expect(id(page, 'print-contact-note')).toContainText('The second nozzle prints it', { timeout: 90_000 });
+  await expect(id(page, 'goes-where-list').locator('tr').filter({ hasText: 'Roll outside' })).toContainText('PETG HF, Black');
+  if (SHOTS) { await id(page, 'print-contact').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/contact-x2d.png` }); }
+  expect((await saved(page)).parts).toContain('key="filament_maps" value="1 2"');
+
+  await id(page, 'print-support').selectOption('none');
+  await expect(pick).toHaveCount(0);
+  await laid(page);
+  expect((await saved(page)).all['filament_type']).toEqual(['PLA']);
+});
+
+test('without such a roll it is not offered', async ({ page }) => {
+  test.setTimeout(200_000);
+  await open(page, [WHITE]);
+  await expect(id(page, 'support-more')).toBeVisible();
+  await expect(id(page, 'print-contact')).toHaveCount(0);
+});

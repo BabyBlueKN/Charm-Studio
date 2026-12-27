@@ -15,6 +15,7 @@ import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } f
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import { inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { contactRolls } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { PieceShape } from '@charm-studio/bambu3mf';
@@ -38,6 +39,8 @@ interface InkChoice {
   touch: boolean;
   /** Where it holds a face that shows it only touches, by itself: it leaves less there. */
   touchSeen: boolean;
+  /** The roll at home for the layers of Bambu Studio's support that a part lies on. Null: the filament of the part. */
+  contact: OwnedSpool | null;
   /** Parts whose support may be joined to them where it cannot only touch: for the parts as they are in `of`, and the very support that was asked about. Read with `joinOkNow`. */
   joinOk: { of: object; held: Readonly<Record<string, object | null>> } | null;
   /** Filaments that were put together at once, and what was chosen before, as long as nothing else is chosen since. */
@@ -47,7 +50,7 @@ interface InkChoice {
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
-const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: false, touchSeen: true, joinOk: null, joined: null, found: null, said: null };
+const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: false, touchSeen: true, contact: null, joinOk: null, joined: null, found: null, said: null };
 export const useInks = create<InkChoice>(() => START);
 /** Another way to hold the parts is asked about anew. */
 const HOLDS = ['touch', 'touchSeen', 'noSupport'] as const;
@@ -109,27 +112,30 @@ export const splitSubject = (id: string | null): string => `model ${id}`;
 /** Another way to print the model than is chosen, to see what it would take. */
 export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only'] }
 export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {
-  const { left, most, painted: chosen, noSupport, touch, touchSeen } = useInks.getState(), joined = joinOkNow(useInks.getState(), useModel.getState()), id = other.printerId ?? useSplitPrinter.getState().id, order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
+  const { left, most, painted: chosen, noSupport, touch, touchSeen, contact } = useInks.getState(), joined = joinOkNow(useInks.getState(), useModel.getState()), id = other.printerId ?? useSplitPrinter.getState().id, order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
   if (!id || plan.length <= left.length) return null;
   const { spools, to } = spoolsToPrint(plan, left), painted = other.painted ?? paintedNow(chosen, many), several = painted && many > 1, turns = several && order !== 'layers' && order !== 'plates' ? turnsOf(order, other.shape) : null;
   const filaments = spools.map((s): Omit<FilamentSlot, 'id'> => {
     const product = filamentById(catalog, s.productId)!;
     return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
   });
-  return { catalog, printerId: id, filaments, most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
+  // Only where Bambu Studio makes support, layer by layer, and only one that comes off all these filaments again.
+  const roll = contact && !turns && !noSupportNow(noSupport, useModel.getState().lay) ? contactRolls([contact], spools, catalog)[0] : undefined;
+  if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
+  return { catalog, printerId: id, filaments, ...(roll && { contact: filaments.length }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
 }
 
 /** What the words about the last file are about. */
 const saidOf = (plan: readonly InkPlan[] | null): unknown[] => {
-  const { left, painted, noSupport, touch, touchSeen } = useInks.getState(), { now, lay, id } = useModel.getState();
-  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, usePieceShape.getState().shape, noSupport, touch, touchSeen, lay, useSplitWay.getState(), ownOf(splitSubject(id)), piecesOf(splitSubject(id))];
+  const { left, painted, noSupport, touch, touchSeen, contact } = useInks.getState(), { now, lay, id } = useModel.getState();
+  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, usePieceShape.getState().shape, noSupport, touch, touchSeen, contact, lay, useSplitWay.getState(), ownOf(splitSubject(id)), piecesOf(splitSubject(id))];
 };
 /** What was said about the last file, or null once something changed. */
 export function useSaid(plan: readonly InkPlan[] | null): string | null {
   const said = useInks((s) => s.said);
   // Read again whenever one of them changes.
   useModel((s) => s.now); useModel((s) => s.lay); useSplitPrinter(); useOrder(); usePieceShape(); useSplitWay(); useOwnPrint();
-  useInks((s) => s.left); useInks((s) => s.painted); useInks((s) => s.noSupport); useInks((s) => s.touch); useInks((s) => s.touchSeen);
+  useInks((s) => s.left); useInks((s) => s.painted); useInks((s) => s.noSupport); useInks((s) => s.touch); useInks((s) => s.touchSeen); useInks((s) => s.contact);
   const of = saidOf(plan);
   return said?.of.every((v, i) => v === of[i]) ? said.text : null;
 }
