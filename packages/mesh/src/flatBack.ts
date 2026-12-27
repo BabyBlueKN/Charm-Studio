@@ -33,6 +33,8 @@ export interface FlatBackSizes {
   endGapMm: number;
   /** A hollow under the part is filled at most this high above its lowest skin, mm. */
   fillMm: number;
+  /** Or this share of the part's width, where that is more: the hollow under a flower grows with it. */
+  fillShare: number;
   /** Material that stays behind the seat, mm. */
   behindMm: number;
   /** The least back that is worth it: so large, mm2, and such a share of what the part covers. */
@@ -122,7 +124,8 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
       if (from >= 0 && area) cover.push(area > 0 ? q : q.reverse());
     });
     const seen = keep(new engine.CrossSection(cover)), footMm2 = seen.area();
-    if (!howHeld({ footMm2, acrossMm: widest(cover.flat()), highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
+    const acrossMm = widest(cover.flat()), fillMm = Math.max(s.fillMm, s.fillShare * acrossMm);
+    if (!howHeld({ footMm2, acrossMm, highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
     // What it covers, a little inside the edge, with round corners: the hole, with its room, stays behind the part as well.
     const inside = keep(keep(seen.offset(-s.rimMm - s.roundMm, 'Round')).offset(s.roundMm, 'Round')), rings = inside.toPolygons().map((r) => r as Ring).sort((a, b) => Math.abs(areaOf(b)) - Math.abs(areaOf(a))), outline = rings[0];
     // A ring goes round something of the rest.
@@ -131,7 +134,7 @@ export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Man
     const long = outline.reduce((s, a, i) => { const b = outline[(i + 1) % outline.length]!; return s + Math.hypot(b[0] - a[0], b[1] - a[1]); }, 0), base = evenly(outline, Math.max(12, Math.round(long / STEP_MM))), turned = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], put = (m: Manifold): Manifold => own(m.transform(turned));
     // All of the plug is taken off the rest, so what is filled may lie over what the part has there already.
     // All that lies under the part, as high as it is filled: layer by layer what of the part is over it, for petals that lie over each other.
-    const level = own(piece.transform([u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1])), under = Array.from({ length: Math.ceil(s.fillMm / LAYER_MM) }, (_, i) => low + (i + 1) * LAYER_MM).flatMap((h) => {
+    const level = own(piece.transform([u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1])), under = Array.from({ length: Math.ceil(fillMm / LAYER_MM) }, (_, i) => low + (i + 1) * LAYER_MM).flatMap((h) => {
       const over = own(level.trimByPlane([0, 0, 1], h));
       return over.volume() > 0 ? [{ h, seen: keep(keep(over.project()).offset(-0.02, 'Round')) }] : [];
     });

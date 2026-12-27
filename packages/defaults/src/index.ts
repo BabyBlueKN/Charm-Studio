@@ -560,7 +560,7 @@ export const splitterDefaults = {
    * A cut that gives a small part a back of at least `enough` of what it covers, with at most `littleMm3` of support, is flat enough as it
    * is: the rim alone, narrower than half a printed line, is counted as up to 4 mm3. Tried on the small parts of six real figures: first layers of 38 to 55 mm2 under flowers, as large as those made by hand. NOT TESTED in print.
    */
-  flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, leastMm2: 5, leastShare: 0.35 },
+  flatBack: { seatsMm: [0.8, 0.4, 0] as readonly number[], leanDeg: 8, leanMm: 1, edgeMm: 0.25, rimMm: 0.18, roundMm: 0.3, gapMm: 0.15, endGapMm: 0.2, behindMm: 0.8, fillMm: 1.6, fillShare: 0.16, leastMm2: 5, leastShare: 0.35 },
   flatEnough: { enough: 0.6, littleMm3: 4, /** So much of the back has to sit in the rest for it to line up there by itself. */ sits: 0.3 },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
