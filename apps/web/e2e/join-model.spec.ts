@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder, { settle } from './axe';
 
 interface Hook {
-  docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; paint?: { of: string; colours: unknown[] } }> }; undo(): void };
+  docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; transform: { position: number[] }; paint?: { of: string; colours: unknown[] } }> }; undo(): void };
   commands: { addPrimitive(s: unknown, kind: string): string; setTransform(s: unknown, id: string, t: object): void; setParams(s: unknown, id: string, p: object): void };
-  kernel: { whenIdle(): Promise<void>; exportMeshes(p: unknown): Promise<{ positions: Float32Array; indices: Uint32Array }[]> };
+  kernel: { whenIdle(): Promise<void>; exportMeshes(p: unknown, only?: string[]): Promise<{ positions: Float32Array; indices: Uint32Array }[]> };
   useApp: { setState(s: object): void };
 }
 declare const window: { __charmStudio: Hook };
@@ -46,11 +46,17 @@ async function both(page: Page): Promise<void> {
   await page.getByTestId('open-input').setInputFiles({ name: 'two.glb', mimeType: 'model/gltf-binary', buffer: glb([0.1, 0.1, 0.1]) });
   await page.getByTestId('open-shapes').click();
   await expect.poll(async () => (await parts(page)).length).toBe(1);
+  // The app puts a new part in free space by itself first; only what is moved after that stays where it was put.
+  const at = () => page.evaluate(() => { const p = window.__charmStudio.docStore.project; return p.nodes[p.rootIds[1]!]!.transform.position.join(); });
+  // Where it starts is read in the same go, before the app can have moved it.
+  const first = await page.evaluate(() => { const cs = window.__charmStudio, id = cs.commands.addPrimitive(cs.docStore, 'box'); return cs.docStore.project.nodes[id]!.transform.position.join(); });
+  await expect.poll(at).not.toBe(first);
   await page.evaluate(async () => {
-    const cs = window.__charmStudio, model = cs.docStore.project.rootIds[0]!;
-    const id = cs.commands.addPrimitive(cs.docStore, 'box');
+    const cs = window.__charmStudio, [model, id] = cs.docStore.project.rootIds as [string, string];
     cs.commands.setParams(cs.docStore, id, { width: 20, depth: 20, height: 20 });
-    cs.commands.setTransform(cs.docStore, id, { position: [0, 0, 90], rotation: [0, 0, 0], mirror: [false, false, false] });
+    // Over the middle of the model, wherever that was put.
+    const [m] = await cs.kernel.exportMeshes(cs.docStore.project, [model]), mid = [0, 1].map((k) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < m!.positions.length; i += 3) { lo = Math.min(lo, m!.positions[i]!); hi = Math.max(hi, m!.positions[i]!); } return (lo + hi) / 2; });
+    cs.commands.setTransform(cs.docStore, id, { position: [mid[0]!, mid[1]!, 90], rotation: [0, 0, 0], mirror: [false, false, false] });
     await cs.kernel.whenIdle();
     cs.useApp.setState({ selection: [model, id] });
   });
@@ -73,16 +79,16 @@ for (const theme of ['light', 'dark'] as const) test(`joins, cuts out and keeps 
     if (way !== 'keep') expect((await parts(page))[0]!.colours).toBe(3);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-${theme}-${way}.png` });
     await page.getByTestId('undo').click();
-    await expect.poll(async () => (await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'box']);
+    await expect.poll(async () => (await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'primitive']);
     await page.evaluate(async () => { const cs = window.__charmStudio; await cs.kernel.whenIdle(); cs.useApp.setState({ selection: [...cs.docStore.project.rootIds] }); });
   }
 });
 
 test('says why parts that stand apart cannot be joined, and changes nothing', async ({ page }) => {
   await both(page);
-  await page.evaluate(async () => { const cs = window.__charmStudio, id = cs.docStore.project.rootIds[1]!; cs.commands.setTransform(cs.docStore, id, { position: [150, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] }); await cs.kernel.whenIdle(); });
+  await page.evaluate(async () => { const cs = window.__charmStudio, id = cs.docStore.project.rootIds[1]!; cs.commands.setTransform(cs.docStore, id, { position: [400, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] }); await cs.kernel.whenIdle(); });
   await page.getByTestId('join-model-join').click();
   await expect(page.getByText('These parts do not touch. Move them together first.')).toBeVisible({ timeout: 30_000 });
-  expect((await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'box']);
+  expect((await parts(page)).map((p) => p.kind)).toEqual(['mesh', 'primitive']);
   await expect(page.getByTestId('join-model-join')).toBeEnabled();
 });

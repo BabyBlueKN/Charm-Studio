@@ -42,10 +42,11 @@ const unlike = (page: Page, a: Buffer, b: Buffer): Promise<number> => page.evalu
   return n;
 }, [a.toString('base64'), b.toString('base64')] as const);
 const middle = async (page: Page): Promise<{ x: number; y: number }> => { const b = (await page.getByTestId('parts-view').boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+/** Nothing is cut off. The round ? beside a line may be taller than the line. */
 async function fits(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
-  expect(await page.locator('.side-step:not([hidden])').evaluateAll((all) => all.flatMap((s) => [...s.querySelectorAll<HTMLElement>('button, p, label')]).filter((e) => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => e.textContent!))).toEqual([]);
+  expect(await page.locator('.side-step:not([hidden])').evaluateAll((all) => all.flatMap((s) => [...s.querySelectorAll<HTMLElement>('button, p, label')]).filter((e) => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || (e.scrollHeight > e.clientHeight + 1 && !(e.matches('p') && e.querySelector('button'))))).map((e) => e.textContent!))).toEqual([]);
 }
 
 for (const theme of ['light', 'dark'] as const) test(`the shape changes while brushing, is undone stroke by stroke, and is kept as one step (${theme})`, async ({ page }) => {
