@@ -132,7 +132,7 @@ function nameByShape(names: string[], facts: readonly Placed[], parts: readonly 
   if (hair > 0) for (const i of free()) if (large(i) && facts[i]!.z > f.top && [...parts[i]!.beside.keys()].some((k) => k === hair || parts[k]!.beside.has(hair)) && parts[i]!.colour >= 0 && colourWord(colours[parts[i]!.colour]!) === colourWord(colours[parts[hair]!.colour]!)) { names[i] = 'Hair bun'; break; }
 }
 /** After the sleeves are known: what goes on from them to the hands, and the bands between. */
-function nameHands(names: string[], facts: readonly Placed[], parts: readonly Pick<ColourPart, 'kind' | 'beside'>[], face: number, tall: number): void {
+function nameHands(names: string[], facts: readonly Placed[], parts: readonly Pick<ColourPart, 'kind' | 'beside' | 'colour'>[], face: number, tall: number): void {
   const near = (i: number, by: RegExp): boolean => [...parts[i]!.beside.keys()].some((k) => by.test(names[k]!)), side = (i: number): string => (facts[i]!.x > 0 ? 'Left' : 'Right');
   for (let i = 1; i < parts.length; i++) {
     const q = facts[i]!;
@@ -142,6 +142,11 @@ function nameHands(names: string[], facts: readonly Placed[], parts: readonly Pi
     if (q.y <= 0 || q.top > facts[face]!.z || q.z < facts[0]!.z || !near(i, /( sleeve|Collar| arm|Arms| cuff)$/) || names.some((v, k) => /( arm|Arms|arms)$/.test(v) && facts[k]!.low < q.low + 0.01 * tall)) continue;
     names[i] = Math.abs(q.x) > 0.02 * tall ? `${side(i)} glove` : 'Gloves';
   }
+  // One hand laid over the other: only the first reaches its arm, the other touches that hand.
+  const first = names.findIndex((v) => / glove$/.test(v)), other = names[first] === 'Left glove' ? 'Right glove' : 'Left glove';
+  if (first < 0 || names.includes(other)) return;
+  const f = facts[first]!, i = facts.findIndex((q, k) => k > 0 && !names[k] && parts[k]!.colour === parts[first]!.colour && parts[k]!.beside.has(first) && q.y > 0 && Math.abs(q.z - f.z) < 0.06 * tall && q.area > 0.3 * f.area && q.area < 3 * f.area && (q.x > f.x) === (other === 'Left glove'));
+  if (i > 0) names[i] = other;
 }
 
 /** A colour in one plain word, for a thing nobody can name more surely. */
