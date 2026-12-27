@@ -133,6 +133,14 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
     if (b.x1 >= b.x0) theirs.forEach((t, i) => { const s = same(b, t); if (s > most) [best, most] = [i, s]; });
     return best;
   });
+  // A small part that is one with wide support of ours fills little of what the file has there: the part that lies in it, and is no other's.
+  const taken = new Set(who);
+  boxes.forEach((b, k) => {
+    if (who[k]! >= 0 || !(b.x1 >= b.x0)) return;
+    let most = 0;
+    theirs.forEach((t, i) => { const e = set.lineMm, s = same(b, t); if (!taken.has(i) && s > most && t.x0 >= b.x0 - e && t.x1 <= b.x1 + e && t.y0 >= b.y0 - e && t.y1 <= b.y1 + e) [who[k], most] = [i, s]; });
+    taken.add(who[k]!);
+  });
   const called = (k: number): Fault['part'] => { const q = parts[who[k]!]; return q ? { id: q.id, name: q.name } : null; };
 
   /* ---------------------------------------------------------- the map */
@@ -255,7 +263,16 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   });
 
   /* ---------------------------------------------------------- what it comes to */
-  const little = (k: number): boolean => Math.max(boxes[k]!.x1 - boxes[k]!.x0, boxes[k]!.y1 - boxes[k]!.y0) <= S.smallMm;
+  // Its own size where the page has it: in the file it may be one with support of ours, which is wider.
+  const sizes = new Map<number, number>(), little = (k: number): boolean => {
+    let size = sizes.get(k);
+    if (size === undefined) {
+      const own = parts[who[k]!]?.positions, b = own ? none() : boxes[k]!;
+      if (own) for (let i = 0; i < own.length; i += 3) { b.x0 = Math.min(b.x0, own[i]!); b.x1 = Math.max(b.x1, own[i]!); b.y0 = Math.min(b.y0, own[i + 1]!); b.y1 = Math.max(b.y1, own[i + 1]!); }
+      sizes.set(k, size = Math.max(b.x1 - b.x0, b.y1 - b.y0));
+    }
+    return size <= S.smallMm;
+  };
   const out: Fault[] = [], put = (kindOf: FaultKind, spots: readonly Spot[], much: (s: readonly Spot[]) => number, piece = false): void => {
     const by = new Map<string, Spot[]>();
     // Two pieces of one part of the page are one to the reader.

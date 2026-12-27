@@ -77,6 +77,10 @@ describe('what starts in the air', () => {
     const made = (wide: number, joins: number): Made => ({ layers: 40, at: (z) => [rect(50, 50, 50 + wide, 60), ...(z > 4.1 && z < joins ? [rect(46, 53, 47.2, 54.2)] : z >= joins ? [rect(46, 53, 50, 54.2)] : [])] }), pieces = (m: Made) => look(m).filter((q) => q.piece).length;
     expect([pieces(made(12, 4.5)), pieces(made(40, 4.5)), pieces(made(40, 5.1))]).toEqual([1, 0, 1]);
   });
+  it('the size of the part itself counts, not with the support of ours that is one with it in the file', () => {
+    const f = look({ layers: 50, at: (z) => [...(z < 5 ? [rect(50, 50, 80, 80)] : []), ...(z > 5 ? [rect(90, 60, 96, 66)] : [])] }, [box('Flower', 6, 6, 5, [90, 60, 5])]);
+    expect(f.find((q) => q.piece)).toMatchObject({ small: true, part: { name: 'Flower' } });
+  });
   it('its height counts, not its layers: those of support alone lie between', () => {
     // Every second layer is only support, as where the slicer gives support a height of its own.
     const made = (joins: number): Made => ({ layers: 60, at: (z, k) => [...(k % 2 ? [rect(90, 50, 96, 56, { kind: 'support' as const })] : [rect(50, 50, 90, 60, { high: 0.4 }), ...(z > 6.1 && z < joins ? [rect(46, 53, 47.2, 54.2, { high: 0.4 })] : z >= joins ? [rect(46, 53, 50, 54.2, { high: 0.4 })] : [])])] });
@@ -166,7 +170,7 @@ describe('parts that may come off', () => {
     expect(kinds(look(...tower(25)))).toEqual([]);
   });
   it('support that carries it from low down is trusted', () => {
-    const [m, parts] = tower(3, (z) => (z < 1 ? [rect(52, 50, 60, 53, { kind: 'support' })] : []));
+    const [m, parts] = tower(3, (z) => (z <= 1.01 ? [rect(52, 50, 60, 53, { kind: 'support' })] : []));
     // Its first layers are wider and lie on the support.
     expect(kinds(look({ ...m, at: (z) => [...m.at(z, 0), ...(z > 1.3 && z < 2 ? [rect(53, 50, 60, 53)] : [])] }, parts))).not.toContain('falls');
   });

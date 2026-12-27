@@ -39,8 +39,13 @@ describe('the rows of "Look at these"', () => {
     expect(rows.filter((r) => r.places.length === 0 && r.kind !== 'other').every((r) => r.help.at(-1) === 'Bambu Studio says so. It does not say where.')).toBe(true);
   });
   it('a speck on support does not silence what Bambu Studio says floats', () => {
-    expect(looksOf(plate({ words: ['floating'], faults: [fault({ kind: 'perch', piece: true })] })).map((r) => r.kind)).toEqual(['perch', 'floating']);
+    expect(looksOf(plate({ words: ['floating'], faults: [fault({ kind: 'perch', piece: true })] })).map((r) => r.kind)).toEqual(['floating', 'perch']);
     expect(looksOf(plate({ words: ['floating'], faults: [fault({ piece: true })] })).map((r) => r.kind)).toEqual(['air']);
+  });
+  it('a speck on support is worth knowing on a large part, and holds up a small one only', () => {
+    const on = (f: Partial<Fault>) => plate({ faults: [fault({ kind: 'perch', piece: true, much: 0.3, ...f })] });
+    expect([looksOf(on({}))[0]!.grade, looksOf(on({ small: true }))[0]!.grade]).toEqual([1, 3]);
+    expect([on({}), on({ small: true })].map((sliced) => holdsUp([{ key: '1', name: '1', sliced }]).length)).toEqual([0, 1]);
   });
   it('names the small part of which pieces begin in the air, and what to do', () => {
     const rows = looksOf(plate({ words: ['floating'], faults: [fault({ kind: 'perch', piece: true, small: true, much: 0.3 }), fault({ piece: true, small: true, much: 2, places: [spot(), spot()] }), fault({ piece: true, part: null, much: 2 })] }));

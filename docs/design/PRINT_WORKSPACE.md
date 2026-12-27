@@ -353,7 +353,7 @@ One list under the figures of a plate, one line for each fault, the worst first;
 | Too thin to print somewhere, and what else Bambu Studio warns of | In its own words only when the layers do not show the same | none: it does not say where |
 
 - **Show me** goes to the layer, brings the view to the place and puts a ring round it; pressed again, to the next place. A hand on the view or the slider takes over.
-- **Save looks first** (`checkedSave.tsx`, 2026-12-27): all plates of all files are sliced and looked at, and the same bytes are saved. Grade 2 and 3 hold the file until "Save anyway"; grade 1 does not. Not on the phone and not in the older window "Colours and filaments", which save without a check.
+- **Save looks first** (`checkedSave.tsx`, 2026-12-27): all plates of all files are sliced and looked at, and the same bytes are saved. Grade 2 and 3 hold the file until "Save anyway"; grade 1 does not. A speck on support holds up small parts only: nearly every large part that is held begins with some. Not on the phone and not in the older window "Colours and filaments", which save without a check.
 - **Once each:** "floating" of Bambu Studio is not said when the layers show what starts in the air, (a speck on support is another thing: then both are said), nor on a plate where a part lies on support of our own, which Bambu Studio takes for a part that ends too low. Something else that floats there and that we miss is then not said either. The status bar does not say "No problems found" on this page: that check knows the shapes only.
 - **Changed since:** the buttons go away until it is sliced again.
 
