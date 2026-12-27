@@ -44,6 +44,20 @@ describe('showLayers', () => {
     await showLayers(source({ make: () => Promise.resolve(made({ file: 's.3mf', bytes, side: 'stamps' }, { file: 'c.3mf', bytes, side: 'cutters' })), plates: [{ key: 's', plate: 1, side: 'stamps' }, { key: 'c', plate: 1, side: 'cutters' }] }), t);
     expect([t.sent.length, [...useLayers.getState().kept!.plates.keys()]]).toEqual([2, ['s', 'c']]);
   });
+  it('two printers: a file for each, both with a plate 1; to be saved, the page stays as it is', async () => {
+    const t = tools(1), end = await showLayers(source({ make: () => Promise.resolve(made({ file: 'a.3mf', bytes }, { file: 'b.3mf', bytes })), plates: [{ key: '0 0', plate: 1, file: 0 }, { key: '1 0', plate: 1, file: 1 }] }), t, true), { kept, open } = useLayers.getState();
+    expect([end, t.sent.length, [...kept!.plates.keys()], open]).toEqual(['done', 2, ['0 0', '1 0'], false]);
+  });
+  it('says how it ended', async () => {
+    const going = showLayers(source(), tools(1, { state: 'slicing', of: 1, plates: [] }));
+    await vi.waitFor(() => expect(useLayers.getState().run).toMatchObject({ all: 2 }));
+    expect(await showLayers(source(), tools(1))).toBe('busy');
+    stopLayers();
+    expect(await going).toBe('stopped');
+    expect(await showLayers(source({ make: () => Promise.resolve(null) }), tools(1))).toBe('nothing');
+    expect(await showLayers(source(), tools(1, { state: 'failed', why: 'too-long' }))).toBe('too-long');
+    expect(await showLayers(source(), { ...tools(1), fetch: (() => Promise.resolve(json({}))) as typeof fetch })).toBe('not-there');
+  });
   it('keeps nothing when it is stopped, when the file cannot be made, or when it goes wrong', async () => {
     const going = showLayers(source(), tools(1, { state: 'slicing', of: 2, plates: [{ plate: 1 }] }));
     await vi.waitFor(() => expect(useLayers.getState().run).toMatchObject({ ready: 1, all: 2, says: expect.stringContaining('1 of 2 plates') }));

@@ -32,9 +32,8 @@ describe('what starts in the air', () => {
     expect(all({ layers: 50, at: () => [rect(50, 50, 70, 70)] }).sinks).toBe(false);
     expect(kinds(look(own(0.8)))).toEqual(['air']);
   });
-  it('a loose thread and something that begins just over the plate are not worth a word', () => {
+  it('a loose thread is not worth a word', () => {
     expect(look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 && z < 5.3 ? [rect(80, 50, 82, 51, { open: true })] : [])] })).toEqual([]);
-    expect(look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 0.3 ? [rect(80, 50, 90, 60)] : [])] })).toEqual([]);
   });
   /** A cup 16 mm wide that stands on a post: its rim begins as specks that grow until they meet it. `under`: what is below the specks. */
   const rim = (under: 'nothing' | 'pillar' | 'support', first = 1, wide = 16, begins = 2.2, grows = 0.3): Made => ({ layers: 40, at: (z) => {
@@ -58,6 +57,43 @@ describe('what starts in the air', () => {
     expect(kinds(look({ layers: 40, at: (z) => [rect(50, 50, 70, 70), ...(z > 4 && z < 4.3 ? [rect(75, 50, 76.2, 51.2)] : [])] }))).toEqual([]);
     expect(kinds(look({ layers: 60, at: (_, k) => [rect(50, 50, 60 + 0.3 * k, 60)] }))).toEqual([]);
     expect(kinds(look({ layers: 40, at: (_, k) => { const r = Math.max(0, 5 - 0.2 * k); return r > 0.1 ? [rect(50, 50, 60 - r, 60), rect(60 + r, 50, 70, 60)] : [rect(50, 50, 70, 60)]; } }))).toEqual([]);
+  });
+  it('a thick line elsewhere in the layer hides nothing', () => {
+    // 1.5 mm wide, 0.6 mm above what is below it: its own lines are 0.2 mm thick, those of the post 0.4 mm in that layer.
+    const made = (high: number): Made => ({ layers: 40, at: (z) => [rect(50, 50, 60, 60, Math.abs(z - 4) < 0.01 ? { high } : {}), ...(z < 3.3 ? [rect(70, 50, 78, 58)] : z > 3.9 ? [rect(73, 53, 74.5, 54.5)] : [])] });
+    for (const high of [0.2, 0.4]) expect(look(made(high)), String(high)).toMatchObject([{ kind: 'air', piece: true, places: [{ layer: 19 }] }]);
+  });
+  it('one that begins low over the plate, with empty layers under it, but not what lies on the plate', () => {
+    const made = (first: number): Made => ({ layers: 40, at: (_, k) => [rect(50, 50, 60, 60), ...(k >= first ? [rect(75, 50, 76.2, 51.2)] : [])] });
+    for (const first of [2, 3, 4]) expect(look(made(first)), String(first)).toMatchObject([{ kind: 'air', piece: true, places: [{ layer: first - 1 }] }]);
+    expect(look(made(1))).toEqual([]);
+  });
+  it('one that begins over the brim lies on it', () => {
+    const made = (brim: boolean): Made => ({ layers: 40, at: (_, k) => [rect(50, 50, 60, 60), ...(brim && k === 1 ? [rect(60, 48, 70, 62, { kind: 'brim' as const })] : []), ...(k > 1 ? [rect(63, 53, 65, 55)] : [])] });
+    expect(look(made(true))).toEqual([]);
+    expect(kinds(look(made(false)))).toEqual(['air']);
+  });
+  it('a speck that is part of a large one again at once is a blemish, on a small one it is not', () => {
+    const made = (wide: number, joins: number): Made => ({ layers: 40, at: (z) => [rect(50, 50, 50 + wide, 60), ...(z > 4.1 && z < joins ? [rect(46, 53, 47.2, 54.2)] : z >= joins ? [rect(46, 53, 50, 54.2)] : [])] }), pieces = (m: Made) => look(m).filter((q) => q.piece).length;
+    expect([pieces(made(12, 4.5)), pieces(made(40, 4.5)), pieces(made(40, 5.1))]).toEqual([1, 0, 1]);
+  });
+  it('its height counts, not its layers: those of support alone lie between', () => {
+    // Every second layer is only support, as where the slicer gives support a height of its own.
+    const made = (joins: number): Made => ({ layers: 60, at: (z, k) => [...(k % 2 ? [rect(90, 50, 96, 56, { kind: 'support' as const })] : [rect(50, 50, 90, 60, { high: 0.4 }), ...(z > 6.1 && z < joins ? [rect(46, 53, 47.2, 54.2, { high: 0.4 })] : z >= joins ? [rect(46, 53, 50, 54.2, { high: 0.4 })] : [])])] });
+    expect(look(made(7.5)).filter((q) => q.piece)).toHaveLength(1);
+  });
+  it('nor a bridge that thin walls hold at both ends; one held at one end only is a piece in the air', () => {
+    const made = (walls: number): Made => ({ layers: 40, at: (z) => [rect(50, 50, 50.9, 56), ...(walls > 1 ? [rect(65, 50, 65.9, 56)] : []), ...(z > 6 ? [rect(50, 50, 65.9, 56)] : [])] });
+    expect(look(made(2)).filter((q) => q.kind === 'air')).toEqual([]);
+    expect(look(made(1)).find((q) => q.kind === 'air')).toMatchObject({ piece: true });
+  });
+  it('a speck on support and lines that hang from the same part stay two things', () => {
+    // The speck joins the block higher up; a shelf of the block hangs out on the other side.
+    const f = look({ layers: 60, at: (z) => [rect(50, 50, z > 9 ? 82 : 70, 70), ...(z < 2.1 ? [rect(39, 59, 43, 63, { kind: 'support' })] : z > 2.3 && z < 4 ? [rect(40, 60, 41, 61)] : z >= 4 && z < 9 ? [rect(40, 60, 50, 61)] : [])] });
+    expect(f.find((q) => q.kind === 'perch')).toMatchObject({ piece: true });
+    const shelf = f.filter((q) => q.kind === 'air' && q.places.some((p) => p.at[0] > 70));
+    expect(shelf).toHaveLength(1);
+    expect(shelf[0]!.piece).toBeUndefined();
   });
   it('two far apart on one part are two places of one fault, the larger first', () => {
     const f = look({ layers: 60, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 ? [rect(75, 50, 79, 54)] : []), ...(z > 5 ? [rect(90, 50, 100, 60)] : [])] });

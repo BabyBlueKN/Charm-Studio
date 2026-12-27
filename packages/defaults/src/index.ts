@@ -1790,6 +1790,8 @@ export const lookDefaults = {
   islandOn: 0.15, islandMm2: 0.5, islandLayers: 2, perchMm2: 2,
   /** A part no wider and deeper than this is a small one: a piece that comes loose there spoils all of it, mm. */
   smallMm: 20,
+  /** On a larger one a piece has to stand alone for more than this height, mm: a careful guess, from looking at each place on the plates of six figures. */
+  aloneMm: 0.4,
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,

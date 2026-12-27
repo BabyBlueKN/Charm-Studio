@@ -79,7 +79,7 @@ function same(a: Box, b: Box): number {
 }
 
 /** Bits of trouble, put together where they are near each other. */
-interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number }
+interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number; /** A whole piece of a layer. */ piece?: true }
 function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, sum = (a: number, b: number): number => a + b): void {
   const near = (s: Spot): boolean => s.part === next.part && Math.abs(next.layer - s.last) <= nearLayers && s.box.x0 - nearMm <= next.box.x1 && next.box.x0 - nearMm <= s.box.x1 && s.box.y0 - nearMm <= next.box.y1 && next.box.y0 - nearMm <= s.box.y1;
   let into: Spot | null = null;
@@ -255,30 +255,30 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   });
 
   /* ---------------------------------------------------------- what it comes to */
-  const out: Fault[] = [], put = (kindOf: FaultKind, spots: readonly Spot[], much: (s: readonly Spot[]) => number): void => {
+  const little = (k: number): boolean => Math.max(boxes[k]!.x1 - boxes[k]!.x0, boxes[k]!.y1 - boxes[k]!.y0) <= S.smallMm;
+  const out: Fault[] = [], put = (kindOf: FaultKind, spots: readonly Spot[], much: (s: readonly Spot[]) => number, piece = false): void => {
     const by = new Map<string, Spot[]>();
     // Two pieces of one part of the page are one to the reader.
     for (const s of spots) { const name = who[s.part]! >= 0 ? `page ${who[s.part]}` : `file ${s.part}`; by.set(name, [...(by.get(name) ?? []), s]); }
     for (const list of by.values()) {
       list.sort((a, b) => b.much - a.much);
-      out.push({ kind: kindOf, part: called(list[0]!.part), places: list.slice(0, 50).map(placeOf), much: much(list) });
+      out.push({ kind: kindOf, part: called(list[0]!.part), places: list.slice(0, 50).map(placeOf), much: much(list), ...(piece && { piece }), ...(piece && list.some((s) => little(s.part)) && { small: true }) });
     }
   };
-  const islands = islandsOf(p, isPart, (k) => k === SUPPORT || k === SUPPORT_TOP, all, S, S.slackLayers * set.layerMm, MOST_CELLS), perch: Spot[] = [], pieces = new Set<number>();
+  const islands = islandsOf(p, isPart, (k) => k === SUPPORT || k === SUPPORT_TOP, (k) => k === BRIM, all, S, S.slackLayers * set.layerMm, MOST_CELLS), perch: Spot[] = [];
   const hangs = air.filter((s) => s.much >= S.airLines * line);
-  for (const { part: k, layer, z, box, mm2, carried } of islands) {
-    if (carried >= 0.5) { if (mm2 < S.perchMm2) { perch.push({ part: k, layer, last: layer, z, box, much: mm2 }); pieces.add(k); } continue; }
-    pieces.add(k);
-    // A place that its lines have shown already is not another one.
-    if (!hangs.some((s) => s.part === k && Math.abs(s.layer - layer) <= S.nearLayers && s.box.x0 <= box.x1 && box.x0 <= s.box.x1 && s.box.y0 <= box.y1 && box.y0 <= s.box.y1)) hangs.push({ part: k, layer, last: layer, z, box, much: mm2 / line });
+  for (const { part: k, layer, to, z, box, mm2, carried } of islands) {
+    // On a larger part a speck that is part of it again after a few layers is a blemish at most.
+    if (!little(k) && to - z + set.layerMm <= S.aloneMm + 1e-3) continue;
+    if (carried >= 0.5) { if (mm2 < S.perchMm2) perch.push({ part: k, layer, last: layer, z, box, much: mm2 }); continue; }
+    // A place that its lines have shown already is that piece, and not another one.
+    const shown = hangs.filter((s) => s.part === k && Math.abs(s.layer - layer) <= S.nearLayers && s.box.x0 <= box.x1 && box.x0 <= s.box.x1 && s.box.y0 <= box.y1 && box.y0 <= s.box.y1);
+    for (const s of shown) s.piece = true;
+    if (!shown.length) hangs.push({ part: k, layer, last: layer, z, box, much: mm2 / line, piece: true });
   }
-  put('air', hangs, (l) => l.reduce((sum, s) => sum + s.much, 0));
-  put('perch', perch, (l) => l.at(-1)!.much);
-  for (const f of out) {
-    const mine = [...pieces].filter((k) => (f.part ? parts[who[k]!]?.id === f.part.id : who[k]! < 0));
-    if (mine.length) f.piece = true;
-    if (mine.some((k) => Math.max(boxes[k]!.x1 - boxes[k]!.x0, boxes[k]!.y1 - boxes[k]!.y0) <= S.smallMm)) f.small = true;
-  }
+  // Whole pieces and lines that hang from a part are two things to the reader, also on one part.
+  for (const piece of [true, false]) put('air', hangs.filter((s) => !!s.piece === piece), (l) => l.reduce((sum, s) => sum + s.much, 0), piece);
+  put('perch', perch, (l) => l.at(-1)!.much, true);
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));

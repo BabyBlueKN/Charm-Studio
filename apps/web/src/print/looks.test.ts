@@ -4,13 +4,25 @@ import type { Fault, Place } from '../printing/lookFor';
 import { sampleCode } from '../printing/layersSample';
 import { showPlate, SLICER_WORDS, type ShownPlate } from '../printing/shownLayers';
 import { savedApart } from './fewer';
-import { looksOf, wastes } from './looks';
+import { holdsUp, looksOf, partOf, wastes } from './looks';
 
 const real = showPlate(readLayers(new TextEncoder().encode(sampleCode({ layers: 10 })), LAYER_LIMITS)), NONE = { flushed: 0, tower: 0, piece: 0, support: 0, brim: 0 };
 const spot = (mm = 3): Place => ({ layer: 4, at: [100, 100, 1], mm }), body = { id: '0', name: 'Body' };
 const fault = (f: Partial<Fault>): Fault => ({ kind: 'air', part: body, places: [spot()], much: 30, ...f });
 const plate = (p: Partial<ShownPlate>): ShownPlate => ({ ...real, grams: 100, changes: 0, thrown: NONE, faults: [], words: [], ...p });
 
+describe('what is done about them', () => {
+  it('to the very part, also where two have one name', () => {
+    const parts = [{ key: 'left', name: 'Eye' }, { key: 'right', name: 'Eye' }], keyOf = (n: string) => ['right', 'left'][Number(n)], at = (id: string) => partOf({ fault: fault({ part: { id, name: 'Eye' } }) }, parts, keyOf)?.key;
+    expect([at('0'), at('1'), at('7')]).toEqual(['right', 'left', undefined]);
+    expect(partOf({ fault: fault({ part: null }) }, parts, keyOf)).toBeUndefined();
+  });
+  it('a file waits for what may spoil the print or a place, on any plate, the worst first; not for a blemish', () => {
+    const on = (key: string, ...faults: Fault[]) => ({ key, name: key, sliced: plate({ faults }) });
+    expect(holdsUp([on('1', fault({ kind: 'skin' }), fault({ kind: 'hot' }))])).toEqual([]);
+    expect(holdsUp([on('1', fault({ kind: 'sags' })), on('2', fault({ much: 90 }), fault({ kind: 'hot' }))]).map((h) => [h.key, h.row.kind])).toEqual([['2', 'air'], ['1', 'sags']]);
+  });
+});
 describe('the rows of "Look at these"', () => {
   it('nothing found is an empty list', () => expect(looksOf(plate({}))).toEqual([]));
   it('one line for each, the worst first, equal ones counted', () => {
@@ -26,9 +38,13 @@ describe('the rows of "Look at these"', () => {
     expect(rows.map((r) => r.kind)).toEqual(['empty-layer', 'floating', 'leans-out', 'other', 'skin', 'unsupported']);
     expect(rows.filter((r) => r.places.length === 0 && r.kind !== 'other').every((r) => r.help.at(-1) === 'Bambu Studio says so. It does not say where.')).toBe(true);
   });
+  it('a speck on support does not silence what Bambu Studio says floats', () => {
+    expect(looksOf(plate({ words: ['floating'], faults: [fault({ kind: 'perch', piece: true })] })).map((r) => r.kind)).toEqual(['perch', 'floating']);
+    expect(looksOf(plate({ words: ['floating'], faults: [fault({ piece: true })] })).map((r) => r.kind)).toEqual(['air']);
+  });
   it('names the small part of which pieces begin in the air, and what to do', () => {
     const rows = looksOf(plate({ words: ['floating'], faults: [fault({ kind: 'perch', piece: true, small: true, much: 0.3 }), fault({ piece: true, small: true, much: 2, places: [spot(), spot()] }), fault({ piece: true, part: null, much: 2 })] }));
-    expect(rows.map((r) => [r.grade, r.line])).toEqual([[3, 'Body starts in the air: lay it on its flat side, or hold it'], [3, 'Body starts on a speck of support: lay it on its flat side, or hold it'], [2, 'A part starts in the air: lay it on its flat side, or hold it']]);
+    expect(rows.map((r) => [r.grade, r.line])).toEqual([[3, 'Body starts in the air: lay it flat or hold it'], [3, 'Body starts on a speck of support: lay it flat or hold it'], [2, 'A part starts in the air: lay it flat or hold it']]);
     expect(rows[0]!.help[0]).toBe('2 pieces of it begin with nothing below. The nozzle can pull it along, and so small a part is spoilt then.');
     expect(rows[1]!.help[0]).toContain('the smallest with less than 1 mm²');
   });

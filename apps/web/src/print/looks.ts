@@ -28,8 +28,8 @@ function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help'> {
   // Whole pieces: the nozzle takes them along, and on a small part that is the end of it. Seen on a real plate.
   const name = f.part?.name ?? 'A part', torn = f.small ? 'The nozzle can pull it along, and so small a part is spoilt then.' : 'The nozzle can pull it along.', flat = 'Lying on its flat side it has no such places. Else support has to hold it, wide enough for the first lines.';
   switch (f.kind) {
-    case 'perch': return { grade: f.small ? 3 : 2, line: `${name} starts on a speck of support: lay it on its flat side, or hold it`, help: [`${n > 1 ? `${n} pieces of it begin` : 'A piece of it begins'} on support alone, the smallest with ${f.much < 1 ? 'less than 1 mm²' : area(f.much)}. ${torn}`, flat, OURS] };
-    case 'air': if (f.piece) return { grade: f.small || f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${name} starts in the air: lay it on its flat side, or hold it`, help: [`${n > 1 ? `${n} pieces of it begin` : 'A piece of it begins'} with nothing below. ${torn}`, flat, OURS] };
+    case 'perch': return { grade: f.small ? 3 : 2, line: `${name} starts on a speck of support: lay it flat or hold it`, help: [`${n > 1 ? `${n} pieces of it begin` : 'A piece of it begins'} on support alone, the smallest with ${f.much < 1 ? 'less than 1 mm²' : area(f.much)}. ${torn}`, flat, OURS] };
+    case 'air': if (f.piece) return { grade: f.small || f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${name} starts in the air: lay it flat or hold it`, help: [`${n > 1 ? `${n} pieces of it begin` : 'A piece of it begins'} with nothing below. ${torn}`, flat, OURS] };
       return { grade: f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${n > 1 ? `${n} places start` : 'Starts'} in the air${on}`, help: [`About ${mm(f.much)} of line has nothing below it, so it sags or comes loose.`, 'Support there helps, or turn the part.', OURS] };
     case 'sags': return { grade: 2, line: `Long bridge may sag${on}`, help: [`A line spans about ${mm(f.much)} with nothing below. Over ${lookDefaults.bridgeMaxMm} mm it often hangs through.`, 'Support there helps, or turn the part.', OURS] };
     case 'falls': case 'wobbles': return { grade: f.kind === 'falls' ? 3 : 2, line: `${f.kind === 'falls' ? 'May be knocked over' : 'May wobble'}${on}`, help: [f.thin ? `It is thin for its height: from about ${mm(f.places[0]!.at[2])} up the nozzle can push it aside.` : `It touches the plate on ${area(f.much)} only, which is little for its height.`, f.brim ? 'A brim, a prop or another side down helps.' : 'A prop or another side down helps. A brim alone is not enough.', 'Our estimate from its shape, not tested in print.'] };
@@ -47,7 +47,7 @@ const SAYS: Readonly<Record<SlicerWord, Pick<LookRow, 'grade' | 'line' | 'help'>
   other: { grade: 2, line: 'Bambu Studio has a warning', help: ['It is one we do not know. Save the file and slice it in Bambu Studio to read it.'] },
 };
 /** What the slicer warns of that the layers show as well, with the place. */
-const SAME: Partial<Record<SlicerWord, readonly FaultKind[]>> = { floating: ['air', 'perch'], 'leans-out': ['air', 'sags'], unsupported: ['air', 'sags'], 'empty-layer': ['air'] };
+const SAME: Partial<Record<SlicerWord, readonly FaultKind[]>> = { floating: ['air'], 'leans-out': ['air', 'sags'], unsupported: ['air', 'sags'], 'empty-layer': ['air'] };
 
 /** Much of it goes into the bin: more than half, or a good deal and a third. */
 export function wastes(p: ShownPlate): boolean {
@@ -72,3 +72,9 @@ export function looksOf(p: ShownPlate, own = false): LookRow[] {
   const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'perch', 'floating', 'leans-out', 'falls', 'bare', 'wobbles', 'sags', 'other', 'waste', 'skin', 'unsupported', 'hot'];
   return rows.sort((a, b) => b.grade - a.grade || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.much - a.much).map(({ much: _, ...r }) => r);
 }
+/** The part that a row is about, never by its name: a figure has two eyes. */
+export const partOf = <P extends { key: string }>(row: Pick<LookRow, 'fault'>, parts: readonly P[], keyOf?: (part: string) => string | undefined): P | undefined => { const key = row.fault?.part && keyOf?.(row.fault.part.id); return key === undefined ? undefined : parts.find((p) => p.key === key); };
+export interface Held { row: LookRow; plate: ShownPlate; name: string; key: string }
+/** What holds up a file: what may spoil the print or a place, the worst first. A blemish or a waste does not: a warning that comes each time is not read. */
+export const holdsUp = (plates: readonly { key: string; name: string; sliced: ShownPlate }[], own?: boolean): Held[] =>
+  plates.flatMap((p) => looksOf(p.sliced, own).filter((r) => r.grade > 1).map((row) => ({ row, plate: p.sliced, name: p.name, key: p.key }))).sort((a, b) => b.row.grade - a.row.grade);

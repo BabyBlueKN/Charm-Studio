@@ -138,6 +138,10 @@ export async function makeSplit(catalog: BambuCatalog, plan: readonly InkPlan[])
   const of = saidOf(plan), job = splitJob(catalog, plan), made = job && (await makeProject(job));
   return made && { files: made.files, told: () => { made.told(); setInks({ said: { of, text: made.text } }); } };
 }
-/** The parts for one of two printers, as a project of their own. */
-export async function saveShare(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay): Promise<boolean> { const job = splitJob(catalog, plan, other), made = job && (await makeProject(job)); if (made) await saveMade(made); return !!made; }
+/** The parts for each of two printers, as a project of their own: all of them, or none. */
+export async function makeShares(catalog: BambuCatalog, plan: readonly InkPlan[], others: readonly OtherWay[]): Promise<Made | null> {
+  const all: Made[] = [];
+  for (const other of others) { const job = splitJob(catalog, plan, other), made = job && (await makeProject(job)); if (!made) return null; all.push(made); }
+  return all.length ? { files: all.flatMap((m) => m.files), told: () => { for (const m of all) m.told(); } } : null;
+}
 export const saveSplit = async (catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<void> => void (await saveMade(await makeSplit(catalog, plan)));
