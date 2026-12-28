@@ -149,7 +149,7 @@ export function chatBridge(secret: string, run: Run = runChat, localRequest = lo
     if (!path?.startsWith('/__charm')) return next();
     const local = req.method === 'POST' && localRequest(req) && req.headers['content-type'] === 'application/json';
     const auth = req.headers.authorization ?? '';
-    if (local && sessions.has(auth) && ['/__charm_chat', '/__charm_mcp', '/__charm_redraw', '/__charm_splitter'].includes(path)) req.headers.authorization = 'Bearer ' + secret;
+    if (local && sessions.has(auth) && ['/__charm_chat', '/__charm_mcp', '/__charm_redraw', '/__charm_splitter', '/__charm_inventory'].includes(path)) req.headers.authorization = 'Bearer ' + secret;
     if (path !== '/__charm_pair' && path !== '/__charm_chat') return next();
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json');

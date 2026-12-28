@@ -34,6 +34,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 2000,
   },
   optimizeDeps: {
+    // Only loaded for the first picture of a purchase: found then, it would load the page anew.
+    include: ['tesseract.js'],
     // The OCCT build is a large Emscripten module: let it load as-is.
     // HarfBuzz loads its wasm next to its own module (new URL(..., import.meta.url)).
     exclude: ['replicad-opencascadejs', 'harfbuzzjs', 'manifold-3d'],

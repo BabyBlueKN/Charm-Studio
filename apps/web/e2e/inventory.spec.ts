@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { holdStore, letGo, storedList } from './inventoryStore';
 import { strFromU8, unzipSync } from 'fflate';
 import { fromList } from './inventoryUse';
 import { scan, unusable } from './phoneUse';
@@ -120,7 +121,7 @@ test('a CSV opens through the check, PLA first, and goes out the same', async ({
   await expect(id(page, 'check-row')).toHaveCount(4);
   await expect(id(page, 'stock-check')).toContainText('Line 6 is left out');
   // Nothing is on the list before it is agreed to.
-  expect(await page.evaluate(() => localStorage.getItem('charm-studio:inventory-filaments'))).toBeNull();
+  expect(await storedList(page)).toBeNull();
   await id(page, 'check-add').click();
   await expect(id(page, 'stock-sum')).toHaveText('4 filaments, 5 rolls, 4 kg left');
   expect((await names(page)).map((n) => n.split('\n')[0])).toEqual(['Red and gold', 'Jade White', 'Cream', 'Blue']);
@@ -220,6 +221,7 @@ test('with the keyboard alone', async ({ page }) => {
   await start(page);
   await id(page, 'stock-add').focus();
   await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(id(page, 'mine-text')).toBeFocused();
   await page.keyboard.type('PLA Matte Plum');
@@ -229,6 +231,8 @@ test('with the keyboard alone', async ({ page }) => {
   await expect(id(page, 'stock-check')).toBeVisible();
   await id(page, 'check-add').focus();
   await page.keyboard.press('Enter');
+  // The table before has the same buttons.
+  await expect(id(page, 'stock-list')).toBeVisible();
   await id(page, 'rolls-more').focus();
   await page.keyboard.press('Space');
   await expect(id(page, 'stock-rolls')).toHaveValue('2');
@@ -263,4 +267,75 @@ for (const theme of ['light', 'dark'] as const) test.describe(`on the phone, ${t
     await page.setViewportSize({ width: 320, height: 640 });
     await fits('check-320');
   });
+});
+
+test('two windows: both changes stay, and Undo in one leaves what the other did', async ({ page, context }) => {
+  const read = async () => (await storedList(page))!.rows.map((r) => `${r.item.colour} ${r.item.rolls}`).sort();
+  await page.goto('/');
+  await page.getByTestId('tab-inventory').click();
+  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Colour,Rolls\nBambu Lab,PLA Basic,Blue,1\nBambu Lab,PLA Basic,Red,1') });
+  await page.getByTestId('check-add').click();
+  await expect(page.getByTestId('stock-row')).toHaveCount(2);
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByTestId('tab-inventory').click();
+  await expect(other.getByTestId('stock-row')).toHaveCount(2);
+  // At the same moment, many times: none may be lost.
+  const press = (p: typeof page, name: string) => p.evaluate(async (n) => { const b = [...document.querySelectorAll<HTMLElement>('[data-testid="stock-row"]')].find((r) => r.textContent!.includes(n))!.querySelector<HTMLElement>('[data-testid="rolls-more"]')!; for (let i = 0; i < 20; i++) { b.click(); await new Promise((r) => setTimeout(r, 7)); } }, name);
+  await Promise.all([press(page, 'Blue'), press(other, 'Red')]);
+  await expect.poll(read).toEqual(['Blue 21', 'Red 21']);
+  await Promise.all([press(page, 'Blue'), press(other, 'Blue')]);
+  await expect.poll(read).toEqual(['Blue 61', 'Red 21']);
+  await page.getByTestId('stock-row').filter({ hasText: 'Red' }).getByTestId('stock-open').click();
+  await page.getByTestId('stock-remove').click();
+  await expect(other.getByTestId('stock-row')).toHaveCount(1);
+  await other.getByTestId('rolls-less').click();
+  await expect.poll(read).toEqual(['Blue 60']);
+  await page.getByTestId('stock-undo').click();
+  await expect.poll(read).toEqual(['Blue 60', 'Red 21']);
+});
+
+test('a number that was typed is not lost when the page is closed right after Enter: the browser asks first', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-inventory').click();
+  await page.getByTestId('stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Brand,Product,Colour,Rolls\nBambu Lab,PLA Basic,Blue,1') });
+  await page.getByTestId('check-add').click();
+  await expect(page.getByTestId('stock-row')).toHaveCount(1);
+  // Another window is storing something just then, so the change still waits when the page is to go.
+  const other = await context.newPage();
+  await other.goto('/');
+  await holdStore(other);
+  await page.getByTestId('stock-rolls').fill('4');
+  await page.getByTestId('stock-rolls').press('Enter');
+  const asked = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await letGo(other);
+  await expect.poll(async () => (await storedList(other))!.rows[0]!.item.rolls).toBe(4);
+  // Nothing waits any more, so it goes without a question.
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => context.pages().length).toBe(1);
+  await other.getByTestId('tab-inventory').click();
+  await expect(other.getByTestId('stock-rolls')).toHaveValue('4');
+});
+
+test('a list from before with too many rolls is shown as it is, said, and put right', async ({ page }) => {
+  const item = (colour: string, rolls: number) => ({ brand: 'Bambu Lab', product: 'PLA Basic', material: 'PLA', colour, hex: [], code: '', rolls, grams: 1000, left: null, price: '', bought: '', shop: '', notes: '', more: {} });
+  const list = { format: 'charm-studio-inventory', version: 1, kind: 'filaments', joined: false, removed: [], rows: [{ key: 'bambu lab | pla basic | blue', at: 5, item: item('Blue', 120) }, { key: 'bambu lab | pla basic | red', at: 5, item: item('Red', 2) }] };
+  // Where the list was until 2026-12-27: it is taken over from there, once.
+  await page.addInitScript((v) => { if (!localStorage.getItem('charm-studio:inventory-filaments-moved')) localStorage.setItem('charm-studio:inventory-filaments', v); }, JSON.stringify(list));
+  await page.goto('/');
+  await page.getByTestId('tab-inventory').click();
+  await expect(page.getByTestId('stock-over')).toContainText('Blue says 120 rolls. 99 is the most: write the right number. Nothing was cut.');
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/too-many-rolls.png` });
+  const rolls = page.getByTestId('stock-row').filter({ hasText: 'Blue' }).getByTestId('stock-rolls').first();
+  await expect(rolls).toHaveValue('120');
+  await rolls.fill('12');
+  await rolls.press('Enter');
+  await expect(page.getByTestId('stock-over')).toHaveCount(0);
+  await page.reload();
+  await page.getByTestId('tab-inventory').click();
+  await expect(rolls).toHaveValue('12');
 });
