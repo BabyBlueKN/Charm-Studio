@@ -76,6 +76,7 @@
 .stock-name > strong { font-weight: 600; }
 .stock-name > small, .stock-colour > :is(small, code) { color: var(--text-2); font-size: var(--fs-xs); }
 .stock-count { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 2px; }
+.stock-fixed { text-align: center; }
 .stock-count > .icon-btn { width: 32px; height: 32px; }
 .stock-count > .icon-btn > .lucide, .stock-open > .lucide { width: var(--icon-md); height: var(--icon-md); }
 .stock-count > .text-input { padding: 0 2px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -122,13 +123,28 @@
 
 @container inventory (min-width: 40em) { .stock-pick.several { grid-column: span 2; } }
 
+/* A picture of a purchase, and the piece of it that each row was read from. */
+.stock-picture { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
+.stock-picture .stock-say { gap: var(--sp-1); align-items: center; }
+.stock-drop { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-4); border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--panel); text-align: center; }
+.stock-drop > .btn { display: inline-flex; align-items: center; gap: 6px; }
+.stock-drop > .btn-primary { min-height: 44px; padding-inline: var(--sp-4); }
+.stock-drop > .stock-camera { display: none; }
+.stock-drop > .stock-note:empty { display: none; }
+.stock-drop > progress { width: min(18em, 100%); }
+.stock-drop-hint { color: var(--text-2); font-size: var(--fs-sm); }
+@media (pointer: coarse) { .stock-drop > .stock-camera { display: inline-flex; } .stock-drop-hint { display: none; } }
+.stock-cut { display: block; max-width: 100%; max-height: 64px; margin: 2px 0 6px; border: 1px solid var(--border); border-radius: 4px; }
+.stock-cut.large { max-height: none; }
+.stock-check .stock-row > .stock-cut { margin-left: calc(46px + 2 * var(--sp-3)); max-width: calc(100% - 46px - 2 * var(--sp-3)); }
+
 /* Narrow, or large letters: the numbers go under the name. */
 @container inventory (max-width: 40em) {
   .stock-top { display: none; }
   .stock-line { grid-template-columns: 28px minmax(0, 1fr) 5.5em auto; gap: 1px var(--sp-2); }
   .stock-check .stock-line { grid-template-columns: auto 28px minmax(0, 1fr) 5.5em auto; }
   .stock-line > * { grid-row: 1 / 3; }
-  .stock-line > .stock-count { display: none; }
+  .stock-line > :is(.stock-count, .stock-fixed) { display: none; }
   .stock-line > :is(.stock-name, .stock-colour) { grid-column: 2; flex-flow: row wrap; align-items: baseline; gap: 0 6px; }
   .stock-check .stock-line > :is(.stock-name, .stock-colour) { grid-column: 3; }
   .stock-line > .stock-name { grid-row: 1; align-self: end; }
@@ -136,6 +152,7 @@
   .stock-name > .stock-times:not(:empty) { display: inline; color: var(--text); font-weight: 600; }
   .stock-field.stock-narrow { display: grid; }
   .stock-row > .stock-note, .stock-check .stock-row > .stock-note { padding-left: 0; }
+  .stock-check .stock-row > .stock-cut { max-width: 100%; margin-left: 0; }
   .stock-fields { grid-template-columns: repeat(auto-fill, minmax(min(8.5em, 100%), 1fr)); }
   .stock-hand .filament-row { grid-template-columns: minmax(0, 1fr) auto; }
   .stock-hand .filament-dots { display: none; }
@@ -159,6 +176,8 @@
 .phone .phone-inventory .stock-count { grid-template-columns: 2.75rem minmax(2.25rem, 1fr) 2.75rem; }
 .phone .phone-inventory .stock-foot > .btn { width: auto; }
 .phone .phone-inventory .stock-foot > .btn-primary { flex: 1; }
+.phone .phone-inventory .stock-note > span { flex: 1 0 100%; }
+.phone .phone-inventory .stock-note > .btn { flex: 1; width: auto; }
 .phone .phone-inventory .stock-say > .btn, .phone .phone-inventory .stock-say > .link-btn { width: auto; }
 .phone .phone-inventory .stock-sum > .stock-done:not(:empty) { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .phone .phone-inventory .stock-done > .link-btn { width: auto; border: none; background: none; }

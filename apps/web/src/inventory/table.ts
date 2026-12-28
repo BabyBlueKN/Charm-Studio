@@ -49,7 +49,10 @@ export const NOTE_MAX = 1000;
 /** A file with more cells to a line than this is something else. */
 const COLUMNS_MAX = 60;
 
-export const plainText = (s: string, max = TEXT_MAX): string => s.replace(/[\p{Cc}\p{Cs}\s]+/gu, ' ').trim().slice(0, max);
+/** Cut at most in front of half a sign. */
+const cut = (s: string, max: number): string => s.slice(0, max).replace(/[\ud800-\udbff]$/, '');
+/** Read again it stays the same, also when it was cut behind a space. */
+export const plainText = (s: string, max = TEXT_MAX): string => cut(s.replace(/[\p{Cc}\p{Cs}\s]+/gu, ' ').trim(), max).trimEnd();
 const isMore = (v: unknown): v is More => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const all = Object.entries(v);
@@ -70,11 +73,12 @@ function beats<T extends Item>(kind: Kind<T>, a: Entry<T>, b: Entry<T> | undefin
   return (kind.prefer(a.item, b.item) || (words(kind, a.item) > words(kind, b.item) ? 1 : 0)) > 0;
 }
 
+/** Removals beyond what is remembered: the oldest. */
+const forgotten = <T>(gone: Entry<T>[]): Entry<T>[] => (gone.length > GONE_MAX ? gone.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1)).slice(GONE_MAX) : []);
 export function join<T extends Item>(kind: Kind<T>, ...lists: Iterable<Entry<T>>[]): Entries<T> {
   const all = new Map<string, Entry<T>>();
   for (const list of lists) for (const e of list) if (beats(kind, e, all.get(e.key))) all.set(e.key, e);
-  const gone = [...all.values()].filter((e) => !e.item);
-  if (gone.length > GONE_MAX) for (const e of gone.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1)).slice(GONE_MAX)) all.delete(e.key);
+  for (const e of forgotten([...all.values()].filter((g) => !g.item))) all.delete(e.key);
   return all;
 }
 /** What of `mine` the other list does not have yet. */
@@ -94,8 +98,8 @@ export function freeKey(base: string, taken: { has(key: string): boolean }): str
 const FORMAT = 'charm-studio-inventory';
 export interface Sent<T> { format: string; version: 1; kind: string; rows: { key: string; at: number; item: T }[]; removed: { key: string; at: number }[] }
 export function toSend<T extends Item>(kind: Kind<T>, all: Iterable<Entry<T>>): Sent<T> {
-  const list = [...all];
-  return { format: FORMAT, version: 1, kind: kind.id, rows: list.filter((e) => e.item).map(({ key, at, item }) => ({ key, at, item: item! })), removed: list.filter((e) => !e.item).map(({ key, at }) => ({ key, at })) };
+  const list = [...all], gone = list.filter((e) => !e.item), old = new Set(forgotten([...gone]));
+  return { format: FORMAT, version: 1, kind: kind.id, rows: list.filter((e) => e.item).map(({ key, at, item }) => ({ key, at, item: item! })), removed: gone.filter((e) => !old.has(e)).map(({ key, at }) => ({ key, at })) };
 }
 
 /** Only what a row of this kind has; null for anything else. */
@@ -158,7 +162,7 @@ export function readTable<T extends Item>(kind: Kind<T>, text: string): Table<T>
       if ('value' in got) item[c.id] = got.value;
       else { item[c.id] = (c.read('') as { value: unknown }).value; faults.push(`${c.name} says “${cell.slice(0, 30)}”. ${got.why}`); }
     }
-    for (const [name, i] of more) { const v = unguard(r.cells[i] ?? '').replace(/[\p{Cs}\0]/gu, ''); if (v && Object.keys(rest).length < MORE_MAX) rest[name] = v.slice(0, NOTE_MAX); }
+    for (const [name, i] of more) { const v = unguard(r.cells[i] ?? '').replace(/[\p{Cs}\0]/gu, ''); if (v && Object.keys(rest).length < MORE_MAX) rest[name] = cut(v, NOTE_MAX); }
     if (r.cells.length > csv.head.length && r.cells.slice(csv.head.length).some((c) => c.trim())) faults.push('It has more cells than the first line has names.');
     const whole = { ...item, more: rest } as T, key = kind.keyOf(whole) || null;
     if (!key) faults.push('It does not say what it is.');
