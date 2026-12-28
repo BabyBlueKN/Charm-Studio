@@ -4,6 +4,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { openStudio } from './cookiePages';
 
 test.skip(!process.env.PERF, 'set PERF=1 to run the benchmark');
 
@@ -27,7 +28,8 @@ for (const [file, expected] of [
   test(`picture import to exact 3D set, ${file}`, async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-    for (const id of ['new-menu', 'open-studio', 'studio-picture']) await page.getByTestId(id).click();
+    await openStudio(page);
+    await page.getByTestId('studio-picture').click();
     const start = Date.now();
     await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL(`../../../fixtures/artwork/${file}`, import.meta.url)));
     await page.waitForFunction(() => {
@@ -56,8 +58,7 @@ test('2D artwork view on the goat: drag frame time and 3D follow time', async ({
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });

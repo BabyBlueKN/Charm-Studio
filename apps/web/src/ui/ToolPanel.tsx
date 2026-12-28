@@ -16,6 +16,7 @@ import type { RenderMode } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { clickToCarry, solidItem } from '../state/carry';
+import { useHasStamp, useMakesCookies } from '../state/shownView';
 import { startPlacing, useModelText } from '../state/modelText';
 import { useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
@@ -65,6 +66,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
   const placing = useModelText((s) => s.placing);
   const renderMode = useApp((s) => s.renderMode);
   const detailOpen = useApp((s) => s.detailOpen);
+  const cookies = useMakesCookies();
   const any = editable < 1 && 'Select an object first';
   const fixed = useApp(s => {
     const node = s.project.nodes[topLevelSelection(s.project, s.selection)[0]!];
@@ -79,7 +81,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
       return (
         <>
           {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Pick up a ${s.word.toLowerCase()}, then click where it should go`} testId={`rb-${s.kind}`} onClick={(e) => { clickToCarry(e, solidItem(s.kind), () => void A.addPrimitive(s.kind)); done(); }} />)}
-          <Tool icon={<Type />} word="Text" title="Add text: 3D letters or a text stamp" testId="rb-text" onClick={run(() => openPage('text'))} />
+          <Tool icon={<Type />} word="Text" title={cookies ? 'Add text: 3D letters or a text stamp' : 'Add text: 3D letters'} testId="rb-text" onClick={run(() => openPage('text'))} />
           <Tool icon={<TextCursorInput />} word="Text on model" title="Text on model: raised or sunken letters on the surface of a part. Press this, then click the place" on={placing} testId="rb-text-on" onClick={run(startPlacing)} />
           <Tool icon={<PenTool />} word="Sketch" title="Draw a flat shape with exact sizes, then turn it into 3D" testId="tab-sketch" onClick={run(() => goToTab('sketch'))} />
         </>
@@ -169,11 +171,11 @@ function ChangeTools() {
 
 /** Something new, or a 3D file from this computer: always at the top. */
 function StartTools() {
-  const addOpen = useWorkspace((s) => s.addOpen);
+  const addOpen = useWorkspace((s) => s.addOpen), stamp = useHasStamp();
   const [input, openFile] = useOpenProject('rail-open-input');
   return (
     <div className="tp-start">
-      <button type="button" className={`btn tp-add${addOpen ? ' on' : ''}`} aria-expanded={addOpen} title="Add a shape, a cookie or stamp artwork" data-testid="add-panel-open" onClick={() => (addOpen ? closeAddPanel() : openAddPanel())}><Plus aria-hidden /> Add</button>
+      <button type="button" className={`btn tp-add${addOpen ? ' on' : ''}`} aria-expanded={addOpen} title={stamp ? 'Add a shape, a cookie or stamp artwork' : 'Add a shape'} data-testid="add-panel-open" onClick={() => (addOpen ? closeAddPanel() : openAddPanel())}><Plus aria-hidden /> Add</button>
       <button type="button" className="btn tp-add" title="Open a 3D file from this computer: STL, OBJ, GLB, 3MF or STEP" data-testid="rail-open" onClick={openFile}><FolderOpen aria-hidden /> Open</button>
       {input}
     </div>
