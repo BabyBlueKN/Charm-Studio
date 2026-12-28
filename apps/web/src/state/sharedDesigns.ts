@@ -4,10 +4,11 @@
  * the folder is fetched when it is opened. Without the folder, or while it cannot be reached, everything else works as before.
  */
 import { create } from 'zustand';
+import { parseProject } from '@charm-studio/document';
 import type { DesignCard } from '@charm-studio/persistence';
 import { toast } from './app';
 import { apartName, mergeDesigns, type ListedDesign } from './designList';
-import { designs, inTurn, outside } from './designs';
+import { designs, inTurn, outside, same } from './designs';
 import { ask, Told } from './sharedAsk';
 import { shareLists } from './sharedLists';
 import { movedApart, tabOfDesign } from './tabs';
@@ -92,6 +93,12 @@ async function copyOne(id: string): Promise<boolean> {
     if (e.code === 413) return never('is too big for the folder on your computer');
     if (e.code === 422) return never('could not be copied to your computer');
     if (e.code !== 409) throw e;
+    // The same design under another version, for instance deleted here and brought back: one is enough.
+    const theirs = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`);
+    if (copied !== theirs.card.version && same(parseProject(theirs.design), parseProject(d.text))) {
+      await designs.setCopied(id, theirs.card.version);
+      return copyOne(id);
+    }
     // The folder has another version. That one stays, and this one goes on beside it.
     const phone = onPhone(), name = apartName(card.name, phone);
     const next = await inTurn(async () => {
@@ -183,7 +190,8 @@ async function bring(id: string): Promise<void> {
 export async function deleteDesign(c: DesignCard): Promise<void> {
   const { offered, folder } = useShared.getState();
   const version = folder?.get(c.id)?.version ?? c.copied;
-  if (offered && version) setLeaving(c.id, version);
+  // Also while it is not known yet whether there is a folder: it was copied to one.
+  if (version) setLeaving(c.id, version);
   await designs.remove(c.id);
   if (offered) await copyDesigns(false);
 }

@@ -527,14 +527,17 @@ export class ProjectStorage {
   /**
    * Move another session's snapshot into this tab's record: write the copy and delete the source
    * in one transaction, only if the source is unchanged and its tab is gone. Returns false (and
-   * keeps the source) on any failure.
+   * keeps the source) on any failure. `as`: the id it gets, when this window has another state of the same design open: under one id
+   * the later written of the two would take the place of the other.
    */
-  async adopt(info: RecoveryInfo): Promise<boolean> {
-    if (info.sessionId === this.sid) return true;
+  async adopt(info: RecoveryInfo, as?: string): Promise<boolean> {
+    if (info.sessionId === this.sid && as === undefined) return true;
+    const named = as === undefined ? {} : { projectId: as, data: serializeProject({ ...info.project, id: as }) };
     try {
       const ok = await this.withDeadSession(info.sessionId, async () => {
         const db = await this.dbp, small = [...this.left].find(([, r]) => r.key === info.sessionId && r.projectId === info.project.id && r.savedAt === info.savedAt);
-        if (small) return this.moveSmall(...small);
+        if (small) return this.moveSmall(...small, named);
+        if (info.sessionId === this.sid) return true;
         const tx = db.transaction('autosave', 'readwrite');
         const src = await tx.store.get(info.sessionId);
         if (!src || src.savedAt !== info.savedAt) {
@@ -544,7 +547,7 @@ export class ProjectStorage {
         }
         const mine = await tx.store.get(this.sid);
         if (mine) await putAside(tx.store, mine);
-        await tx.store.put({ ...src, key: this.sid, clean: false, savedAt: new Date().toISOString() });
+        await tx.store.put({ ...src, ...named, key: this.sid, clean: false, savedAt: new Date().toISOString() });
         await tx.store.delete(info.sessionId);
         await tx.done;
         return true;
@@ -558,10 +561,10 @@ export class ProjectStorage {
   }
 
   /** The same within the small store, while the database is full. An earlier state of the design in the database goes: this one was made from it. */
-  private async moveSmall(k: string, r: AutosaveRecord): Promise<boolean> {
-    const box = ls()!, to = `${LAST_PREFIX}${this.sid}:${r.projectId}`;
+  private async moveSmall(k: string, r: AutosaveRecord, named: Partial<AutosaveRecord>): Promise<boolean> {
+    const box = ls()!, to = `${LAST_PREFIX}${this.sid}:${named.projectId ?? r.projectId}`;
     if (this.lastAt(k)?.last.savedAt !== r.savedAt) return false;
-    const mine: AutosaveRecord = { ...r, key: this.sid, clean: false, savedAt: new Date().toISOString() };
+    const mine: AutosaveRecord = { ...r, ...named, key: this.sid, clean: false, savedAt: new Date().toISOString() };
     try {
       box.setItem(to, JSON.stringify(mine));
     } catch {

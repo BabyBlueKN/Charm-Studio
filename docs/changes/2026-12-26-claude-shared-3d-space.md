@@ -30,9 +30,15 @@
   open is on screen again, and nothing is in My designs twice.
 - A folder on the computer that stops answering does not hold up the start.
 - A copied browser tab becomes a design of its own with its first change. It never takes the place of the design in the original tab.
-- When a window closed with two designs that only the browser's small store had, both are back at the next start, not one now and one later.
+- When a window closed with two designs that only the browser's small store had, both are back at the next start, not one now and one later. While the storage stays full, the one that is not open is offered.
+  Deleting the offered copy of one leaves the other.
+- A design that is brought back while another state of the same one is open no longer takes its place, or loses its own, when the storage is full.
+- A design that was deleted before the shared folder answered does not come back from that folder. One that was deleted and brought back is there once.
+- A window that comes back empty because there was no room to keep what was open says so and points to My designs.
+- Brush strokes in the 3D Splitter that were not finished with Done are kept as one step when one goes to the 3D Editor, and go along. A rebuilt
+  place without an answer goes. Protected places stay, and are let go with a sentence when the model is turned or resized in the 3D Editor.
 - A change by hand in `Filaments.csv` is also seen when it is saved in the moment the app writes that file. Before, it could be missed, and the
-  next change in the app went over it.
+  next change in the app went over it. The same holds while another program keeps the file busy, and for the designs and lists beside it.
 - GitHub runs the app's browser tests in 7 groups instead of 6, for at most 75 minutes instead of 45: its machines are sometimes slow.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
@@ -88,5 +94,13 @@ GitHub then showed that a copied browser tab wrote over the design of the origin
 The orders found the small fault with two designs of one closed window. The missed change by hand is older than this work: the two new tests of
 `designFolder.test.ts` fail on the code before. The test that clicks on a text opened its file in Cookie Cutter and looked for it in the 3D Editor;
 it opens it in the 3D Editor now, as each has its own designs.
+
+A review of that found six points. The kept copies were read before their window was known to be closed, so a state written in between could be deleted;
+a file saved by hand while it was held could be written over; and of two designs of one closed window only one was offered while the storage stayed full.
+All eight new tests for these fail on the code before. The rules of `neverLost.test.ts` are narrower: "not saved" excuses only that state, until it is
+stored somewhere again; a state made again by Undo counts until the person goes on from it; copies of a tab are counted; and no window may come back
+empty without a word. That found that a design just opened from My designs was not noted in the row of tabs, so a crash right after could leave the plate empty.
+In 1,080 random orders the narrower rules then found two more faults in the app: two states of one design in one window shared their place in the small
+store, and a design deleted while the folder was not reached was in My designs twice after it was brought back. Three new tests for them fail on the code before.
 
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.

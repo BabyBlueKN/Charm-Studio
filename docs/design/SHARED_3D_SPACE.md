@@ -77,7 +77,9 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
 - **Nothing twice.** Before something is kept beside another design, an entry with the very same contents is used instead.
 - **Not stored is said.** A change counts as stored only after a write that succeeded. When the storage is full, a copy goes to the small store of
   the browser, My designs is still tried, and a message with "Save a file" stays until a write succeeds. If even the small store is full, the
-  browser asks before the page closes.
+  browser asks before the page closes. The small store has one copy for each window and design. It is read only under the lock of its window, and
+  exactly what was read is taken out. What still finds no room is offered, one after another.
+  A second state of a design that is open gets an id of its own when it is opened or brought back, so the two never share a place.
 - **Nothing is deleted while the app starts.** Closing or reloading before the design is back leaves everything that is stored as it is.
 - **Another device.** At the start the folder on the computer is asked first, for at most 1.5 seconds; after that only what is here is read. When it answers later with something newer,
   a message offers it. What is on screen is never replaced by itself.

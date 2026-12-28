@@ -7,6 +7,7 @@
  * A tab belongs to one or more workspaces: "Show all tools" shows the same design in the 3D Editor too.
  */
 import { create } from 'zustand';
+import { newId } from '@charm-studio/core';
 import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
 import { after, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
@@ -162,7 +163,7 @@ export async function showTab(key: number): Promise<void> {
     park();
     parked.delete(key);
     show(key);
-    docStore.load(d.project);
+    docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
@@ -269,6 +270,12 @@ export function loadEmpty(project: Project = emptyDesign()): void {
 
 /** The designs of all tabs that are in memory. */
 export const openProjects = (): Project[] => [docStore.project, ...[...parked.values()].flatMap((p) => ('designId' in p ? [] : [p.doc.project]))];
+
+/**
+ * Another state of the same design is open here, or waits to be brought back: this one gets an id of its own. What there is no room for in the
+ * database is stored by window and project, so under one id the later written of the two would take the place of the other.
+ */
+export const withOwnId = (p: Project): Project => ([...openProjects(), useApp.getState().recovery?.project].some((o) => o?.id === p.id && o.rootIds.length) ? { ...p, id: newId() } : p);
 
 /** The open tab that has this design of My designs. */
 export function tabOfDesign(id: string): number | null {

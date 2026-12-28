@@ -509,6 +509,46 @@ describe('no room', () => {
     expect(x.said).toEqual(['There was no room to keep what was open here. What was saved is in My designs.']);
     expect(await inMyDesigns(pc)).toEqual([kept]);
   });
+  it.each(['closed', 'dropped'] as const)('a design that is brought back beside a later state of the same one leaves both (%s)', async (how) => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await pass(6000);
+    const id = as(w, () => w.code.designs.openDesignId())!;
+    pc.full = true;
+    resize(w);
+    const back = on(w);
+    await pass(1500);
+    end(w);
+    const x = await open(pc, new Box());
+    await done(as(x, () => x.code.actions.openDesign(id)));
+    resize(x);
+    const later = on(x);
+    await pass(1500);
+    await done(as(x, () => x.code.actions.recover(true)));
+    expect(on(x)).toBe(back);
+    await leave(x, how === 'dropped');
+    const all = await stored(pc);
+    for (const s of [back, later]) expect(all).toContain(s);
+    pc.full = false;
+    await settle(pc);
+    for (const s of [back, later]) expect((await inMyDesigns(pc)).filter((o) => o === s)).toHaveLength(1);
+  });
+  it('a design that is deleted without a connection right after the start does not come back from the folder', async () => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await pass(6000);
+    await leave(w, false);
+    pc.net = 'off';
+    const x = await open(pc, new Box()), [card] = await as(x, () => x.code.designs.designs.list());
+    as(x, () => { x.code.tabs.roomForDesign(); x.code.tabs.loadEmpty(); });
+    await done(as(x, () => x.code.sharing.deleteDesign(card!)));
+    pc.net = 'on';
+    await leave(x, false);
+    const y = await open(pc, new Box());
+    await pass(6000);
+    expect(folder.all.size).toBe(0);
+    await leave(y, false);
+  });
   it('a design opened from My designs is there again after a crash, with no room for a snapshot', async () => {
     const pc = device(false), w = await open(pc);
     change(w);
@@ -684,6 +724,13 @@ describe('any order of steps', () => {
       const copied = new Map<State, Set<Box>>();
       /** Made again by Undo in these windows: another window that goes on from it does not take it from them. */
       const remade = new Map<State, Set<Box>>();
+      /** Gone on from in one window, while another that made it again still showed it. That ends when the person closes the other one with nothing new in it. */
+      const goneOn = new Set<State>();
+      const close = async (w: Win, how: 'closed' | 'dropped'): Promise<void> => {
+        const had = inTabs(w);
+        await gone(w, how);
+        for (const s of had) if (goneOn.has(s) && !wins.some((x) => remade.get(s)?.has(x.session) && inTabs(x).includes(s))) { goneOn.delete(s); needed.delete(s); given.add(s); }
+      };
       const add = (m: Map<State, Set<Box>>, s: State, w: Win): void => void m.set(s, (m.get(s) ?? new Set<Box>()).add(w.session));
       /** On screen when its page ended, in no snapshot, and that page had said so; with the places that had an earlier one just like it. Stored anywhere since, it counts again. */
       const unsaved = new Map<State, Set<string>>();
@@ -703,7 +750,7 @@ describe('any order of steps', () => {
           const by = remade.get(a);
           by?.delete(w.session);
           // Still wanted where it was made again and is open.
-          if (!wins.some((x) => x !== w && by?.has(x.session) && inTabs(x).includes(a))) { needed.delete(a); given.add(a); }
+          if (wins.some((x) => x !== w && by?.has(x.session) && inTabs(x).includes(a))) goneOn.add(a); else { needed.delete(a); given.add(a); }
         }
         // Back at a state from before by Undo: it counts again until this window goes on from it.
         if (b) { if (given.delete(b)) add(remade, b, w); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
@@ -768,7 +815,7 @@ describe('any order of steps', () => {
           ['undo', () => work(w, () => as(w, () => void w.code.app.docStore.undo()))],
           ['reload', () => again(w, roll(2) ? 'closed' : 'dropped')], ['reload', () => again(w, roll(2) ? 'closed' : 'dropped')],
           ['wait and crash', async () => { await pass(1500); await again(w, 'crash'); }],
-          ['close', () => gone(w, roll(2) ? 'closed' : 'dropped')],
+          ['close', () => close(w, roll(2) ? 'closed' : 'dropped')],
         ];
         if (tabs.length > 1) steps.push(['other tab', async () => {
           const key = tabs.find((t) => t.key !== active)!.key, was = w.seen.get(key);
@@ -794,7 +841,7 @@ describe('any order of steps', () => {
         await check(name);
       }
       for (const x of devices) { x.full = x.boxFull = false; x.net = 'on'; }
-      for (const w of [...wins]) await gone(w, 'closed');
+      for (const w of [...wins]) await close(w, 'closed');
       await check('all closed');
       for (const x of [...devices, pc]) await settle(x);
       await settleUnsaved();
