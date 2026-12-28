@@ -32,7 +32,7 @@ import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, wi
 import { furthestMoved, placeDots, type PlacedDots, type Protection, samePaint, looseHold } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
-import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece } from '@charm-studio/mesh';
 import { KeptDesk, type Spared } from './keptDesk';
@@ -774,7 +774,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
  * something tiny that has no such way. From cleanup 22 `HELD` is also for a cut that fails, while it may wait for all others. `cleanup`: made as that one does.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { unseen, cutCrumbs: crumbs } = splitterDefaults, newest = lastTriesIn(cleanup), { join, ...asBefore } = splitterDefaults.pull, pull = joinsIn(cleanup) ? { ...asBefore, join } : newest ? asBefore : { ...asBefore, givesMm3: 0 };
+  const { unseen } = splitterDefaults, crumbs = crumbSizes(cleanup), newest = lastTriesIn(cleanup), { join, ...asBefore } = splitterDefaults.pull, pull = joinsIn(cleanup) ? { ...asBefore, join } : newest ? asBefore : { ...asBefore, givesMm3: 0 };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false, fails = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
@@ -948,7 +948,7 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   let c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
   // No crumb becomes a part, also where it is cut without filling: such a cut goes by the number its seams are kept with.
   if (crumbsIn(clean ? clean.cleanup : fix) && !Array.isArray(object)) {
-    const crumb = cutCrumbs(r.parts.map((p, i) => c?.parts[i] ?? p), splitterDefaults.cutCrumbs), stays = <T,>(list: readonly T[]): T[] => list.filter((_, i) => !crumb[i]);
+    const crumb = cutCrumbs(r.parts.map((p, i) => c?.parts[i] ?? p), crumbSizes(clean ? clean.cleanup : fix)), stays = <T,>(list: readonly T[]): T[] => list.filter((_, i) => !crumb[i]);
     r.parts = stays(r.parts);
     if (c) c = { ...c, parts: stays(c.parts) };
   }
@@ -959,10 +959,12 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: even || (Array.isArray(object) && smoothSeam), fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
 }
 
+/** Which crumbs a cut leaves out: a small one of what was chosen only from cleanup 22. */
+const crumbSizes = (cleanup: number | undefined): CutCrumbSizes => (joinsIn(cleanup) ? splitterDefaults.cutCrumbs : { ...splitterDefaults.cutCrumbs, chosenShare: 0 });
 /** The cut of an eye without the specks it leaves beside it, too small to be printed. One kept with an older cleanup keeps them, as they were counted then. */
 function bareInlay<T extends InlayCut>(cut: T, cleanup: number | undefined): T {
   if (!cuffsIn(cleanup)) return cut;
-  const { speckMm, ...sizes } = splitterDefaults.cutCrumbs, speck = cutCrumbs(cut.parts.map((p) => ({ ...p, mesh: p.mesh as Mesh })), { ...sizes, longMm: speckMm, chosenMm: speckMm });
+  const { speckMm } = splitterDefaults.cutCrumbs, sizes = crumbSizes(undefined), speck = cutCrumbs(cut.parts.map((p) => ({ ...p, mesh: p.mesh as Mesh })), { ...sizes, longMm: speckMm, chosenMm: speckMm });
   return { ...cut, parts: cut.parts.filter((_, i) => !speck[i]) };
 }
 

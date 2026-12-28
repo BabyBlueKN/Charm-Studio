@@ -11,6 +11,8 @@ export interface CutCrumbSizes {
   longMm: number;
   /** The same for a piece of what was chosen, beside a larger one: less, as the claws of a foot are chosen together and small. */
   chosenMm: number;
+  /** From cleanup 22 such a piece up to `longMm` too, when it has less than this share of the largest chosen one: the claws of a foot are alike in size. 0: as before. */
+  chosenShare: number;
   /** When the last thing is taken off a piece, what stays is a crumb too if it lies inside and has at most this share of the size of what was taken. */
   leftShare: number;
 }
@@ -22,7 +24,8 @@ export function cutCrumbs(parts: readonly { mesh: TriMesh & { source: Int32Array
     if (p === piece || (p === body && !(piece && p.volumeMm3 <= sizes.leftShare * piece.volumeMm3))) return false;
     const { positions: q, indices: x, source } = p.mesh, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const v of x) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[3 * v + k]!); hi[k] = Math.max(hi[k]!, q[3 * v + k]!); }
-    if (p !== body && Math.max(...hi.map((v, k) => v - lo[k]!)) <= (p.chosen ? sizes.chosenMm : sizes.longMm)) return true;
+    const small = p.chosen && !(p.volumeMm3 < sizes.chosenShare * piece!.volumeMm3) ? sizes.chosenMm : sizes.longMm;
+    if (p !== body && Math.max(...hi.map((v, k) => v - lo[k]!)) <= small) return true;
     if (p.chosen) return false;
     let skin = 0, all = 0;
     for (let t = 0; t < source.length; t++) { const a = triangleArea(q, x, t); all += a; if (source[t]! >= 0) skin += a; }

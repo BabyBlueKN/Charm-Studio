@@ -9,6 +9,7 @@
 - **No large piece comes loose without a word**: the inside of a head that hung on the body by the neck alone now stays on the part it hung on, and comes off with it. This is so for new cuts (cleanup 22); kept ones are made again as they were. When the first cut leaves such a piece all the same, the part is cut once more together with it. Only where the piece is more than twice as large as the part, or that second cut does not work, it is named "Loose piece" and said after the cut.
 - **Fewer seams in bare skin**: a strip of skin that lay on the end of a sleeve goes to the arm, so that the seam runs where the colours meet; arms whose hands touch are one part, until more parts are asked for.
 - **A part whose straight cut fails waits for the others** (new cuts): a glove under the hair was cut the older way while the hair was still on, and so locked the hair and five more parts.
+- A crumb of what was chosen, up to 4 mm long and under a hundredth of the part, is no part of its own any more (new cuts). The claws of a foot stay.
 - The list says **Takes the underside along** where a hem cannot come off without skin that shows only from below.
 - Figures of one body colour, figures too large for the plate and all kept splits come out as before. `splitterDefaults.shapeParts.on` switches the new plan off. 
 
