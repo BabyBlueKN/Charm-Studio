@@ -27,12 +27,15 @@
     "@charm-studio/render": "*",
     "@charm-studio/sketch": "*",
     "@charm-studio/typography": "*",
+    "@tesseract.js-data/eng": "1.0.0",
     "comlink": "^4.4.2",
     "fflate": "^0.8.4",
-    "manifold-3d": "4.0.0",
     "lucide-react": "^1.89.0",
+    "manifold-3d": "4.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
     "zustand": "^5.1.0"
   }
 }

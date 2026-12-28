@@ -49,23 +49,22 @@ async function whole(page: Page, what: string) {
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), what).toEqual([]);
 }
 
-test('with two nozzles, three filaments one part after another are said to take far more', async ({ page }) => {
+test('with two nozzles, three filaments one part after another have an estimate like the others, and no warning', async ({ page }) => {
   test.setTimeout(300_000);
   await start(page);
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
   await known(page);
-  await expect(id(page, 'print-order-normal')).toContainText('over', { timeout: 90_000 });
-  await expect(id(page, 'print-order-layers')).toContainText('≈');
-  await expect(id(page, 'print-order-layers')).not.toContainText('over');
-  await expect(id(page, 'need-warning')).toHaveCount(0);
+  // Which of the two takes more depends on the parts: the slicer flushes nothing during the first one (packages/bambu3mf/test/estimate.test.ts).
+  for (const order of ['normal', 'layers']) {
+    await expect(id(page, `print-order-${order}`)).toContainText('≈');
+    expect((await row(page, order)).grams).toBeGreaterThan(1);
+  }
   await id(page, 'print-order-normal').click();
   await laid(page);
-  await expect(id(page, 'need-warning')).toContainText('“All together” takes far less.');
-  await shot(page, 'far-too-low', 'X2D, one part after another');
-  await whole(page, 'the warning');
-  await id(page, 'print-order-layers').click();
-  await expect(id(page, 'need-warning')).toHaveCount(0, { timeout: 60_000 });
+  await expect(id(page, 'need-warning')).toHaveCount(0);
+  await shot(page, 'x2d-in-turn', 'X2D, one part after another');
+  await whole(page, 'one part after another');
 });
 
 test('each print order says what it takes, and the purge piece stands on the plate, can be moved and taken away', async ({ page }) => {
