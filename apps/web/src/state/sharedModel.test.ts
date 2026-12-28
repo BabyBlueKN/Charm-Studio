@@ -373,7 +373,7 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
 }
 
 describe('a plan of parts', () => {
-  const planned = async (): Promise<Win> => {
+  const planned = async (many = 2): Promise<Win> => {
     const w = await openWindow();
     w.bar.goToTab('splitter');
     await w.model.openModelFile(new File([ballObj().slice()], 'Ball.obj'));
@@ -381,7 +381,7 @@ describe('a plan of parts', () => {
     await vi.waitFor(() => expect(model(w).rough).not.toBeNull(), { timeout: 20_000, interval: 5 });
     await w.model.planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
     let on = 0;
-    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < 2 }));
+    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < many }));
     return w;
   };
   const asks = (w: Win): boolean => w.outstanding.some((f) => f()), looks = (w: Win): string[] => model(w).now.parts.map((p) => `${p.key} ${p.number} ${p.tint}`);
@@ -393,6 +393,24 @@ describe('a plan of parts', () => {
     alike(inEditor(doc(w)), whole);
     expect(model(w).now.cuts).toEqual(cuts);
   }, 120_000);
+  it('a plan that can be made again only in part is still one step, and Redo keeps the cuts that wait', async () => {
+    const w = await planned(3);
+    await w.model.cutPlan();
+    await rest(w);
+    const { id } = model(w), all = JSON.stringify(model(w).now.cuts), next = await openWindow(), jobs = next.inside.jobs.model, cutOut = jobs['cutOut']!;
+    let n = 0;
+    jobs['cutOut'] = (...a) => { if (++n > 2) throw new Error('not this time'); return cutOut(...a); };
+    await show(next, null, id);
+    const made = model(next).now.cuts.length, kept = async (): Promise<string> => JSON.stringify(((await next.model.modelLibrary.open(id!))!.recipe as { cuts: unknown[] }).cuts);
+    expect(made).toBe(2);
+    expect([model(next).past.length, model(next).rest.length > 0, await kept()]).toEqual([1, true, all]);
+    next.model.undoModel();
+    await rest(next);
+    expect([model(next).now.parts.length, model(next).rest.length, await kept()]).toEqual([1, 0, '[]']);
+    next.model.redoModel();
+    await rest(next);
+    expect([model(next).now.cuts.length, model(next).rest.length > 0, await kept()]).toEqual([made, true, all]);
+  }, 240_000);
   it('while it is cut the browser asks, and the 3D Editor waits for all of it; numbers and colours come back with Undo, the other tab and opening again', async () => {
     const w = await planned(), cutting = w.model.cutPlan(), counts: number[] = [], questions: boolean[] = [];
     const stop = w.model.useModel.subscribe((s) => { counts.push(s.now.parts.length); if (w.model.cuttingPlan()) questions.push(asks(w)); });
@@ -409,17 +427,29 @@ describe('a plan of parts', () => {
     expect(model(w).now.parts.some((p) => p.tint)).toBe(true);
     await go(w, 'splitter');
     expect(looks(w)).toEqual(were);
-    // Undo takes back one cut of the plan at a time.
-    let back = 0;
-    for (; model(w).now.parts.length > 1 && back < 10; back++) { w.model.undoModel(); await rest(w); }
-    expect(model(w).now.parts).toHaveLength(1);
-    for (; back > 0; back--) { w.model.redoModel(); await rest(w); }
-    expect(looks(w)).toEqual(were);
+    // The plan is one step: no half of it is ever there, stored or in the other tab.
+    const cuts = async (of: Win): Promise<number> => ((await of.model.modelLibrary.open(id!))!.recipe as { cuts: unknown[] }).cuts.length, all = model(w).now.cuts.length;
+    expect(all).toBeGreaterThan(1);
+    const once = async (of: Win): Promise<void> => {
+      of.model.undoModel();
+      await rest(of);
+      expect([model(of).now.parts.length, model(of).past.length, model(of).future.length, await cuts(of)]).toEqual([1, 0, 1, 0]);
+      of.model.redoModel();
+      await rest(of);
+      expect([model(of).past.length, model(of).future.length, await cuts(of)]).toEqual([1, 0, all]);
+      expect(looks(of)).toEqual(were);
+    };
+    await once(w);
+    // What the parts were cut from on the way is still known, to say how they go together.
+    const way = (of: Win): string[] => [...new Map(of.model.partsThen(model(of)).map((p) => [p.key, p])).keys()].sort(), from = way(w);
+    for (const c of model(w).now.cuts) expect(from).toContain(c.part);
     await go(w, 'editor');
     expect(doc(w).rootIds).toHaveLength(parts);
     const next = await openWindow();
     await show(next, null, id);
     expect(looks(next)).toEqual(were);
+    expect(way(next)).toEqual(from);
+    await once(next);
   }, 240_000);
 });
 
@@ -555,6 +585,35 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     await brush(w, 'protect');
     await failing(async () => { w.hand.leaveSculpt(); await vi.waitFor(() => expect(model(w).spared).not.toBeNull(), { timeout: 20_000, interval: 5 }); });
     expect(asks()).toBe(true);
+  }, 60_000);
+  it('the browser asks when a cut is undone while it is still being kept', async () => {
+    const w = await block(), asks = (): boolean => w.outstanding.some((f) => f()), lib = w.model.modelLibrary, keep = lib.keep.bind(lib);
+    let go = (): void => undefined, written = 0;
+    const held = new Promise<void>((r) => { go = r; });
+    w.model.selectPart(model(w).now.parts[0]!.key);
+    w.model.aim([0, 0, 1], 0.5);
+    await vi.waitFor(() => expect(model(w).places?.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 });
+    // The cut is in the store, and that is not known here yet.
+    lib.keep = async (...a) => { const k = await keep(...a); written++; await held; return k; };
+    await w.model.cutModel();
+    await vi.waitFor(() => expect(written).toBe(1), { timeout: 5_000, interval: 5 });
+    w.model.undoModel();
+    expect([model(w).now.cuts.length, asks()]).toEqual([0, true]);
+    go();
+    await rest(w);
+    expect(asks()).toBe(false);
+  }, 60_000);
+  it('Clean colours that is off stays off for a model without a cut, whatever was chosen for another one since', async () => {
+    const w = await block(), { id } = model(w);
+    w.model.chooseTidy({ on: false, one: [] });
+    await rest(w);
+    const other = await block();
+    expect(model(other).id).not.toBe(id);
+    other.model.chooseTidy({ on: true, one: [] });
+    await rest(other);
+    const next = await openWindow();
+    await show(next, null, id);
+    expect(model(next).tidyColours.on).toBe(false);
   }, 60_000);
   it('a rebuilt place without an answer does not go along', async () => {
     const w = await block(), plain = await inSplitter(w);
