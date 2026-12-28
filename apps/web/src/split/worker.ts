@@ -940,10 +940,10 @@ async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters
 }
 
 /** Something small on even skin, an eye, with all of its lashes and rim (`wholeMark`); null where there is no such thing. */
-async function wholeOf(mesh: Mesh, on: Uint8Array): Promise<{ on: Uint8Array; isMargin: (source: number) => boolean; isStray: (source: number) => boolean } | null> {
+async function wholeOf(mesh: Mesh, on: Uint8Array, cleanup: number | undefined): Promise<{ on: Uint8Array; isMargin: (source: number) => boolean; isStray: (source: number) => boolean } | null> {
   const rgb = await (triangleColours ??= coloursByTriangle()), model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
   if (!rgb || !smallOn(mesh, on)) return null;
-  const mark = wholeMark(mesh, on, (t) => { const s = model(t); return s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]; }, splitterDefaults.wholeMark), its = new Set<number>(), stray = new Set<number>();
+  const mark = wholeMark(mesh, on, (t) => { const s = model(t); return s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]; }, { ...splitterDefaults.wholeMark, ...(looseIn(cleanup) && splitterDefaults.dividedMark) }), its = new Set<number>(), stray = new Set<number>();
   mark?.on.forEach((v, t) => { if (v && !mark.margin[t]) its.add(model(t)); });
   mark?.stray.forEach((v, t) => { if (v) stray.add(model(t)); });
   // All other skin that comes off with it, too: between two lashes, and under one that hangs over.
@@ -1176,7 +1176,7 @@ const api = {
     // The claws of a foot as one piece are cut along a line that is even by itself (`cutRow`), and have one colour from cleanup 13.
     const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), one = !!clean && !Array.isArray(object) && !deeper, straight = one && pullsIn(clean.cleanup) && !clean.stand && !clean.end;
     // From cleanup 16 a taper asked for is that same seat on something small, and a peg asked for goes in the way the part comes off.
-    const seats = one && (clean.kind === 'auto' || (clean.kind === 'plug' && pullsIn(clean.cleanup))), mark = seats && straight ? await wholeOf(mesh, unpackChoice(mesh, object)) : null;
+    const seats = one && (clean.kind === 'auto' || (clean.kind === 'plug' && pullsIn(clean.cleanup))), mark = seats && straight ? await wholeOf(mesh, unpackChoice(mesh, object), clean.cleanup) : null;
     const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, mark ? { ...splitterDefaults.evenSeam, ...splitterDefaults.wholeMark.line } : undefined) : null;
     // The connectors of a large part grow with it.
     const grow = straight && flatsIn(clean.cleanup) ? growth(coverOf({ mesh, on: chosen() }, null).acrossMm, splitterDefaults.heldBy) : 1;
