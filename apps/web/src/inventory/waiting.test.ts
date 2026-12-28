@@ -7,7 +7,7 @@ import type { Use, UsedSpool } from './needs';
 import { addRows, setRow, useStock } from './stock';
 import { rowOf } from './known';
 import { useApp } from '../state/app';
-import { dropJob, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
+import { dropJob, jobId, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
 
 vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -36,7 +36,7 @@ describe('saved prints that wait', () => {
     expect(left(one)).toEqual([1, 1000]);
     // What is in view does not count against itself.
     expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog).values()]).toEqual([110]);
-    expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog, 'design a').values()]).toEqual([20]);
+    expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog, { subject: 'design a' }).values()]).toEqual([20]);
     expect(await printed('design a')).toMatchObject({ grams: 90, missing: [] });
     expect([left(one), useWaiting.getState().jobs.map((j) => j.key)]).toEqual([[1, 910], ['design b']]);
     // Tapped twice, or on two devices one after the other: once.
@@ -51,6 +51,29 @@ describe('saved prints that wait', () => {
     await half.undo();
     expect([left(one), left(two)]).toEqual([[1, 1000], [1, 520]]);
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']);
+  });
+  it('a figure for two printers waits once for each, and both count', async () => {
+    const N2S = { id: 'N2S', name: 'Bambu Lab A1' }, N6 = { id: 'N6', name: 'Bambu Lab X2D' }, saveFor = (printer: { id: string; name: string }, grams: number) => noteJob({ subject: 'model a', printer, name: 'Bunny', about: true, uses: [{ of: of(one), grams }] });
+    // One saved before the printers were told apart.
+    await save('model a', [use(one, 7)]);
+    const old = useWaiting.getState().jobs[0]!;
+    await saveFor(N2S, 30);
+    await saveFor(N6, 50);
+    const waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.item.name, j.item.uses[0]!.grams])), planned = (but: Parameters<typeof plannedFor>[2] = null) => [...plannedFor(useWaiting.getState().jobs, bambuCatalog, but).values()];
+    expect(waits()).toEqual({ Bunny: 7, 'Bunny, A1': 30, 'Bunny, X2D': 50 });
+    expect(planned()).toEqual([87]);
+    await saveFor(N2S, 35);
+    expect(waits()).toEqual({ Bunny: 7, 'Bunny, A1': 35, 'Bunny, X2D': 50 });
+    // Looking at the A1, only its own file is replaced by saving.
+    expect(planned({ subject: 'model a', printers: ['N2S'] })).toEqual([57]);
+    // Shared over both, all of it on one of them, and before a printer is chosen.
+    expect(planned({ subject: 'model a', printers: ['N2S', 'N6'] })).toEqual([7]);
+    expect(planned({ subject: 'model a', printers: ['N6'] })).toEqual([42]);
+    expect(planned({ subject: 'model a', printers: [] })).toEqual([92]);
+    expect([old.key, jobsNow().get('model a')?.item]).toEqual(['model a', old.item]);
+    expect(await printed(jobId('model a', 'N6'))).toMatchObject({ grams: 50 });
+    expect(await printed('model a')).toMatchObject({ grams: 7 });
+    expect(waits()).toEqual({ 'Bunny, A1': 35 });
   });
   it('takes one filament that is used twice off in one sum', async () => {
     await save('design a', [use(one, 0.4), use(one, 0.4)]);

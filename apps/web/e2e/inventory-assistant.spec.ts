@@ -110,7 +110,7 @@ test('Printed says that a roll is running low now', async ({ page }) => {
   await file;
   await shot(page, 'flow-2-saved');
   await id(page, 'wait-printed').click();
-  await expect(id(page, 'stock-done')).toContainText(/\d+(\.\d+)? g taken off your filaments\. Running low: PLA Tough\+, White \(\d+ g left\)\./);
+  await expect(id(page, 'stock-done')).toContainText(/\d+(\.\d+)? g taken off\. Running low: PLA Tough\+, White \(\d+ g left\)\./);
   await shot(page, 'flow-3-printed');
   await id(page, 'tab-inventory').click();
   await expect(id(page, 'stock-low')).toContainText('Running low: PLA Tough+ White');

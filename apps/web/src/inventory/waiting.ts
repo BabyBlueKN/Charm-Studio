@@ -11,7 +11,7 @@ import { madeOutside, type MadeJob } from '../printing/madeFiles';
 import { usePrinting } from '../printing/printing';
 import { toast } from '../state/app';
 import { gramsLeft, type Filament } from './filaments';
-import { jobOf, JOBS, type Job } from './jobs';
+import { jobOf, JOBS, NAME_MAX, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
 import { lessGrams, levelOf, takeFrom, type Level, type Use, type UsedSpool } from './needs';
 import { inRoom, NotDone, roomShown, shownRoom, StockRefused, type Room } from './room';
@@ -41,6 +41,10 @@ export const takeJobs = (there: Entries<Job>): Promise<Entries<Job>> => inRoom((
   return room.jobs;
 });
 
+/** What a saved file is called here: each printer's file of a figure waits by itself, and only the next one for that printer takes its place. */
+export const jobId = (subject: string, part?: string): string => (part ? `${subject} ${part}` : subject);
+const short = (printer: string): string => printer.replace(/^Bambu Lab /, '');
+
 let lastSaved = 0;
 /** When a file is saved, before anything waits: two at the same moment are still one after the other. */
 export const savedNow = (): number => (lastSaved = Math.max(Date.now(), lastSaved + 1));
@@ -48,11 +52,11 @@ export const savedNow = (): number => (lastSaved = Math.max(Date.now(), lastSave
  * A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. `at`: when it was saved. One that was saved before
  * what waits now, and is noted late, changes nothing: false.
  */
-export async function noteJob({ subject, name, about, uses }: MadeJob, side?: string, at = savedNow()): Promise<boolean> {
-  const item = jobOf({ id: side ? `${subject} ${side}` : subject, name: side ? `${name}, ${side}` : name, about, uses: [...uses] });
+export async function noteJob({ subject, printer, name, about, uses }: MadeJob, side?: string, at = savedNow()): Promise<boolean> {
+  const more = printer ? short(printer.name) : side, item = jobOf({ id: jobId(subject, printer?.id ?? side), name: more ? `${name.slice(0, NAME_MAX - more.length - 2)}, ${more}` : name, about, uses: [...uses] });
   if (!item) return true;
   return inRoom((room) => {
-    const takes = (id: string): boolean => id === item.id || (side ? id === subject : id.startsWith(`${subject} `));
+    const takes = (id: string): boolean => id === item.id || (!printer && (side ? id === subject : id.startsWith(`${subject} `)));
     // A time that is still to come (but for `savedNow`) is from a clock that was put back.
     if (Object.entries(room.noted).some(([id, t]) => takes(id) && t > at && t <= Math.max(Date.now() + 1000, lastSaved))) return false;
     put(room, (all) => {
@@ -90,17 +94,21 @@ export function rowsOf(known: Known | null, { rows, refs }: Pick<ReturnType<type
   return known ? rows.filter((r) => { const o = refs.get(r.key); return o?.productId === known.productId && o.colour === known.colour; }) : [];
 }
 export const keyOfSpool = (k: Known): string => `${k.productId}\n${k.colour}`;
-/** What each filament is planned for, g. `but`: jobs of what is in view, which a new file takes the place of. `most`: what estimates could really come to. */
-export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null = null, most = false): Map<string, number> {
+/** What is about to be saved: a design, whose files stand in for each other, or a figure for these printers. */
+export interface Saving { subject: string; printers?: readonly string[] | undefined }
+/** Whether a waiting print goes when that is saved: of a figure only the one for the same printer, never one that names none. */
+const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p)) : id === subject || id.startsWith(`${subject} `));
+/** What each filament is planned for, g. `but`: what a new file would be saved as, see `replaced`. `most`: what estimates could really come to. */
+export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null = null, most = false): Map<string, number> {
   const out = new Map<string, number>();
   for (const { item } of jobs) {
-    if (but && (item.id === but || item.id.startsWith(`${but} `))) continue;
+    if (but && replaced(item.id, but)) continue;
     for (const u of item.uses) { const k = spoolOfSlot(cat, u.of); if (k) out.set(keyOfSpool(k), (out.get(keyOfSpool(k)) ?? 0) + (most && item.about ? couldTake(u.grams, item.uses.length > 1 ? 'several' : 'one') : u.grams)); }
   }
   return out;
 }
 export interface Planned { sure: ReadonlyMap<string, number>; most: ReadonlyMap<string, number> }
-export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
+export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
 export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuCatalog | null, planned: Planned): Level | null => {
   const k = spoolOfSlot(cat, of), rows = rowsOf(k);
   if (!k || !rows.length) return null;

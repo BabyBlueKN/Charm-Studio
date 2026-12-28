@@ -6,7 +6,7 @@ import { shareDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { outsideNozzle } from '@charm-studio/bambu3mf/load';
 import { shareParts } from '@charm-studio/bambu3mf/share';
 import { figureColoursInWorker, figureShareInWorker } from '../export/client';
-import type { FigureShare } from '../export/shownPart';
+import type { FigureShare, PrintCost } from '../export/shownPart';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import type { InkPlan } from '../printing/spools';
 import { saveShare, splitJob } from '../split/inkChoice';
@@ -38,6 +38,10 @@ export interface Sharing {
   shown: PlatesShown | null;
   /** How many files there are. */
   files: number;
+  /** The printers that get one. */
+  to: readonly string[];
+  /** What all of them take together; undefined while that is not known. */
+  takes: PrintCost | undefined;
   /** Saves the file of each printer, one after the other. */
   save: () => Promise<void>;
   known: Known | null; at: readonly number[] | null; now: readonly (FigureShare | null)[] | null; moved: Readonly<Record<string, 0 | 1>>; pair: readonly [string, string]; label: (k: number) => string; choose: (change: { on?: boolean; other?: string; moved?: Readonly<Record<string, 0 | 1>> }) => void;
@@ -93,9 +97,10 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     });
     return plates.length ? { ...plates[0]!.size, plates } : null;
   }, [on, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [];
+  const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [], costs = wanted.flatMap((k) => { const c = now?.[k]?.cost; return c && !('problem' in c) ? [c] : []; });
+  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses) } : undefined;
   return {
-    on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
+    to: wanted.map((k) => pair[k]), takes, on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
     ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
     choose: ({ on: to, other: next, moved: m }) => { if (to) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {} }), ...(to !== undefined && { on: to }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
     save: async () => { for (const k of wanted) if (!(await saveShare(catalog!, plan!, { printerId: pair[k], only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k) } }))) return; },

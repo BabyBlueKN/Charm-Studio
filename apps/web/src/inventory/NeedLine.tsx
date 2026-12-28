@@ -16,9 +16,10 @@ import { useStock } from './stock';
 import { keyOfSpool, levelFor, plannedOf, useWaiting } from './waiting';
 
 /** What the print in view takes. `subject`: its design or model, whose own saved files do not count twice. */
-export interface Needs { uses: readonly Use[]; about: boolean; subject: string; }
-export function useNeeds(cost: PrintCost | undefined, subject: string): Needs | null {
-  return useMemo(() => (cost && !('problem' in cost) ? { uses: cost.uses, about: cost.about, subject } : null), [cost, subject]);
+export interface Needs { uses: readonly Use[]; about: boolean; subject: string; /** Of a figure: those it would be saved for. */ printers?: readonly string[] | undefined }
+export function useNeeds(cost: PrintCost | undefined, subject: string, printers?: readonly string[]): Needs | null {
+  const at = printers?.join(' ');
+  return useMemo(() => (cost && !('problem' in cost) ? { uses: cost.uses, about: cost.about, subject, printers: at?.split(' ').filter(Boolean) } : null), [cost, subject, at]);
 }
 const InView = createContext<Needs | null>(null);
 export const NeedsOf = ({ of, children }: { of: Needs | null; children: ReactNode }) => <InView value={of}>{children}</InView>;
@@ -28,7 +29,7 @@ interface Need { known: Known; name: string; hex: string; grams: number; most: n
 function useLevels(needs: Needs | null): Need[] {
   const cat = usePrinting((s) => s.catalog), jobs = useWaiting((s) => s.jobs), rows = useStock((s) => s.rows), refs = useStock((s) => s.refs);
   return useMemo(() => {
-    const all = new Map<string, Need & { of: Use['of'] }>(), planned = plannedOf(jobs, cat, needs?.subject ?? null);
+    const all = new Map<string, Need & { of: Use['of'] }>(), planned = plannedOf(jobs, cat, needs);
     for (const u of needs?.uses ?? []) {
       const known = spoolOfSlot(cat, u.of);
       if (!known) continue;
@@ -52,7 +53,7 @@ export function NeedLine({ now, disabled, onPick }: { now: { productId: string |
   const need = now?.productId ? all.find((n) => n.known.productId === now.productId && n.known.colour === now.colour) : undefined, l = need?.level;
   const other = useMemo(() => {
     if (!cat || !need || l?.lasts !== 'short') return null;
-    const type = filamentById(cat, need.known.productId)?.type, planned = plannedOf(jobs, cat, needs!.subject);
+    const type = filamentById(cat, need.known.productId)?.type, planned = plannedOf(jobs, cat, needs);
     const enough = owned.filter((o) => keyOfSpool(o) !== keyOfSpool(need.known)).flatMap((o) => {
       const s = findSpool(cat.filaments, o.productId, o.colour), also = all.find((n) => keyOfSpool(n.known) === keyOfSpool(o)), l = s && levelFor({ productId: o.productId, vendor: '', name: s.product, colourName: o.colour, hex: s.hex }, need.grams + (also?.grams ?? 0), need.most + (also?.most ?? 0), cat, planned);
       // Another material needs other settings, so only the same one is offered.

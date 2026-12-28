@@ -1,0 +1,68 @@
+/** The page What I learned in plain words (W-72): a sentence for each kind of thing that was learned from prints, sliced files and cuts, and one for each entry it goes by. */
+import { byCase, COLOUR, habits, HELD, learnFactor, PARTS, type Decision, type Value } from '@charm-studio/learning';
+import type { LearnedLine } from './learning';
+import { FIT, SURFACE } from './learnedUse';
+
+const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
+const words = (code: Value): string => String(code).replace(/-/g, ' ');
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const list = (l: readonly string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+const COLOURS: Record<string, string> = { one: 'one colour', two: 'two colours', more: 'three or more colours' };
+const FROM = { print: 'A real print', slice: 'A sliced file', 'hand-made': 'Cut by hand', app: 'In the app' } as const;
+export const fromWords = (d: Pick<Decision, 'from'>): string => FROM[d.from ?? 'app'];
+const ROUGH: Record<string, string> = { 'over-support': 'where it lay on support', 'on-top': 'on top', 'on-the-sides': 'on the sides', underneath: 'underneath' };
+
+function estimates(all: readonly Decision[], about: 'print-minutes' | 'print-grams', title: string, less: string, more: string): LearnedLine[] {
+  const mine = all.filter((d) => d.about === about);
+  if (!mine.length) return [];
+  // The newest way of working it out; what is known of an older one says nothing about it.
+  const estimate = Math.max(...mine.map((d) => Number(d.situation.estimate ?? 0))), now = mine.filter((d) => Number(d.situation.estimate ?? 0) === estimate), groups = new Map(now.map((d) => [`${d.situation.printer}|${d.situation.colours}`, d.situation]));
+  const said = [...groups.values()].flatMap((s) => { const f = learnFactor(now, about, s); return f.learned && Math.abs(f.factor - 1) >= 0.02 ? [{ text: `${Math.round(100 * Math.abs(f.factor - 1))} % ${f.factor > 1 ? more : less} with ${COLOURS[String(s.colours)] ?? 'those colours'}`, printer: String(s.printer ?? '') }] : []; });
+  const printers = [...new Set(said.map((s) => s.printer))], text = said.length ? printers.map((p) => `${p ? `${p.toUpperCase().replace(/-/g, ' ')}: ` : ''}${list(said.filter((s) => s.printer === p).map((s) => s.text))} than the app works out.`).join(' ') : byCase(now).length < 3 ? 'Not enough to go by yet.' : 'What the app works out is as near as what was learned, so it stays.';
+  return [{ about, title, text: `${text} From ${count(byCase(now).length, 'model')}.`, from: now.length }];
+}
+
+/** Sentences for what is not from pictures. */
+export function usedLines(all: readonly Decision[]): LearnedLine[] {
+  const of = (about: string): Decision[] => all.filter((d) => d.about === about), held = of(HELD), surface = of(SURFACE), fit = of(FIT), parts = of(PARTS), colours = of(COLOUR);
+  const out: LearnedLine[] = [];
+  if (held.length) {
+    const loose = held.filter((d) => d.kept === 'came-loose'), blind = loose.filter((d) => d.situation.grip === undefined && d.situation.gripLeast === undefined).length;
+    out.push({ about: HELD, title: 'Holding on the plate', from: held.length, text: `${cap(loose.length ? count(loose.length, 'print') : 'no print')} came loose, ${held.length - loose.length} held. ${!loose.length ? 'The usual warning stays.' : blind === loose.length ? 'How it stood on the plate is not known, so the usual warning stays.' : 'Nothing is changed by it yet.'}` });
+  }
+  if (surface.length) {
+    const rough = surface.filter((d) => d.kept !== 'smooth'), where = [...new Set(rough.map((d) => ROUGH[String(d.kept)] ?? words(d.kept)))];
+    out.push({ about: SURFACE, title: 'Smooth or rough', from: surface.length, text: rough.length ? `Rough ${list(where)}: ${rough.length} of ${count(surface.length, 'answer')}. Nothing is changed by it yet.` : `${cap(count(surface.length, 'print'))} came out smooth.` });
+  }
+  if (fit.length) {
+    const n = (k: string): number => fit.filter((d) => d.kept === k).length;
+    out.push({ about: FIT, title: 'How parts fit', from: fit.length, text: `Too tight ${n('too-tight')}, too loose ${n('too-loose')}. Nothing is changed by it yet.` });
+  }
+  out.push(...estimates(all, 'print-grams', 'Filament a print takes', 'less', 'more'), ...estimates(all, 'print-minutes', 'Time a print takes', 'shorter', 'longer'));
+  if (parts.length) {
+    const h = habits(parts), good = h.filter((x) => x.learned), says = good.slice(0, 3).map((x) => `${cap(words(x.a))} and ${words(x.b)} ${x.choice === 'apart' ? 'are cut apart' : 'stay in one piece'} (${x.agree} of ${x.figures})`);
+    out.push({ about: PARTS, title: 'Where figures are cut', from: parts.length, text: `${says.length ? `${says.join('. ')}.` : 'Not enough to go by yet.'} From ${count(byCase(parts).length, 'figure')}.` });
+  }
+  if (colours.length) out.push({ about: COLOUR, title: 'Filaments for colours', from: colours.length, text: `${cap(count(colours.length, 'choice'))} on ${count(byCase(colours).length, 'model')}.` });
+  return out;
+}
+
+const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
+const num = (v: Value): string => (typeof v === 'number' ? String(Number(v.toFixed(v < 10 ? 1 : 0))) : words(v));
+/** One entry, short enough for one line. `size` writes a length in the unit of the app. */
+export function entryWords(d: Decision, size: (mm: number) => string): string {
+  const k = d.kept, s = d.situation, what = (): string => {
+    switch (d.about) {
+      case 'picture-line-width': return typeof k === 'number' ? `${size(Number(k.toFixed(2)))} chosen` : words(k);
+      case 'picture-line-smooth': return `${num(k)} % chosen`;
+      case HELD: return k === 'came-loose' ? 'came loose' : 'held';
+      case SURFACE: return k === 'smooth' ? 'smooth' : `rough ${ROUGH[String(k)] ?? words(k)}`;
+      case 'print-grams': return `${num(k)} g, worked out ${num(d.usual)} g`;
+      case 'print-minutes': return `${num(k)} min, worked out ${num(d.usual)} min`;
+      case PARTS: return `${words(s.a ?? '')} and ${words(s.b ?? '')} ${k === 'apart' ? 'apart' : 'in one piece'}`;
+      case COLOUR: return 'a filament chosen for a colour';
+      default: return words(k);
+    }
+  };
+  return `${TITLE[d.about] ?? cap(words(d.about))}: ${what()}`;
+}

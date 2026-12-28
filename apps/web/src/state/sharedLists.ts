@@ -1,10 +1,11 @@
 /**
- * The filaments, My shapes and the fit tests, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
+ * The filaments, My shapes, the fit tests and what was learned, the same on the phone and the computer (W-27, docs/design/PHONE_AND_COMPUTER.md). Both stay in this
  * browser first, as always; when the server on the owner's computer offers it, they are joined with the files there: what is new
  * comes, and only what was changed here goes. The rule is in joinLists.ts. Nothing waits for it, and without it all works as before.
  */
 import { create } from 'zustand';
 import { ShapesBlockedError, ShapesFullError, UNTIMED, type ShapeCard } from '@charm-studio/persistence';
+import { readShared, sharedFile, type Shared } from '@charm-studio/learning';
 import { FILAMENTS, type Filament } from '../inventory/filaments';
 import { JOBS } from '../inventory/jobs';
 import { roomOutside, StockFailed, StockRefused } from '../inventory/room';
@@ -14,16 +15,17 @@ import { newer, readSent, toSend, type BadLine, type Entries, type Entry, type T
 import { fitsOutside, takeFits } from '../printing/fitResults';
 import { toast } from './app';
 import { fitsFile, isShapeId, newerFits, readFits, type Fits } from './joinLists';
+import { canShareLearned, fitsLearned, learnedAnswer, learnedOutside, takeLearned } from './learning';
 import { shapeMarks, shapesOutside, shapeText, takeShapes } from './shapeLibrary';
 import { ask, Told } from './sharedAsk';
 
-export type ListKind = 'filaments' | 'shapes' | 'fits';
-/** The folder gave no answer; its file cannot be read; it has no room; another program holds the file; this browser did not store what came; only the saved prints are not joined. */
-export type Trouble = 'away' | 'broken' | 'full' | 'open' | 'here' | 'prints';
+export type ListKind = 'filaments' | 'shapes' | 'fits' | 'learned';
+/** The folder gave no answer; its file cannot be read; it has no room; another program holds the file; this browser could not store what came; only the saved prints are not joined. */
+export type Trouble = 'away' | 'broken' | 'full' | 'open' | 'unsaved' | 'prints';
 /** What of Filaments.csv cannot be read: some lines, or all of it. */
 export interface FileFaults { bad: BadLine[]; whole: TableFault | null }
 const FINE: FileFaults = { bad: [], whole: null };
-export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null; fits: Trouble | null; file: FileFaults }>(() => ({ offered: false, filaments: null, shapes: null, fits: null, file: FINE }));
+export const useLists = create<{ /** The server keeps them. */ offered: boolean; filaments: Trouble | null; shapes: Trouble | null; fits: Trouble | null; learned: Trouble | null; file: FileFaults }>(() => ({ offered: false, filaments: null, shapes: null, fits: null, learned: null, file: FINE }));
 
 /** After the last change (ms), and between two tries (ms). */
 const SOON = 2000, AGAIN = 60_000;
@@ -38,6 +40,8 @@ const PART = 4 * 2 ** 20;
 let seen: { mark: string; there: Entries<Filament> } | null = null;
 class Unreadable extends Error {}
 class PrintsApart extends Error {}
+class Unsaved extends Error {}
+class Overfull extends Error {}
 async function askStock(mine: Entry<Filament>[]): Promise<Entries<Filament>> {
   const a = await ask<{ mark: string; same?: true; bad?: BadLine[] } & Partial<TableFault>>('/filaments', { ...toSend(FILAMENTS, mine), ...(seen && !mine.length && { mark: seen.mark }) });
   if (a.same && seen) return seen.there;
@@ -69,6 +73,23 @@ export async function matchFits(): Promise<void> {
     const mine = newerFits(takeFits(there), there);
     if (!mine.length) return;
     there = fitsOf(await ask('/fits', fitsFile(mine)));
+  }
+}
+
+export async function matchLearned(): Promise<void> {
+  const read = (answer: unknown): Shared => { const s = readShared(answer); if (!s) throw new Error('not a list'); return s; };
+  let answer: unknown;
+  // As for the fit tests: a server from before.
+  try { answer = await ask('/learned'); } catch (e) { if (e instanceof Told && e.code === 404) return; throw e; }
+  let there = read(answer);
+  for (let i = 0; i < ROUNDS; i++) {
+    if (!canShareLearned()) return;
+    if (!fitsLearned(there)) throw new Overfull();
+    // What this browser could not note must not be sent: it would not know later what it shared, and could not remove it for the others.
+    if (!takeLearned(there)) throw new Unsaved();
+    const more = learnedAnswer(there);
+    if (!more) return;
+    there = read(await ask('/learned', sharedFile(more)));
   }
 }
 
@@ -125,7 +146,7 @@ export async function matchShapes(): Promise<void> {
   }
 }
 
-const match: Record<ListKind, () => Promise<void>> = { filaments: async () => { await matchFilaments(); await matchPrints(); }, shapes: matchShapes, fits: matchFits };
+const match: Record<ListKind, () => Promise<void>> = { filaments: async () => { await matchFilaments(); await matchPrints(); }, shapes: matchShapes, fits: matchFits, learned: matchLearned };
 const running = new Map<ListKind, Promise<void>>(), once = new Set<ListKind>(), timers = new Map<ListKind, ReturnType<typeof setTimeout>>();
 function inAWhile(kind: ListKind, ms: number): void {
   clearTimeout(timers.get(kind));
@@ -145,11 +166,11 @@ export function matchLists(kind: ListKind): Promise<void> {
       await match[kind]();
     } catch (e) {
       // A window that keeps no shapes has none to join; My shapes says so itself.
-      trouble = e instanceof ShapesBlockedError ? null : e instanceof StockFailed ? 'here' : e instanceof PrintsApart ? 'prints' : e instanceof ShapesFullError || e instanceof StockRefused || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
+      trouble = e instanceof ShapesBlockedError ? null : e instanceof Unsaved || e instanceof StockFailed ? 'unsaved' : e instanceof PrintsApart ? 'prints' : e instanceof ShapesFullError || e instanceof Overfull || e instanceof StockRefused || (e instanceof Told && (e.code === 507 || e.code === 413)) ? 'full' : e instanceof Unreadable || (e instanceof Told && e.code === 409) ? 'broken' : e instanceof Told && e.code === 423 ? 'open' : 'away';
     }
     if (useLists.getState()[kind] !== trouble) useLists.setState({ [kind]: trouble });
     if (trouble) once.delete(kind);
-    if (trouble === 'away' || trouble === 'here' || trouble === 'prints') inAWhile(kind, AGAIN);
+    if (trouble === 'away' || trouble === 'unsaved' || trouble === 'prints') inAWhile(kind, AGAIN);
     if (trouble === 'open') inAWhile(kind, OPEN_AGAIN);
   };
   // And one at a time over the windows of this browser.
@@ -175,7 +196,8 @@ export function shareLists(signal: AbortSignal): void {
   roomOutside.changed = () => inAWhile('filaments', SOON);
   shapesOutside.changed = () => inAWhile('shapes', SOON);
   fitsOutside.changed = () => inAWhile('fits', SOON);
-  const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); };
+  learnedOutside.changed = () => inAWhile('learned', SOON);
+  const now = () => { void matchLists('filaments'); void matchLists('shapes'); void matchLists('fits'); void matchLists('learned'); };
   window.addEventListener('online', now, { signal });
   let last = Date.now();
   const ticks = setInterval(() => {
@@ -188,7 +210,7 @@ export function shareLists(signal: AbortSignal): void {
   signal.addEventListener('abort', () => {
     timers.forEach((t) => clearTimeout(t));
     clearInterval(ticks);
-    roomOutside.changed = shapesOutside.changed = fitsOutside.changed = () => undefined;
+    roomOutside.changed = shapesOutside.changed = fitsOutside.changed = learnedOutside.changed = () => undefined;
   });
   now();
 }
