@@ -152,7 +152,7 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   await id(page, 'hand-area').click();
   await id(page, 'hand-other').click();
   await id(page, 'choice-search').fill('Bambu PLA Basic Bambu Green');
-  await page.locator('.filament-groups .filament-colour[title^="PLA Basic Bambu Green "]').first().click();
+  await page.locator('.filament-groups .filament-colour').filter({ hasText: 'Bambu Green' }).first().click();
   await expect(id(page, 'filament-choice')).toHaveCount(0);
   const none = await dots(page, GREEN), undo = id(page, 'undo'), redo = id(page, 'redo');
   await page.mouse.move(...(await middle(page)));

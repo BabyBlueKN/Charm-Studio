@@ -62,7 +62,7 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
         <span className="paint-says">
           <b>{best && !out ? shortSpool(best.spool.product, best.spool.colour) : `Colour ${index + 1}`}</b>
           <small>{says}, {percent(ink.share)}{where ? `, ${where}` : ''}</small>
-          {!out && mine && !p.has && <strong className="paint-not" data-testid="paint-not-mine">Not in your filaments{p.own && <small> Nearest: {p.own.spool.colour}</small>}</strong>}
+          {!out && mine && !p.has && <strong className="paint-not" data-testid="paint-not-mine"><span>Not in your filaments</span>{p.own && <small> Nearest: {p.own.spool.colour}</small>}</strong>}
           {!out && !mine && best?.spool && has.has(idOf(best.spool)) && <small className="paint-have">You have it</small>}
         </span>
         {p.chosen && !byHand && <small className="paint-chosen">Chosen</small>}
