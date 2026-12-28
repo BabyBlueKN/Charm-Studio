@@ -190,6 +190,53 @@ describe('why a loop cannot be cut', () => {
     }
   });
 
+  it('takes out a small ring where two dots lie almost on each other, and cuts the rest as drawn', () => {
+    const model = post(12), at = (angle: number, z: number): Vec3 => [12 * Math.cos(angle), 12 * Math.sin(angle), z];
+    // Not flat, and at one place the line runs back a little before it goes on.
+    const wave = (a: number): number => 2.5 * Math.sin(2 * a), loop: Vec3[] = [];
+    for (let i = 0; i < 90; i++) {
+      const a = (2 * Math.PI * i) / 90;
+      loop.push(at(a, wave(a)));
+      if (i === 30) loop.push(at(a + 0.12, wave(a) + 0.5), at(a + 0.02, wave(a) + 1));
+    }
+    const plan = planOf(model, loop);
+    expect(plan.flat).toBe(false);
+    expect(plan.areaMm2).toBeCloseTo(Math.PI * 144, -1);
+    sound(model, cutOf(plan, null));
+  });
+
+  it('takes out no more rings than are small together, and none for a cut kept from before', () => {
+    const model = meshOf(engine.Manifold.cube([200, 200, 20], true).refineToLength(6)), ring = (lobes: number): Vec3[] => Array.from({ length: 240 }, (_, i): Vec3[] => {
+      const a = (2 * Math.PI * i) / 240, at = (r: number): Vec3 => [r * Math.cos(a), r * Math.sin(a), 10];
+      // Out of the way and back over it: a ring of about 8 mm in a line of 300.
+      if (i % 60 || i / 60 >= lobes) return [at(48)];
+      return Array.from({ length: 12 }, (_, k): Vec3 => { const b = a + Math.PI + (2 * Math.PI * k) / 12, m = 49.3; return [m * Math.cos(a) + 1.3 * Math.cos(b), m * Math.sin(a) + 1.3 * Math.sin(b), 10]; }).concat([at(48)]);
+    }).flat();
+    expect(planOf(model, ring(1)).ok).toBe(true);
+    expect(whyOf(loopPlan(model, ring(4), SIZES)).code).toBe('crosses-itself');
+    const { tidyMm: _, tidyShare: _1, untangleDeg: _2, ...before } = SIZES;
+    expect(whyOf(loopPlan(model, ring(1), before)).code).toBe('crosses-itself');
+  });
+
+  it('marks where it crosses whichever way round the line runs', () => {
+    const model = meshOf(engine.Manifold.cube([60, 60, 20], true).refineToLength(3)), eight = Array.from({ length: 80 }, (_, i): Vec3 => { const a = (2 * Math.PI * (i + 0.5)) / 80, x = 20 * Math.cos(a); return [x < 0 ? 0.6 * x + 6 : x + 6, 10 * Math.sin(2 * a), 10]; });
+    for (const line of [eight, [...eight].reverse()]) {
+      const { from, to } = whyOf(loopPlan(model, line, SIZES)).stretch!;
+      for (const k of [from, to]) expect(Math.hypot(line[k % 80]![0] - 6, line[k % 80]![1])).toBeLessThan(4);
+    }
+  });
+
+  it('finds a slanted way off for a line that winds round an edge and crosses itself seen straight on', () => {
+    const model = post(12, 90), R = 12, path: [number, number][] = [];
+    // Round the post, up while it runs back 3 mm of its way: straight on, that lies over what is already drawn.
+    const round = 2 * Math.PI * R, turns: [number, number][] = [[0, -5], [4, -2], [1, 2], [5, 5], [round / 2, 0], [round, -5]];
+    for (let k = 0; k + 1 < turns.length; k++) { const [s0, h0] = turns[k]!, [s1, h1] = turns[k + 1]!, n = Math.ceil(Math.hypot(s1 - s0, h1 - h0) / 0.8); for (let i = 0; i < n; i++) path.push([s0 + ((s1 - s0) * i) / n, h0 + ((h1 - h0) * i) / n]); }
+    const plan = planOf(model, path.map(([s, h]): Vec3 => [R * Math.cos(s / R), R * Math.sin(s / R), h]));
+    expect(plan.flat).toBe(false);
+    expect(Math.abs(plan.way[2])).toBeLessThan(0.98);
+    sound(model, cutOf(plan, null));
+  });
+
   it('says how large a plug may be where the wall would be too thin', () => {
     const model = meshOf(engine.Manifold.cube([40, 6.5, 40], true).refineToLength(3)), plan = planOf(model, around(model, [0, 0, 5.3], undefined, 180)), wide = { ...PLUG, coverShare: 0.8 }, why = whyOf(plugPreview(plan, wide));
     expect(why.code).toBe('thin-wall');

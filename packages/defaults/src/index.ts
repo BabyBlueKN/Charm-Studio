@@ -417,10 +417,12 @@ export const splitterDefaults = {
    * that cuts is `slabMm` thick; the seam may lie `nearMm` from the loop (as `curveCut.nearMm`).
    * The way in: clear for the height of the plug and `clearMm` more, `clearMostMm` at most, but for `clearShare` of the cut face;
    * where the way straight off the face is not, ways leaning from it by `tiltsDeg` are tried to `ways` sides.
+   * A line that crosses itself, seen along the way: a small ring in it, no longer than `tidyMm` or `tidyShare` of the line, whichever is
+   * more, and where its two strands lie within `tidyMm` of each other, is taken out; else the ways that lean by `untangleDeg` are tried.
    * Which of the two has the plug is chosen by the support both need, with the overhang of `wayUp`.
    * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
    */
-  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
+  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8, tidyMm: 3, tidyShare: 0.08, untangleDeg: [15, 30, 45, 60] as readonly number[] },
   /**
    * The splitting tools (Click a part, Draw around it) make the cut once before Cut is pressed, and refuse it where a piece would be
    * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
@@ -732,6 +734,37 @@ export const splitterDefaults = {
    * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed.
    */
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
+  /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
+  free: {
+    gapMm: 0.4, gapRangeMm: [0.2, 0.8], gapStepMm: 0.05,
+    /** Only what touches something larger for at least this long is named by "Find them for me", mm. */
+    leastTouchMm: 8,
+    /** The skin goes inward there: how far the two sides face each other, 0 flat and 2 for a closed fold; evened over so many rings of triangles. */
+    leastValley: 0.35, facingTurns: 2,
+    /** Where it stays joined is known when that is at least this long, mm. */
+    leastJoinMm: 3,
+    /**
+     * Skin that is face and arms in one: a place where the arms lie on the clothes has an outline at least `leastMm` long, `dress` of it beside clothes, and the
+     * skin along it faces less than `mostOutward` out of it: -0.41 to 0.12 on the figures measured, and 0.44 or more where an arm comes out of a sleeve.
+     */
+    arms: { leastMm: 5, dress: 0.9, mostOutward: 0.28 },
+    /** A click on "stays joined here" takes the skin this far round it, mm. */
+    joinMm: 1.5,
+    /** A click answers a question only when that has been on the screen this long, ms: the second of two quick ones is not meant for it. */
+    readMs: 400,
+    /** The place where a thing stays joined lights up this far on both sides of its edge, mm. */
+    showMm: 1,
+    /** So many things at most in one go. */
+    most: 12,
+    /**
+     * Colours where a thing came free. Old skin within `bleedMm` of the new may hold some of the other colour, when it is at least `leastMix`
+     * of the way to it. Colours within `sameColour` (CIE76) are the same. Clean skin counts when `leastShared` of that within `sharedMm` is like it,
+     * or it goes on as a patch of `ownMm2`: a lace that ends there. New skin takes a paint in its usual light round there: tints within
+     * `sameColour` and lightness within `shade` are one paint, so a shadow painted into a fold does not run on. Of a cube of `sharedMm`
+     * with more than `cellMost` clean triangles about so many are looked at. The lengths are for a model `cleanTallMm` tall and follow its size, as the colours ran in its picture.
+     */
+    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3, ownMm2: 4, shade: 20, cellMost: 1000 }, cleanTallMm: 150,
+  },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
    * runs out first. What it holds is only given back after a step (`restBytes`); the next steps reuse the rest. A step is refused, in words,
