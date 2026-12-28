@@ -1104,7 +1104,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // It is the same list as in the other workspaces.
     await page.getByTestId('stock-rolls').fill('3');
     await page.getByTestId('stock-rolls').press('Enter');
-    expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
     await page.getByTestId('stock-open').click();
     await page.getByTestId('stock-remove').click();
     await expect(page.getByTestId('stock-none')).toBeVisible();

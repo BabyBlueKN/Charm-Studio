@@ -8,13 +8,18 @@ export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export const inventoryDefaults = {
-  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
-  rollGrams: 1000,
-  rollGramsRange: [1, 20_000] as const,
-  /** A filament is running low below this, g, until the person sets another number: four cookie sets in one colour (proposed by Claude, docs/design/INVENTORY.md). */
-  lowGrams: 100,
-} as const;
+export * from './inventory';
+
+/**
+ * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
+ * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
+ * stood on: `field` is the side of the squares, points, in which the ground is looked for; a difference of up to `grain` (0 to 255) is paper, the rest counts `stronger`
+ * times. `numberHigh`: a single number is looked at again that high, points; `numberSure`: from this on it counts (the right ones had 95 and more).
+ * Before a picture is opened its size is read from the first `headBytes` of its file: more than `mostPoints` points, or a side above `longestSide`, may not fit into a
+ * phone, so it is refused (a phone's 48-megapixel photo is 48.8e6).
+ * `startSeconds`: the reader is given up when it has not started by then.
+ */
+export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, stronger: 2, numberHigh: 106, numberSure: 70, cutWide: 1000, mostPictures: 10, mostBytes: 40e6, headBytes: 2e6, mostPoints: 50e6, longestSide: 32_000, startSeconds: 60 } as const;
 
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
@@ -1449,6 +1454,8 @@ export const printOptDefaults = {
  * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
  * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two. `supportShare` of the
+ * space under what is held up and `supportMm` of its area: fitted to 86 sliced plates of figures; before, support came out at a third of what it was.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -1457,15 +1464,15 @@ export const printOptDefaults = {
  */
 export const printEstimateDefaults = {
   /**
-   * How far below the slicer the grams of one filament can be (sliced with Bambu Studio, 2026-12-24, docs/design/INVENTORY.md): the share of what it really takes, and at
-   * least so many g more. `one`: a plate without a change of filament; at most 6 % too low (54.6 g for 57.8), cookie sets on the A1 1 to 7 % too high. Support was not
-   * in these files. `several`: 22 to 24 % too low for the large amounts, 17.9 g for 29.4 (39 %) and 5.6 g for 13.3 for small ones. `turns`: three filaments or more, one part
-   * after another, on a printer with two nozzles: 26.7 g for 223.6, since the slicer flushes at every change there. Not solved, so it is always said.
+   * How far below the slicer the grams of one filament can be (Bambu Studio's command line, 99 plates of figures, 2026-12-26, tools/bambu/estimate-sliced.ts): the
+   * share of what it really takes, and at least so many g more. `one`: a plate without a change of filament; 30.5 g for 35.2 with much support. `several`: with
+   * changes; the slicer chooses the order in a layer, and with it which filament is flushed, so one can be 6.1 g for 21.7 while the plate is 53 g for 62.
+   * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
-  off: { one: { share: 0.1, more: 2 }, several: { share: 0.4, more: 10 }, turns: { share: 0.9, more: 10 } },
+  off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
-  flush: { least: 130, lighter: 450, darker: 40, flow: 12, flowShare: 0.9 },
-  supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
+  supportShare: 0.26, supportMm: 0.5, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },

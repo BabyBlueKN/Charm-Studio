@@ -67,9 +67,40 @@ M73 P100 R0
 ; EXECUTABLE_BLOCK_END
 `;
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);
+/** One layer in which filament 0 comes back after 1: two changes, and with a nozzle for each no filament has to be loaded. `map`: the nozzle of each. */
+const BACK = (map: string): string => `; HEADER_BLOCK_START
+; total estimated time: 4m 0s
+; HEADER_BLOCK_END
+; CONFIG_BLOCK_START
+; filament_colour = #FF0000;#00FF00;#0000FF
+; filament_map = ${map}
+; machine_load_filament_time = 30
+; machine_unload_filament_time = 20
+; machine_switch_extruder_time = 6
+; CONFIG_BLOCK_END
+; EXECUTABLE_BLOCK_START
+G90
+M83
+T0
+; CHANGE_LAYER
+; Z_HEIGHT: 0.2
+; LAYER_HEIGHT: 0.2
+; FEATURE: Outer wall
+G1 X10 E1 F1200
+${[1, 0, 2].map((t, i) => `M620 S${t}A\nT${t}\n; CP_TOOLCHANGE_WIPE\n; FEATURE: Outer wall\nG1 X${20 + 10 * i} E1 F1200`).join('\n')}
+; EXECUTABLE_BLOCK_END
+`;
 const GRAM = (Math.PI * 0.875 ** 2) / 1000;
 
 describe('reading the layers of a sliced plate', () => {
+  it('counts the time of a change by every change, also when a filament comes back in the same layer', () => {
+    // 0 1 0 2, and 0 shares a nozzle with 2: of three changes only the last one loads.
+    const shared = readLayers(bytes(BACK('1,2,1'))), one = readLayers(bytes(BACK('1,1,1')));
+    expect(shared.layers.map((l) => l.order)).toEqual([[0, 1, 2]]);
+    expect(one.changeSeconds - shared.changeSeconds).toBeCloseTo(50 - (50 + 2 * 6) / 3, 6);
+    // 0 1 0 2, and 1 shares it with 2: 1 is thrown out for 2 as well.
+    expect(readLayers(bytes(BACK('1,2,2'))).changeSeconds).toBeCloseTo(shared.changeSeconds, 6);
+  });
   const p = readLayers(bytes(CODE)), named = (i: number) => LINE_KINDS[p.kind[i]!];
 
   it('gives each layer its height and its lines, in the order they are printed', () => {

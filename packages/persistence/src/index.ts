@@ -10,6 +10,7 @@ export * from './models';
 export * from './shapes';
 export * from './results';
 export * from './steps';
+export * from './inventory';
 
 /**
  * Local-first storage with one autosave record per browser tab.
