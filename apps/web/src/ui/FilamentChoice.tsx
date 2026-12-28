@@ -36,10 +36,12 @@ function useSlot(ids: readonly NodeId[]) {
 }
 
 function Chosen({ product, colour }: { product: FilamentProduct; colour: FilamentColour }) {
-  const rolls = useOwned((s) => s.list.find((o) => o.productId === product.id && o.colour === colour.name)?.rolls ?? 0);
-  const set = (n: number) => { if (!setRolls({ productId: product.id, colour: colour.name }, n)) toast('This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
+  const had = useOwned((s) => s.list.find((o) => o.productId === product.id && o.colour === colour.name)?.rolls ?? 0);
+  /** What was just chosen shows at once, while the list is being stored. */
+  const [want, setWant] = useState<number | null>(null), rolls = want ?? had;
+  const set = async (n: number) => { setWant(n); const r = await setRolls({ productId: product.id, colour: colour.name }, n).finally(() => setWant(null)); if (r.why) toast(r.why, 'warning'); };
   // The list that is shown now stays, also when the first filament is marked.
-  const mark = (on: boolean) => { useOwned.setState((s) => ({ mine: s.mine ?? s.list.length > 0 })); set(on ? 1 : 0); };
+  const mark = (on: boolean) => { useOwned.setState((s) => ({ mine: s.mine ?? s.list.length > 0 })); void set(on ? 1 : 0); };
   const note = product.vendorData?.notes[0];
   return (
     <div className="filament-chosen" data-testid="filament-chosen">
@@ -50,7 +52,7 @@ function Chosen({ product, colour }: { product: FilamentProduct; colour: Filamen
         <span><code>{colour.hex.join(' ')}</code></span>
         <div className="filament-have">
           <label className="check"><input type="checkbox" checked={rolls > 0} onChange={(e) => mark(e.target.checked)} data-testid="filament-have" /> I have this one</label>
-          {rolls > 0 && <label className="filament-rolls">Rolls <Rolls key={`${product.id} ${colour.name}`} rolls={rolls} set={set} /></label>}
+          {rolls > 0 && <label className="filament-rolls">Rolls <Rolls key={`${product.id} ${colour.name}`} rolls={rolls} set={(n) => void set(n)} /></label>}
         </div>
         {note && <p className="hint">{note.text}</p>}
       </div>

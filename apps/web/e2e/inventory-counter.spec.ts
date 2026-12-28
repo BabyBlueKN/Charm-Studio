@@ -100,7 +100,7 @@ test('not enough is said beside the filament and once over the button; saved wai
   await id(page, 'wait-share').fill('50');
   await shot(page, 'counter-failed');
   await id(page, 'wait-part').click();
-  expect(Math.abs(Number(await left(page, 'Gray').inputValue()) - (1310 - grams / 2))).toBeLessThanOrEqual(1);
+  await expect.poll(async () => Math.abs(Number(await left(page, 'Gray').inputValue()) - (1310 - grams / 2))).toBeLessThanOrEqual(1);
   // Kept over a reload, and nothing waits any more.
   await page.reload();
   await expect(id(page, 'stock-row')).toHaveCount(3);

@@ -8,13 +8,18 @@ export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export const inventoryDefaults = {
-  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
-  rollGrams: 1000,
-  rollGramsRange: [1, 20_000] as const,
-  /** A filament is running low below this, g, until the person sets another number: four cookie sets in one colour (proposed by Claude, docs/design/INVENTORY.md). */
-  lowGrams: 100,
-} as const;
+export * from './inventory';
+
+/**
+ * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
+ * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
+ * stood on: `field` is the side of the squares, points, in which the ground is looked for; a difference of up to `grain` (0 to 255) is paper, the rest counts `stronger`
+ * times. `numberHigh`: a single number is looked at again that high, points; `numberSure`: from this on it counts (the right ones had 95 and more).
+ * Before a picture is opened its size is read from the first `headBytes` of its file: more than `mostPoints` points, or a side above `longestSide`, may not fit into a
+ * phone, so it is refused (a phone's 48-megapixel photo is 48.8e6).
+ * `startSeconds`: the reader is given up when it has not started by then.
+ */
+export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, stronger: 2, numberHigh: 106, numberSure: 70, cutWide: 1000, mostPictures: 10, mostBytes: 40e6, headBytes: 2e6, mostPoints: 50e6, longestSide: 32_000, startSeconds: 60 } as const;
 
 /**
  * When a part is glued on flat and when it gets a connector (packages/mesh/src/howHeld.ts; owner, 2026-12-27, after a figure of 100 mm was
@@ -1498,6 +1503,8 @@ export const printOptDefaults = {
  * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
  * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two. `supportShare` of the
+ * space under what is held up and `supportMm` of its area: fitted to 86 sliced plates of figures; before, support came out at a third of what it was.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -1506,15 +1513,15 @@ export const printOptDefaults = {
  */
 export const printEstimateDefaults = {
   /**
-   * How far below the slicer the grams of one filament can be (sliced with Bambu Studio, 2026-12-24, docs/design/INVENTORY.md): the share of what it really takes, and at
-   * least so many g more. `one`: a plate without a change of filament; at most 6 % too low (54.6 g for 57.8), cookie sets on the A1 1 to 7 % too high. Support was not
-   * in these files. `several`: 22 to 24 % too low for the large amounts, 17.9 g for 29.4 (39 %) and 5.6 g for 13.3 for small ones. `turns`: three filaments or more, one part
-   * after another, on a printer with two nozzles: 26.7 g for 223.6, since the slicer flushes at every change there. Not solved, so it is always said.
+   * How far below the slicer the grams of one filament can be (Bambu Studio's command line, 99 plates of figures, 2026-12-26, tools/bambu/estimate-sliced.ts): the
+   * share of what it really takes, and at least so many g more. `one`: a plate without a change of filament; 30.5 g for 35.2 with much support. `several`: with
+   * changes; the slicer chooses the order in a layer, and with it which filament is flushed, so one can be 6.1 g for 21.7 while the plate is 53 g for 62.
+   * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
-  off: { one: { share: 0.1, more: 2 }, several: { share: 0.4, more: 10 }, turns: { share: 0.9, more: 10 } },
+  off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
-  flush: { least: 130, lighter: 450, darker: 40, flow: 12, flowShare: 0.9 },
-  supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
+  supportShare: 0.26, supportMm: 0.5, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },
@@ -1940,6 +1947,84 @@ export const lookDefaults = {
   saveGrams: 10,
   /** Rows in sight; the rest behind one button. */
   shown: 6,
+} as const;
+
+/** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
+export const smallGapDefaults = {
+  /** Air between the skins: one line width, as in the figures cut by hand. NOT TESTED in print. */
+  gapMm: 0.4,
+  /** Shift this much further than the gap, so that it also holds between the vertices. NOT TESTED in print. */
+  marginMm: 0.06,
+  /** Refuse when any place of the thing would have to move further than this. NOT TESTED in print. */
+  mostMm: 1.2,
+  /** Refuse when any point of the model would move further than this, those of the rounded edge included. NOT TESTED in print. */
+  bendMm: 2,
+  /** Keep at least two line widths of material at the joint and behind the new skin. NOT TESTED in print. */
+  wallMm: 0.8,
+  /** Skin that was there before and stood just at that limit may come this much nearer; new skin may not. NOT TESTED in print. */
+  hairMm: 0.005,
+  /** The air runs out to nothing within this distance of a joint. NOT TESTED in print. */
+  jointMm: 3,
+  /** Round this much of the thing's skin on either side of its new edge. NOT TESTED in print. */
+  thingBandMm: 1.5,
+  /** But no more than this share of the way from the edge of a contact to its middle. NOT TESTED in print. */
+  thingShare: 0.5,
+  /** Body skin further than this from the outline stays to the point. An outline with longer edges is meant to be sharp. NOT TESTED in print. */
+  bodyBandMm: 0.6,
+  /** The outline may move this far into the crease between the thing and the body. NOT TESTED in print. */
+  creaseMm: 1.5,
+  /** The outline is worth this share of its length even in the deepest crease; how fast a deeper one becomes cheaper; and the bend per mm beyond which it gets no cheaper. NOT TESTED in print. */
+  creaseLeast: 0.04,
+  creaseSharp: 4,
+  creaseMost: 1.5,
+  /** Skin with two runs of the outline about as near, up to this many times, lies in the middle of a strip and keeps its side. NOT TESTED in print. */
+  stripShare: 1.3,
+  /** Lower limit for the triangles of the new skin. NOT TESTED in print. */
+  patchMm: 0.45,
+  /** Halve longer edges of the thing, so that the shift can run out along it. NOT TESTED in print. */
+  coarseMm: 1,
+  /** Halve edges longer than this where the skin beside the outline is bent; long thin triangles show as teeth there. NOT TESTED in print. */
+  fineMm: 0.4,
+  /** Even the way off the body over about this distance. NOT TESTED in print. */
+  wayMm: 6,
+  /** Stop up a tunnel beside the contact that is no further round than this, finer than one line across; and the most triangles taken out on either side. NOT TESTED in print. */
+  poreMm: 1.2,
+  poreFaces: 5000,
+  /** How taut the body's new skin is against how evenly it bends, per square millimetre. Slack skin would fold over a pleat, taut skin shows its edge. NOT TESTED in print. */
+  bodyTension: 1,
+  /** The same where the shape around has sharp edges: it does not bend at all. NOT TESTED in print. */
+  filmTension: 1000000,
+  /** The same for the rounded edge of the thing: slack, so that it runs into the skin beside it. NOT TESTED in print. */
+  thingTension: 0.5,
+  /** The same for the shift along the thing. NOT TESTED in print. */
+  shiftTension: 0.3,
+  /** The same for a push further out where it is still too near: taut, so that a push beside a joint does not swing up further along. NOT TESTED in print. */
+  pushTension: 20,
+  /** Push places that are still too near this many times at most; two were enough on the figures tried. NOT TESTED in print. */
+  turns: 6,
+  /** Look this many gaps deep for new skin that ended up inside the body. NOT TESTED in print. */
+  insideTimes: 3,
+  /** Triangles closer together than this count as this far apart when the crease is judged. NOT TESTED in print. */
+  nearMm: 0.15,
+  /** Neighbours count as nearly flat, so that their shared edge may be turned, down to this cosine of the angle between them. NOT TESTED in print. */
+  flat: 0.9,
+  /** The same for neighbours in one plane, turned wherever a coarse shape was divided. NOT TESTED in print. */
+  plane: 0.9999,
+  /** Limits for the pull of one edge and the least area of a vertex, so that slivers do not upset the smoothing. NOT TESTED in print. */
+  leastWeight: 0.05,
+  mostWeight: 10,
+  leastAreaMm2: 0.002,
+  /** Two neighbours count as folded onto each other when they face opposite ways to within this cosine. NOT TESTED in print. */
+  fold: 0.98,
+  /** A corner blunter than this cosine, 53 degrees, may be rounded or cut off and still be a corner. NOT TESTED in print. */
+  blunt: 0.6,
+  /** Skin counts as one face of a wedge down to this cosine; thin is allowed only where two such faces meet at an edge. NOT TESTED in print. */
+  alike: 0.8,
+  /** Refuse beyond so many triangles, before the memory is asked for. NOT TESTED in print. */
+  mostTriangles: 4000000,
+  /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
+  mostRim: 800,
+  mostPatch: 100000,
 } as const;
 
 /** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */

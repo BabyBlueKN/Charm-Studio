@@ -29,12 +29,13 @@ export function Draft({ value, set, ...rest }: { value: string; /** Why it canno
 }
 
 const readRolls = FILAMENTS.columns.find((c) => c.id === 'rolls')!.read, readLeft = FILAMENTS.columns.find((c) => c.id === 'left')!.read;
-export function Rolls({ item, set, name }: { item: Filament; set: (f: Filament) => void; name: string }) {
+/** `step`: one more or fewer than there are, not a number that was written. */
+export function Rolls({ item, set, name }: { item: Filament; set: (f: Filament, step?: number) => void; name: string }) {
   return (
     <span className="stock-count" role="group" aria-label={`Rolls of ${name}`}>
-      <button type="button" className="icon-btn" aria-label="One roll fewer" title="One roll fewer" disabled={item.rolls < 1} data-testid="rolls-less" onClick={() => set(withRolls(item, item.rolls - 1))}><Minus aria-hidden /></button>
+      <button type="button" className="icon-btn" aria-label="One roll fewer" title="One roll fewer" disabled={item.rolls < 1} data-testid="rolls-less" onClick={() => set(withRolls(item, item.rolls - 1), -1)}><Minus aria-hidden /></button>
       <Draft value={String(item.rolls)} inputMode="numeric" aria-label={`Rolls of ${name}`} data-testid="stock-rolls" set={(v) => { const r = readRolls(v.trim()); if ('why' in r) return r.why; set(withRolls(item, r.value as number)); return null; }} />
-      <button type="button" className="icon-btn" aria-label="One roll more" title="One roll more" disabled={item.rolls >= ROLLS_MAX} data-testid="rolls-more" onClick={() => set(withRolls(item, item.rolls + 1))}><Plus aria-hidden /></button>
+      <button type="button" className="icon-btn" aria-label="One roll more" title="One roll more" disabled={item.rolls >= ROLLS_MAX} data-testid="rolls-more" onClick={() => set(withRolls(item, item.rolls + 1), 1)}><Plus aria-hidden /></button>
     </span>
   );
 }
@@ -49,7 +50,7 @@ export function GramsLeft({ item, set, name }: { item: Filament; set: (f: Filame
 
 const TYPES = ['PLA', 'PLA-CF', 'PETG', 'PETG-CF', 'TPU', 'ABS', 'ASA', 'PC', 'PVA'];
 /** `maker`: the colour as the catalogue has it, which is not changed here. `numbers`: rolls and grams left are asked here too; else only the rolls, where the row has no room for them. */
-export function Fields({ item, set, maker, numbers = true }: { item: Filament; set: (f: Filament) => string | null; maker?: FilamentColour | undefined; numbers?: boolean }) {
+export function Fields({ item, set, maker, numbers = true }: { item: Filament; set: (f: Filament, step?: number) => string | null; maker?: FilamentColour | undefined; numbers?: boolean }) {
   const list = useId(), name = [item.product, item.colour].filter(Boolean).join(' ') || 'this filament';
   const column = (id: keyof Filament, wide?: boolean, more?: { list?: string; inputMode?: 'numeric' }, help?: ReactNode): ReactNode => {
     const c = FILAMENTS.columns.find((q) => q.id === id)!;
