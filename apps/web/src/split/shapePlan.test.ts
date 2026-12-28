@@ -4,15 +4,15 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome } from './shapePlan';
+import { partsOf, rootsAt, shapeFigure, skinHome, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
 const made = {} as Record<DollLook, Made>;
 
-function planOf(doll: Doll): ShapePlan {
+function planOf(doll: Doll, sizes: ShapePlanSizes = D.shapeParts): ShapePlan {
   const { mesh, rgb } = doll, pal = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), colours = pal.colours.map((c) => c.rgb), palette = withoutSpecks(mesh, pal.of, D.project.leastPatchMm2), own = (t: number): Rgb => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!];
-  const near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), fine = figureParts(mesh, palette, colours, own, D.manyColours, near)!, figure = shapeFigure(mesh, near, fine, colours, own, [0, -1, 0], D.shapeParts, D.manyColours);
+  const near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), fine = figureParts(mesh, palette, colours, own, D.manyColours, near)!, figure = shapeFigure(mesh, near, fine, colours, own, [0, -1, 0], sizes, D.manyColours);
   return { figure, mesh, shown: mesh, shownOf: () => figure.of, colours, pack: (on) => packChoice(mesh, on), connector: () => 'peg', sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() };
 }
 beforeAll(async () => {
@@ -24,11 +24,18 @@ const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));
 
 it('neck and shoulders stay on the face, with no seam under the chin, and are a part when more are asked for', async () => {
-  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, shoulders: true }), { figure } = planOf(doll), face = figure.pieces.findIndex((q) => q.name === 'Face'), under = figure.pieces.findIndex((q) => q.from === face && q.top < figure.pieces[face]!.mid[2] && q.mm2 > 100), roots = rootsAt(figure, figure.natural);
-  expect(under).toBeGreaterThan(0);
-  expect(figure.pieces[under]!.beside.get(face)).toBeGreaterThan(5);
-  expect(roots[under]).toBe(roots[face]);
-  expect(new Set(rootsAt(figure, figure.most)).size).toBe(figure.most);
+  // The neck of this doll is worth 0.23: with a part from 0.2 on it would be one, if the rule were not there.
+  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, shoulders: true }), { skin } = D.shapeParts;
+  const stays = (neck: number): boolean => {
+    const { figure } = planOf(doll, { ...D.shapeParts, natural: 0.2, skin: { ...skin, hands: 0.1, neck } }), face = figure.pieces.findIndex((q) => q.name === 'Face'), under = figure.pieces.findIndex((q) => q.from === face && q.top < figure.pieces[face]!.mid[2] && q.mm2 > 100), at = (count: number): boolean => { const roots = rootsAt(figure, count); return roots[under] === roots[face]; };
+    expect(under).toBeGreaterThan(0);
+    expect(at(figure.most)).toBe(false);
+    return at(figure.natural);
+  };
+  expect(stays(1)).toBe(true);
+  expect(stays(0)).toBe(false);
+  // As large as the face, with the arms on it, it would be a part.
+  expect(stays(0.5)).toBe(false);
 }, 120_000);
 
 it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colours meet; a crumb and a patch of its own stay', async () => {
