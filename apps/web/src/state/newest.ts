@@ -5,15 +5,15 @@
  */
 import { modelingDefaults } from '@charm-studio/defaults';
 import { parseProject, type Project } from '@charm-studio/document';
-import { hasMore, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
+import { hasMore, recordKey, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast, useApp } from './app';
 import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
 import { openProjects, turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
-/** `safe`: My designs has it just so. */
-export interface Opened { project: Project; kept?: KeptLink; step?: number; safe: boolean }
+/** `safe`: My designs has it just so. `gone`: it had, and it was deleted there since. It can still be shown, but does not go back by itself. */
+export interface Opened { project: Project; kept?: KeptLink; step?: number; safe: boolean; gone?: boolean }
 
 /** Over the entry of `link`, or else in the one that has just this already, or in a new one. Looked up in turn: the design on screen can be kept at the same moment. */
 const keepBeside = (p: Project, link: KeptLink | null): Promise<KeptLink> => inTurn(async () => (!link && await entryWith(p)) || (await designs.keep(p, { name: designName(p), about: aboutDesign(p), picture: null }, link)).link);
@@ -35,7 +35,7 @@ export async function newest(found: RecoveryInfo): Promise<Opened> {
   if (!s.kept.copy) await freshened(s.kept.id);
   try {
     const d = await designs.read(s.kept.id);
-    if (!d) return mine;
+    if (!d) return hasMore(s) === 'no' ? { ...mine, safe: true, gone: true } : mine;
     const project = parseProject(d.text), theirs: Opened = { project, kept: { id: d.card.id, version: d.card.version, step: 0 }, step: 0, safe: true }, more = hasMore(s);
     if (!project.rootIds.length) return mine;
     if (more === 'no' || same(s.project, project)) return theirs;
@@ -70,11 +70,14 @@ export async function keepSafe(found: RecoveryInfo): Promise<boolean> {
   }
 }
 
+/** Offers that were answered since this window started. */
+const answered = new Set<string>();
+export const answer = (s: RecoveryInfo): void => void answered.add(recordKey(s));
 /** What windows that were closed before left goes into My designs. One that there is no room for is offered instead, one after another. */
 export async function keepLeftovers(): Promise<void> {
   for (const s of await storage.leftovers(openProjects().map((p) => p.id)).catch(() => [])) {
     const { recovery } = useApp.getState();
-    if (recovery?.sessionId === s.sessionId && recovery.savedAt === s.savedAt) continue;
+    if (answered.has(recordKey(s)) || (recovery && recordKey(recovery) === recordKey(s))) continue;
     if (!(await keepSafe(s)) && !useApp.getState().recovery) useApp.setState({ recovery: s });
   }
 }

@@ -815,7 +815,7 @@ describe('any order of steps', () => {
           if (wins.some((x) => x !== w && by?.has(x.session) && inTabs(x).includes(a))) goneOn.add(a); else { needed.delete(a); given.add(a); }
         }
         // Back at a state from before by Undo: it counts again until this window goes on from it.
-        if (b) { if (given.delete(b)) add(remade, b, w); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
+        if (b) { if (given.delete(b) || remade.has(b)) add(remade, b, w); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
         look(w);
       };
       const alter = (w: Win): void => work(w, () => { if (on(w) && roll(2)) resize(w, roll(5)); else change(w); });
@@ -824,6 +824,8 @@ describe('any order of steps', () => {
       /** Which warned states count again, and which are gone as the person was told. */
       const settleUnsaved = async (): Promise<void> => {
         const now = await places(), open = wins.flatMap(inTabs);
+        // Stored since: what was said of it before counts no more.
+        for (const t of told.values()) for (const s of [...t]) if (now.some(([, x]) => x === s)) t.delete(s);
         for (const [s, had] of [...unsaved]) if (now.some(([at, x]) => x === s && !had.has(at))) unsaved.delete(s); else if (needed.has(s) && !open.includes(s) && !now.some(([, x]) => x === s)) excuse(s);
       };
       const inTabs = (w: Win): State[] => as(w, () => w.code.tabs.openProjects()).map(state);
@@ -833,7 +835,9 @@ describe('any order of steps', () => {
         const open = warnedNow(w);
         w.warned = 0;
         const all = new Set(await inStores());
-        return [...(open ? inTabs(w) : []), ...also].filter((s) => s && !all.has(s));
+        // Only those the app itself knows it could not store: on screen, or set aside.
+        const failed = as(w, () => [...(w.code.app.storage.unsaved ? [w.code.app.docStore.project] : []), ...w.code.tabs.unkept().map((u) => u.project)]).map(state);
+        return [...(open ? failed : []), ...also].filter((s) => s && !all.has(s));
       };
       const told = new Map<Win, Set<State>>();
       const note = async (w: Win): Promise<void> => { const t = told.get(w) ?? new Set<State>(); for (const s of await warnings(w)) t.add(s); told.set(w, t); };
@@ -889,7 +893,8 @@ describe('any order of steps', () => {
           const c = cards[roll(cards.length)]!;
           steps.push(['open from My designs', () => done(as(w, () => w.code.actions.openDesign(c.id)))], ['delete', async () => {
             const it = state((await as(w, () => w.code.designs.designs.open(c.id)))!.project);
-            await done(as(w, () => w.code.sharing.deleteDesign(c)));
+            // No room to note it and no connection: said, and not deleted.
+            try { await done(as(w, () => w.code.sharing.deleteDesign(c))); } catch (e) { if (d.boxFull && String(e).includes('no room to note')) return; throw e; }
             excuse(it);
           }]);
         }

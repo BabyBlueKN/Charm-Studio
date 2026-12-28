@@ -41,7 +41,7 @@ import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type P
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
-import { keepLeftovers, newest, type Opened } from './newest';
+import { answer, keepLeftovers, newest, type Opened } from './newest';
 import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
@@ -914,9 +914,10 @@ export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
   useApp.setState({ recovery: null });
+  answer(r);
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
-    await storage.discard(r.sessionId, r.savedAt);
+    await storage.discard(r);
     return keepLeftovers();
   }
   // Copy the snapshot into this tab's own record first; the crashed tab's copy is removed in the
@@ -926,7 +927,8 @@ export async function recover(accept: boolean): Promise<void> {
   if (!adopted) {
     toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
-  const newer = await newest(r);
+  // Asked for by hand: also when it was deleted from My designs since.
+  const found = await newest(r), newer = found.gone ? { ...found, safe: false } : found;
   roomForDesign();
   restoreSnapshot(other ? { ...newer, project: { ...newer.project, id: other } } : newer);
   // The other tabs of that window come back too, unless something was opened here since.

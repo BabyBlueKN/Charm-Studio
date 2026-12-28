@@ -268,6 +268,9 @@ export function loadEmpty(project: Project = emptyDesign()): void {
   useApp.setState({ selection: [], fileName: null });
 }
 
+/** Designs of tabs that are set aside whose last state is not in My designs (yet). */
+export const unkept = (): { project: Project; link: KeptLink | null }[] => [...parked.values()].flatMap((p) => ('designId' in p || !p.doc.project.rootIds.length || p.kept.safe === p.doc.project ? [] : [{ project: p.doc.project, link: p.kept.link }]));
+
 /** The designs of all tabs that are in memory. */
 export const openProjects = (): Project[] => [docStore.project, ...[...parked.values()].flatMap((p) => ('designId' in p ? [] : [p.doc.project]))];
 

@@ -43,11 +43,12 @@ function leaving(): Record<string, string> {
     return {};
   }
 }
-function setLeaving(id: string, version: string | null): void {
+/** False when there is no room to note it. */
+function setLeaving(id: string, version: string | null): boolean {
   const all = leaving();
   if (version) all[id] = version;
   else delete all[id];
-  try { localStorage.setItem(LEAVING, JSON.stringify(all)); } catch { /* Told now, or it comes back in the list. */ }
+  try { localStorage.setItem(LEAVING, JSON.stringify(all)); return true; } catch { return false; }
 }
 
 
@@ -76,7 +77,7 @@ let once = false;
 const refused = new Set<string>();
 
 /** True when the folder had another version, so that it is now beside this one. */
-async function copyOne(id: string): Promise<boolean> {
+async function copyOne(id: string, again = false): Promise<boolean> {
   const d = await designs.read(id);
   if (!d || refused.has(d.card.version)) return false;
   const { copied, was: _, ...card } = d.card;
@@ -94,7 +95,9 @@ async function copyOne(id: string): Promise<boolean> {
     if (e.code === 422) return never('could not be copied to your computer');
     if (e.code !== 409) throw e;
     // The same design under another version, for instance deleted here and brought back: one is enough.
-    const theirs = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`);
+    const theirs = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`).catch((x: unknown) => { if (x instanceof Told && x.code === 404 && !again) return null; throw x; });
+    // Deleted there while this was on its way. What was made here since is nowhere else, so it stays, as when it had been deleted before.
+    if (!theirs) return copyOne(id, true);
     if (copied !== theirs.card.version && same(parseProject(theirs.design), parseProject(d.text))) {
       await designs.setCopied(id, theirs.card.version);
       return copyOne(id);
@@ -114,8 +117,7 @@ async function copyOne(id: string): Promise<boolean> {
   }
   if (!(await designs.has(id))) {
     // Deleted here while it was on its way.
-    setLeaving(id, card.version);
-    once = true;
+    if (setLeaving(id, card.version)) once = true; else await tellDeleted(id, card.version);
   }
   await designs.setCopied(id, card.version);
   inFolder({ ...card, copied: card.version }, id);
@@ -125,13 +127,7 @@ async function copyOne(id: string): Promise<boolean> {
 async function round(full: boolean): Promise<void> {
   const fresh = full || !useShared.getState().folder, folder = fresh ? await look() : useShared.getState().folder!;
   for (const [id, version] of Object.entries(leaving())) {
-    try {
-      await ask('/delete', { id, version });
-      inFolder(null, id);
-    } catch (e) {
-      // Changed on the other device since: it stays, and is in the list again.
-      if (!(e instanceof Told && (e.code === 409 || e.code === 422))) throw e;
-    }
+    await tellDeleted(id, version);
     setLeaving(id, null);
   }
   let conflict = false;
@@ -186,12 +182,22 @@ async function bring(id: string): Promise<void> {
   }
 }
 
+/** Changed on the other device since: it stays there, and is in the list again. */
+async function tellDeleted(id: string, version: string): Promise<void> {
+  try {
+    await ask('/delete', { id, version });
+    inFolder(null, id);
+  } catch (e) {
+    if (!(e instanceof Told && (e.code === 409 || e.code === 422))) throw e;
+  }
+}
 /** Delete it here, and move it to the "deleted" folder on the computer, now or as soon as that can be reached. */
 export async function deleteDesign(c: DesignCard): Promise<void> {
   const { offered, folder } = useShared.getState();
   const version = folder?.get(c.id)?.version ?? c.copied;
   // Also while it is not known yet whether there is a folder: it was copied to one.
-  if (version) setLeaving(c.id, version);
+  // First of all: a deletion that is not noted would come back from there.
+  if (version && !setLeaving(c.id, version)) await tellDeleted(c.id, version).catch((e: unknown) => { throw new Error('There is no room to note it for the folder on your computer, which cannot be reached now. Try again when it can.', { cause: e }); });
   await designs.remove(c.id);
   if (offered) await copyDesigns(false);
 }

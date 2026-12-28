@@ -1,9 +1,9 @@
 /** The start of the app: what was open comes back. Until that is done, nothing that is stored is deleted or replaced (`ProjectStorage.startRestoring`). */
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
-import { docStore, initialRevision, storage, toast, useApp } from './app';
+import { docStore, initialRevision, outstanding, storage, toast, useApp } from './app';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
-import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs } from './tabs';
+import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, unkept } from './tabs';
 
 /** `stopped`: the page that asked is not there any more. */
 export async function startUp(stopped: () => boolean = () => false): Promise<void> {
@@ -52,6 +52,8 @@ async function bringBack(stopped: () => boolean): Promise<void> {
     if (!last || last.project.rootIds.length === 0 || !untouched()) return restoreTabs(await rowWithDrawing());
     const newer = await onScreenBefore(last, before);
     if (stopped()) return;
+    // Deleted in another window since that one closed.
+    if (newer?.gone) return restoreTabs(await rowWithDrawing());
     // A closed tab's snapshot is copied into this tab before its original is removed.
     if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
       toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);
@@ -69,8 +71,12 @@ async function keepAdopted(last: RecoveryInfo): Promise<void> {
   await restoreTabs(null);
 }
 
-/** The page is about to close, and the last changes would be nowhere: then the browser has to ask. */
-export const wouldLose = (): boolean => storage.unsaved && docStore.project.rootIds.length > 0 && !storage.backUp(docStore.project, true);
+/** The page is about to close, and changes would be nowhere, in any tab or in the 3D Splitter: then the browser has to ask. What there is room for goes to the small store. */
+export function wouldLose(): boolean {
+  const set = unkept().map(({ project, link }) => storage.backUp(project, true, link)); // each of them, before the one on screen
+  const shown = !storage.unsaved || !docStore.project.rootIds.length || storage.backUp(docStore.project, true);
+  return !shown || set.includes(false) || outstanding.some((f) => f());
+}
 
 /** The page closes or reloads. */
 export function leavePage(): void {

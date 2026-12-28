@@ -21,7 +21,7 @@ import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
-import { toast } from '../state/app';
+import { outstanding, toast } from '../state/app';
 import { touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
@@ -735,6 +735,9 @@ const mayLose = (): boolean => {
   const s = get();
   return !s.unsaved || !s.now.cuts.length || confirm(`Close “${s.name}”? Its cuts could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
 };
+/** Of the model in view, and of the one that waits while another is opened: what is kept in no store yet. A file that was only opened is still on the computer. */
+const unkeptWork = (s: ModelState | undefined): boolean => !!s && s.phase === 'open' && (s.keeping || !!s.handSteps?.back || ((s.unsaved || !s.id) && (s.now.cuts.length > 0 || !!s.pose)));
+outstanding.push(() => unkeptWork(get()) || unkeptWork(before?.state));
 /** Ends the model in view, or the opening of one: then the model that was open before comes back. */
 function giveUp(): void {
   clearTimeout(looking);

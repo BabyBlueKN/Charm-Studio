@@ -209,10 +209,14 @@ export class DesignFolder {
     try { text = serializeProject(parseProject(design)); } catch { throw new Refused(422, 'not-a-design'); }
     const bytes = Buffer.from(`{"card":${JSON.stringify(card)},\n${text.slice(1)}`);
     if (Buffer.byteLength(text) > this.limits.file) throw new Refused(413, 'too-big');
+    let seen = false;
     return this.again(async () => {
       const name = `${card.id}.wcad`, there = await lstat(join(this.root, name)).catch(() => null), now = there && (await this.card(card.id));
       // Something with this name that is not one of our designs stays as it is.
       if (there && !now) throw new Refused(409, 'changed');
+      // Deleted while this waited: whether it comes back is not decided here.
+      if (!now && seen) throw new Refused(409, 'changed');
+      seen = !!now;
       if (now && now.version === card.version) return { version: card.version };
       if (now && now.version !== from) throw new Refused(409, 'changed');
       const { size, count } = await this.used();

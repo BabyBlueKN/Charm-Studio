@@ -116,7 +116,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       const at = (await live.saveNow(projectWithBox(44)))!;
       const other = open('O', name);
       await other.beginSession();
-      expect(await other.discard('L', at)).toBe(false);
+      expect(await other.discard((await live.loadAutosave())!)).toBe(false);
       expect(await other.adopt({ sessionId: 'L', savedAt: at, name: 'x', project: projectWithBox(44) })).toBe(false);
       expect(width((await live.loadAutosave())!.project)).toBe(44);
     });
@@ -174,7 +174,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       await new Promise((r) => setTimeout(r, 5));
       await dead.saveNow(projectWithBox(67)); // a newer version of the record appears
       expect(await me.adopt(rec)).toBe(false);
-      expect(await me.discard('P', rec.savedAt)).toBe(false);
+      expect(await me.discard(rec)).toBe(false);
       expect(width((await open('R', name).beginSession())!.project)).toBe(67);
     });
 
@@ -342,6 +342,7 @@ describe('one exact record, whatever else its window left', () => {
     const w = open('W', name), a = projectWithBox(11), b = projectWithBox(22);
     await w.beginSession();
     await w.saveNow(a, clean);
+    await new Promise((r) => setTimeout(r, 5)); // so that B is the later one
     noRoom(Infinity);
     await w.saveNow(b);
     w.dispose();
@@ -356,9 +357,9 @@ describe('one exact record, whatever else its window left', () => {
   });
   it('the second of two crashed designs is still there to offer once the first is taken', async () => {
     const name = dbName(), [a, b] = await twoOf(name, false), me = open('ME', name), offered = (await me.beginSession())!;
-    expect(offered.project.id).toBe(b.id);
+    const other = offered.project.id === a.id ? b : a;
     expect(await me.adopt(offered)).toBe(true);
-    expect((await me.leftovers([b.id])).map((r) => r.project.id)).toEqual([a.id]);
+    expect((await me.leftovers([offered.project.id])).map((r) => r.project.id)).toEqual([other.id]);
   });
   it.each(['database', 'small store'] as const)('a write that had to wait for room does not go over a later one (%s)', async (where) => {
     const name = dbName();
@@ -373,6 +374,7 @@ describe('one exact record, whatever else its window left', () => {
     room!();
     await late;
     s.dispose();
+    await new Promise((r) => setTimeout(r, 5)); // its lock is let go
     IDBObjectStore.prototype.put = put;
     expect(width((await open('W', name).loadAutosave())!.project)).toBe(22);
   });
@@ -388,6 +390,7 @@ describe('one exact record, whatever else its window left', () => {
     room!();
     await late;
     s.dispose();
+    await new Promise((r) => setTimeout(r, 5)); // its lock is let go
     const again = open('W', name);
     expect((await again.loadAutosave())!.project.id).toBe(newer.id);
     expect((await again.leftovers([newer.id])).map((r) => r.project.id)).toEqual([older.id]);

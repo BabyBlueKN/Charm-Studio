@@ -34,6 +34,9 @@
   Deleting the offered copy of one leaves the other.
 - A design that is brought back while another state of the same one is open no longer takes its place, or loses its own, when the storage is full.
 - A design that was deleted before the shared folder answered does not come back from that folder. One that was deleted and brought back is there once.
+- The browser also asks before it closes when a design in another tab, or work in the 3D Splitter, is stored nowhere yet.
+- A design of a closed window that was deleted since does not come back with the next window. With no room to note a deletion, the shared folder
+  is told at once, or the design is not deleted and it is said why.
 - A window that comes back empty because there was no room to keep what was open says so and points to My designs.
 - Brush strokes in the 3D Splitter that were not finished with Done are kept as one step when one goes to the 3D Editor, and go along. A rebuilt
   place without an answer goes, and so does a gap from Free what touches that was not kept. Protected places stay, and are let go with a sentence when the model is turned or resized in the 3D Editor.
@@ -102,5 +105,11 @@ stored somewhere again; a state made again by Undo counts until the person goes 
 empty without a word. That found that a design just opened from My designs was not noted in the row of tabs, so a crash right after could leave the plate empty.
 In 1,080 random orders the narrower rules then found two more faults in the app: two states of one design in one window shared their place in the small
 store, and a design deleted while the folder was not reached was in My designs twice after it was brought back. Three new tests for them fail on the code before.
+
+A second independent review found seven more ways to lose or bring back work, each now with a test that failed before: declining one design of a window
+could delete the other (a stored state is now named by window, design, time and number, never by time alone); a write that waited for room could go over a
+later one; a deleted design came back from an old snapshot; the page closed without asking for tabs set aside and the 3D Splitter; a deletion could go
+unnoted; the second of two crashed designs was not offered; and a save to the folder could bring back a file deleted meanwhile without knowing it.
+The random test excuses only the states the app itself knows it could not store, until they are stored, and follows an Undo in each window by itself.
 
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.

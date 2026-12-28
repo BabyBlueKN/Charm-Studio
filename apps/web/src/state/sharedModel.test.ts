@@ -419,6 +419,28 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     await go(w, 'editor');
     equal(there(w), plain);
   }, 60_000);
+  it('the browser asks before the page closes while strokes or steps are in no store', async () => {
+    const w = await block(), asks = (): boolean => w.app.outstanding.some((f) => f()), { put } = IDBObjectStore.prototype;
+    expect(asks()).toBe(false);
+    await brush(w, 'puff');
+    expect(asks()).toBe(true);
+    await go(w, 'editor');
+    await go(w, 'splitter');
+    expect([model(w).now.cuts.length, asks()]).toEqual([1, false]);
+    w.model.undoModel();
+    await rest(w);
+    IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); };
+    try {
+      w.model.redoModel();
+      expect(asks()).toBe(true); // still being kept
+      await vi.waitFor(() => expect(model(w)).toMatchObject({ keeping: false, unsaved: true }), { timeout: 20_000, interval: 5 });
+      expect(asks()).toBe(true);
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+    w.model.renamePart(model(w).now.parts[0]!.key, 'Bump');
+    await vi.waitFor(() => expect(asks()).toBe(false), { timeout: 20_000, interval: 5 });
+  }, 60_000);
   it('a rebuilt place without an answer does not go along', async () => {
     const w = await block(), plain = await inSplitter(w);
     w.model.startRebuild();

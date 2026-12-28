@@ -77,6 +77,11 @@ export interface RecoveryInfo {
   tick?: number;
 }
 
+/** One stored state: the window, the design and when it was written. A window can have left several, also of one moment. */
+export type RecordId = Pick<RecoveryInfo, 'sessionId' | 'savedAt' | 'tick'> & { project: Pick<Project, 'id'> };
+export const recordKey = (s: RecordId): string => [s.sessionId, s.project.id, s.savedAt, s.tick ?? ''].join(' ');
+const isIt = (r: AutosaveRecord, s: RecordId): boolean => recordKey({ sessionId: r.key, savedAt: r.savedAt, tick: r.tick, project: { id: r.projectId } }) === recordKey(s);
+
 /** The window whose last state is under this key of the small store. */
 const sessionOf = (k: string): string => k.slice(LAST_PREFIX.length).split(':')[0]!;
 
@@ -163,6 +168,8 @@ export class ProjectStorage {
   private deferred: (() => void) | null = null;
   /** What pages before left and the full database did not take, by its key in the small store: one for each window and design. It stays where it is, and counts here. */
   private left = new Map<string, AutosaveRecord>();
+  /** Designs whose snapshot was cleared, and up to when: a write from before that comes too late. */
+  private cleared = new Map<string, number>();
   private beat: ReturnType<typeof setInterval> | null = null;
   private lastError: string | null = null;
   private noRoom = false;
@@ -316,6 +323,7 @@ export class ProjectStorage {
         const there = this.lastAt(k);
         if (!there || !this.toInfo(there.last)) continue;
         // Exactly what was read, nothing that came after it.
+        if (sid === this.sid) after(there.last.step, there.last.tick);
         const { raw, last } = there, remove = (): void => { if (box.getItem(k) === raw) box.removeItem(k); };
         if (moved(last)) { remove(); continue; }
         try {
@@ -400,10 +408,16 @@ export class ProjectStorage {
 
   /** A state that is in no database yet, in the small store that is written at once. False when it is too big for that. */
   backUp(project: Project, clean = false, kept: KeptLink | null = this.kept): boolean {
+    const { kept: _, ...r } = this.record(project, clean);
+    return this.toSmall(kept ? { ...r, kept } : r);
+  }
+  /** Not over a later state of the design: that has this one's place. */
+  private toSmall(r: AutosaveRecord): boolean {
+    const k = `${LAST_PREFIX}${this.sid}:${r.projectId}`;
     try {
-      const { kept: _, ...r } = this.record(project, clean);
+      if ((this.lastAt(k)?.last.step ?? 0) > (r.step ?? 0)) return true;
       if (r.data.length > SMALL_STORE_MOST) return false;
-      ls()!.setItem(`${LAST_PREFIX}${this.sid}:${project.id}`, JSON.stringify(kept ? { ...r, kept } : r));
+      ls()!.setItem(k, JSON.stringify(r));
       return true;
     } catch {
       return false;
@@ -460,8 +474,8 @@ export class ProjectStorage {
   async leftovers(open: readonly string[] = []): Promise<RecoveryInfo[]> {
     const out: RecoveryInfo[] = [], small = new Set(this.left.values());
     for (const r of this.withLeft(await (await this.dbp).getAll('autosave'))) {
-      // Those of the small store all count, also of a crash and of this window before its reload: only one of them was opened or offered.
-      if (small.has(r) ? r.key === this.sid && open.includes(r.projectId) : r.key === this.sid || r.clean === false) continue;
+      // Also those of a crash, and in the small store of this window before its reload: only one of them was opened or offered.
+      if (r.key === this.sid && (!small.has(r) || open.includes(r.projectId))) continue;
       if (hasMore(r) === 'no' || !(await this.isClosed(r.key))) continue;
       const info = this.toInfo(r);
       if (info?.project.rootIds.length) out.push(info);
@@ -471,7 +485,7 @@ export class ProjectStorage {
   /** All of this snapshot is in My designs now. */
   async markSafe(s: RecoveryInfo, link: KeptLink): Promise<void> {
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), r = await tx.store.get(s.sessionId);
-    if (r && r.savedAt === s.savedAt && r.tick === s.tick) { const step = r.step ?? 0; await tx.store.put({ ...r, step, kept: { ...link, step } }); }
+    if (r && isIt(r, s)) { const step = r.step ?? 0; await tx.store.put({ ...r, step, kept: { ...link, step } }); }
     await tx.done;
   }
 
@@ -494,17 +508,18 @@ export class ProjectStorage {
     // Taken now: by the time it is written, another design can be on screen.
     const record = this.record(project, clean);
     this.open = project;
+    let written = true;
     try {
       const db = await this.dbp;
       await withRoom(this.results, async () => {
         const tx = db.transaction('autosave', 'readwrite');
         const end = tx.done;
         end.catch(() => undefined);
-        await this.replace(tx.store, record);
+        written = await this.replace(tx.store, record);
         await end;
       });
       this.lastError = null;
-      this.inDb = project.id;
+      if (written) this.inDb = project.id;
       if (this.open === project) this.open = null;
       this.dropBackUp(project.id, record.step!);
       void this.prune();
@@ -513,15 +528,24 @@ export class ProjectStorage {
       this.lastError = e instanceof Error ? e.message : String(e);
       this.noRoom = isFull(e);
       // The database is full or gone. What is on screen is only here, so at least the small store has it from now on.
-      this.backUp(project, false, record.kept ?? null);
+      this.toSmall(record);
       return null;
     }
   }
-  /** Writes this window's snapshot. One of another design whose last changes are nowhere else is put aside first. */
-  private async replace(store: AutosaveStore, record: AutosaveRecord): Promise<void> {
+  /**
+   * Writes this window's snapshot. One of another design whose last changes are nowhere else is put aside first. A record that had to wait never
+   * goes over a later one: of the same design it is not needed any more, of another it is put aside itself. False then.
+   */
+  private async replace(store: AutosaveStore, record: AutosaveRecord): Promise<boolean> {
     const cur = await store.get(record.key);
+    if ((this.cleared.get(record.projectId) ?? 0) > record.tick!) return false;
+    if (cur?.tick !== undefined && cur.tick > record.tick!) {
+      if (cur.projectId !== record.projectId) await putAside(store, record);
+      return false;
+    }
     if (cur && cur.projectId !== record.projectId) await putAside(store, cur);
     await store.put(record);
+    return true;
   }
 
   /**
@@ -535,16 +559,18 @@ export class ProjectStorage {
     const named = as === undefined ? {} : { projectId: as, data: serializeProject({ ...info.project, id: as }) };
     try {
       const ok = await this.withDeadSession(info.sessionId, async () => {
-        const db = await this.dbp, small = [...this.left].find(([, r]) => r.key === info.sessionId && r.projectId === info.project.id && r.savedAt === info.savedAt);
+        const db = await this.dbp, small = [...this.left].find(([, r]) => isIt(r, info));
         if (small) return this.moveSmall(...small, named);
         if (info.sessionId === this.sid) return true;
         const tx = db.transaction('autosave', 'readwrite');
         const src = await tx.store.get(info.sessionId);
-        if (!src || src.savedAt !== info.savedAt) {
+        if (!src || !isIt(src, info)) {
           tx.abort();
           await tx.done.catch(() => undefined);
           return false;
         }
+        // What is written from now on is later than this, though it is from another window.
+        after(src.step, src.tick);
         const mine = await tx.store.get(this.sid);
         if (mine) await putAside(tx.store, mine);
         await tx.store.put({ ...src, ...named, key: this.sid, clean: false, savedAt: new Date().toISOString() });
@@ -563,7 +589,10 @@ export class ProjectStorage {
   /** The same within the small store, while the database is full. An earlier state of the design in the database goes: this one was made from it. */
   private async moveSmall(k: string, r: AutosaveRecord, named: Partial<AutosaveRecord>): Promise<boolean> {
     const box = ls()!, to = `${LAST_PREFIX}${this.sid}:${named.projectId ?? r.projectId}`;
-    if (this.lastAt(k)?.last.savedAt !== r.savedAt) return false;
+    const there = this.lastAt(k)?.last;
+    // Nor over another state of the design that this window left before.
+    if (!there || there.savedAt !== r.savedAt || there.tick !== r.tick || (to !== k && this.lastAt(to))) return false;
+    after(r.step, r.tick);
     const mine: AutosaveRecord = { ...r, ...named, key: this.sid, clean: false, savedAt: new Date().toISOString() };
     try {
       box.setItem(to, JSON.stringify(mine));
@@ -582,25 +611,25 @@ export class ProjectStorage {
 
   /**
    * Remove a session's snapshot. For another session this only happens if its tab is gone and,
-   * when `expectedSavedAt` is given, the record is still that version. Then only that design goes: the window can have left others.
+   * when one record is meant, it is still there as it was. Then only that one goes, with earlier states of its design: the window can have left others.
    */
-  async discard(sessionId: string, expectedSavedAt?: string): Promise<boolean> {
+  async discard(which: string | RecordId): Promise<boolean> {
+    const one = typeof which === 'string' ? null : which, sessionId = one ? one.sessionId : (which as string);
     const res = await this.withDeadSession(sessionId, async () => {
       const db = await this.dbp;
       const tx = db.transaction('autosave', 'readwrite');
-      const cur = await tx.store.get(sessionId), small = this.lastKeys(sessionId).map((k) => ({ k, r: this.lastAt(k)?.last }));
-      const it = expectedSavedAt === undefined ? undefined : [cur, ...small.map((x) => x.r)].find((r) => r?.savedAt === expectedSavedAt);
-      if (expectedSavedAt !== undefined && !it && cur) {
+      const cur = await tx.store.get(sessionId), small = this.lastKeys(sessionId).map((k) => ({ k, at: this.lastAt(k) }));
+      const it = one ? [cur, ...small.map((x) => x.at?.last)].find((r) => r && isIt(r, one)) : undefined;
+      if (one && !it) {
         tx.abort();
         await tx.done.catch(() => undefined);
         return false;
       }
-      // An earlier state of the same design goes with it.
-      const goes = (r: AutosaveRecord | undefined): boolean => expectedSavedAt === undefined || (!!it && !!r && (r === it || (r.projectId === it.projectId && isLater(it, r))));
+      const goes = (r: AutosaveRecord | undefined): boolean => !one || (!!it && !!r && (r === it || (r.projectId === it.projectId && inRow(it, r) && isLater(it, r))));
       if (cur && goes(cur)) await tx.store.delete(sessionId);
       await tx.done;
       if (sessionId !== this.sid) ls()?.removeItem(HEARTBEAT_PREFIX + sessionId);
-      for (const { k, r } of small) if (goes(r)) { ls()!.removeItem(k); this.left.delete(k); }
+      for (const { k, at } of small) if (goes(at?.last) && this.lastAt(k)?.raw === at?.raw) { ls()!.removeItem(k); this.left.delete(k); }
       return true;
     });
     return res === true;
@@ -662,7 +691,7 @@ export class ProjectStorage {
     if (this.restoring) return;
     if (!ifSafe) return void (await this.discard(this.sid));
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(this.sid);
-    if (cur && hasMore(cur) === 'no') await tx.store.delete(this.sid);
+    if (cur && hasMore(cur) === 'no') { this.cleared.set(cur.projectId, tick()); await tx.store.delete(this.sid); }
     await tx.done;
   }
 
@@ -676,7 +705,7 @@ export class ProjectStorage {
         .filter((r) => r.key !== this.sid && (hasMore(r) === 'no' || isEmpty(r)))
         .sort((a, b) => a.savedAt.localeCompare(b.savedAt))
         .slice(0, all.length - MAX_RECORDS);
-      for (const r of old) await this.discard(r.key, r.savedAt);
+      for (const r of old) await this.discard({ sessionId: r.key, savedAt: r.savedAt, tick: r.tick, project: { id: r.projectId } });
     } catch {
       /* pruning is best-effort */
     }
