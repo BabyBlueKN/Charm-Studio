@@ -160,23 +160,24 @@ describe('the connector of a joint, by how both parts print', () => {
   /** Each part stands as it did, but the upper ones lie on their cut face. */
   const stand = (): Vec3 => [0, 0, -1];
 
-  it('gives a button that a straight cut took off no peg, also when one is chosen by hand: it is glued on flat', () => {
-    const parts = cutOff(engine.Manifold.cube([40, 40, 20], true).add(engine.Manifold.cylinder(7, 5, 5, 48).translate([0, 0, 9])), 10.2);
-    for (const layout of [9, undefined]) for (const joints of [undefined, ...(layout ? [() => ({ mode: 'on' }), () => ({ mode: 'on', widthMm: 4 }), () => ({ mode: 'pin' })] : [() => ({ mode: 'on', loose: false })]), () => ({ gapMm: 0.2 })] as const) for (const kind of [undefined, 'pin'] as const) {
-      const joint = pegParts(engine, parts, D.pegs, [], { down: stand, ...(layout && { layout }), ...(joints && { joints: joints as never }), ...(kind && { kind }) }).joints[0]!;
-      expect(joint).toMatchObject({ why: 'small', prints: 'flat', pegs: [] });
-      expect(joint.posts ?? joint.pins ?? joint.taper).toBeUndefined();
-    }
-    // From layout 10 a peg or a pin chosen by hand is a cut piece of filament in both parts: nothing sticks out, and none of them is printed.
-    for (const o of [{ mode: 'on' }, { mode: 'on', widthMm: 4, depthMm: 4 }, { mode: 'pin' }] as const) {
-      const joint = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => o }).joints[0]!;
-      expect(joint).toMatchObject({ why: null, prints: 'loose' });
-      expect(joint.posts ?? joint.pins).toBeUndefined();
-      expect(joint.pegs.length).toBeGreaterThan(0);
-      for (const p of joint.pegs) expect(p).toMatchObject({ widthMm: D.pegs.loose.filament.widthMm, shape: 'round', filament: { holeMm: D.pegs.loose.filament.holeMm } });
-    }
-    // Kept with layout 8 it has the one that was chosen.
-    expect(pegParts(engine, parts, D.pegs, [], { down: stand, layout: 8, joints: () => ({ mode: 'on' }) }).joints[0]!.posts).toHaveLength(1);
+  it('gives a button that a straight cut took off no peg by itself: it is glued on flat; one that is chosen is made', () => {
+    const parts = cutOff(engine.Manifold.cube([40, 40, 20], true).add(engine.Manifold.cylinder(7, 5, 5, 48).translate([0, 0, 9])), 10.2), small = volume(parts[0]!) < volume(parts[1]!) ? 0 : 1;
+    const joint = pegParts(engine, parts, D.pegs, [], { down: stand }).joints[0]!;
+    expect(joint).toMatchObject({ why: 'small', prints: 'flat', pegs: [] });
+    expect(joint.posts ?? joint.pins ?? joint.taper).toBeUndefined();
+    const chosen = pegParts(engine, parts, D.pegs, [], { layout: 9, down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
+    expect(chosen).toMatchObject({ prints: 'up', size: { flat: true } });
+    expect(chosen.posts?.[0]?.on).toBe(1 - small);
+    // From layout 10 it is a loose one, printed by itself; both parts lie flat.
+    const loose = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
+    expect(loose).toMatchObject({ prints: 'loose', size: { flat: true } });
+    expect(loose.pegs[0]!.filament).toBeUndefined();
+    // Put on the small part by hand, it lifts it off the plate, and the list can say so.
+    const lifted = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => ({ mode: 'pin', on: small }) }).joints[0]!;
+    expect(lifted.pins?.length).toBeGreaterThan(0);
+    expect(lifted.prints).toBe('lifts');
+    // Pins for all joints are a choice too.
+    expect(pegParts(engine, parts, D.pegs, [], { down: stand, kind: 'pin' }).joints[0]!.pins?.length).toBeGreaterThan(0);
   });
 
   it('gives the same button a connector on a model ten times as large, with a peg that grew with it', () => {

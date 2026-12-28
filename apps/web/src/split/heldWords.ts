@@ -15,13 +15,13 @@ export function whyHeld(j: Joint, len: (mm: number, digits?: number) => string, 
   const why = { large: 'too wide for glue alone', heavy: 'too heavy for glue alone', 'stands-out': 'it stands out far for its width', 'little-face': 'little of it touches the other part', much: 'a large share of the model' }[s.why as 'large'];
   return held ? `${is}: ${why}, so it has ${held}.` : own === 'flat' ? `${is}: flat and glued.` : `${is}: ${why}, but it has no connector of its own here.`;
 }
-/** The parts that would be held in another way when the model is `k` times as large. `hand`: this one was chosen by hand and stays, also as a small part (`flat`) then. */
-export function heldOtherwise(joints: readonly Joint[], k: number, hand: (j: Joint, flat: boolean) => boolean = () => false): { part: string; flat: boolean }[] {
+/** The parts that would be held in another way when the model is `k` times as large. Those chosen by hand (`hand`) stay as they are. */
+export function heldOtherwise(joints: readonly Joint[], k: number, hand: (j: Joint) => boolean = () => false): { part: string; flat: boolean }[] {
   const out = new Map<string, boolean>();
   for (const j of joints) {
-    if (!j.size) continue;
+    if (!j.size || hand(j)) continue;
     const then = howHeld(sizedBy(j.size, k), splitterDefaults.heldBy).flat;
-    if (then !== j.size.flat && !hand(j, then)) out.set(j.size.key, then);
+    if (then !== j.size.flat) out.set(j.size.key, then);
   }
   return [...out].map(([part, flat]) => ({ part, flat }));
 }

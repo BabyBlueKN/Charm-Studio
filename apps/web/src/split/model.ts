@@ -21,7 +21,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { touchSizes, type TouchStep } from './recipe';
-import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, scaledCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
+import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, scaledCuts, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Held, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
@@ -563,7 +563,7 @@ export async function resizeModel(tallMm: number, turns: number, again: readonly
       if (!again.length) lastGood = null;
       set((s) => ({ rest: [], heightSure: true, heightAsked: false, otherTall: null, ...(again.length && { pegs: { ...s.pegs, layout: PEG_LAYOUT } }) }));
       for (const [i, step] of again.entries()) {
-        set({ busy: `Making cut ${i + 1} of ${again.length} at the new size…` });
+        set({ busy: `Making cut ${i + 1} of ${again.length} ${tallMm === was.tallMm ? 'again' : 'at the new size'}…` });
         // Places instead of parts: at this size the cut goes through others than those it was made for.
         const why = await make(step, 0).then((places) => (places ? 'It would go through other places of the model.' : null), (e: unknown) => { if (fatal(e)) throw e; return words(e); });
         if (me !== session) return;
@@ -574,7 +574,7 @@ export async function resizeModel(tallMm: number, turns: number, again: readonly
         openedHealth = checkedWas;
         lastGood = null;
         asked++;
-        set({ ...was, busy: null, problem: `At this height cut ${i + 1} of ${again.length} could not be made again: ${why} Nothing was changed.` });
+        set({ ...was, busy: null, problem: `${tallMm === was.tallMm ? 'Cut' : 'At this height cut'} ${i + 1} of ${again.length} could not be made again: ${why} Nothing was changed.` });
         if (!was.joined) placeSoon();
         return;
       }
@@ -604,6 +604,11 @@ export const cutsAt = (s: Pick<ModelState, 'now' | 'rest' | 'tallMm'>, tallMm: n
 export async function remakeAt(tallMm: number): Promise<void> {
   const s = get(), again = cutsAt(s, tallMm);
   if (again?.length) await resizeModel(tallMm, s.turns, again);
+}
+/** Makes the parts again with a slanted back for this one, in place of its flat one. */
+export async function slantBack(key: string): Promise<void> {
+  const s = get(), again = s.rest.length ? null : slantedCuts(s.now.cuts, key);
+  if (again) await resizeModel(s.tallMm, s.turns, again);
 }
 export const askOtherTall = (tallMm: number | null): void => set((s) => ({ otherTall: tallMm === s.tallMm ? null : tallMm }));
 /** Connectors go by the real size of the parts, so the height has to be known before the first cut. True when it is asked for now. */

@@ -13,8 +13,8 @@ import { openFitTest } from './fitTest';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
-import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
-import { isMagnet, PEG_LAYOUT, type JoinKind } from './recipe';
+import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, slantBack, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
+import { isMagnet, PEG_LAYOUT, slantedCuts, type JoinKind } from './recipe';
 import { whyHeld } from './heldWords';
 
 type Joint = Joined['joints'][number];
@@ -40,6 +40,11 @@ function kindOfAll(s: ModelState, joints: readonly Joint[]): JoinKind | null {
 /** Why it is held like this, by its real size, for behind the "?". */
 function whyWords(j: Joint, len: (v: number, d?: number) => string, parts: ModelState['now']['parts']): string | null {
   return whyHeld(j, len, j.why !== 'seated' ? null : flatWords(j, parts) ? 'flat' : 'taper');
+}
+/** A deep flat back that needs support: the part, and whether its cut can be made again with a slanted one. A back never leans by itself (owner, 2026-12-27). */
+function mayLean(s: Pick<ModelState, 'now' | 'rest'>, j: Joint): { key: string; can: boolean } | null {
+  const p = j.why === 'seated' ? s.now.parts.find((q) => j.between.includes(q.key) && q.clean?.connectors.some((c) => c.flat === 'deep' && !c.leanDeg)) : undefined;
+  return p && (p.clean!.supportMm3 ?? 0) > D_FLAT.littleMm3 ? { key: p.key, can: !s.rest.length && !!slantedCuts(s.now.cuts, p.key) } : null;
 }
 /** The flat back that a small part got with its cut, in words; null for any other seat. */
 function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
@@ -132,7 +137,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   const L = useLengths();
   const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
-  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated';
+  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated', leans = ready ? mayLean(s, j) : null;
   const choose = (k: JoinKind): void => {
     // An eye goes back to the taper that its cut gave it.
     if (k === 'taper' && (j.why === 'seated' || hasSeat(s, key))) return chooseJoints({ [key]: null });
@@ -149,6 +154,13 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           {own ? <p className="hint" data-testid="joint-own">{flatWords(j, s.now.parts) ?? 'Its own taper was made with the cut, and it needs no other connector'}.</p>
             : sliders ? <JoinSliders key={sliders} of={key} kind={sliders} made={made} hand={hand ?? {}} smaller={ready ? j.smaller : undefined} disabled={blocked} testId={`joint-${sliders}`} /> : null}
           {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && (pegs.layout ?? 1) < PEG_LAYOUT && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
+          {leans && (
+            <>
+              <p className="hint" role="status" data-testid="joint-leans">Its flat back needs a little support. With a slanted back it may need none, and the front gets smoother, but it takes longer to print.</p>
+              {leans.can && <button type="button" className="btn" disabled={blocked} data-testid="joint-slant" onClick={() => void slantBack(leans.key)}>Make it with a slanted back</button>}
+            </>
+          )}
+          {ready && !!j.size?.flat && (j.built ? j.built.kind !== 'taper' : j.pegs > 0) && <p className="hint" role="status" data-testid="joint-tiny">A {j.built?.kind === 'pin' ? 'pin' : 'peg'} this small often prints badly. Flat and glued is better.</p>}
           {ready && !own && !j.built && !j.peg && j.why === 'small' && <p className="hint" role="status" data-testid="joint-small">A small part lies flat to print and is glued on. A peg would lift it off the plate.</p>}
           {ready && !own && !j.built && !j.peg && j.why !== 'small' && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
           {j.smaller && made && <SmallerNote smaller={j.smaller} ask={made} />}

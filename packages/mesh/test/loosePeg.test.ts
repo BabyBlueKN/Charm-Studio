@@ -148,6 +148,66 @@ describe('a piece of filament in a thin joint', () => {
   });
 });
 
+describe('filament chosen as the connector', () => {
+  const F = L.filament, F_ = { mode: 'filament' } as const;
+  /** Two round holes of 2 mm in line and as deep as each other, with the wall all round them and behind them. */
+  const holds = (given: Local[], r: { joint: { pegs: Peg[] }; parts: Local[] }, wall = L.wallMm): void => {
+    expect(r.joint.pegs.length).toBeGreaterThan(0);
+    for (const p of r.joint.pegs) {
+      expect(p).toMatchObject({ widthMm: F.widthMm, shape: 'round', filament: { holeMm: F.holeMm } });
+      const rod = solidOf(pegMesh(engine, p, sizes)), taken = given.map((g, i) => solidOf(g).subtract(solidOf(r.parts[i]!)));
+      const [a, b] = taken.map((t) => t.intersect(engine.Manifold.sphere(9, 24).translate(p.at))), deep = [a!, b!].map((t) => t.volume() / (Math.PI * (F.holeMm / 2) ** 2));
+      expect(Math.abs(deep[0]! - deep[1]!)).toBeLessThan(0.05);
+      expect(deep[0]!).toBeGreaterThan(F.deepMm.at(-1)!);
+      // Nothing of the part is nearer to the hole than the wall, but at the face that the hole comes out of.
+      const whole = given.map((g) => solidOf(g)).reduce((x, y) => x.add(y)), box = engine.Manifold.cube([200, 200, 200], true);
+      expect(box.subtract(whole).minGap(a!.add(b!), 5)).toBeGreaterThan(wall - 0.02);
+      // Straight in and straight out again.
+      for (const by of [0, 0.5, 2, 5]) for (const [i, s] of [[0, 1], [1, -1]] as const) expect(rod.translate(p.way.map((v) => v * s * by) as Vec3).intersect(solidOf(r.parts[i]!)).volume()).toBeLessThan(1e-3);
+    }
+  };
+  const small = (r = 5, high = 5): Local[] => [engine.Manifold.cube([40, 40, 30], true).translate([0, 0, -15]), engine.Manifold.cylinder(high, r, r, 48)].map((s) => cutOn(s, level));
+  it('is made on a small part that gets nothing by itself, for its joint or for all, and both parts still lie flat', () => {
+    const given = small();
+    expect(jointOf(given, lying).joint).toMatchObject({ why: 'small', pegs: [] });
+    for (const o of [{ joints: () => F_ }, { kind: 'filament' as const }]) {
+      const r = jointOf(given, { ...lying, ...o });
+      expect(r.joint).toMatchObject({ why: null, prints: 'loose', size: { flat: true } });
+      expect(r.joint.posts ?? r.joint.pins).toBeUndefined();
+      expect(r.joint.roomy).toBeUndefined();
+      holds(given, r);
+      // Nothing stands out of either part.
+      r.parts.forEach((p, i) => expect(solidOf(p).subtract(solidOf(given[i]!)).volume()).toBeLessThan(1e-3));
+    }
+  });
+  it('comes in twos where there is room, so that the part cannot turn, else one that says that it can', () => {
+    expect(jointOf(small(7, 7), { ...lying, joints: () => F_ }).joint).toMatchObject({ pegs: [{}, {}] });
+    const one = jointOf(small(2.6), { ...lying, joints: () => F_ });
+    expect(one.joint).toMatchObject({ pegs: [{}], turns: true });
+    holds(small(2.6), one);
+  });
+  it('does not go where a wall would get too thin, to the side or behind it, and never through the skin', () => {
+    for (const parts of [small(2), small(6, 2.5)]) {
+      const r = jointOf(parts, { ...lying, joints: () => F_ });
+      expect(r.joint).toMatchObject({ pegs: [], why: 'no-room' });
+      r.parts.forEach((p, i) => expect(p).toBe(parts[i]));
+    }
+  });
+  it('is also taken on a large joint, which then says that a printed peg has room', () => {
+    const given = block(), r = jointOf(given, { ...standing, joints: () => F_ });
+    expect(r.joint).toMatchObject({ roomy: true, prints: 'loose' });
+    expect(r.joint.posts).toBeUndefined();
+    holds(given, r);
+    expect(jointOf(bar(5.4, 5.4), { ...standing, joints: () => F_ }).joint.roomy).toBeUndefined();
+  });
+  it('keeps its hole of 2 mm when the model gets another size, and is judged anew', () => {
+    const at = (k: number): Local[] => [engine.Manifold.cube([40 * k, 40 * k, 30 * k], true).translate([0, 0, -15 * k]), engine.Manifold.cylinder(7 * k, 5 * k, 5 * k, 48)].map((s) => cutOn(s, level));
+    for (const k of [1, 2, 4]) holds(at(k), jointOf(at(k), { ...lying, joints: () => F_ }));
+    expect(jointOf(at(4), { ...lying, joints: () => F_ }).joint.roomy).toBe(true);
+    expect(jointOf(at(0.4), { ...lying, joints: () => F_ }).joint).toMatchObject({ pegs: [], why: 'no-room' });
+  });
+});
+
 describe('parts that go together in the order they were cut', () => {
   it('get their pegs along the ways of the cuts, also when one has to come off sideways before another lifts', () => {
     // A clamp round the block and its lid, under the one and over the other: the lid only lifts once the sheet went off to the side.
@@ -195,10 +255,10 @@ describe('a joint that is not level', () => {
     const off: PegPlace = { ...place(6, 0.8), at: [0, 0, -15] };
     expect(jointOf(block(), { ...lying, places: [off] }).joint.pegs[0]!.at[2]).toBeCloseTo(2, 3);
   });
-  it('gives a small part nothing by itself, and a cut piece of filament, no peg, when one was asked for', () => {
+  it('gives a small part nothing by itself, and a peg when one was asked for', () => {
     const lower = engine.Manifold.cube([40, 40, 30], true).translate([0, 0, -15]), upper = engine.Manifold.cube([12, 12, 7], true).translate([0, 0, 3.5]), parts = [lower, upper].map((s) => cutOn(s, level)), at: PegPlace = { at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm: 4, deepMm: 4, riseMm: 0 };
     expect(jointOf(parts, { ...lying, places: [at] }).joint).toMatchObject({ pegs: [], why: 'small' });
-    expect(jointOf(parts, { ...lying, places: [{ ...at, asked: true }] }).joint.pegs[0]).toMatchObject({ widthMm: 1.75, filament: { holeMm: 2 } });
+    expect(jointOf(parts, { ...lying, places: [{ ...at, asked: true }] }).joint.pegs[0]).toMatchObject({ widthMm: 5 });
   });
 });
 
