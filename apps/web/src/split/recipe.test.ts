@@ -543,6 +543,10 @@ it('keeps a new split with cleanup 18, and reads one kept with 4, 5, 6, 8, 9 or 
   const all = { ...planTries('0', 'BQo=', 'auto', 0.15)[0]!, whole: true as const };
   expect(cleanAsk(readRecipe({ ...r, cuts: [all] })!.cuts[0] as ObjectStep)?.whole).toBe(true);
   for (const bad of [{ cleanup: 15 }, { whole: false }, { object: ['BQo='] }]) expect(readRecipe({ ...r, cuts: [{ ...all, ...bad }] }), JSON.stringify(bad)).toBeNull();
+  // And with the skin that nobody sees, where it is held: from the cleanup that has that way.
+  const wide = { ...all, whole: 2 as const };
+  expect(cleanAsk(readRecipe({ ...r, cuts: [wide] })!.cuts[0] as ObjectStep)?.whole).toBe(2);
+  for (const bad of [{ cleanup: 16 }, { whole: 3 }, { object: ['BQo='] }]) expect(readRecipe({ ...r, cuts: [{ ...wide, ...bad }] }), JSON.stringify(bad)).toBeNull();
   // A plug chosen by hand goes with the automatic connector, from cleanup 16 with a taper asked for as well, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);

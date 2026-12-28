@@ -13,6 +13,8 @@ const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (
 export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
+  // Said first: it shows, and it can be avoided.
+  if (c.leftMm2) return `About ${(c.leftMm2 / 100).toFixed(1)} cm² of it stays on the other part: in one piece it could not come off with that. Split it in two, such as front and back, to take all of it · ${connectorLine({ ...c, leftMm2: undefined })}`;
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
   // Pegs put where the body has room hold it in its place: it is not made to stand on them.
   const pegs = placedPegs(c), names = pegs ? `${pegs === 1 ? 'Peg' : `${pegs} pegs`} to hold it in place` : [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;

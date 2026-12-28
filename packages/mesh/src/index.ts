@@ -21,6 +21,9 @@ export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsTo
 export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
+export { withBands, type BandSizes } from './bandsRound';
+export { lostSkin } from './lostSkin';
+export { straySpotsHome, type StraySpotSizes } from './straySpots';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
 export { furthestMoved } from './moved';
 export { insideLoop } from './loop';

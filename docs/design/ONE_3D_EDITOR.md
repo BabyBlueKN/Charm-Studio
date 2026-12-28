@@ -1,0 +1,49 @@
+# One 3D Editor
+
+Owner, 2026-12-28: "The 3D editor UI probably needs a redesign, to combine splitting and painting, maybe splitting options stay in a separate tile and painting stay in a separate tile, I would leave it up to you to design new UI, just make sure it is intuitive and have some design ideas from AiMia, such as when splitting a part, every else stay hidden. I also like their dark theme color compared to ours". And: Cookie Cutter stays a tab of its own, with its tools. Roadmap: W-82.
+
+Ideas only from Aimia: none of its code, pictures, clips, icons or wording.
+
+## The screen
+
+- **One workspace for everything** (owner, 2026-12-28: "How about combining all into 1, as they all shared the same 3D workspace, basically combining cookie cutters and printing tab"). There are no tabs for Cookie Cutter, 3D Editor, 3D Splitter and Print any more. The 3D view, the six views, the parts list and Undo are the same everywhere; what changes is the tiles on the left, and they follow the design:
+  - **A cookie cutter** has its own steps, as they are in the Cookie Cutter tab today, and Print.
+  - **A 3D model** has Prepare, Edit, Split, Paint, Join, and Print. No cookie tools here (owner, the same day).
+  - **New** asks which of the two it is; a file that is opened decides it by itself.
+- **Print is the last tile of both.** The plates take the place of the model in the same view. A plate can also take parts of other designs that are open: the owner prints the parts of several figures by color on one plate.
+- **Inventory** is no 3D work and stays a page of its own, reached from the top.
+- **Five tiles on the left, in the order of the work:** Prepare, Edit, Split, Paint, Join. One is open at a time; its few tools are beside it, each with a sign, a name and one short line. What is rarely needed is under More.
+- **Parts on the right, in every tile:** color, name, hide, delete; several chosen parts become one with Group.
+- **Six views** at the bottom right, in every tile. One Undo for everything.
+
+## Cutting takes the whole window
+
+The tiles and the parts list go away. Left is one panel, above the model the three steps: Choose, Check the cut, Done.
+- Only the part that is cut is shown, and the view comes close to it. A line says so ("Only Body is shown") with "Show the rest" beside it, which shows the others faintly.
+- Check the cut: how it is joined, as four pictures (Bulge first, Peg, Filament, Flat), its sliders, and the joint in the accent color inside the see-through part.
+- Done: the piece moves apart, its name can be changed, everything else is back.
+
+## Dark theme
+
+Neutral grays without blue, nearly black behind the model, and one accent for what can be pressed or is chosen.
+
+| Token | Before | New |
+|---|---|---|
+| canvas, bg | #171a20, #13161a | #0d0e0f |
+| panel | #1b1f26 | #17191a |
+| panel-2, hover | #232831, #2a303a | #222526 |
+| field | #15181d | #0f1112 |
+| border, border-strong | #2c333d, #3b4350 | #2b2e30, #3a3e41 |
+| text, text-2 | #e7eaef, #a8b1be | #f3f4f4, #b4b9bc |
+| accent, on-accent | #7c9aff, #0e1320 | #45e685, #08130c |
+
+The light theme stays as it is.
+
+## Order of work
+
+1. Dark theme colors; cookie tools out of the 3D Editor. Neither waits for anything.
+2. After Group, Ungroup and Split this part (W-80) and filament painting are in: one tab, with the tiles. The tools of both tabs move into them unchanged.
+3. One list of parts and one Undo for editing, splitting and painting, so that the app no longer asks which version to keep.
+4. Print as the last tile of the 3D Editor and of the Cookie Cutter, with parts of other open designs on a plate.
+5. The Cookie Cutter in the same screen: its steps move as they are, its manufacturing defaults and its tests do not change. Last, because most of what works well today is there. Then the tabs go.
+6. A short clip of our own for each tool (W-77).

@@ -1,5 +1,16 @@
 # Session handoff
 
+**Sessions 2026-12-25 to 2026-12-28 (Claude, lead), new computer, one 3D workspace, cuts by hand**
+
+- Merged on 2026-12-28, tests green on the exact commit: 337 and 338 (Click a part and Draw around it take off any shape, only the part being cut shows, steady zoom), 324 (cutting a plan is ONE operation: `cutPlan` in `model.ts`, never a break in the middle), 339, 335 (clean colours after a cut), 341, 330, 321 at `54d8a502` (Editor and Splitter share one 3D workspace and one object). [V]
+- Owner, vision for the splitter: better than any product out there; accurate and precise first, then easy, speed last. [O]
+- Owner, about pegs: only square or half round, or a piece of 1.75 mm filament in a 2.0 mm hole (that hole fits in print); loose printed pegs came out too loose, their own shrinkage has to be counted in; none built in on arms or small parts. [O]
+- Owner, about the plan: several parts can be grouped and ungrouped before the cut, and one part split further. Built in 336. [O][V]
+- A whole head of hair by hand (`claude/hair-in-one`): see its change note. Judged by pictures from every side and against figures cut by hand, not by numbers alone. [V]
+- Every print file with several filaments must carry its own purge amounts (`flush_volumes_matrix`, `flush_multiplier`), else Bambu Studio warns and may purge nothing (342). [V]
+- Merged later that day: 343 (a plan is one step back), 344 (delete a part), 342 (purge amounts), 340 (paint with filaments). Waiting: 345 (3D Editor without cookie tools, new dark colours); 346 (a red stays a red); 326 (hidden gap); 336 with 331, 333, 334 in it; 329, then nozzle and learning branches; 323, then 332 (flat backs, loose pegs). Then W-82, one workspace. Cleanup numbers clash between them and are joined at the merge. [V]
+- Printed parts of the owner's own figures were cut by hand, not by the app: they prove filament, holes and gaps, not the app's cuts. [V]
+
 **Session 2026-12-24, day and evening (Claude, lead), many-coloured figures, and the move to another computer**
 
 - The owner moves to another computer: the old one overheats and its disk is wiped. Everything that was not in this repository is in the owner's own private backup, with a guide for the next lead session (`FOR CLAUDE - set up the new computer.md`). No agents are running. Branches that only the backup holds: `claude/inventory-pictures`, `claude/less-waste`, `claude/no-marks` (held), `claude/clean-object-outline`, `claude/custom-supports`, `claude/w14-props`. [O]

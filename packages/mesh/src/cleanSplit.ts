@@ -1002,28 +1002,34 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
 }
 
 /** An object may give up at most this share of itself, and this much of its skin, mm2, to come out of the rest: a splinter, not a part of it. */
-const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1;
+const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1, SKIN_ROUNDING_MM2 = 0.1;
 /**
  * An object that is held in the rest (`heldIn`) without what holds it: the splinters of it that lie behind something of the rest on the
  * way out. Null when that is more than a little of it, when it is held still, or when it would no longer be one sound solid.
  */
 function freedFrom(engine: Engine, scope: Scope, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
   const least = (1 - FREED_SHARE) * object.volume(), own = scope.own;
-  let less = object;
   // Only the last one is kept: each is as large as the object, and there can be hundreds (2026-12-28: a whole head of hair filled 4 GB).
+  let less = object;
+  // Skin that is gone does not come back, so it stops as soon as too much of it is. Asked after the 1st, 2nd, 4th, 8th... time, since each
+  // asks the whole object (2026-12-28: hair hooked round a head lost 119 mm2, seen only after three minutes of taking away).
+  const had = readIt(object);
+  let gave = 0, bare = false;
   const give = (space: Manifold): boolean => {
     const was = less;
     less = own(was.subtract(space));
     const enough = less.volume() >= least; // worked out here, so that the one before is no longer needed
     if (was !== object) scope.drop(was);
-    return enough;
+    if (!enough || ++gave & (gave - 1)) return enough;
+    bare = skinMoved(had, readIt(less)).lostMm2 > FREED_SKIN_MM2 + SKIN_ROUNDING_MM2;
+    return !bare;
   };
   // Once it has lost too much there is no need to look for the rest of what holds it.
   if (!heldIn(engine, object, rest, frame, reach, give)) return object;
-  if (less.volume() < least) return null;
+  if (bare || less.volume() < least) return null;
   // The crumbs that come loose with them go too. One with a hollow inside, which counts as a piece of its own, is left alone.
   const pieces = less.decompose().map(own).sort((a, b) => b.volume() - a.volume()), free = pieces[0];
-  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= least) || skinMoved(readIt(object), readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
+  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= least) || skinMoved(had, readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
   return sound(free) && !heldIn(engine, free, rest, frame, reach) ? free : null;
 }
 

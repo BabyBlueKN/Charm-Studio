@@ -12,6 +12,8 @@ describe('words for a clean split', () => {
     expect(connectorLine({ ...plug, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }], supportMm3: 0 })).toBe('Taper · stands on it with no support');
     expect(cleanWords([{ ...plug, filled: false, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }] }], true, true, 0, null)).toBe('Split off. The object got a taper to stand on.');
     expect(connectorLine({ ...plug, supportMm3: null })).toBe('Taper · support not estimated');
+    // What had to stay on the other part is said first.
+    expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140 })).toBe('About 1.4 cm² of it stays on the other part: in one piece it could not come off with that. Split it in two, such as front and back, to take all of it · Taper · stands on it with no support');
     expect(connectorLine(bars)).toBe('Raised bars · needs about 0.02 cm³ of support');
     expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Raised bars · needs next to no support, under 0.01 cm³');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: null })).toBe('No connector: no room behind it');

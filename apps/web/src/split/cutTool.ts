@@ -632,7 +632,7 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
   try {
     let r: Awaited<ReturnType<typeof cutWith>> = null;
     for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
-      const step = i ? tried : { ...tried, whole: true as const };
+      const step = i ? tried : { ...tried, whole: 2 as const };
       r = await cutWith(step, 0, null, (stage) => { if (toolOpen() && get().area === area) set({ working: STAGES[stage] }); });
       if (!toolOpen()) return;
       if (r) break;
