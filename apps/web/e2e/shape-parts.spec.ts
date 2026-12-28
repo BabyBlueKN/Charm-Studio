@@ -94,13 +94,14 @@ test('more or fewer parts at once by keyboard, one part split further, and what 
   await expect.poll(async () => (await names(page)).length, { timeout: 20_000 }).toBe(first.length - 1);
   await expect(id(page, 'plan-item').nth((await names(page)).indexOf('Left eye')).getByRole('checkbox').first()).not.toBeChecked();
   // One part further, and taken back.
-  const before = await names(page), pick = id(page, 'plan-further-part'), split = id(page, 'plan-further');
-  await expect(split).toBeDisabled();
-  await pick.selectOption({ label: 'The body' });
-  await split.focus();
-  await page.keyboard.press('Enter');
-  await expect.poll(async () => (await names(page)).length === before.length + 1 || (await page.getByText('No natural line was found').count()) > 0, { timeout: 60_000 }).toBe(true);
-  if ((await names(page)).length > before.length) {
+  const before = await names(page);
+  await id(page, 'plan-pick-body').click();
+  await expect(id(page, 'plan-looking')).toHaveCount(0, { timeout: 60_000 });
+  const split = id(page, 'plan-by-shape');
+  if (await split.count()) {
+    await split.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await names(page)).length, { timeout: 60_000 }).toBe(before.length + 1);
     await expect(id(page, 'plan-unsplit')).toBeEnabled({ timeout: 20_000 });
     await id(page, 'plan-unsplit').click();
     await expect.poll(async () => (await names(page)).join(), { timeout: 20_000 }).toBe(before.join());

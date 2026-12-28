@@ -319,6 +319,11 @@ export const splitterDefaults = {
     },
     paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
   /**
+   * Parts of a plan made one by hand, and one divided (apps/web/src/split/groupJob.ts, where each number is explained; owner, 2026-12-28).
+   * Chosen on the made-up doll and two figures. NOT TESTED in print.
+   */
+  planGroup: { touchMm: 1, leastMm2: 3, keepAfterMs: 800, lookAfterMs: 350 },
+  /**
    * Parts by shape and colour together (packages/mesh/src/shapeParts.ts and faceParts.ts, apps/web/src/split/shapePlan.ts, where each number is
    * explained; lengths for a figure of 150 mm). `on`: false gives the plan by colour alone. Chosen on six figures and made-up ones, NOT TESTED on
    * prints: whether a mouth or an eyebrow so small prints well is not known, so eyebrows come only with "More parts".

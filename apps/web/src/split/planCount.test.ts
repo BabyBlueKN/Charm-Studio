@@ -88,7 +88,7 @@ it('waits with cutting for the list of the number asked for last (5)', async () 
 
 it('takes back only the split, with names, connectors and gaps of the others as they are now, and not a locked part (4)', async () => {
   await splitPlanItem(1);
-  expect(names().slice(0, 2)).toEqual(['Part 1 a', 'Part 1 b']);
+  expect(names()).toEqual(['Part 0', 'Part 1 a', 'Part 1 b', 'Part 2']);
   expect(canUnsplit(plan())).toBe(true);
   setPlanItem(row('Part 0'), { name: 'My hat', connector: 'pin' });
   setPlanGaps({ pin: 0.25 });

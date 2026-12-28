@@ -69,7 +69,9 @@ export interface PartsViewEvents {
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
-  onSpot(id: string, from: Vec3, way: Vec3): void;
+  onSpot(id: string, from: Vec3, way: Vec3, /** Ctrl, Cmd or Shift was held. */ more: boolean): void;
+  /** A click beside everything while clicks choose. */
+  onSpotMissed?(more: boolean): void;
   /** A click on one of the points of `setLit`, while choosing. */
   onLit?(index: number): void;
   /** While hovering is on (`setHovering`): the pointer rests on a part, as a ray like `onSpot`; `id` is empty off all parts, and when the pointer left. */
@@ -174,6 +176,7 @@ export class PartsView {
   /** While looping: the line drawn is open (a stroke across a part), not a loop around a place. */
   private stroking = false;
   private strokeMost = 2000;
+  private strokeFree = false;
   private loop: { points: [number, number][]; svg: SVGSVGElement } | null = null;
   private readonly choice = new THREE.Group();
   private choiceOf: string | null = null;
@@ -578,11 +581,12 @@ export class PartsView {
 
   /**
    * While on, a drag draws a loop around a place (`onLoop`) instead of turning the view; with `open`, a line across a part (`onStroke`)
-   * of at most `most` points: more are thinned out evenly, both ends kept.
+   * of at most `most` points: more are thinned out evenly, both ends kept. `free`: it may start and end on the selected part, whatever it crosses.
    */
-  setLooping(on: boolean, open = false, most = 2000): void {
+  setLooping(on: boolean, open = false, most = 2000, free = false): void {
     this.looping = on;
     this.stroking = on && open;
+    this.strokeFree = on && open && free;
     this.strokeMost = Math.max(2, Math.floor(most));
     this.controls.enabled = !on && !this.drawing;
     this.renderer.domElement.style.cursor = on ? 'crosshair' : this.choosing ? 'pointer' : '';
@@ -702,11 +706,11 @@ export class PartsView {
   private readonly onFinger = (e: PointerEvent): void => { this.fingers.delete(e.pointerId); };
 
   /** While on, a click asks for the thing under the pointer (`onSpot`), and Enter for the one in the middle of the view. */
-  setChoosing(on: boolean): void {
+  setChoosing(on: boolean, focus = true): void {
     this.choosing = on;
     this.renderer.domElement.style.cursor = on ? 'pointer' : '';
     // So that the arrow keys and Enter work at once.
-    if (on) this.renderer.domElement.focus({ preventScroll: true });
+    if (on && focus) this.renderer.domElement.focus({ preventScroll: true });
   }
 
   /** While on, `onHover` tells what the pointer rests on. */
@@ -1230,7 +1234,7 @@ export class PartsView {
     return [e.clientX - r.left, e.clientY - r.top];
   }
   /** The thing at a point of the view. False when there is nothing. */
-  private spot(x: number, y: number): boolean {
+  private spot(x: number, y: number, more = false): boolean {
     const hit = this.pick(x, y);
     if (hit && 'place' in hit) {
       this.events.onPlace(hit.place);
@@ -1238,7 +1242,7 @@ export class PartsView {
     }
     if (!hit) return false;
     const { from, way } = this.rayTo(hit.part, [x, y]);
-    this.events.onSpot(hit.part, from, way);
+    this.events.onSpot(hit.part, from, way, more);
     return true;
   }
   /** From the eye through a point of the view, in the part's own place. */
@@ -1547,7 +1551,7 @@ export class PartsView {
     }
     const lit = this.choosing ? this.litAt(to) : -1;
     if (lit >= 0) return void this.events.onLit?.(lit);
-    if (this.choosing || this.dotting) return void this.spot(to[0], to[1]);
+    if (this.choosing || this.dotting) return void (this.spot(to[0], to[1], e.ctrlKey || e.metaKey || e.shiftKey) || this.events.onSpotMissed?.(e.ctrlKey || e.metaKey || e.shiftKey));
     const hit = this.pick(to[0], to[1], true);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
@@ -1576,12 +1580,16 @@ export class PartsView {
     if (drawn.length < 2 || length < 12) return void this.events.onStrokeMissed?.();
     // Kept: at most `strokeMost` points, both ends among them, evenly by their order.
     const kept = thinOut(drawn, this.strokeMost);
+    if (this.strokeFree) return void (this.selected ? this.strokeOn(this.selected, kept) : this.events.onStrokeMissed?.());
     const looked = lookAlong(drawn, this.screenRect(this.selected, 'skin'), this.screenRect(this.selected, 'cut'), this.screenRect(this.selected, 'both'));
     const on = looked.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
     const count = new Map<string, number>();
     for (const p of on) if (p) count.set(p, (count.get(p) ?? 0) + 1);
     const id = this.selected && count.has(this.selected) ? this.selected : [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (!id || on[0] === id || on.at(-1) === id) return void this.events.onStrokeMissed?.();
+    this.strokeOn(id, kept);
+  }
+  private strokeOn(id: string, kept: [number, number][]): void {
     const off = this.offsetOf(id), eye = this.camera.position;
     this.events.onStroke?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], kept.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
   }

@@ -8,6 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { openInPlan } from './cutTool';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
+import { PlanGroup } from './PlanGroup';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
 import { Either } from './ToolFrame';
@@ -80,6 +81,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
           {others.map((i) => <option key={i.id} value={i.id}>{partName(i)}</option>)}
         </select>
       </label>
+      {plan.cut && <PlanGroup plan={plan} blocked={blocked || w.waiting > 0} />}
       <div className="walk-foot">
         {undo}{redo}
         <HelpMark name="How do I put a part right?">{`The lit part is ${name}. Give and Take work by brush or by click on the model; drag beside the model, or with the right mouse button, to turn it. ${plan.cut ? 'Cut again cuts only what you changed; all other parts stay exactly as they are.' : 'Nothing is cut yet, and every correction can be undone.'}`}</HelpMark>
@@ -100,7 +102,7 @@ export function useWalkView(view: RefObject<PartsView | null>): void {
     const p = doubt ?? look.parts[of.findIndex((i) => i.id === id)];
     if (p) view.current?.showSpot(part, p.at, p.way, p.radiusMm);
   }, [place, part, known]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
-  const clicks = on && way === 'click', brushes = on && way === 'brush';
+  const lining = useModel((s) => !!s.plan?.line), clicks = on && !lining && way === 'click', brushes = on && !lining && way === 'brush';
   useEffect(() => {
     if (!clicks) return;
     const v = view.current;

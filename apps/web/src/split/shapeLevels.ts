@@ -97,6 +97,12 @@ export function planTake(plan: ShapePlan, pieces: readonly number[]): ShapeItem 
   return itemOf(plan, { ...part, on: [] });
 }
 
+/** Parts made one by hand: it is known by the pieces it is made of, so that it keeps its place among the others with more or fewer parts. */
+export function knowGroup(plan: ShapePlan, object: string, members: readonly string[]): void {
+  const pieces = [...new Set(members.flatMap((m) => piecesIn(plan, m)))];
+  if (pieces.length) plan.pieces.set(object, pieces);
+}
+
 /** The two sides of a part made of several pieces, by the last of the steps that joined it. */
 function parted(f: ShapeFigure, pieces: readonly number[]): [number[], number[]] | null {
   const inside = f.joins.filter((j) => pieces.includes(j.from) && pieces.includes(j.to));
