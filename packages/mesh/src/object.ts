@@ -82,7 +82,7 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>): PullCut {
+export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, fits?: (cut: PullCut) => boolean): PullCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
@@ -94,7 +94,7 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
   const plans = planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
   if (!plans.length) throw new MeshError('held', 'What you chose cannot be pulled straight off.');
   let last: MeshError | undefined, apart = false;
-  const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut }[] = [];
+  const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut | null }[] = [], unfit = (): MeshError => new MeshError('cut-failed', 'Cut so, too much of the skin would be missing.');
   for (const takes of along ? (failed ? [true] : [false, true]) : [false]) for (const [i, plan] of plans.entries()) {
     if (tried.has(i)) continue;
     onStage('shaping', i + 1);
@@ -105,16 +105,23 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
     }
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
-      const made = (last: boolean): PullCut | number => withSolids((own) => {
+      const made = (last: boolean): PullCut | number | null => withSolids((own) => {
         const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow });
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
-        const r = cut(false), lump = last ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
+        const r = cut(false), lump = last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
         if (!last && lump > (sizes.lumpMm2 ?? Infinity)) return lump;
         const rest = cut(true).parts.filter((p) => !p.chosen);
-        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs };
+        const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs };
+        return !fits || fits(both) ? both : null;
       }), cut = made(false);
+      if (cut === null) {
+        // Not good enough for who asked: the next way may be.
+        last = unfit();
+        tried.add(i);
+        break;
+      }
       if (typeof cut !== 'number') return cut;
-      lumps.push({ mm2: cut, again: () => made(true) as PullCut });
+      lumps.push({ mm2: cut, again: () => made(true) as PullCut | null });
       break;
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
@@ -130,7 +137,15 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
     }
   }
   // No way without a lump: the one with the smallest.
-  for (const { again } of lumps.sort((a, b) => a.mm2 - b.mm2)) try { return again(); } catch (e) { if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e; }
+  for (const { again } of lumps.sort((a, b) => a.mm2 - b.mm2)) try {
+    const cut = again();
+    if (cut) return cut;
+    last = unfit();
+  } catch (e) {
+    if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
+    last = e;
+    if (e.code === 'falls-apart') apart = true;
+  }
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
   throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
 }
@@ -138,8 +153,9 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
 const TORN = 0.1;
 /** The largest lump of skin that shows and lies on the wrong part, mm2: of what was chosen on the rest, or of the rest on what was chosen. `from`: which triangle of the file one of the model is of; the parts say so of theirs. One that belongs to both is not counted. */
 export function lumpOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array, seen: Uint8Array, from: (t: number) => number, parts: readonly { chosen: boolean; mesh: Pick<TriMesh, 'positions' | 'indices'> & { source: ArrayLike<number> } }[]): number {
-  const n = mine.length, wrong = [new Map<number, number>(), new Map<number, number>()] as const, side = new Map<number, number>();
-  for (let t = 0; t < n; t++) { const s = from(t); if (s >= 0) side.set(s, (side.get(s) ?? 0) | (mine[t] ? 1 : 2)); }
+  // The line may have divided a triangle of the file: a piece of it counts for no more than its share of what is wrong.
+  const n = mine.length, all = new Map<number, number>(), wrong = [new Map<number, number>(), new Map<number, number>()] as const, side = new Map<number, number>();
+  for (let t = 0; t < n; t++) { const s = from(t); if (s < 0) continue; side.set(s, (side.get(s) ?? 0) | (mine[t] ? 1 : 2)); all.set(s, (all.get(s) ?? 0) + triangleArea(p, x, t)); }
   for (const { chosen, mesh: m } of parts) for (let t = 0; t < m.source.length; t++) {
     const s = m.source[t]!;
     if (s >= 0 && side.get(s) === (chosen ? 2 : 1)) { const to = wrong[chosen ? 1 : 0]!; to.set(s, (to.get(s) ?? 0) + triangleArea(m.positions, m.indices, t)); }
@@ -154,7 +170,8 @@ export function lumpOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array, 
     done[first] = 1;
     let mm2 = 0, torn = 0, edge = 0;
     for (let i = 0; i < list.length; i++) {
-      mm2 += triangleArea(p, x, list[i]!);
+      const s = from(list[i]!);
+      mm2 += triangleArea(p, x, list[i]!) * Math.min(1, wrong[mine[first] ? 0 : 1]!.get(s)! / all.get(s)!);
       for (let k = 0; k < 3; k++) {
         const o = near[3 * list[i]! + k]!, same = o >= 0 && mine[o] === mine[first];
         if (same && bad(o)) { if (!done[o]) { done[o] = 1; list.push(o); } } else { edge++; torn += Number(same && stays(o)); }
@@ -204,11 +221,11 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
     const part = mine(whole.intersect(cutter)), left = mine(whole.subtract(rest)), moved = (m: Manifold, by: number): Manifold => m.translate([by * way[0], by * way[1], by * way[2]]);
     const pieces = (m: Manifold): Manifold[] => m.decompose().filter((q) => (q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
     // Pieces by simple shapes, each drawn out between the two places that `ends` gives. Only the whole is kept, not the hundreds of shapes it is made of.
-    const swept = (list: Manifold[], ends: (now: Own, shape: Manifold) => Manifold[]): Manifold => mine(withSolids((now) => {
-      const all = engine.Manifold.union(list.flatMap((q) => simple(now, q, SWEPT_HALVINGS)).map((h) => now(engine.Manifold.hull(ends(now, h)))));
+    const swept = (list: Manifold[], ends: (now: Own, shape: Manifold) => Manifold[]): Manifold => withSolids((now) => {
+      const all = mine(engine.Manifold.union(list.flatMap((q) => simple(now, q, SWEPT_HALVINGS)).map((h) => now(engine.Manifold.hull(ends(now, h))))));
       all.volume();
       return all;
-    }));
+    });
     // What stands in the way, where it stands.
     const before = catchMm.flatMap((s) => withSolids((now) => pieces(now(cutter.intersect(now(moved(left, -s)))))).map((q) => mine(moved(q, s))));
     if (!before.length && !givesMm3) return { off: null, gives: [], drops: [], scrapes: [] };

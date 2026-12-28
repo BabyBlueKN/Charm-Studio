@@ -56,3 +56,11 @@ it('leaves alone what is only beside the hair, what is large, and a figure with 
   const face = Uint8Array.from(kind, (k) => Number(k === 'face'));
   expect(withBands(mesh, face, paint, { ...SIZES, areaShare: 100 })?.some((v, t) => v && kind[t] === 'neck') ?? false).toBe(false);
 });
+it('leaves something loose alone that touches neither the hair nor its band', () => {
+  const { mesh, kind, on, paint } = head(), n = mesh.positions.length / 3, t = kind.length;
+  // One triangle of 40 mm2 far away, of a color of its own.
+  const more: TriMesh = { positions: Float32Array.from([...mesh.positions, 50, 0, 0, 60, 0, 0, 50, 8, 0]), indices: Uint32Array.from([...mesh.indices, n, n + 1, n + 2]) };
+  const all = withBands(more, Uint8Array.from([...on, 0]), Uint8Array.from([...paint, 5]), SIZES)!;
+  expect(all[kind.indexOf('band')]).toBe(1);
+  expect(all[t]).toBe(0);
+});

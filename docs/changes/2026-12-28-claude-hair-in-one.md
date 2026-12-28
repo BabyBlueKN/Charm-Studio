@@ -23,4 +23,6 @@
 - Against cuts made by hand in Blender on four of them: 100, 92, 84 and 61 % of the seam lies within 0.5 mm. In front the hairline is smooth; round the ears and under the hair it is still rough, most on the one with 61 %. The other two were judged by pictures from all sides.
 - One of the six was cut with the smallest allowed lump of 8 mm2, after a strip of hair had stayed behind an ear with 15. The others were cut with 15: three of them left less than 8 and stay as they are, one left 11.9 and one was not measured.
 - A figure with a curled tail and a shell, both chosen by one click: the tail comes off with a peg in 1 minute, the bottom shell without one in 2.5 minutes.
+- Independent review (Codex): five faults fixed, each but the one about cost with a test. A cut that misses too much skin now goes on to the next way off instead of giving up all of them; when every way put off for a lump fails, it says why; a triangle that an earlier line divided counts right for missing and for wrong skin; something loose of another colour that touches nothing no longer goes along with a band; and cuts saved before do not look for lumps at all.
+- Known: a cut by hand cannot be stopped while it runs, as before. With minutes instead of seconds that matters more; it is not part of this change.
 - Not tested: nothing was sliced or printed.

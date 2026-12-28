@@ -90,7 +90,7 @@ describe('a part that comes straight off', () => {
     expect(less).toBeLessThan(0.7 * full);
     const strict = { ...sizes, mostWrong: (full + less) / 2 };
     expect(codeOf(() => cutPull(engine, m, on, strict))).toBe('held');
-    expect(codeOf(() => cutPull(engine, m, on, { ...strict, unseenLess: true }))).not.toBe('held');
+    expect(cutPull(engine, m, on, { ...strict, unseenLess: true, backShare: splitterDefaults.byHand.backShare }, undefined, true).parts.map((p) => p.chosen)).toEqual([true, false]);
   });
   it('what hangs on the part alone but is of another colour, as an earring, is never left out', () => {
     // The tip of the hook is not chosen.
@@ -240,6 +240,20 @@ describe('a lump of skin on the wrong part', () => {
   it('is what was torn off the rest', () => expect(lump((t) => top[t] === 1 || low[t] === 1)).toBeCloseTo(size(low), 3));
   it('is not a flower that goes along whole', () => expect(lump((t) => top[t] === 1 || flower[t] === 1)).toBe(0));
   it('is nothing that nobody sees', () => expect(lump((t) => top[t] === 1 && !spot[t], Uint8Array.from(spot, (yes) => 1 - yes))).toBe(0));
+  it('counts a triangle that the line divided once, not for each of its pieces', () => {
+    // Two triangles beside each other are of the same one of the file, and only one of them is on the wrong part.
+    const { indices: x } = m, a = [...spot.keys()].find((t) => spot[t] && top[t])!, b = [...top.keys()].find((t) => t !== a && top[t] && [0, 1, 2].filter((k) => [0, 1, 2].some((q) => x[3 * t + k] === x[3 * a + q])).length === 2)!, from = (t: number): number => (t === b ? a : t);
+    const parts = [part(true, (t) => top[t] === 1 && t !== a), part(false, (t) => !top[t] || t === a)].map((q) => ({ ...q, mesh: { ...q.mesh, source: q.mesh.source.map(from) } }));
+    expect(lumpOf(m, top, all, from, parts)).toBeCloseTo(triangleArea(m.positions, x, a), 1);
+  });
+  it('and too much missing skin: the next way is taken, and when none will do it says so', () => {
+    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), few = { ...sizes, tries: 2, ways: 40 }, ways: string[] = [];
+    const second = cutPull(engine, ball, half, few, undefined, false, undefined, ({ way }) => ways.push(way.join()) > 1);
+    expect(new Set(ways).size).toBe(2);
+    expect(second.way.join()).toBe(ways[1]);
+    // Also when every way was put off because of a lump.
+    for (const lumpMm2 of [undefined, -1]) expect(codeOf(() => cutPull(engine, ball, half, { ...few, lumpMm2 }, undefined, false, undefined, () => false))).toBe('cut-failed');
+  });
   it('does not keep a part from coming off when every way has one', () => {
     const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), few = { ...sizes, tries: 2, ways: 40 }, usual = cutPull(engine, ball, half, few), none = cutPull(engine, ball, half, { ...few, lumpMm2: -1, leans: 1 });
     expect(none.parts.map((q) => q.chosen)).toEqual(usual.parts.map((q) => q.chosen));

@@ -74,7 +74,7 @@ export function withBands({ positions: p, indices: x }: TriMesh, on: Uint8Array,
     area.forEach((mm2, id) => {
       if (!id || into[id] !== id || bands.has(id) || mm2 > sizes.besideShare * whole) return;
       const held = [...beside[id]!].reduce((sum, [o, long]) => sum + (!o || bands.has(o) ? long : 0), 0);
-      if (held < sizes.edgeShare * round(id)) return;
+      if (!held || held < sizes.edgeShare * round(id)) return;
       bands.add(id);
       more = true;
     });
