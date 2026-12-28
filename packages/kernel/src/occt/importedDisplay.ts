@@ -1,3 +1,4 @@
+import { modelTextDefaults } from '@charm-studio/defaults';
 import { transformToMatrix, triangles, type MeshNode } from '@charm-studio/document';
 import type { Aabb } from '@charm-studio/core';
 import type { MeshData } from '../types';
@@ -33,7 +34,43 @@ function display(n: MeshNode): MeshData {
     const length = Math.hypot(normals[i]!, normals[i+1]!, normals[i+2]!) || 1;
     for (let j = i; j < i+3; j++) normals[j]! /= length;
   }
+  if (n.texts) return { ...crisp(positions, indices, normals, n.texts.plain.was ? 0 : n.texts.plain.points), edges: new Float32Array(), faceGroups: new Uint32Array() };
   return { positions, indices, normals, edges: new Float32Array(), faceGroups: new Uint32Array() };
+}
+
+/**
+ * The letters of a text on a model have crisp edges: a point of theirs has a normal of its own for each side of an edge. Where the triangles
+ * round `from`-th points and later turn more than the crease, the point is doubled, in what is shown only.
+ */
+function crisp(positions: Float32Array, indices: Uint32Array, normals: Float32Array, from: number): Pick<MeshData, 'positions' | 'indices' | 'normals'> {
+  const count = positions.length / 3, many = indices.length / 3, near = new Uint8Array(count), least = Math.cos((modelTextDefaults.creaseDeg * Math.PI) / 180);
+  // Points of the model beside a letter are on its edge too.
+  for (let i = 0; i < indices.length; i += 3) if (indices[i]! >= from || indices[i + 1]! >= from || indices[i + 2]! >= from) for (let k = 0; k < 3; k++) near[indices[i + k]!] = 1;
+  const way = (t: number): [number, number, number] => {
+    const a = 3 * indices[3 * t]!, b = 3 * indices[3 * t + 1]!, c = 3 * indices[3 * t + 2]!, x = positions[b]! - positions[a]!, y = positions[b + 1]! - positions[a + 1]!, z = positions[b + 2]! - positions[a + 2]!, u = positions[c]! - positions[a]!, v = positions[c + 1]! - positions[a + 1]!, w = positions[c + 2]! - positions[a + 2]!;
+    return [y * w - z * v, z * u - x * w, x * v - y * u];
+  };
+  const round = new Map<number, number[]>();
+  for (let t = 0; t < many; t++) for (let k = 0; k < 3; k++) { const v = indices[3 * t + k]!; if (near[v]) { const l = round.get(v); if (l) l.push(3 * t + k); else round.set(v, [3 * t + k]); } }
+  const moreP: number[] = [], moreN: number[] = [], put = normals.slice(), next = indices.slice();
+  for (const [v, corners] of round) {
+    const ways = corners.map((c) => way(Math.floor(c / 3))), size = ways.map((w) => Math.hypot(...w) || 1), group: { sum: [number, number, number]; corners: number[] }[] = [];
+    // The largest first: they say which way a side looks.
+    for (const i of corners.map((_, i) => i).sort((a, b) => size[b]! - size[a]!)) {
+      const w = ways[i]!, g = group.find(({ sum }) => (sum[0] * w[0] + sum[1] * w[1] + sum[2] * w[2]) > least * size[i]! * Math.hypot(...sum));
+      if (g) { for (let d = 0; d < 3; d++) g.sum[d]! += w[d]!; g.corners.push(corners[i]!); } else group.push({ sum: [...w], corners: [corners[i]!] });
+    }
+    group.forEach(({ sum, corners }, i) => {
+      const l = Math.hypot(...sum) || 1;
+      if (!i) { for (let d = 0; d < 3; d++) put[3 * v + d] = sum[d]! / l; return; }
+      const own = count + moreP.length / 3;
+      for (let d = 0; d < 3; d++) { moreP.push(positions[3 * v + d]!); moreN.push(sum[d]! / l); }
+      for (const c of corners) next[c] = own;
+    });
+  }
+  const P = new Float32Array(positions.length + moreP.length), N = new Float32Array(P.length);
+  P.set(positions); P.set(moreP, positions.length); N.set(put); N.set(moreN, positions.length);
+  return { positions: P, indices: next, normals: N };
 }
 
 // Duplicate only points on a colour seam, leaving the document and exported triangles alone.

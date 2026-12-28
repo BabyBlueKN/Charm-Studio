@@ -1196,6 +1196,60 @@ export const textDefaults = {
   limits: { maxFontBytes: 30_000_000, maxChars: 2_000, maxLines: 50 },
 } as const;
 
+/**
+ * Text on a 3D model (docs/design/TEXT_ON_MODEL.md). All start values are lead defaults, NOT TESTED in print.
+ * - `lineWidths`: a stroke narrower than this many lines of the printer's nozzle is said to be too thin; a line is `lineRatio` nozzles wide,
+ *   as in Bambu Studio's own presets (0.42 mm for 0.4).
+ * - `map`: the surface is laid flat this far round the text, evened out so often (less while it is dragged), from so many triangles at most.
+ * - `smoothMm`: the letters stand square to the surface as it is over this distance, not to each bump. `creaseDeg`: past such an edge the
+ *   surface is another one, and does not tilt letters beside it.
+ * - Folds deeper than `roughMm` to either side are evened out over the size of a letter: the letters stand on the highest folds near them (or
+ *   sink from the lowest). Folds up to `foldMm`, or `foldShare` of the letter height if that is more, to either side can be bridged that way.
+ * - A place is too sharply bent where letters go over an edge of `sharpDeg` that is longer than `sharpEdgeMm`, or where more than `sharpShare`
+ *   of them does not follow the surface. Letters made `stretch` times longer or shorter over more than `stretchShare` of them are said.
+ * - `leastWallMm`: less than this left behind a sunken text is said, two lines of a 0.4 mm nozzle.
+ */
+export const modelTextDefaults = {
+  capHeightMm: 8,
+  fontId: 'baloo-2',
+  fontName: 'Baloo 2',
+  depthMm: { raised: 0.8, sunken: 0.6 },
+  /** A drawing instead of words: how tall it starts, and the size of the folds that are evened out under it at most (a letter's own size for words). */
+  drawing: { heightMm: 18, evenMm: 10 },
+  limits: { capHeightMm: [1, 200], depthMm: [0.1, 20], spacingMm: [-5, 20], arcDeg: [10, 350], textsPerPart: 30 },
+  sliders: { capHeightMm: [3, 40], depthMm: [0.2, 3], spacingMm: [-1, 5], arcDeg: [20, 300], turnDeg: [-180, 180] },
+  /** The bend that "Arc up" and "Arc down" start with; several lines share one middle, and more would crush the inner ones. */
+  arcDeg: 90,
+  arcManyLinesDeg: 40,
+  lineWidths: 1,
+  lineRatio: 1.05,
+  /** Taken when the design has no printer yet. */
+  nozzleMm: 0.4,
+  map: { marginMm: 2.5, rounds: 12, quickRounds: 3, most: 400_000, mostPoints: 60_000 },
+  smoothMm: 1.2,
+  roughMm: 0.12,
+  foldMm: 1.5,
+  foldShare: 0.25,
+  /** More than `leanLeastMm2` of the letters further than `leanMm` beside the skin they stand on: over a fold that turns under itself, and said. */
+  leanMm: 0.5,
+  leanLeastMm2: 0.5,
+  creaseDeg: 40,
+  sharpDeg: 48,
+  sharpEdgeMm: 2,
+  sharpShare: 0.04,
+  stretch: 1.25,
+  stretchShare: 0.1,
+  coveredShare: 0.02,
+  /** In a tight pleat the letters are made as a solid that reaches this far under the deepest fold, or over the highest for sunken ones, mm. */
+  rootMm: 0.2,
+  /** Less than this behind a sunken text is not made; less than this beside it is said. Measured exactly, from triangle to triangle. */
+  leastWallMm: 0.8,
+  /** What was painted on a model is kept round the letters; a border inside a triangle is as exact as this there, mm. */
+  paintMm: 0.1,
+  /** Work that nobody waits for any more is stopped when it goes on for this long. */
+  stopAfterMs: 8000,
+} as const;
+
 /** Stamp backing shapes (spec §13). Sizes are filled in by auto fit unless the user sets them. */
 export const backingDefaults = {
   shape: 'auto' as const,
@@ -1505,6 +1559,27 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
  * layer anyway. `changeMm`: from one slab of `slabMm` to the next at most. Sizes of one file made by hand that sliced well; how it looks has not been seen on a print.
  */
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
+
+/**
+ * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
+ * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
+ * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.
+ * - `sameLeastMm`: with the same material no gap may be smaller, else the support is welded on: the least that the slider offers, with a 0.2 mm nozzle; `sameUsualMm` is taken where the profile has none.
+ */
+export const touchFilamentDefaults = {
+  pairs: [['PLA', 'PETG']],
+  settings: {
+    support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
+    support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',
+  },
+  sameLeastMm: 0.04, sameUsualMm: '0.2',
+} as const;
+
+/**
+ * Hidden faces of a figure's parts in a colour that shows at their own height (packages/bambu3mf/src/hiddenColour.ts). `keepMm`: so much of its own colour
+ * is left under a lighter skin, three walls of a 0.4 mm nozzle: a careful guess (owner's project, 2026-12-27). NOT TESTED in print; what it saves was sliced.
+ */
+export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, stepMm: 0.6, mostCells: 16_000_000, flatNz: 0.5 } as const;
 
 /**
  * Cradles of our own under the hidden faces of a part that leans or hangs (W-65, packages/bambu3mf/src/cradle.ts): solid from the plate up to just below them, with thin

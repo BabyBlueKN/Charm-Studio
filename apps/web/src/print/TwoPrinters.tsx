@@ -6,7 +6,7 @@ import { shareDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { outsideNozzle } from '@charm-studio/bambu3mf/load';
 import { shareParts } from '@charm-studio/bambu3mf/share';
 import { figureColoursInWorker, figureShareInWorker } from '../export/client';
-import type { FigureShare } from '../export/shownPart';
+import type { FigureShare, PrintCost } from '../export/shownPart';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import type { InkPlan } from '../printing/spools';
 import type { Made } from '../printing/madeFiles';
@@ -39,6 +39,10 @@ export interface Sharing {
   shown: PlatesShown | null;
   /** How many files there are. */
   files: number;
+  /** The printers that get one. */
+  to: readonly string[];
+  /** What all of them take together; undefined while that is not known. */
+  takes: PrintCost | undefined;
   /** The file of each printer, one after the other. */
   make: () => Promise<Made | null>;
   /** What the files depend on, besides the choices of the page. */
@@ -98,9 +102,10 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     });
     return plates.length ? { ...plates[0]!.size, plates } : null;
   }, [on, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [];
+  const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [], costs = wanted.flatMap((k) => { const c = now?.[k]?.cost; return c && !('problem' in c) ? [c] : []; });
+  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses), ...(costs.some((c) => c.far) && { far: true as const }) } : undefined;
   return {
-    on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
+    to: wanted.map((k) => pair[k]), takes, on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
     ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
     choose: ({ on: to, other: next, moved: m }) => { if (to) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {} }), ...(to !== undefined && { on: to }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
     of: [shareOf, now], sides: wanted.map((k) => ({ name: label(k), plates: shown?.plates.flatMap((p) => (p.key.startsWith(`${k} `) ? [p.key] : [])) ?? [] })),

@@ -87,5 +87,7 @@ export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
 export { brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
 export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { makeTexts, showText, textAt, textSurface, TEXT_STOPS, turnFor, withTexts, type TextOn, type TextOnMade, type TextOnSizes, type TextPlace, type TextProblem, type TextShown, type TextSurface } from './textOn';
+export { textFrame } from './textOnMap';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';

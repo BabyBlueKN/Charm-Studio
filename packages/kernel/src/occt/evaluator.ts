@@ -738,7 +738,7 @@ export class Evaluator {
         const key = seen && seen.p === n.positions && seen.i === n.indices ? seen.key : 'mesh-' + hashString(n.positions) + '-' + hashString(n.indices);
         this.meshKeys.set(id, { p: n.positions, i: n.indices, key });
         const palette = n.paint?.colours.map(c => req.filamentColours?.[c.filamentId ?? ''] ?? c.hex);
-        const meshKey = key + ':triangles' + (n.paint ? hashString(n.paint.of) + palette!.join('') : '');
+        const meshKey = key + ':triangles' + (n.texts ? ':text' : '') + (n.paint ? hashString(n.paint.of) + palette!.join('') : '');
         const { mesh, bounds, localBounds } = importedDisplay(n, this.meshes.get(meshKey), palette);
         this.meshes.set(meshKey, mesh);
         results.push({ id, geomKey: key, meshKey, bounds, localBounds, volume: null, ...(!known.has(meshKey) && { mesh }) });
