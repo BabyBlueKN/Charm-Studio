@@ -103,6 +103,8 @@ const ASIDE_MM = 0.01;
 const HAIR_MM = 0.002;
 /** Thicker than any room needs, mm. */
 const PLENTY_MM = 9;
+/** Less than this off the whole face, mm on average, is next to nothing: the joint stays as it was. Whatever room is wanted, or a smaller one would count for more. */
+const NOTHING_MM = 0.0007;
 /** What a tool leaves loose goes when it is this small, mm3, or a flake: this thin, mm, and not large, mm3. Never when it has skin that was there before, more than so much, mm2. */
 const SPECK_MM3 = 0.05, FLAKE_MM = 0.3, FLAKE_MM3 = 3, SKIN_MM2 = 0.05;
 
@@ -522,7 +524,7 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
         const lost = skinOf(rest, (t) => rest.source[t] !== -1) - skinOf(mesh, (t) => mesh.source[t]! >= 0 && rest.source[mesh.source[t]!] !== -1);
         if (lost > 0.05 + 2 * room.rimMm * seamLength(rest, box) || !(taken > 0) || taken > 1.5 * most * face.areaMm2 + 1) return stop('unsafe');
         // Next to nothing in the way: it had this room already.
-        if (taken < 0.002 * most * face.areaMm2) return stop('narrow');
+        if (taken < NOTHING_MM * face.areaMm2) return stop('narrow');
         // Closed also as it will be saved, where the rest was.
         const free = sealed(mesh) ? mesh : untouched(mesh, new Set([...mesh.source.keys()].filter((t) => mesh.source[t]! < 0)), rest), done = sealed(free) ? free : (closedParts(rest, [{ mesh }])?.[0]?.mesh ?? null);
         if (!done) { i++; continue; }

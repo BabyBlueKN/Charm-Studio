@@ -40,6 +40,20 @@ const tapered = (): Joint => {
   return { part: c.parts.find((p) => p.chosen)!.mesh as SourcedMesh, rest: c.parts.find((p) => !p.chosen)!.mesh as SourcedMesh, way: c.way };
 };
 const make = ({ part, rest, way, ask }: Joint) => withRoom(engine, rest, part, S, { way, ...ask }), measure = ({ part, rest, way, ask }: Joint): JointMeasure => measureJoint(part, rest, S, { way, ...ask })!;
+/** How far the part goes on until something touches, deep inside and at least so far off its pegs. */
+function touchAway({ part, rest, way, ask }: Joint, made: SourcedMesh, offMm: number): number {
+  const list = [...rest.source.keys()].filter((t) => rest.source[t] !== -1), skin = new TriTree(rest.positions, Uint32Array.from(list.flatMap((t) => [0, 1, 2].map((k) => rest.indices[3 * t + k]!)))), tree = new TriTree(made.positions, made.indices), on = way.map((v) => -v) as Vec3;
+  let least = Infinity, looked = 0;
+  part.source.forEach((s, t) => {
+    if (s !== -1) return;
+    const c = [0, 1, 2].map((d) => [0, 1, 2].reduce((n, k) => n + part.positions[3 * part.indices[3 * t + k]! + d]! / 3, 0)) as Vec3;
+    if (skin.nearest(...c, 9) < S.bandMm + S.rampMm || ask!.keep!.some((b) => b.axes.every((a, k) => Math.abs(a.reduce((n, v, d) => n + v * (c[d]! - b.at[d]!), 0)) < b.half[k]! + offMm))) return;
+    looked++;
+    tree.ray(c.map((v, k) => v - 0.02 * on[k]!) as Vec3, on, (_t, far, side) => { if (side < 0) least = Math.min(least, far - 0.02); }, 3);
+  });
+  expect(looked).toBeGreaterThan(1000);
+  return least;
+}
 /** Every triangle of the skin that lies away from the seam is there still, corner for corner. */
 function skinKept(before: SourcedMesh, after: SourcedMesh, awayMm: number): void {
   const key = ({ positions: p, indices: x }: TriMesh, t: number): string => [0, 1, 2].map((k) => [0, 1, 2].map((c) => p[3 * x[3 * t + k]! + c]!).join()).sort().join(';'), there = new Set([...after.source.keys()].filter((t) => after.source[t]! >= 0).map((t) => `${after.source[t]} ${key(after, t)}`)), seam: Vec3[] = [];
@@ -58,6 +72,9 @@ function skinKept(before: SourcedMesh, after: SourcedMesh, awayMm: number): void
 }
 
 describe('what a joint gets', () => {
+  it('has the sizes the owner chose after a test print: 0.15 mm at the rim, 0.25 mm hidden in a large bowl', () => {
+    expect([S.rimMm, S.bowlMm]).toEqual([0.15, 0.25]);
+  });
   it('goes by how large and how bent it is', () => {
     expect(roomFor({ areaMm2: 20, acrossMm: 5, bent: 0.4 }, S)).toBeNull();
     expect(roomFor({ areaMm2: 700, acrossMm: 30, bent: 0 }, S)).toEqual({ rimMm: 0, roomMm: S.flatMm });
@@ -79,7 +96,7 @@ describe('what a joint gets', () => {
 });
 
 describe('room behind the seam', () => {
-  it.each([['flat', flat, 0, S.flatMm], ['pulled straight off', pulled, S.rimMm, S.bowlMm], ['bent', bent, D.curveCut.gapMm, S.bowlMm], ['band', band, BAND_CUT_SIZES.gapMm, S.bowlMm], ['tapered', tapered, D.pegs.gapMm, null]] as const)('%s: the seam closes first, the room is there, and nothing else changes', (_, build, rim, inside) => {
+  it.each([['flat', flat, 0, S.flatMm], ['pulled straight off', pulled, D.pull.gapMm, S.bowlMm], ['bent', bent, D.curveCut.gapMm, S.bowlMm], ['band', band, BAND_CUT_SIZES.gapMm, S.bowlMm], ['tapered', tapered, D.pegs.gapMm, null]] as const)('%s: the seam closes first, the room is there, and nothing else changes', (_, build, rim, inside) => {
     const joint = build(), was = measure(joint), r = make(joint);
     // A taper has its room from its own cut, and its edge is too sharp to take more off: it stays as it is, and all below holds for it.
     expect(r.why).toBe(inside === null ? 'narrow' : null);
@@ -92,7 +109,9 @@ describe('room behind the seam', () => {
     else if (!r.why) expect(now.insideMm!).toBeCloseTo(r.room.roomMm, 1);
     // Pushed on, the seam touches, and behind it there is still room by then, more than before.
     expect(now.touchRimMm!).toBeLessThan(0.02);
-    expect(now.touchInsideMm!).toBeGreaterThan(now.touchRimMm! + 0.15);
+    // Right beside a peg, which is left alone with what it stands on, a few places keep the room of the cut; everywhere else there is more.
+    expect(now.touchInsideMm!).toBeGreaterThan(now.touchRimMm! + (joint.ask?.keep ? D.pull.gapMm - 0.01 : 0.15));
+    if (joint.ask?.keep) expect(touchAway(joint, r.mesh, 1)).toBeGreaterThan(0.15);
     expect(now.touchInsideMm!).toBeGreaterThan(was.touchInsideMm! - 0.001);
     // Only the hidden face gave way: as much as is told, and no more than a skin of it.
     expect(volume(joint.rest) - volume(r.mesh)).toBeCloseTo(r.why ? 0 : r.takenMm3, 1);
@@ -290,9 +309,9 @@ describe('large joints', () => {
     const { Manifold: M } = engine, ball = M.sphere(80, 320), side = (m: Manifold): SourcedMesh => { const g = meshOf(m); return { ...g, source: Int32Array.from(pick(g, (c) => Math.abs(Math.hypot(...c) - 80) < 0.6), (v, t) => (v ? -1 : t)) }; };
     const part = side(ball), rest = side(M.cube([192, 192, 128], true).translate([0, 0, -48]).subtract(ball)), r = make({ part, rest, way: [0, 0, 1] }), m = measure({ part, rest: r.mesh, way: [0, 0, 1] });
     expect(r.why).toBeNull();
-    expect(m.insideMm).toBeGreaterThan(0.35);
+    expect(m.insideMm).toBeGreaterThan(S.bowlMm - 0.03);
     // Where the tools of two tiles cross, a fold of a few thousandths was taken for a thin wall, and the place around it was left snug.
-    expect(m.touchInsideMm).toBeGreaterThan(0.2);
+    expect(m.touchInsideMm).toBeGreaterThan(0.6 * S.bowlMm);
   }, 600000);
 });
 

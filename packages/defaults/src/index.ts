@@ -546,11 +546,12 @@ export const splitterDefaults = {
   /**
    * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
    * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm
-   * a side pressed in well, so small parts keep what they had). Start values from a joint worked by hand (rim 0.13, inside 0.38 mm).
-   * NOT TESTED in print: nothing has been printed with them yet.
+   * a side pressed in well, so small parts keep what they had). `rimMm` and `bowlMm`: chosen by the owner after one test print on an A1, one
+   * joint (a large bowl, rim 0.15), three values (inside 0.15, 0.25, 0.38; 2026-12-27). Not proven for other joints, printers or filaments.
+   * All the others, `flatMm` too, are NOT TESTED in print.
    */
   jointRoom: {
-    bandMm: 1.2, rampMm: 1.2, ledgeMm: 0.2, slope: 0.5, rimMm: 0.13, bentLeast: 0.02, bentFull: 0.15, flatMm: 0.2, bowlMm: 0.38, leastAcrossMm: 6, largeMm: 25, wallMm: 0.8,
+    bandMm: 1.2, rampMm: 1.2, ledgeMm: 0.2, slope: 0.5, rimMm: 0.15, bentLeast: 0.02, bentFull: 0.15, flatMm: 0.2, bowlMm: 0.25, leastAcrossMm: 6, largeMm: 25, wallMm: 0.8,
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,

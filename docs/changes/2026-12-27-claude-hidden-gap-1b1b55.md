@@ -2,7 +2,7 @@
 
 ### The seam you see closes first
 
-Parts that were cut from one another had the same room everywhere, so a large curved joint could touch deep inside while its visible seam still stood open. New cuts of every kind (flat, along a line, round a limb, pulled off, tapered, band) now have a narrow band along the seam that is snug, and a little more room behind it: 0.2 mm on flat joints, up to 0.38 mm in large bowls. The room is taken from the hidden face of the part that stays. Skin that is seen does not change.
+Parts that were cut from one another had the same room everywhere, so a large curved joint could touch deep inside while its visible seam still stood open. New cuts of every kind (flat, along a line, round a limb, pulled off, tapered, band) now have a narrow band along the seam that is snug, and a little more room behind it: 0.2 mm on flat joints, up to 0.25 mm in large bowls, where the band has 0.15 mm. The room is taken from the hidden face of the part that stays. Skin that is seen does not change.
 
 The room is made last, when parts are checked, saved or sent to Print, and it goes by how each part lies then. A part that is printed on the face of its joint keeps that face flat and the other part gives the room. When a part is turned, laid another way or cut again, this is worked out anew by itself. Where both parts lie on the joint it stays snug. It can be stopped while it works, and nothing is worked out twice. A part has the same room whether its support is joined to it or only touches it.
 
@@ -12,11 +12,13 @@ Behind "?" in the connector section one line and a small drawing say how the par
 
 "Check before printing" also tries where two parts touch first while they are pushed together, and names a joint that would touch inside before its seam closes. Each joint is tried along the way its own cut comes apart, whatever was cut later.
 
-All sizes are in `packages/defaults` (`splitter.jointRoom`) and are NOT TESTED in print.
+All sizes are in `packages/defaults` (`splitter.jointRoom`). The 0.15 mm at the rim and 0.25 mm inside were chosen by the owner after one test print on an A1, one joint, three values (0.15, 0.25 and 0.38 mm inside). They are not proven for every joint, and the other sizes are NOT TESTED in print.
 
 ## Test results
 
 ### Room behind the seam
+
+The figures and the large bowls below were measured with the first values, 0.13 mm at the rim and 0.38 mm inside. With the chosen 0.15 and 0.25 mm the tests were run again, with the bowl of 160 mm among them; the figures were not.
 
 New tests cover flat, bent, tapered, pulled and band cuts: gap at the rim and inside, which place touches first, volume, closed parts, unchanged skin away from the seam, whole pegs, the bevelled tip, joints under 6 mm, and splits kept with older numbers. Others cover how parts lie (flat face kept, room from the other part, none where both lie on it, anew when a part is turned), saving from end to end, and each joint along its own way. The touching unit tests passed, file by file; so did typecheck and lint of the changed files.
 
@@ -34,4 +36,4 @@ A thin edge that would come loose no longer costs the whole joint its room, only
 
 The added processor time is 33 to 190 s for a figure, measured joint by joint on finished parts; the cuts of such a figure take 850 to 3,500 s.
 
-NOT TESTED in print. Nothing here shows yet that a printed joint closes better.
+One joint was printed on an A1 with 0.15, 0.25 and 0.38 mm inside: the owner found all three fine and chose 0.25 mm. The pair measures 0.147 mm at the rim and 0.249 mm inside in the model, and comes out the same with this version. That joint was cut by hand with 0.15 mm all over. A part the app pulls straight off is cut with 0.10 mm, and where its seam ends in a pointed edge the rim stays at 0.10 mm, as the wall of 0.8 mm leaves nothing to take there; inside it has 0.25 mm, but for about 1 in 100 places beside the peg that keep 0.10 mm. No other joint has been printed with this room.
