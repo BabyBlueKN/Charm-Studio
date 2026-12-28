@@ -16,7 +16,7 @@ export const platesInWords = (plates: readonly number[], names?: readonly string
   return n.length < 2 ? `Plate ${n[0]}` : run ? `Plates ${n[0]} to ${n.at(-1)}` : `Plates ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`;
 };
 
-export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, contactOnly, inside, children }: {
+export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, contactOnly, inside, parted, children }: {
   printer: string;
   plates: readonly PlateLoad[];
   /** What the plates are called, where that is not "Plate 1" and so on. */
@@ -33,6 +33,8 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   contactOnly?: boolean;
   /** In the group of its printer: the lists alone. */
   inside?: boolean;
+  /** Painted parts are on more plates than they fill, for their colours. */
+  parted?: boolean;
   /** Below the lists. */
   children?: ReactNode;
 }) {
@@ -61,6 +63,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
       ))}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
       {lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">One AMS has {slots} slots. Join colours above, or use a second AMS.</p>}
+      {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}
       {lists.length > 1 && <p className="print-hint">Change the filaments between these plates.</p>}
       {children}
     </>

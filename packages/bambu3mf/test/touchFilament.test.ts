@@ -75,6 +75,26 @@ describe('support whose contact is of another material', () => {
     // A printer with one nozzle does not know the setting.
     expect((make(parts, { contactOnly: true }).r as { outside?: unknown }).outside).toBeUndefined();
   });
+  it('puts painted parts on another plate when their colours cannot be loaded at once', () => {
+    const colours = [0, 1, 2, 3, 4, 5].map((k) => of('Bambu PLA Basic', k)), paint = (a: number, b: number) => two.map((c) => (c === 1 ? a : b));
+    const part = (name: string, a: number, b: number) => block(name, 30, a, { paint: paint(a, b) }), all = [part('A', 1, 2), part('B', 3, 4), part('C', 5, 1), part('D', 2, 5)];
+    const six = make(all, { filaments: colours }).r;
+    expect(six).toMatchObject({ parted: true });
+    for (const p of six.plates) expect(p.length).toBeLessThanOrEqual(4);
+    expect(six.plates).toHaveLength(2);
+    // Four fit, and stay together as before.
+    const four = make(all.slice(0, 2), { filaments: colours }).r;
+    expect([four.plates, four.parted]).toEqual([[[1, 2, 3, 4]], undefined]);
+    // The roll outside holds a fifth, unless it is kept for the contact; and the contact takes a slot where there is one nozzle.
+    expect(make(all, { filaments: colours, printerId: 'N6' }).r.plates).toHaveLength(1);
+    expect(make(all, { filaments: colours, printerId: 'N6', contactOnly: true }).r.plates).toHaveLength(2);
+    const withPetg = { filaments: [...colours, petg], touch: 7 };
+    expect(make(all.slice(0, 2), withPetg).r).toMatchObject({ parted: true });
+    expect(make(all.slice(0, 2), { ...withPetg, printerId: 'N6', contactOnly: true }).r.parted).toBeUndefined();
+    // Too many by itself: another plate does not help.
+    const five = block('Five', 30, 1, { paint: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 1] });
+    expect(make([five], { filaments: colours }).r.plates).toEqual([[1, 2, 3, 4, 5]]);
+  });
   it('prints no small part and no thin colour from the roll outside, also when that may print parts', () => {
     const outside = (...parts: FigurePart[]) => (make(parts, { printerId: 'N6' }).r as { outside: (number | null)[] }).outside;
     expect(outside(block('Large', 40, 1, { paint: two }))[0]).not.toBeNull();
