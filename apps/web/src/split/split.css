@@ -338,7 +338,7 @@
 .model-side .part-dots + small { margin-left: 0; }
 .model-parts .icon-btn.on { color: var(--sec); background: var(--bg-2, var(--panel)); }
 /* Low, so that the step Cut needs no more scrolling than before. */
-.model-side .clean-colors { gap: 6px; margin: -4px 0; }
+.model-side .side-step > .check.clean-colors { gap: 6px; margin: -4px 0; }
 /* The places that keep the colour of another part, one in a row. */
 .left-on { margin: 0 0 8px; font-size: var(--fs-sm); }
 .left-on .hint { margin: 0 0 4px; }
