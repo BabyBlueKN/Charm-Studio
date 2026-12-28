@@ -52,6 +52,8 @@ export interface FolderCard { id: string; version: string; name: string; about: 
 type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed' | 'broken' | 'open';
 /** Said to the app: a number and one fixed word. */
 export class Refused extends RefusedWith<Word> {}
+/** The file here is not the one any more that the work went on from: it is read again, and the work done once more. */
+class Overtaken extends Refused { constructor() { super(409, 'changed'); } }
 /** What the app is told about the filaments. `bad`: lines of the file that cannot be read, or why none can. */
 export type Stock = { mark: string } & ({ same: true } | (ReturnType<typeof toSend<Filament>> & { bad: BadLine[] }) | TableFault);
 interface Stocked { mark: string; all: Entries<Filament>; table: Table<Filament> | null; text: string | null; fault: TableFault | null }
@@ -111,6 +113,15 @@ export class DesignFolder {
     const next = this.queue.then(async () => { await this.check(); return work(); });
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /** `alone`, and once more from the start when a file was changed by hand before it could be written. */
+  private again<T>(work: () => Promise<T>): Promise<T> {
+    return this.alone(async () => {
+      for (let i = 0; ; i++) {
+        try { return await work(); } catch (e) { if (!(e instanceof Overtaken) || i >= 3) throw e; }
+      }
+    });
   }
 
   /** Both folders are still themselves, not links to somewhere else (a junction counts as one). */
@@ -198,7 +209,7 @@ export class DesignFolder {
     try { text = serializeProject(parseProject(design)); } catch { throw new Refused(422, 'not-a-design'); }
     const bytes = Buffer.from(`{"card":${JSON.stringify(card)},\n${text.slice(1)}`);
     if (Buffer.byteLength(text) > this.limits.file) throw new Refused(413, 'too-big');
-    return this.alone(async () => {
+    return this.again(async () => {
       const name = `${card.id}.wcad`, there = await lstat(join(this.root, name)).catch(() => null), now = there && (await this.card(card.id));
       // Something with this name that is not one of our designs stays as it is.
       if (there && !now) throw new Refused(409, 'changed');
@@ -206,7 +217,7 @@ export class DesignFolder {
       if (now && now.version !== from) throw new Refused(409, 'changed');
       const { size, count } = await this.used();
       if (size + bytes.length > this.limits.folder || (!now && count >= this.limits.designs)) throw new Refused(507, 'full');
-      await this.write(card.id, name, bytes);
+      await this.write(card.id, name, bytes, there ? markOf(there) : 'none');
       return { version: card.version };
     });
   }
@@ -225,7 +236,7 @@ export class DesignFolder {
   /** A list; `none` when there is no file yet. A file that is something else, or not whole, is never read in part and never replaced. */
   private async listed<T>(name: string, most: number, none: T, reader: (v: unknown) => T | null | Promise<T | null>): Promise<T> {
     const s = await lstat(join(this.root, name)).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; return null; });
-    if (!s) return none;
+    if (!s) { this.lists.delete(name); return none; }
     const mark = markOf(s), known = this.lists.get(name);
     if (known?.mark === mark) return known.list as T;
     const text = await this.read(name, most, true);
@@ -239,7 +250,7 @@ export class DesignFolder {
   private async keep(name: string, most: number, text: string, list: unknown): Promise<void> {
     const bytes = Buffer.from(text);
     if (bytes.length > most || (await this.used()).size + bytes.length > this.limits.folder) throw new Refused(507, 'full');
-    this.lists.set(name, { mark: await this.write(name.replace('.json', ''), name, bytes), list });
+    this.lists.set(name, { mark: await this.write(name.replace('.json', ''), name, bytes, this.lists.get(name)?.mark ?? 'none'), list });
   }
 
   private async markOf(name: string): Promise<{ mark: string; at: number; file: boolean }> {
@@ -308,9 +319,7 @@ export class DesignFolder {
     const { table, text, mark } = this.stock!, next = writeTable(FILAMENTS, all, table), bytes = Buffer.from(next);
     if (next !== text) {
       if (bytes.length > this.limits.filaments || (await this.used()).size + 2 * bytes.length > this.limits.folder) throw new Refused(507, 'full');
-      // Changed by hand while this was worked out: that is read first.
-      const still = async () => (await this.markOf(LISTS.filaments)).mark === mark.split(' ')[0];
-      const written = await this.write('Filaments', LISTS.filaments, bytes, still).catch(held);
+      const written = await this.write('Filaments', LISTS.filaments, bytes, mark.split(' ')[0]).catch(held);
       this.stock = { ...this.stock!, text: next, table: keyed(readTable(FILAMENTS, next) as Table<Filament>, all) };
       this.marked(0, written);
     }
@@ -319,27 +328,25 @@ export class DesignFolder {
 
   private static stockSaid = (s: Stocked): Stock => ({ mark: s.mark, ...(s.fault ?? { ...toSend(FILAMENTS, s.all.values()), bad: s.table ? badLines(s.table) : [] }) });
   /** The filaments, with the times. */
-  filaments(): Promise<Stock> { return this.alone(async () => DesignFolder.stockSaid(await this.stocked())); }
+  filaments(): Promise<Stock> { return this.again(async () => { try { return DesignFolder.stockSaid(await this.stocked()); } catch (e) { this.stock = null; throw e; } }); }
 
   /** Join what a device has changed into them. Sent twice it counts once. `mark`: what the device has seen; when nothing is new it hears only that. */
   joinFilaments(given: Record<string, unknown>): Promise<Stock> {
     const more = readSent(FILAMENTS, given);
     if (!more) throw new Refused(422, 'not-a-design');
-    return this.alone(async () => {
-      for (let i = 0; ; i++) {
-        const s = await this.stocked();
-        if (!more.size) return given.mark === s.mark ? { mark: s.mark, same: true } : DesignFolder.stockSaid(s);
-        // A file that is only half understood is never written.
-        if (s.fault) throw new Refused(409, 'broken');
-        const all = joinRows(FILAMENTS, s.all.values(), more.values());
-        if (live(all).length > FILAMENTS.most) throw new Refused(507, 'full');
-        try {
-          if (!sameEntries(all, s.all)) await this.keepStock(all);
-          return DesignFolder.stockSaid(this.stock!);
-        } catch (e) {
-          this.stock = null;
-          if (!(e instanceof Refused) || e.word !== 'changed' || i >= 3) throw e;
-        }
+    return this.again(async () => {
+      const s = await this.stocked();
+      if (!more.size) return given.mark === s.mark ? { mark: s.mark, same: true } : DesignFolder.stockSaid(s);
+      // A file that is only half understood is never written.
+      if (s.fault) throw new Refused(409, 'broken');
+      const all = joinRows(FILAMENTS, s.all.values(), more.values());
+      if (live(all).length > FILAMENTS.most) throw new Refused(507, 'full');
+      try {
+        if (!sameEntries(all, s.all)) await this.keepStock(all);
+        return DesignFolder.stockSaid(this.stock!);
+      } catch (e) {
+        this.stock = null;
+        throw e;
       }
     });
   }
@@ -351,7 +358,7 @@ export class DesignFolder {
   joinFits(given: unknown): Promise<object> {
     const more = readFits(given);
     if (!more) throw new Refused(422, 'not-a-design');
-    return this.alone(async () => {
+    return this.again(async () => {
       const there = await this.tests(), all = joinFits(there.values(), more.values()), file = fitsFile(all.values()), text = `${JSON.stringify(file, null, 1)}\n`;
       if ([...all.values()].filter((f) => !isEmptyFit(f)).length > FITS_MAX) throw new Refused(507, 'full');
       if (text !== `${JSON.stringify(fitsFile(there.values()), null, 1)}\n`) await this.keep(LISTS.fits, this.limits.fits, text, all);
@@ -367,7 +374,7 @@ export class DesignFolder {
     const more = readShared(given);
     // What cannot be read stays in the file, but nothing like that is taken from a device.
     if (!more || more.aside) throw new Refused(422, 'not-a-design');
-    return this.alone(async () => {
+    return this.again(async () => {
       const there = await this.known(), all = joinShared(there, more);
       // Entries of more devices than may be known: nothing is changed.
       if (!all) throw new Refused(507, 'full');
@@ -384,7 +391,7 @@ export class DesignFolder {
   joinPrints(given: Record<string, unknown>): Promise<object> {
     const more = readSent(JOBS, given);
     if (!more) throw new Refused(422, 'not-a-design');
-    return this.alone(async () => {
+    return this.again(async () => {
       const there = await this.waiting(), all = joinRows(JOBS, there.values(), more.values());
       if (live(all).length > JOBS.most) throw new Refused(507, 'full');
       const text = `${JSON.stringify(toSend(JOBS, all.values()))}\n`;
@@ -427,7 +434,7 @@ export class DesignFolder {
       else if (isShapeId(id)) refused.push(id);
       else throw new Refused(422, 'not-a-design');
     }
-    return this.alone(async () => {
+    return this.again(async () => {
       const there = await this.drawn(), old = this.now() - this.limits.deleted;
       let all = joinShapes(there, { shapes: good, gone: gone as GoneShape[] });
       if (all.shapes.size > SHAPES_MAX) throw new Refused(507, 'full');
@@ -443,8 +450,8 @@ export class DesignFolder {
     });
   }
 
-  /** Beside it first and then in its place, in one step: a half file never has the name of a design. */
-  private async write(id: string, name: string, bytes: Buffer, still?: () => Promise<boolean>): Promise<string> {
+  /** Beside it first and then in its place, in one step: a half file never has the name of a design. `over`: the mark of the file it takes the place of ("none"). */
+  private async write(id: string, name: string, bytes: Buffer, over?: string): Promise<string> {
     const half = join(this.root, `${id}.${randomBytes(8).toString('hex')}.tmp`);
     try {
       const file = await open(half, 'wx', 0o600);
@@ -457,8 +464,7 @@ export class DesignFolder {
       await this.check();
       // Of the file as it is written here, before it has its name: a change by hand right after that is seen as one.
       const mark = markOf(await lstat(half));
-      if (still && !(await still())) throw new Refused(409, 'changed');
-      await moved(half, join(this.root, name));
+      await moved(half, join(this.root, name), over === undefined ? undefined : () => this.stillThere(name, over));
       return mark;
     } catch (e) {
       await rm(half, { force: true }).catch(() => undefined);
@@ -466,14 +472,17 @@ export class DesignFolder {
     }
   }
 
+  private async stillThere(name: string, mark: string): Promise<void> { if ((await this.markOf(name)).mark !== mark) throw new Overtaken(); }
+
   /** Into the "deleted" folder, when it is still the version that was seen. */
   remove(id: unknown, version: unknown): Promise<object> {
     if (!isId(id) || !isId(version)) throw new Refused(422, 'not-a-design');
-    return this.alone(async () => {
+    return this.again(async () => {
       const now = await this.card(id);
       if (!now) return {};
       if (now.version !== version) throw new Refused(409, 'changed');
-      await moved(join(this.root, `${id}.wcad`), join(this.root, 'deleted', `${id}.${version}.${this.now()}.wcad`));
+      const { mark } = this.seen.get(id)!;
+      await moved(join(this.root, `${id}.wcad`), join(this.root, 'deleted', `${id}.${version}.${this.now()}.wcad`), () => this.stillThere(`${id}.wcad`, mark));
       await this.purge();
       return {};
     });
@@ -482,9 +491,10 @@ export class DesignFolder {
 
 const sameEntries = (a: Entries<Filament>, b: Entries<Filament>): boolean => a.size === b.size && [...a].every(([k, e]) => { const o = b.get(k); return o === e || (!!o && o.at === e.at && JSON.stringify(o.item) === JSON.stringify(e.item)); });
 
-/** A virus scanner or a backup may hold a file for a moment on Windows. */
-async function moved(from: string, to: string): Promise<void> {
+/** A virus scanner or a backup may hold a file for a moment on Windows. `still` is asked before every try: a person can save the file meanwhile. */
+async function moved(from: string, to: string, still?: () => Promise<void>): Promise<void> {
   for (let i = 0; ; i++) {
+    await still?.();
     try {
       return await rename(from, to);
     } catch (e) {
