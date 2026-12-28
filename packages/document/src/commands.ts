@@ -35,7 +35,7 @@ import {
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
-import { scaledPositions } from './mesh';
+import { scaledPositions, trianglesIn } from './mesh';
 import { resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import { DocumentStore } from './store';
@@ -53,6 +53,7 @@ import type {
   PartIroning,
   CutterNode,
   GroupNode,
+  MeshNode,
   HandleNode,
   ImportedNode,
   LockPartNode,
@@ -1354,7 +1355,7 @@ export const commands = {
     const p = store.project;
     const valid = ids.filter((id) => p.nodes[id]);
     if (valid.length < 1) throw new Error('Select objects to group');
-    if (valid.some(id => p.nodes[id]?.kind === 'mesh')) throw new Error('Imported meshes cannot be combined as exact solids.');
+    if (valid.some(id => p.nodes[id]?.kind === 'mesh')) throw new Error('An opened 3D model cannot be put in a group. Use Join with the model chosen.');
     const parentId = p.nodes[valid[0]!]!.parentId;
     if (valid.some((id) => p.nodes[id]!.parentId !== parentId)) throw new Error('Grouped objects must share the same parent');
     assertEditable(p, parentId ? [...valid, parentId] : valid);
@@ -1405,6 +1406,31 @@ export const commands = {
       }
     });
     return gid;
+  },
+
+  /**
+   * An opened model that was joined with other parts, or had them cut out of it (`joinShapes`): it gets the new skin, and the other parts go. One
+   * undo step brings all of it back. It stands where it stood, `made` is in its own frame. `colour`: without paint, what is left has this one.
+   */
+  joinModel(store: DocumentStore, id: NodeId, others: readonly NodeId[], made: Pick<MeshNode, 'positions' | 'indices' | 'paint'> & { colour?: { hex: string; filamentId: string | null } }, label = 'Join'): void {
+    const p = store.project, n = p.nodes[id], gone = others.filter((o) => o !== id && p.nodes[o]);
+    if (n?.kind !== 'mesh' || !gone.length) throw new Error('Choose an opened 3D model and another part.');
+    if ([id, ...gone].some((o) => p.nodes[o]!.parentId !== null)) throw new Error('Choose parts that are not inside a group.');
+    const all = gone.flatMap((g) => subtreeIds(p, g));
+    if (all.some((o) => ['stamp', 'cutter', 'handle'].includes(p.nodes[o]!.kind))) throw new Error('Parts of a cookie set cannot be joined with a 3D model.');
+    assertEditable(p, [id, ...all]);
+    assertOutsidePieces(p, [id, ...gone]);
+    const count = trianglesIn(made);
+    if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colours do not fit the new shape.');
+    store.transact(label, (d) => {
+      // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
+      const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
+      delete rest.texts;
+      if (made.colour) { rest.color = made.colour.hex; delete rest.filamentId; }
+      d.nodes[id] = { ...rest, ...(filePrint && { filePrint: printed }), ...(ink && { filamentId: ink }), positions: made.positions, indices: made.indices, ...(made.paint && { paint: structuredClone(made.paint) }) } as Draft<MeshNode>;
+      for (const o of all) delete d.nodes[o];
+      d.rootIds = d.rootIds.filter((r) => !gone.includes(r));
+    });
   },
 
   /**

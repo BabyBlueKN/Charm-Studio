@@ -545,7 +545,7 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
       rough: async () => { await told; return { places: [], triangles: await found(), roughMm: [] }; },
       smooth: async (key: string, _s: unknown, _k: boolean, _a: unknown, triangles: number[]) => { said.push(`smooth ${key} ${triangles.join()}`); return { part: data(`${key}.1`), addedMm3: 0 }; },
       plan: async (key: string) => { said.push(`plan ${key}`); return { items: [{ chosen: true, kind: 'colour', name: 'Eye', object: 'eye' }], straight: false }; },
-      forget: async () => undefined, prepare: async () => undefined,
+      forget: async () => undefined, prepare: async () => undefined, keptOn: async () => null,
     } as never);
     await resizeModel(10, 0);
     const settled = async (): Promise<void> => { for (let i = 0; i < 50; i++) await Promise.resolve(); };

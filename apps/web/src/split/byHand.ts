@@ -9,6 +9,7 @@ import { useInks } from './inkChoice';
 import { askModel, clearWork, endPaint, handOf, useModel } from './model';
 import { paintParts } from './partColour';
 import { touchSizes } from './recipe';
+import { closeFree } from './free';
 import { closeTouch, useTouch } from './touch';
 import type { PaintAsk } from './worker';
 
@@ -53,6 +54,7 @@ export function openPaint(): void {
   const s = useModel.getState();
   if (useInks.getState().panel || s.busy || !canPaint(s)) return;
   closeTouch();
+  closeFree();
   clearWork({ onPlate: false });
   void loadVendorCatalog();
   useInks.setState({ panel: true, on: true });

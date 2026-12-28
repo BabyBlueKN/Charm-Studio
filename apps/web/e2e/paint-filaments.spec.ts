@@ -238,3 +238,30 @@ for (const [width, height] of [[768, 900], [1024, 640], [1440, 900], [390, 844]]
   const cut = await id(page, 'paint-panel').evaluate((p) => [...p.querySelectorAll<HTMLElement>('button, label, h3')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText));
   expect(cut).toEqual([]);
 });
+
+test('how a part is held is asked beside the button that saves, and the answer goes on with saving', async ({ page }) => {
+  await start(page);
+  await project(page);
+  // As when saving found support that cannot only touch its part (`beside.test.ts`): these balls have none.
+  const ask = () => page.evaluate(async () => {
+    const { useModel } = (await import('/src/split/model.ts' as string)) as { useModel: { getState(): { now: { parts: { key: string }[] } }; setState(s: object): void } }, { now } = useModel.getState();
+    useModel.setState({ problem: 'The support of it', askHold: { of: now, keys: [now.parts[0]!.key], text: 'The support of it' } });
+  });
+  for (const answer of ['stuck-join', 'stuck-studio']) {
+    await ask();
+    const box = id(page, 'stuck-support');
+    await expect(box).toBeInViewport();
+    await expect(id(page, 'model-problem')).toHaveCount(0);
+    const [q, save] = [(await box.boundingBox())!, (await id(page, 'project-save').boundingBox())!];
+    expect(save.y - q.y - q.height).toBeGreaterThanOrEqual(0);
+    expect(save.y - q.y - q.height).toBeLessThan(24);
+    await shot(page, answer);
+    await fits(page);
+    await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), id(page, answer).click()]);
+    await expect(box).toHaveCount(0);
+  }
+  // Where that button is not in sight, it is said at the top.
+  await ask();
+  await id(page, 'side-cut').click();
+  await expect(id(page, 'model-problem')).toBeVisible();
+});

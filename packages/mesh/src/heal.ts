@@ -61,7 +61,7 @@ export interface HealPaint { rgb: Uint8Array; mixed: Uint8Array | null; picture?
 /** `triangle`: one that has this colour all over. */
 export interface HealColour { rgb: Vec3; triangle: number }
 /** Why nothing was done: the click is on no patch but a larger area, the skin has the colour round it already, nothing of the model was met, or the skin could not be put back. */
-export type HealWhy = 'large' | 'same' | 'missed' | 'stuck';
+export type HealWhy = 'large' | 'same' | 'missed' | 'stuck' | 'kept';
 export interface HealFound { ok: true; /** The skin that would change, and its edge as pairs of points. */ shape: TriMesh & { edge: Float32Array }; mm2: number }
 export interface Healed { ok: true; mesh: Local; mm2: number }
 export interface HealFailed { ok: false; why: HealWhy }

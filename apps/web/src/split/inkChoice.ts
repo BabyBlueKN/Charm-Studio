@@ -15,7 +15,7 @@ import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool, ty
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import { chosenWith, handInks, handNow, type HandInk, type Paint } from './handPaint';
-import { changePaint, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { changePaint, chooseHold, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
@@ -68,6 +68,14 @@ export function joinSupport(keys: readonly string[]): void {
   const s = useModel.getState();
   setInks({ joinOk: { of: s.now, held: Object.fromEntries([...joinOkNow(useInks.getState(), s), ...keys].map((k) => [k, supportNow(s, k)])) } });
 }
+/** Bambu Studio holds the parts, or nothing does: ours goes. */
+export function withoutOurs(noSupport: boolean): void {
+  const { lay } = useModel.getState(), tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]);
+  chooseHold({ props: false, tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
+  setInks({ noSupport });
+}
+/** Whether the question how a part is held stands beside the button that saves: then it is not said a second time elsewhere. */
+export const useHoldAsk = create<{ beside: boolean }>(() => ({ beside: false }));
 const NONE: readonly string[] = [];
 /** The parts for which that was said, as they are held now. */
 export const joinOkNow = ({ joinOk }: Pick<InkChoice, 'joinOk'>, s: Parameters<typeof supportNow>[0]): readonly string[] => (joinOk?.of === s.now ? Object.keys(joinOk.held).filter((k) => joinOk.held[k] === supportNow(s, k)) : NONE);

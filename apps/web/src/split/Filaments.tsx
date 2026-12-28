@@ -1,5 +1,5 @@
 /** Which filaments the colours of a model need: what is at hand, and what to buy. */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Download, Palette, SwatchBook } from 'lucide-react';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -12,8 +12,9 @@ import { openInventory } from '../inventory/open';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
-import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
-import { noSupportNow, partNamed, useModel } from './model';
+import { StuckSupport } from '../print/HoldCheck';
+import { joinSupport, useHoldAsk, withoutOurs, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
+import { holdAsked, noSupportNow, partNamed, useModel } from './model';
 import { ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { pieceSentence } from '../print/pieceShapes';
@@ -22,6 +23,16 @@ import { chooseOrder, useOrder, usePieceShape, useSplitPrinter, type Order } fro
 const D = splitterDefaults.filaments;
 const FINISH_NAMES: Record<Finish, string> = { Standard: 'Basic and other plain ones', Matte: 'Matte', Silk: 'Silk' };
 const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.round(100 * v)} %`);
+
+/** How a part is held when our support cannot only touch it: asked right above the button that was pressed. The answer goes on with saving. */
+function HoldAsk({ onSave }: { onSave: () => void }) {
+  const s = useModel(), keys = holdAsked(s), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { useHoldAsk.setState({ beside: true }); return () => useHoldAsk.setState({ beside: false }); }, []);
+  useEffect(() => { if (keys) box.current?.scrollIntoView({ block: 'nearest' }); }, [keys]);
+  if (!keys) return null;
+  const names = keys.map((k) => { const p = s.now.parts.find((q) => q.key === k); return p ? partNamed(s, p) : 'a part'; });
+  return <div ref={box} role="alert"><StuckSupport names={names} disabled={!!s.busy} onJoin={() => { joinSupport(keys); onSave(); }} onStudio={() => { withoutOurs(false); onSave(); }} /></div>;
+}
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly InkPlan[] }) {
@@ -63,6 +74,7 @@ function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly 
           <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
         </>
       )}
+      <HoldAsk onSave={() => void saveSplit(catalog, plan)} />
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
       <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : said ?? ''}</p>
       <ToPrint />
