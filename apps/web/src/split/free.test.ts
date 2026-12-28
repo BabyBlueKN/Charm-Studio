@@ -1,12 +1,16 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, loadEngine, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { freeJob, TouchFinder } from './freeJob';
+import { checkMesh, connect, loadEngine, MeshError, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cleanColours } from './freeColours';
+import { freeJob, refused, TouchFinder } from './freeJob';
 import { PickJob } from './pickJob';
 import { freeSizes, readRecipe, uncutSteps, type FreeSizes, type FreeThing } from './recipe';
 
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+/** What the engine gives, made worse on purpose. */
+const spoil = vi.hoisted(() => ({ by: null as null | ((m: { positions: Float32Array }) => void) }));
+vi.mock('@charm-studio/mesh', async (real) => { const m = await real<typeof import('@charm-studio/mesh')>(); return { ...m, smallGaps: (...a: Parameters<typeof m.smallGaps>) => { const r = m.smallGaps(...a); spoil.by?.(r.mesh); return r; } }; });
 
 type Mesh = TriMesh & { source: Int32Array };
 let engine: Engine, mesh: Mesh, colours: Uint8Array, finder: TouchFinder;
@@ -85,6 +89,44 @@ describe('freeing', () => {
   }, 60_000);
 });
 
+describe('faults of the surface', () => {
+  /** Pulls a point of the plate, far from the bars, down through its underside: closed as before, but it goes through itself. */
+  const spike = ({ positions: p }: { positions: Float32Array }): void => { let v = 0; for (let i = 0; i < p.length / 3; i++) if (Math.hypot(p[3 * i]!, p[3 * i + 1]! - 13, p[3 * i + 2]!) < Math.hypot(p[3 * v]!, p[3 * v + 1]! - 13, p[3 * v + 2]!)) v = i; p[3 * v + 2] = -6; };
+  const through = (h: { issues: { kind: string; count: number }[] } | null): number => h?.issues.find((i) => i.kind === 'self-intersecting')?.count ?? 0;
+  it('that were there before are allowed, and told', async () => {
+    const old = { ...mesh, positions: mesh.positions.slice() };
+    spike(old);
+    const r = await freeJob(old, [thing(-5)], freeSizes(0.4), colours);
+    expect(through(checkMesh(engine, old))).toBeGreaterThan(0);
+    expect(r.results).toEqual([null]);
+    expect(through(r.health)).toBe(through(checkMesh(engine, old)));
+  }, 60_000);
+  it('that freeing brings, also far from the gap, are refused, and the model stays', async () => {
+    spoil.by = spike;
+    try {
+      const r = await freeJob(mesh, [thing(-5)], freeSizes(0.4), colours);
+      expect(r.results[0]).toMatch(/damage/);
+      expect(r.mesh).toBeNull();
+    } finally { spoil.by = null; }
+  }, 60_000);
+});
+
+it('says why something is refused in the words of the engine', () => {
+  for (const [code, words] of [['bad-pick', 'This would become too many triangles to work on here. Simplify the model or choose a smaller piece.'], ['falls-apart', 'The place that stays joined takes up a whole contact, so nothing would come free there. Mark a smaller one.']] as const) expect(refused(new MeshError(code, words))).toBe(words);
+});
+
+describe('where it stays joined, when nothing says it', () => {
+  it('is a guess to look at: the highest place at an end, and what it would keep is what is shown', () => {
+    const t = finder.click([0, -5, 20], down)!;
+    expect(t.sure).toBe(false);
+    expect(Math.abs(t.guess!.at[0])).toBeCloseTo(6, 3);
+    expect(t.guess!.shape.indices.length).toBeGreaterThan(0);
+    const kept = unpackChoice(mesh, t.guess!.joined);
+    expect(kept.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    kept.forEach((yes, i) => { if (yes) expect(Math.min(...[0, 1, 2].map((k) => { const v = 3 * mesh.indices[3 * i + k]!; return Math.hypot(...[0, 1, 2].map((c) => mesh.positions[v + c]! - t.guess!.at[c]!)); }))).toBeLessThan(splitterDefaults.free.joinMm + 0.01); });
+  });
+});
+
 describe('skin that is face and arms in one', () => {
   it('opens only where a hand lies on the dress: not at the neck, and not where the arm comes out of the sleeve', () => {
     // A thick neck and a hand on the dress, joined by an arm, which grows wider into a sleeve at its other end.
@@ -124,6 +166,25 @@ describe('colours where it came free', () => {
     expect(count(plain.mesh!, '185,95,95')).toBeGreaterThan(1000);
     expect(count(clean.mesh!, '185,95,95')).toBeLessThan(10);
     expect(count(clean.mesh!, '40,180,60')).toBe(count(plain.mesh!, '40,180,60'));
+  }, 60_000);
+  it('gives the new skin the usual shade of the dress, not that of a shadow painted beside it', () => {
+    // Rows of squares: new skin, skin near it, and clean skin that is dark in a fold of 1.5 mm.
+    const w = 40, h = 40, mm = 0.25, p = new Float32Array(3 * (w + 1) * (h + 1)), x: number[] = [], paint: number[] = [], made: number[] = [], light = [187, 120, 197], dark = [150, 86, 160];
+    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) p.set([i * mm, j * mm, 0], 3 * (j * (w + 1) + i));
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i, b = a + w + 1; x.push(a, a + 1, b, a + 1, b + 1, b); for (let k = 0; k < 2; k++) { made.push(Number(j < 6)); paint.push(...(j < 6 && i < 10 ? [250, 200, 180] : i >= 18 && i < 24 ? dark : light)); } }
+    const like = cleanColours({ positions: p, indices: Uint32Array.from(x) }, Uint8Array.from(made), new Uint8Array(made.length), Uint8Array.from(paint), freeSizes(0.4));
+    made.forEach((m, t) => { if (m) expect(paint.slice(3 * (like[t]! < 0 ? t : like[t]!)).slice(0, 3)).toEqual(light); });
+    // The painted fold itself stays.
+    expect(like.every((d, t) => made[t] || d < 0)).toBe(true);
+  });
+  it('keeps up with an edge of tens of thousands of triangles', () => {
+    // Three rows of narrow triangles: new skin, skin near it, and clean skin, whose triangles all lie within reach of each other.
+    const n = 30_000, long = 2.5, p = new Float32Array(3 * 4 * (n + 1)), x: number[] = [];
+    for (let r = 0; r < 4; r++) for (let i = 0; i <= n; i++) p.set([(long * i) / n, [0, 0.1, 2, 2.2][r]!, 0], 3 * (r * (n + 1) + i));
+    for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) { const a = r * (n + 1) + i, b = a + n + 1; x.push(a, a + 1, b, a + 1, b + 1, b); }
+    const t = x.length / 3, made = Uint8Array.from({ length: t }, (_, i) => Number(i < 2 * n)), paint = Uint8Array.from({ length: 3 * t }, (_, i) => (i < 6 * n ? [200, 60, 60] : [60, 60, 200])[i % 3]!);
+    const like = cleanColours({ positions: p, indices: Uint32Array.from(x) }, made, new Uint8Array(t), paint, freeSizes(0.4));
+    expect(like.subarray(0, 2 * n).every((d) => d >= 2 * n)).toBe(true);
   }, 60_000);
   it('leaves a painted lace that ends there, though its colour lies between the two', async () => {
     const { positions: p, indices: x } = mesh, laced = Uint8Array.from(colours), lace = new Uint8Array(x.length / 3);

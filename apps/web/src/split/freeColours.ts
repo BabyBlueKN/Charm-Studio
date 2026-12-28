@@ -16,6 +16,10 @@ export interface CleanSizes {
   sharedMm: number;
   /** Or when it goes on as a patch at least this large beyond the reach of the other colour, such as a lace: that is meant, mm2. */
   ownMm2: number;
+  /** Colours whose tints lie within `sameColour` and whose lightness within this are one paint in light and shadow. */
+  shade: number;
+  /** Of a cube of `sharedMm` with more clean triangles than that, only about so many are looked at. */
+  cellMost: number;
 }
 type Lab = [number, number, number];
 const far = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number): number => Math.hypot(a[i]! - b[j]!, a[i + 1]! - b[j + 1]!, a[i + 2]! - b[j + 2]!);
@@ -61,13 +65,15 @@ export function cleanColours(mesh: TriMesh, made: Uint8Array, side: Uint8Array, 
   // What is clean is said by the skin round it: a colour that few share there is a speck, or the other side's running further than usual.
   const cells = new Map<string, number[]>(), cell = (t: number, k: number): number => Math.floor(mid[3 * t + k]! / sizes.sharedMm);
   for (const t of clean) { const key = `${side[t]},${cell(t, 0)},${cell(t, 1)},${cell(t, 2)}`, had = cells.get(key); if (had) had.push(t); else cells.set(key, [t]); }
-  const round = new Map<number, number[]>();
-  for (const t of clean) {
-    const list: number[] = [];
-    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const u of cells.get(`${side[t]},${cell(t, 0) + a},${cell(t, 1) + b},${cell(t, 2) + c}`) ?? []) if (far(mid, 3 * t, mid, 3 * u) <= sizes.sharedMm) list.push(u);
-    round.set(t, list);
-  }
-  const shared = (t: number, list: readonly number[], apart: number): number => list.reduce((s, u) => s + Number(far(lab, 3 * t, lab, 3 * u) <= apart), 0) / list.length;
+  /** The clean skin round a place, looked up each time: kept for every one, the pairs of a finely divided edge fill the memory. Of a crowded cell every so many count. */
+  const round = (t: number, see: (u: number) => boolean | void): boolean => {
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+      const list = cells.get(`${side[t]},${cell(t, 0) + a},${cell(t, 1) + b},${cell(t, 2) + c}`) ?? [], step = Math.ceil(list.length / sizes.cellMost);
+      for (let i = 0; i < list.length; i += step) if (far(mid, 3 * t, mid, 3 * list[i]!) <= sizes.sharedMm && see(list[i]!)) return true;
+    }
+    return false;
+  };
+  const shared = (t: number, apart: number): number => { let all = 0, like = 0; round(t, (u) => { all++; if (far(lab, 3 * t, lab, 3 * u) <= apart) like++; }); return like / all; };
   const areaOf = (t: number): number => { const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], e = (o: number, k: number): number => p[o + k]! - p[a + k]!; return Math.hypot(e(b, 1) * e(c, 2) - e(b, 2) * e(c, 1), e(b, 2) * e(c, 0) - e(b, 0) * e(c, 2), e(b, 0) * e(c, 1) - e(b, 1) * e(c, 0)) / 2; };
   /** Whether the colour goes on out there as a patch of its own. */
   const patch = (start: number): boolean => {
@@ -79,13 +85,26 @@ export function cleanColours(mesh: TriMesh, made: Uint8Array, side: Uint8Array, 
     }
     return false;
   };
-  const good = new Set(clean.filter((t) => shared(t, round.get(t)!, 2 * sizes.sameColour) >= sizes.leastShared || patch(t)));
+  const good = new Set(clean.filter((t) => shared(t, 2 * sizes.sameColour) >= sizes.leastShared || patch(t)));
   const donor = spread([...good], (t) => reached[t]! >= 0);
+  /** The paint of `like` in its usual light round there: a shadow painted into a fold beside it is not for skin that was covered. */
+  const usually = (like: number, d: number): number => {
+    const all: number[] = [];
+    round(d, (u) => { if (good.has(u) && Math.abs(lab[3 * u]! - lab[3 * like]!) <= sizes.shade && Math.hypot(lab[3 * u + 1]! - lab[3 * like + 1]!, lab[3 * u + 2]! - lab[3 * like + 2]!) <= sizes.sameColour) all.push(u); });
+    return all.sort((a, b) => lab[3 * a]! - lab[3 * b]! || a - b)[all.length >> 1] ?? -1;
+  };
+  const own = new Map<number, number>();
   for (let t = 0; t < n; t++) {
     const d = donor[t]!;
+    if (made[t] && d >= 0) {
+      let to = usually(t, d);
+      if (to < 0) { to = own.get(d) ?? usually(d, d); own.set(d, to); }
+      if (far(lab, 3 * t, lab, 3 * to) > sizes.sameColour) out[t] = to;
+      continue;
+    }
     if (reached[t]! < 0 || d < 0 || far(lab, 3 * t, lab, 3 * d) <= sizes.sameColour) continue;
-    if (round.get(d)!.some((u) => good.has(u) && far(lab, 3 * t, lab, 3 * u) <= sizes.sameColour)) continue;
-    if (made[t] || mix(t, d) >= sizes.leastMix) out[t] = d;
+    if (round(d, (u) => good.has(u) && far(lab, 3 * t, lab, 3 * u) <= sizes.sameColour)) continue;
+    if (mix(t, d) >= sizes.leastMix) out[t] = d;
   }
   return out;
 }

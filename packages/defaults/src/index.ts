@@ -720,14 +720,18 @@ export const splitterDefaults = {
     arms: { leastMm: 5, dress: 0.9, mostOutward: 0.28 },
     /** A click on "stays joined here" takes the skin this far round it, mm. */
     joinMm: 1.5,
+    /** The place where a thing stays joined lights up this far on both sides of its edge, mm. */
+    showMm: 1,
     /** So many things at most in one go. */
     most: 12,
     /**
      * Colours where a thing came free. Old skin within `bleedMm` of the new may hold some of the other colour, when it is at least `leastMix`
      * of the way to it. Colours within `sameColour` (CIE76) are the same. Clean skin counts when `leastShared` of that within `sharedMm` is like it,
-     * or it goes on as a patch of `ownMm2`: a lace that ends there. The lengths are for a model `cleanTallMm` tall and follow its size, as the colours ran in its picture.
+     * or it goes on as a patch of `ownMm2`: a lace that ends there. New skin takes a paint in its usual light round there: tints within
+     * `sameColour` and lightness within `shade` are one paint, so a shadow painted into a fold does not run on. Of a cube of `sharedMm`
+     * with more than `cellMost` clean triangles about so many are looked at. The lengths are for a model `cleanTallMm` tall and follow its size, as the colours ran in its picture.
      */
-    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3, ownMm2: 4 }, cleanTallMm: 150,
+    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3, ownMm2: 4, shade: 20, cellMost: 1000 }, cleanTallMm: 150,
   },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser

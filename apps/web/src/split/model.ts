@@ -1205,7 +1205,7 @@ export function clearChoice(): void {
 export const choiceWidths = (): Promise<number[][]> => { const { choice } = get(); return ask(async (a) => (choice ? Promise.all(choice.picks.map((p) => a.widths(choice.part, p.triangle))) : [])); };
 /** Escape: one step back from what is being set up. */
 /** While a splitting tool is open (CX-56, `cutTool.ts`), Escape, undo, redo and Enter are its own; true: taken. */
-export const overModel: { cancel?: () => boolean; undo?: () => boolean; redo?: () => boolean; enter?: () => boolean } = {};
+export const overModel: { cancel?: () => boolean; undo?: () => boolean; redo?: () => boolean; enter?: () => boolean; /** Why saving has to wait. */ wait?: () => string | null } = {};
 /** Nothing is being set up any more but `more`. */
 export function clearWork(more: Partial<ModelState> = {}): void {
   asked++;
@@ -2792,6 +2792,8 @@ async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list:
 export async function saveParts(only?: string): Promise<void> {
   const s = get(), me = session;
   if (s.busy) return;
+  const wait = overModel.wait?.();
+  if (wait) return set({ problem: wait });
   set({ busy: 'Making the files…', ...(s.rest.length ? {} : { problem: null }) }); // cuts are still missing: that stays said
   try {
     const r = await readyToSave(only);

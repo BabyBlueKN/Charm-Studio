@@ -99,6 +99,12 @@ for (const theme of ['light', 'dark'] as const) test(`a thing is chosen, freed, 
   await page.mouse.click(red.x, red.y);
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1);
   await expect(go).toHaveText(/Free it/);
+  // Where it stays joined is only a guess: shown, asked, and never used by itself.
+  await expect(go).toBeDisabled();
+  await expect(says).toContainText('joined where the model lights up');
+  await expect(page.getByTestId('free-yes')).toBeVisible();
+  await shot(page, `asked-${theme}`);
+  await fits(page);
   const mine = items.filter({ has: page.getByRole('checkbox', { checked: true }) });
   await mine.getByTestId('free-join').click();
   await expect(says).toContainText('stays joined');
@@ -174,7 +180,10 @@ test('by keyboard: opened, left with Escape, and the focus comes back', async ({
   await expect(page.getByTestId('free-item')).toHaveCount(2, { timeout: 60_000 });
   await page.getByTestId('free-tick').first().focus();
   await page.keyboard.press('Space');
+  await page.getByTestId('free-yes').focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('free-go')).toBeEnabled();
+  await expect(page.getByTestId('free-says')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('free-start')).toBeFocused();
 });

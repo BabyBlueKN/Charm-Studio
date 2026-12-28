@@ -10,7 +10,7 @@ import type { FreeStep } from './recipe';
 import type { Health, PartData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
-export interface FreeTried { results: FreeResult[]; /** The model as it would be; null when nothing came free. */ part: PartData | null }
+export interface FreeTried { results: FreeResult[]; /** The model as it would be; null when nothing came free. */ part: PartData | null; /** The surface goes through itself somewhere, as it did before. */ older: boolean }
 interface Given {
   part(key: string): Mesh;
   dataOf(key: string, mesh: Mesh): PartData;
@@ -53,10 +53,10 @@ export function freeDesk({ part, dataOf, buffersOf, colours, keep }: Given) {
       tried = null;
       const r = await run(from, step, onThing);
       if (!r) return null;
-      if (!r.mesh || !r.health) return { results: r.results, part: null };
+      if (!r.mesh || !r.health) return { results: r.results, part: null, older: false };
       tried = { from, about: about({ ...step, things: step.things.filter((_, i) => r.results[i] === null) }), mesh: r.mesh, health: r.health };
       const d = dataOf(key, r.mesh);
-      return Comlink.transfer({ results: r.results, part: d }, buffersOf(d));
+      return Comlink.transfer({ results: r.results, part: d, older: r.health.issues.some((i) => i.count > 0) }, buffersOf(d));
     },
     /** Does it for good: what was tried when it is the same, else, as when a saved model is opened, once more. All of it has to come free, as it did then. */
     async free(key: string, step: FreeStep['free']): Promise<{ part: PartData; health: Health } | null> {

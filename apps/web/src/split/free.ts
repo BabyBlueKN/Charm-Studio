@@ -9,7 +9,8 @@ import type { LitShape, PartShape } from '@charm-studio/render';
 import './cutTool';
 import './touch';
 import type { Touching } from './freeJob';
-import { askModel, clearWork, endTouch, freeModel, overModel, stopStep, tryAside, uncut, useModel } from './model';
+import { askModel, clearWork, correcting, endTouch, freeModel, overModel, stopStep, tryAside, uncut, useModel } from './model';
+import { showBefore } from './ready';
 import { freeSizes, type FreeStep } from './recipe';
 
 /** One thing in the list. `at`: where a click said it stays joined. `why`: why it did not come free the last time. */
@@ -28,7 +29,7 @@ interface FreeState {
   /** What a click where the pointer is would take. */
   hover: LitShape | null;
   /** The model as it would be, to look at. `count`: how many came free. */
-  tried: { step: FreeStep['free']; shape: PartShape; before: boolean } | null;
+  tried: { step: FreeStep['free']; shape: PartShape; before: boolean; /** The surface goes through itself somewhere, as it did before. */ older: boolean } | null;
   problem: string | null;
 }
 const D = splitterDefaults.free;
@@ -42,9 +43,16 @@ const wordsOf = (e: unknown): string => (e instanceof Error ? e.message : String
 /** Grows when the tool is opened or closed: answers from before are not taken. */
 let turn = 0;
 
+const NOT_KEPT = 'You are looking at the model with the gap, which is not kept yet. Press “Keep it” or “Put it back” first, then save.';
+const PLAN = 'A plan for the cuts is open. Cut the model with it, or choose Cancel in the plan, before you free what touches.', DOTS = 'A line of dots is being drawn. Finish it, or choose Cancel there, before you free what touches.';
 export function openFree(): void {
   const s = useModel.getState();
-  if (get().open || s.busy || !canFree(s)) return;
+  // First of all: opening clears what is being worked on, and a plan would be gone for good.
+  if (get().open || s.busy || correcting()) return;
+  if (s.plan || s.dots) return useModel.setState({ problem: s.dots && !s.dots.plan ? DOTS : PLAN });
+  if (!canFree(s)) return;
+  // The model of before may be in view: what is clicked has to be what is seen.
+  showBefore(false);
   endTouch.now?.();
   clearWork({ onPlate: false });
   turn++;
@@ -60,6 +68,14 @@ export function closeFree(): boolean {
   set({ ...CLOSED, gapMm: get().gapMm });
   void askModel((a) => a.noFree()).catch(() => undefined);
   return true;
+}
+
+/** The ticked thing that is asked about: the one whose pin was pressed, or the first where it is only a guess where it stays joined. */
+export const askedFor = ({ items, joining }: Pick<FreeState, 'items' | 'joining'> = get()): FreeItem | null => items.find((i) => i.object === joining) ?? items.find((i) => i.on && !i.sure) ?? null;
+/** The guess that is shown is right. */
+export function sayYes(): void {
+  const to = askedFor();
+  if (to?.guess && !to.sure) set((s) => ({ joining: null, items: s.items.map((i) => (i === to ? { ...i, joined: to.guess!.joined, at: to.guess!.at, sure: true, why: null, on: true } : i)) }));
 }
 
 /** Asks something about the model that takes a while, one after the other. */
@@ -102,7 +118,7 @@ export function freeSpot(from: Vec3, way: Vec3): boolean {
   if (get().tried || get().working) return true;
   under = null;
   void look(async (key) => {
-    const mine = turn, { joining, items } = get(), to = items.find((i) => i.object === joining);
+    const mine = turn, to = askedFor();
     if (to) {
       const r = await askModel((a) => a.freeJoin(key, to.object, from, way));
       if (mine === turn && r) set((s) => ({ joining: null, items: s.items.map((i) => (i.object === to.object ? { ...i, joined: r.joined, at: r.at, sure: true, why: null, on: true } : i)) }));
@@ -126,7 +142,8 @@ export const setGap = (gapMm: number): void => set({ gapMm: Math.round(1000 * ga
 /** Tries it beside the model. Cancel ends it at once, and nothing changed. */
 export async function freeNow(): Promise<void> {
   const { items, gapMm, working, finding } = get(), key = keyNow(), picked = items.filter((i) => i.on), mine = turn;
-  if (!key || !picked.length || working || finding) return;
+  // Never on a guess that nobody has seen and confirmed.
+  if (!key || !picked.length || working || finding || picked.some((i) => !i.sure)) return;
   const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm, useModel.getState().tallMm) }, n = picked.length;
   const says = (i: number): string => `Freeing ${picked[i]!.name}${n > 1 ? `, ${i + 1} of ${n}` : ''}…`;
   set({ working: true, problem: null, joining: null, hover: null, items: items.map((i) => ({ ...i, why: null })) });
@@ -137,7 +154,7 @@ export async function freeNow(): Promise<void> {
   const why = new Map(picked.map((p, i) => [p.object, r.results[i] ?? null]));
   set((s) => ({
     working: false, items: s.items.map((i) => ({ ...i, why: why.get(i.object) ?? null })),
-    tried: r.part && { step: { ...step, things: step.things.filter((_, i) => r.results[i] === null) }, shape: r.part.picture, before: false },
+    tried: r.part && { step: { ...step, things: step.things.filter((_, i) => r.results[i] === null) }, shape: r.part.picture, before: false, older: r.older },
     problem: r.part ? null : 'Nothing came free, so nothing was changed.',
   }));
 }
@@ -156,6 +173,7 @@ export async function keepFree(): Promise<void> {
 /** The model as it was; what was chosen stays chosen, for another gap perhaps. */
 export function putBack(): void {
   set({ tried: null });
+  if (useModel.getState().problem === NOT_KEPT) useModel.setState({ problem: null });
   void askModel((a) => a.noFree()).catch(() => undefined);
 }
 let keeping = false;
@@ -165,7 +183,7 @@ let under: { from: Vec3; way: Vec3 } | null = null, lighting = false;
 export function freeHover(id: string, from: Vec3, way: Vec3): boolean {
   const s = get();
   if (!s.open) return false;
-  under = id && !s.tried && !s.working && !s.joining && !s.finding ? { from, way } : null;
+  under = id && !s.tried && !s.working && !askedFor(s) && !s.finding ? { from, way } : null;
   if (!under) { if (s.hover) set({ hover: null }); } else if (!lighting) void light();
   return true;
 }
@@ -195,6 +213,8 @@ endTouch.now = () => {
   return true;
 };
 overModel.undo = () => { if (get().tried && !keeping) { putBack(); return true; } return undoWas?.() ?? false; };
+// What would be saved is the model as it is kept, not the one in view.
+overModel.wait = () => (get().tried ? NOT_KEPT : null);
 // Another tool, another model, or the model as it was before: this one is over.
 useModel.subscribe((s, p) => {
   if (get().open && !keeping && (s.now !== p.now || !canFree(s) || s.plane || s.places || s.choosing || s.plan || s.dots || s.base || s.mend || s.spots || s.dividing || s.marking || s.drawing || s.onPlate)) closeFree();
