@@ -12,7 +12,7 @@ export function CleanColoursBox() {
     <>
       <label className="check clean-colors">
         <input type="checkbox" checked={on} disabled={busy} data-testid="clean-colors" onChange={(e) => setCleanColours(e.target.checked)} /> Clean up colors after cutting{' '}
-        <HelpMark name="What does cleaning up colors do?">{helpLines('Streaks that a part leaves behind take the color around them, and a part of one color gets that color all over.', 'Only the colors change, never the shape. You can switch it on and off at any time, also after cutting.', several && 'To make one part a single color, press the drop beside it in the list.', 'What stands out of a part is not painted over: it can be an earring, or a lash that the cut left behind. Then correct the cut, or press the drop.')}</HelpMark>
+        <HelpMark name="What does cleaning up colors do?">{helpLines('Streaks that a part leaves behind take the color around them, and a part of one color gets that color all over.', 'Only the colors change, never the shape. You can switch it on and off at any time, also after cutting.', several && 'To make one part a single color, press the drop beside it in the list.', 'A larger place in the color of another part is kept and named: it can be an earring, or hair that the cut left behind. Then correct the cut, or press the drop.')}</HelpMark>
       </label>
       <LeftOn />
       {failed && several && <p className="hint" role="alert">The colors could not be cleaned up. The parts show as they were cut.</p>}
@@ -25,11 +25,11 @@ export function CleanWorking() {
   return <span className="model-busy" data-testid="clean-working"><span className="spinner" aria-hidden="true" /> Cleaning colors… <button type="button" className="btn" data-testid="clean-stop" title="Show the parts as they were cut" onClick={stopClean}>Stop</button></span>;
 }
 
-/** What stands out of a part in the colour of the one beside it: an earring, or a lash the cut left. No paint, so it stays, and is named here for the cut to be corrected. */
+/** What a part keeps in the colour of another one: an earring, or a lash or hair the cut left. It stays, and is named here for the cut to be corrected. */
 function LeftOn() {
   const s = useModel(), { about, of } = useClean(), on = s.tidyColours.on && of === s.now && about ? s.now.parts.filter((p) => about[p.key]?.left.length && !inOneColour(s.tidyColours, p.key)) : [];
   if (!on.length) return null;
-  return <p className="hint" data-testid="left-on">Kept, as it stands out in the color of a part beside it: {on.map((p, i) => <span key={p.key}>{i > 0 && ', '}<button type="button" className="link-btn" onClick={() => selectPart(p.key)}>{partNamed(s, p)}</button></span>)}.</p>;
+  return <p className="hint" data-testid="left-on">Kept, in the color of another part: {on.map((p, i) => <span key={p.key}>{i > 0 && ', '}<button type="button" className="link-btn" onClick={() => selectPart(p.key)}>{partNamed(s, p)}</button></span>)}.</p>;
 }
 
 const MOST = 5;
@@ -38,7 +38,7 @@ export function PartDots({ of }: { of: string }) {
   const known = useClean((c) => c.about?.[of]), here = useModel((s) => useClean.getState().of === s.now), clean = useModel((s) => s.tidyColours.on), one = useModel((s) => inOneColour(s.tidyColours, of));
   if (!known || !here || !(clean || one) || !known.colours.length) return null;
   const list = one ? known.colours.slice(0, 1) : known.colours.slice(0, MOST), more = one ? 0 : known.colours.length - list.length, left = one ? 0 : known.left.length;
-  const words = `${one || known.colours.length === 1 ? 'One color' : `${known.colours.length} colors`}${left ? `. ${left === 1 ? 'A piece' : `${left} pieces`} of another part ${left === 1 ? 'is' : 'are'} still on it` : ''}`;
+  const words = `${one || known.colours.length === 1 ? 'One color' : `${known.colours.length} colors`}${left ? `. ${left === 1 ? 'A place' : `${left} places`} in the color of another part` : ''}`;
   return <em className="part-dots" title={words} data-testid="part-dots">{list.map((c, i) => <b key={i} style={{ background: c.hex }} />)}{more > 0 && <>+{more}</>}<span className="sr-only">{words}</span></em>;
 }
 

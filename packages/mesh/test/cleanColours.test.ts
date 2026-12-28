@@ -179,6 +179,16 @@ describe('the colours of the parts after a cut', () => {
     const shade = mix(DARK, SKIN, 0.5), m = new Model(), [face, eye] = faceWith(m, (x) => (x > 10.6 ? DARK : x > 10.2 ? shade : null)), [a] = m.clean(face, eye);
     for (const y of [-6, 0, 6]) near(m.at(face, a!, 10.4, y), shade);
   });
+  it('names an area at the cut in the main colour of a part that did not lie beside it, also in brighter light, and leaves it', () => {
+    const LIT: Rgb = [43, 103, 213], m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 5.5, y) < 1.2 ? LIT : r(x + 5.5, y) < 1.2 ? RED : null)), hair = m.sheet(3, () => true, () => BLUE);
+    for (const q of [0, 1, 2]) for (let v = q; v < hair.positions.length; v += 3) hair.positions[v]! += 60;
+    const [a] = m.clean(face, eye, hair);
+    near(m.at(face, a!, 5.5, 0), LIT);
+    // Red is no other part's: a detail, and not named.
+    near(m.at(face, a!, -5.5, 0), RED);
+    expect(a!.raised).toHaveLength(1);
+    near(a!.raised[0]!.rgb, LIT);
+  });
   it('changes no shape, gives only colours the part has, and says the colour of all of it', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : null)), before = [face, eye].map((p) => structuredClone(p)), out = m.clean(face, eye);
     [face, eye].forEach((p, i) => {

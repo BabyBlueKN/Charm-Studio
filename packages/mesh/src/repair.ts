@@ -6,6 +6,8 @@ import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { DrawnLoop } from './loop';
+import { carried, type CarrySizes } from './carry';
+import { closeOver, onePlace, type RebuildSizes } from './rebuild';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
@@ -112,23 +114,27 @@ export function spotAround({ positions: p, indices: x }: TriMesh, { triangle, ra
 
 /**
  * Makes spots of the surface smooth: bumps, dents and scribbles go, and the surface around is carried on over them. `keepColours`: what
- * was painted there stays, instead of taking the colours from around the spot.
+ * was painted there stays, instead of taking the colours from around the spot. `stay`: a 1 for each triangle that is left as it is, as
+ * beyond a fold (`staysOf`). `kept`: those of the divided part that stay as well.
  */
-export function smoothSpots(engine: Engine, part: Local, { spots, keepColours }: { spots: readonly SmoothSpot[]; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
+export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, stay, kept }: { spots: readonly SmoothSpot[]; keepColours: boolean; stay?: ArrayLike<number>; kept?: Kept }, colours?: Uint8Array | null): RepairResult {
   if (!spots.length) throw new MeshError('bad-pick', 'Choose a spot to make smooth.');
   // Cut faces stay as they are.
-  const mark = Uint8Array.from(part.source, (s) => (s === -1 ? KEEP : 0)), near = neighboursOf(part.indices, part.positions.length / 3), around = (1 - CORE) * Math.min(...spots.map((s) => s.radiusMm));
+  const mark = Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : 0)), near = neighboursOf(part.indices, part.positions.length / 3), around = (1 - CORE) * Math.min(...spots.map((s) => s.radiusMm));
   const centres = spots.map((s) => {
     const { centre, triangles } = spotAround(part, { ...s, radiusMm: CORE * s.radiusMm }, near);
     for (const t of triangles) if (mark[t] !== KEEP) mark[t] = FILL;
     return { centre, most: CORE * s.radiusMm };
   });
+  if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold or a protected place here. Choose a spot beside it, or turn off “Stop at folds and colours”.');
   if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'That is a face made by a cut. Click on the surface of the model itself.');
   // Only now are the triangles small enough to say which lie within.
-  const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine;
+  const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine, hard = kept?.(fine);
   fine.mark.forEach((m, t) => {
     if (m === FILL && !centres.some(({ centre, most }) => Math.hypot(...centre.map((c, k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3 - c)) <= most)) fine.mark[t] = 0;
+    if (hard?.[t]) fine.mark[t] = KEEP;
   });
+  if (hard && !fine.mark.includes(FILL)) throw new MeshError('bad-pick', 'All of this place is protected.');
   return renew(engine, part, fine, around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this spot');
 }
 
@@ -143,12 +149,33 @@ export interface SmoothLoop { eye: Vec3; ways: readonly Vec3[] }
  * A loop is looked at again after the triangles under it are divided: on a model of large triangles, such as a box, only what lies in
  * the loop is made new, not the whole of each triangle it touches. Triangles in `chosen` are taken whole, as they were asked for.
  */
-export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
+export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours, stay, kept }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean; stay?: ArrayLike<number>; kept?: Kept }, colours?: Uint8Array | null): RepairResult {
   // Cut faces stay as they are, under a loop too.
-  const marked = loop ? underLoop(part, loop) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 ? KEEP : chosen?.[t] ? FILL : 0)) };
+  const marked = loop ? underLoop(part, loop, stay, undefined, kept) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : chosen?.[t] ? FILL : 0)) };
   if (!marked.mark.includes(FILL)) throw new MeshError('bad-pick', loop ? 'Draw around a place on the surface of the model itself, not on a face made by a cut.' : 'None of these places is on the surface of the model itself any more, so nothing was made smooth.');
   const areaMm2 = filled(marked), around = stripAround(areaMm2);
   return { ...renew(engine, part, finer(marked, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this area'), areaMm2 };
+}
+
+/**
+ * Rebuilds a crumpled place under a loop: it is taken out with all that is folded into it, and a smooth surface grows over it from the healthy
+ * one around. `stay`: folds and lines between colours beside the place, a 1 for each triangle; they stay, but those in the place go with it.
+ * `kept`: triangles of the divided part that stay even in the place.
+ * `folded`: a 1 for each point on a fold: beside the others the new skin goes on smoothly from what stays. `kinds`: which colour each triangle of the original has, as a number: each colour that comes to the place goes on into it, and no other.
+ */
+export function rebuildArea(engine: Engine, part: Local, { loop, sizes, stay, kept, folded }: { loop: SmoothLoop; sizes: RebuildSizes; stay?: ArrayLike<number>; kept?: Kept; folded?: ArrayLike<number> }, colours?: Uint8Array | null, kinds?: ((source: number) => number) | null): RepairResult {
+  const { mark, ...fine } = underLoop(part, loop, stay, sizes, kept), hard = kept?.(fine);
+  if (!mark.includes(FILL)) throw new MeshError('bad-pick', kept ? 'All of this place is protected.' : 'Draw around a place on the surface of the model itself, not on a face made by a cut.');
+  const { gone, skin } = closeOver(fine, mark.map((m) => (m === FILL ? 1 : 0)), (t) => fine.source[t] === -1 || !!hard?.[t], (t) => mark[t] === KEEP, sizes), indices: number[] = [], source: number[] = [], marks: number[] = [];
+  gone.forEach((yes, t) => {
+    if (yes) return;
+    indices.push(fine.indices[3 * t]!, fine.indices[3 * t + 1]!, fine.indices[3 * t + 2]!);
+    source.push(fine.source[t]!);
+    marks.push(mark[t] === KEEP ? KEEP : 0);
+  });
+  for (const f of skin) { indices.push(...f); source.push(madeLike(0)); marks.push(FILL); }
+  const open: Marked = { positions: fine.positions, indices: Uint32Array.from(indices), source: Int32Array.from(source), mark: Uint8Array.from(marks) }, areaMm2 = filled(open), around = stripAround(areaMm2);
+  return { ...renew(engine, part, finer(open, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, false, kinds), 'this place', { folded, colourShare: sizes.colourShare, carry: sizes.carry }), areaMm2 };
 }
 
 /**
@@ -156,8 +183,8 @@ export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColo
  * much they cover and where their middle is. Null when nothing of the surface is under the loop. Both go the same way to it, so what is
  * shown is what is made smooth.
  */
-export function loopArea(part: Local, loop: SmoothLoop): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3 } | null {
-  const { positions: p, indices: x, mark } = underLoop(part, loop), chosen: number[] = [];
+export function loopArea(part: Local, loop: SmoothLoop, stay?: ArrayLike<number>, whole?: RebuildSizes, kept?: Kept): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3; /** Of a place to be rebuilt: folds that end in it and go on outside. */ foldsIn?: number } | null {
+  const { positions: p, indices: x, mark, foldsIn } = underLoop(part, loop, stay, whole, kept), chosen: number[] = [];
   mark.forEach((m, t) => { if (m === FILL) chosen.push(t); });
   if (!chosen.length) return null;
   const positions = new Float32Array(9 * chosen.length), centre: Vec3 = [0, 0, 0];
@@ -170,8 +197,10 @@ export function loopArea(part: Local, loop: SmoothLoop): { positions: Float32Arr
   // Triangles of no size have no say in where the middle is; with nothing but those, it is the middle of their points.
   if (areaMm2 > 0) for (let k = 0; k < 3; k++) centre[k]! /= areaMm2;
   else for (let k = 0; k < 3; k++) centre[k] = positions.reduce((n, v, i) => (i % 3 === k ? n + v : n), 0) / (3 * chosen.length);
-  return { positions, indices: Uint32Array.from({ length: 3 * chosen.length }, (_, i) => i), areaMm2, centre };
+  return { positions, indices: Uint32Array.from({ length: 3 * chosen.length }, (_, i) => i), areaMm2, centre, ...(foldsIn !== undefined && { foldsIn }) };
 }
+/** Which triangles of a part, however it was divided, are protected (`Protection.faces`). */
+export type Kept = (part: TriMesh) => ArrayLike<number>;
 /** The strip around an area that blends in, mm: at least and at most. */
 const AREA_STRIP_MM = [0.5, 5] as const;
 /** Dividing under a loop halves the longest triangles each time; a box of 10 m is down to a quarter of a millimetre well before this. */
@@ -191,12 +220,13 @@ function stripAround(areaMm2: number): number {
 /**
  * The part with what is seen inside a loop marked to be made new, its triangles divided there until they are small beside the loop and its
  * strip. Nothing moves, and nothing far from the loop is divided. The one way from a loop to an area: for showing it and for making it new.
+ * `whole`: one place to be rebuilt (`onePlace`): folds that lie in it go too.
  */
-function underLoop(part: Local, { eye, ways }: SmoothLoop): Marked {
+function underLoop(part: Local, { eye, ways }: SmoothLoop, stay?: ArrayLike<number>, whole?: RebuildSizes, kept?: Kept): Marked & { foldsIn?: number } {
   const view = new DrawnLoop(eye, ways), tree = new TriTree(part.positions, part.indices);
   // Marked while dividing: what has to be small. To begin with what is seen first through the loop, however large and wherever its middle is.
   // Cut faces stay as they are.
-  let fine: Marked = { ...part, mark: Uint8Array.from(part.source, (s) => (s === -1 ? KEEP : 0)) };
+  let fine: Marked = { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 || stay?.[t] ? KEEP : 0)) };
   for (const t of view.first(tree)) if (fine.mark[t] !== KEEP) fine.mark[t] = FILL;
   for (let round = 0; ; round++) {
     // Dividing moves nothing, so the tree of the part as it came still says what is hidden. Pits can wait until the triangles are small.
@@ -218,14 +248,33 @@ function underLoop(part: Local, { eye, ways }: SmoothLoop): Marked {
     fine = finer(fine, around, Math.max(small, longest / 2));
   }
   // Only now are the triangles small enough to say which lie within.
-  const seen = view.seen(fine, tree);
+  const seen = view.seen(fine, tree), hard = kept?.(fine);
+  if (hard) for (let t = 0; t < fine.mark.length; t++) if (hard[t]) fine.mark[t] = KEEP;
+  if (whole) {
+    const own = (t: number): boolean => fine.source[t] !== -1 && !hard?.[t], { on: one, foldsIn, enter } = onePlace(fine, seen.map((v, t) => (v && own(t) ? 1 : 0)), (t) => own(t) && view.touches(fine, t), (t) => fine.mark[t] === KEEP && own(t), whole);
+    fine.mark.forEach((m, t) => { if (one[t]) fine.mark[t] = FILL; else if (m !== KEEP) fine.mark[t] = 0; });
+    letGo(fine, enter, (t) => own(t), stripAround(filled(fine)));
+    return { ...fine, foldsIn };
+  }
   fine.mark.forEach((m, t) => { if (m !== KEEP) fine.mark[t] = seen[t] ? FILL : 0; });
   return fine;
 }
 
+/** A fold that comes into the place blends into what is new, as the skin on both sides of it does: held up to the edge, a tongue of it would stand there. */
+function letGo({ positions: p, indices: x, mark }: Marked, enter: readonly number[], own: (t: number) => boolean, far: number): void {
+  if (!enter.length) return;
+  const points = new Map<number, number[]>();
+  mark.forEach((m, t) => { if (m === KEEP && own(t)) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!, l = points.get(v); if (l) l.push(t); else points.set(v, [t]); } });
+  for (const from of enter) {
+    const a = 3 * x[3 * from]!, near = (v: number): boolean => Math.hypot(p[3 * v]! - p[a]!, p[3 * v + 1]! - p[a + 1]!, p[3 * v + 2]! - p[a + 2]!) < far, walk = [from], seen = new Set(walk);
+    for (const t of walk) for (let k = 0; k < 3; k++) if (near(x[3 * t + k]!)) for (const o of points.get(x[3 * t + k]!) ?? []) if (!seen.has(o)) { seen.add(o); walk.push(o); }
+    for (const t of walk) if (mark[t] === KEEP) mark[t] = 0;
+  }
+}
+
 /** Makes the marked faces and the strip around them new, and checks what comes out. */
-function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string): RepairResult {
-  const patch = new Patch(marked, aroundMm);
+function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string, fresh?: { folded?: ArrayLike<number>; colourShare: number; carry: CarrySizes }): RepairResult {
+  const patch = new Patch(marked, aroundMm, fresh);
   for (let k = 0; k < ROUNDS; k++) {
     patch.even();
     patch.shape();
@@ -419,13 +468,14 @@ class Patch {
   /** The box of what is made new, as it was. */
   private readonly was: { lo: number[]; hi: number[] };
 
-  constructor(private readonly part: Marked, around: number) {
+  /** `fresh`: what is to be filled is a plain skin over a hole (`closeOver`), so all of it is made new, also a triangle with no point that may move. */
+  constructor(private readonly part: Marked, around: number, private readonly fresh?: { folded?: ArrayLike<number>; colourShare: number; carry: CarrySizes }) {
     const { positions, indices: x, source, mark } = part, n = positions.length / 3;
     this.p = Array.from(positions);
     const near: number[][] = Array.from({ length: n }, () => []);
     for (let i = 0; i < x.length; i++) near[x[i]!]!.push((i / 3) | 0);
     const far = fromCut(part, around);
-    mark.forEach((m, t) => { if (m === KEEP) for (let k = 0; k < 3; k++) this.edgeAt.add(x[3 * t + k]!); });
+    mark.forEach((m, t) => { if (m === KEEP) for (let k = 0; k < 3; k++) if (source[t] === -1 || fresh?.folded?.[x[3 * t + k]!] !== 0) this.edgeAt.add(x[3 * t + k]!); });
     // A piece that lies in the strip altogether, such as a bead beside the cut, has nothing to carry on from: it stays.
     const seen = new Uint8Array(n);
     for (let v = 0; v < n; v++) if (far[v]! < Infinity && !seen[v]) {
@@ -447,6 +497,7 @@ class Patch {
       this.free.add(v);
       for (const t of near[v]!) this.gone[t] = 1;
     }
+    if (fresh) mark.forEach((m, t) => { if (m === FILL) this.gone[t] = 1; });
     let area = 0;
     const rim = new Set<number>(), lengths: number[] = [];
     this.gone.forEach((yes, t) => {
@@ -668,8 +719,52 @@ class Patch {
         }
       }
     }
+    this.folds(inner, links, area, usual, no, right);
     solve(rows, right);
     order.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = right[k]![i]!; });
+  }
+  /**
+   * With the folds that come in carried on: the skin then bends as they do, and no more than that. Only for what is made anew as a plain skin.
+   */
+  private folds(inner: readonly number[], links: ReadonlyMap<number, ReadonlyMap<number, number>>, area: ReadonlyMap<number, number>, usual: number, no: ReadonlyMap<number, number>, right: Float64Array[]): void {
+    if (!this.fresh) return;
+    const { p } = this, at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], up: Vec3 = [0, 0, 0], middle: Vec3 = [0, 0, 0], rim: [number, number][] = [], still: number[] = [], place = new Map<number, number>(), put = (v: number): number => { let i = place.get(v); if (i === undefined) { place.set(v, (i = still.length)); still.push(v); } return i; };
+    let all = 0;
+    this.faces.forEach((f, i) => {
+      if (!f || this.stays.has(i)) return;
+      const n = this.normal(f), a = Math.hypot(...n) / 2;
+      all += a;
+      for (let k = 0; k < 3; k++) { up[k]! += n[k]!; middle[k]! += (a * (p[3 * f[0] + k]! + p[3 * f[1] + k]! + p[3 * f[2] + k]!)) / 3; }
+      // A side with nothing new across it is one of the rim.
+      for (let k = 0; k < 3; k++) { const a = f[k]!, b = f[(k + 1) % 3]!; if (!this.free.has(a) && !this.free.has(b) && !this.sides(a, b)) rim.push([put(a), put(b)]); }
+    });
+    const l = Math.hypot(...up), half = Math.sqrt(all / Math.PI);
+    // Round a corner or a finger there is no one way to look at it from.
+    if (!rim.length || l < 1.4 * all) return;
+    for (let k = 0; k < 3; k++) { up[k]! /= l; middle[k]! /= all; }
+    for (const v of inner) if (!no.has(v)) put(v);
+    for (const v of inner) for (const w of links.get(v)!.keys()) if (!no.has(w)) put(w);
+    const { positions: q, indices: x } = this.part, reach = this.fresh.carry.outShare * half, wide = 2 * half + reach, outside: { at: Vec3; way: Vec3; area: number }[] = [];
+    for (let t = 0; t < this.gone.length; t++) {
+      if (this.gone[t]) continue;
+      const f: [number, number, number] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], m = [0, 1, 2].map((k) => (q[3 * f[0] + k]! + q[3 * f[1] + k]! + q[3 * f[2] + k]!) / 3) as Vec3;
+      if (Math.hypot(m[0] - middle[0], m[1] - middle[1], m[2] - middle[2]) > wide) continue;
+      const n = this.normal(f), a = Math.hypot(...n);
+      if (a > 0) outside.push({ at: m, way: [n[0] / a, n[1] / a, n[2] / a], area: a / 2 });
+    }
+    const fold = carried({ up, middle, half, still: still.map(at), rim, outside }, this.fresh.carry);
+    if (!fold) return;
+    let high = new Map<number, number>(still.map((v, i) => [v, fold.still[i]!]));
+    for (const v of no.keys()) high.set(v, fold.at(at(v)));
+    // Where two folds of different ways meet it may jump.
+    for (let round = 0; round < 3; round++) { const then = new Map(high); for (const v of no.keys()) { let sum = 2 * high.get(v)!, many = 2; for (const w of links.get(v)!.keys()) { sum += high.get(w)!; many++; } then.set(v, sum / many); } high = then; }
+    // How the fold bends at each point, evened out: the small unevenness of the rim is not to run on into the new skin.
+    let bend = new Map(inner.map((v) => { let sum = 0; for (const [w, m] of links.get(v)!) sum += m * (high.get(w)! - high.get(v)!); return [v, sum / Math.max(area.get(v)!, 0.1 * usual)]; }));
+    for (let round = 0; round < this.fresh.carry.evenRounds; round++) { const then = new Map(bend); for (const v of inner) { let sum = 2 * bend.get(v)!, many = 2; for (const w of links.get(v)!.keys()) { const b = bend.get(w); if (b !== undefined) { sum += b; many++; } } then.set(v, sum / many); } bend = then; }
+    for (const v of inner) {
+      const own = [...links.get(v)!], much = usual * bend.get(v)!;
+      for (const [a, m] of [[v, -own.reduce((s, [, w]) => s + w, 0)] as const, ...own]) { const i = no.get(a); if (i !== undefined) for (let k = 0; k < 3; k++) right[k]![i]! += m * much * up[k]!; }
+    }
   }
   /** The free points so that those near each other have near numbers: the equations then stay in a narrow band. */
   private ordered(): number[] {
@@ -691,14 +786,14 @@ class Patch {
     return out;
   }
 
-  result(colours?: Uint8Array | null, keep = false): Local {
+  result(colours?: Uint8Array | null, keep = false, kinds?: ((source: number) => number) | null): Local {
     const { indices: x, source } = this.part, tri: number[] = [], from: number[] = [];
     source.forEach((s, t) => {
       if (this.gone[t]) return;
       tri.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
       from.push(s);
     });
-    const made = this.faces.flatMap((f, i) => (f && !this.stays.has(i) ? [f] : [])), like = keep ? this.kept(made) : this.painted(made, colours);
+    const made = this.faces.flatMap((f, i) => (f && !this.stays.has(i) ? [f] : [])), like = keep ? this.kept(made) : this.painted(made, colours, kinds);
     made.forEach((f, i) => {
       tri.push(...f);
       from.push(madeLike(like[i]!));
@@ -738,8 +833,27 @@ class Patch {
       return old[best]!.s;
     });
   }
+  /** The colour of each face by its number: known for the first `fixed` in `order`, and grown from there. A colour that hardly comes to the edge is none. */
+  private grown(near: number[][], order: number[], fixed: number, of: (i: number) => number): Int32Array {
+    const kind = new Int32Array(near.length).fill(-1), often = new Map<number, number>();
+    for (const i of order.slice(0, fixed)) { kind[i] = of(i); often.set(kind[i]!, (often.get(kind[i]!) ?? 0) + 1); }
+    const all = [...often].filter(([k, n]) => k >= 0 && n >= (this.fresh?.colourShare ?? 0) * fixed).map(([k]) => k), best = new Float64Array(near.length).fill(-1), last = kind.slice();
+    if (!all.length) return kind.fill(0);
+    const free = order.filter((i, h) => h >= fixed || !all.includes(kind[i]!));
+    for (const k of all) {
+      const w = Float64Array.from(kind, (v) => (v === k ? 1 : 0));
+      for (let round = 0; round < 400; round++) for (let h = 0; h < free.length; h++) {
+        const i = free[round % 2 ? free.length - 1 - h : h]!, l = near[i]!;
+        let sum = 0;
+        for (const j of l) sum += w[j]!;
+        if (l.length) w[i] = sum / l.length;
+      }
+      for (const i of free) if (w[i]! > best[i]!) { best[i] = w[i]!; last[i] = k; }
+    }
+    return last;
+  }
   /** For every new face the triangle of the original that it looks like: colours flow in from the surface around it. */
-  private painted(made: [number, number, number][], colours?: Uint8Array | null): number[] {
+  private painted(made: [number, number, number][], colours?: Uint8Array | null, kinds?: ((source: number) => number) | null): number[] {
     const own = this.beside.map((t) => { const s = this.part.source[t]!; return s >= 0 ? s : likeOf(s); }), known = own.filter((s) => s >= 0);
     if (!known.length) return made.map(() => 0);
     if (!colours) return made.map(() => known[0]!);
@@ -760,14 +874,19 @@ class Patch {
       order.push(j);
       for (let k = 0; k < 3; k++) c[3 * j + k] = c[3 * order[h]! + k]!;
     }
+    // Each colour that comes to the edge grows into the skin; a triangle has the one that is strongest there, and takes no part of the others.
+    const kind = kinds && this.grown(near, order, fixed, (i) => kinds(own[i - made.length]!));
+    if (kind) near.forEach((l, i) => { near[i] = l.filter((j) => kind[j] === kind[i]); });
     for (let round = 0; round < 400; round++) for (let h = fixed; h < order.length; h++) {
       const i = order[round % 2 ? fixed + order.length - 1 - h : h]!, l = near[i]!.filter((j) => done[j]);
+      if (!l.length) continue;
       for (let k = 0; k < 3; k++) c[3 * i + k] = l.reduce((s, j) => s + c[3 * j + k]!, 0) / l.length;
     }
     const inks = [...new Map(known.map((s) => [colours.subarray(3 * s, 3 * s + 3).join(), s])).values()];
     return made.map((_, i) => {
       let best = known[0]!, least = Infinity;
       for (const s of inks) {
+        if (kind && kinds(s) !== kind[i]) continue;
         const d = (colours[3 * s]! - c[3 * i]!) ** 2 + (colours[3 * s + 1]! - c[3 * i + 1]!) ** 2 + (colours[3 * s + 2]! - c[3 * i + 2]!) ** 2;
         if (d < least) {
           least = d;

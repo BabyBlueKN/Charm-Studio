@@ -228,7 +228,7 @@ function evenWays(s: Skin, now: ArrayLike<number>): Float32Array {
 /** For tests and for looking into a figure: hears what was found of each larger patch. */
 export interface PatchFacts { rgb: Vec3; host: Vec3; area: number; wide: number; near: number; furthest: number; crease: number; along: number; open: number; pure: boolean; mix: boolean; gone: boolean }
 
-function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (f: PatchFacts) => void): Generator<void, CleanedPart> {
+function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, elsewhere: readonly Vec3[], hear?: (f: PatchFacts) => void): Generator<void, CleanedPart> {
   const n = s.area.length, D = sizes, { colours, lab } = s, now = Uint8Array.from(s.label), all = s.area.reduce((a, b) => a + b, 0), raised: CleanedPart['raised'] = [], own = new Set<number>(), reach = Math.min(D.reachMm, D.reachShare * Math.sqrt(all));
   const shares = new Float64Array(colours.length);
   for (let i = 0; i < n; i++) shares[now[i]!]! += s.area[i]!;
@@ -280,7 +280,8 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   /** Where nothing says whose an area is, it stays so, also once the colours round it are gone. */
   const held = new Uint8Array(n);
   const unsure = (p: Patch): boolean => p.list.reduce((q, i) => q + (held[i] ? s.area[i]! : 0), 0) > 0.5 * p.area;
-  const keep = (p: Patch): void => { own.add(p.label); raised.push({ rgb: p.rgb, areaMm2: p.area, at: [0, 1, 2].map((k) => s.middle[3 * p.first + k]!) as Vec3 }); };
+  const asLeft = (p: Patch): CleanedPart['raised'][number] => ({ rgb: p.rgb, areaMm2: p.area, at: [0, 1, 2].map((k) => s.middle[3 * p.first + k]!) as Vec3 });
+  const keep = (p: Patch): void => { own.add(p.label); raised.push(asLeft(p)); };
   /** What lies behind the blurred rim of a patch, and that rim: a mark that goes takes its own rim along, and never its colour. */
   const behind = (patches: readonly Patch[], which: Int32Array) => {
     const by = new Map<Patch, Set<Patch>>(patches.map((p) => [p, new Set()]));
@@ -397,6 +398,11 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     // What stands out in the colour of the part itself is no piece of another one.
     return { shown, raised: [], colours: [{ rgb: [0, 1, 2].map((k) => rgb[3 * likeOf(best) + k]!) as Vec3, share: 1 }], one, main: best, recolouredMm2 };
   }
+  // At a cut, in the main colour, a little lighter or darker, of a part that did not lie beside it (hair on a collar): it stays, as nothing there says whose it is, and is named.
+  for (const p of left) {
+    if (own.has(p.label) || !kept.has(p.label) || p.label === main || p.near > D.besideMm || p.area < D.leastMm2 || wide(p) < D.leastMm || shaded(p) || itsOwn(p, host(p))) continue;
+    if (elsewhere.some((o) => far(o, p.rgb) <= D.off && far(o, colours[main]!) >= 2 * D.differs)) raised.push(asLeft(p));
+  }
   yield;
   const lend = lender(s, now, colours, mixed, D), shownAs = (i: number): void => { shown[s.of[i]!] = lend(i); recolouredMm2 += s.area[i]!; };
   /** A faint tint of what lay beside the cut, too little to be a colour of its own. */
@@ -410,6 +416,13 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   for (let i = 0; i < n; i++) shares[now[i]!]! += s.area[i]! / all;
   const list = [...kept].sort((a, b) => shares[b]! - shares[a]!).map((k) => ({ rgb: colours[k]!, share: shares[k]! }));
   return { shown: recolouredMm2 ? shown : null, raised, colours: list, one, main: best, recolouredMm2 };
+}
+
+/** The colour a part has on most of its skin. */
+function mainOf({ label, area, colours }: Skin): Vec3 | null {
+  const much = colours.map(() => 0);
+  label.forEach((k, i) => { much[k]! += area[i]!; });
+  return colours[much.indexOf(Math.max(...much))] ?? null;
 }
 
 /** The triangle that shows a colour best: the nearest to it of one plain colour. None in the list: the nearest of the whole skin, so nothing is left without a colour. */
@@ -485,7 +498,7 @@ export function* cleaningColours(parts: readonly Local[], rgb: Uint8Array, mixed
   const skins: Skin[] = [], out: CleanedPart[] = [];
   for (const m of parts) { yield; skins.push(skinOf(m, rgb, sizes)); }
   yield;
-  const beside = besideCuts(skins, sizes);
-  for (const [i, s] of skins.entries()) out.push(s.area.length ? yield* cleaned(s, i, rgb, beside, mixed, sizes, hear && ((f) => hear(i, f))) : { shown: null, raised: [], colours: [], one: false, main: -1, recolouredMm2: 0 });
+  const beside = besideCuts(skins, sizes), mains = skins.map(mainOf);
+  for (const [i, s] of skins.entries()) out.push(s.area.length ? yield* cleaned(s, i, rgb, beside, mixed, sizes, mains.flatMap((c, j) => (j !== i && c ? [c] : [])), hear && ((f) => hear(i, f))) : { shown: null, raised: [], colours: [], one: false, main: -1, recolouredMm2: 0 });
   return out;
 }
