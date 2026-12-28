@@ -24,8 +24,8 @@ const sum = (n: readonly number[]): number => n.reduce((a, b) => a + b, 0);
 const inside = (b: Uint8Array): Record<string, string> => Object.fromEntries(Object.entries(unzipSync(b)).map(([k, v]) => [k, Buffer.from(v).toString('base64')]));
 
 describe('plain shapes in three colours', () => {
-  // Grams of the slicer. The second nozzle has the white filament on the X2D, one after another; with the orange one there it is 307 g.
-  it.each([['N6', true, 113], ['N6', false, 138], ['N2S', true, 268], ['N2S', false, 275]] as const)('%s, one after another: %s, is near %i g', (printerId, inTurn, sliced) => {
+  // Grams of the slicer, sliced on 2026-12-28 from files that say how much is flushed; without that it was 113, 138, 268 and 275 g. The second nozzle has the white filament on the X2D, one after another.
+  it.each([['N6', true, 116], ['N6', false, 154], ['N2S', true, 290], ['N2S', false, 310]] as const)('%s, one after another: %s, is near %i g', (printerId, inTurn, sliced) => {
     const fig = plainShapes(), make = (estimate: boolean) => { const r = buildFigureProject({ title: 'Shapes', catalog: cat, presets, printerId, filaments: fig.filaments, parts: fig.parts, strategy: 'balanced', inTurn, estimate }); if (!r.ok) throw new Error(r.issues[0]!.message); return r; };
     const r = make(true);
     expect(off(sum(r.estimate!.map((e) => e.grams)), sliced)).toBeLessThan(0.12);

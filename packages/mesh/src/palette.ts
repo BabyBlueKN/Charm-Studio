@@ -11,8 +11,18 @@ const ONE = 16;
 /** Less of the surface than this is a speck, not a colour. */
 const SPECK = 0.0005;
 
+/** What is white: at least this light, with at most `grey` colour in it (CIELAB). It never becomes one with what has more than `coloured`: white gloves are not pale blue. */
+export interface Whites { light: number; grey: number; coloured: number; /** From this many colours on, white is not one of those given up for fewer: the white of the eyes is small but counts. */ stays: number }
+
+/**
+ * A small detail, as the yellow middle of a flower: not shade, which lies about in hundreds of specks. Nearly all of it (`solid`) is in its `patches`
+ * largest patches, and it is at least `far` from every other colour there still is. It counts from `least` of the surface on, and is given up only
+ * once no other colour under `under` of the surface is left, so it never costs a large one.
+ */
+export interface Details { least: number; solid: number; patches: number; far: number; under: number }
+
 /** `rgb`: three values per triangle. The colour that covers most comes first. `most`: the smallest ones join the one that looks nearest. */
-export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE): Palette {
+export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE, whites: Whites | null = null, details: Details | null = null): Palette {
   const lab = labOf(rgb), n = rgb.length / 3, bin = new Map<number, number>(), binOf = new Uint32Array(n), w: number[] = [], sum: number[][] = [];
   let all = 0;
   for (let t = 0; t < n; t++) {
@@ -34,24 +44,31 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
   // The largest first: each joins the nearest there is, or starts a colour of its own.
   const groups: { w: number; sum: number[] }[] = [], home = new Uint16Array(w.length);
   const far = (a: { w: number; sum: number[] }, b: { w: number; sum: number[] }): number => Math.hypot(0.5 * (a.sum[0]! / a.w - b.sum[0]! / b.w), a.sum[1]! / a.w - b.sum[1]! / b.w, a.sum[2]! / a.w - b.sum[2]! / b.w);
+  const strong = (g: { w: number; sum: number[] }): number => Math.hypot(g.sum[1]!, g.sum[2]!) / g.w, white = (g: { w: number; sum: number[] }): boolean => !!whites && g.sum[0]! / g.w >= whites.light && strong(g) <= whites.grey;
+  const apart = (a: { w: number; sum: number[] }, b: { w: number; sum: number[] }): boolean => !!whites && ((white(a) && strong(b) > whites.coloured) || (white(b) && strong(a) > whites.coloured));
   const nearest = (a: { w: number; sum: number[] }, list: readonly number[]): number => list.reduce((m, g) => (m < 0 || far(a, groups[g]!) < far(a, groups[m]!) ? g : m), -1);
   const join = (g: number, b: { w: number; sum: number[] }): void => {
     groups[g]!.w += b.w;
     b.sum.forEach((v, k) => { groups[g]!.sum[k]! += v; });
   };
   for (const b of w.map((_, i) => i).filter((i) => w[i]! > 0).sort((i, j) => w[j]! - w[i]! || i - j)) {
-    const me = { w: w[b]!, sum: sum[b]! }, g = nearest(me, groups.map((_, i) => i));
+    const me = { w: w[b]!, sum: sum[b]! }, g = nearest(me, groups.flatMap((o, i) => (apart(me, o) ? [] : [i])));
     if (g >= 0 && far(me, groups[g]!) < one) join(home[b] = g, me);
     else {
       home[b] = groups.length;
       groups.push({ w: me.w, sum: me.sum.slice() });
     }
   }
+  const solid = details ? solidOf(mesh, Uint16Array.from(binOf, (b) => home[b]!), groups.map((g) => g.w), all, details) : null;
+  const detail = (g: number, among: readonly number[]): boolean => !!solid?.[g] && far(groups[g]!, groups[nearest(groups[g]!, among.filter((o) => o !== g))]!) >= details!.far;
   const to = groups.map((_, i) => i);
   let left = to.slice();
   for (;;) {
-    const least = left.reduce((m, g) => (groups[g]!.w < groups[m]!.w ? g : m), left[0] ?? 0);
-    if (left.length < 2 || (left.length <= most && groups[least]!.w >= SPECK * all)) break;
+    if (left.length < 2) break;
+    const kept = left.filter((g) => detail(g, left)), speck = (g: number): boolean => groups[g]!.w < SPECK * all && !kept.includes(g);
+    const free = whites && most >= whites.stays ? left.filter((g) => !white(groups[g]!) || speck(g)) : left, small = kept.length ? free.filter((g) => !kept.includes(g) && groups[g]!.w < details!.under * all) : [];
+    const gives = small.length ? small : free.length ? free : left, least = gives.reduce((m, g) => (groups[g]!.w < groups[m]!.w ? g : m), gives[0]!);
+    if (left.length <= most && !speck(least)) break;
     left = left.filter((g) => g !== least);
     // It goes along without changing the colour it goes to.
     to[least] = nearest(groups[least]!, left);
@@ -64,6 +81,25 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
     area[of[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
   }
   return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of };
+}
+
+/** Which colours lie in a few patches, and are neither too small to count nor so large that they need no care. */
+function solidOf(mesh: TriMesh, of: Uint16Array, areas: readonly number[], all: number, { least, solid, patches, under }: Details): boolean[] {
+  const asked = areas.map((a) => a >= least * all && a < under * all);
+  if (!asked.some(Boolean)) return asked;
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), seen = new Uint8Array(of.length), found = areas.map(() => [] as number[]);
+  for (let t = 0; t < of.length; t++) {
+    if (seen[t] || !asked[of[t]!]) continue;
+    const list = [t];
+    let area = 0;
+    seen[t] = 1;
+    for (const q of list) {
+      area += triangleArea(mesh.positions, mesh.indices, q);
+      for (let k = 0; k < 3; k++) { const o = near[3 * q + k]!; if (o >= 0 && !seen[o] && of[o] === of[t]) { seen[o] = 1; list.push(o); } }
+    }
+    found[of[t]!]!.push(area);
+  }
+  return asked.map((a, g) => a && found[g]!.sort((x, y) => y - x).slice(0, patches).reduce((x, y) => x + y, 0) >= solid * areas[g]!);
 }
 
 /** How much of a part has each colour, as shares of its surface without its cut faces. `like`: the triangle of the model that each one comes from or looks like, or less than 0. */
