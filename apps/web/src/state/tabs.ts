@@ -113,8 +113,9 @@ function park(): void {
   if (doc.project.rootIds.length) {
     // A design that came from a file is not in My designs yet, and a reload brings tabs back from there.
     // Nor is a copied browser tab.
+    const copied = !!kept.link?.copy && kept.safe === doc.project;
     if (!kept.link || kept.link.copy) kept.safe = null;
-    void keepState(kept, doc.project).then(saveTabs);
+    void keepState(kept, doc.project, copied && 'aside').then(saveTabs);
   }
   parked.set(active, { doc, kept, selection, side, fileName, file: linkedFile(), dirty, camera: viewportRef.current?.cameraView() ?? null, placing: placingNow() });
 }
@@ -278,7 +279,7 @@ export const openProjects = (): Project[] => [docStore.project, ...[...parked.va
  * Another state of the same design is open here, or waits to be brought back: this one gets an id of its own. What there is no room for in the
  * database is stored by window and project, so under one id the later written of the two would take the place of the other.
  */
-export const withOwnId = (p: Project): Project => ([...openProjects(), useApp.getState().recovery?.project].some((o) => o?.id === p.id && o.rootIds.length) ? { ...p, id: newId() } : p);
+export const withOwnId = (p: Project): Project => ([...openProjects(), useApp.getState().recovery?.project].some((o) => o?.id === p.id && o.rootIds.length) || storage.hasLeft(p.id) ? { ...p, id: newId() } : p);
 
 /** The open tab that has this design of My designs. */
 export function tabOfDesign(id: string): number | null {

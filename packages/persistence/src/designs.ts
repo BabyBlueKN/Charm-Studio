@@ -19,6 +19,8 @@ export interface KeptLink {
   step?: number;
   /** Of a copied browser tab that did not change yet. `id` is then the entry it gets with its first change: that of the original is never its own. */
   copy?: true;
+  /** Of such a copy: the entry that had all of it when it was copied. Missing when the original had changes that were in no entry yet. */
+  of?: string;
 }
 
 /** What a design looks like in the list. Pictures are SVG path data or a small image, never markup. */
@@ -135,11 +137,14 @@ export class DesignLibrary {
     await tx.done;
   }
 
-  /** A design from the folder, checked first. One that has changes here that were not copied yet stays as it is. */
-  async take(card: DesignCard, text: string): Promise<void> {
+  /**
+   * A design from the folder, checked first. One that has changes here that were not copied yet stays as it is. `had`: the version that was here when
+   * it was asked for, null for none. When another is here by now, a newer one came meanwhile, or it was deleted: then this answer is too late.
+   */
+  async take(card: DesignCard, text: string, had: string | null): Promise<void> {
     const clean = serializeProject(parseProject(text));
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), now = await tx.objectStore('cards').get(card.id);
-    if (!now || now.version === now.copied) await Promise.all([
+    if ((now?.version ?? null) === had && (!now || now.version === now.copied)) await Promise.all([
       tx.objectStore('cards').put({ ...card, copied: card.version }),
       tx.objectStore('data').put({ id: card.id, text: clean }),
     ]);
@@ -166,6 +171,11 @@ export class DesignLibrary {
   async follow(link: KeptLink): Promise<KeptLink> {
     for (const c of await this.list()) for (const w of c.was ?? []) if (w.id === link.id && w.version === link.version) return { ...link, id: c.id, version: w.as };
     return link;
+  }
+
+  /** Whether the entry a copied tab came from was deleted since. One that moved apart is still there. False when it is not known which that was. */
+  async originalGone({ of }: KeptLink): Promise<boolean> {
+    return of !== undefined && !(await this.list()).some((c) => c.id === of || c.was?.some((w) => w.id === of));
   }
 
   /** Deleted on the other device: gone here too, unless it has changes that were never copied. */
