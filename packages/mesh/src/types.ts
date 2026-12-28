@@ -64,6 +64,8 @@ export class MeshError extends Error {
   constructor(
     readonly code: MeshErrorCode,
     message: string,
+    /** Where on the model, when one place is to blame. */
+    readonly at?: Vec3,
   ) {
     super(message);
     this.name = 'MeshError';

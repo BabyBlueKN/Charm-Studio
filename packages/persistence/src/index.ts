@@ -8,6 +8,7 @@ export * from './designs';
 export * from './models';
 export * from './shapes';
 export * from './results';
+export * from './inventory';
 
 /**
  * Local-first storage with one autosave record per browser tab.

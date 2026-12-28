@@ -2,12 +2,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { commands, joinedSet, sideOf, type PartSupport, type StrategyKind } from '@charm-studio/document';
-import { fileInUse, fitting, NO_CHANGES } from '@charm-studio/printopt';
+import { fileInUse, fileRules, fitting, NO_CHANGES } from '@charm-studio/printopt';
 import { EXPORT_QUALITIES, type ExportQuality } from '../printing/exportQuality';
 import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
 import { designSubject, fixedIds, holdsCookieParts } from '../printing/ownPrint';
 import { putPiece } from '../printing/purgePlaces';
-import { arrangeAll, exportBambu, planFor, runPrinting, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
+import { arrangeAll, checkProject, exportBambu, planFor, runPrinting, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PrintCost } from '../export/shownPart';
 import { usePieceShape } from '../split/plates';
@@ -34,6 +34,7 @@ import type { ShownPiece } from './plates';
 import { printColourWith, useDesignPrint } from './designSource';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
+import { fileRinse, rinseStops } from '../printing/contact';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
 import { useBase, type SettingsHost } from './SettingRows';
 
@@ -49,6 +50,9 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const profile = useMemo(() => (shapes || handlesOnly ? null : planFor(inFile ? project : withoutExtras(project), results, catalog, NO_CHANGES)), [project, results, catalog, quality, order, inFile, shapes, handlesOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = useBase(profile, fixed), wanted = useMemo(() => (inFile ? changes : changesOf(project, changes)), [project, changes, inFile]), own = useMemo(() => (known.plan ? fitting(wanted, known.plan.machinePreset, known.process) : wanted), [wanted, known]);
   const host: SettingsHost = { ...known, own, wanted, disabled: exporting, change: (part, key, value) => void runPrinting('Print setting', () => changeDesign(part, key, value, inFile)), setAll: (next) => void runPrinting('Print settings', () => setDesignChanges(next, inFile)) };
+  // Of an opened file with the changes made here, by the same rules as the saved one.
+  const rules = useMemo(() => (inFile && catalog && rep.plan?.ok && rep.plan.plan.fromFile ? fileRules(project, rep.plan.plan, checkProject(project, results, catalog).plateOf) : null), [inFile, catalog, rep, project, results]);
+  const rinsing = rules ? fileRinse(rules.rinse, plates.shown.plates.map((p) => p.plate - 1)) : rinseStops(plates.shown.plates, (n) => project.printing.filaments[n - 1]?.type);
   const { costs, now: takes } = useDesignCosts(catalog, wait === null, sliced.none === undefined ? sliced.of : null), shape = usePieceShape((s) => s.shape), strategy = project.printing.optimisation.strategy;
   const subject = designSubject(project), needs = useNeeds(takes, subject);
   // Handles and locks keep the brim of their standard. Their first layer was settled there.
@@ -109,8 +113,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         </Group>
       )}
       <Group title="Order and support">
-        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
-        {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
+        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} stops={rinsing} />} />
+        {settable && supported !== null && supported !== 'off' && <SupportRows h={host} back={!!rules?.stuck.size} />}
       </Group>
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}
       {settable && <SettingGroups h={host} parts={settableNodes(project, fixed).filter((n) => !known.plan?.fromFile?.partOf.some((pair) => pair.includes(n.id))).map((n) => ({ id: n.id, name: n.name }))} />}
