@@ -65,4 +65,7 @@ it.each([true, false])('two long gloves that meet in front of the body are glove
   });
   const names = nameParts(mesh, parts, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, parts, [0, -1, 0]), sure: [] });
   expect(names.slice(5)).toEqual(meet ? ['Left glove', 'Right glove'] : ['Left sleeve', 'Right sleeve']);
+  // With bare arms below them they are sleeves, also when they meet in front.
+  const arms = { ...parts[5]!, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, 'arms'))), colour: 1, beside: new Map([[5, 9], [6, 9]]), areaMm2: 300 }, over = parts.map((q, i) => (i > 4 ? { ...q, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, i === 5 ? 'sleeve left' : 'sleeve right'))), beside: new Map([...q.beside, [11 - i, 9], [7, 9]]) } : q)), all = [...over, arms];
+  expect(nameParts(mesh, all, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, all, [0, -1, 0]), sure: [] }).slice(5, 7)).toEqual(['Left sleeve', 'Right sleeve']);
 });
