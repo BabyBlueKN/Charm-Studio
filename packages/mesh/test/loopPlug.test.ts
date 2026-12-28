@@ -190,6 +190,32 @@ describe('why a loop cannot be cut', () => {
     }
   });
 
+  it('takes out a small ring where two dots lie almost on each other, and cuts the rest as drawn', () => {
+    const model = post(12), at = (angle: number, z: number): Vec3 => [12 * Math.cos(angle), 12 * Math.sin(angle), z];
+    // Not flat, and at one place the line runs back a little before it goes on.
+    const wave = (a: number): number => 2.5 * Math.sin(2 * a), loop: Vec3[] = [];
+    for (let i = 0; i < 90; i++) {
+      const a = (2 * Math.PI * i) / 90;
+      loop.push(at(a, wave(a)));
+      if (i === 30) loop.push(at(a + 0.12, wave(a) + 0.5), at(a + 0.02, wave(a) + 1));
+    }
+    const plan = planOf(model, loop);
+    expect(plan.flat).toBe(false);
+    expect(plan.areaMm2).toBeCloseTo(Math.PI * 144, -1);
+    sound(model, cutOf(plan, null));
+  });
+
+  it('finds a slanted way off for a line that winds round an edge and crosses itself seen straight on', () => {
+    const model = post(12, 90), R = 12, path: [number, number][] = [];
+    // Round the post, up while it runs back 3 mm of its way: straight on, that lies over what is already drawn.
+    const round = 2 * Math.PI * R, turns: [number, number][] = [[0, -5], [4, -2], [1, 2], [5, 5], [round / 2, 0], [round, -5]];
+    for (let k = 0; k + 1 < turns.length; k++) { const [s0, h0] = turns[k]!, [s1, h1] = turns[k + 1]!, n = Math.ceil(Math.hypot(s1 - s0, h1 - h0) / 0.8); for (let i = 0; i < n; i++) path.push([s0 + ((s1 - s0) * i) / n, h0 + ((h1 - h0) * i) / n]); }
+    const plan = planOf(model, path.map(([s, h]): Vec3 => [R * Math.cos(s / R), R * Math.sin(s / R), h]));
+    expect(plan.flat).toBe(false);
+    expect(Math.abs(plan.way[2])).toBeLessThan(0.98);
+    sound(model, cutOf(plan, null));
+  });
+
   it('says how large a plug may be where the wall would be too thin', () => {
     const model = meshOf(engine.Manifold.cube([40, 6.5, 40], true).refineToLength(3)), plan = planOf(model, around(model, [0, 0, 5.3], undefined, 180)), wide = { ...PLUG, coverShare: 0.8 }, why = whyOf(plugPreview(plan, wide));
     expect(why.code).toBe('thin-wall');

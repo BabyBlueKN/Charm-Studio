@@ -75,6 +75,11 @@ export interface LoopPlugSizes extends PlugShape {
   clearMostMm: number;
   /** As much of the part as this share of the cut face may catch on the way. */
   clearShare: number;
+  /** A ring in a line that crosses itself is taken out when it is no longer than this, mm, or this share of the line, whichever is more. */
+  tidyMm: number;
+  tidyShare: number;
+  /** Else ways leaning from the one straight off the face by these angles are tried, along which the line does not cross itself. */
+  untangleDeg: readonly number[];
   /** Where the way straight off the face is not clear, ways leaning from it by these angles are tried, to `ways` sides. */
   tiltsDeg: readonly number[];
   ways: number;
@@ -129,6 +134,8 @@ export interface LoopPlan {
   /** About how large the part is that comes off, mm3; and whether the skin says it is joined to the rest elsewhere as well. Both from the triangles, before any cut. */
   partMm3: number;
   joined: boolean;
+  /** Small rings were taken out of the loop: `seam` is the loop without them. */
+  tidied: boolean;
   /** For this file only. */
   readonly work: object;
 }
@@ -296,6 +303,35 @@ function crossing(p: readonly P2[]): [number, number] | null {
     if ((turn(a, b, c) > 0 !== turn(a, b, e) > 0 && turn(c, e, a) > 0 !== turn(c, e, b) > 0) || Math.min(apart(a, b, c), apart(a, b, e), apart(c, e, a), apart(c, e, b)) < 1e-4) return [i, j];
   }
   return null;
+}
+/**
+ * Takes the small rings out of an outline: where dots lie almost on each other, or the line runs back a little, it goes round a hair's breadth
+ * twice, and that is no fault of the loop. `c`: how high each point lies, `origin`: which point of the loop it was. A ring is only taken out
+ * where it is short and its two strands lie close together in height too. What still crosses is handed back, null when nothing does.
+ */
+function untangle(P: P2[], c: number[], origin: number[], sizes: Pick<LoopPlugSizes, 'tidyMm' | 'tidyShare'>): [number, number] | null {
+  const step = (i: number): number => { const a = P[i % P.length]!, b = P[(i + 1) % P.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+  for (let all = 0;;) {
+    const hit = crossing(P);
+    if (!hit) return null;
+    const n = P.length, [i, j] = hit, whole = P.reduce((s, _, k) => s + step(k), 0), a = P[i]!, b = P[i + 1]!, q = P[j]!, e = P[(j + 1) % n]!;
+    all ||= whole;
+    const det = (b[0] - a[0]) * (e[1] - q[1]) - (b[1] - a[1]) * (e[0] - q[0]), held = (t: number): number => Math.max(0, Math.min(1, t));
+    // How far along each of the two sides they meet; sides that only touch meet at their middles.
+    const s = det ? held(((q[0] - a[0]) * (e[1] - q[1]) - (q[1] - a[1]) * (e[0] - q[0])) / det) : 0.5, t = det ? held(((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / det) : 0.5;
+    const one = c[i]! + s * (c[i + 1]! - c[i]!), two = c[j]! + t * (c[(j + 1) % n]! - c[j]!);
+    let ring = (1 - s) * step(i) + t * step(j);
+    for (let k = i + 1; k < j; k++) ring += step(k);
+    const inner = ring <= whole - ring, short = Math.min(ring, whole - ring);
+    if (short > Math.max(sizes.tidyMm, sizes.tidyShare * all) || Math.abs(one - two) > sizes.tidyMm) return hit;
+    const at: P2 = [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])], high = (one + two) / 2, from = origin[inner ? i : j]!;
+    // The ring lies between the two sides, or it is everything but that.
+    const put = <T,>(list: T[], here: T): void => { if (inner) list.splice(i + 1, j - i, here); else { list.splice(j + 1); list.splice(0, i + 1, here); } };
+    put(P, at); put(c, high); put(origin, from);
+    // The new point must not lie on the one before or after it.
+    for (let k = P.length - 1; k >= 0 && P.length > 3; k--) if (step(k) < SAME_2D_MM) { const gone = (k + 1) % P.length; P.splice(gone, 1); c.splice(gone, 1); origin.splice(gone, 1); }
+    if (P.length <= 3) return crossing(P);
+  }
 }
 /** An outline in `count` even steps. */
 function evenly(p: readonly P2[], count: number): P2[] {
@@ -520,7 +556,7 @@ interface Work {
   areaMm2: number;
   /** The skin of the part that comes off, and of the body what lies over and under the joint with a point at the lowest place of the model. */
   part: TriMesh | null; body: TriMesh | null; bodyDown: Vec3;
-  joined: boolean; partMm3: number;
+  tidied: boolean; joined: boolean; partMm3: number;
   /** Where the part would catch on the body as it goes on: after how many mm, how much of it, and near which point of the seam. */
   catches: { afterMm: number; mm2: number; at: number }[];
 }
@@ -614,14 +650,14 @@ function workFor(skin: Skin, sizes: LoopPlugSizes, count: number, seam: readonly
     else i++;
   }
   if (P.length < 3) throw stop('nothing-inside', 'Seen the way the part comes off, this loop goes round nothing.');
+  const all = P.length, crossed = untangle(P, c, origin, sizes);
   if (areaOf(P) < 0) { P = P.reverse(); c = c.reverse(); origin = origin.reverse(); }
-  const crossed = crossing(P);
   if (crossed) throw stop('crosses-itself', 'This loop crosses itself. Draw it once round the part, without loops in it.', stretchOf([crossed[0], crossed[0] + 1, crossed[1], (crossed[1] + 1) % P.length].map((i) => origin[i]!), count));
-  const areaMm2 = areaOf(P);
+  const areaMm2 = areaOf(P), tidied = P.length < all;
   if (!(areaMm2 >= sizes.leastMm2)) throw stop('nothing-inside', 'This loop goes round too little to cut off.');
 
   const g = Math.max(STEP_MM[0], Math.min(STEP_MM[1], sizes.leastMm / 3, Math.sqrt(areaMm2 / Math.max(50, sizes.nodes)))), lat = latticeFor(P, g), dP = fieldOf(lat, P), nodes = dP.length;
-  const w: Work = { skin, sizes, count, o, u, v, d, P, c, origin, plane: null, rim: null, rimMm: 0, lat, dP, h: new Float64Array(nodes).fill(NaN), lo: new Float64Array(nodes).fill(NaN), hi: new Float64Array(nodes).fill(NaN), disc: null, discH: null, bins: null, areaMm2, part: null, body: null, bodyDown, joined: false, partMm3: 0, catches: [] };
+  const w: Work = { skin, sizes, count, o, u, v, d, P, c, origin, plane: null, rim: null, rimMm: 0, lat, dP, h: new Float64Array(nodes).fill(NaN), lo: new Float64Array(nodes).fill(NaN), hi: new Float64Array(nodes).fill(NaN), disc: null, discH: null, bins: null, areaMm2, part: null, body: null, bodyDown, tidied, joined: false, partMm3: 0, catches: [] };
   const inner = Uint8Array.from(dP, (q) => Number(q >= KEEP * g));
   let low = Infinity;
   for (let i = 0; i < p.length; i += 3) low = Math.min(low, (p[i]! - o[0]) * d[0] + (p[i + 1]! - o[1]) * d[1] + (p[i + 2]! - o[2]) * d[2]);
@@ -863,21 +899,44 @@ export function loopPlan(mesh: TriMesh, loop: readonly Vec3[], sizes: LoopPlugSi
     }
     const attempt = (way: Vec3): Work => workFor(skin, sizes, loop.length, seam, seamOrigin, way, face && (dot(face, way) < 0 ? (face.map((q) => -q) as Vec3) : face), bodyDown);
     const n = across0.normal, back = n.map((q) => -q) as Vec3;
+    // A way that leans from another one to one of `ways` sides.
+    const leaning = (from: Vec3, tilt: number, k: number): Vec3 => {
+      const [t1, t2] = across(from), t = (tilt * Math.PI) / 180, f = (2 * Math.PI * k) / sizes.ways;
+      return unit(along(along(from.map((q) => q * Math.cos(t)) as Vec3, Math.sin(t) * Math.cos(f), t1), Math.sin(t) * Math.sin(f), t2));
+    };
+    // A line that winds round an edge can cross itself seen straight on, and not when seen from a little aside: the part comes off that way then.
+    const straightOr = (way: Vec3): Work => {
+      try { return attempt(way); } catch (e) {
+        if (!(e instanceof Stop) || e.why.code !== 'crosses-itself' || face) throw e;
+        const reach = Math.min(sizes.clearMostMm, sizes.heightMm + sizes.clearMm);
+        let best: Work | null = null, least = Infinity;
+        for (const tilt of sizes.untangleDeg) {
+          for (let k = 0; k < sizes.ways; k++) {
+            try {
+              const other = attempt(leaning(way, tilt, k)), mm2 = other.joined ? Infinity : caught(other, reach).mm2 / other.areaMm2;
+              if (mm2 < least) [best, least] = [other, mm2];
+            } catch (no) { if (!(no instanceof Stop)) throw no; }
+          }
+          if (least <= sizes.clearShare) break;
+        }
+        if (!best) throw e;
+        return best;
+      }
+    };
     let w: Work;
-    if (more.toward && Math.hypot(...more.toward) > 0) w = attempt(dot(more.toward, n) >= 0 ? n : back);
+    if (more.toward && Math.hypot(...more.toward) > 0) w = straightOr(dot(more.toward, n) >= 0 ? n : back);
     else {
-      w = attempt(n);
+      w = straightOr(n);
       // The smaller of the two comes off.
-      if (!w.joined && w.partMm3 > 0.5 * volume(skin.model)) w = attempt(back);
+      if (!w.joined && w.partMm3 > 0.5 * volume(skin.model)) w = straightOr(back);
     }
     // Where the part would catch going on straight off the face, a way that leans from it is taken: the nearest one that is clear.
     const limit = sizes.clearShare * w.areaMm2, reach = Math.min(sizes.clearMostMm, sizes.heightMm + sizes.clearMm);
     if (!w.joined && caught(w, reach).mm2 > limit) {
-      const [t1, t2] = across(w.d);
+      const from = w.d;
       search: for (const tilt of sizes.tiltsDeg) for (let k = 0; k < sizes.ways; k++) {
-        const t = (tilt * Math.PI) / 180, f = (2 * Math.PI * k) / sizes.ways, way = unit(along(along(w.d.map((q) => q * Math.cos(t)) as Vec3, Math.sin(t) * Math.cos(f), t1), Math.sin(t) * Math.sin(f), t2));
         try {
-          const other = attempt(way);
+          const other = attempt(leaning(from, tilt, k));
           if (!other.joined && caught(other, reach).mm2 <= limit) { w = other; break search; }
         } catch (e) {
           if (!(e instanceof Stop)) throw e;
@@ -885,7 +944,7 @@ export function loopPlan(mesh: TriMesh, loop: readonly Vec3[], sizes: LoopPlugSi
       }
     }
     const { o, u, v, d } = w, normal = dot(n, d) < 0 ? back : n;
-    return { ok: true, way: d, flat: !!w.plane, plane: { normal: w.plane ? normal : d, point: w.plane ? o : across0.point }, unevenMm: across0.unevenMm, seam: w.P.map(([a, b], i): Vec3 => [o[0] + a * u[0] + b * v[0] + w.c[i]! * d[0], o[1] + a * u[1] + b * v[1] + w.c[i]! * d[1], o[2] + a * u[2] + b * v[2] + w.c[i]! * d[2]]), areaMm2: w.areaMm2, partMm3: w.partMm3, joined: w.joined, work: w };
+    return { ok: true, way: d, flat: !!w.plane, plane: { normal: w.plane ? normal : d, point: w.plane ? o : across0.point }, unevenMm: across0.unevenMm, seam: w.P.map(([a, b], i): Vec3 => [o[0] + a * u[0] + b * v[0] + w.c[i]! * d[0], o[1] + a * u[1] + b * v[1] + w.c[i]! * d[1], o[2] + a * u[2] + b * v[2] + w.c[i]! * d[2]]), areaMm2: w.areaMm2, partMm3: w.partMm3, joined: w.joined, tidied: w.tidied, work: w };
   } catch (e) {
     return failed(e);
   }

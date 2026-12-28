@@ -218,6 +218,11 @@ test('around an arm by dots: the first dot closes it, Escape goes back step by s
   await expect(id(page, 'tool-dots')).toHaveText('4 dots');
   await page.keyboard.press('Escape');
   await expect(id(page, 'tool-asks')).toBeVisible();
+  // In the middle of the window, over everything (owner, 2026-12-28), and staying is what Enter does.
+  const asks = (await id(page, 'tool-asks').boundingBox())!, size = page.viewportSize()!;
+  expect(Math.abs(asks.x + asks.width / 2 - size.width / 2)).toBeLessThan(20);
+  expect(Math.abs(asks.y + asks.height / 2 - size.height / 2)).toBeLessThan(60);
+  await expect(id(page, 'tool-stay')).toBeFocused();
   await shot(page, 'L-asks');
   await page.keyboard.press('Escape');
   await expect(id(page, 'tool-asks')).toHaveCount(0);
