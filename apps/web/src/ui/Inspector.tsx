@@ -30,6 +30,8 @@ import { ArtworkSelection, PieceHead } from './ArtworkSelection';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { DesignPieces } from './DesignPieces';
 import { FacePanel } from './FacePanel';
+import { JoinModel } from './JoinModel';
+import { modelIn } from '../state/joinModel';
 import { canBeHole, panelFor } from './panelFor';
 import { PlacementSections } from './Placement';
 import { useLengths } from '../state/units';
@@ -85,10 +87,11 @@ function FullInspector() {
         <h2 className="panel-title">{selection.length} objects selected</h2>
         {size && <p className="readout">Combined size: {L.size(size)}</p>}
         <div className="button-row">
-          <button type="button" className="btn" onClick={() => void A.groupSelection()}>Join</button>
+          {!modelIn(project, selection) && <button type="button" className="btn" onClick={() => void A.groupSelection()}>Join</button>}
           {canBeHole(nodes) && <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>}
           {canBeHole(nodes) && <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>}
         </div>
+        <JoinModel ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />}
         {selection.length === 2 && <MeasureSection count={2} />}
