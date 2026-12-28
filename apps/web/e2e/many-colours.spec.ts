@@ -43,7 +43,9 @@ test('plans hair, face, arms and sleeves by name, lights up the row pointed at, 
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   const list = await names(page);
-  for (const n of ['Hair', 'Face', 'Bodice', 'Left arm', 'Right arm', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
+  for (const n of ['Hair', 'Face', 'Bodice', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
+  // Its hands touch: the arms are one part, with no seam through the bare skin between them.
+  expect(list.filter((n) => /arm/i.test(n))).toEqual(['Arms']);
   expect(new Set(list).size).toBe(list.length);
   expect(list.join()).not.toMatch(/Area|Shell/);
   await expect(id(page, 'plan-list')).not.toContainText('Saves little');
