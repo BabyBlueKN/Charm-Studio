@@ -243,3 +243,60 @@ test('a file opened in the 3D Editor is in the 3D Splitter without opening it ag
   expect(await size(page)).toEqual(full);
   await expect(id(page, 'doc-tab')).toHaveCount(1);
 });
+
+test('a part that is not wanted is deleted: gone from the list, the 3D Editor and after a reload, and Undo brings it back', async ({ page }) => {
+  test.setTimeout(240_000);
+  await openToy(page);
+  // The only part cannot be taken away.
+  await expect(id(page, 'part-delete')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-cut-flat').click();
+  await expect(id(page, 'cut-place').first()).toBeVisible();
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
+  const still = () => expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 }), names = () => id(page, 'model-part').locator('span:first-of-type').allInnerTexts(), sizes = () => id(page, 'part-size').allInnerTexts();
+  await still();
+  const before = await names(), was = await sizes();
+  await id(page, 'part-delete').nth(1).click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await still();
+  // The others are as they were, by name and size.
+  expect(await names()).toEqual([before[0], before[2]]);
+  expect(await sizes()).toEqual([was[0], was[2]]);
+  await expect(page.getByText('Undo brings it back.')).toBeVisible();
+  await shot(page, 'part-deleted');
+  await expect(id(page, 'undo')).toHaveAccessibleName(/Bring the deleted part back/);
+  await id(page, 'undo').click();
+  await expect(id(page, 'model-part')).toHaveCount(3);
+  await still();
+  expect(await names()).toEqual(before);
+  await expect(id(page, 'redo')).toHaveAccessibleName(/Delete the part again/);
+  await id(page, 'redo').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await still();
+  // Two parts in the 3D Editor as well, and still two when one comes back, with no question.
+  await toEditor(page, 2);
+  await toSplitter(page);
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  // Kept: made again from its steps after a reload, without the part.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await id(page, 'tab-splitter').click();
+  if (!(await id(page, 'model-part').first().isVisible().catch(() => false))) await id(page, 'kept-model').first().click({ timeout: 10_000 }).catch(() => undefined);
+  await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
+  await still();
+  expect(await sizes()).toEqual([was[0], was[2]]);
+  // The last but one goes, and what is left is the only part again.
+  // It was hidden: with no list to show it again it comes back by itself.
+  await page.getByRole('button', { name: /^Hide / }).nth(1).click();
+  await id(page, 'part-delete').first().click();
+  await expect(id(page, 'part-delete')).toHaveCount(0);
+  await still();
+  // It can be cut on, and it is what the 3D Editor has.
+  await expect(id(page, 'tool-click')).toBeEnabled({ timeout: 60_000 });
+  await expect(id(page, 'part-delete')).toHaveCount(0);
+  await page.waitForTimeout(1500); // the six small pictures follow
+  await shot(page, 'one-part-left');
+  await toEditor(page, 1);
+});
