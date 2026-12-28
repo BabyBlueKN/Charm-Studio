@@ -26,7 +26,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
 const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
-const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
+const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
 let data: ArrayBuffer;
@@ -51,7 +51,7 @@ async function files(): Promise<Record<string, string>> {
   await saveParts();
   return Object.fromEntries(Object.entries(unzipSync(run.saved[0]!.bytes)).map(([name, b]) => [name, createHash('sha256').update(b).digest('hex').slice(0, 16)]));
 }
-const until = (what: () => boolean) => vi.waitFor(() => { if (!what()) throw new Error(`Not yet: ${JSON.stringify({ step: tool().step, working: tool().working, problem: tool().problem, chosen: tool().picked?.areas })}`); }, { timeout: 60_000, interval: 20 });
+const until = (what: () => boolean) => vi.waitFor(() => { if (!what()) throw new Error(`Not yet: ${JSON.stringify({ step: tool().step, working: tool().working, problem: tool().problem, points: tool().points.map((p) => [p.out, p.size]), strokes: tool().strokes.length, chosen: tool().picked?.areas })}`); }, { timeout: 60_000, interval: 20 });
 const still = () => until(() => canGoOn(tool(), model()));
 /** A click on the arm to the right of the picture, from the front. */
 const clickArm = () => toolSpot('0', [42, -200, 11 + model().now.parts[0]!.min[2] + 28], [0, 1, 0]);
@@ -123,6 +123,70 @@ describe('Click a part', () => {
       expect(await files()).toEqual(made);
     } finally { Object.assign(sizes, was); }
   }, 180_000);
+
+  it('the slider, the brush and what stays behind are each a step of their own, and are taken back one by one', async () => {
+    openTool('click');
+    clickArm();
+    await still();
+    const seen = (): number => tool().picked!.shape!.indices.length, sizes = [seen()], { of, at } = tool().picked!.size!;
+    expect(of).toBeGreaterThan(1);
+    // The slider is dragged over some places and let go: one step.
+    for (const to of [at === 0 ? 1 : 0, at, at === 0 ? 1 : at - 1]) await sizeArea(to);
+    sizeDone();
+    await still();
+    sizes.push(seen());
+    expect(sizes[1]).not.toBe(sizes[0]);
+    // Alt paints off as long as it is held; a stroke on the body beside the arm.
+    setAct('brush');
+    setBrush({ brushMm: 8, settle: false });
+    const low = model().now.parts[0]!.min[2] + 28;
+    expect(toolStroke('0', [12, -200, low], [[0, 1, 0]])).toBe(true);
+    await until(() => tool().strokes.length === 1 && !tool().painting);
+    await still();
+    sizes.push(seen());
+    expect(sizes[2]).toBeGreaterThan(sizes[1]!);
+    setAct('out');
+    // What was painted on cannot be clicked away.
+    toolSpot('0', [12, -200, low], [0, 1, 0]);
+    await until(() => !!tool().problem);
+    expect(tool().problem!.text).toContain('painted that on yourself');
+    toolSpot('0', [-10, -200, low], [0, 1, 0]);
+    await until(() => tool().points.length === 2);
+    await still();
+    expect(takeBackOut()).toBe(true);
+    await until(() => tool().points.length === 1);
+    await still();
+    expect(seen()).toBe(sizes[2]);
+    expect(takeBackOut()).toBe(false);
+    // Back: the right click, the click, the stroke, the slider, the first click.
+    const steps = [2, 1, 1, 1, 0], strokes = [1, 1, 0, 0, 0];
+    for (const [i, points] of steps.entries()) {
+      undoModel();
+      await until(() => tool().points.length === points && tool().strokes.length === strokes[i] && (points === 0 ? !tool().picked : !!tool().picked));
+      await quiet();
+    }
+    expect(toolSteps(tool(), model()).back).toBe(false);
+    for (const size of sizes) { redoModel(); await until(() => tool().picked?.shape?.indices.length === size); }
+  }, 120_000);
+
+  it('makes a part of the plan that waits, by its name, and leaves the plan as it was when it is given up', async () => {
+    const state = { part: '0', groups: [], items: [], most: 12, shown: null, picks: [] } as unknown as NonNullable<ReturnType<typeof model>['plan']>;
+    useModel.setState({ plan: state });
+    openInPlan();
+    expect([tool().kind, model().plan]).toEqual(['click', null]);
+    closeTool();
+    expect(model().plan).toBe(state);
+    openInPlan();
+    clickArm();
+    await still();
+    goOn();
+    await until(() => tool().kind === null);
+    expect(model().plan!.items).toMatchObject([{ on: true, own: true }]);
+    expect(model().plan!.items[0]!.object.length).toBeGreaterThan(3);
+    expect(model().plan!.back).toHaveLength(1);
+    expect(model().now.parts).toHaveLength(1);
+    useModel.setState({ plan: null });
+  }, 120_000);
 
   it('takes clicks, the connector and the line back one by one, and Escape goes one step back', async () => {
     openTool('click');

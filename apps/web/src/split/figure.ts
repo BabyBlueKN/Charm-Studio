@@ -233,8 +233,9 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
     for (let i = 1; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
       const a = facts[i]!, b = facts[j]!;
       if (!free(i) || !free(j) || parts[i]!.kind === 'small' || parts[j]!.kind === 'small' || !mirrored(i, j) || Math.min(Math.abs(a.x), Math.abs(b.x)) < 0.05 * tall || Math.max(a.z, b.z) > f.z || Math.min(a.z, b.z) < facts[0]!.z) continue;
-      // Two that meet in front of the body hold hands: long gloves.
-      const what = byShape && parts[i]!.beside.has(j) && a.y > 0 && b.y > 0 ? 'glove' : 'sleeve';
+      // Two that meet in front of the body hold hands: long gloves. Unless the bare arms come out below them: sleeves off the shoulder.
+      const bare = parts.some((q, k) => k !== face && q.kind !== 'small' && q.colour === skin && (q.beside.has(i) || q.beside.has(j)) && facts[k]!.z < Math.min(a.z, b.z));
+      const what = byShape && !bare && parts[i]!.beside.has(j) && a.y > 0 && b.y > 0 ? 'glove' : 'sleeve';
       for (const k of [i, j]) { names[k] = `${side(k)} ${what}`; sleeves.push(k); }
     }
     // Skin that ends in a sleeve is an arm.

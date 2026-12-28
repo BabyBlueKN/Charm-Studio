@@ -19,3 +19,16 @@ export async function side(page: Page, step: 'ready' | 'cut' | 'join' | 'save', 
     await expect(top).toHaveAttribute('aria-expanded', 'true');
   }
 }
+
+/**
+ * Waits until a plan is cut. Its list goes away as soon as cutting begins, so that is no sign of the end: the button to stop is there for as long as
+ * parts are cut, and what is done to the parts after that shows as busy. Each stage has its own time.
+ */
+export async function planCut(page: Page, timeout = 400_000) {
+  const stop = page.getByTestId('auto-stop'), begun = Date.now();
+  await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 60_000 });
+  await expect(stop).toHaveCount(0, { timeout });
+  const cut = Date.now();
+  await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 200_000 });
+  if (process.env.TIMES) console.log(`cut ${((cut - begun) / 1000).toFixed(1)} s, after it ${((Date.now() - cut) / 1000).toFixed(1)} s`);
+}

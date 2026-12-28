@@ -296,10 +296,13 @@
 .model-side .ready-job > span { display: flex; justify-content: space-between; gap: 8px; }
 .model-side .ready-job small { font-size: var(--fs-xs); }
 .model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
-.model-side .plan-list li { min-height: 40px; gap: 4px; }
+.model-side .plan-list li { min-height: 40px; gap: 2px; }
+.model-side .plan-list .plan-take { margin-right: 4px; }
+.model-side .plan-list .btn.plan-join { padding-inline: 7px; gap: 3px; }
 .model-side .plan-list .plan-name { height: 22px; padding: 0 2px; }
 .model-side .plan-list small { display: block; padding-left: 3px; }
-.model-side .plan-list .plan-take .swatch { width: 18px; height: 18px; }
+.model-side .plan-list small { letter-spacing: -0.02em; }
+.model-side .plan-list .plan-pick .swatch { width: 18px; height: 18px; }
 .model-side .plan-list .icon-btn { width: 28px; height: 28px; }
 .model-side .plan-list li > .help { flex: none; }
 .model-side .taper-row .help { margin-block: -2px; }
@@ -326,14 +329,32 @@
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
 .plan-count { flex-wrap: nowrap; white-space: nowrap; }
 .plan-count output { min-width: 2ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.plan-further { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
-.plan-further select { flex: 1; min-width: 0; min-height: 36px; }
+.plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.plan-group-head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.plan-group .btn { min-height: 32px; white-space: nowrap; }
+.plan-group .hint { margin: 0; }
+.plan-splits { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.plan-splits .btn { min-width: 0; padding-inline: 6px; justify-content: flex-start; font-size: var(--fs-sm); }
+.plan-stays { list-style: none; margin: 0; padding: 0; }
+.plan-stays li { display: flex; align-items: center; gap: 6px; }
+.plan-list .plan-pick { display: inline-flex; margin: 0 -3px; padding: 1px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.plan-list .plan-pick[aria-pressed='true'] { border-color: var(--accent); }
+.plan-list li.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.plan-list .plan-body .swatch { background: rgb(70, 84, 120); }
+.which-parts .segmented { flex: 1; min-width: 0; }
+.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
+.plan-colours ul { list-style: none; margin: 0; padding: 0; }
+.plan-colours li { margin: 0 0 8px; }
+.plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.plan-mixed-area .swatch { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border); }
+.plan-mixed-area small { flex: 1; min-width: 0; }
 .strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 190px; overflow-y: auto; }
 .strays li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
 .strays .check i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
-.touch-area input { flex: 1; min-width: 60px; }
+.touch-area input { flex: 1; min-width: 60px; min-height: 24px; }
 
 /* The colours of a part, as small dots in its row, and the box that keeps them clean. */
 .part-dots { display: inline-flex; align-items: center; gap: 2px; color: var(--text-2); font-style: normal; font-size: var(--fs-xs); }

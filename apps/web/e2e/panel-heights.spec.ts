@@ -9,6 +9,9 @@
  * The Print page likewise: all its settings are in one column, 1190 px in place of 496, and 1352 since "Before you print" (2026-12-24), whose four
  * lines are to be read and so are not folded away; it stands below what is used often. So what is used often has a limit of its own there: how
  * it should print, colours, order and support are in sight without scrolling.
+ *
+ * Cutting in the 3D Splitter went from 357 to 409 px on 2026-12-27: Natural parts or Every colour its own part is the first choice of Split it for
+ * me and decides what is planned, so it is in sight and not folded away. All of it still shows without scrolling, which has a check of its own.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -22,7 +25,7 @@ test.setTimeout(240_000);
 const MEASURED = {
   'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: stamp, all': 1958, 'cookie: cutter, all': 1593, 'cookie: saving': 447,
   'print: a cookie': 1352, 'editor: a box': 790, 'settings: look': 513,
-  'splitter: prepare': 163, 'splitter: cut': 357, 'splitter: a joint': 707, 'splitter: print': 184,
+  'splitter: prepare': 163, 'splitter: cut': 409, 'splitter: a joint': 707, 'splitter: print': 184,
 };
 const id = (page: Page, t: string) => page.getByTestId(t);
 /** The height of all that is in the box, also where it is lower than the box. */
@@ -98,6 +101,7 @@ test('3D Splitter: the four steps', async ({ page }) => {
   await within(page, 'splitter: prepare', '.side-scroll');
   await side(page, 'cut', 'model-auto');
   await within(page, 'splitter: cut', '.side-scroll');
+  expect.soft(await page.locator('.side-scroll').evaluate((e) => e.scrollHeight - e.clientHeight), 'cutting needs no scrolling').toBeLessThanOrEqual(0);
   await side(page, 'join', 'model-pegs');
   await id(page, 'join-all-peg').click();
   await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });

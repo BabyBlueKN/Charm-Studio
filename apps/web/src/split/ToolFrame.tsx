@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X, Brush } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PlugShape } from '@charm-studio/mesh';
@@ -17,9 +17,11 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway } from './cutTool';
 import { toolCut } from './joinView';
+import { PlanSize } from './PlanSize';
 import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
+import { useEvery } from './PlanColours';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
@@ -39,7 +41,7 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
 
 /** The four tools beside the model. `most`: how many parts Split it for me may make. */
 export function SplitToolRail({ most }: { most: number }) {
-  const brushing = useSculpt((t) => t.open), ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open);
+  const brushing = useSculpt((t) => t.open), ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, inPlan = useModel(planTakes) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open);
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
@@ -49,12 +51,12 @@ export function SplitToolRail({ most }: { most: number }) {
     const soon = setTimeout(() => { looked.current = model; lookAhead(); }, 1500);
     return () => clearTimeout(soon);
   }, [ready, model]);
-  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id)); };
+  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of === 'click' && inPlan) return openInPlan(keys); if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
   return (
     <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid="split-rail" hidden={away}>
       {RAIL.map(({ of, name, about, icon: Icon }) => (
         <div className="tool-choice" key={of}>
-          <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>
+          <button type="button" disabled={!ready && !(inPlan && of === 'click')} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>
           <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p>{about}</p></div>
         </div>
       ))}
@@ -90,7 +92,7 @@ export function ToolTop() {
       <button type="button" className="btn" disabled={!!m.busy} title={`${word} (Esc)`} data-testid="tool-back" onClick={() => void cancelTool()}><Icon aria-hidden /> {word}</button>
       <h2>{NAMES[kind]}</h2>
       <ol className="tool-steps" aria-label="Steps">
-        {STEPS[kind].map((name, i) => <li key={name} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><i aria-hidden>{i < at ? <Check /> : i + 1}</i><span>{name}</span></li>)}
+        {(s.plan ? STEPS[kind].slice(0, 1) : STEPS[kind]).map((name, i) => <li key={name} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><i aria-hidden>{i < at ? <Check /> : i + 1}</i><span>{name}</span></li>)}
       </ol>
       <div className="tool-history">
         <button type="button" className="icon-btn" title={tip('Undo', 'undo')} aria-label="Undo" disabled={!back} data-testid="tool-undo" onClick={() => void undoTool()}><Undo2 size={18} /></button>
@@ -116,9 +118,9 @@ function Card({ of, children, help }: { of: PictureOf; children: string; help: R
   );
 }
 /** One of two, side by side. */
-export function Either<T extends string>({ label, value, of, disabled, onChoose, testId }: { label: string; value: T; of: readonly { value: T; name: string; icon?: ReactNode; disabled?: boolean; title?: string }[]; disabled?: boolean; onChoose: (v: T) => void; testId: string }) {
+export function Either<T extends string>({ label, value, of, disabled, onChoose, testId, rows }: { /** One under the other, for whole sentences. */ rows?: boolean; label: string; value: T; of: readonly { value: T; name: string; icon?: ReactNode; disabled?: boolean; title?: string }[]; disabled?: boolean; onChoose: (v: T) => void; testId: string }) {
   return (
-    <div className="tool-either" role="radiogroup" aria-label={label} data-testid={testId}>
+    <div className={`tool-either${rows ? ' rows' : ''}`} role="radiogroup" aria-label={label} data-testid={testId}>
       {of.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} disabled={disabled || o.disabled} title={o.title} data-testid={`${testId}-${o.value}`} onClick={() => { if (value !== o.value) onChoose(o.value); }}>{o.icon}{o.name}</button>)}
     </div>
   );
@@ -129,20 +131,38 @@ function Fold({ title, children, testId }: { title: string; children: ReactNode;
 
 /* ------------------------------------------------------------------ step one */
 
+const ACTS = [
+  { value: 'add', name: 'Click the part you want', icon: <CirclePlus aria-hidden className="is-add" /> },
+  { value: 'brush', name: 'Paint on it, or off it', icon: <Brush aria-hidden /> },
+  { value: 'out', name: 'Click what should stay behind', icon: <CircleMinus aria-hidden className="is-out" />, title: 'Or hold Shift and click' },
+] as const;
 function ChooseClick() {
-  const s = useCutTool(), busy = useModel((m) => !!m.busy), out = leavesOut(s), some = s.points.some((p) => !p.out), areas = s.picked?.areas ?? [], area = areas[0];
-  const name = areas.length === 1 ? area!.name ?? 'This part' : areas.length ? `${areas.length} places` : null;
+  const s = useCutTool(), busy = useModel((m) => !!m.busy), act = actNow(s), some = s.points.some((p) => !p.out), areas = s.picked?.areas ?? [], area = areas[0], { brushRangeMm } = splitterDefaults.planFix;
+  const name = areas.length === 1 ? area!.name ?? 'This part' : areas.length ? `${areas.length} places` : null, size = some ? s.picked?.size : null, at = size ? s.points.reduce((v, p) => (p.out ? v : p.size), undefined as number | undefined) ?? size.at : 0;
   return (
     <>
-      <Card of="click" help={helpLines('What a click would take lights up under the pointer.', 'Another click adds to it. Leave out, or Shift and a click, takes a place away again.', 'A click on a point you put there removes it.', 'Turn the model by dragging, zoom with the wheel.')}>Click what should come off. Click again to add more.</Card>
-      <Either label="What a click does" value={out ? 'out' : 'add'} testId="tool-does" onChoose={(v) => setOut(v === 'out')}
-        of={[{ value: 'add', name: 'Add', icon: <CirclePlus aria-hidden className="is-add" /> }, { value: 'out', name: 'Leave out', icon: <CircleMinus aria-hidden className="is-out" />, disabled: !some, title: 'Or hold Shift and click' }]} />
-      {s.points.length > 0 && (
+      <Card of="click" help={helpLines('What a click would take lights up under the pointer.', 'Smaller and Larger go from groove to groove and from colour to colour. What you painted stays as you painted it.', 'Paint roughly: the edge goes to the groove or the colour line beside your stroke. Hold Alt to paint off.', 'Click what should stay behind only if the edge is still wrong. A right click takes the last such click back.', 'Turn the model by dragging, with the brush by dragging beside it. Zoom with the wheel.')}>{act === 'brush' ? 'Paint over what is missing, or paint off what is too much.' : act === 'out' ? 'Click what does not belong to the part.' : some ? 'Put its edge right, or click more to add it.' : 'Click what should come off.'}</Card>
+      <Either rows label="What the pointer does" value={act} testId="tool-does" disabled={busy} onChoose={setAct} of={ACTS.map((a) => ({ ...a, disabled: a.value === 'out' && !some }))} />
+      {act === 'brush' && (
+        <>
+          <Either label="What a stroke does" value={takesAway(s) ? 'less' : 'more'} testId="tool-paint" disabled={busy} onChoose={(v) => setBrush({ less: v === 'less' })}
+            of={[{ value: 'more', name: 'Paint on', icon: <CirclePlus aria-hidden /> }, { value: 'less', name: 'Paint off', icon: <CircleMinus aria-hidden />, title: 'Or hold Alt' }]} />
+          <NumberField label="Brush size" value={s.brushMm} min={brushRangeMm[0]} max={brushRangeMm[1]} step={0.5} slider={brushRangeMm} disabled={busy} testId="tool-brush" onSlide={(brushMm) => setBrush({ brushMm })} onCommit={(brushMm) => setBrush({ brushMm })} />
+          <label className="check"><input type="checkbox" checked={s.settle} disabled={busy} data-testid="tool-settle" onChange={(e) => setBrush({ settle: e.target.checked })} /> Find the edge beside a stroke</label>
+        </>
+      )}
+      {size && (
+        <label className="touch-area"><span>Area</span><small aria-hidden>Smaller</small>
+          <input type="range" className="cut-slider" min={0} max={size.of - 1} step={1} value={at} disabled={busy} aria-label="How large the part is" aria-valuetext={`${at + 1} of ${size.of}`} data-testid="tool-area" onChange={(e) => void sizeArea(Number(e.target.value))} onPointerUp={sizeDone} onKeyUp={sizeDone} onBlur={sizeDone} />
+          <small aria-hidden>Larger</small></label>
+      )}
+      {s.points.length > 0 && act !== 'brush' && (
         <ul className="tool-points" aria-label="Your clicks" data-testid="tool-points">
           {s.points.map((p, i) => <li key={i}><button type="button" className={p.out ? 'is-out' : 'is-add'} disabled={busy} aria-label={`Take click ${i + 1} away (${p.out ? 'left out' : 'added'})`} title="Take this click away" data-testid={`tool-point-${i}`} onClick={() => removePoint(i)}>{p.out ? <CircleMinus aria-hidden /> : <CirclePlus aria-hidden />}{i + 1}<X aria-hidden /></button></li>)}
         </ul>
       )}
-      <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? 'chosen. Those that touch come off as one piece.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
+      <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? s.plan ? 'chosen, as one part.' : 'chosen. Those that touch come off as one piece.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
+      {s.picked?.box && <p className="tool-line walk-size"><PlanSize box={s.picked.box} testId="tool-size" /></p>}
       {s.names.length > 0 && !some && (
         <label className="tool-named">Or by name
           <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const one = s.names[Number(e.target.value)]; if (one) pickNamed(one); }}>
@@ -278,6 +298,8 @@ export function ToolPanel() {
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Shift') return useCutTool.setState({ shift: e.type === 'keydown' });
+      // Else the browser goes to its menu.
+      if (e.key === 'Alt' && useCutTool.getState().brush) { e.preventDefault(); return useCutTool.setState({ alt: e.type === 'keydown' }); }
       if (e.type === 'keydown' && (e.key === 'Tab' || e.key.startsWith('Arrow'))) useCutTool.setState({ keys: true });
       const t = e.target as HTMLElement | null;
       if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || t?.matches('input:not([type="checkbox"], [type="range"]), textarea, select, button, summary, a') || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
@@ -287,14 +309,14 @@ export function ToolPanel() {
       e.stopImmediatePropagation();
       if (!e.repeat) { if (e.key === 'Enter') goOn(); else removePoint(now.points.length - 1); }
     };
-    const away = (): void => useCutTool.setState({ shift: false }), mouse = (): void => useCutTool.setState({ keys: false });
+    const away = (): void => useCutTool.setState({ shift: false, alt: false }), mouse = (): void => useCutTool.setState({ keys: false });
     window.addEventListener('pointerdown', mouse, true);
     window.addEventListener('keydown', key, true);
     window.addEventListener('keyup', key, true);
     window.addEventListener('blur', away);
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true); window.removeEventListener('blur', away); window.removeEventListener('pointerdown', mouse, true); };
   }, []);
-  const [Icon, word] = s.step === 'done' ? [CirclePlus, 'Take off another'] as const : s.step === 'check' ? [Scissors, kind === 'straight' ? 'Cut here' : 'Cut it off'] as const : [Check, kind === 'draw' ? 'Close the line' : 'Check the cut'] as const;
+  const [Icon, word] = s.step === 'done' ? [CirclePlus, 'Take off another'] as const : s.step === 'check' ? [Scissors, kind === 'straight' ? 'Cut here' : 'Cut it off'] as const : [Check, kind === 'draw' ? 'Close the line' : s.plan ? 'Make it a part' : 'Check the cut'] as const;
   return (
     <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
       <div className="tool-body">
@@ -350,14 +372,23 @@ function roundOf(line: Vec3[]): { middle: Vec3; radiusMm: number } {
   return { middle, radiusMm: Math.max(...line.map((p) => Math.hypot(...p.map((v, k) => v - middle[k]!)))) };
 }
 export function useToolView(view: RefObject<PartsView | null>): void {
-  const { kind, step, part, points, picked, hover, problem, area } = useCutTool(), edge = step === 'check' && !!area, plane = useModel((s) => s.plane), selected = useModel((s) => s.selected), clicking = kind === 'click' && step === 'choose';
+  const { kind, step, part, points, picked, hover, problem, area, brush, brushMm, less, alt, painting } = useCutTool(), edge = step === 'check' && !!area, plane = useModel((s) => s.plane), selected = useModel((s) => s.selected), clicking = kind === 'click' && step === 'choose';
   useEffect(() => {
-    if (!clicking) return;
+    if (!clicking || brush) return;
     const v = view.current;
     v?.setChoosing(true);
     v?.setHovering(true);
     return () => { v?.setChoosing(false); v?.setHovering(false); };
-  }, [clicking, view]);
+  }, [clicking, brush, view]);
+  const brushes = clicking && brush, away = takesAway({ less, alt });
+  useEffect(() => {
+    if (!brushes) return;
+    const v = view.current;
+    if (v) v.brushMost = splitterDefaults.heal.strokeMost;
+    return () => v?.setBrush(null);
+  }, [brushes, view]);
+  useEffect(() => { if (brushes) view.current?.setBrush(brushMm, away ? '#c2255c' : '#1a8f49'); }, [brushes, brushMm, away, view]);
+  useEffect(() => { if (!painting) view.current?.endBrush(); }, [painting, view]);
   const shape = clicking ? picked?.shape ?? null : edge ? area.shape : null;
   useEffect(() => {
     if (!clicking && !edge) return;

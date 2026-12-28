@@ -13,7 +13,7 @@ import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
@@ -33,7 +33,7 @@ import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
-import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
+import { removePoint, toolHover, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
 import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { sculptStroke, useSculpt } from './sculpt';
@@ -138,8 +138,8 @@ function Steps() {
 function View() {
   const host = useRef<HTMLDivElement>(null), aside = useRef<string[]>([]), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brushed = useSculpt((t) => (t.was ? null : t.shape));
+  const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit, picksParts = choosesParts(plan);
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose' && !s.brush), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brushed = useSculpt((t) => (t.was ? null : t.shape));
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -149,14 +149,15 @@ function View() {
           // A click on a peg or a magnet (the parts apart) chooses its joint, to change it by hand.
           const j = useModel.getState().joined, peg = id && (j?.pegs.find((p) => p.id === id) ?? j?.discs.find((d) => d.id === id));
           if (peg) return pickPegJoint(jointKey(...peg.between));
-          if (quickShown(useModel.getState())) return; // nothing of a preview can be chosen
+          if (quickShown(useModel.getState())) return; // its pieces are no parts yet: they are chosen in `planSpot`
           if (id || useModel.getState().now.parts.length > 1) selectPart(id);
         },
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!walkSpot(from, way, quickPieceOf(id)) && !touchSpot(from, way) && !freeSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (id, eye, ways) => { if (!walkStroke(eye, ways, quickPieceOf(id))) touchStroke(eye, ways); },
+        onSpot: (id, from, way, more) => { if (!planSpot(id, from, way, more, quickPieceOf(id)) && !walkSpot(from, way, quickPieceOf(id)) && !touchSpot(from, way) && !freeSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onBrush: (id, eye, ways) => { if (!toolStroke(id, eye, ways) && !walkStroke(eye, ways, quickPieceOf(id))) touchStroke(eye, ways); },
+        onTakeBack: () => void takeBackOut(),
         onBrushLive: (_, eye, ways, when) => sculptStroke(eye, ways, when),
         onHover: (id, from, way) => { if (!touchHover(id, from, way) && !freeHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
@@ -165,7 +166,8 @@ function View() {
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,
-        onStroke: (id, eye, ways) => void divideAlong(id, eye, ways),
+        onSpotMissed: (more) => { if (!more && choosesParts(useModel.getState().plan)) choosePlanItem(null); },
+        onStroke: (id, eye, ways) => { if (!planLine(eye, ways)) void divideAlong(id, eye, ways); },
         onStrokeMissed: strokeMissed,
         onLine: (line) => {
           const key = useModel.getState().selected;
@@ -201,7 +203,7 @@ function View() {
   useEffect(() => { aside.current = away.filter((k) => !byHand.includes(k)); }, [away, byHand]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
   const made = useClean((c) => c.made), clean = useModel((s) => cleanShapes(s, made));
-  const quick = useModel(quickShown), lit = useModel((s) => (s.plan?.walk ?? '') + (s.plan?.litAt ?? '')), soFar = useModel((s) => s.cutSoFar);
+  const quick = useModel(quickShown), lit = useModel((s) => `${s.plan?.walk ?? ''} ${s.plan?.litAt ?? ''} ${s.plan?.chosen?.join() ?? ''}`), soFar = useModel((s) => s.cutSoFar);
   const items = useMemo((): PartItem[] => {
     // The quick preview of a plan stands in the place of its part; the other parts of the model stay.
     if (quick) {
@@ -265,8 +267,9 @@ function View() {
     if (fault) view.current?.showPlace(fault.place.id, fault.look);
   }, [tried]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
-  useEffect(() => view.current?.setChoosing(clicking), [clicking]);
-  useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing, LINE_MOST), [around, dividing]);
+  // Choosing parts of a plan does not take the keyboard away from the list.
+  useEffect(() => view.current?.setChoosing(clicking || picksParts, clicking), [clicking, picksParts]);
+  useEffect(() => view.current?.setLooping(!!around || !!dividing || !!plan?.line, !!dividing || !!plan?.line, LINE_MOST, !!plan?.line), [around, dividing, plan?.line]);
   useEffect(() => view.current?.setDotting(!!dots), [dots]);
   // The line of a planned cut may lie on the far side.
   useEffect(() => {
@@ -295,7 +298,7 @@ function View() {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [!!dots]); // eslint-disable-line react-hooks/exhaustive-deps
-  const planNow = quick ? null : plan && (plan.lit ?? plan.shown), planShown = planNow && { ...planNow, picks: [] };
+  const planNow = quick ? null : plan && planSeen(plan), planShown = planNow && { ...planNow, picks: [] };
   useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, planNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another size or way up: show all of it again.
   useEffect(() => {

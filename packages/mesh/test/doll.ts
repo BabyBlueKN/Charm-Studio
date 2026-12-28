@@ -30,7 +30,7 @@ function noise(p: Vec3, size: number, seed: number): number {
 }
 
 /** `shoulders`: bare ones, in one skin with neck and face. `edgeMm`: how fine it is. `raggedMm`: how far a colour runs over its border; `patches`: how many spots of a wrong colour. */
-export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false, apart = false, shoulders = false } = {}): Doll {
+export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false, gem = false, apart = false, shoulders = false } = {}): Doll {
   const L = LOOKS[look], shapes: { part: DollPart; f: Inside; lo: Vec3; hi: Vec3 }[] = [], H = L.head, hz = L.headZ + (shoulders ? 7 : 0), w = L.waistZ, top = w + 2.1 * L.bodice;
   const ball = (c: Vec3, r: Vec3): Inside => { const least = Math.min(...r); return (p) => least * (1 - Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])); };
   const rod = (a: Vec3, b: Vec3, r: number, r2 = r): Inside => { const d = [0, 1, 2].map((k) => b[k]! - a[k]!), l = d.reduce((q, v) => q + v * v, 0); return (p) => { const t = Math.max(0, Math.min(1, d.reduce((q, v, k) => q + v * (p[k]! - a[k]!), 0) / l)); return r + t * (r2 - r) - Math.hypot(...p.map((v, k) => v - a[k]! - t * d[k]!)); }; };
@@ -75,6 +75,8 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
   }
   // Eight small things round the skirt at one height: taking one of them off saves no change of colour while the others stay.
   if (buttons) for (let k = 0; k < 8; k++) { const t = ((k + 0.5) * Math.PI) / 4, r = L.skirt * 0.93, c: Vec3 = [r * Math.cos(t), r * Math.sin(t), w * 0.3]; add('flower', ball(c, [3, 3, 3]), ...near_(c, 3)); }
+  // One round thing set flat into the back of the hair, a crease all round it.
+  if (gem) { const c: Vec3 = [0, 2 + H * 1.16, hz + 1.5]; add('flower', (p) => Math.min(5 - Math.hypot(p[0] - c[0], p[2] - c[2]), 1 - Math.abs(Math.hypot(p[0], p[1] - 2, p[2] - c[2]) - H * 1.16)), ...near_(c, 5)); }
   const box = { min: [0, 1, 2].map((k) => (k === 2 ? 0 : Math.min(...shapes.map((q) => q.lo[k]!)) - 1.137 - 0.071 * k)) as Vec3, max: [0, 1, 2].map((k) => Math.max(...shapes.map((q) => q.hi[k]!)) + 1) as Vec3 };
   /** The shape a place lies deepest in, or nearest to. */
   const deepest = (p: Vec3): { part: DollPart; f: number } => {

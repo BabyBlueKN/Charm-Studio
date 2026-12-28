@@ -63,6 +63,7 @@ export { cutStanding, type ClawSizes } from './claw';
 export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } from './clawRow';
 export { clearRim, type ClearRim, type ClearRimSizes } from './clearRim';
 export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from './pickPart';
+export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './pickArea';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
@@ -88,7 +89,7 @@ export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, ty
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
-export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes } from './planFix';
+export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes, settleStroke } from './planFix';
 export { TriTree } from './tree';
 export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';

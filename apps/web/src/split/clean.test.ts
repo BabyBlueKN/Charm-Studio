@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, colourName, connectorLine, cutUnits, groupWords, holdsItself, skippedWords, unitsOf } from './clean';
+import { cleanWords, colourName, connectorLine, cutUnits, ownSeats, groupWords, holdsItself, skippedWords, unitsOf } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -99,4 +99,12 @@ describe('the review of a split by colour', () => {
     expect(say(1, { leave: [], joins: [[2, 4]] })).toBe('The joined part (green and the small things of several colours) could not be cut out, so it stays with the rest: It is too thin.');
     expect(cutUnits(groups, { leave: [2], joins: [[1, 3]] }).map((u) => u.members)).toEqual([[1, 3], [4]]);
   });
+});
+
+it('holds a part by its own connector on what it was cut out of, and on nothing that came off before or was cut out of it', () => {
+  // A flower off first, then the hair with a peg, then a ribbon out of the hair; the body was made smooth since.
+  const flower = { key: '0.1' }, sits = { as: '0.2.1', from: '0.2' }, hair = { key: '0.2.1', sits }, body = { key: '0.2.2.1' }, ribbon = { key: '0.2.1.1' }, rest = { key: '0.2.1.2', sits };
+  expect(ownSeats([flower, hair, body])).toEqual([['0.2.1', '0.2.2.1']]);
+  expect(ownSeats([flower, ribbon, rest, body])).toEqual([['0.2.1.2', '0.2.2.1']]);
+  expect(ownSeats([flower, body])).toEqual([]);
 });

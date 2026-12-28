@@ -21,13 +21,16 @@ import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
-import { touchSizes, HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { touchSizes, HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor, ROUND, THIN } from './recipe';
 import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
-import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
+import { PLAN_TINTS, planShape, type PlanShown as ShownPlan, maskOf, near } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
-import { planAt, planFurther, type HadPart, type Levels, type ShapeItem, type ShapePlan } from './shapeLevels';
+import { acrossObjects, Apart, byColour, groupObjects, ungroupObjects, type ByColour } from './groupJob';
+import { knowGroup, mixedIn, planAt, planFurther, planTake, type HadPart, type Levels, type MixedArea, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { fitsStanding } from '@charm-studio/mesh';
-import { shapeFigure } from './shapePlan';
+import { shapeFigure, type ShapeFigure } from './shapePlan';
+import { everyColour } from './everyColour';
+import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
@@ -43,7 +46,7 @@ import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
-import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
@@ -142,7 +145,7 @@ export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[num
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
+export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; /** The joints that a connector made with the cut holds (`ownSeats`). */ seats?: [string, string][] }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
@@ -156,7 +159,8 @@ let checking: object | null = null;
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all }: ChosenJoints): ByHand => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, seats }: ChosenJoints): ByHand => ({
+  ...(seats && { seats: seats.map(([a, b]): [number, number] => [keys.indexOf(a), keys.indexOf(b)]) }),
   ...(shape && { shape }),
   ...(all && { all }),
   ...(layout !== undefined && { layout }),
@@ -397,7 +401,16 @@ async function paintOf(): Promise<{ paint: ReadyPaint | null; lost: boolean }> {
 /** Models whose colours were fixed: a plan goes by the colours as they came (`liesUpon`). */
 const fixed = new WeakSet<Mesh>();
 /** The last plan by shape and colour, for more or fewer parts of it. */
-let shaped: { key: string; plan: ShapePlan } | null = null;
+let shaped: { key: string; plan: ShapePlan; /** The same figure with every colour a part, once that was asked for one of its parts. */ every?: ShapePlan } | null = null;
+/** That plan, worked out once. */
+function everyPlan(): ShapePlan {
+  const { plan } = shaped!;
+  if (plan.figure.every) return plan;
+  const figure = shaped!.every?.figure ?? everyColour(plan.mesh, near(plan.mesh), plan.figure, plan.colours, plan.sizes.every, plan.sizes, plan.many), { shown, mesh } = plan;
+  if (shaped!.every) return shaped!.every;
+  const on = shown === mesh ? null : liesOn(shown, mesh);
+  return (shaped!.every = { ...plan, figure, shownOf: () => (on ? Int32Array.from(on, (t) => (t < 0 ? -1 : figure.of[t]!)) : figure.of), made: new Map(), pieces: new Map() });
+}
 /**
  * What a model made ready was before its colours were fixed and it was made lighter. A plan of the parts is made on that and carried over: both
  * leave the shape, but each line and limb is found by the triangles, and with others the same figure came apart otherwise (CX-62).
@@ -660,6 +673,8 @@ export interface PlanItemData {
   limited?: boolean;
   /** What it takes, as kept with the model (`packChoice`). */
   object: string;
+  /** A part only for its colour (`ShapeItem`). */
+  area?: true;
   /**
    * A limb or a shell is cut flat along this plane, through the one place near its point, so that its edge is clean and it stands on
    * that face to print. The plane is turned and moved near the joint until the part needs least support so (`printablePlane`,
@@ -1191,8 +1206,17 @@ const api = {
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
   /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
+  /** `area`: it is a part only for its colour, so nothing is cut, and it throws `ROUND` or `THIN`, where it would be no good part (`colourFault`); `HELD` while it may wait. */
   /** From cleanup 22 a large piece that comes loose with it is cut once more, now with it: what hung on the body by this part alone stays on this part. Not one chosen by hand: that comes off as it was chosen. */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false): Promise<ObjectCutData> {
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false, area = false): Promise<ObjectCutData> {
+    if (area) {
+      const r = await api.cutOut(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait), off = r.parts.filter((p) => p.chosen), rest = r.parts.filter((p) => !p.chosen).sort((a, b) => b.volumeMm3 - a.volumeMm3)[0];
+      let fault: ColourFault | null = null;
+      if (rest) for (const p of off) fault ??= colourFault(part(key), { mesh: part(p.key), way: p.out }, part(rest.key), checkSizes());
+      if (!fault) return r;
+      for (const p of r.parts) parts.delete(p.key);
+      throw new Error(mayWait && mayWait !== 'last' ? HELD : fault === 'round' ? ROUND : THIN);
+    }
     const first = await api.cutOnce(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait);
     if (!clean || !joinsIn(clean.cleanup) || clean.whole || clean.stand || clean.end || deeper || Array.isArray(object)) return first;
     const stray = strayOf(first.parts), its = first.parts.reduce((s, p) => s + (p.chosen ? p.volumeMm3 : 0), 0);
@@ -1789,7 +1813,7 @@ const api = {
    * The parts that are worth cutting off a part for printing, in the order they are to be cut: areas of colours such as eyes first, then
    * large areas such as a shell, then limbs at their joints. Each with why, and all of them coloured on the part.
    */
-  async plan(key: string, plate: PlateBox, most: number): Promise<PlanData> {
+  async plan(key: string, plate: PlateBox, most: number, every = false): Promise<PlanData> {
     const engine = await ready(), shown = part(key), mesh = planned.get(shown) ?? shown, rgb = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     let on: Int32Array | null = null;
@@ -1817,9 +1841,10 @@ const api = {
       const fine = figureParts(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), own, D.manyColours, beside, CLEANUP);
       // By shape and colour together (owner, 2026-12-27), where the figure fits the printer as it stands.
       if (fine && D.shapeParts.on && fitsStanding(mesh.positions, plate)) {
-        const rgbs = c.map((q) => q.rgb), figure = shapeFigure(mesh, Int32Array.from(beside), fine, rgbs, own, frontFromEyes(mesh, fine.parts.slice(1), total) ?? [0, -1, 0], D.shapeParts, D.manyColours);
+        const rgbs = c.map((q) => q.rgb), close = Int32Array.from(beside), plain = shapeFigure(mesh, close, fine, rgbs, own, frontFromEyes(mesh, fine.parts.slice(1), total) ?? [0, -1, 0], D.shapeParts, D.manyColours), figure: ShapeFigure = every ? everyColour(mesh, close, plain, rgbs, D.shapeParts.every, D.shapeParts, D.manyColours) : plain;
         shaped = { key, plan: { figure, mesh, shown, shownOf: () => (mesh === shown ? figure.of : Int32Array.from((on ??= liesOn(shown, mesh)), (t) => (t < 0 ? -1 : figure.of[t]!))), colours: rgbs, pack, connector: (q) => (smallOn(mesh, q) ? 'seat' : connectorFor(mesh, q)), under: (q) => undersideWith(mesh, q, { ...D.pull, pegGapMm: D.pegs.gapMm }, D.unseen, D.shapeParts.under), sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() } };
-        const { items, levels } = planAt(shaped.plan, Math.min(figure.natural, most));
+        // Every colour: as many as there are, whatever the most parts of a usual plan.
+        const { items, levels } = planAt(shaped.plan, every ? figure.natural : Math.min(figure.natural, most));
         return { ...planShape(shown, items.map((i) => i.object), PLAN_TINTS), items, levels, fits: true, straight: false };
       }
       if (fine) {
@@ -2132,8 +2157,15 @@ const api = {
     if (shaped?.key !== key) throw new Error('Plan the parts again first.');
     return planFurther(shaped.plan, had, index);
   },
+  /** Where more than one colour is left on a part, and why, with every colour its own part; none when the plan is another one by now. */
+  planMixed: (key: string, had: { object: string; off: boolean }[]): MixedArea[] => (shaped?.key === key ? mixedIn(shaped.plan, had) : []),
+  /** An area of another colour that would stay on its part, as a part all the same (`MixedArea`). */
+  planTake(key: string, pieces: number[]): ShapeItem {
+    if (shaped?.key !== key) throw new Error('Plan the parts again first.');
+    return planTake(shaped.plan, pieces);
+  },
   /** The planned parts with one of them lit up, the others faint: what a person points at in the list. */
-  planLit: (key: string, objects: string[], lit: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),
+  planLit: (key: string, objects: string[], lit: number | number[]): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),
   /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
   async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
     const mesh = part(key);
@@ -2186,6 +2218,39 @@ const api = {
     const mesh = part(key), paint = await paintOn(mesh), tree = fix.kind === 'click' || (fix.kind === 'brush' && fix.settle) ? (await objectsOf(key)).tree : null;
     const only = 'on' in fix && fix.on && quickHeld?.mesh === mesh ? skinOfPiece(quickHeld, fix.on) : undefined, r = planFix(mesh, objects, fix, paint, () => tree!, locked, only), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
     return { ...r, suggested: Object.fromEntries(r.objects.flatMap((o, i) => { if (!o || o === was[i]) return []; const on = unpackChoice(mesh, o); return [[i, smallOn(mesh, on) ? 'seat' as const : connectorFor(mesh, on)]]; })) };
+  },
+  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others. */
+  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[] }> {
+    const mesh = part(key);
+    try {
+      const r = groupObjects(mesh, objects, members, splitterDefaults.planGroup), on = unpackChoice(mesh, r.objects[r.at]!);
+      if (shaped?.key === key) knowGroup(shaped.plan, r.objects[r.at]!, members.map((m) => objects[m]!));
+      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [] };
+    } catch (e) {
+      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart };
+      throw e;
+    }
+  },
+  planUngroup: (key: string, objects: string[], at: number, order: number[], texts: string[]): string[] => ungroupObjects(part(key), objects, at, order, texts),
+  /** One part of the plan along a line drawn across it on the screen (`eye` and the ways through its points): what comes in its place, the smaller first; for the body (-1) only that one. */
+  planAcross(key: string, objects: string[], index: number, eye: Vec3, ways: Vec3[]): { object: string; suggested: PlanItemData['suggested'] }[] | null {
+    const mesh = part(key), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], owner = ownersOf(objects.map((o) => (o ? maskOf(mesh, o) : null)), mesh.source.length);
+    owner.forEach((o, t) => { if (o === index) for (let k = 0; k < 9; k++) { const v = mesh.positions[3 * mesh.indices[3 * t + Math.floor(k / 3)]! + (k % 3)]!, a = k % 3; lo[a] = Math.min(lo[a]!, v); hi[a] = Math.max(hi[a]!, v); } });
+    if (!(hi[0]! >= lo[0]!) || ways.length < 2) return null;
+    // The points of the line where the rays through it pass the middle of the part, as in dividing a part that is cut already (`divideAlong`).
+    const unit = (w: readonly number[]): Vec3 => w.map((v) => v / (Math.hypot(...w) || 1)) as Vec3, along = unit(ways.map(unit).reduce((a, w) => a.map((v, k) => v + w[k]!) as Vec3, [0, 0, 0] as Vec3)), far = lo.reduce((s, v, k) => s + ((v + hi[k]!) / 2 - eye[k]!) * along[k]!, 0);
+    const line = ways.map((w): Vec3 => { const u = unit(w), t = far / Math.max(1e-6, u.reduce((s, v, k) => s + v * along[k]!, 0)); return eye.map((v, k) => v + t * u[k]!) as Vec3; });
+    return acrossObjects(mesh, objects, index, line, along, splitterDefaults.planGroup)?.map((object) => { const on = unpackChoice(mesh, object); return { object, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on) }; }) ?? null;
+  },
+  /** One part of the plan with every colour its own part, and what stays on. */
+  planByColour(key: string, had: HadPart[], index: number): ByColour {
+    if (shaped?.key !== key) throw new Error('Plan the parts again first.');
+    return byColour(everyPlan(), had, index, splitterDefaults.planGroup);
+  },
+  /** Which part of the plan is seen there: -1 for the body, null for nothing or the face of a cut. */
+  planHit(key: string, objects: string[], from: Vec3, way: Vec3): number | null {
+    const mesh = part(key), t = rayHit(mesh, from, way);
+    return t < 0 || mesh.source[t] === -1 ? null : objects.findIndex((o) => !!o && !!maskOf(mesh, o)[t]);
   },
   /** Where each part of the plan is, and what may be wrong with it. */
   async planLook(key: string, objects: string[]): Promise<PlanLook> {

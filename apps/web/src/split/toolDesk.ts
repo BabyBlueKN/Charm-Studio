@@ -4,8 +4,8 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand } from '@charm-studio/mesh';
+import type { PickName, PickShape, PickShown, PickTouch, PickAsk, PickStroke } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
 import { outlineSizes, type OutlineStep, type Plane } from './recipe';
@@ -171,8 +171,13 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
     pickTouch: (key: string, from: Vec3, way: Vec3): Promise<PickTouch | null> => asked(key, (a) => a.touch(from, way)),
     /** The middle of a triangle: where a thing chosen by its name is marked. */
     pickMiddle(key: string, triangle: number): Vec3 { const { positions: p, indices: x } = part(key); return [0, 1, 2].map((i) => (p[3 * x[3 * triangle]! + i]! + p[3 * x[3 * triangle + 1]! + i]! + p[3 * x[3 * triangle + 2]! + i]!) / 3) as Vec3; },
-    async pickParts(key: string, points: { triangle: number; out: boolean }[]): Promise<PickShown> {
-      const r = await asked(key, (a) => a.pick(points) as Promise<PickShown>);
+    /** Only the skin of one part of a plan can be taken from now on; null: there is no plan. */
+    pickInPlan: (key: string, objects: string[] | null): Promise<void> => asked(key, (a) => a.inPlan(objects)),
+    pickStroke: (key: string, ask: PickAsk, stroke: PickStroke): Promise<Hand | null> => asked(key, (a) => a.stroke(ask, stroke) as Promise<Hand | null>),
+    /** What is chosen as a plan keeps it. */
+    pickObject: (key: string, ask: PickAsk): Promise<string> => asked(key, (a) => a.object(ask)),
+    async pickParts(key: string, ask: PickAsk): Promise<PickShown> {
+      const r = await asked(key, (a) => a.pick(ask) as Promise<PickShown>);
       return Comlink.transfer(r, r.shape ? [r.shape.positions, r.shape.indices, r.shape.edge].map((a) => a.buffer as ArrayBuffer) : []);
     },
     /** The tools are closed: what was worked out for them goes. */

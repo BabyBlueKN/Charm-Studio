@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.mocked(toast).mockClear();
   worker = {
     planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
-    rough: async () => ({ places: [], triangles: [], roughMm: [] }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+    rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
     // As the real one: what was changed by hand stays, the rest is made anew for this number, the body among them.
     planLevel: async (_: string, count: number, had: HadPart[]) => {
       asked.push({ count, had });
@@ -126,7 +126,7 @@ it('waits with cutting for the list of the number asked for last (5)', async () 
 
 it('takes back only the split, with names, connectors and gaps of the others as they are now, and not a locked part (4)', async () => {
   await splitPlanItem(1);
-  expect(names().slice(0, 2)).toEqual(['Part 1 a', 'Part 1 b']);
+  expect(names()).toEqual(['Part 0', 'Part 1 a', 'Part 1 b', 'Part 2']);
   expect(canUnsplit(plan())).toBe(true);
   setPlanItem(row('Part 0'), { name: 'My hat', connector: 'pin' });
   setPlanGaps({ pin: 0.25 });
