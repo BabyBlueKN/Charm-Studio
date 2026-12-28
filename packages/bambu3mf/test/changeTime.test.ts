@@ -27,8 +27,8 @@ function change(printerId: string, nozzleMm: number, colours: number) {
   return { minutes: (all.seconds - one.seconds) / all.changes / 60, said: all.changeSeconds / all.changes / 60, all };
 }
 describe('minutes for each change of colour', () => {
-  // What Bambu Studio 02.09.02.65 said for the sliced block, prime tower included.
-  it.each([['N2S', 0.4, 2, 1.84], ['N2S', 0.4, 3, 1.9], ['N2S', 0.2, 2, 4.78], ['N2S', 0.2, 3, 4.95], ['N6', 0.4, 2, 0.37], ['N6', 0.4, 3, 1.04], ['N6', 0.2, 2, 1.52], ['N6', 0.2, 3, 3.38]])('%s, %s mm, %s colours: about %s', (printer, nozzle, colours, sliced) => {
+  // What Bambu Studio 02.09.02.65 said for the sliced block, prime tower included, with the purge amounts the file itself says (2026-12-28).
+  it.each([['N2S', 0.4, 2, 2.18], ['N2S', 0.4, 3, 2], ['N2S', 0.2, 2, 6.63], ['N2S', 0.2, 3, 5.69], ['N6', 0.4, 2, 0.39], ['N6', 0.4, 3, 1.09], ['N6', 0.2, 2, 1.6], ['N6', 0.2, 3, 3.81]])('%s, %s mm, %s colours: about %s', (printer, nozzle, colours, sliced) => {
     const { minutes, said } = change(printer, nozzle, colours);
     expect(Math.abs(minutes / sliced - 1)).toBeLessThan(0.25);
     expect(Math.abs(said / minutes - 1)).toBeLessThan(0.1);

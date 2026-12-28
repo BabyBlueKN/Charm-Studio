@@ -4,19 +4,22 @@
  */
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
+import { printingDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
-import { knownSize, transformToMatrix, type MeshNode, type Project } from '@charm-studio/document';
+import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Project, type SceneNode } from '@charm-studio/document';
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { beforeGoing, calledAs, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { filamentsNow, paintFile } from '../split/inkChoice';
+import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
 import { readRecipe, stampOf, type Recipe } from '../split/recipe';
 import { fitWhenReady } from './actions';
 import { docStore, kernel, toast, useApp, viewportRef } from './app';
 import { openedDesign } from './designs';
 import { handPlaced } from './placement';
-import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, untouched, type Change, type Sent } from './sameShape';
+import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, short, untouched, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
 import { onlyIn, ownTab, ownWorkspace, roomForDesign, showTab, tabOfProject, useTabs } from './tabs';
@@ -37,11 +40,16 @@ interface Both {
   sent: Sent[];
   /** The parts of a split. */
   parts: boolean;
+  /** Which filaments it was painted with, in a few letters (`paintMark`). Missing for one written down before there were any. */
+  paint?: string;
   /** The steps themselves, until the page closes: for when Undo in the 3D Editor brings the parts of then back. */
   steps?: Recipe;
 }
-const sizeOf = (steps: Recipe): string => stampOf({ ...steps, cuts: [] });
+const sizeOf = ({ paint: _, ...steps }: Recipe): string => stampOf({ ...steps, cuts: [] });
+const paintMark = ({ paint }: Pick<Recipe, 'paint'>): string => short(JSON.stringify(readPaint(paint)));
 interface Link extends Both {
+  /** Filaments that hand-overs brought into the design, by their ids, each as it was then (`slotMark`): they go again once nothing uses them. */
+  brought?: Record<string, string>;
   /** The design in the 3D Editor. */
   project: string; tab: number | null;
   /** Which opening of the model in the 3D Splitter. */
@@ -58,7 +66,7 @@ let links: Link[] = [];
 const library = new LinkLibrary(undefined, MOST);
 /** Which `rev` of each this window has read or written last: with another one than is there nothing is written. */
 const revs = new Map<string, string>();
-type Stored = Pick<Link, 'project' | 'source' | 'model' | 'stamp' | 'size' | 'sent' | 'parts'>;
+type Stored = Pick<Link, 'project' | 'source' | 'model' | 'stamp' | 'size' | 'sent' | 'parts' | 'paint' | 'brought'>;
 const isStored = (l: Stored | null): l is Stored => !!l && typeof l === 'object' && [l.project, l.source, l.model, l.stamp, l.size].every((v) => typeof v === 'string') && Array.isArray(l.sent) && l.sent.length > 0 && l.sent.every((x) => typeof x?.id === 'string' && Array.isArray(x.turn) && Array.isArray(x.at) && Array.isArray(x.size) && typeof x.own === 'string');
 let writing: Promise<unknown> = Promise.resolve();
 /** Those of this window and those written down. What another window wrote since counts, unless this window has that model open: then its own is what is on screen. */
@@ -75,9 +83,9 @@ async function known(): Promise<Link[]> {
   return out;
 }
 function writeDown(link: Link): void {
-  const { project, source, model, stamp, size, sent, parts } = link;
+  const { project, source, model, stamp, size, sent, parts, paint, brought } = link;
   if (!model) return;
-  const put: Stored = structuredClone({ project, source, model, stamp, size, sent, parts });
+  const put: Stored = structuredClone({ project, source, model, stamp, size, sent, parts, ...(paint !== undefined && { paint }), ...(brought && { brought }) });
   // Without room, or in private mode, the two go together until the page closes.
   writing = writing.then(() => library.put(project, put, revs.get(project) ?? null)).then((rev) => { if (rev !== null) revs.set(project, rev); }, () => undefined);
 }
@@ -87,7 +95,7 @@ function remember(link: Link): void {
 }
 /** Both are the same from here on. What they had before stays known, for Undo. */
 function same(at: Omit<Link, 'earlier' | 'left'>, was: Link | null): void {
-  remember({ ...at, earlier: was ? [{ source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps }, ...was.earlier].slice(0, EARLIER) : [] });
+  remember({ ...at, brought: at.brought ?? was?.brought, earlier: was ? [{ paint: was.paint, source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps }, ...was.earlier].slice(0, EARLIER) : [] });
 }
 // Its place in the list is known once its file is written there, and is another one when another window changed the one it was.
 useModel.subscribe((s, was) => {
@@ -201,39 +209,64 @@ function placeIn(p: Project, link: Link, keys: readonly string[]): Place | 'own'
   const { base } = atThatTime(link, p), roots = base.sent.map((x) => p.nodes[x.id]);
   if (base.source !== sourceNow() || roots.some((n) => n?.kind !== 'mesh' || !p.rootIds.includes(n.id))) return null;
   const by = untouched(p, base.sent, base.parts) ? placesOf(p, base.sent, keys) : null;
-  const takes = by && takesOf(p, base.sent, keys);
+  const { paint } = useModel.getState(), takes = by && takesOf(p, base.sent, keys, !!paint.on);
+  // Painted anew since: what was chosen there counts, also where a filament of the same colour was before.
+  if (takes && paint.on && base.paint !== paintMark({ paint })) for (const t of takes) t.filaments.clear();
   return by && (takes ? { base, by, takes } : 'own');
 }
+const slotMark = (f: FilamentSlot): string => short(JSON.stringify([f.vendor, f.name, f.type, f.productId, f.colourName, f.colourCode, f.hex, f.custom, f.extruder]));
+/** Every id and word in it, but the triangles. */
+function wordsIn(v: unknown, out = new Set<string>()): Set<string> {
+  if (typeof v === 'string') out.add(v);
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'positions' && k !== 'indices') { out.add(k); wordsIn(x, out); }
+  return out;
+}
+/** The filaments the design needs with these parts in it. Out go only those that hand-overs brought, that are still as they were, and that nothing in the design names any more. */
+function slotsFor(p: Project, nodes: Project['nodes'], list: readonly FilamentSlot[], brought: Readonly<Record<string, string>>): FilamentSlot[] {
+  const { filaments: _, ...print } = p.printing, used = wordsIn([nodes, print]), had = new Set(p.printing.filaments.map((f) => f.id));
+  // What has no filament of its own prints with the first one.
+  const first = Object.values(nodes).some((n) => !n.filamentId || (n.kind === 'mesh' && n.paint?.colours.some((c) => !c.filamentId)));
+  return list.filter((f, i) => used.has(f.id) || (first && i === 0) || (had.has(f.id) && brought[f.id] !== slotMark(f)));
+}
+/** So many of them are remembered, the newest: Undo can bring an old one back. */
+const BROUGHT = 400;
+
 /**
  * The one place where parts from the 3D Splitter come into a design. `then`: what was on both sides when their making began. Only when
- * that is all still so do they replace the ones before (`place`); else they get a design of their own, and the one there stays.
+ * that is all still so do they replace the ones before (`place`); else they get a design of their own, and the one there stays. `brought`: the
+ * filaments that hand-overs have brought there by now. `full`: there was no room for more filaments.
  */
-function bringIn(made: { project: Project; ids: string[] }, then: readonly unknown[], place: Place | null): boolean {
-  const { project, ids } = made, now = bothNow(), into = then.every((v, i) => v === now[i]) ? place : null;
-  if (!into) {
+function bringIn(made: { project: Project; ids: string[] }, then: readonly unknown[], place: Place | null, brought: Readonly<Record<string, string>> = {}): { into: boolean; full: boolean; brought: Record<string, string> } {
+  const { project, ids } = made, now = bothNow(), into = then.every((v, i) => v === now[i]) ? place : null, p = docStore.project;
+  const beside = (full: boolean): ReturnType<typeof bringIn> => {
+    // Only what its own parts have.
+    const own = wordsIn(ids.map((x) => project.nodes[x]));
+    project.printing.filaments = project.printing.filaments.filter((f) => own.has(f.id));
     roomForDesign();
     docStore.load(project);
     openedDesign(null, false);
     useApp.setState({ selection: [], fileName: null });
-    return false;
-  }
-  const p = docStore.project, gone = new Set(into.base.sent.map((x) => x.id));
+    return { into: false, full, brought: Object.fromEntries(project.printing.filaments.map((f) => [f.id, slotMark(f)])) };
+  };
+  if (!into) return beside(false);
+  const gone = new Set(into.base.sent.map((x) => x.id));
   ids.forEach((x, i) => {
     const n = project.nodes[x] as MeshNode;
     n.transform.position = n.transform.position.map((v, k) => v + into.by[i]![k]!) as typeof n.transform.position;
     takeOver(n, into.takes[i]!);
     handPlaced.add(x); // the parts of a split touch each other: not laid apart as parts just added are
   });
-  const needed = new Set(ids.flatMap((x) => { const n = project.nodes[x] as MeshNode; return [n.filamentId, ...(n.paint?.colours.map((c) => c.filamentId) ?? [])]; }));
+  const nodes = { ...Object.fromEntries(Object.entries(p.nodes).filter(([x]) => !gone.has(x))), ...Object.fromEntries(ids.map((x) => [x, project.nodes[x]!])) }, filaments = slotsFor(p, nodes, project.printing.filaments, brought);
+  if (filaments.length > printingDefaults.maxFilaments) return beside(true);
   docStore.transact('Show the model as it is in the 3D Splitter', (d) => {
     for (const x of gone) delete d.nodes[x];
     d.rootIds = [...d.rootIds.filter((x) => !gone.has(x)), ...ids];
     for (const x of ids) d.nodes[x] = project.nodes[x] as (typeof d.nodes)[string];
-    // A filament that was only added for a colour that has one already is not needed.
-    d.printing.filaments = project.printing.filaments.filter((f) => p.printing.filaments.some((g) => g.id === f.id) || needed.has(f.id));
+    d.printing.filaments = filaments;
   });
   useApp.setState({ selection: [] });
-  return true;
+  const added = filaments.filter((f) => !p.printing.filaments.some((g) => g.id === f.id));
+  return { into: true, full: false, brought: Object.fromEntries([...Object.entries(brought), ...added.map((f) => [f.id, slotMark(f)] as const)].slice(-BROUGHT)) };
 }
 
 /** From the 3D Splitter to the 3D Editor, with the model in view. */
@@ -267,7 +300,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     break;
   }
   if (!still()) return instead();
-  const named = now.parts.map((q) => ({ key: q.key, name: now.parts.length > 1 ? partNamed(s, q) : s.name })), keys = named.map((n) => n.key);
+  const named = now.parts.map((q) => ({ key: q.key, name: calledAs(s, q) })), keys = named.map((n) => n.key);
   if (link && link.stamp === stamp && link.source === source) {
     // Nothing new here but perhaps names. What was done in the 3D Editor since is there as it was left.
     onlyIn('editor');
@@ -280,28 +313,28 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     return;
   }
   const then = bothNow(), had = docStore.project, may = link && !waiting ? placeIn(had, link, keys) : null, place = may === 'own' ? null : may;
-  const bodies = await bodiesNow();
+  const chosen = await filamentsNow(), bodies = await bodiesNow(chosen?.print);
   if (!bodies || !still()) return instead();
   // A name given in the 3D Editor stays, unless the part has another one here since.
   const names = named.map(({ key, name }) => {
     const x = place?.base.sent.find((q) => q.key === key), there = x && had.nodes[x.id]?.name;
     return x && there && there !== x.name && (x.name === name || named.length === 1) ? there : name;
   });
-  const buffers = bodies.flatMap((b) => [b.positions, b.indices, ...(b.rgb ? [b.rgb] : [])].map((a) => a.buffer as ArrayBuffer));
-  const made = await inWorker((a) => a.nodes(Comlink.transfer(bodies, buffers), names, s.name, place ? had.printing.filaments : [], useOwned.getState().list));
+  const buffers = bodies.flatMap((b) => [b.positions, b.indices, ...(b.rgb ? [b.rgb] : []), ...(b.of ? [b.of] : [])].map((a) => a.buffer as ArrayBuffer));
+  const made = await inWorker((a) => a.nodes(Comlink.transfer(bodies, buffers), names, s.name, place ? had.printing.filaments : [], useOwned.getState().list, chosen && { hexes: chosen.print.hexes, slots: chosen.slots }));
   if (!mine()) return;
   const { project, ids, read } = made;
   ids.forEach((x, i) => { const n = project.nodes[x] as MeshNode; knownSize(n, read[i]!.size); knownMark(n, read[i]!.mark); });
   const came = named.map(({ key }, i) => sentOf(key, project.nodes[ids[i]!]!, project)), shapes = !!link?.sent.some(isExact), alone = shapes || may === 'own';
   if (link) project.name = ownName(s.name);
-  const into = bringIn(made, then, place);
-  if (!into && link) toast(`${alone ? `“${s.name}” has ${shapes ? 'shapes' : 'settings'} of its own in the 3D Editor, so it stays as it is` : `“${s.name}” was changed in both tabs`}. What the 3D Splitter has is here as “${project.name}”. ${alone ? 'The other one is' : 'Your changes are'} in the tab beside it.`, 'info', 10_000);
+  const { into, full, brought } = bringIn(made, then, place, link?.brought);
+  if (!into && link) toast(`${full ? `“${s.name}” has no room for more filaments in the 3D Editor, so it stays as it is` : alone ? `“${s.name}” has ${shapes ? 'shapes' : 'settings'} of its own in the 3D Editor, so it stays as it is` : `“${s.name}” was changed in both tabs`}. What the 3D Splitter has is here as “${project.name}”. ${full || alone ? 'The other one is' : 'Your changes are'} in the tab beside it.`, 'info', 10_000);
   // Where they stood when they came, and all else as it is now, with what they took over.
   const sent = came.map((x) => ({ ...sentOf(x.key, docStore.project.nodes[x.id]!, docStore.project), at: x.at }));
   onlyIn('editor');
   // Another model was opened meanwhile: what came is what was shown when one left, and belongs to no model that is open.
   if (openingNow() === opening) {
-    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sent, parts: named.length > 1 }, into ? link : null);
+    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sent, parts: named.length > 1, paint: paintMark(steps), brought }, into ? link : null);
     if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) renamePart(key, names[i]!); });
   }
   const view = into ? beside(seen, sent[0], docStore.project) : seen;
@@ -315,11 +348,11 @@ export const isModel = (p: Project = docStore.project): boolean => p.rootIds.som
 const shownIn = (p: Project) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible && n.role !== 'hole');
 /** The parts of the design with their colours, as they stand. Exact shapes are worked out for it, as finely as for a file: what is on screen may be from before the last change. */
 async function given(p: Project): Promise<Given[]> {
-  const shown = shownIn(p), exact = shown.filter((n) => n.kind !== 'mesh');
+  const shown = shownIn(p), exact = shown.filter((n) => n.kind !== 'mesh'), inkOf = (n: SceneNode): string | null => n.filamentId ?? null;
   const made = exact.length ? await kernel.exportMeshes(p, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
   if (none) throw new Error(`“${none.name}” could not be made.`);
-  return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), node: n }]
-    : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), positions: m.positions, indices: m.indices }))));
+  return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), filamentId: inkOf(n), node: n }]
+    : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), filamentId: inkOf(n), positions: m.positions, indices: m.indices }))));
 }
 
 /** The model with the steps of then, on the file of then, whichever file is open now. Null when that file is gone. */
@@ -348,17 +381,23 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
     const synced = (opening: number | null, sent: Sent[], parts = false): void => {
       if (opening === null || opening !== openingNow() || useModel.getState().phase !== 'open') return;
       const { steps } = stepsNow();
-      same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sent, parts }, was);
+      same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sent, parts, paint: paintMark(steps) }, was);
     };
     const fresh = (): Sent[] => shownIn(p).map((n) => sentOf('0', n, p));
     /** Opens a file as a new model; the one before stays in the list. */
     const open = (fileName: string, data: ArrayBuffer, unit: number): Promise<number | null> =>
       openWith(fileName, p.name, data, ({ size, up }) => ({ version: 1, tallMm: size[up === 'y' ? 1 : 2] * unit, turns: up === 'y' ? 1 : 0, cuts: [], names: {} }));
+    /** What the design was painted with when it came from the 3D Splitter. */
+    let paint: Paint | null = null;
     const fromScratch = async (): Promise<void> => {
       const parts = await given(p);
       if (!mine()) return;
-      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), bytes = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
-      if (mine()) synced(await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000), fresh());
+      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
+      if (!mine()) return;
+      const opening = await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000);
+      if (opening !== null && opening === openingNow() && paint?.on && !(await paintFile(of, inks, inks.map((i) => p.printing.filaments.find((f) => f.id === i.filamentId)), paint).catch(() => false)))
+        toast('Not all filaments of the parts could come along. Look them over in “Paint with filaments”.', 'warning', 10_000);
+      synced(opening, fresh());
     };
     if (link && !(link.opening === openingNow() && useModel.getState().phase !== 'none')) {
       // Closed since, or from before a reload: it is opened again with its steps.
@@ -374,6 +413,7 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
       pauseCorrecting();
       const { base, change } = atThatTime(link, p), s = useModel.getState(), opening = openingNow(), { steps, waiting } = stepsNow(), stamp = stampOf(steps);
       if (opening !== link.opening) return;
+      paint = (base.steps ?? steps).paint ?? null;
       if (base.parts) base.sent = base.sent.map((x) => {
         const name = p.nodes[x.id]?.name.trim();
         if (!name || name === x.name || !s.now.parts.some((q) => q.key === x.key)) return x;

@@ -35,9 +35,10 @@ export interface Takes { from: SceneNode; cut: boolean; filaments: Map<string, s
 
 /**
  * For each new part (`keys`, as the 3D Splitter names them: "0.2" is the second piece of "0") what it takes over from those it is made of.
- * Null when that cannot be done exactly: then the parts of then have to stay.
+ * Null when that cannot be done exactly: then the parts of then have to stay. `painted`: the model was painted with filaments in the 3D Splitter,
+ * which knows the filament of each colour itself. Then two filaments of the very same colour are no reason to stay.
  */
-export function takesOf(p: Project, sent: readonly Sent[], keys: readonly string[]): Takes[] | null {
+export function takesOf(p: Project, sent: readonly Sent[], keys: readonly string[], painted = false): Takes[] | null {
   const nodes = new Map(sent.map((x) => [x, p.nodes[x.id]!])), used = new Set<Sent>(), out: Takes[] = [];
   if ([...nodes.values()].some(stays)) return null;
   for (const key of keys) {
@@ -54,10 +55,15 @@ export function takesOf(p: Project, sent: readonly Sent[], keys: readonly string
     if (from.some((n) => takenOf(n) !== takenOf(from[0]!))) return null;
     // Several of the same origin became one: a name given since would go.
     if (of.some((x, i) => from[i]!.name !== x.name && of.some((y) => y !== x && y.key === x.key))) return null;
+    const twice = new Set<string>();
     for (const c of from.flatMap((n) => coloursOf(n, p))) {
-      if (filaments.has(c.hex) && filaments.get(c.hex) !== c.filamentId) return null; // one colour in two filaments: which is which is gone
+      if (filaments.has(c.hex) && filaments.get(c.hex) !== c.filamentId) {
+        if (!painted) return null; // one colour in two filaments: which is which is gone
+        twice.add(c.hex);
+      }
       filaments.set(c.hex, c.filamentId);
     }
+    for (const hex of twice) filaments.delete(hex);
     out.push({ from: from[0]!, cut, filaments });
   }
   return sent.every((x) => used.has(x) || isPlain(nodes.get(x)!)) ? out : null;

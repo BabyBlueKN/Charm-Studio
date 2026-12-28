@@ -167,3 +167,12 @@ it('lets a color chosen by hand win over the cleaning, and leaves cut faces alon
   expect(shownPart(mesh, null, () => cleaned)).toBe(cleaned);
   expect(shownPart(mesh, -1, () => cleaned)).toBe(mesh);
 });
+
+it('the one part that is left of a split keeps its clean colours, and what was deleted still counts as lying beside it', async () => {
+  useModel.setState({ now: { parts: [part('0.1')], cuts: [{ part: '0' }, { part: '0.2', drop: true }] as never } });
+  await later();
+  expect(asked.at(-1)).toMatchObject({ keys: ['0.1'], gone: ['0.2'] });
+  expect(shapes()).toHaveProperty('0.1');
+  // Nothing deleted: one part is a model that was not cut.
+  expect(colourAsk({ on: true, one: [] }, ['0'])).toBeNull();
+});

@@ -1,10 +1,16 @@
 /**
  * Room behind the seams of a part that is printed on support of our own: in one with it, or as two objects that only touch. Both ways the part
- * has the same hidden faces, and nothing is saved without its room and without a word. By the app's own code with its workers, run here.
+ * has the same hidden faces and the filaments it was painted with, and nothing is saved without its room and without a word. By the app's own code with its workers, run here.
  */
+import { strFromU8, unzipSync } from 'fflate';
 import { beforeAll, expect, it, vi } from 'vitest';
-import { loadEngine, TriTree, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets as presets } from '@charm-studio/catalog/presets';
+import { buildFigureProject, type FigureInput } from '@charm-studio/bambu3mf';
+import { loadEngine, packCoats, TriTree, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PaintedPart, ToSave } from './worker';
+import type { FilamentCoat } from './handPaint';
 import type { RoomPart, Rooms } from './rooms';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
@@ -24,11 +30,13 @@ vi.mock('@charm-studio/mesh', async (original) => {
   const all = await original<typeof import('@charm-studio/mesh')>();
   return { ...all, looseHold: (...a: Parameters<typeof all.looseHold>) => (run.stuck ? null : all.looseHold(...a)) };
 });
+// The file is made here too, not in a worker of its own.
+vi.mock('../export/client', async (original) => ({ ...(await original<typeof import('../export/client')>()), figureInWorker: async (job: Omit<FigureInput, 'presets'>) => buildFigureProject({ ...job, presets }) }));
 vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { inksOfModel, modelLibrary, openKeptModel, partsToPrint, quiet, steadyNow, useModel } = await import('./model');
+const { inksOfModel, makeProject, modelLibrary, openKeptModel, partsToPrint, quiet, setPaint, steadyNow, useModel } = await import('./model');
 
 /** Where it is cut, mm. */
 const HIGH = 34;
@@ -111,4 +119,47 @@ it('is never left out without a word: a part asked for in another form than the 
   const bare = list.map((l) => { if (l.key !== key) return l; const { held: _, ...rest } = l; return rest; });
   await expect(run.model['painted']!(bare, ...more)).rejects.toThrow('room behind the seams');
   await expect(run.model['save']!(bare, 'Post', false)).rejects.toThrow('room behind the seams');
+}, 400_000);
+
+it('keeps the filaments it was painted with, in the project too, however it is held', async () => {
+  // One side of the whole model painted by hand, before it was cut: the border runs across the joint.
+  const lines = new TextDecoder().decode(data).split('\n'), at = lines.filter((l) => l.startsWith('v ')).map((l) => Number(l.split(' ')[2])), side = lines.filter((l) => l.startsWith('f ')).map((l) => (l.split(' ').slice(1).reduce((n, v) => n + at[Number(v) - 1]!, 0) > 0 ? 1 : 0));
+  const pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, green = { productId: pla.id, colour: 'Green', hex: '#00aa22' }, hand = { '0': packCoats<FilamentCoat>(Uint8Array.from(side), [green]) };
+  /** The skin of a part that has the wrong filament, mm2, and how much is painted. */
+  const wrong = (m: PaintedPart, own: number): { off: number; painted: number } => {
+    let min = Infinity, max = -Infinity, off = 0, painted = 0;
+    m.indices.forEach((v, i) => { if (!m.hidden![Math.floor(i / 3)]) { min = Math.min(min, m.positions[3 * v + 1]!); max = Math.max(max, m.positions[3 * v + 1]!); } });
+    m.hidden!.forEach((h, t) => {
+      if (h) return;
+      // Triangles of the file reach 2.5 mm across the middle.
+      const y = [0, 1, 2].reduce((n, k) => n + m.positions[3 * m.indices[3 * t + k]! + 1]! / 3, 0) - (min + max) / 2, on = (m.paint?.[t] || m.filament) === own, mm2 = triangleArea(m.positions as Float32Array, m.indices as Uint32Array, t);
+      if (on) painted += mm2;
+      if (Math.abs(y) > 2.5 && on !== y > 0) off += mm2;
+    });
+    return { off, painted };
+  };
+  const all = async (touch: boolean): Promise<{ off: number; painted: number }> => {
+    const inks = (await inksOfModel(8))!, own = inks.findIndex((i) => i.hex.startsWith(green.hex)) + 1, job = { catalog, printerId: 'N2S', filaments: inks.map((_, i) => slotFor(pla, pla.colours[i]!)), most: 8, to: inks.map((_, i) => i + 1), colours: inks.map((i) => i.hex), painted: true, ...(touch && { touch }) } as never;
+    expect(own).toBeGreaterThan(0);
+    const r = (await partsToPrint(job))!, low = r.parts[r.list.findIndex((l) => l.key === LOW)]!, file = await makeProject(job);
+    expect([useModel.getState().problem, useModel.getState().busy]).toEqual([null, null]);
+    rooms = r.rooms;
+    // What the project has for each triangle is what was worked out.
+    const files = Object.entries(unzipSync(file!.files[0]!.bytes)).filter(([name]) => /3D\/Objects\/.*\.model$/.test(name)).map(([, bytes]) => [...strFromU8(bytes).matchAll(/<triangle [^>]*>/g)].map(([t]) => (t.includes('paint_color') ? 1 : 0)));
+    expect(files).toContainEqual([...low.paint!].map((f) => (f ? 1 : 0)));
+    return wrong(low, own);
+  };
+  await open(18);
+  setPaint({ hand });
+  const snug = await all(false);
+  expect([rooms.made, snug.off < 0.01, snug.painted > 500]).toEqual([0, true, true]);
+  await open(19);
+  setPaint({ hand });
+  for (const touch of [false, true]) {
+    const now = await all(touch);
+    expect(rooms.made).toBe(1);
+    expect(now.off).toBeLessThan(0.01);
+    // As much of it as without room, but for the hair of skin that goes right at the seam.
+    expect(Math.abs(now.painted / snug.painted - 1)).toBeLessThan(0.01);
+  }
 }, 400_000);
