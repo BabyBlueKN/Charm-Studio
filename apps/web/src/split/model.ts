@@ -593,7 +593,9 @@ export async function resizeModel(tallMm: number, turns: number): Promise<void> 
     if (await settle(tallMm, turns)) {
       lastGood = null;
       if (spared) toast('The protected places were let go, as the model has another size now.', 'info');
-      set({ rest: [], spared: null });
+      // Places cleaned by hand were of the old size too.
+      const { places, ...tidy } = get().tidyColours;
+      set({ rest: [], spared: null, ...(places && { tidyColours: tidy }) });
       keep();
     }
   } catch (e) {
@@ -2812,12 +2814,12 @@ const recipeNow = (): Recipe => {
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
   const spared = s.staged ? s.stagedSpared : s.spared;
-  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.tidyColours.on || s.tidyColours.one.length > 0) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
+  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
-export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookingFrom' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
+export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookingFrom' | 'pointIn' | 'showSpot' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {

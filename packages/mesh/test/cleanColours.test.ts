@@ -1,7 +1,7 @@
 /** The colours of the parts made clean after a cut: made-up skins, painted by place, with every colour known. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
-import { carryColours, cleanColours, likeOf, type CleanedPart, type TriMesh } from '../src/index';
+import { carryColours, cleanColours, likeOf, type CleanedPart, type TriMesh, type WantedPlace } from '../src/index';
 
 type Part = TriMesh & { source: Int32Array };
 type Rgb = [number, number, number];
@@ -30,8 +30,9 @@ class Model {
     return { positions: Float32Array.from(points), indices: Uint32Array.from(indices), source: Int32Array.from(source) };
   }
   /** Every cleaning is also checked for skin that lost its colour, and for cut faces that got one. */
-  clean(...parts: Part[]): CleanedPart[] {
-    const made = cleanColours(parts, Uint8Array.from(this.colours), null, SIZES);
+  clean(...parts: Part[]): CleanedPart[] { return this.cleanWith([], ...parts); }
+  cleanWith(wanted: readonly WantedPlace[], ...parts: Part[]): CleanedPart[] {
+    const made = cleanColours(parts, Uint8Array.from(this.colours), null, SIZES, undefined, wanted);
     made.forEach((c, i) => { let wrong = 0; c.shown?.forEach((v, t) => { if ((v === -1) !== (parts[i]!.source[t] === -1)) wrong++; }); expect(wrong, `faces of part ${i} without their colour`).toBe(0); });
     return made;
   }
@@ -180,14 +181,45 @@ describe('the colours of the parts after a cut', () => {
     for (const y of [-6, 0, 6]) near(m.at(face, a!, 10.4, y), shade);
   });
   it('names an area at the cut in the main colour of a part that did not lie beside it, also in brighter light, and leaves it', () => {
-    const LIT: Rgb = [43, 103, 213], m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 5.5, y) < 1.2 ? LIT : r(x + 5.5, y) < 1.2 ? RED : null)), hair = m.sheet(3, () => true, () => BLUE);
+    const LIT: Rgb = [43, 103, 213], m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x - 5.5, y) < 1.2 ? LIT : r(x + 5.5, y) < 1.2 ? RED : r(x, y - 5.5) < 1.2 ? mix(SKIN, BLUE, 0.8) : null)), hair = m.sheet(3, () => true, () => BLUE);
     for (const q of [0, 1, 2]) for (let v = q; v < hair.positions.length; v += 3) hair.positions[v]! += 60;
     const [a] = m.clean(face, eye, hair);
     near(m.at(face, a!, 5.5, 0), LIT);
     // Red is no other part's: a detail, and not named.
     near(m.at(face, a!, -5.5, 0), RED);
-    expect(a!.raised).toHaveLength(1);
-    near(a!.raised[0]!.rgb, LIT);
+    // A streak that is mostly blue is named with it.
+    expect(a!.raised).toHaveLength(2);
+    near(a!.raised.find((q) => q.at[0] > 2)!.rgb, LIT);
+    near(a!.raised.find((q) => q.at[1] > 2)!.rgb, mix(SKIN, BLUE, 0.8));
+  });
+  it('keeps a small stripe that runs further from the cut than a streak reaches on a part of that size', () => {
+    const m = new Model(), part = m.sheet(4, (x) => x > 0, (x, y) => (x < 3 && Math.abs(y) < 0.3 ? DARK : SKIN), undefined, 0.1), cut = m.sheet(4, (x) => x <= 0, () => DARK, undefined, 0.1), [a] = m.clean(part, cut);
+    for (const x of [0.5, 1.5, 2.8]) near(m.at(part, a!, x, 0), DARK);
+  });
+  it('takes a speck off a lash: far along the skin, but with the cut close behind', () => {
+    // The skin goes up and down a ridge of 1 mm, so its far foot lies more than 2 mm along the skin from the cut, and 1 mm straight.
+    const ridge = (x: number): number => 1.2 * Math.max(0, 1 - Math.abs(2 * x - 1)), m = new Model(), part = m.sheet(4, (x) => x > 0, (x, y) => (x < 0.9 && Math.abs(y) < 0.4 ? SKIN : DARK), ridge, 0.1), cut = m.sheet(4, (x) => x <= 0, () => SKIN, undefined, 0.1), [a] = m.clean(part, cut);
+    for (const x of [0.25, 0.55, 0.85]) near(m.at(part, a!, x, 0), DARK);
+  });
+  it('cleans one named place by hand with its blurred rim, and no other, also when it is cut anew', () => {
+    const LONG = (m: Model, half = 12): [Part, Part] => [m.sheet(half, (x, y) => r(x, y) > EYE, (x, y) => { const d = Math.max(Math.abs(y) - 0.8, 0); return Math.abs(x) < 4 || Math.abs(x) > 10.6 ? SKIN : r(x - 9, y - 1.6) < 0.3 ? DARK : d === 0 ? DARK : d < 0.3 ? mix(DARK, SKIN, 0.5) : SKIN; }), m.sheet(half, (x, y) => r(x, y) <= EYE, () => DARK)];
+    const m = new Model(), [face, eye] = LONG(m), [a] = m.clean(face, eye);
+    // A band on either side, too long for a streak, so both are named.
+    expect(a!.raised).toHaveLength(2);
+    const want = a!.raised.find((q) => q.at[0] > 0)!, [b] = m.cleanWith([want], face, eye);
+    expect(Math.abs(want.way[2])).toBeCloseTo(1);
+    for (const y of [0, 0.7, 0.9, 1.5]) near(m.at(face, b!, 8, y), SKIN, 8);
+    // A speck right beside it goes along.
+    near(m.at(face, b!, 9, 1.6), SKIN, 8);
+    near(m.at(face, b!, -8, 0), DARK);
+    expect(b!.raised.map((q) => q.at[0] > 0)).toEqual([false]);
+    // Cut anew: other parts and other triangles, the same place.
+    const n = new Model(), [face2, eye2] = LONG(n, 11), [c] = n.cleanWith([want], face2, eye2);
+    near(n.at(face2, c!, 8, 0), SKIN);
+    near(n.at(face2, c!, -8, 0), DARK);
+    // Both: the part is of one colour then. And never a place of another colour, nor the part itself.
+    expect(m.cleanWith(a!.raised, face, eye)[0]!.one).toBe(true);
+    expect(m.cleanWith([{ ...want, rgb: RED }, { at: [0, 8, 0], rgb: SKIN, areaMm2: 900 }], face, eye)[0]!.raised).toHaveLength(2);
   });
   it('changes no shape, gives only colours the part has, and says the colour of all of it', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : null)), before = [face, eye].map((p) => structuredClone(p)), out = m.clean(face, eye);

@@ -25,7 +25,7 @@ export { insideLoop } from './loop';
 export { placesAround } from './marks';
 export { joinShapes, type Joined, type JoinShape, type JoinWay } from './joinShapes';
 export { findScars, loopArea, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
-export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type PatchFacts } from './cleanColours';
+export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type LeftPlace, type PatchFacts, type WantedPlace } from './cleanColours';
 export { rejoin, type RejoinSizes } from './rejoin';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';

@@ -1,9 +1,10 @@
 /** The colours of the parts after a cut, on the screen: the check box beside the cuts, and in the list what each part shows. */
+import { useState } from 'react';
 import { Droplet } from 'lucide-react';
 import { helpLines, HelpMark } from '../ui/HelpMark';
-import { cleanShapes, setCleanColours, setOneColour, stopClean, useClean } from './cleanParts';
+import { cleanPlace, cleanShapes, placesLeft, setCleanColours, setOneColour, stopClean, useClean } from './cleanParts';
 import { inOneColour } from './partColour';
-import { partNamed, selectPart, useModel } from './model';
+import { partNamed, selectPart, useModel, viewOfModel } from './model';
 
 export function CleanColoursBox() {
   const coloured = useModel((s) => !!s.info?.coloured), on = useModel((s) => s.tidyColours.on), busy = useModel((s) => !!s.busy), several = useModel((s) => s.now.parts.length > 1), failed = useClean((c) => c.failed);
@@ -12,7 +13,7 @@ export function CleanColoursBox() {
     <>
       <label className="check clean-colors">
         <input type="checkbox" checked={on} disabled={busy} data-testid="clean-colors" onChange={(e) => setCleanColours(e.target.checked)} /> Clean up colors after cutting{' '}
-        <HelpMark name="What does cleaning up colors do?">{helpLines('Streaks that a part leaves behind take the color around them, and a part of one color gets that color all over.', 'Only the colors change, never the shape. You can switch it on and off at any time, also after cutting.', several && 'To make one part a single color, press the drop beside it in the list.', 'A larger place in the color of another part is kept and named: it can be an earring, or hair that the cut left behind. Then correct the cut, or press the drop.')}</HelpMark>
+        <HelpMark name="What does cleaning up colors do?">{helpLines('Streaks that a part leaves behind take the color around them, and a part of one color gets that color all over.', 'Only the colors change, never the shape. You can switch it on and off at any time, also after cutting.', several && 'To make one part a single color, press the drop beside it in the list.', 'A larger place in the color of another part is kept and named: it can be an earring, or hair that the cut left behind. Click its name to see it, and “Clean this spot” when it does not belong there.')}</HelpMark>
       </label>
       <LeftOn />
       {failed && several && <p className="hint" role="alert">The colors could not be cleaned up. The parts show as they were cut.</p>}
@@ -25,11 +26,33 @@ export function CleanWorking() {
   return <span className="model-busy" data-testid="clean-working"><span className="spinner" aria-hidden="true" /> Cleaning colors… <button type="button" className="btn" data-testid="clean-stop" title="Show the parts as they were cut" onClick={stopClean}>Stop</button></span>;
 }
 
-/** What a part keeps in the colour of another one: an earring, or a lash or hair the cut left. It stays, and is named here for the cut to be corrected. */
+const FEW = 4;
+/** What the parts keep in the colour of another one: an earring, or a lash or hair the cut left. Each is named, shown on the model by a click on its name, and cleaned by its own button. */
 function LeftOn() {
-  const s = useModel(), { about, of } = useClean(), on = s.tidyColours.on && of === s.now && about ? s.now.parts.filter((p) => about[p.key]?.left.length && !inOneColour(s.tidyColours, p.key)) : [];
-  if (!on.length) return null;
-  return <p className="hint" data-testid="left-on">Kept, in the color of another part: {on.map((p, i) => <span key={p.key}>{i > 0 && ', '}<button type="button" className="link-btn" onClick={() => selectPart(p.key)}>{partNamed(s, p)}</button></span>)}.</p>;
+  const s = useModel(), { about, of } = useClean(), [all, setAll] = useState(false), left = placesLeft(s, about, of), shown = all ? left : left.slice(0, FEW);
+  if (!left.length) return null;
+  const show = (key: string, { at, way, areaMm2 }: (typeof left)[number]['place']): void => {
+    selectPart(key);
+    viewOfModel.view?.showSpot(key, at, way, Math.sqrt(areaMm2 / Math.PI));
+  };
+  return (
+    <div className="left-on" data-testid="left-on">
+      <p className="hint">Kept, in the color of another part:</p>
+      <ul>
+        {shown.map(({ key, place }) => {
+          const name = partNamed(s, s.now.parts.find((p) => p.key === key)!);
+          return (
+            <li key={`${key} ${place.at.join()}`} data-testid="left-place">
+              <b style={{ background: place.hex }} aria-hidden="true" />
+              <button type="button" className="link-btn" title="Show this place on the model" onClick={() => show(key, place)}>{name}</button>
+              <button type="button" className="btn" disabled={!!s.busy} title="This place takes the color around it" aria-label={`Clean this spot on ${name}`} data-testid="clean-spot" onClick={() => cleanPlace(place)}>Clean this spot</button>
+            </li>
+          );
+        })}
+      </ul>
+      {left.length > FEW && <button type="button" className="link-btn" aria-expanded={all} data-testid="left-all" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${left.length}`}</button>}
+    </div>
+  );
 }
 
 const MOST = 5;

@@ -337,6 +337,16 @@
 .model-side .part-dots + small { margin-left: 0; }
 .model-parts .icon-btn.on { color: var(--sec); background: var(--bg-2, var(--panel)); }
 .clean-colors { display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 0 6px; }
+/* The places that keep the colour of another part, one in a row. */
+.left-on { margin: 0 0 8px; font-size: var(--fs-sm); }
+.left-on .hint { margin: 0 0 4px; }
+.left-on ul { margin: 0; padding: 0; list-style: none; }
+.left-on li { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.left-on li b { flex: none; width: 11px; height: 11px; border: 1px solid var(--text-2); border-radius: 50%; }
+.left-on li .link-btn { flex: 1; min-width: 0; min-height: 28px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.left-on li .btn { flex: none; min-height: 28px; padding: 2px 8px; font-size: var(--fs-xs); white-space: nowrap; }
+.left-on > .link-btn { min-height: 28px; }
+@media (pointer: coarse) { .left-on li .btn, .left-on li .link-btn, .left-on > .link-btn { min-height: 44px; } }
 
 /* Brush the shape: the brushes, two in a row. */
 .sculpt-brushes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }

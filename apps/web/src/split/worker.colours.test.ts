@@ -10,9 +10,9 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 
 /** A ball, red on top and blue below: it is cut a little above the line, so a red ring stays on the blue part. */
-function ball(): string {
+function ball(stripe = false): string {
   const m = sphere(20, 96), v: string[] = [], f: string[] = [];
-  for (let i = 0; i < m.positions.length; i += 3) v.push(`v ${m.positions[i]} ${m.positions[i + 2]} ${-m.positions[i + 1]!} ${m.positions[i + 2]! > 0.1 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
+  for (let i = 0; i < m.positions.length; i += 3) v.push(`v ${m.positions[i]} ${m.positions[i + 2]} ${-m.positions[i + 1]!} ${m.positions[i + 2]! > 0.1 || (stripe && Math.abs(m.positions[i]!) < 1.5 && m.positions[i + 1]! < 0 && m.positions[i + 2]! > -11) ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
   for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
   return [...v, ...f].join('\n');
 }
@@ -70,4 +70,21 @@ it('stops when it is told to, and what is saved meanwhile is clean all the same'
   expect(await shown).toBeNull();
   expect(await saved).toHaveLength(1);
   expect((await api.cleanParts(ask, []))!.about[low]).toMatchObject({ one: true });
+});
+
+it('one place cleaned by hand takes the color round it, in the view and in the filaments, and no part is changed', async () => {
+  // A red stripe runs down the front of the blue part: too long for a streak, so it stays and is named.
+  await api.open('stripe.obj', new TextEncoder().encode(ball(true)).buffer as ArrayBuffer);
+  api.settle(1, 1);
+  await api.check();
+  const { parts } = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 20.9] }, null);
+  [keys, low] = [parts!.map((p) => p.key), parts!.find((p) => p.min[2]! < 1)!.key];
+  const ask = { on: true, one: [], keys }, before = (await api.cleanParts(ask, []))!.about[low]!;
+  expect(before.left).toHaveLength(1);
+  expect(await share(ask)).toHaveLength(2);
+  const { at, hex, areaMm2 } = before.left[0]!, with_ = { ...ask, places: [{ at, hex, mm2: areaMm2 }] };
+  expect((await api.cleanParts(with_, []))!.about[low]).toMatchObject({ one: true, left: [] });
+  expect(await share(with_)).toHaveLength(1);
+  // Taken back: as before.
+  expect((await api.cleanParts(ask, []))!.about[low]!.left).toEqual(before.left);
 });

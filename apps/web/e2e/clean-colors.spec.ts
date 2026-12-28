@@ -17,8 +17,8 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 
 /** A ball, red above and blue below, with red marks reaching a little under the line: the cut fixes the color along its seam by itself, but not these. */
-async function ball(): Promise<string> {
-  const marks = Array.from({ length: 8 }, (_, i): number[] => [19.9 * Math.cos((i * Math.PI) / 4), 19.9 * Math.sin((i * Math.PI) / 4), -2]), red = (q: number[]): boolean => q[2]! > 0.01 || marks.some((m) => Math.hypot(...m.map((v, k) => v - q[k]!)) < 1.6);
+async function ball(stripe = false): Promise<string> {
+  const marks = Array.from({ length: 8 }, (_, i): number[] => [19.9 * Math.cos((i * Math.PI) / 4), 19.9 * Math.sin((i * Math.PI) / 4), -2]), red = (q: number[]): boolean => q[2]! > 0.01 || (stripe && Math.abs(q[0]!) < 1.5 && q[1]! < 0 && q[2]! > -11) || marks.some((m) => Math.hypot(...m.map((v, k) => v - q[k]!)) < 1.6);
   const engine = await Module();
   engine.setup();
   const m = engine.Manifold.sphere(20, 128).refineToLength(0.5).getMesh(), v: string[] = [], f: string[] = [], p = m.vertProperties;
@@ -107,3 +107,50 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024],
     await expect(box).not.toBeChecked();
   });
 }
+
+test('a named place: shown by its name, cleaned by its own button, undone, and kept with the model', async ({ page }) => {
+  const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/clean-spot-${name}.png` }); };
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('model-input').setInputFiles({ name: 'stripe.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await ball(true)) });
+  await side(page, 'ready', 'model-size');
+  await expect(page.getByTestId('model-height')).toBeVisible();
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
+  await page.getByTestId('model-cut-flat').click();
+  await expect(page.getByTestId('model-cut-go')).toBeEnabled();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+
+  // A red stripe runs down from the cut: too long for a streak, so it stays and has a row.
+  const row = page.getByTestId('left-place'), clean = page.getByTestId('clean-spot');
+  await side(page, 'cut', 'model-cut');
+  await expect(row).toHaveCount(1);
+  await fits(page);
+  const seen = async () => (await page.getByTestId('parts-view').screenshot()).toString('base64'), whole = await seen();
+  await row.locator('.link-btn').click();
+  await expect.poll(seen).not.toBe(whole);
+  await page.waitForTimeout(600);
+  await shot('shown');
+  // With the keyboard: only that place, and the row goes.
+  await clean.focus();
+  await page.keyboard.press('Enter');
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId('part-dots').nth(1)).toContainText('One color');
+  await expect(page.getByTestId('part-dots').nth(0)).toContainText('One color');
+  await shot('cleaned');
+  await undo(page);
+  await expect(row).toHaveCount(1);
+  await clean.click();
+  await expect(row).toHaveCount(0);
+
+  // Closed and opened again: still clean.
+  await page.getByTestId('model-close').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });
+  await side(page, 'cut', 'model-cut');
+  await expect(page.getByTestId('part-dots')).toHaveCount(2);
+  for (const i of [0, 1]) await expect(page.getByTestId('part-dots').nth(i)).toContainText('One color');
+  await expect(row).toHaveCount(0);
+});

@@ -68,3 +68,15 @@ export function setOneColour(key: string, on: boolean): void {
   const { tidyColours: t, now } = useModel.getState();
   if (inOneColour(t, key) !== on) chooseTidy(withOneColour(t, key, on, now.parts.map((p) => p.key)));
 }
+/** One place takes the colour round it: a step of its own to undo. */
+export function cleanPlace({ at, hex, areaMm2 }: PartColours['left'][number]): void {
+  const { tidyColours: t } = useModel.getState();
+  if (!t.places?.some((p) => samePlace(p, at))) chooseTidy({ ...t, places: [...(t.places ?? []), { at, hex, mm2: areaMm2 }] });
+}
+const samePlace = (p: { at: readonly number[] }, at: readonly number[]): boolean => p.at.every((v, k) => v === at[k]);
+/** The places that still show the colour of another part, the largest first: not those of a part in one colour, nor what is being cleaned just now. */
+export function placesLeft(s: ModelState, about: Record<string, PartColours> | null, of: ModelState['now'] | null): { key: string; place: PartColours['left'][number] }[] {
+  if (!s.tidyColours.on || !about || of !== s.now) return [];
+  return s.now.parts.filter((p) => !inOneColour(s.tidyColours, p.key)).flatMap((p) => (about[p.key]?.left ?? []).map((place) => ({ key: p.key, place })))
+    .filter(({ place }) => !s.tidyColours.places?.some((p) => samePlace(p, place.at))).sort((a, b) => b.place.areaMm2 - a.place.areaMm2);
+}

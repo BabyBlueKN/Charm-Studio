@@ -6,7 +6,7 @@ vi.mock('comlink', async (original) => ({ ...(await original<typeof import('coml
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
 import { redoModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
-import { cleanShapes, setCleanColours, setOneColour, stopClean, useClean } from './cleanParts';
+import { cleanPlace, cleanShapes, placesLeft, setCleanColours, setOneColour, stopClean, useClean } from './cleanParts';
 import { colourAsk, readTidy, usualTidy, type ColourAsk } from './colourAsk';
 import { inOneColour, shownPart, withOneColour } from './partColour';
 import { readRecipe } from './recipe';
@@ -52,6 +52,27 @@ it('a part in one colour is one step, and Undo and Redo know it', async () => {
   expect(now().tidyColours.one).toEqual([]);
   redoModel();
   expect(now().tidyColours.one).toEqual(['0.2']);
+});
+const spot = (x: number, areaMm2: number) => ({ at: [x, 0, 0] as [number, number, number], way: [0, 0, 1] as [number, number, number], hex: '#101010', areaMm2 });
+it('one place cleaned by hand is one step, leaves the list at once, and Undo and Redo know it', async () => {
+  const about = { '0.1': { colours: [], one: false, recolouredMm2: 0, left: [spot(1, 5), spot(2, 9)] }, '0.2': { colours: [], one: false, recolouredMm2: 0, left: [spot(3, 7)] } }, left = () => placesLeft(now(), about, now().now).map((q) => q.place.at[0]);
+  expect(left()).toEqual([2, 3, 1]);
+  cleanPlace(spot(3, 7));
+  cleanPlace(spot(3, 7));
+  expect([left(), now().past.length]).toEqual([[2, 1], 1]);
+  await later();
+  expect(asked.at(-1)).toMatchObject({ on: true, one: [], places: [{ at: [3, 0, 0], hex: '#101010', mm2: 7 }] });
+  // Beside a part in one colour, which has no list of its own.
+  setOneColour('0.1', true);
+  expect([left(), now().tidyColours.places]).toMatchObject([[], [{ mm2: 7 }]]);
+  undoModel();
+  undoModel();
+  expect([left(), now().tidyColours.places]).toEqual([[2, 3, 1], undefined]);
+  redoModel();
+  expect(left()).toEqual([2, 1]);
+  // Off shows everything as it was cut; the choice waits for when it is on again.
+  setCleanColours(false);
+  expect([left(), colourAsk(now().tidyColours, ['0.1', '0.2']), now().tidyColours.places?.length]).toEqual([[], null, 1]);
 });
 it('says when it failed, and shows the parts as they were cut', async () => {
   fail = true;
@@ -110,6 +131,9 @@ it('a split from before has no such choice, a damaged one is left out, and the c
   const old = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {} };
   expect(readRecipe(old)).not.toHaveProperty('clean');
   expect(readRecipe({ ...old, clean: { on: true, one: ['0.1'] } })).toMatchObject({ clean: { on: true, one: ['0.1'] } });
+  // Places cleaned by hand come back as they were kept; a damaged one is left out alone.
+  const place = { at: [1, 2, 3], hex: '#1e1d21', mm2: 41 };
+  expect(readRecipe(JSON.parse(JSON.stringify({ ...old, clean: { on: true, one: [], places: [place, { at: [1, 2], hex: '#000000', mm2: 1 }, { ...place, hex: 'red' }, null] } })))!.clean).toEqual({ on: true, one: [], places: [place] });
   const bad = readRecipe({ ...old, clean: { on: 'yes' } });
   expect(bad).not.toBeNull();
   expect(bad).not.toHaveProperty('clean');

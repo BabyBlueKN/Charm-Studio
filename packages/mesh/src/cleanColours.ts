@@ -19,6 +19,12 @@ import { likeOf, madeLike, type Vec3 } from './types';
 export interface CleanColourSizes {
   /** Remains are looked for up to this far from a cut, along the skin, mm, and no further than `reachShare` of the size of the part (the root of its skin): what reaches on is a detail, also on flat skin. Small ones are up to `speckMm2` large or `stripMm` wide: they begin within `besideMm` of it, or are no more than `looseMm2` or `looseMm`. */
   reachMm: number; reachShare: number; speckMm2: number; stripMm: number; besideMm: number; looseMm2: number; looseMm: number;
+  /** A speck lies on something thin, a lash, when the straight way from its far end to a cut is at most this share of the way along the skin. */
+  folded: number;
+  /** A place to be cleaned by hand is looked for within `wantedMm` of where it was, and is no more than `wantedTimes` as large as it was. */
+  wantedMm: number; wantedTimes: number;
+  /** A mix that is this much of the colour of another part is named as its colour. */
+  mostly: number;
   /** Larger ones are paint when they begin beside the cut, have at least the share `along` of their border there and `open` of it on the skin, and the skin turns by no more than `creaseDeg` where they end. On skin that turns by less than `flatDeg` the share `along` is not asked for. */
   along: number; open: number; creaseDeg: number; flatDeg: number;
   /** Those show the colour of the other part to within `pure`, or are a mix to within `mix` (of 441) and no wider than `mixMm`. */
@@ -69,8 +75,12 @@ export interface CleanedPart {
   main: number;
   recolouredMm2: number;
   /** Patches in the colour of another part that are things of their own, not paint: left there by the cut. They keep their colour, so that they are seen. */
-  raised: { rgb: Vec3; areaMm2: number; at: Vec3 }[];
+  raised: LeftPlace[];
 }
+/** A place that keeps the colour of another part. `at`: a point in the middle of it on the skin; `way`: where the skin looks there. */
+export interface LeftPlace { rgb: Vec3; areaMm2: number; at: Vec3; way: Vec3 }
+/** Such a place the person wants cleaned. It is known by where it lies, its colour and its size, so it is found again on whatever part has it after the model was cut anew. */
+export interface WantedPlace { at: Vec3; rgb: Vec3; areaMm2: number }
 
 const far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.sqrt((a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2);
 /** How far along the way from `a` to `b` a colour lies when it is a mix of the two, else -1. */
@@ -228,8 +238,8 @@ function evenWays(s: Skin, now: ArrayLike<number>): Float32Array {
 /** For tests and for looking into a figure: hears what was found of each larger patch. */
 export interface PatchFacts { rgb: Vec3; host: Vec3; area: number; wide: number; near: number; furthest: number; crease: number; along: number; open: number; pure: boolean; mix: boolean; gone: boolean }
 
-function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, elsewhere: readonly Vec3[], hear?: (f: PatchFacts) => void): Generator<void, CleanedPart> {
-  const n = s.area.length, D = sizes, { colours, lab } = s, now = Uint8Array.from(s.label), all = s.area.reduce((a, b) => a + b, 0), raised: CleanedPart['raised'] = [], own = new Set<number>(), reach = Math.min(D.reachMm, D.reachShare * Math.sqrt(all));
+function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, elsewhere: readonly Vec3[], wanted: readonly WantedPlace[], hear?: (f: PatchFacts) => void): Generator<void, CleanedPart> {
+  const n = s.area.length, D = sizes, { colours, lab } = s, now = Uint8Array.from(s.label), all = s.area.reduce((a, b) => a + b, 0), raised: (LeftPlace & { patch: Patch; owned: boolean })[] = [], own = new Set<number>(), reach = Math.min(D.reachMm, D.reachShare * Math.sqrt(all));
   const shares = new Float64Array(colours.length);
   for (let i = 0; i < n; i++) shares[now[i]!]! += s.area[i]!;
   const main = shares.indexOf(Math.max(...shares)), apart = (a: number, b: number): number => Math.hypot(lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!);
@@ -277,21 +287,29 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   };
   /** The plain colour of another part, in light or shade. */
   const plainly = (p: Patch, h: number, from: readonly Vec3[]): boolean => from.some((o) => far(p.rgb, o) <= D.pure || pale(p, o) || (far(p.rgb, colours[h]!) >= 2 * D.differs && mixOf(p.rgb, colours[h]!, o, { ...D, off: D.pure, offShare: 0 }) >= 0.9));
+  let cuts: number[] | null = null;
+  /** A speck in the plain colour of what was cut off right there, on something as thin as a lash: far from the cut along the skin, which goes round it, but with the cut close behind. */
+  const onLash = (p: Patch, from: readonly Vec3[]): boolean => {
+    if (p.area > D.speckMm2 || p.near > D.besideMm || p.furthest > 2 * reach || !from.some((o) => far(p.rgb, o) <= D.pure)) return false;
+    if (!cuts) { cuts = []; for (let i = 0; i < n; i++) if (s.off[i] === 0) cuts.push(i); }
+    const least = (D.folded * p.furthest) ** 2;
+    return p.list.every((i) => cuts!.some((c) => (s.middle[3 * i]! - s.middle[3 * c]!) ** 2 + (s.middle[3 * i + 1]! - s.middle[3 * c + 1]!) ** 2 + (s.middle[3 * i + 2]! - s.middle[3 * c + 2]!) ** 2 <= least));
+  };
   /** Where nothing says whose an area is, it stays so, also once the colours round it are gone. */
   const held = new Uint8Array(n);
   const unsure = (p: Patch): boolean => p.list.reduce((q, i) => q + (held[i] ? s.area[i]! : 0), 0) > 0.5 * p.area;
-  const asLeft = (p: Patch): CleanedPart['raised'][number] => ({ rgb: p.rgb, areaMm2: p.area, at: [0, 1, 2].map((k) => s.middle[3 * p.first + k]!) as Vec3 });
-  const keep = (p: Patch): void => { own.add(p.label); raised.push(asLeft(p)); };
+  const asLeft = (p: Patch, owned: boolean): (typeof raised)[number] => ({ rgb: p.rgb, areaMm2: p.area, ...middleOf(s, p.list), patch: p, owned });
+  const keep = (p: Patch): void => { own.add(p.label); raised.push(asLeft(p, true)); };
   /** What lies behind the blurred rim of a patch, and that rim: a mark that goes takes its own rim along, and never its colour. */
   const behind = (patches: readonly Patch[], which: Int32Array) => {
     const by = new Map<Patch, Set<Patch>>(patches.map((p) => [p, new Set()]));
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o > i && which[o] !== which[i]) { const a = patches[which[i]!]!, b = patches[which[o]!]!; by.get(a)!.add(b); by.get(b)!.add(a); } }
-    return (p: Patch): { h: number; rim: Patch[] } => beyondOf(p, (q) => by.get(q)!);
+    return (p: Patch, sure = false): { h: number; rim: Patch[] } => beyondOf(p, (q) => by.get(q)!, sure);
   };
-  const beyondOf = (p: Patch, next: (q: Patch) => Set<Patch>): { h: number; rim: Patch[] } => {
+  const beyondOf = (p: Patch, next: (q: Patch) => Set<Patch>, sure = false): { h: number; rim: Patch[] } => {
     const plain = host(p);
     // Only a mark that is plainly of another part has a rim of its own; a tone in an iris has none.
-    if (p.near > reach || !beside(part, s.seam[p.first]!).some((o) => far(o.rgb, p.rgb) <= D.pure)) return { h: plain, rim: [] };
+    if (!sure && (p.near > reach || !beside(part, s.seam[p.first]!).some((o) => far(o.rgb, p.rgb) <= D.pure))) return { h: plain, rim: [] };
     const thin = (q: Patch): boolean => q.label !== p.label && q.area < 0.5 * all && wide(q) <= D.rimMm, first = next(p);
     if (![...first].some((q) => q.label === plain && thin(q))) return { h: plain, rim: [] };
     // Outwards through what is thin, to the colour most of it ends at.
@@ -326,7 +344,7 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
         const plain = plainly(p, h, from), free = (prints(p, D.leastMm) || apartOf) && hanging(p) < D.hangs && (plain ? p.near > D.besideMm && p.area >= D.looseMm2 : p.area >= D.shineMm2);
         const along = p.along / p.border, open = 1 - p.cut / p.border;
         let goes: boolean, turn = 0;
-        if (small) goes = (p.area <= D.speckMm2 || p.furthest <= reach) && from.some((o) => far(p.rgb, o) <= 2 * D.off || pale(p, o) || mixOf(p.rgb, around, o, D) > 0.1) && (p.area <= D.looseMm2 || w <= D.looseMm || (p.near <= D.besideMm && (p.area <= D.speckMm2 || along >= D.along)));
+        if (small) goes = (p.furthest <= reach || onLash(p, from)) && from.some((o) => far(p.rgb, o) <= 2 * D.off || pale(p, o) || mixOf(p.rgb, around, o, D) > 0.1) && (p.area <= D.looseMm2 || w <= D.looseMm || (p.near <= D.besideMm && (p.area <= D.speckMm2 || along >= D.along)));
         else {
           const pure = from.some((o) => far(p.rgb, o) <= D.pure), mix = w <= D.mixMm && from.some((o) => besideWay(p.rgb, around, o) <= D.mix);
           goes = false;
@@ -361,6 +379,23 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
       changed = true;
     }
     if (!changed) break;
+  }
+  // What the person wants gone goes, whatever it is: the place that lies there in that colour, with its blurred rim and the specks beside it. Never the part itself, nor much more than was meant.
+  for (const { at, rgb: is, areaMm2 } of wanted) {
+    const patches = patchesOf(s, now, D.besideMm), here = (p: Patch): number => p.list.reduce((d, i) => Math.min(d, Math.hypot(s.middle[3 * i]! - at[0], s.middle[3 * i + 1]! - at[1], s.middle[3 * i + 2]! - at[2])), Infinity);
+    const found = patches.filter((p) => p.label !== main && p.area < 0.5 * all && p.area <= D.wantedTimes * areaMm2 && far(p.rgb, is) <= D.off).map((p) => ({ p, d: here(p) })).filter(({ d }) => d <= D.wantedMm).sort((a, b) => a.d - b.d)[0]?.p;
+    if (!found) continue;
+    const which = new Int32Array(n);
+    patches.forEach((p, q) => { for (const i of p.list) which[i] = q; });
+    const { h, rim } = behind(patches, which)(found, true), goes = new Set<number>();
+    // Specks of it right beside it go along: nobody can point at those one by one.
+    const edge = found.list.filter((i) => [0, 1, 2].some((k) => { const o = s.near[3 * i + k]!; return o < 0 || now[o] !== found.label; }));
+    const by = (q: Patch): boolean => q.list.some((i) => edge.some((o) => Math.hypot(s.middle[3 * i]! - s.middle[3 * o]!, s.middle[3 * i + 1]! - s.middle[3 * o + 1]!, s.middle[3 * i + 2]! - s.middle[3 * o + 2]!) <= D.wantedMm));
+    const specks = patches.filter((q) => q !== found && q.label !== h && q.area <= D.speckMm2 && far(q.rgb, colours[h]!) > D.differs && (far(q.rgb, found.rgb) <= 2 * D.off || mixOf(q.rgb, colours[h]!, found.rgb, D) > 0.1) && by(q));
+    for (const q of [found, ...rim, ...specks]) for (const i of q.list) { now[i] = h; goes.add(i); }
+    for (let k = raised.length - 1; k >= 0; k--) if (goes.has(raised[k]!.patch.first)) raised.splice(k, 1);
+    own.clear();
+    for (const r of raised) if (r.owned) own.add(r.patch.label);
   }
   /** Light and shade of a colour go over into each other; another colour starts with a step. */
   const shaded = (p: Patch): boolean => {
@@ -398,10 +433,10 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     // What stands out in the colour of the part itself is no piece of another one.
     return { shown, raised: [], colours: [{ rgb: [0, 1, 2].map((k) => rgb[3 * likeOf(best) + k]!) as Vec3, share: 1 }], one, main: best, recolouredMm2 };
   }
-  // At a cut, in the main colour, a little lighter or darker, of a part that did not lie beside it (hair on a collar): it stays, as nothing there says whose it is, and is named.
+  // At a cut, in the main colour, a little lighter or darker or a mix that is mostly of it, of a part that did not lie beside it (hair on a collar): it stays, as nothing there says whose it is, and is named.
   for (const p of left) {
     if (own.has(p.label) || !kept.has(p.label) || p.label === main || p.near > D.besideMm || p.area < D.leastMm2 || wide(p) < D.leastMm || shaded(p) || itsOwn(p, host(p))) continue;
-    if (elsewhere.some((o) => far(o, p.rgb) <= D.off && far(o, colours[main]!) >= 2 * D.differs)) raised.push(asLeft(p));
+    if (elsewhere.some((o) => (far(o, p.rgb) <= D.off || mixOf(p.rgb, colours[main]!, o, { ...D, off: D.pure, offShare: 0 }) >= D.mostly) && far(o, colours[main]!) >= 2 * D.differs)) raised.push(asLeft(p, false));
   }
   yield;
   const lend = lender(s, now, colours, mixed, D), shownAs = (i: number): void => { shown[s.of[i]!] = lend(i); recolouredMm2 += s.area[i]!; };
@@ -415,7 +450,23 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   shares.fill(0);
   for (let i = 0; i < n; i++) shares[now[i]!]! += s.area[i]! / all;
   const list = [...kept].sort((a, b) => shares[b]! - shares[a]!).map((k) => ({ rgb: colours[k]!, share: shares[k]! }));
-  return { shown: recolouredMm2 ? shown : null, raised, colours: list, one, main: best, recolouredMm2 };
+  return { shown: recolouredMm2 ? shown : null, raised: raised.map(({ rgb, areaMm2, at, way }) => ({ rgb, areaMm2, at, way })), colours: list, one, main: best, recolouredMm2 };
+}
+
+/** The triangle of a patch nearest to its middle, and where the skin looks round it. */
+function middleOf(s: Skin, list: readonly number[]): { at: Vec3; way: Vec3 } {
+  const { positions: p, indices: x } = s.mesh, middle = (i: number, k: number): number => s.middle[3 * i + k]!, sum = [0, 0, 0], way: Vec3 = [0, 0, 0];
+  let all = 0, best = list[0]!, least = Infinity;
+  for (const i of list) { all += s.area[i]!; for (let k = 0; k < 3; k++) sum[k]! += s.area[i]! * middle(i, k); }
+  const off = (i: number, to: ArrayLike<number>): number => Math.hypot(middle(i, 0) - to[0]!, middle(i, 1) - to[1]!, middle(i, 2) - to[2]!), centre = sum.map((v) => v / (all || 1));
+  for (const i of list) { const d = off(i, centre); if (d < least) [best, least] = [i, d]; }
+  const at = [0, 1, 2].map((k) => middle(best, k)) as Vec3;
+  for (const i of list) if (off(i, at) <= 1) {
+    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * s.of[i]! + k]!) as Vec3, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!) as Vec3, v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!) as Vec3;
+    way[0] += u[1] * v[2] - u[2] * v[1]; way[1] += u[2] * v[0] - u[0] * v[2]; way[2] += u[0] * v[1] - u[1] * v[0];
+  }
+  const long = Math.hypot(...way) || 1;
+  return { at, way: way.map((v) => v / long) as Vec3 };
 }
 
 /** The colour a part has on most of its skin. */
@@ -488,17 +539,17 @@ export function carryColours(from: Local, shown: Int32Array, to: Local, moved = 
 }
 
 /** The parts of a finished split with their colours clean (see the top of this file). `rgb`: three values for each triangle of the model, as `source` names them; `mixed`: 1 where several colours lie on one. */
-export function cleanColours(parts: readonly Local[], rgb: Uint8Array, mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (part: number, f: PatchFacts) => void): CleanedPart[] {
-  const steps = cleaningColours(parts, rgb, mixed, sizes, hear);
+export function cleanColours(parts: readonly Local[], rgb: Uint8Array, mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (part: number, f: PatchFacts) => void, wanted: readonly WantedPlace[] = []): CleanedPart[] {
+  const steps = cleaningColours(parts, rgb, mixed, sizes, hear, wanted);
   for (;;) { const step = steps.next(); if (step.done) return step.value; }
 }
 
 /** The same in short steps, so that whoever runs it can look in between whether it is still wanted. */
-export function* cleaningColours(parts: readonly Local[], rgb: Uint8Array, mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (part: number, f: PatchFacts) => void): Generator<void, CleanedPart[]> {
+export function* cleaningColours(parts: readonly Local[], rgb: Uint8Array, mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (part: number, f: PatchFacts) => void, wanted: readonly WantedPlace[] = []): Generator<void, CleanedPart[]> {
   const skins: Skin[] = [], out: CleanedPart[] = [];
   for (const m of parts) { yield; skins.push(skinOf(m, rgb, sizes)); }
   yield;
   const beside = besideCuts(skins, sizes), mains = skins.map(mainOf);
-  for (const [i, s] of skins.entries()) out.push(s.area.length ? yield* cleaned(s, i, rgb, beside, mixed, sizes, mains.flatMap((c, j) => (j !== i && c ? [c] : [])), hear && ((f) => hear(i, f))) : { shown: null, raised: [], colours: [], one: false, main: -1, recolouredMm2: 0 });
+  for (const [i, s] of skins.entries()) out.push(s.area.length ? yield* cleaned(s, i, rgb, beside, mixed, sizes, mains.flatMap((c, j) => (j !== i && c ? [c] : [])), wanted, hear && ((f) => hear(i, f))) : { shown: null, raised: [], colours: [], one: false, main: -1, recolouredMm2: 0 });
   return out;
 }
