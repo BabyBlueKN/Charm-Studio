@@ -4,7 +4,7 @@ import { spoolsToPrint } from '../printing/spools';
 
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
-vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined }), inksOfModel: () => null, makeProject: () => null }));
+vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined }), changePaint: () => undefined, inksOfModel: () => null, makeProject: () => null }));
 const { joinedNow, joinInks, setInks, undoJoin, useInks } = await import('./inkChoice');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {

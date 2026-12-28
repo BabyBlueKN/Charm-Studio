@@ -32,6 +32,10 @@ import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
 import { useTouchView } from './TouchPanel';
+import { useAsPrinted } from './asPrinted';
+import { closePaint, paintHover, paintSpot, paintStroke, showOriginal, useByHand } from './byHand';
+import { useInks } from './inkChoice';
+import { PaintPanel, usePaintView } from './PaintPanel';
 import { SixViews } from './SixViews';
 import { ConnectorPictures } from './Connectors';
 import { JointsSection } from './JointsSection';
@@ -48,7 +52,7 @@ const two = (v: number): number => Math.round(v * 100) / 100;
 
 export function ModelSplit() {
   const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
-  const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse'));
+  const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse')), painting = useInks((i) => i.panel);
   // Another model starts at the first step.
   useEffect(() => { if (opening) goToStep('ready'); }, [opening]);
   // A splitting tool belongs to the step Cut: the panel is there when it comes back.
@@ -73,10 +77,13 @@ export function ModelSplit() {
             <CheckSummary />
             <div className="side-scroll">
               <Problem />
+              {painting && <PaintPanel />}
+              <div className="side-steps-body" hidden={painting}>
               <Step of="ready"><ReadySection /><SizeSection /></Step>
               <Step of="cut"><AutoSection most={most} setMost={setMost} /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="join"><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
+              </div>
             </div>
           </>
         )}
@@ -105,11 +112,12 @@ function Steps() {
       const at = SIDE_STEPS.findIndex((s) => s.id === step), n = SIDE_STEPS.length, to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[e.key];
       if (to === undefined) return;
       e.preventDefault();
+      closePaint();
       goToStep(SIDE_STEPS[to]!.id);
       row.current?.querySelectorAll('button')[to]?.focus();
     }}>
       {SIDE_STEPS.map((s) => (
-        <button key={s.id} type="button" role="tab" id={`side-tab-${s.id}`} aria-selected={step === s.id} aria-controls={`side-${s.id}`} tabIndex={step === s.id ? 0 : -1} data-testid={`side-${s.id}`} onClick={() => goToStep(s.id)}>
+        <button key={s.id} type="button" role="tab" id={`side-tab-${s.id}`} aria-selected={step === s.id} aria-controls={`side-${s.id}`} tabIndex={step === s.id ? 0 : -1} data-testid={`side-${s.id}`} onClick={() => { closePaint(); goToStep(s.id); }}>
           {s.name}{(s.id === 'join' || s.id === 'save') && wrong[s.id] && <TriangleAlert aria-label="Something to look at" />}
         </button>
       ))}
@@ -123,7 +131,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open);
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -138,9 +146,9 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (_, eye, ways) => touchStroke(eye, ways),
-        onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
+        onSpot: (id, from, way) => { if (!paintSpot(id, from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onBrush: (id, eye, ways) => { if (!paintStroke(id, eye, ways)) touchStroke(eye, ways); },
+        onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
         onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
@@ -177,10 +185,10 @@ function View() {
   const items = useMemo(() => {
     const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
     return [
-      ...parts.map((p) => ({ id: p.key, shape: before ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
+      ...parts.map((p) => ({ id: p.key, shape: before ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)!, printed: before ? null : printed?.parts.get(p.key) ?? null })),
       // A peg stays halfway between its two parts.
       // The pegs of the joint being chosen by hand stand out.
-      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
+      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : printed?.pegs ?? splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
       // One that is part of a piece is seen through it.
       ...(seeInside ? mine?.inner ?? [] : []).map(({ id, shape, between: [a, b], on }) => ({ id, shape, way: part(on).way, visible: !hidden.includes(on), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, connector: true })),
       // A magnet goes with the part it is glued into. The pen mark on it shows which way round it is.
@@ -190,7 +198,7 @@ function View() {
       // Support that is made with a part, only as it lies on the plate.
       ...(shown ? now.parts.flatMap((p) => { const added = supportNow(useModel.getState(), p.key); return added ? [{ id: supportId(p.key), shape: added, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.plates.supportColour, loose: true }] : []; }) : []),
     ];
-  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before, printed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -269,11 +277,12 @@ function View() {
   }, [phase, tallMm, turns]);
   useToolView(view);
   useTouchView(view);
+  usePaintView(view);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking || picking || touching || painting ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>
@@ -292,9 +301,9 @@ function Busy() {
 }
 
 function ViewBar() {
-  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured);
+  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured), painted = useModel((s) => !!s.paint.on), original = useByHand((h) => h.original);
   // See inside works with one part too: a plan or a cut is set up on it before there are more. On the plates only Colour by part is left.
-  if (onPlate && !(several && coloured)) return null;
+  if (onPlate && !(several && coloured) && !painted) return null;
   return (
     <div className="model-bar">
       {several && !onPlate && <label className="apart">
@@ -303,6 +312,7 @@ function ViewBar() {
         <span>Apart</span>
       </label>}
       {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and all that joins the parts (blue-green) inside it" data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><ScanEye aria-hidden /> See inside</button>}
+      {painted && <div className="look-switch" role="group" aria-label="Colours in the view"><button type="button" className={original ? 'btn on' : 'btn'} aria-pressed={original} title="The colours of your file" data-testid="look-original" onClick={() => showOriginal(true)}>Original</button><button type="button" className={original ? 'btn' : 'btn on'} aria-pressed={!original} title="The filaments you chose" data-testid="look-printed" onClick={() => showOriginal(false)}>As printed</button></div>}
       {several && coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState({ byPart: !byPart })}><Palette aria-hidden /> Colour by part</button>}
     </div>
   );

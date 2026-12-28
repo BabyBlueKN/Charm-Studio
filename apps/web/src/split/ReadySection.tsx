@@ -12,6 +12,7 @@ import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, s
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
 import { canTouch, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
+import { PaintStart } from './PaintPanel';
 import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, type ReadyButton } from './readyWords';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
@@ -78,6 +79,7 @@ export function ReadySection() {
       {todo.length > 0 && jobs}
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
       {canTouch(s) && <TouchStart />}
+      <PaintStart />
       {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. <HelpMark name="What can I do about that?">If it should stand, give it a flat bottom last, when the rest is done.</HelpMark></p>}<StandFlat /></div>}
       <More open={!!s.spots}>
         {look && !todo.length && jobs}

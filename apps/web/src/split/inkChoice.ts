@@ -9,12 +9,13 @@ import { colourByCode, filamentById, slotFor, type BambuCatalog } from '@charm-s
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, StrategyKind } from '@charm-studio/document';
 import { isUnchanged, NO_CHANGES } from '@charm-studio/printopt';
-import { usePrinting } from '../printing/printing';
+import { loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
-import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
+import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
-import { inksOfModel, makeProject, noSupportNow, useModel, type PrintJob } from './model';
+import { chosenWith, handInks, handNow, type HandInk, type Paint } from './handPaint';
+import { changePaint, inksOfModel, makeProject, noSupportNow, useModel, type PrintJob } from './model';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { PieceShape } from '@charm-studio/bambu3mf';
@@ -23,6 +24,8 @@ import type { Ink } from './worker';
 interface InkChoice {
   /** The colours were asked for. */
   on: boolean;
+  /** "Paint with filaments" is open (`byHand.ts`). */
+  panel: boolean;
   /** At most so many colours. */
   most: number;
   finish: Finish | null;
@@ -37,13 +40,18 @@ interface InkChoice {
   /** Filaments that were put together at once, and what was chosen before, as long as nothing else is chosen since. */
   joined: { words: string; was: Pick<InkChoice, 'chosen' | 'left' | 'joined'>; chosen: InkChoice['chosen']; left: InkChoice['left'] } | null;
   /** `inks`: null for a file without colours. */
-  found: { of: object; most: number; inks: Ink[] | null; failed?: string } | null;
+  found: { of: object; most: number; hand: Paint['hand']; inks: Ink[] | null; failed?: string } | null;
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
-const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, joined: null, found: null, said: null };
+const START: InkChoice = { on: false, panel: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, joined: null, found: null, said: null };
 export const useInks = create<InkChoice>(() => START);
-export const setInks = (change: Partial<InkChoice>): void => useInks.setState(change);
+/** What is chosen about filaments is kept with the model, each change a step that Undo takes back; here it is as it is now. */
+export function setInks(change: Partial<InkChoice>): void {
+  useInks.setState(change);
+  const { chosen, left, most, finish, painted } = change, kept: Partial<Paint> = { ...(chosen && { chosen }), ...(left && { left }), ...(most !== undefined && { most }), ...(finish !== undefined && { finish: finish ?? undefined }), ...(painted !== undefined && { painted: painted ?? undefined }) } as Partial<Paint>;
+  if (Object.keys(kept).length) changePaint(kept);
+}
 /** Prints these colours of the model with one filament. One step to undo. */
 export function joinInks(hexes: readonly string[], spool: OwnedSpool, words: string): void {
   const { chosen: before, left: out, joined } = useInks.getState(), chosen = { ...before, ...Object.fromEntries(hexes.map((h) => [h, { productId: spool.productId, colour: spool.colour }])) }, left = out.filter((h) => !hexes.includes(h));
@@ -65,23 +73,49 @@ useModel.subscribe((s, was) => {
     setOwn(splitSubject(s.id), ownOf(nameless));
     setOwn(nameless, NO_CHANGES);
   }
+  // Opened with its filaments, chosen in "Paint with filaments", or taken back.
+  if (s.phase === 'open' && (s.paint !== was.paint || was.phase !== 'open')) {
+    const p = s.paint;
+    if (p.way) void loadVendorCatalog();
+    useInks.setState((i) => ({ most: p.most ?? START.most, finish: p.finish ?? null, painted: p.painted ?? null, left: p.left ?? (i.left.length ? [] : i.left), chosen: p.chosen ?? (Object.keys(i.chosen).length ? {} : i.chosen), ...((p.on || p.way || p.hand) && { on: true }) }));
+  }
 });
 
+/** The one search that goes on, for all that ask. */
+let asking: { of: object; most: number; hand: Paint['hand'] } | null = null;
 /** The colours of the parts as they are now, looked for as soon as they are asked for. */
 export function useFoundInks(): InkChoice['found'] {
-  const now = useModel((s) => s.now), busy = useModel((s) => !!s.busy || s.phase !== 'open'), { on, most, found } = useInks();
+  const now = useModel((s) => s.now), busy = useModel((s) => !!s.busy || s.phase !== 'open'), hand = useModel((s) => s.paint?.hand), { on, most, found } = useInks();
   useEffect(() => {
-    if (!on || busy || (found?.of === now && found.most === most)) return;
-    let gone = false;
-    inksOfModel(most).then((inks) => { if (!gone) setInks({ found: { of: now, most, inks } }); }, (e: unknown) => { if (!gone) setInks({ found: { of: now, most, inks: [], failed: e instanceof Error ? e.message : String(e) } }); });
-    return () => { gone = true; };
-  }, [on, busy, now, most, found]);
+    if (!on || busy || (found?.of === now && found.most === most && found.hand === hand) || (asking?.of === now && asking.most === most && asking.hand === hand)) return;
+    const mine = (asking = { of: now, most, hand }), done = (inks: Ink[] | null, failed?: string): void => {
+      if (asking !== mine) return;
+      asking = null;
+      // Another model since, or other parts: it is asked again.
+      if (useModel.getState().now === now) useInks.setState({ found: { ...mine, inks, ...(failed !== undefined && { failed }) } });
+    };
+    inksOfModel(most).then((inks) => done(inks), (e: unknown) => done([], e instanceof Error ? e.message : String(e)));
+  }, [on, busy, now, most, hand, found]);
   return found;
+}
+/** How filaments are found as long as nothing is chosen in "Paint with filaments": from those at home when there are any. */
+export const firstWay = (owned: number): PaintWay => ({ from: owned ? 'mine' : 'all', bambu: true, auto: true });
+export function usePaintWay(): PaintWay | null {
+  const way = useModel((s) => s.paint?.way), panel = useInks((s) => s.panel), owned = useOwned((o) => o.list.length > 0);
+  return useMemo(() => way ?? (panel ? firstWay(owned ? 1 : 0) : null), [way, panel, owned]);
+}
+/** The filaments that are on the parts by hand. */
+export function useHandInks(): HandInk[] {
+  const paint = useModel((s) => s.paint), now = useModel((s) => s.now);
+  return useMemo(() => (paint?.hand ? handInks(handNow({ paint, parts: now.parts, cuts: now.cuts })) : []), [paint?.hand, now]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** The filament of every colour. Null until the colours and the list of filaments are there. */
 export function useInkPlan(): InkPlan[] | null {
+  const way = usePaintWay(), vendors = usePrinting((p) => p.vendors), hand = useModel((s) => s.paint?.hand), fresh = useInks((s) => s.found?.hand) === hand, put = useHandInks();
   const inks = useInks((s) => s.found?.inks ?? null), finish = useInks((s) => s.finish), chosen = useInks((s) => s.chosen), owned = useOwned((o) => o.list), catalog = usePrinting((p) => p.catalog);
-  return useMemo(() => (inks && catalog ? planInks(inks.map((i) => i.hex), owned, catalog, finish, chosen) : null), [inks, catalog, owned, finish, chosen]);
+  // With other brands in it, only once they are there: else the same colour would change its filament a moment later.
+  const ready = fresh && (!way || vendors === 'ready' || vendors === 'failed');
+  return useMemo(() => (inks && catalog && ready ? planInks(inks.map((i) => i.hex), owned, catalog, finish, put.length ? chosenWith(chosen, put) : chosen, way) : null), [inks, catalog, owned, finish, chosen, put, way, ready]);
 }
 
 /** Painted, unless chosen otherwise, when the model is one part. */

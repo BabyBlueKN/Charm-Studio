@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog } from '../src/bambu';
-import { colourDistance, findSpool, labDistance, nearestSpools, plainSpools } from '../src/index';
+import { colourDistance, colourTurn, findSpool, labDistance, nearestSpools, plainSpools } from '../src/index';
 
 describe('colours and spools', () => {
   it('measures differences like the published examples of CIEDE2000', () => {
@@ -27,4 +27,12 @@ describe('colours and spools', () => {
     expect(findSpool(bambuCatalog.filaments, one.productId, 'no such colour')).toBeNull();
     expect(nearestSpools('#ffffff', [], 3)).toEqual([]);
   });
+});
+
+it('says in which way another colour looks different', () => {
+  expect(colourTurn('#808080', '#404040')).toBe('darker');
+  expect(colourTurn('#808080', '#c0c0c0')).toBe('lighter');
+  expect(colourTurn('#cc3333', '#b06060')).toBe('paler');
+  expect(colourTurn('#808080', '#8a7f55')).toBe('yellower');
+  expect(colourTurn('#808080', '#6f82a5')).toBe('bluer');
 });

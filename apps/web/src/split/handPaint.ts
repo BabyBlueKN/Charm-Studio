@@ -21,6 +21,8 @@ export interface Paint {
   left?: readonly string[];
   /** The filament a colour of the model gets everywhere, chosen by hand. */
   chosen?: Readonly<Record<string, OwnedSpool>>;
+  /** Printed with the colours on the surface, or with one filament for each part. Missing: as is usual for so many parts. */
+  painted?: boolean;
   /** What was put on by hand, by the part it was put on. A part without an entry goes by the part it was cut from. */
   hand?: Readonly<Record<string, HandPaint>>;
   /** "Paint with these filaments" was pressed. */
@@ -33,7 +35,7 @@ export const isBare = (p: Paint): boolean => Object.keys(p).length === 0;
 export function tidyPaint(p: Paint): Paint {
   return {
     ...(p.way && { way: p.way }), ...(p.most !== undefined && p.most !== splitterDefaults.filaments.most && { most: p.most }), ...(p.finish && { finish: p.finish }),
-    ...(p.left?.length && { left: p.left }), ...(p.chosen && Object.keys(p.chosen).length && { chosen: p.chosen }), ...(p.hand && Object.keys(p.hand).length && { hand: p.hand }), ...(p.on && { on: true as const }),
+    ...(p.left?.length && { left: p.left }), ...(p.chosen && Object.keys(p.chosen).length && { chosen: p.chosen }), ...(p.painted !== undefined && { painted: p.painted }), ...(p.hand && Object.keys(p.hand).length && { hand: p.hand }), ...(p.on && { on: true as const }),
   };
 }
 
@@ -58,7 +60,7 @@ export function readPaint(raw: unknown): Paint {
     ...(Array.isArray(p['left']) && { left: p['left'].filter((h): h is string => typeof h === 'string' && INK.test(h)).slice(0, 300) }),
     chosen: Object.fromEntries(record(p['chosen']).flatMap(([k, v]) => { const s = spoolIn(v); return s && INK.test(k) ? [[k, s]] : []; })),
     hand: Object.fromEntries(record(p['hand']).flatMap(([k, v]) => { const h = handIn(v); return h && /^[0-9]+(\.[0-9]+)*$/.test(k) ? [[k, h]] : []; })),
-    ...(p['on'] === true && { on: true as const }),
+    ...(typeof p['painted'] === 'boolean' && { painted: p['painted'] }), ...(p['on'] === true && { on: true as const }),
   });
 }
 
@@ -93,7 +95,7 @@ export function handInks(hand: HandNow): HandInk[] {
     // Two filaments of the same hex code still are two.
     let end = 0;
     for (let i = 0; i < key.length; i++) end = (end * 31 + key.charCodeAt(i)) % 64;
-    let id = '';
+    let id: string;
     do { id = `${spool.hex.toLowerCase()}${(255 - end).toString(16).padStart(2, '0')}`; end = (end + 1) % 128; } while (taken.has(id));
     taken.add(id);
     return { id, spool };

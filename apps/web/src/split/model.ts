@@ -1189,11 +1189,11 @@ export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, b
   }
 }
 
-/** Closes the tool for touching up colours (`touch.ts`); false when it is not open. */
-export const endTouch: { now?: () => boolean } = {};
+/** Closes the tool for touching up colours (`touch.ts`), or painting with filaments (`byHand.ts`); false when it is not open. */
+export const endTouch: { now?: () => boolean } = {}, endPaint: { now?: () => boolean } = {};
 export function cancelModel(): void {
   if (overModel.cancel?.()) return;
-  if (endTouch.now?.()) return;
+  if (endTouch.now?.() || endPaint.now?.()) return;
   if (get().plan && !get().plan!.edit) dropPlan();
   else if (get().plan?.edit) cancelPlanEdit();
   else if (get().choice) clearChoice();
@@ -2068,6 +2068,8 @@ export function setAllJoints(kind: JoinKind): void {
   set({ pegs, past: [...s.past, { ...s.now, choices: kind === 'none' ? {} : Object.fromEntries(Object.entries(joints ?? {}).filter(([, o]) => !isMagnet(o))), pegs: { there: s.pegs, here: pegs } }], future: [] });
   keep();
 }
+/** Changes some of it. */
+export const changePaint = (change: Partial<Paint>): void => setPaint({ ...get().paint, ...change });
 /** The parts of steps that were taken back are let go, as a new step comes in their place. */
 function dropFuture(): void {
   const s = get(), kept = new Set([s.now, ...s.past].flatMap((q) => q.parts.map((p) => p.key))), gone = s.future.flatMap((q) => q.parts.map((p) => p.key)).filter((k) => !kept.has(k));
