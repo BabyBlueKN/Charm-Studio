@@ -46,6 +46,17 @@ const files = () => readdirSync(folder).filter((f) => f !== 'deleted').sort();
 const gone = () => readdirSync(join(folder, 'deleted'));
 
 describe('the folder', () => {
+  it('a design that is deleted while a save of it waits for its file is a conflict: the save does not decide that it comes back', async () => {
+    const f = await DesignFolder.open(folder), file = join(folder, `${A}.wcad`);
+    await f.save(card(), null, design());
+    let once = true;
+    naming.before = (to) => { if (!once || to !== file) return; once = false; rmSync(file); throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+    await expect(f.save(card({ version: V2 }), V1, design(20))).rejects.toEqual(word('changed'));
+    expect(files()).toEqual([]);
+    // The app asks once more, now knowing that it is gone: what was made since is kept.
+    await f.save(card({ version: V2 }), V1, design(20));
+    expect(files()).toEqual([`${A}.wcad`]);
+  });
   it('saves a design as a file the app opens, lists it, gives it back and replaces the version that is named', async () => {
     const f = await DesignFolder.open(folder), picture = { kind: 'cookie', box: '0 0 10 10', size: 10, outline: 'M0 0L1 1Z', detail: '' };
     await f.save(card({ picture }), null, design());

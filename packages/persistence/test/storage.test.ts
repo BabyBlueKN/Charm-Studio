@@ -327,3 +327,69 @@ describe('duplicated tab (round 2, critical)', () => {
     duplicate.dispose();
   });
 });
+
+describe('one exact record, whatever else its window left', () => {
+  const put = IDBObjectStore.prototype.put, all: ProjectStorage[] = [];
+  const open = (sessionId: string, name: string, results?: { clear(): Promise<void> }): ProjectStorage => { const s = new ProjectStorage({ sessionId, dbName: name, ...(results && { results }) }); all.push(s); return s; };
+  /** So many writes to the database find no room. */
+  const noRoom = (times: number): void => {
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<typeof put>) { if (times-- > 0) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); };
+  };
+  beforeEach(() => { vi.stubGlobal('localStorage', new MemStorage()); vi.stubGlobal('sessionStorage', new MemStorage()); });
+  afterEach(() => { IDBObjectStore.prototype.put = put; for (const s of all.splice(0)) s.dispose(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+  /** A window that left A in the database and B, for which there was no room, in the small store. */
+  const twoOf = async (name: string, clean: boolean): Promise<[Project, Project]> => {
+    const w = open('W', name), a = projectWithBox(11), b = projectWithBox(22);
+    await w.beginSession();
+    await w.saveNow(a, clean);
+    noRoom(Infinity);
+    await w.saveNow(b);
+    w.dispose();
+    return [a, b];
+  };
+  it('declining one design of a window leaves the other, also when both are of the same moment', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const name = dbName(), [a] = await twoOf(name, true), me = open('ME', name), offered = (await me.beginSession())!;
+    expect(width(offered.project)).toBe(22);
+    expect(await me.discard(offered)).toBe(true);
+    expect((await me.leftovers()).map((r) => r.project.id)).toEqual([a.id]);
+  });
+  it('the second of two crashed designs is still there to offer once the first is taken', async () => {
+    const name = dbName(), [a, b] = await twoOf(name, false), me = open('ME', name), offered = (await me.beginSession())!;
+    expect(offered.project.id).toBe(b.id);
+    expect(await me.adopt(offered)).toBe(true);
+    expect((await me.leftovers([b.id])).map((r) => r.project.id)).toEqual([a.id]);
+  });
+  it.each(['database', 'small store'] as const)('a write that had to wait for room does not go over a later one (%s)', async (where) => {
+    const name = dbName();
+    let room: (() => void) | null = null;
+    const s = open('W', name, { clear: () => new Promise<void>((go) => { room = go; }) }), older = projectWithBox(11), newer = { ...projectWithBox(22), id: older.id };
+    await s.beginSession();
+    noRoom(1);
+    const late = s.saveNow(older);
+    await vi.waitFor(() => expect(room).not.toBeNull());
+    if (where === 'small store') expect(s.backUp(newer)).toBe(true); else await s.saveNow(newer);
+    if (where === 'small store') noRoom(Infinity);
+    room!();
+    await late;
+    s.dispose();
+    IDBObjectStore.prototype.put = put;
+    expect(width((await open('W', name).loadAutosave())!.project)).toBe(22);
+  });
+  it('nor does one of a design that was left meanwhile, and it is not lost', async () => {
+    const name = dbName();
+    let room: (() => void) | null = null;
+    const s = open('W', name, { clear: () => new Promise<void>((go) => { room = go; }) }), older = projectWithBox(11), newer = projectWithBox(22);
+    await s.beginSession();
+    noRoom(1);
+    const late = s.saveNow(older);
+    await vi.waitFor(() => expect(room).not.toBeNull());
+    await s.saveNow(newer);
+    room!();
+    await late;
+    s.dispose();
+    const again = open('W', name);
+    expect((await again.loadAutosave())!.project.id).toBe(newer.id);
+    expect((await again.leftovers([newer.id])).map((r) => r.project.id)).toEqual([older.id]);
+  });
+});

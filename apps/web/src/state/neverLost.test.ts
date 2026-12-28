@@ -549,6 +549,68 @@ describe('no room', () => {
     expect(folder.all.size).toBe(0);
     await leave(y, false);
   });
+  it('a design of a closed window that was deleted since does not come back with the next window', async () => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await pass(6000);
+    const kept = on(w), other = await open(pc, new Box());
+    await leave(w, false);
+    const [card] = await as(other, () => other.code.designs.designs.list());
+    await done(as(other, () => other.code.sharing.deleteDesign(card!)));
+    await leave(other, false);
+    const next = await open(pc, new Box());
+    await pass(6000);
+    expect(on(next)).not.toBe(kept);
+    await leave(next, false);
+    expect(await inMyDesigns(pc)).toEqual([]);
+    expect(folder.all.size).toBe(0);
+  });
+  it('a window that still shows a design deleted elsewhere keeps showing it after a reload, and does not put it back unchanged', async () => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await pass(6000);
+    const kept = on(w), other = await open(pc, new Box()), [card] = await as(other, () => other.code.designs.designs.list());
+    await done(as(other, () => other.code.sharing.deleteDesign(card!)));
+    await leave(w, false);
+    const again = await open(pc, w.session);
+    await pass(6000);
+    expect(on(again)).toBe(kept);
+    expect(await inMyDesigns(pc)).toEqual([]);
+    change(again);
+    await pass(6000);
+    expect(await inMyDesigns(pc)).toEqual([on(again)]);
+  });
+  it('a design in another tab that is stored nowhere makes the browser ask, and one there is room for goes to the small store', async () => {
+    const pc = device(false), w = await open(pc);
+    pc.full = pc.boxFull = true;
+    change(w);
+    const set = on(w);
+    await pass(1500);
+    as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); });
+    await pass(1500);
+    expect(as(w, () => w.code.app.storage.unsaved)).toBe(false);
+    expect(as(w, () => w.code.start.wouldLose())).toBe(true);
+    pc.boxFull = false;
+    expect(as(w, () => w.code.start.wouldLose())).toBe(false);
+    await leave(w, true);
+    expect(await stored(pc)).toContain(set);
+    pc.full = false;
+    await settle(pc);
+    expect(await inMyDesigns(pc)).toEqual([set]);
+  });
+  it('with no room to note a deletion the folder is told at once, or the design is not deleted', async () => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await pass(6000);
+    const [card] = await as(w, () => w.code.designs.designs.list()), remove = (): Promise<void> => done(as(w, () => w.code.sharing.deleteDesign(card!)));
+    pc.boxFull = true;
+    pc.net = 'off';
+    await expect(remove()).rejects.toThrow('no room to note');
+    expect(await as(w, () => w.code.designs.designs.has(card!.id))).toBe(true);
+    pc.net = 'on';
+    await remove();
+    expect([await as(w, () => w.code.designs.designs.has(card!.id)), folder.all.size]).toEqual([false, 0]);
+  });
   it('a design opened from My designs is there again after a crash, with no room for a snapshot', async () => {
     const pc = device(false), w = await open(pc);
     change(w);
