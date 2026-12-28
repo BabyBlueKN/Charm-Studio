@@ -51,6 +51,11 @@ function ViewSwitch() {
 }
 
 const Gear = () => <Btn title="Settings" onClick={() => openSettings()} testId="open-settings"><Settings /></Btn>;
+/** Light or dark in one click, in every tab. "Automatic" is in the settings. */
+function ThemeSwitch() {
+  const dark = resolveTheme(useWorkspace((s) => s.theme), useSystemDark()) === 'dark';
+  return <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun /> : <Moon />}</Btn>;
+}
 
 export function Toolbar() {
   const beside = isBeside(useAppTab()), simple = useSimple();
@@ -122,6 +127,7 @@ function SimpleToolbar() {
         </button>
       )}
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
+      <ThemeSwitch />
       <Gear />
     </header>
   );
@@ -144,6 +150,7 @@ function PrintToolbar() {
       </div>}
       <div className="tb-spacer" />
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
+      <ThemeSwitch />
       <Gear />
     </header>
   );
@@ -174,8 +181,6 @@ function FullToolbar() {
   const leftOpen = useWorkspace((s) => s.leftOpen);
   const stamp = useHasStamp();
   const rightOpen = useWorkspace((s) => s.rightOpen);
-  const theme = useWorkspace((s) => s.theme);
-  const dark = resolveTheme(theme, useSystemDark()) === 'dark';
   const [ref, step] = useFit<HTMLElement>(6, `${editor} ${stamp}`);
 
   return (
@@ -222,7 +227,7 @@ function FullToolbar() {
         ];
       }} />
       <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing"><Printer /></Btn>
-      <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun /> : <Moon />}</Btn>
+      <ThemeSwitch />
       <Btn title={tip('Help and keyboard shortcuts', 'help')} onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard /></Btn>
       <Gear />
     </header>
