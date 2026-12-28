@@ -37,7 +37,7 @@ test('a click fills a stripe up to its grooves; the slider, undo, and kept', asy
   await page.getByTestId('model-input').setInputFiles({ name: 'sleeve.obj', mimeType: 'application/octet-stream', buffer: file() });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('touch-start')).toBeEnabled({ timeout: 60_000 });
-  for (const x of await page.locator('.toasts button').all()) await x.click();
+  for (const close = page.locator('.toasts').getByRole('button', { name: 'Close this message' }); await close.count();) await close.first().click();
   await page.getByTestId('view-front').click();
   await page.waitForTimeout(600);
   await page.getByTestId('touch-start').click();

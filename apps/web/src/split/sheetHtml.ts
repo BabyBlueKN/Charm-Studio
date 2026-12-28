@@ -157,7 +157,7 @@ export function sheetHtml(c: SheetContent): string {
   const figure = (p: SheetPicture): string => `<figure>${picture(p)}<figcaption>${escaped(p.about)}</figcaption></figure>`;
   const ink = (f: SheetFilament): string => `<span class="ink"><i style="background:${/^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : 'transparent'}"></i><span>${escaped(f.name)}</span></span>`;
   const tick = (what: string): string => `<input type="checkbox" class="tick" aria-label="${escaped(what)}">`;
-  const pegs = printedOf(c.pegs).reduce((n, p) => n + p.count, 0), joins = c.steps.flatMap((s) => s.joins), held = joins.some((j) => places(j.holds)), alike = (a: readonly string[], b: readonly string[]): boolean => a.every((k) => b.includes(k)), loose = joins.filter((j) => !places(j.holds) && !c.magnets?.dry.some((two) => alike(two, [j.part, j.onto]))), narrow = joins.filter((j) => places(j.holds) && j.holds.every((h) => h.kind === 'recess')), turning = c.pegs.some((p) => p.shape === 'round' && !p.filament), cut = cutLine(c.pegs.flatMap((p) => Array.from({ length: p.count }, () => p)));
+  const pegs = printedOf(c.pegs).reduce((n, p) => n + p.count, 0), joins = c.steps.flatMap((s) => s.joins).filter((j) => !j.apart), held = joins.some((j) => places(j.holds)), alike = (a: readonly string[], b: readonly string[]): boolean => a.every((k) => b.includes(k)), loose = joins.filter((j) => !places(j.holds) && !c.magnets?.dry.some((two) => alike(two, [j.part, j.onto]))), narrow = joins.filter((j) => places(j.holds) && j.holds.every((h) => h.kind === 'recess')), turning = c.pegs.some((p) => p.shape === 'round' && !p.filament), cut = cutLine(c.pegs.flatMap((p) => Array.from({ length: p.count }, () => p)));
 
   const M = c.magnets, magnets = M?.buy.reduce((n, b) => n + b.count, 0) ?? 0, onlyMagnets = magnets > 0 && joins.every((j) => [j, ...j.also].every((o) => o.holds.some((h) => h.kind === 'magnets')));
   const before = [
@@ -185,6 +185,9 @@ ${M.glued.length ? `<div class="eye" data-glued><p><b>These parts have magnets b
 </div>
 `;
   const step = (s: SheetContent['steps'][number], i: number): string => {
+    const [lone] = s.joins;
+    if (lone?.apart) return `<section class="step" data-step="${i}" data-apart>${picture(s.picture)}<h3>${i}. ${escaped(of.get(lone.part)!.name)}</h3>
+<p>Nothing to do here: ${list([lone.part, ...lone.along].map(name))} ${lone.along.length ? 'do' : 'does'} not touch the rest, as a part between them was deleted.</p></section>`;
     // Parts that are put together by themselves first, and only then go on the rest.
     const known = new Set([c.first.key, ...c.steps.slice(0, i - 2).flatMap((q) => q.joins.flatMap((j) => [j.onto, j.part]))]), aside = !known.has(s.joins[0]!.onto) && !s.joins.some((j) => known.has(j.part)), along = s.joins.flatMap((j) => j.along);
     const [a] = s.joins, onto = a!.onto, both = s.joins.length > 1;

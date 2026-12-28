@@ -7,7 +7,7 @@ vi.mock('@charm-studio/io', async (real) => ({ ...(await real<object>()), downlo
 
 import { askedFor, closeFree, findTouching, freeNow, freeSpot, openFree, putBack, questionShown, sayYes, tickFree, useFree } from './free';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkedNow, overModel, saveParts, showMarks, useModel, workerForTest, type ModelPart } from './model';
+import { beforeGoing, checkedNow, overModel, saveParts, showMarks, useModel, workerForTest, type ModelPart } from './model';
 import { useReady } from './ready';
 
 const D = splitterDefaults.free, tick = (ms = 20) => new Promise((r) => setTimeout(r, ms)), shape = { positions: new Float32Array(), indices: new Uint32Array(), edge: new Float32Array() };
@@ -57,6 +57,16 @@ describe('a plan in progress', () => {
     expect(useModel.getState().plan).toBe(over);
     expect(useModel.getState().problem).toMatch(/gone over/);
   });
+});
+
+it('a gap that was only looked at does not go along to the 3D Editor', async () => {
+  openFree();
+  await findTouching();
+  await freeNow();
+  expect(useFree.getState().tried).not.toBeNull();
+  for (const end of beforeGoing) expect(await end()).toBe(true);
+  expect(useFree.getState().tried).toBeNull();
+  expect(useModel.getState().now.cuts).toEqual([]);
 });
 
 describe('where a thing stays joined', () => {

@@ -1,4 +1,5 @@
 /** W-23a: a filament as a part's colour, from every brand or from the own list, in both workspaces. The list here is made up. */
+import { openInEditor } from './openIn';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
@@ -162,7 +163,7 @@ for (const theme of ['light', 'dark'] as const) test(`it fits and can be read, $
 test('the 3D Editor: the same choice for a part, and the switch in the printing page', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('charm-studio:my-filaments', JSON.stringify([{ productId: 'GFA01', colour: 'Plum', rolls: 2 }])); });
   await goat(page);
-  await page.getByRole('tab', { name: '3D Editor' }).or(page.getByRole('button', { name: '3D Editor' })).first().click();
+  await openInEditor(page);
   await select(page, 'stamp');
   const section = page.getByTestId('section-part-filament');
   if ((await section.getAttribute('aria-expanded')) === 'false') await section.click();
@@ -192,7 +193,7 @@ test('a list from the Inventory is there for an unassigned part', async ({ page 
 
 test('the way from Printing to the Inventory; its list is in the Properties picker', async ({ page }) => {
   await goat(page);
-  await page.getByRole('tab', { name: '3D Editor' }).click();
+  await openInEditor(page);
   await select(page, 'stamp');
   await page.getByTestId('section-part-filament').click();
   await page.getByTestId('choice-search').fill('does not match');

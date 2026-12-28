@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { DocumentStore, sideOf, type NodeId, type PrintSide, type Project } from '@charm-studio/document';
 import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
-import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
+import { changed, ProjectStorage, setStep, stepOf, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { keepDesign } from './designs';
@@ -175,6 +175,14 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000, act
   setTimeout(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms);
 }
 
+const UNSAVED = -1;
+/** Says that the last changes are stored nowhere, until they are. Closed by the person, it is back when that happens with a later change. */
+export function tellUnsaved(on: boolean): void {
+  const { toasts } = useApp.getState(), there = toasts.some((t) => t.id === UNSAVED);
+  if (on && !there) useApp.setState({ toasts: [...toasts, { id: UNSAVED, kind: 'error', text: storage.full ? `This ${globalThis.matchMedia?.('(pointer: coarse)').matches ? 'phone' : 'computer'}’s storage for the app is full. Your last changes are not saved. Save a file now.` : 'This browser could not store your last changes. They are not saved. Save a file now.', action: { label: 'Save a file', run: () => void import('./actions').then((a) => a.saveProject()).catch(() => undefined).then(() => tellUnsaved(storage.unsaved && useApp.getState().dirty)) } }] });
+  if (!on && there) useApp.setState({ toasts: toasts.filter((t) => t.id !== UNSAVED) });
+}
+
 let shownWorkplane: Project['settings']['workplane'] = docStore.project.settings.workplane;
 
 /** Document revision last written to a project file (dirty = current revision differs). */
@@ -183,12 +191,14 @@ let fileSaveGeneration = 0;
 export function markSaved(revision: number): void {
   savedRevision = revision;
   const dirty = docStore.revision !== savedRevision;
-  if (!dirty) fileSaveGeneration++;
+  if (!dirty) { fileSaveGeneration++; tellUnsaved(false); }
   useApp.setState(dirty ? { dirty } : { dirty, autosavedAt: null });
 }
 
 // ---- Wire document → React state, kernel and autosave.
 docStore.subscribe((project, kind) => {
+  // One that comes back from its tab is at the step it was; after Undo an earlier state is a later step.
+  if (kind === 'load') setStep(project, stepOf(project)); else changed(project);
   if (kind === 'load') savedRevision = docStore.revision;
   const epoch = docStore.loadEpoch;
   const saveGeneration = fileSaveGeneration;
@@ -211,14 +221,22 @@ docStore.subscribe((project, kind) => {
   kernel.update(project, tessellationFor(useApp.getState().renderMode));
   // A load replaces the document: an autosave still scheduled for the previous one must not run
   // (review 2026-12-11: New Project could otherwise save the old design after the switch).
-  if (kind === 'load') storage.cancelAutosave();
+  if (kind === 'load') {
+    storage.cancelAutosave();
+    // Nor may the next one be written over the entry of the one before. Whoever opens an entry says so right after.
+    void storage.setKept(null);
+  }
   if (kind !== 'load' || project.rootIds.length > 0) {
     storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => {
+      tellUnsaved(false);
       if (docStore.loadEpoch === epoch) void keepDesign();
       // A file save can supersede the status of a pending browser snapshot.
       if (docStore.loadEpoch === epoch && fileSaveGeneration === saveGeneration) {
         useApp.setState({ autosavedAt: at });
       }
+    }, () => {
+      // The snapshot was not stored. My designs is another store, so it is still tried.
+      void (docStore.loadEpoch === epoch ? keepDesign(true) : Promise.resolve(false)).then((kept) => tellUnsaved(!kept));
     });
   }
 });

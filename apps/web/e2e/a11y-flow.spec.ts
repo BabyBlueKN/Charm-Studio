@@ -155,7 +155,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(id('handles-page')).toBeVisible();
     await scan('Handles');
     await enter('handles-back');
-    await activate(id('tab-cookie'), 'ArrowRight');
+    await activate(id('doc-name').first(), 'Shift+F10');
+    await pick('doc-menu-editor');
     await enter('rb-fold-view');
     await enter('render-mode');
     await key('End');

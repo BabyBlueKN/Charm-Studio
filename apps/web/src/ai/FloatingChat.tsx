@@ -31,7 +31,7 @@ function useChatArea() {
       // Only where it lies over the view.
       if (target.matches('main.center') && props) right = Math.min(right, props.left);
       let top = box.top, bottom = Math.min(innerHeight, box.bottom);
-      const bar = target.querySelector('.art-bar, .model-fit')?.getBoundingClientRect();
+      const bar = target.querySelector('.art-bar')?.getBoundingClientRect();
       if (bar?.height) top = Math.max(top, bar.bottom);
       if (!target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
         if (right - left > 470) {
@@ -48,7 +48,7 @@ function useChatArea() {
     };
     place();
     const observer = new ResizeObserver(place);
-    document.querySelectorAll('main.center,.model-view,.welcome,.art-bar,.model-fit,.view-cube-corner,.props-window,.ws-3d').forEach(node => observer.observe(node));
+    document.querySelectorAll('main.center,.model-view,.welcome,.art-bar,.view-cube-corner,.props-window,.ws-3d').forEach(node => observer.observe(node));
     window.addEventListener('resize', place);
     // Bars such as the Splitter's "Show the whole model" appear after this runs: place again when the page changes.
     let frame = 0;
