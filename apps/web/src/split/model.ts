@@ -26,7 +26,7 @@ import type { HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, M
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
-import { cleanWords, ownSeats, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { cleanWords, ownSeats, type Sits, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
@@ -60,6 +60,8 @@ export interface ModelPart {
   number: number;
   /** Of an object split off with filling and connecting: what that did. */
   clean?: PartClean;
+  /** It has a connector of its own, made when it came out of `from` as `as`; the rest of it still has that when more is cut out of it. */
+  sits?: Sits;
 }
 export interface Joined {
   /** The parts they belong to. */
@@ -1889,7 +1891,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = parts.map((d) => {
       const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && d.out) || (away.map((v) => v / far) as Vec3);
       const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + goFor(d, out, go, whole) * out[k]!) as Vec3), ++next);
-      return d.chosen && d.clean ? { ...p, clean: d.clean } : p;
+      return d.chosen && d.clean ? { ...p, clean: d.clean, ...(holdsItself(d.clean) && { sits: { as: d.key, from: step.part } }) } : p;
     });
   } else if ('base' in step) {
     const r = await ask((a) => a.base(step.part, step.base));
@@ -2015,6 +2017,9 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       return partOf(d, way, ++next);
     });
   }
+  // What stays where it was is the same part, with the connector it had.
+  const { sits } = old;
+  if (sits && !('rejoin' in step)) made = made.map((p) => (!p.sits && (made.length === 1 || p.way === old.way) ? { ...p, sits } : p));
   // Kept with what it made, so that it shows when it comes out otherwise another day.
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
@@ -2259,7 +2264,7 @@ function place(): Promise<void> {
   return (placing = (async () => {
     try {
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => holdsItself(p.clean)).map((p) => p.key);
-      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...((pegs.layout ?? 1) >= OWN_SEATS && { seats: ownSeats(now.parts, now.cuts) }), ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
+      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...((pegs.layout ?? 1) >= OWN_SEATS && { seats: ownSeats(now.parts) }), ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
       if (!r || !still()) return;
       const names = (two: readonly number[]): [string, string] => two.map((i) => keys[i]!) as [string, string], between = r.joints.map((j) => names(j.parts)), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
       const loose = (s: TriMesh): PartShape => ({ ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });

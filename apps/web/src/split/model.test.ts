@@ -330,6 +330,17 @@ describe('where the seam of a shell lies (CX-42)', () => {
     for (const [connector, suggested] of [['auto', 'plug'], ['peg', 'plug'], ['taper', 'plug'], ['auto', 'seat'], ['taper', 'seat']] as const) await pegsAfter([{ kind: 'seat' }], connector, { suggested, tune: gaps });
     expect(asked.map((c) => [c.kind, c.gapMm])).toEqual([['auto', 0.18], ['peg', 0.18], ['plug', 0.25], ['auto', 0.25], ['plug', 0.25]]);
   });
+  it('knows that a part still has its own peg after another was cut out of it', async () => {
+    open();
+    const sized = (key: string, volumeMm3: number, chosen: boolean, connectors: unknown[] = []) => ({ ...data(key), volumeMm3, chosen, ...(chosen && { clean: { filled: true, connectors, why: connectors.length ? null : 'no-room', supportMm3: null } }) });
+    workerForTest({
+      planShow: async () => ({}), locate: async (object: string) => (object === 'Hair' ? '0' : '0.1'), isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true, key === '0' ? [{ kind: 'peg', placed: 1 }] : []), sized(`${key}.2`, 3000, false)], blocked: false }),
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: ['Hair', 'Ribbon'].map((name) => ({ ...head, id: name, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem) } });
+    await cutPlan();
+    expect(now().now.parts.map((p) => [p.key, p.sits])).toEqual([['0.1.1', undefined], ['0.1.2', { as: '0.1', from: '0' }], ['0.2', undefined]]);
+  });
   it('leaves a tiny part on that nothing can free, and does not cut it another way', async () => {
     const run = async (more: Partial<PlanItem>): Promise<unknown[]> => {
       open();

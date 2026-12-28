@@ -101,13 +101,10 @@ describe('the review of a split by colour', () => {
   });
 });
 
-it('holds a part by its own connector on what it was cut out of, and on nothing that came off before', () => {
-  const by = (placed?: number) => ({ filled: false, connectors: placed ? [{ kind: 'peg' as const, areaMm2: 9, depthMm: 3, holeMm: 3, share: 0, placed }] : [], why: placed ? null : 'no-room' as const, supportMm3: null, down: null });
-  // A flower off first, then the hair with a peg, then a ribbon out of the hair; one of the pieces was made smooth since.
-  const cuts = [{ part: '0', object: 'a' }, { part: '0.2', object: 'b' }, { part: '0.2.1', object: 'c' }, { part: '0.2.2', smooth: {} }];
-  const parts = [{ key: '0.1', clean: by() }, { key: '0.2.1.1', clean: by(1) }, { key: '0.2.1.2' }, { key: '0.2.2.1' }], hair = { key: '0.2.1', clean: by(1) };
-  expect(ownSeats([parts[0]!, hair, parts[3]!], cuts)).toEqual([['0.2.1', '0.2.2.1']]);
-  expect(ownSeats(parts, cuts)).toEqual([['0.2.1.1', '0.2.1.2']]);
-  // Without the cut that made it, all its joints count as held, as before.
-  expect(ownSeats([parts[0]!, hair], [])).toEqual([['0.1', '0.2.1']]);
+it('holds a part by its own connector on what it was cut out of, and on nothing that came off before or was cut out of it', () => {
+  // A flower off first, then the hair with a peg, then a ribbon out of the hair; the body was made smooth since.
+  const flower = { key: '0.1' }, sits = { as: '0.2.1', from: '0.2' }, hair = { key: '0.2.1', sits }, body = { key: '0.2.2.1' }, ribbon = { key: '0.2.1.1' }, rest = { key: '0.2.1.2', sits };
+  expect(ownSeats([flower, hair, body])).toEqual([['0.2.1', '0.2.2.1']]);
+  expect(ownSeats([flower, ribbon, rest, body])).toEqual([['0.2.1.2', '0.2.2.1']]);
+  expect(ownSeats([flower, body])).toEqual([]);
 });
