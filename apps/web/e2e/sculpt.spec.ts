@@ -179,9 +179,8 @@ test('what is protected stays, and a patch is rebuilt, looked at before and afte
   await page.getByTestId('rebuild-drop').click();
   await expect(page.getByTestId('rebuild-start')).toBeFocused();
   await expect(undo).toBeDisabled();
-  await page.getByTestId('redo').click();
-  await expect(undo).toBeEnabled({ timeout: 30_000 });
-  await undo.click();
+  // It was turned down: Redo does not bring it back as if it had been kept.
+  await expect(page.getByTestId('redo')).toBeDisabled();
   // Rebuilt and not answered, the page closed: the model is as it was. Nothing of it was saved.
   await page.getByTestId('rebuild-start').click();
   await drag(Array.from({ length: 17 }, (_, i) => [40 * Math.cos((i * Math.PI) / 8), -70 + 40 * Math.sin((i * Math.PI) / 8)]));
@@ -238,7 +237,7 @@ test('a stroke that would push the surface through itself is taken back, and it 
 
 test('what is protected holds for the other tools too, until it is let go', async ({ page }) => {
   await open(page, 'light');
-  const at = await middle(page), undo = page.getByTestId('undo');
+  const at = await middle(page), undo = page.getByTestId('undo'), first = await look(page);
   await start(page);
   const plain = await look(page);
   await page.getByTestId('sculpt-protect').click();
@@ -282,5 +281,6 @@ test('what is protected holds for the other tools too, until it is let go', asyn
   await page.getByTestId('kept-clear').click();
   await expect(page.getByTestId('kept-line')).toHaveCount(0);
   await page.mouse.move(5, 5);
-  await expect.poll(async () => unlike(page, plain, await look(page)), { timeout: 15_000 }).toBeLessThan(30);
+  // As it was before the brushes were opened, with its own triangles.
+  await expect.poll(async () => unlike(page, first, await look(page)), { timeout: 15_000 }).toBeLessThan(30);
 });

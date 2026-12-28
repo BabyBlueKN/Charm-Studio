@@ -58,6 +58,8 @@ export interface BrushSizes {
   /** Smooth keeps to a fold longer than so many times the brush, and how much of a bump one round takes. */
   smoothWrinkle: number;
   smoothBy: number;
+  /** ...and, where the skin was divided, how much of what stands out wider than its small triangles one dab takes. */
+  smoothWide: number;
   /** Fill and flatten: how much of the way one dab goes. Fill: what lies this share of the brush below the first sheet has half a say in the next. */
   levelBy: number;
   fillLow: number;
@@ -70,6 +72,12 @@ export interface BrushSizes {
   sideShare: number;
   sideMm: number;
   mostHalved: number;
+}
+
+function meanSide2(p: Float32Array, to: Uint32Array, v: number, from: number, end: number): number {
+  let sum = 0;
+  for (let j = from; j < end; j++) { const o = 3 * to[j]!, x = p[o]! - p[3 * v]!, y = p[o + 1]! - p[3 * v + 1]!, z = p[o + 2]! - p[3 * v + 2]!; sum += x * x + y * y + z * z; }
+  return sum / (end - from || 1);
 }
 
 /** Points, and where they were. */
@@ -103,7 +111,10 @@ export class Sculptor {
   private readonly undo: Moved[] = [];
   private readonly redo: Moved[] = [];
 
-  constructor(mesh: TriMesh & { source?: Int32Array }, net: Net, folds: Folds, private readonly sizes: BrushSizes, /** A 1 for each point that is protected from the start. */ kept?: Uint8Array | null) {
+  /** Of each point there was at first: the mean of its sides, squared. Worked out when it is asked for. */
+  private side2: Float64Array | null = null;
+
+  constructor(private readonly mesh: TriMesh & { source?: Int32Array }, private readonly net: Net, folds: Folds, private readonly sizes: BrushSizes, /** A 1 for each point that is protected from the start. */ kept?: Uint8Array | null) {
     const n = mesh.positions.length / 3;
     this.skin = new BrushSkin(mesh, net, folds.held, foldLengths(mesh.positions, net, folds), kept ?? new Uint8Array(n));
     this.barred = new Uint8Array(n);
@@ -155,7 +166,7 @@ export class Sculptor {
     try {
       if (kind === 'move') this.pull(dab, by ?? [0, 0, 0], pull * strength, radiusMm);
       else if (crisp) this.sharpen(dab, radiusMm, strength);
-      else if (kind === 'smooth') this.smooth(strength);
+      else if (kind === 'smooth') this.smooth(dab, radiusMm, strength);
       else if (kind === 'puff' || kind === 'press') this.lift((kind === 'puff' ? 1 : -1) * strength * this.sizes.lift * radiusMm);
       else this.level(dab, radiusMm, strength, kind === 'fill');
       // Move looks after itself, step by step: all in all it may turn the skin a long way.
@@ -388,9 +399,52 @@ export class Sculptor {
     return now;
   }
 
-  private smooth(strength: number): void {
+  /**
+   * How much finer the place is than it was before anything was divided there: by the squares of the sides, 1 where nothing was. Smooth goes from
+   * point to point, so it would reach that much less far, and do nothing that can be seen, after Puff has been there.
+   */
+  private finer(): number {
+    const { list, skin: { first, last, to, rest } } = this, { mesh: { positions: p }, net } = this, n = p.length / 3;
+    if (!list.some((v) => v >= n)) return 1;
+    this.side2 ??= Float64Array.from({ length: n }, (_, v) => meanSide2(p, net.to, v, net.first[v]!, net.first[v + 1]!));
+    let now = 0, was = 0, old = 0;
+    for (const v of list) {
+      now += meanSide2(rest, to, v, first[v]!, last[v]!);
+      if (v < n) { was += this.side2[v]!; old++; }
+    }
+    // None of them: the brush is within one that was large.
+    return !old ? Infinity : now > 0 ? Math.max(1, was / old / (now / list.length)) : 1;
+  }
+  /** Takes away what stands out wider than the small triangles, seen on a net of squares: out of the bent sheet that fits the place best, so its round stays. */
+  private evened([, cx, cy, cz]: Dab, radius: number, by: number): void {
+    const { list, weight, sizes } = this, { p } = this.skin, n: Vec3 = [0, 0, 0], ways = this.ways(3);
+    list.forEach((_, i) => { for (let k = 0; k < 3; k++) n[k]! += weight[i]! * ways[3 * i + k]!; });
+    const l = Math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2);
+    if (!(l > 0)) return;
+    for (let k = 0; k < 3; k++) n[k]! /= l;
+    const { at, spread, even, look } = this.squares([cx, cy, cz], radius, n), { high, much } = spread((i) => at[3 * i + 2]!), wide = 2 * sizes.crispNet + 3, sums = new Float64Array(42);
+    const [h, m] = [even(high, 1), even(much, 1)], row = (i: number): number[] => { const a = (i % wide) / sizes.crispNet - 1, b = ((i / wide) | 0) / sizes.crispNet - 1; return [1, a, b, a * a, a * b, b * b]; };
+    h.forEach((high, i) => { if (m[i]! > 0) { const q = row(i); for (let r = 0; r < 6; r++) { for (let c = 0; c < 6; c++) sums[7 * r + c]! += m[i]! * q[r]! * q[c]!; sums[7 * r + 6]! += high * q[r]!; } } });
+    const sheet = solved(sums, 6);
+    if (!sheet) return;
+    const most = sizes.crispMost * radius;
+    // Evened out once more, so that its own corners do not show, and no more at a time than Sharpen does: a steep wall would tear.
+    const out = even(h.map((high, i) => (m[i]! > 0 ? high / m[i]! - row(i).reduce((s, q, k) => s + q * sheet[k]!, 0) : 0)), 1);
+    list.forEach((v, i) => {
+      const way = 3 * i, facing = Math.max(0, (ways[way]! * n[0] + ways[way + 1]! * n[1] + ways[way + 2]! * n[2] - sizes.asideCos) / (1 - sizes.asideCos)), far = weight[i]! * facing * Math.max(-most, Math.min(most, by * look(out, i)));
+      for (let k = 0; k < 3; k++) p[3 * v + k] = p[3 * v + k]! - far * n[k]!;
+    });
+  }
+  private smooth(dab: Dab, radius: number, strength: number): void {
     const { list, weight, slot, sizes } = this, { p, first, last, to } = this.skin, n = list.length, ways = this.ways(3), high = new Float64Array(n);
-    const rounds = Math.max(1, Math.round(sizes.rounds * strength)), by = sizes.smoothBy * Math.min(1, sizes.rounds * strength);
+    const finer = this.finer(), rounds = Math.max(1, Math.round(sizes.rounds * strength)), by = sizes.smoothBy * Math.min(1, sizes.rounds * strength);
+    if (finer > 1) {
+      // It pushes more than Smooth does by itself, so it ends softly beside a line that stays, as the other brushes do.
+      const plain = weight.slice();
+      this.fade(dab, radius, sizes.fade * radius, false);
+      this.evened(dab, radius, sizes.smoothWide * strength * (1 - 1 / finer));
+      weight.set(plain);
+    }
     for (let round = 0; round < rounds; round++) {
       for (let i = 0; i < n; i++) {
         const v = list[i]!, from = first[v]!, end = last[v]!;

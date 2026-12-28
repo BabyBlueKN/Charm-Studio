@@ -586,7 +586,7 @@ export const splitterDefaults = {
    */
   brush: {
     wideMm: 6, wideRangeMm: [1, 30] as const, wideStepMm: 0.5, strength: 0.5, strengthRange: [0.05, 1] as const, apartShare: 0.25, fineMm: 0.8, mostTriangles: 1_200_000, strokeMost: 4000, mostStrokes: 5000, mirrorCos: 0.5,
-    sizes: { rounds: 8, roundSteps: 6, keep: 0.98, lift: 0.05, fade: 1, crisp: 0.3, crispMost: 0.012, crispDeep: 0.15, crispNet: 12, crispSteps: 3, softSteps: 6, crispWide: 40, wrinkle: 4, mostPull: 1, pullStep: 0.15, turnCos: 0.2, smoothWrinkle: 2, smoothBy: 0.6, levelBy: 0.5, fillLow: 0.01, asideCos: 0.5, asideSteps: 12, leastShare: 0.4, sideShare: 0.12, sideMm: 0.12, mostHalved: 300_000 },
+    sizes: { rounds: 8, roundSteps: 6, keep: 0.98, lift: 0.05, fade: 1, crisp: 0.3, crispMost: 0.012, crispDeep: 0.15, crispNet: 12, crispSteps: 3, softSteps: 6, crispWide: 40, wrinkle: 4, mostPull: 1, pullStep: 0.15, turnCos: 0.2, smoothWrinkle: 2, smoothBy: 0.6, smoothWide: 0.4, levelBy: 0.5, fillLow: 0.01, asideCos: 0.5, asideSteps: 12, leastShare: 0.4, sideShare: 0.12, sideMm: 0.12, mostHalved: 300_000 },
   },
   /** Rebuild a patch (packages/mesh/src/rebuild.ts explains each). Chosen on made-up crumples and on two figures of 150 mm. */
   rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04, carry: { outShare: 0.45, evenRounds: 8, oneWay: [0.7, 0.9] as [number, number] } },

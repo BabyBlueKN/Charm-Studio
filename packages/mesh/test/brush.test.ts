@@ -70,6 +70,27 @@ describe('smooth', () => {
     expect(at(m.positions, crest)[2] - at(s.positions, crest)[2]).toBeGreaterThan(0.05);
     sound(m, s.positions);
   });
+  it('evens ridges that another brush made on large triangles, which were divided for it, and keeps the round', () => {
+    const m = sphere(20, 40), ridges = (): Sculptor => { const { s } = tool(m); for (let x = -4; x <= 4; x += 2) s.stroke(rub(m, Array.from({ length: 13 }, (_, i): [number, number] => [x, -3 + 0.5 * i]), 'puff', 1, 1)); return s; };
+    /** How uneven the middle is: what each point is off the mean of those within 1.5 mm; and how high the place is. */
+    const uneven = (s: Sculptor): [number, number] => {
+      const all: Vec3[] = [];
+      for (let v = 0; v < s.skin.points; v += 4) { const [x, y, z] = at(s.skin.rest, v); if (z > 0 && Math.abs(x) < 3.5 && Math.abs(y) < 1.5) all.push([x, y, Math.hypot(...at(s.positions, v)) - Math.hypot(x, y, z)]); }
+      const off = all.map(([x, y, h]) => { const near = all.filter(([a, b]) => (a - x) ** 2 + (b - y) ** 2 < 2.25); return (h - near.reduce((q, [, , o]) => q + o, 0) / near.length) ** 2; });
+      return [Math.sqrt(off.reduce((a, b) => a + b, 0) / off.length), all.reduce((q, [, , h]) => q + h, 0) / all.length];
+    };
+    const s = ridges(), was = uneven(s), over = rub(m, back(-4, 4, 0, 2), 'smooth', 3, 1);
+    expect(s.skin.points).toBeGreaterThan(m.positions.length / 3);
+    s.stroke(over);
+    const now = uneven(s);
+    expect(now[0]).toBeLessThan(0.6 * was[0]);
+    expect(Math.abs(now[1] - was[1])).toBeLessThan(0.01);
+    for (let k = 0; k < 4; k++) s.stroke(over);
+    // Again and again: it settles, and sinks less than 0.003 mm each time.
+    expect(uneven(s)[0]).toBeLessThan(0.6 * was[0]);
+    expect(was[1] - uneven(s)[1]).toBeLessThan(0.03);
+    sound({ positions: s.skin.rest.slice(0, 3 * s.skin.points), indices: s.indices, top: 0 } as TriMesh, s.positions);
+  });
   it('does not make a ball smaller', () => {
     const m = sphere(6, 48), { s } = tool(m), hit = under(m, 0.3, 0.2);
     for (let k = 0; k < 20; k++) s.dab({ kind: 'smooth', radiusMm: 3, strength: 1 }, hit);
