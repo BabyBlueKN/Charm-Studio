@@ -124,6 +124,8 @@ describe('a joint that is not level', () => {
     const given = cut.parts.map((p) => p.mesh as Local), r = jointOf(given, { ...lying, places: cut.places });
     expect(r.joint.pegs).toMatchObject([{ widthMm: 5, sized: true }]);
     expect(Math.hypot(r.joint.pegs[0]!.at[0], r.joint.pegs[0]!.at[1])).toBeLessThan(0.5);
+    // The sliders for its place start at 0.
+    expect(Math.hypot(...r.joint.place!.at)).toBeLessThan(0.01);
     fits(r.joint.pegs[0]!, given, r.parts);
   }, 120_000);
   it('gets it in the middle, not where the cut found room beside it, whichever way round the parts are given', () => {

@@ -8,6 +8,7 @@ import type { Vec3 } from './types';
 
 export interface JointRoom {
   areaMm2: number;
+  middle: Flat;
   /** The largest circle that fits inside, mm across. */
   circleMm: number;
   /** Where a hole of radius `r` may stand, with `wallMm` round it, the best first: the middle of the joint, the nearest to it with that much room, the middle of the largest circle. */
@@ -84,7 +85,7 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, right:
     // One step is as near as the grid tells.
     const roomy = (need: number): Flat[] => cells.filter((c) => clear.get(c)! >= need - step / 2).map(at);
     return {
-      areaMm2: cells.length * step * step, circleMm: 2 * clear.get(widest)!,
+      areaMm2: cells.length * step * step, middle, circleMm: 2 * clear.get(widest)!,
       spots: (r, wallMm) => {
         const near = (need: number): Flat[] => roomy(need).sort((a, b) => off(a) - off(b)).slice(0, 1), all = [...(clearAt(middle) >= r ? [middle] : []), ...near(r + wallMm), ...(clear.get(widest)! >= r ? [at(widest)] : [])];
         return all.filter((p, i) => all.findIndex((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5 * step) === i);

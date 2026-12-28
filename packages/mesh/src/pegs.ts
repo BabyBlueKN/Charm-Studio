@@ -443,9 +443,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
      * The peg of a joint, one for each piece of it (layout 10): in the middle, else as near to it as there is room, else where the cut found
      * some. `on`: the part it may be part of, `byHand` when that was asked for. A loose one is of the few sizes, or a piece of filament.
      */
-    const inMiddle = (contact: Contact, way: Vec3, places: readonly PegPlace[], want: Want, on: number | null, byHand: boolean, k: number, sizes: PegSizes): { pegs: Peg[]; built: boolean; turns: boolean } => {
+    const inMiddle = (contact: Contact, way: Vec3, places: readonly PegPlace[], want: Want, on: number | null, byHand: boolean, k: number, sizes: PegSizes): { pegs: Peg[]; built: boolean; turns: boolean; middle?: Flat } => {
       const { parts: [a, b], faces } = contact, L = sizes.loose!, F = L.filament, { right, up } = acrossOf(way), side = places[0]?.side ?? right, hand = want.widthMm !== undefined || want.depthMm !== undefined;
-      const rooms = jointRooms(tree(a), faces.flatMap((f) => f.spots.map((q) => q.at)), way, right, (at, n) => across(tree(b), at, n, touchMm), L.leastFaceMm2).slice(0, 3);
+      const rooms = jointRooms(tree(a), faces.flatMap((f) => f.spots.map((q) => q.at)), way, right, (at, n) => across(tree(b), at, n, touchMm), L.leastFaceMm2).slice(0, 3), middle = rooms[0]?.middle;
       const flat = (q: Vec3): Flat => [dot(q, right), dot(q, up)], own_ = places.map((q) => flat(q.at));
       /** The first of these that fits, by size and then by place. */
       const first = (room: JointRoom, kinds: readonly { r: number; make: (at: Vec3, riseMm: number) => Peg | null }[], also: readonly Flat[], only = false): Peg | null => {
@@ -465,25 +465,25 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const drop = (list: readonly Peg[]): void => { for (const i of [a, b]) holes[i] = holes[i]!.filter((h) => !list.includes(h.peg)); };
       if (on !== null) {
         const pegs = each((room) => free(thick(room, byHand ? Math.min(want.widthMm ?? Infinity, L.sizes.at(-1)![0]) : L.leastMm)));
-        if (pegs.length && (byHand || pegs.length === rooms.length)) return { pegs, built: true, turns: false };
+        if (pegs.length && (byHand || pegs.length === rooms.length)) return { pegs, built: true, turns: false, middle };
         drop(pegs);
-        if (byHand) return { pegs: [], built: true, turns: false };
+        if (byHand) return { pegs: [], built: true, turns: false, middle };
       }
-      if (hand) return { pegs: each(() => free(want.widthMm !== undefined ? down(want.widthMm, Math.min(want.widthMm, LEAST_DEEP_MM)) : L.sizes.map(([w]) => w))), built: false, turns: false };
+      if (hand) return { pegs: each(() => free(want.widthMm !== undefined ? down(want.widthMm, Math.min(want.widthMm, LEAST_DEEP_MM)) : L.sizes.map(([w]) => w))), built: false, turns: false, middle };
       const pegs = each(() => [...standard, ...thin]), only = pegs.length === 1 ? pegs[0]! : null;
       // One round piece on a level face lets the part turn: two, where there is room for them.
-      if (!only?.filament || (only.apartMm ?? 0) > LEVEL_MM) return { pegs, built: false, turns: false };
+      if (!only?.filament || (only.apartMm ?? 0) > LEVEL_MM) return { pegs, built: false, turns: false, middle };
       const pair = rooms[0]!.pair(F.holeMm / 2, L.wallMm, F.leastApartMm, F.mostApartMm);
       if (pair) {
         drop(pegs);
         for (const kind of thin) {
           const two = pair.map((p) => first(rooms[0]!, [kind], [p], true)).flatMap((p) => p ?? []);
-          if (two.length === 2) return { pegs: two, built: false, turns: false };
+          if (two.length === 2) return { pegs: two, built: false, turns: false, middle };
           drop(two);
         }
         fitsAcross(only, [a, b], sizes);
       }
-      return { pegs, built: false, turns: true };
+      return { pegs, built: false, turns: true, middle };
     };
     const leaning = (contact: Contact, make: () => PegJoint): PegJoint => {
       const over = layout >= 6 ? options.joints?.(...contact.parts) : undefined;
@@ -522,7 +522,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
-      const main = found.length ? { ...top, way: found[0]!.way } : layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
+      let main = found.length ? { ...top, way: found[0]!.way } : layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
       const size = Math.hypot(...main.way) < 0.5 ? undefined : heldOf(contact, main.way);
       if (size) joint.size = size;
       if (!forced && (seated.includes(a) || seated.includes(b) || walled(contact))) {
@@ -594,10 +594,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (placedHere) {
         // Two parts that meet in several places go together one way: that between their faces, where none is in the way of it.
         const all = unit(faces.reduce((s, f) => along(s, f.way, f.area), [0, 0, 0] as Vec3));
-        if (!found.length && faces.length > 1 && !(main.way === top.floor) && !against(faces, all)) main.way = all;
+        if (!found.length && faces.length > 1 && !(main.way === top.floor) && !against(faces, all)) main = { ...main, way: all };
         const byHand = over?.loose === false || (over?.loose === undefined && over?.on !== undefined), onto = magnets || over?.loose ? null : byHand ? over?.on ?? carrier(a, b, main.way) ?? large : stands(a, b, main.way);
         const made = inMiddle(contact, main.way, found, want, onto, byHand, k, sizes);
         joint.pegs = made.pegs;
+        // What is moved by hand is measured from that middle too.
+        if (made.middle) { const { right, up } = acrossOf(main.way); joint.centre = along(along(joint.centre, right, made.middle[0] - dot(joint.centre, right)), up, made.middle[1] - dot(joint.centre, up)); }
         if (made.built) carries = onto;
         if (made.turns) joint.turns = true;
       }
