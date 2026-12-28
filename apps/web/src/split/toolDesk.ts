@@ -13,7 +13,7 @@ import type { FaceShown, SeamCutData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** `standsMm3`: the support the part needs standing on that face, an estimate; null when it is not known. `on`: the face as each of the two has it, for a connector on it. */
-export interface CutLine { ok: true; /** Of a line that is not flat: `on` is the face as the cut makes it (`cutTry`), no longer about. */ exact?: true; flat: boolean; unevenMm: number; areaMm2: number; partMm3: number; way: Vec3; plane: Plane; standsMm3: number | null; on: { part: FaceShown; body: FaceShown } }
+export interface CutLine { ok: true; /** Of a line that is not flat: `on` is the face as the cut makes it (`cutTry`), no longer about. */ exact?: true; /** The line without the small rings in it that were taken out; it is cut along this one. */ line?: Vec3[]; flat: boolean; unevenMm: number; areaMm2: number; partMm3: number; way: Vec3; plane: Plane; standsMm3: number | null; on: { part: FaceShown; body: FaceShown } }
 export interface CutLineFailed { ok: false; why: LoopPlugWhy }
 /** The plug as it will be. `needsMm3`: the support the part needs with the plug on it or on the body, an estimate; null where none fits. */
 export interface PlugShown { ok: true; face: TriMesh; plug: TriMesh | null; hole: TriMesh | null; on: 'part' | 'body' | null; best: 'part' | 'body'; plugMm: number; widthMm: number; coverShare: number; needsMm3: { part: number | null; body: number | null } }
@@ -169,7 +169,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       if (!plan.ok) return { ok: false, why: plan.why };
       const plain = plugPreview(plan, null), { normal } = plan.plane, { ring, point } = plan.flat ? { ring: plan.seam, point: plan.plane.point } : floorOf(line, normal);
       const face = (n: Vec3): FaceShown => { const f = withMiddle(taperFace(ring, point, n)); return { face: f, ...acrossOf(f.way), reach: reachOf(f) }; };
-      return { ok: true, flat: plan.flat, unevenMm: plan.unevenMm, areaMm2: plan.areaMm2, partMm3: plan.partMm3, way: plan.way, plane: plan.plane, standsMm3: plain.ok ? needs(plain.sides.part) : null, on: { body: face(normal), part: face(normal.map((v) => -v) as Vec3) } };
+      return { ok: true, ...(plan.tidied && !plan.flat && { line: plan.seam.map((q) => q.map((v) => Math.round(1000 * v) / 1000) as Vec3) }), flat: plan.flat, unevenMm: plan.unevenMm, areaMm2: plan.areaMm2, partMm3: plan.partMm3, way: plan.way, plane: plan.plane, standsMm3: plain.ok ? needs(plain.sides.part) : null, on: { body: face(normal), part: face(normal.map((v) => -v) as Vec3) } };
     },
     /**
      * Makes the cut without keeping it, to learn what is in its way before Cut is pressed: the same call with the same numbers as `outlineCut`,

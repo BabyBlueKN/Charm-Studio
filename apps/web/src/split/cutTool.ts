@@ -304,7 +304,7 @@ async function plan(line: Vec3[]): Promise<void> {
     }
     const before = get().join, join = before?.by ? before : await firstJoin(cut);
     if (mine !== asked) return;
-    set({ cut, join });
+    set({ cut, join, ...(cut.line && { line: cut.line }) });
     toolCut.of = `${TOOL_CUT}${mine}`;
     await preview(mine);
   } catch (e) {
