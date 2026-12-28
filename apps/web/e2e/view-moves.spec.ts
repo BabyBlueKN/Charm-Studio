@@ -36,11 +36,11 @@ test('the wheel comes close to a place beside the middle, and a drag then moves 
   // Each step takes about the same share of the way that is left, the last ones too.
   const late = shares.slice(-8), mean = late.reduce((s, q) => s + q, 0) / late.length;
   expect(mean, shares.map((q) => q.toFixed(3)).join(' ')).toBeGreaterThan(0.03);
-  // The right button moves the model as far as the pointer goes: from this close a step sideways is that much smaller.
+  // The middle button moves the model, as in the 3D Editor, as far as the pointer goes: from this close a step sideways is that much smaller.
   const near = await look(page, at.x, at.y), height = box.height;
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down({ button: 'middle' });
   await page.mouse.move(at.x - 60, at.y, { steps: 6 });
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up({ button: 'middle' });
   const after = await look(page, at.x - 60, at.y), moved = Math.hypot(...after.eye.map((v, k) => v - near.eye[k]!));
   const wanted = (60 * 2 * near.far * Math.tan((near.fov * Math.PI) / 360)) / height;
   expect(moved / wanted).toBeGreaterThan(0.8);

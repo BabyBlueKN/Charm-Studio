@@ -252,7 +252,7 @@ export class PartsView implements TurnedView {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.draw());
-    this.stopLaying = beforeMoving(host, canvas, [1, 2], (at) => this.layTurn(at));
+    this.stopLaying = beforeMoving(host, canvas, [1], (at) => this.layTurn(at));
     // Before the turning of the view hears of it: a press on a dot drags the dot, not the view.
     host.addEventListener('pointerdown', this.onDotDown, { capture: true });
     for (const what of ['pointerup', 'pointercancel'] as const) window.addEventListener(what, this.onFinger, { capture: true });
@@ -616,7 +616,7 @@ export class PartsView implements TurnedView {
       this.dropStroke();
       this.brush.ring.remove();
       this.brush = null;
-      Object.assign(controls.mouseButtons, { LEFT: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN });
+      Object.assign(controls.mouseButtons, { LEFT: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE });
       Object.assign(controls.touches, { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN });
       this.renderer.domElement.style.cursor = this.choosing ? 'pointer' : '';
     } else if (wideMm !== null) {
