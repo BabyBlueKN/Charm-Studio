@@ -1968,3 +1968,9 @@ export const smallGapDefaults = {
   mostRim: 800,
   mostPatch: 100000,
 } as const;
+
+/** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */
+export const learnedLineDefaults = {
+  width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
+  smooth: { min: 0, max: 100, step: 5 },
+} as const;
