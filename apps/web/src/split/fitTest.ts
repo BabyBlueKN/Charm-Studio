@@ -13,6 +13,7 @@ import { usePrinting } from '../printing/printing';
 import { saveMade } from '../printing/madeFiles';
 import { toast } from '../state/app';
 import { FIT_KIND_LIST } from '../state/joinLists';
+import { spoolFor } from '../printing/spools';
 import { splitSubject, useInkPlan, useInks } from './inkChoice';
 import { askModel, useModel } from './model';
 import { splitWayFor, useSplitPrinter, useSplitWay } from './plates';
@@ -31,7 +32,7 @@ export interface FitNow { printerId: string | null; nozzleMm: number; productIds
 export function useFitNow(): FitNow {
   const catalog = usePrinting((p) => p.catalog), printerId = useSplitPrinter((p) => p.id), chosen = useSplitWay(), plan = useInkPlan(), left = useInks((s) => s.left), said = useFitTest((s) => s.printsIn);
   return useMemo(() => {
-    const ids = plan?.flatMap((p) => { const s = left.includes(p.hex) ? undefined : (p.has ? p.own : p.buy[0])?.spool; return s ? [s.productId] : []; });
+    const ids = plan?.flatMap((p) => { const s = left.includes(p.hex) ? undefined : spoolFor(p)?.spool; return s ? [s.productId] : []; });
     return { printerId, nozzleMm: splitWayFor(catalog, printerId, chosen).nozzleMm, productIds: ids?.length ? [...new Set(ids)] : said ? [said] : null };
   }, [catalog, printerId, chosen, plan, left, said]);
 }

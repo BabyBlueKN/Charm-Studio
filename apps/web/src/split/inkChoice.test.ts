@@ -1,13 +1,15 @@
 import { expect, it, vi } from 'vitest';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
+import type { Palette, TriMesh } from '@charm-studio/mesh';
 import type { InkPlan } from '../printing/spools';
 import { spoolsToPrint } from '../printing/spools';
 
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
-vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
-const { joinedNow, joinInks, joinSupport, setInks, splitJob, undoJoin, useInks, usedInks, inksNow } = await import('./inkChoice');
+vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
+const { joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
+const { filamentsOn } = await import('./paintWork');
 const { useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
 
@@ -44,7 +46,7 @@ it('tells the file by itself that support only touches where a face shows, whate
   expect(job()).toMatchObject({ touch: true });
 });
 it('makes no file with filaments for the colours of a moment ago, and does again once the new ones are there', () => {
-  const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], was = model.tidyColours, found = { of: model.now, tidy: { ...was, one: ['a'] }, most: 6, inks: [] };
+  const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], was = model.tidyColours, found = { of: model.now, tidy: { ...was, one: ['a'] }, most: 6, hand: undefined, inks: [] };
   useSplitPrinter.setState({ id: 'N2S' });
   model.tidyColours = found.tidy;
   setInks({ left: [], found });
@@ -60,9 +62,9 @@ it('still saves when a colour that was left out is no longer there', () => {
   const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }];
   useSplitPrinter.setState({ id: 'N2S' });
   setInks({ left: ['#ff0000'] });
-  expect([usedInks(plan, ['#ff0000']), splitJob(bambuCatalog, plan)?.filaments.length]).toEqual([1, 1]);
+  expect([neededOf(plan, ['#ff0000']).length, splitJob(bambuCatalog, plan)?.filaments.length]).toEqual([1, 1]);
   setInks({ left: ['#ffffff'] });
-  expect([usedInks(plan, ['#ffffff']), splitJob(bambuCatalog, plan)]).toEqual([0, null]);
+  expect([neededOf(plan, ['#ffffff']).length, splitJob(bambuCatalog, plan)]).toEqual([0, null]);
   setInks({ left: [] });
 });
 it('joins support to a part only as long as it is the very support that was asked about', () => {
@@ -113,4 +115,53 @@ it('takes a roll of another material for the contact of the support, and none th
   setInks({ contact: roll(pla) });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })).toMatchObject({ filaments: [{ type: 'PLA' }, { type: 'PLA' }] });
   setInks({ contact: null, painted: null });
+});
+it('is not stopped by colours that were left out and are not on the model any more', () => {
+  const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }];
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: ['#111111', '#222222'] });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ to: [1] });
+  setInks({ left: ['#ffffff'] });
+  expect(splitJob(bambuCatalog, plan)).toBeNull();
+  setInks({ left: [] });
+});
+it('makes no file while a filament is missing that would be printed, and names it', () => {
+  const spool = { distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } };
+  const plan: InkPlan[] = [{ hex: '#ffffff', own: spool, has: true, buy: [] }, { hex: '#ff0000', own: null, has: false, buy: [], open: true }, { hex: '#00ff00', own: null, has: false, buy: [], gone: 'Old Green' }];
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: [], painted: true });
+  expect(splitJob(bambuCatalog, plan)).toBeNull();
+  expect(missingWords(plan, missingNow(plan))).toBe('Choose a filament first for Colour 2 and Colour 3. Not in the list any more: Old Green.');
+  setInks({ left: ['#ff0000', '#00ff00'] });
+  expect(splitJob(bambuCatalog, plan)).not.toBeNull();
+  // With one filament for each part only those are asked for that a part is made of.
+  const now = { parts: [{ key: 'a' }, { key: 'b' }] };
+  model.now = now;
+  useInks.setState({ left: [], found: { of: now, most: 12, tidy: model.tidyColours, hand: undefined, inks: [{ hex: '#ffffff', share: 0.8, parts: { a: 0.9, b: 0.7 } }, { hex: '#ff0000', share: 0.1, parts: { a: 0.1, b: 0 } }, { hex: '#00ff00', share: 0.1, parts: { a: 0, b: 0.3 } }] } });
+  setInks({ painted: false });
+  expect(missingNow(plan)).toEqual([]);
+  expect(splitJob(bambuCatalog, plan)).not.toBeNull();
+  expect(splitJob(bambuCatalog, plan, { painted: true })).toBeNull();
+  useInks.setState({ found: null, painted: null });
+});
+it('counts a colour that was left out for the filament it takes, in the check, the main colour, the picture and the file', () => {
+  const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, roll = (hex: string, i: number) => ({ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Standard', colour: pla.colours[i]!.name, code: '', hex } });
+  const red = roll('#e00000', 0), blue = roll('#0000e0', 1), now = { parts: [{ key: 'a' }, { key: 'b' }] };
+  // Dark blue is left out; green has no filament yet. Either part has each colour on so many of 100 triangles.
+  const all = (dark: InkPlan, amounts: [number, number, number, number]) => {
+    const plan: InkPlan[] = [dark, { hex: '#e00000', own: red, has: true, buy: [] }, { hex: '#0000e0', own: blue, has: true, buy: [] }, { hex: '#00c000', own: null, has: false, buy: [], open: true }];
+    const of = Uint8Array.from(amounts.flatMap((n, c) => new Array<number>(n).fill(c))), mesh = { positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: Uint32Array.from({ length: 300 }, (_, i) => i % 3), source: Int32Array.from({ length: 100 }, (_, t) => t) } as TriMesh & { source: Int32Array }, palette = { of, colours: plan.map(() => ({ rgb: [0, 0, 0] })) } as unknown as Palette;
+    const inks = plan.map((p, i) => ({ hex: p.hex, share: amounts[i]! / 100, parts: { a: amounts[i]! / 100, b: amounts[i]! / 100 } }));
+    model.now = now;
+    useInks.setState({ left: ['#000070'], painted: false, found: { of: now, most: 12, tidy: model.tidyColours, hand: undefined, inks } });
+    const given = spoolsToPrint(plan, ['#000070']), printed = (to: readonly number[]): number => filamentsOn(mesh, { palette, filamentOf: to }, false, 0).filament, file = splitJob(bambuCatalog, plan);
+    return { missing: missingNow(plan), main: plan[mainInks(inks, plan, now.parts, ['#000070']).get('a')!]!.hex, picture: given.spools[printed(given.all) - 1]?.hex ?? null, file: file && given.spools[printed(file.to) - 1]!.hex };
+  };
+  useSplitPrinter.setState({ id: 'N2S' });
+  const dark = { hex: '#000070', own: null, has: false, buy: [] as InkPlan['buy'] };
+  // It had the red one before: 41 green are more than 40 blue.
+  expect(all({ ...dark, own: red, has: true }, [30, 19, 10, 41])).toEqual({ missing: [3], main: '#00c000', picture: null, file: null });
+  // It never had one: 49 blue are more than 41 green.
+  expect(all({ ...dark, open: true }, [30, 10, 19, 41])).toEqual({ missing: [], main: '#0000e0', picture: '#0000e0', file: '#0000e0' });
+  useInks.setState({ left: [], found: null, painted: null });
 });

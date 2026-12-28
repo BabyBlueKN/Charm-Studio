@@ -743,7 +743,14 @@ export const splitterDefaults = {
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
-    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
+    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[],
+    /**
+     * Paint with filaments. `more`: other choices beside the best. `muchCloser`: another brand is shown beside a preferred one when its colour is this
+     * much nearer (CIEDE2000). `silkCosts`: a silk one shines, so its colour has to be this much nearer than that of a plain one: skin came out as shiny pink. `whites`: white stays a colour of its own beside a pale one (`paletteOf`): white gloves came out pale blue. `restTurn`: the pointer has not moved since a click while it points less than this beside it (about 5 dots). `alsoOurs`: plain ones of Bambu Lab that count here besides `products`. `finishes`: what is suggested without being asked; a product with one of the words `odd` in its name changes colour,
+     * foams or is no filament for figures. `details`: a small solid spot of its own colour, as the middle of a flower, outlasts shade (`Details` in palette.ts). `carryMm`: paint goes on to skin that a cut or a repair moved at most so far. `clear`: how much of
+     * the light a see-through one lets pass in the view. All judged on a screen, NOT TESTED on prints.
+     */
+    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
@@ -1594,6 +1601,16 @@ export const printEstimateDefaults = {
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },
 } as const;
+
+/**
+ * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
+ * these amounts opens in Bambu Studio with 0 and the warning "Partial purging volume set to 0" (owner, 2026-12-28). It is the estimate above
+ * (`flush`) with room to spare, since too little shows as a wrong colour: compared with what Bambu Studio itself worked out for five plates
+ * (48 changes of colour, one and two nozzles), the estimate alone came to 0.64 of it at the least. `times`: for any colour; `darkTimes`: after one
+ * darker than `dark` (0 black to 1 white), which stains most. `otherMaterial`: at least so much between two materials, as Bambu Studio has it for
+ * PLA and PETG. `most`: never more. mm3. NOT TESTED in print.
+ */
+export const purgeAmountDefaults = { times: 1.25, darkTimes: 1.6, dark: 0.1, otherMaterial: 650, most: 900, step: 5 } as const;
 
 /**
  * When a filament is called weak across the layers on the Print page: below this impact strength in its profile of Bambu Studio (`impact_strength_z`,

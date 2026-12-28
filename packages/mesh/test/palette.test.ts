@@ -24,6 +24,38 @@ describe('paletteOf', () => {
     expect(paletteOf(m, rgb, 1).colours).toHaveLength(1);
     expect(paletteOf(m, new Uint8Array(3 * n).fill(90), 5).colours).toEqual([{ rgb: [90, 90, 90], share: 1 }]);
   });
+  it('keeps white apart from a pale colour when asked, and its shade with it', () => {
+    // A pale blue dress, white gloves with a little shade, as in a picture on a model.
+    const pale = new Uint8Array(3 * n), whites = { light: 90, grey: 6, coloured: 9, stays: 4 };
+    kind.forEach((k, t) => pale.set(k === 1 ? [238 + (t % 14), 240 + (t % 14), 244 + (t % 10)] : [199, 230, 252], 3 * t));
+    expect(paletteOf(m, pale, 12).colours).toHaveLength(1);
+    const p = paletteOf(m, pale, 12, undefined, whites);
+    expect(p.colours).toHaveLength(2);
+    expect([...p.of]).toEqual(kind.map((k) => (k === 1 ? 1 : 0)));
+    expect(p.colours[0]!.rgb).toEqual([199, 230, 252]);
+    expect(paletteOf(m, rgb, 12, undefined, whites)).toEqual(paletteOf(m, rgb, 12));
+    // Five colours in rings and a little white: with four wanted, a larger colour goes and white stays; with two it goes.
+    const rings = [[220, 30, 40], [40, 140, 60], [30, 60, 200], [240, 200, 40]], many = new Uint8Array(3 * n), ring = (t: number): number => (height(t) < -9 ? 4 : Math.min(3, Math.floor((height(t) + 9) / 4.8)));
+    for (let t = 0; t < n; t++) many.set(ring(t) === 4 ? [250, 250, 250] : rings[ring(t)]!, 3 * t);
+    const has = (most: number): boolean => paletteOf(m, many, most, undefined, whites).colours.some((c) => Math.min(...c.rgb) > 240);
+    expect(paletteOf(m, many, 4).colours.some((c) => Math.min(...c.rgb) > 240)).toBe(false);
+    expect([has(5), has(4), has(2)]).toEqual([true, true, false]);
+  });
+  it('keeps a small solid spot of its own colour, gives up scattered shade for it, but no large colour', () => {
+    const details = { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, whites = { light: 90, grey: 6, coloured: 9, stays: 4 };
+    const area = (t: number): number => { const v = [0, 1, 2].map((j) => [0, 1, 2].map((k) => m.positions[3 * m.indices[3 * t + j]! + k]!)), a = v[1]!.map((x, k) => x - v[0]![k]!), b = v[2]!.map((x, k) => x - v[0]![k]!); return Math.hypot(a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!) / 2; };
+    // Hair, dress and skin; a flower with a yellow middle on the hair; and specks of shade far apart on the skin that together are more than the middle.
+    const many = new Uint8Array(3 * n), kinds = Array.from({ length: n }, (_, t) => (height(t) > 9.97 ? 3 : height(t) > 3 ? 0 : height(t) > -3 ? 1 : 2)), skin = kinds.flatMap((k, t) => (k === 1 && Math.abs(height(t)) < 2 ? [t] : [])), specks = new Set(Array.from({ length: 24 }, (_, i) => skin[Math.floor((i * skin.length) / 24)]!));
+    kinds.forEach((k, t) => many.set(specks.has(t) ? [150, 105, 90] : [[220, 30, 40], [250, 205, 180], [70, 200, 180], [250, 200, 30]][k]!, 3 * t));
+    const total = kinds.reduce<number>((s, _, t) => s + area(t), 0), of = (on: (t: number) => boolean): number => kinds.reduce<number>((s, _, t) => s + (on(t) ? area(t) : 0), 0) / total;
+    expect(of((t) => specks.has(t))).toBeGreaterThan(of((t) => kinds[t] === 3));
+    expect(of((t) => specks.has(t))).toBeLessThan(details.under);
+    const has = (most: number, d: typeof details | null): boolean => paletteOf(m, many, most, undefined, whites, d).colours.some((c) => c.rgb[0] > 240 && c.rgb[1] > 190 && c.rgb[2] < 40);
+    expect([has(4, null), has(4, details)]).toEqual([false, true]);
+    expect(paletteOf(m, many, 4, undefined, whites, details).colours).toHaveLength(4);
+    // With three wanted the three large ones stay, and the detail goes.
+    expect(has(3, details)).toBe(false);
+  });
   it('tells what a part of it has, without its cut faces', () => {
     const p = paletteOf(m, rgb, 12), share = coloursOfPart(m, (t) => (kind[t] === 0 ? -1 : t), p);
     expect(share[0]).toBe(0);
