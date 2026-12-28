@@ -29,9 +29,9 @@ function noise(p: Vec3, size: number, seed: number): number {
   return sum;
 }
 
-/** `edgeMm`: how fine it is. `raggedMm`: how far a colour runs over its border; `patches`: how many spots of a wrong colour. */
-export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false, apart = false } = {}): Doll {
-  const L = LOOKS[look], shapes: { part: DollPart; f: Inside; lo: Vec3; hi: Vec3 }[] = [], H = L.head, hz = L.headZ, w = L.waistZ, top = w + 2.1 * L.bodice;
+/** `shoulders`: bare ones, in one skin with neck and face. `edgeMm`: how fine it is. `raggedMm`: how far a colour runs over its border; `patches`: how many spots of a wrong colour. */
+export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm = 1.2, patches = 24, shade = true, buttons = false, apart = false, shoulders = false } = {}): Doll {
+  const L = LOOKS[look], shapes: { part: DollPart; f: Inside; lo: Vec3; hi: Vec3 }[] = [], H = L.head, hz = L.headZ + (shoulders ? 7 : 0), w = L.waistZ, top = w + 2.1 * L.bodice;
   const ball = (c: Vec3, r: Vec3): Inside => { const least = Math.min(...r); return (p) => least * (1 - Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])); };
   const rod = (a: Vec3, b: Vec3, r: number, r2 = r): Inside => { const d = [0, 1, 2].map((k) => b[k]! - a[k]!), l = d.reduce((q, v) => q + v * v, 0); return (p) => { const t = Math.max(0, Math.min(1, d.reduce((q, v, k) => q + v * (p[k]! - a[k]!), 0) / l)); return r + t * (r2 - r) - Math.hypot(...p.map((v, k) => v - a[k]! - t * d[k]!)); }; };
   const any = (...list: Inside[]): Inside => (p) => Math.max(...list.map((f) => f(p)));
@@ -46,6 +46,7 @@ export function makeDoll(engine: Engine, look: DollLook, { edgeMm = 1, raggedMm 
   add('skirt', turned([[L.skirt * 0.93, 0], [L.skirt, 4], [L.skirt * 0.93, w * 0.3], [L.skirt * 0.68, w * 0.62], [L.waist * 1.5, w * 0.9], [L.waist, w]], (p) => 1 + 0.05 * Math.cos(11 * Math.atan2(p[1], p[0])) * Math.max(0, 1 - p[2] / w)), [-L.skirt * 1.1, -L.skirt * 1.1, -1], [L.skirt * 1.1, L.skirt * 1.1, w + 1]);
   add('bodice', any(turned([[L.waist * 0.97, w - 2], [L.bodice, top]], undefined, 0.8), ball([0, 0, top], [L.bodice, L.bodice * 0.8, 5])), [-L.bodice - 1, -L.bodice - 1, w - 3], [L.bodice + 1, L.bodice + 1, top + 6]);
   add('face', any(ball([0, 0, hz], [H, H, H]), rod([0, 0, top - 2], [0, 0, hz - H * 0.6], H * 0.23)), [-H - 1, -H - 1, top - 9], [H + 1, H + 1, hz + H + 1]);
+  if (shoulders) add('face', ball([0, 0, top + 1.5], [L.bodice * 1.12, L.bodice * 0.95, 7]), [-L.bodice * 1.2, -L.bodice * 1.2, top - 6], [L.bodice * 1.2, L.bodice * 1.2, top + 9]);
   // Hair with strands; the face looks out of it, and it ends above the neck.
   const cap = ball([0, 2, hz + 1.5], [H * 1.14, H * 1.14, H * 1.14]), window = ball([0, -H * 1.05, hz - H * 0.2], [H * 0.8, H, H * 0.86]);
   add('hair', (p) => Math.min(cap(p) + 0.02 * H * Math.cos(18 * Math.atan2(p[1] - 2, p[0])) * Math.min(1, Math.hypot(p[0], p[1] - 2) / H), -window(p), p[2] - hz + H * 0.95, Math.max(hz - 0.9 * H < p[2] ? 9 : -9, Math.hypot(p[0], p[1] + 2) - H * 0.62)), [-H * 1.2, 1 - H * 1.2, hz - H], [H * 1.2, 3 + H * 1.2, hz + 3 + H * 1.2]);

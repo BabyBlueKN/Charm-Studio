@@ -23,6 +23,14 @@ beforeAll(async () => {
 const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean = () => true): number => { let a = 0; for (let t = 0; t < on.length; t++) if (on[t] && may(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));
 
+it('neck and shoulders stay on the face, with no seam under the chin, and are a part when more are asked for', async () => {
+  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, shoulders: true }), { figure } = planOf(doll), face = figure.pieces.findIndex((q) => q.name === 'Face'), under = figure.pieces.findIndex((q) => q.from === face && q.top < figure.pieces[face]!.mid[2] && q.mm2 > 100), roots = rootsAt(figure, figure.natural);
+  expect(under).toBeGreaterThan(0);
+  expect(figure.pieces[under]!.beside.get(face)).toBeGreaterThan(5);
+  expect(roots[under]).toBe(roots[face]);
+  expect(new Set(rootsAt(figure, figure.most)).size).toBe(figure.most);
+}, 120_000);
+
 it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colours meet; a crumb and a patch of its own stay', async () => {
   // A rod along x: arm (skin) up to 20, the sleeve from there on, whose first 3 mm are skin too.
   const { Manifold: Solid } = await loadEngine(), q = Solid.cylinder(50, 5, 5, 48).rotate([0, 90, 0]).refineToLength(0.8).getMesh(), mesh = { positions: Float32Array.from(q.vertProperties), indices: q.triVerts }, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), n = near.length / 3;

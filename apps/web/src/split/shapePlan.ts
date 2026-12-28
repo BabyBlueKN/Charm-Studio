@@ -34,7 +34,7 @@ export interface ShapePlanSizes {
   hidden: { farMm: number; share: number };
   /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
    * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
-  skin: { leastMm2: number; share: number; border: number; hands: number };
+  skin: { leastMm2: number; share: number; border: number; hands: number; /** A piece cut off the face within its skin, up to this share of the size of the face, is worth no more than that either. */ neck: number };
   /** When the list says that a part takes the underside along (`undersideWith`). */
   under: UndersideSizes;
   /** The line round a mouth may move so far, mm. */
@@ -223,6 +223,8 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   pieces.forEach((q, i) => { if (alike[i]! >= sizes.row.least) q.worth = Math.min(q.worth, sizes.row.worth); });
   // Bare arms that are one thing, as their hands touch: no seam between the hands, but when more parts are asked for.
   pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut && fine.parts[source(i)]?.openings && base[source(i)] === 'Arms') q.worth = Math.min(q.worth, sizes.skin.hands); });
+  // A neck in the skin of the face stays on it, as it always was: no seam under the chin, but when more parts are asked for. With the arms on it, as large as the face, it is a part.
+  if (face >= 0) pieces.forEach((q, i) => { const cut = split.cuts[i - base.length]; if (cut?.from === face && q.beside.has(face) && q.mm2 < sizes.skin.neck * pieces[face]!.mm2) q.worth = Math.min(q.worth, sizes.skin.hands); });
   // An arm hole of each arm, when two came apart.
   fine.parts.forEach((part, i) => { if (!part.openings) return; const its = pieces.filter((q, k) => source(k) === i && q.mm2 > 0.2 * part.areaMm2); for (const q of its) q.openings = Math.max(1, Math.round(part.openings! / its.length)); });
 
