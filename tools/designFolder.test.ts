@@ -590,6 +590,25 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
     expect(readFileSync(at('fits'), 'utf8')).not.toBe(before);
   });
 
+  it('a change made by hand in the moment the folder has just written or read the file is seen, and not written over', async () => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000), inner = f as unknown as { write(id: string, ...more: unknown[]): Promise<unknown> }, own = inner.write.bind(f);
+    // Between the list and its times.
+    let then: (() => void) | null = null;
+    inner.write = (id, ...more) => { if (id === 'filaments-times') { then?.(); then = null; } return own(id, ...more); };
+    then = () => byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000);
+    await f.joinFilaments(rolls([roll('Plum', 2), roll('Mint')]));
+    expect(then).toBeNull();
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    // The same just after a change made by hand was read.
+    byHand(csv().replace('Mint,,,1', 'Mint,,,3'), T + 60_000);
+    then = () => byHand(csv().replace('Plum,,,5', 'Plum,,,8'), T + 70_000);
+    await f.filaments();
+    expect(then).toBeNull();
+    await f.joinFilaments(rolls([roll('Sand')]));
+    expect(await inside(f)).toEqual(['Mint 3', 'Plum 8', 'Sand 1']);
+    expect(csv()).toContain('Plum,,,8');
+  });
+
   it('a device that has seen it hears only that; nothing is written when nothing is new', async () => {
     const f = await DesignFolder.open(folder);
     const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)])), was = statSync(at('filaments')).mtimeMs;
