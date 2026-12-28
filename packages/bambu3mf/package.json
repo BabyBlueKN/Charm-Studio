@@ -19,6 +19,7 @@
     "./hold": "./src/hold.ts",
     "./layers": "./src/layers.ts",
     "./load": "./src/load.ts",
+    "./touch": "./src/touchFilament.ts",
     "./share": "./src/share.ts",
     "./needs": "./src/needs.ts",
     "./fine-stamp-rules": "./src/fineStampRules.ts"

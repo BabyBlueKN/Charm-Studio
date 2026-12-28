@@ -28,15 +28,18 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 29 only added two things that a design may remember, the one after it only texts on models. A design with none of
- * them is written as the older one, which it also is, so an app from before can still open it.
+ * Schema 31 only added the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
+ * without them is written as the version it also is, so an app from before can still open it.
  */
-const WITHOUT_MEMORIES = 28, WITH_MEMORIES = 29;
+function leastVersion(p: Project, memories: boolean): number {
+  const nodes = Object.values(p.nodes);
+  if (p.printing.fromFile?.types || nodes.some((n) => n.filePrint?.types)) return 31;
+  return nodes.some((n) => n.kind === 'mesh' && n.texts) ? 30 : memories ? 29 : 28;
+}
 
 export function serializeProject(project: Project, appVersion = '0.1.0'): string {
   const { project: now, any } = withMemories(project);
-  const texts = Object.values(project.nodes).some((n) => n.kind === 'mesh' && n.texts);
-  const schemaVersion = !texts && project.schemaVersion === CURRENT_SCHEMA_VERSION ? (any ? WITH_MEMORIES : WITHOUT_MEMORIES) : project.schemaVersion;
+  const schemaVersion = project.schemaVersion === CURRENT_SCHEMA_VERSION ? leastVersion(project, any) : project.schemaVersion;
   const file: ProjectFile = {
     format: FILE_FORMAT,
     schemaVersion,
@@ -223,6 +226,8 @@ export const migrations: Record<number, Migration> = {
   28: (raw) => ({ ...raw, schemaVersion: 29 }),
   // Texts on the surface of a model (`texts` on a mesh). Older projects have none.
   29: (raw) => ({ ...raw, schemaVersion: 30 }),
+  // The materials of an opened file, to notice when one is changed (`fromFile.types`, `filePrint.types`, W-65). Older projects never said, so nothing is made up for them.
+  30: (raw) => ({ ...raw, schemaVersion: 31 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
