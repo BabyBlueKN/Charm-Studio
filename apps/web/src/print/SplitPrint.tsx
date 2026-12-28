@@ -45,7 +45,7 @@ import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups'
 import { useBase, type SettingsHost } from './SettingRows';
 import { isHandInk } from '../split/handPaint';
 import { useSplitPlates, wayOf } from './useSplitPlates';
-import { useLayers, sameOf } from './layers';
+import { slicedOf, useLayers, sameOf } from './layers';
 import { looksOf } from './looks';
 import type { PostFix } from './lookFixes';
 import { PostRows } from './PostRows';
@@ -76,7 +76,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   useEffect(() => { if (phase === 'open') setInks({ on: true }); }, [phase]);
   const back = () => goToTab('splitter'), many = now.parts.length, painted = paintedNow(chosen, many), several = painted && many > 1, inTurn = isTurns(order);
   // What the file is made from: also what its layers are of.
-  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, touch, touchSeen, plates.roll, joinOk.join(), most, printer, order, shape, chosenWay, changes, plates.places];
+  const of = [...slicedOf(s), JSON.stringify(plan), left.join(), painted, noSupport, touch, touchSeen, plates.roll, joinOk.join(), most, printer, order, shape, chosenWay, changes, plates.places];
   // Each order, and each profile in the order that is chosen: what it takes, before one chooses.
   const row: OrderId = !painted ? 'plain' : inTurn ? 'normal' : order as 'layers' | 'plates', orders: readonly OrderId[] = many > 1 && !!plan && neededOf(plan, left).length > 1 ? ['layers', 'normal', 'plates', 'plain'] : [];
   // One after another with the purge piece that was chosen last.

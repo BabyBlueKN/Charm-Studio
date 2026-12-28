@@ -1,36 +1,19 @@
 /**
- * The one way to give a part, or some skin of it, a filament. `setPartColour` is for a whole part in one colour, wherever that is asked for.
- * What was painted stays with the model as steps to undo; its shape and the colours of the file stay as they are.
+ * The colour of a whole part, chosen by hand. The one place for it: "One color" in the list of parts uses it, and whatever else gives a part a
+ * colour is to use it too. A colour chosen by hand always comes before the automatic cleaning. For the page and the worker: no state here.
  */
-import { findSpool } from '@charm-studio/catalog';
-import { useOwned } from '../printing/ownedFilaments';
-import { usePrinting } from '../printing/printing';
-import type { OwnedSpool } from '../printing/spools';
-import { firstWay } from './inkChoice';
-import { handInks, handNow, settledPaint, type FilamentCoat, type HandPaint } from './handPaint';
-import { askModel, setPaint, useModel } from './model';
-import type { PaintAsk } from './worker';
+import type { TriMesh } from '@charm-studio/mesh';
 
-export const hexOfSpool = (s: OwnedSpool): string | undefined => { const cat = usePrinting.getState().catalog; return (cat && findSpool(cat.filaments, s.productId, s.colour)?.hex) || undefined; };
-const plain = ({ productId, colour, hex }: FilamentCoat): FilamentCoat => ({ productId, colour, hex });
-
-/** One step to undo. `spool` null: the skin has the filaments of its own colours again. What came of it. */
-export async function paintParts(keys: readonly string[], ask: PaintAsk, spool: FilamentCoat | null): Promise<'done' | 'same' | 'missed' | 'gone'> {
-  const { now, paint: was } = useModel.getState(), settled = settledPaint(was, handInks(handNow({ paint: was, parts: now.parts, cuts: now.cuts })), hexOfSpool), from = handNow({ paint: settled, parts: now.parts, cuts: now.cuts });
-  if (!keys.every((k) => now.parts.some((p) => p.key === k))) return 'gone';
-  const hand = { ...settled.hand };
-  let said: 'done' | 'same' | 'missed' = 'missed';
-  for (const key of keys) {
-    const r = await askModel((a) => a.paintPut(key, ask, spool && plain(spool), from) as Promise<HandPaint | 'same' | 'missed'>);
-    if (typeof r === 'string') { if (said !== 'done') said = r; } else { hand[key] = r; said = 'done'; }
-  }
-  const s = useModel.getState();
-  if (s.now !== now || s.paint !== was) return 'gone';
-  if (said !== 'done') return said;
-  // Several filaments on a part are only printed when the parts are painted: also on those that it is split into later.
-  const several = ask.tool !== 'part' && spool !== null;
-  setPaint({ ...settled, way: settled.way ?? firstWay(useOwned.getState().list.length), on: true, ...(several && { painted: true }), hand });
-  return 'done';
+type Mesh = TriMesh & { source: Int32Array };
+const isOf = (key: string, from: string): boolean => key === from || key.startsWith(`${from}.`);
+/** `one`: names of the parts of one colour. The pieces of a part that is cut again are of it too. */
+export const inOneColour = ({ one }: { one: readonly string[] }, key: string): boolean => one.some((o) => isOf(key, o));
+/** One part in one colour, or back in its own. `keys`: all parts there are now; pieces of one that was chosen before keep it. */
+export function withOneColour<T extends { one: string[] }>(chosen: T, key: string, on: boolean, keys: readonly string[]): T {
+  const others = chosen.one.filter((o) => !isOf(key, o)), kept = chosen.one.filter((o) => isOf(key, o)).flatMap((o) => keys.filter((k) => k !== key && isOf(k, o)));
+  return { ...chosen, one: [...new Set([...others, ...kept, ...(on ? [key] : [])])] };
 }
-/** All of these parts in one filament, or with null as they were. */
-export const setPartColour = (keys: readonly string[], spool: FilamentCoat | null): Promise<'done' | 'same' | 'missed' | 'gone'> => paintParts(keys, { tool: 'part' }, spool);
+/** What a part shows: all of its skin like `byHand` when a colour was chosen (a `source`, as `madeLike` of a triangle gives it), else what the cleaning made of it. Cut faces stay cut faces. */
+export function shownPart<M extends Mesh>(mesh: M, byHand: number | null, cleaned: () => M): M {
+  return byHand === null ? cleaned() : byHand === -1 ? mesh : { ...mesh, source: mesh.source.map((s) => (s === -1 ? s : byHand)) };
+}

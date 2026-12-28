@@ -4,7 +4,7 @@ import type { Made } from '../printing/madeFiles';
 import { sampleCode } from '../printing/layersSample';
 import { showPlate } from '../printing/shownLayers';
 import type { SliceTools } from '../printing/sliceClient';
-import { forgetLayers, gramWords, progressWords, PROBLEM_WORDS, sameOf, showLayers, stopLayers, thrownList, timeWords, useLayers, type LayersSource } from './layers';
+import { forgetLayers, gramWords, progressWords, PROBLEM_WORDS, sameOf, showLayers, slicedOf, stopLayers, thrownList, timeWords, useLayers, type LayersSource } from './layers';
 
 const plate = showPlate(readLayers(new TextEncoder().encode(sampleCode({ layers: 3 })), LAYER_LIMITS)), JOB = 'b'.repeat(32);
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -75,6 +75,9 @@ describe('in words', () => {
     expect(progressWords({ state: 'slicing', ready: 0, of: 1 }, 1)).toBe('Bambu Studio is working out the layers…');
   });
   it('compares what the layers are of', () => {
+    // A part put in one colour, with the same filaments as before: other layers.
+    const model = { now: {}, pegs: {}, hollow: {}, lay: {}, names: {}, name: 'm', tidyColours: { on: true, one: [] } } as never as Parameters<typeof slicedOf>[0];
+    expect([sameOf(slicedOf(model), slicedOf(model)), sameOf(slicedOf(model), slicedOf({ ...model, tidyColours: { on: true, one: ['0.1'] } }))]).toEqual([true, false]);
     expect([sameOf([1, 'a'], [1, 'a']), sameOf([1], [1, 2]), sameOf([1], undefined)]).toEqual([true, false, false]);
   });
 });

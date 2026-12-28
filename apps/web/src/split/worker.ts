@@ -43,6 +43,8 @@ import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, filament
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { PartPaint, type PartColours } from './partPaint';
+import type { ColourAsk } from './colourAsk';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
@@ -203,25 +205,30 @@ async function holding<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T
 /** The part as it was cut, when it was finished since. */
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
+/** The clean colours of the parts (`partPaint.ts`): asked for with whatever shows or saves them, and never put into the parts. */
+const partPaint = new PartPaint((key) => part(key), async () => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && { rgb, mixed: mixedTriangles }; });
+/** A mesh as it is shown: with clean colours, else itself (`PartPaint.over`). */
+type Shown = (key: string, mesh: Mesh, moved?: boolean) => Mesh;
+/** What a part was made of for its file, with the triangles of the model it names and not those it is shown like; `of`: which of its triangles each one was, missing when they are the same. */
+interface Was { mesh: Mesh; of?: Int32Array }
 /** A part as it is saved: as it lies, with what holds it. */
-function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
-  const closed = (m: Mesh): { mesh: Mesh; positions: Float32Array } => { const mesh = asSaved(m); return { mesh, positions: mesh.positions }; };
-  const mesh = finished ? pegged!.parts.get(key)! : part(key);
-  if (held) {
-    const made = heldOf.get(mesh)?.[held];
-    if (!made) throw new Error('The support of a part is not worked out yet. Try again.');
-    return closed(made);
-  }
-  return closed(lay ? { ...mesh, positions: laid(mesh.positions, lay) } : mesh);
+function toSave({ key, lay, held }: ToSave, finished: boolean, shown: Shown = (_, m) => m): { mesh: Mesh; positions: Float32Array; was: Was } {
+  const own = finished ? pegged!.parts.get(key)! : part(key), made = held ? heldOf.get(own)?.[held] : own;
+  if (!made) throw new Error('The support of a part is not worked out yet. Try again.');
+  const as = shown(key, made, !!held), mesh = !held && lay ? { ...as, positions: laid(as.positions, lay) } : as, saved = asSaved(mesh);
+  if (saved === mesh) return { mesh, positions: mesh.positions, was: { mesh: made } };
+  // Some triangles went: numbered, so that each of the others still knows which one it was.
+  const { source: of, ...rest } = asSaved({ ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) });
+  return { mesh: { ...rest, source: of.map((t) => (t < 0 ? -1 : mesh.source[t]!)) }, positions: rest.positions, was: { mesh: made, of } };
 }
 /** A part and its support as two objects; null: they have to stay one. */
-function looseOf(e: Engine, one: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array; beside: TriMesh; was: { mesh: Mesh; of: Int32Array } } | null {
-  const { mesh, positions } = toSave({ ...one, held: undefined }, finished), { loose, lay } = one, turned = connect({ positions: lay ? laid(loose!.positions, lay) : loose!.positions.slice(), indices: loose!.indices });
+function looseOf(e: Engine, one: ToSave, finished: boolean, shown?: Shown): { mesh: Mesh; positions: Float32Array; beside: TriMesh; was: Was } | null {
+  const { mesh, positions, was } = toSave({ ...one, held: undefined }, finished, shown), { loose, lay } = one, turned = connect({ positions: lay ? laid(loose!.positions, lay) : loose!.positions.slice(), indices: loose!.indices });
   // Numbered, so that each triangle still knows which one it was: what was painted by hand goes along.
   const made = looseHold(e, { ...mesh, positions, source: Int32Array.from(mesh.source, (_, t) => t) }, turned, { ...looseHoldDefaults, padMm: propDefaults.sizes.padMm, firstLayerMm: standDefaults.sizes.firstLayerMm });
   if (!made) return null;
   const of = made.mesh.source;
-  return { mesh: { ...made.mesh, source: of.map((t) => (t < 0 ? -1 : mesh.source[t]!)) }, positions: made.mesh.positions, beside: made.support, was: { mesh, of } };
+  return { mesh: { ...made.mesh, source: of.map((t) => (t < 0 ? -1 : mesh.source[t]!)) }, positions: made.mesh.positions, beside: made.support, was: { mesh: was.mesh, of: was.of ? of.map((t) => (t < 0 ? t : was.of![t]!)) : of } };
 }
 function dropPegs(): void {
   pegging?.end();
@@ -371,19 +378,19 @@ async function paletteNow(most: number): Promise<Palette | null> {
 }
 /** What was put on a part by hand (`paintWork.ts`). */
 const coated = (key: string, hand: HandNow): Coated | null => coatsOfPart(part(key), hand[key], (k) => parts.get(k));
-/** The filaments of the parts. `to`: the filament of each of the `colours` that `inks` gives. `from`: the part as it is, or finished; `saved`: the same as it lies in the file. */
-async function printsIn(most: number, to: readonly number[], colours: readonly string[], hand: HandNow): Promise<(key: string, from: Mesh, saved: Mesh, painted: boolean, was?: { mesh: Mesh; of: Int32Array }) => ReturnType<typeof filamentsOn>> {
+/** The filaments of the parts. `to`: the filament of each of the `colours` that `inks` gives. `from`: the part as it is, or finished; `saved`: the same as it lies in the file, in its clean colours. What was put on by hand lies over them, by the triangles of `from`. */
+async function printsIn(most: number, to: readonly number[], colours: readonly string[], hand: HandNow): Promise<(key: string, from: Mesh, saved: Mesh, painted: boolean, was: Was) => ReturnType<typeof filamentsOn>> {
   const palette = await paletteNow(most), put = handInks(hand);
   if (!palette) throw new Error('This file has no colours.');
   const hexes = palette.colours.map((c) => hexOf(c.rgb)), place = (h: string): number => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; }, filamentOf = hexes.map(place), handTo = put.map(({ id }) => place(id));
   if (filamentOf.includes(undefined as never) || handTo.includes(undefined as never) || !colours.every((h) => hexes.includes(h) || put.some((i) => i.id === h))) throw new Error('The colours have changed. Try again.');
   return (key, from, saved, painted, was) => {
-    const c = coated(key, hand), on = coatsAsSaved(from, coatsOnFinished(part(key), c, from), was?.mesh ?? saved), of = was && on ? Uint8Array.from(was.of, (t) => (t < 0 ? 0 : on[t]!)) : on;
+    const c = coated(key, hand), on = coatsAsSaved(from, coatsOnFinished(part(key), c, from), was.mesh), of = was.of && on ? Uint8Array.from(was.of, (t) => (t < 0 ? 0 : on[t]!)) : on;
     return filamentsOn(saved, { palette, filamentOf, coat: c && of && { of, to: placesOf(c.coats, put).map((i) => handTo[i] ?? 0) } }, painted, splitterDefaults.project.leastPatchMm2);
   };
 }
 /** A click or a stroke with a filament. `area`: skin of one colour that hangs together; `stripe`: up to the grooves round it, `turns` every other one of a ring too. */
-export type PaintAsk = { tool: 'part' } | ({ eye: Vec3; ways: Vec3[] } & ({ tool: 'area'; most: number } | { tool: 'stripe'; leastMm: number; turns: boolean; sizes: TouchSizes } | { tool: 'brush'; radiusMm: number; stays: { leastMm: number } | null; sizes: TouchSizes }));
+export type PaintAsk = { tool: 'part' } | ({ eye: Vec3; ways: Vec3[] } & ({ tool: 'area'; most: number; clean?: ColourAsk | null } | { tool: 'stripe'; leastMm: number; turns: boolean; sizes: TouchSizes } | { tool: 'brush'; radiusMm: number; stays: { leastMm: number } | null; sizes: TouchSizes }));
 export interface PaintLook { key: string; of: Uint8Array; main: number }
 async function skinFound(key: string, ask: PaintAsk, hand: HandNow): Promise<Uint8Array | null> {
   const mesh = part(key);
@@ -392,7 +399,7 @@ async function skinFound(key: string, ask: PaintAsk, hand: HandNow): Promise<Uin
   if (!mark || at < 0) return null;
   // The face of a cut has the filament that the part has most of.
   if (mesh.source[at] === -1 && ask.tool !== 'brush') return null;
-  if (ask.tool === 'area') { const p = await paletteNow(ask.most); return p && areaAt(mesh, p, coated(key, hand)?.of ?? null, at); }
+  if (ask.tool === 'area') { const p = await paletteNow(ask.most); return p && areaAt((await partPaint.over(ask.clean))(key, mesh), p, coated(key, hand)?.of ?? null, at); }
   const { mostMm2 } = splitterDefaults.heal, bare = (on: Uint8Array): Uint8Array => on.map((v, t) => (v && mesh.source[t] !== -1 ? 1 : 0));
   if (ask.tool === 'stripe') {
     const m = fitted(mesh, { ...mark, fill: ask.leastMm }, (l, fine) => platesFor(mesh, l, ask.sizes, fine), ask.sizes.fill, splitterDefaults.thinShapes), plates = platesFor(mesh, m.fill!, ask.sizes, m.fine), its = finer(ask.sizes.fill, m.fine), on = plateAt(mesh, plates, at, its).on;
@@ -1000,6 +1007,7 @@ const api = {
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
+    partPaint.forget();
     triangleColours = objects = mixedTriangles = strayColours = readPicture = touchPaint = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
@@ -1416,22 +1424,34 @@ const api = {
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. What was put on by hand comes last, by its own names (`handInks`). */
-  async inks(keys: string[], most: number, hand: HandNow = {}): Promise<Ink[] | null> {
-    const put = Object.keys(hand).length ? handInks(hand) : [];
+  async inks(keys: string[], most: number, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<Ink[] | null> {
+    const shown = await partPaint.over(clean), put = Object.keys(hand).length ? handInks(hand) : [];
     if (put.length) {
       const palette = await paletteNow(most);
       if (!palette) return null;
-      const of = keys.map((k) => { const c = coated(k, hand); return sharesOf(part(k), palette, c && { of: c.of, to: placesOf(c.coats, put) }, put.length); }), all = of.reduce((n, o) => n + o.all, 0) || 1;
+      const of = keys.map((k) => { const c = coated(k, hand); return sharesOf(shown(k, part(k)), palette, c && { of: c.of, to: placesOf(c.coats, put) }, put.length); }), all = of.reduce((n, o) => n + o.all, 0) || 1;
       return [...palette.colours.map((c) => hexOf(c.rgb)), ...put.map((i) => i.id)].map((hex, i) => ({ hex, share: of.reduce((n, o) => n + o.mm2[i]!, 0) / all, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]!.shares[i]!])) }))
         .filter((ink, i) => Object.values(ink.parts).some((v) => v > (i < palette.colours.length ? splitterDefaults.heal.goneShare : 0)));
     }
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) return null;
-    const p = (await paletteNow(most))!, of = keys.map((k) => { const m = part(k); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
+    const p = (await paletteNow(most))!, of = keys.map((k) => { const m = shown(k, part(k)); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
     return p.colours.map((c, i) => ({ hex: hexOf(c.rgb), share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
       // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
       .filter((ink) => Object.values(ink.parts).some((v) => v > splitterDefaults.heal.goneShare));
   },
+
+  /** The parts with their colours clean: what is known of each, and pictures of those that then look otherwise. `holed`: parts to be shown with their holes. Null without colours. */
+  async cleanParts(ask: ColourAsk, holed: string[]): Promise<{ shapes: Record<string, PartData['picture']>; about: Record<string, PartColours> } | null> {
+    const about = await partPaint.about(ask);
+    if (!about || !placed) return null;
+    const shown = await partPaint.over(ask);
+    const order = pegged ? [...pegged.parts.keys()] : [], made = ask.keys.flatMap((k) => { const i = holed.includes(k) ? order.indexOf(k) : -1, m = i < 0 ? part(k) : pegged!.holed[i]!, as = shown(k, m); return as === m ? [] : [dataOf(k, as)]; });
+    return Comlink.transfer({ shapes: Object.fromEntries(made.map((d) => [d.key, d.picture])), about }, made.flatMap(buffersOf));
+  },
+
+  /** The colours that are being cleaned are not wanted any more. */
+  noClean(): void { partPaint.stop(); },
 
   /** Which parts were joined, and where: also one that sits in a seat or on a plug with room cut all round it (up to the end gap). */
   links(keys: string[]): { between: [string, string]; at: Vec3 }[] {
@@ -2258,13 +2278,13 @@ const api = {
    * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each of the `colours` that `inks` gives for
    * `most`, counted from 1. Faces made by a cut get the part's own, and so does what is left of a colour that `inks` does not name any more.
    */
-  async painted(list: ToSave[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean, hand: HandNow = {}): Promise<PaintedPart[]> {
+  async painted(list: ToSave[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<PaintedPart[]> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
-    const by = await printsIn(most, to, colours, hand);
+    const by = await printsIn(most, to, colours, hand), shown = await partPaint.over(clean);
     const withLoose = list.some((l) => l.loose) ? await ready() : null;
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support, brimMm } = one, loose = withLoose && one.loose ? looseOf(withLoose, one, finished) : null, { mesh, positions } = loose ?? toSave(one, finished), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), { filament, mm2, paint } = by(one.key, shapeOf(one.key, finished), mesh, painted, loose?.was);
+      const { name, support, brimMm } = one, loose = withLoose && one.loose ? looseOf(withLoose, one, finished, shown) : null, made = loose ?? toSave(one, finished, shown), { mesh, positions } = made, hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), { filament, mm2, paint } = by(one.key, shapeOf(one.key, finished), mesh, painted, made.was);
       if (mm2 > largest.area) largest = { area: mm2, filament };
       paint?.forEach((f, t) => { if (f === filament) paint[t] = 0; });
       return { name, filament, ...(withLoose && one.loose && !loose && { stuck: true as const }), ...(paint?.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: loose.beside }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
@@ -2280,11 +2300,11 @@ const api = {
    * The same for the view: the filament of each triangle of the skin, in the order it is shown in, and the one of the faces of cuts (`main`).
    * Exactly what `painted` puts into the file.
    */
-  async paintLook(keys: string[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean, hand: HandNow): Promise<{ parts: PaintLook[]; pegs: number; lost: string[] }> {
-    const by = await printsIn(most, to, colours, hand);
+  async paintLook(keys: string[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean, hand: HandNow, clean: ColourAsk | null = null): Promise<{ parts: PaintLook[]; pegs: number; lost: string[] }> {
+    const by = await printsIn(most, to, colours, hand), shown = await partPaint.over(clean);
     let largest = { area: -1, filament: 1 };
     const parts = keys.map((key): PaintLook => {
-      const mesh = shapeOf(key, finished), { filament, mm2, paint } = by(key, mesh, mesh, painted), of = new Uint8Array(mesh.source.reduce((n, s) => n + (s === -1 ? 0 : 1), 0));
+      const mesh = shapeOf(key, finished), { filament, mm2, paint } = by(key, mesh, shown(key, mesh), painted, { mesh }), of = new Uint8Array(mesh.source.reduce((n, s) => n + (s === -1 ? 0 : 1), 0));
       if (mm2 > largest.area) largest = { area: mm2, filament };
       let i = 0;
       mesh.source.forEach((s, t) => { if (s !== -1) of[i++] = paint?.[t] || filament; });

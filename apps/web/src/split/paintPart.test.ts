@@ -8,7 +8,7 @@ vi.mock('../printing/printing', () => ({ usePrinting: { getState: () => ({ catal
 vi.mock('../printing/ownedFilaments', () => ({ useOwned: { getState: () => ({ list: [] }) } }));
 vi.mock('./inkChoice', () => ({ firstWay: () => ({ from: 'all', bambu: true, auto: true }) }));
 vi.mock('./model', () => ({ useModel: { getState: () => model }, setPaint: (p: object) => { model.paint = p; }, askModel: async (job: (a: object) => unknown) => job({ paintPut: async () => packCoats(Uint8Array.of(1, 0), [red]) }) }));
-const { paintParts, setPartColour } = await import('./partColour');
+const { paintParts, setPartColour } = await import('./paintPart');
 const paint = (): Paint => model.paint, eye = { eye: [0, 0, 9], ways: [[0, 0, -1]] } as const, area = { tool: 'area', most: 12, ...eye } as never;
 
 beforeEach(() => { model.now = { parts: [{ key: '0' }], cuts: [] }; model.paint = {}; });

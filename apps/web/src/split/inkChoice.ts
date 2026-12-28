@@ -14,6 +14,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
+import type { TidyColours } from './colourAsk';
 import { chosenWith, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
 import { changePaint, chooseHold, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
@@ -49,7 +50,7 @@ interface InkChoice {
   /** Filaments that were put together at once, and what was chosen before, as long as nothing else is chosen since. */
   joined: { words: string; was: Pick<InkChoice, 'chosen' | 'left' | 'joined'>; chosen: InkChoice['chosen']; left: InkChoice['left'] } | null;
   /** `inks`: null for a file without colours. */
-  found: { of: object; most: number; hand: Paint['hand']; inks: Ink[] | null; failed?: string } | null;
+  found: { of: object; /** How the colours of the parts were cleaned then. */ tidy: TidyColours; most: number; hand: Paint['hand']; inks: Ink[] | null; failed?: string } | null;
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
@@ -109,22 +110,24 @@ useModel.subscribe((s, was) => {
 });
 
 /** The one search that goes on, for all that ask. */
-let asking: { of: object; most: number; hand: Paint['hand'] } | null = null;
+let asking: { of: object; tidy: TidyColours; most: number; hand: Paint['hand'] } | null = null;
 /** The colours of the parts as they are now, looked for as soon as they are asked for. */
 export function useFoundInks(): InkChoice['found'] {
-  const now = useModel((s) => s.now), busy = useModel((s) => !!s.busy || s.phase !== 'open'), hand = useModel((s) => s.paint?.hand), { on, most, found } = useInks();
+  const now = useModel((s) => s.now), tidy = useModel((s) => s.tidyColours), busy = useModel((s) => !!s.busy || s.phase !== 'open'), hand = useModel((s) => s.paint?.hand), { on, most, found } = useInks();
   useEffect(() => {
-    if (!on || busy || (found?.of === now && found.most === most && found.hand === hand) || (asking?.of === now && asking.most === most && asking.hand === hand)) return;
-    const mine = (asking = { of: now, most, hand }), done = (inks: Ink[] | null, failed?: string): void => {
+    if (!on || busy || (found?.of === now && found.tidy === tidy && found.most === most && found.hand === hand) || (asking?.of === now && asking.tidy === tidy && asking.most === most && asking.hand === hand)) return;
+    const mine = (asking = { of: now, tidy, most, hand }), done = (inks: Ink[] | null, failed?: string): void => {
       if (asking !== mine) return;
       asking = null;
       // Another model since, or other parts: it is asked again.
       if (useModel.getState().now === now) useInks.setState({ found: { ...mine, inks, ...(failed !== undefined && { failed }) } });
     };
     inksOfModel(most).then((inks) => done(inks), (e: unknown) => done([], e instanceof Error ? e.message : String(e)));
-  }, [on, busy, now, most, hand, found]);
+  }, [on, busy, now, tidy, most, hand, found]);
   return found;
 }
+/** The colours that were found, while they are those of the parts as they are cleaned now: with others a colour of a part would have no filament in the file. */
+export const inksNow = (found: InkChoice['found'], tidy: TidyColours): Ink[] | null => (found?.tidy === tidy ? found.inks : null);
 /** How filaments are found as long as nothing is chosen in "Paint with filaments": from those at home when there are any. */
 export const firstWay = (owned: number): PaintWay => ({ from: owned ? 'mine' : 'all', bambu: true, auto: true });
 export function usePaintWay(): PaintWay | null {
@@ -139,7 +142,7 @@ export function useHandInks(): HandInk[] {
 /** The filament of every colour. Null until the colours and the list of filaments are there. */
 export function useInkPlan(): InkPlan[] | null {
   const way = usePaintWay(), vendors = usePrinting((p) => p.vendors), hand = useModel((s) => s.paint?.hand), fresh = useInks((s) => s.found?.hand) === hand, put = useHandInks();
-  const inks = useInks((s) => s.found?.inks ?? null), finish = useInks((s) => s.finish), chosen = useInks((s) => s.chosen), owned = useOwned((o) => o.list), catalog = usePrinting((p) => p.catalog);
+  const tidy = useModel((s) => s.tidyColours), inks = useInks((s) => inksNow(s.found, tidy)), finish = useInks((s) => s.finish), chosen = useInks((s) => s.chosen), owned = useOwned((o) => o.list), catalog = usePrinting((p) => p.catalog);
   // With other brands in it, only once they are there: else the same colour would change its filament a moment later.
   const brands = useModel((s) => !!s.paint && namesBrands(s.paint)), ready = fresh && ((!way && !brands) || vendors === 'ready' || vendors === 'failed');
   return useMemo(() => (inks && catalog && ready ? planInks(inks.map((i) => i.hex), owned, catalog, finish, put.length ? chosenWith(chosen, put) : chosen, way) : null), [inks, catalog, owned, finish, chosen, put, way, ready]);
@@ -185,7 +188,9 @@ export const splitSubject = (id: string | null): string => `model ${id}`;
 export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only'] }
 export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {
   const { left, most, painted: chosen, noSupport, touch, touchSeen, contact } = useInks.getState(), joined = joinOkNow(useInks.getState(), useModel.getState()), id = other.printerId ?? useSplitPrinter.getState().id, order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
-  if (!id || !neededOf(plan, left).length || missingNow(plan, other.painted).length) return null;
+  // Also when it was asked for with the colours of a moment ago.
+  const { found } = useInks.getState();
+  if (!id || !neededOf(plan, left).length || missingNow(plan, other.painted).length || (found && found.tidy !== useModel.getState().tidyColours)) return null;
   const { spools, to } = spoolsToPrint(plan, left), painted = other.painted ?? paintedNow(chosen, many), several = painted && many > 1, turns = several && order !== 'layers' && order !== 'plates' ? turnsOf(order, other.shape) : null;
   const filaments = spools.map((s): Omit<FilamentSlot, 'id'> => {
     const product = filamentById(catalog, s.productId)!;
@@ -200,13 +205,13 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
 /** What the words about the last file are about. */
 const saidOf = (plan: readonly InkPlan[] | null): unknown[] => {
   const { left, painted, noSupport, touch, touchSeen, contact } = useInks.getState(), { now, lay, id } = useModel.getState();
-  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, usePieceShape.getState().shape, noSupport, touch, touchSeen, contact, contact && useOwned.getState().list, lay, useSplitWay.getState(), ownOf(splitSubject(id)), piecesOf(splitSubject(id))];
+  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, usePieceShape.getState().shape, noSupport, touch, touchSeen, contact, contact && useOwned.getState().list, lay, useSplitWay.getState(), ownOf(splitSubject(id)), piecesOf(splitSubject(id)), useModel.getState().tidyColours];
 };
 /** What was said about the last file, or null once something changed. */
 export function useSaid(plan: readonly InkPlan[] | null): string | null {
   const said = useInks((s) => s.said);
   // Read again whenever one of them changes.
-  useModel((s) => s.now); useModel((s) => s.lay); useSplitPrinter(); useOrder(); usePieceShape(); useSplitWay(); useOwnPrint();
+  useModel((s) => s.now); useModel((s) => s.lay); useModel((s) => s.tidyColours); useSplitPrinter(); useOrder(); usePieceShape(); useSplitWay(); useOwnPrint();
   useInks((s) => s.left); useInks((s) => s.painted); useInks((s) => s.noSupport); useInks((s) => s.touch); useInks((s) => s.touchSeen); useInks((s) => s.contact);
   useOwned((o) => o.list);
   const of = saidOf(plan);

@@ -1,4 +1,4 @@
-/** "Paint with filaments": whether it is open, and what a click or a stroke on the model does while it is. The work is in `partColour.ts`. */
+/** "Paint with filaments": whether it is open, and what a click or a stroke on the model does while it is. The work is in `paintPart.ts`. */
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -6,8 +6,8 @@ import type { LitShape } from '@charm-studio/render';
 import { loadVendorCatalog } from '../printing/printing';
 import type { FilamentCoat } from './handPaint';
 import { useInks } from './inkChoice';
-import { askModel, clearWork, endPaint, handOf, useModel } from './model';
-import { paintParts } from './partColour';
+import { askModel, clearWork, colourAskNow, endPaint, handOf, useModel } from './model';
+import { paintParts } from './paintPart';
 import { touchSizes } from './recipe';
 import { closeFree } from './free';
 import { closeTouch, useTouch } from './touch';
@@ -100,7 +100,7 @@ function asked(eye: Vec3, ways: Vec3[]): PaintAsk | null {
   const { tool, brushMm, stays, size, turns } = get(), sizes = touchSizes();
   switch (tool) {
     case 'part': return { tool };
-    case 'area': return { tool, eye, ways, most: useInks.getState().most };
+    case 'area': return { tool, eye, ways, most: useInks.getState().most, clean: colourAskNow() };
     case 'stripe': return { tool, eye, ways, leastMm: deep(size), turns, sizes };
     case 'brush': return { tool, eye, ways, radiusMm: brushMm / 2, stays: stays ? { leastMm: deep(splitterDefaults.fill.usual) } : null, sizes };
     default: return null;

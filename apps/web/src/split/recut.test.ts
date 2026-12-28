@@ -13,7 +13,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 // The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
-const { cutPlan, cutPlanOf, dropPlan, fixPlan, modelLibrary, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
+const { chooseTidy, colourAskNow, cutPlan, cutPlanOf, dropPlan, fixPlan, modelLibrary, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -229,6 +229,49 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   only(again);
   await undoModel();
   expect(await now()).toEqual(cut);
+  await redoModel();
+  expect(await now()).toEqual(again);
+}, 300_000);
+it('has the same paint and the same clean colours after the switch, Undo, Redo, Cut again and Stop', async () => {
+  const { names } = await cutBall(24), api = made.api as ModelWorkerApi, body = keys().find((k) => !names.some((n) => named(n) === k))!, one = names[0]!;
+  // Half of the body and half of a knob are red by hand; the rest shows the colours of the file.
+  const half = async (key: string) => { const { triangles } = (await api.paintPut(key, { tool: 'part' }, { productId: 'p', colour: 'Red', hex: '#cc0000' }, {})) as { triangles: number }; return packCoats<FilamentCoat>(Uint8Array.from({ length: triangles }, (_, t) => (t % 40 < 20 ? 1 : 0)), [{ productId: 'p', colour: 'Red', hex: '#cc0000' }]); };
+  setPaint({ hand: { [body]: await half(body), [named(one)]: await half(named(one)) } });
+  const now = async () => ({ keys: keys(), tidy: s().tidyColours, inks: await api.inks(keys(), 12, handOf(), colourAskNow()) }), red = (n: Awaited<ReturnType<typeof now>>) => n.inks!.filter((i) => i.hex.startsWith('#cc0000'));
+  const plain = await now(), paint = s().paint;
+  chooseTidy({ on: true, one: [body] });
+  const clean = await now();
+  // The body has its main colour and the paint, and just as much of the paint as before.
+  expect(plain.inks!.filter((i) => (i.parts[body] ?? 0) > 0.0005).length).toBeGreaterThan(2);
+  expect(clean.inks!.filter((i) => (i.parts[body] ?? 0) > 0.0005)).toHaveLength(2);
+  expect(red(clean).map((i) => i.parts)).toEqual(red(plain).map((i) => i.parts));
+  await undoModel();
+  expect(await now()).toEqual(plain);
+  await redoModel();
+  expect(await now()).toEqual(clean);
+  chooseTidy({ on: false, one: [] });
+  expect(await now()).toEqual(plain);
+  chooseTidy({ on: true, one: [body] });
+  expect(await now()).toEqual(clean);
+  expect(s().paint).toBe(paint);
+
+  const fix = async (): Promise<void> => { reopenPlan(); expect(await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === one), mm: 0.7 })).toBeTruthy(); };
+  await fix();
+  const off = useModel.subscribe((n) => { if (n.splitting === 'on') stopSplitting(); });
+  await recutPlan();
+  off();
+  expect(await now()).toEqual(clean);
+  reopenPlan();
+  await recutPlan();
+  expect(s()).toMatchObject({ busy: null, problem: null, plan: null });
+  const again = await now(), rest = keys().find((k) => !names.some((n) => named(n) === k))!;
+  // The body that took its place is of one colour too, with its paint.
+  expect(again.keys).not.toEqual(clean.keys);
+  expect(again.tidy).toMatchObject({ on: true, one: [rest] });
+  expect(again.inks!.filter((i) => (i.parts[rest] ?? 0) > 0.0005)).toHaveLength(2);
+  expect(red(again)[0]!.share / red(clean)[0]!.share).toBeCloseTo(1, 1);
+  await undoModel();
+  expect(await now()).toEqual(clean);
   await redoModel();
   expect(await now()).toEqual(again);
 }, 300_000);
