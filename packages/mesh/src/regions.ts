@@ -210,7 +210,7 @@ export function tidyChoice(tree: RegionTree, chosen: Uint8Array): Uint8Array {
  * between what is surely inside and what is surely outside. `bandMm`: how far it may move either way, for a model of the usual size. `may`: the only
  * triangles that may change sides; missing: all of them.
  */
-export function snapEdge({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array, bandMm = SNAP_MM, may?: Uint8Array): Uint8Array {
+export function snapEdge({ neighbours, sideCost, across }: Pick<RegionTree, 'neighbours' | 'sideCost' | 'across'>, chosen: Uint8Array, bandMm = SNAP_MM, may?: Uint8Array): Uint8Array {
   const n = chosen.length, far = new Float32Array(n).fill(Infinity), queue = new Queue(), near: number[] = [], place = new Int32Array(n).fill(-1);
   for (let t = 0; t < n; t++) if (!may || may[t]) for (let k = 0; k < 3; k++) {
     const o = neighbours[3 * t + k]!;

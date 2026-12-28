@@ -1,0 +1,29 @@
+## Changelog
+
+### 2026-12-26 - Small gaps in Prepare, engine only
+
+Opens a printable gap of 0.4 mm where a separate thing, such as an arm or something held, touches the body. The thing moves off the body as a whole, by at most 1.2 mm, and the shift runs out to nothing where it stays attached. The outline is first laid into the crease between the two, because a colour often runs up the wall. The body then gets one smooth skin over the contact and the thing gets the same skin on its underside, with its new edge rounded. No point of the model moves more than 2 mm, rounded edge included, and the result says how far. Under a narrow thing such as a finger the rounding is narrower, so that it is not hollowed out.
+
+It refuses in plain words, and leaves the model as it was, when the wall behind any contact is thinner than 0.8 mm, even in one spot, when something that already runs through itself would do so further, when a contact lies so close to the joint that it would not come free, when the air is too narrow anywhere further than 3 mm from the joint, when triangles would fold onto each other, or when there would be more than 4 million triangles. It says where the wall is too thin or the room is missing. A tunnel in the model finer than a printed line right behind a contact, which would leave a film there, is stopped up when it stands in the way. Colours stay on their own side and come from the contact they lie at. The work can be stopped. Not connected to the app yet. All sizes are NOT TESTED in print.
+
+## Test results
+
+### 2026-12-26 - Small gaps after an independent review
+
+The review named 14 points; each was checked with a made-up shape first. 34 tests pass; 17 of them are new since the review, and 15 of those fail with the version before. They cover a thin plate behind a narrow contact, a coarse bar held at its short end at 0.4 and 0.6 mm, a contact right beside the joint, a beam near the far part of a large triangle, colours at stripes and at two contacts close together, folded triangles and hollows, the distance moved, a model 2.2 m from the origin, the order of the triangles, wrong sizes, broken models, the size limit and stopping.
+
+A second review found 8 more. All held up, 7 shown with a made-up shape: a pit of 0.1 mm behind a contact, a needle just beyond the joint, new points left out of the distance moved, another result for another order of the triangles, a crossing pushed from 0.02 to 0.06 mm, two tips that share a point, and the size limit met too late. The eighth, a list too long for one call, was fixed from reading. The last checks now cover all that changed instead of the pairs the work keeps track of. 9 tests are new; 43 pass.
+
+A third review found 7 holes in the same last checks; all held up and each has a test that fails with the version before. A pit of 0.1 mm close to the edge of the contact passed, as did a crossing far along a long triangle of which one corner moved, a crossing that ends exactly on the sides of both triangles, a sound wall that went from 0.81 to 0.77 mm, and two fans at one point on the underside. A large triangle that passes the joint with its middle was refused for nothing, and the edge of a contact was prepared without a stop. The finished model is now judged by one separate function in `gapCheck.ts`, against the model as it was, over every triangle near a change.
+
+That function is compared with a slow, plain check on made-up bars and plates of random size and place, with pits from below and above and posts beside them. 24 of them are tests. 450 more were run by hand: no result had a crossing, too little air or two fans at a point; one with 0.63 mm under a slanted pit was accepted, where the pit breaks out beside the bar and leaves the point of a wedge rather than a wall; 2 of about 110 sound ones were refused for nothing. The comparison found faults the review had not: a web of 0.2 mm under a slanted pit, lips thinner than 0.1 mm on the thing beside the joint, and crumpled skin at a rounded edge. The rounding now fades out towards the joint, and what is left of such places is drawn smooth or refused. 81 tests pass.
+
+A fourth review named 3 points. The wedge under a slanted pit is no longer let through: two faces must really meet at one edge near the place, and that case and the random model of 0.63 mm are now tests that expect a refusal. An outline that is too long is refused before the nearest points on it are looked for. Lists of 150,000 outlines are no longer passed to one call. 95 tests cover the tool and pass.
+
+The stricter rule was tried on 200 more random models by hand, before the last small changes to it: no faulty result was let through, and 6 sound ones were refused for nothing, all with walls of 1.1 to 1.4 mm; 5 of the 6 still are. One was looked into: the rounding of a low bar's edge left a real lip under 0.8 mm.
+
+Final version on private figures at 0.4 mm, on a computer busy with other work: two pairs of arms and one held thing each came out as one closed shell with no new crossing deeper than rounding and 0.44 to 0.46 mm between the skins further than 3 mm from the joint, in 41 to 107 s and 0.6 GB. The held thing was refused before because of a tunnel in the model, 0.1 to 0.2 mm wide and 1.2 mm long, behind the contact; it now takes the longest, because the work is done twice. The furthest any point moved was 1.11 mm. A model of 2 million triangles took 73 to 78 s and 1.3 to 1.5 GB in all, more than the 60 s aimed for. Close-ups from eight sides show no crack or saw tooth. At one joint a pointed lip of about 0.3 mm stays where the air runs out, and can be seen from the front. A fourth figure was refused in an earlier version, because the body behind the contact is thinner than 0.8 mm in places; it was not run again.
+
+The tests of the whole project run on GitHub.
+
+No interface, browser, slicer or print check.
