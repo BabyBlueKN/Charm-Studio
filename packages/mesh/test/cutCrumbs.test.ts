@@ -23,3 +23,9 @@ it('leaves out what came loose inside and what is too small to print, and keeps 
   // Of several chosen pieces, the claws of a foot, only a speck is left out.
   expect(crumbs(cube(5, 12, true), cube(3, 12, true), cube(1, 12, true), cube(40, 12))).toEqual([false, false, true, false]);
 });
+it('leaves out a splinter of what was chosen that has no skin, in a split of now only', () => {
+  const parts = [cube(12, 6, true), cube(2.5, 0, true), cube(1.6, 0, true), cube(1.6, 12, true), cube(40, 12)].map((p) => (p.volumeMm3 === 1.6 ** 3 ? { ...p, mesh: { ...p.mesh, positions: p.mesh.positions.map((v, i) => (i % 3 ? v : v * 2.5)) } } : p));
+  // Too large, a splinter, and one with skin of the figure, such as a claw.
+  expect(cutCrumbs(parts, { ...D.cutCrumbs, ...D.hiddenCrumb })).toEqual([false, false, true, false, false]);
+  expect(cutCrumbs(parts, D.cutCrumbs)).toEqual([false, false, false, false, false]);
+});

@@ -831,7 +831,7 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * something tiny that has no such way. `cleanup`: made as that one does.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { unseen, cutCrumbs: crumbs } = splitterDefaults, apart = looseIn(cleanup), newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
+  const { unseen } = splitterDefaults, apart = looseIn(cleanup), crumbs = { ...splitterDefaults.cutCrumbs, ...(apart && splitterDefaults.hiddenCrumb) }, newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
@@ -971,7 +971,7 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   let c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
   // No crumb becomes a part, also where it is cut without filling: such a cut goes by the number its seams are kept with.
   if (crumbsIn(clean ? clean.cleanup : fix) && !Array.isArray(object)) {
-    const crumb = cutCrumbs(r.parts.map((p, i) => c?.parts[i] ?? p), splitterDefaults.cutCrumbs), stays = <T,>(list: readonly T[]): T[] => list.filter((_, i) => !crumb[i]);
+    const crumb = cutCrumbs(r.parts.map((p, i) => c?.parts[i] ?? p), { ...splitterDefaults.cutCrumbs, ...(looseIn(clean ? clean.cleanup : fix) && splitterDefaults.hiddenCrumb) }), stays = <T,>(list: readonly T[]): T[] => list.filter((_, i) => !crumb[i]);
     r.parts = stays(r.parts);
     if (c) c = { ...c, parts: stays(c.parts) };
   }
