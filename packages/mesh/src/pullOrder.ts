@@ -17,7 +17,7 @@ export interface PullOrderSizes {
   gainMm2: number; gainShare: number;
   /** A part with no way off at all counts as if this share of its skin were wrong. */
   heldShare: number;
-  /** A top that arms go round is planned in two pieces where one piece leaves at least so much wrong, mm2, and two leave no more. */
+  /** A top that arms go round is planned in two pieces where one piece leaves at least so much wrong, mm2, and two do not leave `gainMm2` more than that. */
   halvesFromMm2: number;
   /** A half of a part is at least this share of it. The plane between the halves is looked for at so many places, and then between the best ones; each half may lean up so far on its way off, degrees. */
   halfShare: number; planes: number; leansDeg: readonly number[];

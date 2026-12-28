@@ -71,10 +71,12 @@ describe('the order parts come off in (`cleanOrder`)', () => {
   it('a top that arms go round comes off in a front and a back, before the skin', () => {
     const sums = { FH: 28, H: 6, HF: 9, HFT: 9.4, HbfF: 8.4 };
     expect(names([eye, top, hair, arms], sums)).toEqual(['Left eye', 'Hair', 'Bodice, back', 'Bodice, front', 'Face and arms']);
+    // About as good: two, for the whole skin.
+    expect(names([top, hair, arms], { ...sums, HbfF: 10 })).toEqual(['Hair', 'Bodice, back', 'Bodice, front', 'Face and arms']);
     // Not where the skin of the face ends at the neck, where one piece is clean, where two are worse, or where the plan is full.
     expect(names([top, hair, face], sums)).toEqual(['Bodice', 'Hair', 'Face']);
     expect(names([top, hair, arms], { FH: 28, H: 6, HF: 7, HFT: 7.5, HbfF: 6.5 })).toEqual(['Bodice', 'Hair', 'Face and arms']);
-    expect(names([top, hair, arms], { ...sums, HbfF: 12 })).toEqual(['Bodice', 'Hair', 'Face and arms']);
+    expect(names([top, hair, arms], { ...sums, HbfF: 13 })).toEqual(['Bodice', 'Hair', 'Face and arms']);
     expect(names([top, hair, arms], sums, false)).toEqual(['Bodice', 'Hair', 'Face and arms']);
   });
 });

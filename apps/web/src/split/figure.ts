@@ -234,7 +234,8 @@ export function cleanOrder<T extends { name: string; triangles?: Uint8Array }>(l
   const before = sum([hair.triangles]), whole = sum([hair.triangles, face.triangles, top.triangles!]) - before;
   if (whole < sizes.halvesFromMm2) return out;
   const two = halves(top.triangles!, hair.triangles);
-  if (!two || sum([hair.triangles, two.back, two.front, face.triangles]) - before > whole) return out;
+  // About as good is good enough: the skin stays whole. One piece only where it is clearly cleaner.
+  if (!two || sum([hair.triangles, two.back, two.front, face.triangles]) - before >= whole + sizes.gainMm2) return out;
   out.splice(out.indexOf(top), 1);
   out.splice(out.indexOf(face), 0, { ...top, name: `${top.name || 'Top'}, back`, triangles: two.back }, { ...top, name: `${top.name || 'Top'}, front`, triangles: two.front });
   return out;
