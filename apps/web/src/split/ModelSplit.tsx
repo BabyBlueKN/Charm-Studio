@@ -38,6 +38,8 @@ import { sculptStroke, useSculpt } from './sculpt';
 import { useSculptView } from './SculptPanel';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
 import { useTouchView } from './TouchPanel';
+import { freeHover, freeSpot, useFree } from './free';
+import { useFreeView } from './FreePanel';
 import { ModelCube, ModelSixViews } from './SixViews';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
@@ -132,7 +134,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), brushed = useSculpt((t) => (t.was ? null : t.shape));
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brushed = useSculpt((t) => (t.was ? null : t.shape));
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -147,10 +149,10 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!walkSpot(from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onSpot: (id, from, way) => { if (!walkSpot(from, way) && !touchSpot(from, way) && !freeSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
         onBrush: (_, eye, ways) => { if (!walkStroke(eye, ways)) touchStroke(eye, ways); },
         onBrushLive: (_, eye, ways, when) => sculptStroke(eye, ways, when),
-        onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
+        onHover: (id, from, way) => { if (!touchHover(id, from, way) && !freeHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
         onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
@@ -283,6 +285,7 @@ function View() {
   }, [phase, tallMm, turns]);
   useToolView(view);
   useTouchView(view);
+  useFreeView(view);
   useSculptView(view);
   useWalkView(view);
   useSizesView(view, !!dots || !!plane || !!tool || touching || !!dividing || drawing || !!plan?.edit);
@@ -290,9 +293,8 @@ function View() {
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking || picking || touching || freeing ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
-
     </div>
   );
 }
