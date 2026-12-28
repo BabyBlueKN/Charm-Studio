@@ -19,24 +19,28 @@ import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
-import { HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { touchSizes, HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { furthestMoved, looseHold, placeDots, type PlacedDots } from '@charm-studio/mesh';
+import { furthestMoved, placeDots, type PlacedDots, type Protection, samePaint, looseHold } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
-import { contactPiece, FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
-import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece } from '@charm-studio/mesh';
+import { KeptDesk, type Spared } from './keptDesk';
+import { sculptDesk } from './sculptDesk';
+import { foldedFor, kindOf, staysFor } from './shapeWork';
+import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
-import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
+import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -424,11 +428,23 @@ function fitMark(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, s
   const r = healFind(mesh, paint, m, sizes);
   return (!r.ok && r.why === 'large' && onShape(mesh, paint, m, least, plates, sizes.fill, thin, mostMm2)) || m;
 }
+/** Protected places of the model that is open. */
+const keptDesk = new KeptDesk(() => placed);
+const KEPT_WOULD_CHANGE = 'This would change the places you protected, so nothing was changed. Clear them first.';
+/** With triangles of their own for what is protected on large ones: a triangle has one colour, and moves as a whole. */
+const roomForKept = (mesh: Mesh, kept?: Protection | null): Mesh => fittedTo(mesh, kept, splitterDefaults.brush.sizes.sideMm) as Mesh;
+/** These triangles without what is protected: of those that are so only in part, the pieces that are not. */
+function besideKept(mesh: Mesh, triangles: readonly number[], guard: Protection): { on: TriMesh; triangles: number[] } {
+  const on = roomForKept({ ...mesh, source: mesh.source.map((_, t) => t) }, guard), own = guard.within(on), wanted = new Set(triangles), out: number[] = [];
+  on.source.forEach((s, t) => { if (own[t]! < 0 && wanted.has(s)) out.push(t); });
+  return { on, triangles: out };
+}
 /** One mark on a model. */
-function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): { mesh: Mesh; why?: HealWhy } {
+function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, kept?: Protection | null): { mesh: Mesh; why?: HealWhy } {
   const its = finer(sizes.fill, m.fine), r = m.fill === undefined ? heal(mesh, paint, m, sizes) : m.radiusMm !== undefined ? brushWithin(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines, sizes.picture.stepMm, sizes.mostMm2) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines);
   if (!r.ok) return { mesh, why: r.why };
-  const made = r.mesh as Mesh;
+  const made = (kept ? kept.coloursBack(r.mesh as Mesh) : r.mesh) as Mesh;
+  if (kept && samePaint(mesh, made)) return { mesh, why: 'kept' };
   touchedFrom.set(made, touchedFrom.get(mesh) ?? mesh);
   return { mesh: made };
 }
@@ -436,11 +452,11 @@ function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes): 
  * What goes with a model that was touched up, beside its triangles: the shape it was before any touch, where the grooves are looked for, and what a
  * plan is made on. That one gets the same colours, but only when a plan asks for it: it takes as long as the touch itself.
  */
-function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly HealMark[], sizes: TouchSizes): void {
+function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly HealMark[], sizes: TouchSizes, kept?: Protection | null): void {
   touchedFrom.set(mesh, touchedFrom.get(from) ?? from);
   if (fixed.has(from)) fixed.add(mesh);
   if (planned.has(from)) planned.set(mesh, () => {
-    const was = planned.get(from)!, under = marks.reduce((u, m) => touchUp(u, paint, m, sizes).mesh, was);
+    const was = planned.get(from)!, under = marks.reduce((u, m) => touchUp(u, paint, m, sizes, kept).mesh, roomForKept(was, kept));
     if (fixed.has(was)) fixed.add(under);
     return under;
   });
@@ -590,8 +606,16 @@ let quickHeld: QuickHeld | null = null;
 /** A piece of the quick preview: `key` is what the plan calls it. */
 export type QuickData = PartData & Omit<QuickRef, 'id'>;
 
+/** Models that were brushed: where their points were before, and how a place on them is found on the model as it was opened. */
+const brushed = new WeakMap<Mesh, { was: Float32Array; places: LookPlaces }>();
+/** For a part: of itself, or of the last one it comes from that was brushed. */
+function lookPlaces(key: string): LookPlaces | undefined {
+  for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('.')))) { const mesh = parts.get(k), its = mesh && brushed.get(mesh); if (its) return its.places; }
+  return undefined;
+}
+function setBrushed(key: string, mesh: Mesh, was: Float32Array): void { brushed.set(mesh, { was, places: new LookPlaces(mesh, was, lookPlaces(key)) }); }
 function dataOf(key: string, m = part(key)): PartData {
-  return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look) };
+  return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look, lookPlaces(key)) };
 }
 const buffersOf = ({ picture: p }: PartData): Transferable[] => [p.positions, p.normals, p.indices, p.cut.positions, p.cut.indices, ...(p.colours ? [p.colours] : []), ...(p.uv ? [p.uv] : [])].map((a) => a.buffer as ArrayBuffer);
 
@@ -1137,6 +1161,7 @@ const api = {
     // A file keeps only where each corner is: two points at one place become one. The part must stay closed when saved, as it was.
     if (!health.ready || health.issues.some((i) => !was.has(i.kind)) || (sealed(mesh) && !sealed(r.mesh))) throw new Error('Enhancing did not give a sound part, so nothing was changed.');
     if (others.length && growsInto(engine, mesh, r.mesh, others.map(part))) throw new Error('Enhanced, this part would grow into a part next to it, so nothing was changed. Enhance the model before cutting it, or this part alone after splitting it off.');
+    if (!keptDesk.holds(mesh, r.mesh as Mesh)) throw new Error(KEPT_WOULD_CHANGE);
     parts.set(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, before: r.before, after: r.after, levels: r.levels }, buffersOf(d));
@@ -1176,6 +1201,7 @@ const api = {
       if (r.reason === 'other') throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
       if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
       if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
+      if (!keptDesk.holds(mesh, r.mesh as Mesh)) throw new Error(KEPT_WOULD_CHANGE);
       parts.set(`${key}.1`, r.mesh as Mesh);
       const d = dataOf(`${key}.1`), { toleranceMm, print, frozen, before, after, movedMm } = r;
       return Comlink.transfer({ part: d, done: { toleranceMm, print, frozen, before, after, movedMm } }, buffersOf(d));
@@ -1196,7 +1222,7 @@ const api = {
     return readyDesk.look({ mesh, paint, sizes, ...(checked.has(mesh) && { health: checked.get(mesh)! }), aroundMm, touchMm });
   },
   /** Does the jobs that are needed, for the whole model before any cut. Called like the first part of a cut. `done`: of a saved step, which is made again the same. Null when it was stopped; no part when nothing changed. */
-  async makeReady(key: string, { jobs, sizes, done }: ReadyStep['ready'], onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage) => void): Promise<{ part: PartData | null; done: ReadyDone; health: Health } | null> {
+  async makeReady(key: string, { jobs, sizes, done, protect }: ReadyStep['ready'], onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage) => void): Promise<{ part: PartData | null; done: ReadyDone; health: Health } | null> {
     const mesh = part(key), { paint, lost } = await paintOf(), left: ReadyJob[] = [];
     if (mesh.source.includes(-1)) throw new Error('Only the whole model can be made ready, before it is cut.');
     dropCutter(); // its memory is needed
@@ -1206,7 +1232,7 @@ const api = {
       if (!ok) left.push(j);
       return ok;
     });
-    const r = await readyDesk.make({ mesh, paint, jobs: goes, sizes, ...(checked.has(mesh) && { health: checked.get(mesh)! }), ...(done && { again: done }) }, onStage);
+    const r = await readyDesk.make({ mesh, paint, jobs: goes, sizes, ...(protect && { protect }), ...(checked.has(mesh) && { health: checked.get(mesh)! }), ...(done && { again: done }) }, onStage);
     if (!r) return null;
     if (r.other || (done && !r.mesh)) throw new Error('Made ready again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
     const all = [...left, ...(r.done.left ?? [])], said = { ...r.done, ...(all.length && { left: all }) }, h = r.health, health = { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) };
@@ -1268,16 +1294,16 @@ const api = {
    * Gives places of the whole model another colour, one mark after the other. `key`: the part before the first of them. `on`: the part as all but
    * the last left it. The result is called by how many marks there are. No part when the last one changes nothing.
    */
-  async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string): Promise<{ part: PartData | null; why?: HealWhy }> {
-    const from = part(key), start = on === undefined ? from : part(on), paint = await paintToTouch(sizes);
+  async touch(key: string, marks: HealMark[], sizes: TouchSizes, on?: string, protect?: Spared): Promise<{ part: PartData | null; why?: HealWhy }> {
+    const from = part(key), paint = await paintToTouch(sizes);
     if (!paint) throw new Error('The colours of this model could not be read, so nothing was changed.');
     if (from.source.includes(-1)) throw new Error('Only the colours of the whole model can be touched up, before it is cut.');
-    const all = on === undefined ? marks : marks.slice(-1);
+    const all = on === undefined ? marks : marks.slice(-1), kept = keptDesk.of(from, protect), before = on === undefined ? from : part(on), start = roomForKept(before, kept);
     let mesh = start, why: HealWhy | undefined;
-    for (const m of all) ({ mesh, why } = { why: undefined, ...touchUp(mesh, paint, m, sizes) });
+    for (const m of all) ({ mesh, why } = { why: undefined, ...touchUp(mesh, paint, m, sizes, kept) });
     if (why || mesh === start) return { part: null, why: why ?? 'same' };
-    wasTouched(mesh, start, paint, all, sizes);
-    const health = checked.get(start), name = `${key}.${marks.length}`;
+    wasTouched(mesh, before, paint, all, sizes, kept);
+    const health = checked.get(before), name = `${key}.${marks.length}`;
     if (health) checked.set(mesh, { ...health, triangles: mesh.source.length });
     parts.set(name, mesh);
     const d = dataOf(name);
@@ -1354,25 +1380,29 @@ const api = {
   },
 
   /** The spots to be made smooth, as they lie on the part, with one more where a ray meets it. */
-  spots(key: string, before: SmoothSpot[], click: { from: Vec3; way: Vec3; radiusMm: number } | null): { spots: SmoothSpot[]; places: PlaceData[] } {
+  /** `stops`: only the panel each spot lies in, up to the folds and colour lines around it. */
+  async spots(key: string, before: SmoothSpot[], click: { from: Vec3; way: Vec3; radiusMm: number } | null, stops?: FoldSizes): Promise<{ spots: SmoothSpot[]; places: PlaceData[] }> {
     const mesh = part(key), spots = before.map(({ triangle, radiusMm }) => ({ triangle, radiusMm }));
     if (click) {
       const triangle = rayHit(mesh, click.from, click.way);
       if (triangle >= 0 && mesh.source[triangle] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
       if (triangle >= 0) spots.push({ triangle, radiusMm: click.radiusMm });
     }
+    const paint = stops ? await paintToTouch(touchSizes()) : null, { guard } = keptDesk;
     return { spots, places: spots.map((s, id) => {
-      const { centre, triangles } = spotAround(mesh, s), positions = new Float32Array(9 * triangles.length);
-      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) positions.set(mesh.positions.subarray(3 * mesh.indices[3 * t + c]!, 3 * mesh.indices[3 * t + c]! + 3), 9 * i + 3 * c); });
-      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
+      const { centre, triangles: all } = spotAround(mesh, s), stay = stops && staysFor(mesh, paint, stops, [s]), free = stay ? all.filter((t) => !stay[t]) : all, { on, triangles } = guard ? besideKept(mesh, free, guard) : { on: mesh, triangles: free }, positions = new Float32Array(9 * triangles.length);
+      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) positions.set(on.positions.subarray(3 * on.indices[3 * t + c]!, 3 * on.indices[3 * t + c]! + 3), 9 * i + 3 * c); });
+      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(on.positions, on.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
     }) };
   },
   /** What a loop drawn on a part goes around, as one place. */
-  area(key: string, { eye, ways }: DrawnArea): { places: PlaceData[] } {
+  /** `fresh`: for a place that is rebuilt, folds in it and all. */
+  async area(key: string, { eye, ways }: DrawnArea, stops?: FoldSizes, fresh = false): Promise<{ places: PlaceData[]; /** Folds that end in a place that is rebuilt. */ foldsIn: number }> {
     // The same choice as the smoothing makes, on the finer surface: what is shown is what is made smooth.
-    const shown = loopArea(part(key), { eye, ways });
+    const mesh = part(key), stay = stops && staysFor(mesh, await paintToTouch(touchSizes()), stops, null), { guard } = keptDesk, spare = guard ? guard.within(mesh).map((v, t) => (v >= 0 || stay?.[t] ? 1 : 0)) : stay;
+    const shown = loopArea(mesh, { eye, ways }, spare, fresh ? splitterDefaults.rebuild : undefined, guard ? (m) => guard.faces(m) : undefined);
     if (!shown) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
-    return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })] };
+    return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })], foldsIn: shown.foldsIn ?? 0 };
   },
   /** A dot of a seam drawn by hand: where a click meets the part. */
   seamDot(key: string, from: Vec3, way: Vec3, groove: boolean): Vec3 | null {
@@ -1461,15 +1491,21 @@ const api = {
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */
-  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number; movedMm: number }> {
+  /** `fresh`: the place is taken out and grown again. */
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[], stops?: FoldSizes, fresh?: RebuildSizes, protect?: Spared): Promise<{ part: PartData; addedMm3: number; movedMm: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
     if (triangles?.some((t) => t >= mesh.source.length)) throw new Error('This step does not fit the part any more, so nothing was made smooth.');
     const chosen = triangles && new Uint8Array(mesh.source.length);
     for (const t of triangles ?? []) chosen![t] = 1;
+    const paint = (stops && !chosen) || fresh ? await paintToTouch(touchSizes()) : null, stay = stops && !chosen ? staysFor(mesh, paint, stops, area ? null : spots) : undefined;
+    const guard = keptDesk.of(mesh, protect), spare = guard ? guard.within(mesh).map((v, t) => (v >= 0 || stay?.[t] ? 1 : 0)) : stay;
+    // A large triangle with something protected on it is divided, and only what is protected stays.
+    const kept = guard && ((m: TriMesh) => guard.faces(m));
+    if (guard && chosen) guard.faces(mesh).forEach((v, t) => { if (v) chosen[t] = 0; });
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
-    const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
+    const r = fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare, ...(kept && { kept }) }, colours);
     if (fixed.has(mesh)) fixed.add(r.mesh);
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;
@@ -1538,6 +1574,12 @@ const api = {
   /** The names of the parts there are, for tests. */
   partKeys: (): string[] => [...parts.keys()],
 
+  /** Brushes on the shape. */
+  ...sculptDesk({
+    part, paint: () => paintToTouch(touchSizes()), picture: (mesh, key) => partPicture(mesh, placed!, look, lookPlaces(key)), buffers: buffersOf, kept: keptDesk,
+    keep: (key, mesh, was) => { if (fixed.has(part(key))) fixed.add(mesh); setBrushed(key, mesh, was); parts.set(`${key}.1`, mesh); return dataOf(`${key}.1`); },
+    sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },
+  }),
   /** The splitting tools (CX-56). */
   ...toolDesk({
     part, engine: ready, loopSizes, skin: (key) => { seamSkinOf(key, false); void edgesOf(key).catch(() => undefined); }, around: (key, plane) => lineOf(key, { plane }),
@@ -2181,10 +2223,10 @@ const api = {
 export type ModelWorkerApi = typeof api;
 /** What was worked out before comes from what is kept in this browser (W-12). */
 Comlink.expose(resting(keptResults(api, {
-  parts, dataOf, buffersOf, checked, fixed, planned, held: heldOf, ways: waysOf,
+  parts, dataOf, buffersOf, checked, fixed, brushed: { was: (mesh) => brushed.get(mesh)?.was, set: setBrushed }, planned, held: heldOf, ways: waysOf,
   finished: () => pegged,
   finish: (f) => { pegged = f; },
-  touched: async (mesh, from, marks, sizes) => { const paint = await paintToTouch(sizes); if (paint) wasTouched(mesh, from, paint, marks, sizes); },
+  touched: async (mesh, from, marks, sizes, protect) => { const paint = await paintToTouch(sizes); if (paint) wasTouched(mesh, from, paint, marks, sizes, keptDesk.of(from, protect)); },
   setHealth: (mesh, h) => { checked.set(mesh, h); found = new Map(h.issues.map((i) => [i.kind, i.at])); },
   coloursRead: async () => !missing && (!look || !triangleColours || !!(await triangleColours)),
 }, codeVersion), () => {

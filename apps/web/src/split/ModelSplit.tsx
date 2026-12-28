@@ -34,6 +34,8 @@ import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
+import { sculptStroke, useSculpt } from './sculpt';
+import { useSculptView } from './SculptPanel';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
 import { useTouchView } from './TouchPanel';
 import { SixViews } from './SixViews';
@@ -128,7 +130,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open);
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), brushed = useSculpt((t) => (t.was ? null : t.shape));
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -146,6 +148,7 @@ function View() {
         onPlace: togglePlace,
         onSpot: (id, from, way) => { if (!walkSpot(from, way, quickPieceOf(id)) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
         onBrush: (id, eye, ways) => { if (!walkStroke(eye, ways, quickPieceOf(id))) touchStroke(eye, ways); },
+        onBrushLive: (_, eye, ways, when) => sculptStroke(eye, ways, when),
         onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
@@ -189,7 +192,7 @@ function View() {
     }
     const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
     return [
-      ...parts.map((p) => ({ id: p.key, shape: before ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
+      ...parts.map((p) => ({ id: p.key, shape: brushed ?? before ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
       // A peg stays halfway between its two parts.
       // The pegs of the joint being chosen by hand stand out.
       ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
@@ -202,7 +205,7 @@ function View() {
       // Support that is made with a part, only as it lies on the plate.
       ...(shown ? now.parts.flatMap((p) => { const added = supportNow(useModel.getState(), p.key); return added ? [{ id: supportId(p.key), shape: added, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.plates.supportColour, loose: true }] : []; }) : []),
     ];
-  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before, quick, lit, soFar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before, brushed, quick, lit, soFar]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -284,6 +287,7 @@ function View() {
   }, [phase, tallMm, turns]);
   useToolView(view);
   useTouchView(view);
+  useSculptView(view);
   useWalkView(view);
   useSizesView(view, !!dots || !!plane || !!tool || touching || !!dividing || drawing || !!plan?.edit);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;

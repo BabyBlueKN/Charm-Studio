@@ -15,6 +15,7 @@
 - From the moment that a plan is changed, no piece of the plan before is shown. This also holds while it is cut: a preview that was still being made for an older plan is not shown.
 - The parts of a cut plan keep their numbers and colours when the design is saved and opened again, also after Undo and Redo. They are stored with the last step of the cut, with a version number of their own. Designs saved before have none and open as they did.
 - Stop or a failure while parts are cut again no longer takes away what could be redone.
+- The preview comes back when the pointer leaves a row of the list before the area of that row was drawn. Before, that area could stay lit in its place.
 - A page closed while a plan is being cut lets go of the model from before the cut.
 - The picture in the list of models is never one of a preview.
 - A preview cannot be saved or printed, and the app says why.

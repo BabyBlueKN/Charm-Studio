@@ -331,3 +331,4 @@
 /* It never makes the panel wider: what has no room is said shorter (useFit). */
 .from-pictures { contain: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; margin: 0; font-size: 12px; color: var(--text-2); }
 .from-pictures > span { display: inline-flex; align-items: center; gap: 4px; }
+.from-pictures > .offer-ways { gap: 12px; }

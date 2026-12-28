@@ -9,7 +9,7 @@ import { planFix } from './planFixJob';
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.stubGlobal('window', { setTimeout, clearTimeout });
 const { placed, quickItems, quickShown } = await import('./quick');
-const { makeProject, partsToPrint, sheetInput, shownOf, useModel } = await import('./model');
+const { lightPlanItem, makeProject, partsToPrint, sheetInput, shownOf, useModel, workerForTest } = await import('./model');
 
 const ball = connect(sphere(20, 40)), n = ball.indices.length / 3, mesh = { ...ball, source: Int32Array.from({ length: n }, (_, t) => t) };
 const high = (t: number): number => [0, 1, 2].reduce((s, k) => s + ball.positions[3 * ball.indices[3 * t + k]! + 2]! / 3, 0);
@@ -93,6 +93,19 @@ it('while a plan is cut, only a preview of what is cut is shown', () => {
   // The same areas under other parts are another plan.
   useModel.setState({ quick: { ...right, order: ['b'] } });
   expect(quickShown(useModel.getState())).toBeNull();
+  useModel.setState(s, true);
+});
+it('is there again when the pointer left a row before its area was drawn', async () => {
+  const s = useModel.getState(), quick = { part: '0', pieces: [], masks: [''], colours: true, order: [] as string[] };
+  let draw!: (v: unknown) => void, asked = 0;
+  workerForTest({ planLit: () => { asked++; return new Promise((r) => { draw = r; }); }, planPiecesDone: async () => undefined } as never);
+  useModel.setState({ quick, plan: { part: '0', items: [{ id: 'a', on: false, object: 'a' }], shown: null } as never });
+  lightPlanItem(0);
+  await vi.waitFor(() => expect(asked).toBe(1));
+  lightPlanItem(null);
+  draw({ positions: new Float32Array() });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(useModel.getState().plan!.lit).toBeUndefined();
   useModel.setState(s, true);
 });
 it('lays the pieces free of each other, also as seen from the front', () => {
