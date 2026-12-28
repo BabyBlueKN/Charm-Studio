@@ -489,6 +489,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       triangles,
     },
     ...(outside && { outside }),
-    ...(estimate && { estimate, needs: needsOf(slots, estimate, plates, Array.isArray(projectSettings.nozzle_diameter) ? projectSettings.nozzle_diameter.length : 1) }),
+    ...(estimate && { estimate, needs: needsOf(slots, estimate) }),
   };
 }

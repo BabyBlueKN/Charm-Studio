@@ -104,12 +104,12 @@ describe('colours where it came free', () => {
     expect(count(clean.mesh!, '40,180,60')).toBe(count(plain.mesh!, '40,180,60'));
   }, 60_000);
   it('gives a strip that ran over the edge back to what it lies on, in the colour of that', async () => {
-    // Away from the joint the red of the bar runs 0.9 mm out over the plate, and was chosen with the bar.
+    // Away from the joint the red of the bar runs 0.7 mm out over the plate, and was chosen with the bar (wider, the end of the strip leaves the bar a lip that is too thin, and that is refused).
     const { positions: p, indices: x } = mesh, ran = Uint8Array.from(colours), on = unpackChoice(mesh, thing(-5).object);
     const mid = (m: TriMesh, t: number): number[] => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0));
     for (let t = 0; t < on.length; t++) {
       const [a, b, c] = mid({ positions: p, indices: x }, t) as Vec3;
-      if (Math.abs(c) < 1e-6 && a > -2 && Math.max(a - 6, Math.abs(b + 5) - 2) < 0.9) { ran.set([220, 40, 40], 3 * t); on[t] = 1; }
+      if (Math.abs(c) < 1e-6 && a > -2 && Math.max(a - 6, Math.abs(b + 5) - 2) < 0.7) { ran.set([220, 40, 40], 3 * t); on[t] = 1; }
     }
     const object = packChoice(mesh, on), { joined } = finder.joinAt(object, [-5.9, -5, 20], down)!, r = await freeJob(mesh, [{ name: 'Bar', object, joined }], freeSizes(0.4), ran);
     expect(r.results).toEqual([null]);

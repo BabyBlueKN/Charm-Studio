@@ -1,4 +1,5 @@
 import { crossings } from '../src/crossings';
+import { plugPores } from '../src/pores';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, expect, it } from 'vitest';
 import { smallGapDefaults } from '@charm-studio/defaults';
@@ -541,7 +542,12 @@ it('asks for room before a fill grows, and can be stopped while it is made', () 
 it.each([0.7, 0.3, 0.06])('finds a pit of 0.1 mm that leaves 0.3 mm, %s mm inside the edge of the contact', (inside) => {
   const box = engine.Manifold.cube, plate = box([24, 14, 3], true).translate([0, 0, -1.5]), pit = box([0.1, 0.1, 4], true).translate([1, 2 - inside, -2.3]);
   const { mesh, chosen, stays } = pinned(plate.subtract(pit).add(box([12, 4, 4], true).translate([0, 0, 2])).refineToLength(0.5), x => x < -5.9);
-  expect(refusal(() => smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }))).toBe('too-deep');
+  let error: unknown;
+  try { smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }); } catch (e) { error = e; }
+  expect(error).toMatchObject({ code: 'too-deep' });
+  // It says where.
+  const { at } = error as MeshError;
+  expect(Math.hypot(at![0] - 1, at![1] - 2 + inside)).toBeLessThan(1);
 });
 
 it('refuses a model with two fans at one point, wherever it lies', () => {
@@ -557,3 +563,46 @@ it('can be stopped while the edge of a contact is prepared', () => {
   smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays }, { tick: () => { if (/at narrowest /.test(new Error().stack!)) seen++; } });
   expect(seen).toBeGreaterThan(2);
 });
+
+it('stops up a tunnel finer than a printed line that runs right behind the contact', () => {
+  const box = engine.Manifold.cube, at = (size: [number, number, number], y: number, z: number) => box(size, true).translate([1, y, z]);
+  const pore = at([0.16, 4.6, 0.16], 0, -0.25).add(at([0.16, 0.16, 1], 2.22, 0.17)).add(at([0.16, 0.16, 1], -2.22, 0.17));
+  const solid = box([16, 9, 3], true).translate([0, 0, -1.5]).subtract(pore).add(box([12, 4, 4], true).translate([0, 0, 2])).refineToLength(0.2);
+  const { mesh, chosen, stays } = pinned(solid, x => x < -5.9), holes = (m: TriMesh) => 1 - (new Set(m.indices).size - m.indices.length / 6) / 2;
+  expect(holes(mesh)).toBe(1);
+  const { mesh: out, chosen: side } = smallGaps(mesh, chosen, smallGapDefaults, { triangles: stays });
+  expect(holes(out)).toBe(0);
+  expect(checkMesh(engine, out)).toMatchObject({ ready: true, shells: 1 });
+  expect(side.length).toBe(out.indices.length / 3);
+}, 120_000);
+
+it.each([0.2, 0.3, 0.5, 1])('stops up a tunnel of %s mm whose mouths lie close to each other', (long) => {
+  const box = engine.Manifold.cube, ridge = box([6, 6, 2], true).translate([0, 0, -1]).add(box([long, 4, 1.5], true).translate([0, 0, 0.7])).subtract(box([3, 0.16, 0.16], true).translate([0, 0, 0.5])).refineToLength(0.1).getMesh();
+  const mesh = connect({ positions: Float32Array.from(ridge.vertProperties), indices: ridge.triVerts }), near = new TriTree(Float32Array.of(0, 0, 0.7), Uint32Array.of(0, 0, 0)), holes = (m: { indices: Uint32Array }) => 1 - (new Set(m.indices).size - m.indices.length / 6) / 2;
+  expect(holes(mesh)).toBe(1);
+  const out = plugPores(mesh, new Uint8Array(mesh.indices.length / 3), near, smallGapDefaults, () => {})!;
+  expect(holes(out)).toBe(0);
+  expect(checkMesh(engine, out)).toMatchObject({ ready: true, shells: 1 });
+});
+
+it('does not take a thin strut for a tunnel', () => {
+  const box = engine.Manifold.cube, arch = box([0.2, 2, 2], true).subtract(box([1, 1.6, 1.6], true)).translate([0, 0, 0.9]).add(box([6, 6, 2], true).translate([0, 0, -1])).refineToLength(0.2).getMesh();
+  const mesh = connect({ positions: Float32Array.from(arch.vertProperties), indices: arch.triVerts }), near = new TriTree(Float32Array.of(0, 0, 1.8), Uint32Array.of(0, 0, 0));
+  expect(plugPores(mesh, new Uint8Array(mesh.indices.length / 3), near, smallGapDefaults, () => {})).toBeUndefined();
+});
+
+it('refuses an outline that is too long before the way across it is looked for', () => {
+  const { mesh, chosen, stays } = shortEnd(4, 0.5);
+  let seen = 0;
+  expect(refusal(() => smallGaps(mesh, chosen, { ...smallGapDefaults, mostPatch: 20 }, { triangles: stays }, { tick: () => { if (/at narrowest /.test(new Error().stack!)) seen++; } }))).toBe('bad-pick');
+  expect(seen).toBe(0);
+});
+
+it('answers a choice of 150,000 separate triangles', () => {
+  const raw = engine.Manifold.cube([200, 200, 2], true).refineToLength(0.4).getMesh(), mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts });
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), chosen = new Uint8Array(mesh.indices.length / 3);
+  let many = 0;
+  for (let t = 0; t < chosen.length && many < 150_000; t++) if (![0, 1, 2].some(k => chosen[near[3 * t + k]!])) { chosen[t] = 1; many++; }
+  expect(many).toBe(150_000);
+  expect(refusal(() => smallGaps(mesh, chosen, smallGapDefaults))).toMatch(/^(bad-pick|falls-apart|held|too-deep)$/);
+}, 120_000);

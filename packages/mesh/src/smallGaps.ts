@@ -6,6 +6,7 @@
 import { roundingOf } from './bodies';
 import { crossed, fans, folded, gapFault, nearby, region, thin, type Opened } from './gapCheck';
 import { unit } from './jointFace';
+import { plugPores } from './pores';
 import { neighboursOf, snapEdge } from './regions';
 import { edges, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
@@ -19,6 +20,8 @@ export interface SmallGapSizes {
   mostMm: number;
   bendMm: number;
   wallMm: number;
+  /** Old skin that stood at that limit may come this much nearer. */
+  hairMm: number;
   jointMm: number;
   thingBandMm: number;
   thingShare: number;
@@ -32,6 +35,8 @@ export interface SmallGapSizes {
   coarseMm: number;
   fineMm: number;
   wayMm: number;
+  poreMm: number;
+  poreFaces: number;
   bodyTension: number;
   filmTension: number;
   thingTension: number;
@@ -46,7 +51,8 @@ export interface SmallGapSizes {
   mostWeight: number;
   leastAreaMm2: number;
   fold: number;
-  taper: number;
+  blunt: number;
+  alike: number;
   mostTriangles: number;
   mostRim: number;
   mostPatch: number;
@@ -79,8 +85,8 @@ type Rim = { a: number; b: number; part: number; body: number; keep: boolean; fa
 const edgeKey = (a: number, b: number) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
 /** Of lists of any length: `Math.max(...list)` runs out of room on a long one. */
 const largest = (list: Iterable<number>) => { let most = -Infinity; for (const v of list) most = Math.max(most, v); return most; };
-const thinWall = () => new MeshError('too-deep', 'The part, or the body behind it, is too thin to print here. Choose another piece or a thicker place to keep joined.');
-const room = () => new MeshError('held', 'There is no room for an even gap here without touching another surface. Try a smaller gap or a different edge.');
+const thinWall = (at?: Vec3) => new MeshError('too-deep', 'The part, or the body behind it, is too thin to print here. Choose another piece or a thicker place to keep joined.', at);
+const room = (at?: Vec3) => new MeshError('held', 'There is no room for an even gap here without touching another surface. Try a smaller gap or a different edge.', at);
 const far = () => new MeshError('held', 'The part would have to move too far to come free here. Try a smaller gap or split it off instead.');
 const rough = () => new MeshError('bad-pick', 'The surface folds back or bends too sharply to fill smoothly. Choose a clearer contact.');
 const covered = () => new MeshError('falls-apart', 'The place that stays joined takes up a whole contact, so nothing would come free there. Mark a smaller one.');
@@ -132,7 +138,7 @@ function contacts(mesh: TriMesh, chosen: Uint8Array, wallMm: number, coarseMm: n
   if (!pin) {
     // Of equal ones the first counts; the model comes sorted by place.
     const sized = loops.map(l => ({ l, area: twiceArea(l) })), most = largest(sized.map(s => s.area)), root0 = sized.find(s => s.area >= most - eps * Math.sqrt(most))!.l;
-    loops.splice(0, loops.length, root0, ...sized.filter(s => s.l !== root0).sort((a, b) => b.area - a.area).map(s => s.l));
+    sized.sort((a, b) => Number(b.l === root0) - Number(a.l === root0) || b.area - a.area).forEach(({ l }, i) => { loops[i] = l; });
     const root = loops[0]!;
     confidence = loops.length > 1 && twiceArea(root) > 2 * twiceArea(loops[1]!) ? 'medium' : 'low';
     if (loops.length > 1) root.forEach(e => e.keep = true);
@@ -490,24 +496,22 @@ function turned({ positions: p, indices: x, source, shown }: TriMesh, side: Uint
 function narrowest(pos: number[], line: Rim[], reachMm: number, tick: () => void) {
   const ends = (list: number[]) => { let gone = 0; return list.filter((v, i) => (gone += i ? length(sub(at(pos, v), at(pos, list[i - 1]!))) : 0) <= reachMm); };
   const points = [...line.map(e => e.a), line.at(-1)!.b], half = Math.floor(points.length / 3);
+  const left = ends(points.slice(0, half)), right = ends(points.slice(-half || points.length).reverse()), across = new TriTree(Float32Array.from(right.flatMap(v => at(pos, v))), Uint32Array.from(right.flatMap((_, j) => [j, j, j])));
   let best = Infinity, from = 0, to = line.length;
-  const right = ends(points.slice(-half || points.length).reverse());
-  ends(points.slice(0, half)).forEach((a, i) => {
+  left.forEach((a, i) => {
     tick();
-    right.forEach((b, j) => {
-      const d = length(sub(at(pos, a), at(pos, b)));
-      if (d < best) { best = d; from = i; to = line.length - j; }
-    });
+    const [d, j] = across.near(...at(pos, a), best);
+    if (j >= 0 && d < best) { best = d; from = i; to = line.length - j; }
   });
   return line.slice(from, to);
 }
 
 /** Cuts the thing off along the open lines and closes both sides with the same skin. A line that is open only in part closes straight across. */
-function closeSides(mesh: TriMesh & { from: number[] }, input: Solid, chosen: Uint8Array, like: Int32Array, open: Rim[][], sizes: SmallGapSizes, tick: () => void) {
+function closeSides(mesh: TriMesh & { from: number[]; caps: number }, input: Solid, chosen: Uint8Array, like: Int32Array, open: Rim[][], sizes: SmallGapSizes, tick: () => void) {
   const pos = Array.from(mesh.positions), idx = Array.from(mesh.indices), side = mesh.from.map(t => chosen[t]!), count = side.length;
   // `source` stays where a triangle lies; one that changed sides is shown as its new side.
   const made = (i: number) => i >= 0 ? madeLike(i) : i, own = input.shown ?? input.source, moved = like.some((u, t) => u !== t);
-  const source = mesh.from.map(t => input.source[t]!), shown = input.shown || moved ? mesh.from.map(t => like[t] === t ? own[t]! : made(own[like[t]!]!)) : undefined;
+  const cap = (t: number) => t >= count - mesh.caps, source = mesh.from.map((t, i) => cap(i) ? made(input.source[t]!) : input.source[t]!), shown = input.shown || moved ? mesh.from.map((t, i) => like[t] === t && !cap(i) ? own[t]! : made(own[like[t]!]!)) : undefined;
   const cuts: Rim[][] = [], patch: number[] = [], lips: number[] = [], pairs: [number, number][] = [], rim = new Set<number>();
   for (const loop of open) {
     const start = loop.findIndex((e, i) => !e.keep && loop[(i + loop.length - 1) % loop.length]!.keep);
@@ -521,6 +525,8 @@ function closeSides(mesh: TriMesh & { from: number[] }, input: Solid, chosen: Ui
     if (cut.length) cuts.push(cut);
   }
   for (const [number, line] of cuts.entries()) {
+    // Asked for before the search through them.
+    if (line.length > sizes.mostPatch || 2 * (line.length - 2) > sizes.mostTriangles - side.length) throw large();
     const cut = line.at(-1)!.b === line[0]!.a ? line : narrowest(pos, line, sizes.creaseMm, tick);
     const ids = cut.map(e => e.a), a = ids[0]!, b = cut.at(-1)!.b, whole = a === b;
     const spans = cut.map(e => length(sub(at(pos, e.a), at(pos, e.b))));
@@ -556,13 +562,13 @@ function closeSides(mesh: TriMesh & { from: number[] }, input: Solid, chosen: Ui
     }
   }
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx), source: Int32Array.from(source), ...(shown && { shown: Int32Array.from(shown) }) };
-  return { out, side: Uint8Array.from(side), count, pairs, rim, lips, patch };
+  return { out, side: Uint8Array.from(side), count: count - mesh.caps, pairs, rim, lips, patch };
 }
 
 /** Each length in its own units: a gap finer than the coordinates can tell apart is a matter of where the model lies, not of room. */
 function sound(sizes: SmallGapSizes, eps: number) {
-  const { turns, mostTriangles, mostRim, mostPatch, flat, plane, fold, taper, leastWeight, mostWeight, fineMm, coarseMm, marginMm, gapMm } = sizes;
-  if (!Object.values(sizes).every(v => Number.isFinite(v) && v > 0) || ![turns, mostTriangles, mostRim, mostPatch].every(Number.isInteger) || mostRim < 3 || flat >= 1 || plane >= 1 || fold >= 1 || taper >= 1 || leastWeight > mostWeight || fineMm > coarseMm)
+  const { turns, poreFaces, mostTriangles, mostRim, mostPatch, flat, plane, fold, blunt, alike, leastWeight, mostWeight, fineMm, coarseMm, marginMm, gapMm } = sizes;
+  if (!Object.values(sizes).every(v => Number.isFinite(v) && v > 0) || ![turns, poreFaces, mostTriangles, mostRim, mostPatch].every(Number.isInteger) || mostRim < 3 || flat >= 1 || plane >= 1 || fold >= 1 || blunt >= 1 || alike >= 1 || leastWeight > mostWeight || fineMm > coarseMm)
     throw new MeshError('bad-pick', 'These sizes for the gap do not fit together.');
   if (Math.min(marginMm, gapMm, fineMm / 4) <= eps) throw new MeshError('bad-pick', 'The model lies too far from the origin for a gap this fine. Move it to the middle first.');
 }
@@ -587,8 +593,15 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
   const turned = x.map((_, i) => { const t = i - i % 3, f = [rank[x[t]!]!, rank[x[t + 1]!]!, rank[x[t + 2]!]!]; return f[(f.indexOf(Math.min(...f)) + i % 3) % 3]!; });
   const order = sorted(count, triple(turned));
   const triples = <T extends Float32Array | Uint32Array>(list: T, by: Uint32Array) => list.map((_, i) => list[3 * by[Math.floor(i / 3)]! + i % 3]!) as T;
-  const { mesh: out, chosen: side, ...rest } = opened({ positions: triples(p, byPoint), indices: triples(turned, order), source: Int32Array.from(order, t => mesh.source ? mesh.source[t]! : t), ...(mesh.shown && { shown: Int32Array.from(order, t => mesh.shown![t]!) }) },
-    Uint8Array.from(order, t => chosen[t]!), sizes, pin && ('edge' in pin ? { edge: [rank[pin.edge[0]] ?? -1, rank[pin.edge[1]] ?? -1] } : { triangles: Uint8Array.from(order, t => pin.triangles[t]!) }), options);
+  const work = (plug: boolean) => opened({ positions: triples(p, byPoint), indices: triples(turned, order), source: Int32Array.from(order, t => mesh.source ? mesh.source[t]! : t), ...(mesh.shown && { shown: Int32Array.from(order, t => mesh.shown![t]!) }) },
+    Uint8Array.from(order, t => chosen[t]!), sizes, pin && ('edge' in pin ? { edge: [rank[pin.edge[0]] ?? -1, rank[pin.edge[1]] ?? -1] } : { triangles: Uint8Array.from(order, t => pin.triangles[t]!) }), options, plug);
+  let done: ReturnType<typeof opened> | undefined;
+  try { done = work(false); } catch (e) {
+    if (!(e instanceof MeshError) || e.code !== 'too-deep' && e.code !== 'held') throw e;
+    // A fine tunnel behind the contact may be to blame. Without one, or if that does not help, the first answer counts.
+    try { done = work(true); } catch (again) { throw again instanceof MeshError ? e : again; }
+  }
+  const { mesh: out, chosen: side, ...rest } = done;
   const name = (v: number) => v < points ? byPoint[v]! : v, home = Uint32Array.from(side, (_, t) => t < rest.from.length ? order[rest.from[t]!]! : count), back = sorted(side.length, (a, b) => home[a]! - home[b]!);
   const positions = triples(out.positions, Uint32Array.from({ length: out.positions.length / 3 }, (_, v) => v < points ? rank[v]! : v));
   const { from: _, attachment, ...told } = rest;
@@ -596,8 +609,8 @@ export function smallGaps(mesh: TriMesh, chosen: Uint8Array, sizes: SmallGapSize
     chosen: Uint8Array.from(back, t => side[t]!), attachment: attachment.map(([a, b]) => [name(a), name(b)]) };
 }
 
-/** `smallGaps` on a model in its fixed order. `from`: the triangle each one of the result was before; the new skin comes after them. */
-function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: GapAttachment, { colours, tick = () => {} }: SmallGapOptions = {}): SmallGapResult & { from: number[] } {
+/** `smallGaps` on a model in its fixed order. `plug`: tunnels finer than a printed line right behind the contact are stopped up first. `from`: the triangle each one of the result was before; the new skin comes after them. */
+function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin: GapAttachment | undefined, { colours, tick = () => {} }: SmallGapOptions, plug: boolean): SmallGapResult & { from: number[] } {
   const { positions: p0 } = mesh, { gapMm, marginMm, wallMm, jointMm } = sizes;
   const rounding = roundingOf(p0), eps = 4 * rounding;
   sound(sizes, eps);
@@ -619,15 +632,19 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   }
   // A small contact right beside the joint would get too little air, so it stays joined as well.
   const { attachment } = found, held = new TriTree(base.positions, Uint32Array.from(attachment.flatMap(([a, b]) => [a, b, b]))), want = gapMm + marginMm, full = jointMm * (1 - Math.sqrt(marginMm / want));
-  const beyond = found.open.filter(l => l.some(e => held.nearest(...at(base.positions, e.a), full) >= full));
-  if (!beyond.length) throw covered();
-  for (const l of found.open) if (!beyond.includes(l)) for (const e of l) attachment.push([e.a, e.b]);
+  const beyond = new Set(found.open.filter(l => l.some(e => held.nearest(...at(base.positions, e.a), full) >= full)));
+  if (!beyond.size) throw covered();
+  for (const l of found.open) if (!beyond.has(l)) for (const e of l) attachment.push([e.a, e.b]);
   const { side: thingSide, like } = sharp ? { side: on, like: Int32Array.from(on.keys()) } : creased(base, on, attachment, sizes);
   tick();
-  const kept = new Set(attachment.map(([a, b]) => edgeKey(a, b))), fine = finer(base, thingSide, kept, sharp, sizes, tick);
-  const open = outlines(fine, fine.from.map(t => thingSide[t]!), (a, b) => kept.has(edgeKey(a, b))).filter(l => l.some(e => !e.keep));
+  const kept = new Set(attachment.map(([a, b]) => edgeKey(a, b))), uncut = finer(base, thingSide, kept, sharp, sizes, tick);
+  const openLines = (m: TriMesh & { from: number[] }) => outlines(m, m.from.map(t => thingSide[t]!), (a, b) => kept.has(edgeKey(a, b))).filter(l => l.some(e => !e.keep));
+  const plugged = plug ? plugPores(uncut, uncut.from.map(t => thingSide[t]!), new TriTree(uncut.positions, Uint32Array.from(openLines(uncut).flatMap(l => l.flatMap(e => [e.a, e.b, e.b])))), sizes, tick) : undefined, halved = new Set(uncut.halved);
+  if (plug && !plugged) throw room();
+  const fine = plugged ? { ...plugged, from: plugged.from.map(t => uncut.from[t]!), halved: plugged.from.flatMap((t, i) => halved.has(t) ? [i] : []) } : { ...uncut, caps: 0, plugs: [] };
+  const open = openLines(fine);
   const { out, side, count: old, pairs, rim, lips, patch } = closeSides(fine, base, thingSide, like, open, sizes, tick);
-  const p = out.positions, x = out.indices, n = p.length / 3, before = p.slice();
+  const skin0 = old + fine.caps, p = out.positions, x = out.indices, n = p.length / 3, before = p.slice();
   // Halving a coarse shape leaves slivers in its plane, which the shift would fold.
   turned(out, side, new Set(fine.halved.flatMap(t => side[t] ? at(x, t) : [])), sizes.plane, colours);
   const started = { positions: before, indices: x.slice() };
@@ -681,7 +698,7 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   both();
   before.set(p);
   // The body: its new skin and a narrow band round the outline settle together, everything further out stays.
-  const strip = beside(smoothRim.map(([v]) => [v, 0]), 0, sizes.bodyBandMm, fixed);
+  const strip = beside([...smoothRim.map(([v]) => v), ...sharp ? [] : fine.plugs.filter(v => theirs[v])].map(v => [v, 0]), 0, sizes.bodyBandMm, fixed);
   if (!sharp) settle(p, net(new Set([...skin, ...strip.keys()]), 0), sizes.bodyTension, tick);
   both();
   // What the thing can come near on its way.
@@ -692,12 +709,12 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   // The thing: the way off the body at each place of the contact, evened over its surroundings, then carried along the whole thing.
   const ease = (v: number) => { const f = roots.nearest(...at(p, v), jointMm) / jointMm; return f < 1 ? f * (2 - f) : 1; };
   const widest: number[] = [];
-  patch.forEach((c, i) => { for (const v of at(x, old + i)) widest[c] = Math.max(widest[c] ?? 0, ease(v)); });
+  patch.forEach((c, i) => { for (const v of at(x, skin0 + i)) widest[c] = Math.max(widest[c] ?? 0, ease(v)); });
   if (widest.some(e => e * want < gapMm)) throw covered();
   // The way changes slowly, so the new skin counts by cells of a sixth of the distance it is evened over. Beyond three times that it counts nothing.
   const cells = new Map<string, { mid: Vec3; way: Vec3; many: number }>(), blocks = new Map<string, { mid: Vec3; way: Vec3 }[]>();
   const block = (q: Vec3) => q.map(v => Math.floor(v / sizes.wayMm / 3)) as Vec3;
-  for (let t = old; t < side.length; t += 2) {
+  for (let t = skin0; t < side.length; t += 2) {
     const mid = middle(...corners(out, t)), key = mid.map(v => Math.round(6 * v / sizes.wayMm)).join(), cell = cells.get(key) ?? { mid: [0, 0, 0], way: [0, 0, 0], many: 0 };
     cells.set(key, { mid: plus(cell.mid, mid), way: plus(cell.way, face(out, t)), many: cell.many + 1 });
   }
@@ -721,8 +738,8 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   // Its new edge is rounded.
   // Under a narrow thing only a share of its width is, or the rounding would hollow it out.
   const lip = new TriTree(before, Uint32Array.from(lips)), inner: number[] = [], share = new Map<number, number>();
-  patch.forEach((c, i) => { inner[c] = Math.max(inner[c] ?? 0, lip.nearest(...middle(...corners(started, old + i)))); });
-  patch.forEach((c, i) => { for (const v of at(x, old + i)) share.set(v, Math.max(0, sizes.thingBandMm - sizes.thingShare * inner[c]!)); });
+  patch.forEach((c, i) => { inner[c] = Math.max(inner[c] ?? 0, lip.nearest(...middle(...corners(started, skin0 + i)))); });
+  patch.forEach((c, i) => { for (const v of at(x, skin0 + i)) share.set(v, Math.max(0, sizes.thingBandMm - sizes.thingShare * inner[c]!)); });
   const band = beside(smoothRim.map(([, w]) => [w, share.get(w)!]), 1, sizes.thingBandMm, fixed);
   turned(out, side, band, sizes.flat, colours);
   linkCorners();
@@ -733,7 +750,7 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
   const state: Opened = { mesh: out, before, side, old, roots, edge: new TriTree(p, Uint32Array.from([...lips, ...joints])), eps, tick };
   const look = () => region(state, started.indices, Math.max(want, wallMm));
   // A thin place first shows as one without room.
-  const stuck = ({ changed, around } = look()) => thin(state, changed, around, neighboursOf(x, n), sizes).size ? thinWall() : room();
+  const stuck = ({ changed, around } = look()) => { for (const t of thin(state, changed, around, neighboursOf(x, n), sizes)) return thinWall(middle(...corners(out, t))); return room(); };
   // Where it is still too near, it is shifted further, smoothly as well.
   const whole = net(thing, 1);
   for (let turn = 0, last = Infinity; turn < sizes.turns; turn++) {
@@ -778,13 +795,13 @@ function opened(mesh: Solid, chosen: Uint8Array, sizes: SmallGapSizes, pin?: Gap
     turn++;
   }
   const free = new Set<number>(), other = nearby(out, side, want, t => !side[t]).tree;
-  patch.forEach((c, i) => { if (!free.has(c) && side[old + i] && other.nearest(...middle(...corners(out, old + i)), gapMm) >= gapMm) free.add(c); });
+  patch.forEach((c, i) => { if (!free.has(c) && side[skin0 + i] && other.nearest(...middle(...corners(out, skin0 + i)), gapMm) >= gapMm) free.add(c); });
   const many = largest(patch) + 1;
   if (free.size < many) throw covered();
   // The finished model is judged on its own, whatever was done above.
   const fault = gapFault(state, now, near, sizes);
-  if (fault) throw { rough, thin: thinWall, room }[fault]();
+  if (fault) throw { rough, thin: thinWall, room }[fault.kind](fault.at);
   const liftMm = furthest(thing.filter(v => !band.has(v) && !goal.has(v))), movedMm = furthest(Array(n).keys());
   if (liftMm > sizes.mostMm || movedMm > sizes.bendMm) throw far();
-  return { mesh: out, chosen: side, attachment, confidence: confidence ?? found.confidence, contacts: many, liftMm, movedMm, from: first0 ? fine.from.map(t => first0![t]!) : fine.from };
+  return { mesh: out, chosen: side, attachment, confidence: confidence ?? found.confidence, contacts: many, liftMm, movedMm, from: fine.from.slice(0, old).map(t => first0 ? first0[t]! : t) };
 }

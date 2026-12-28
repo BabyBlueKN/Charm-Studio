@@ -121,6 +121,7 @@ How it works, in this order:
 
 1. The outline is laid into the crease between thing and body, by up to 1.5 mm and never beside a joint. A colour that runs up the wall would otherwise leave a strip of the thing standing on the body. Triangles that change sides are shown (`shown`) in the colour of their new side at that contact; `source` still says where they lie. The middle of a narrow strip between two runs of the outline, such as the body between two fingers, never changes sides.
 2. Long triangles are halved, down to 0.4 mm beside the outline, because long thin ones show as teeth where the skin is bent.
+   When the result would be refused as too thin or for want of room, a tunnel in the skin finer than a printed line (no more than 1.2 mm round) right beside the contact is looked for, stopped up and taken out (`pores.ts`), and the work is done once more; such a tunnel would leave a film under the new skin. Without one, the first refusal stands.
 3. The contact is cut along the outline and closed twice. The body's new skin and 0.6 mm round it settle as one bent sheet; body points further out stay to the point. The thing's underside starts as a copy of that skin.
 4. The thing shifts off the body by the gap plus a small margin. The shift is carried along the whole thing and runs out to nothing at the joint, so the shape stays. A thing joined at two ends moves in the middle.
 5. The new edge of the thing is rounded within 1.5 mm, fading out towards the joint, but never over more than half the way to the middle of the contact, so that a finger is not hollowed out. Places still too near are pushed further, spread over the whole thing.
@@ -133,11 +134,11 @@ Before it returns, `gapFault` (`gapCheck.ts`) judges the finished mesh against t
 
 - One closed shell, with one fan of triangles at every point, in the input as well.
 - No new crossing or touching, and none that was there gets deeper; a crossing that ends exactly on the sides of the triangles counts. No triangle folded onto a neighbour or without height, unless it was before.
-- At least 0.8 mm of material straight behind every point, up to the very edge of the new skin. Allowed is old skin that was already nearer than that, and no more than 0.06 mm nearer now; and a true edge or corner, where every solid is thin. That is one where both sides hang together by skin right beside the place, or both reach the joint there.
+- At least 0.8 mm of material straight behind every point, up to the very edge of the new skin. Allowed is old skin that was already nearer than that, and no more than 0.06 mm nearer now, or that stood at the limit and moved by 0.005 mm at most; and a true edge or corner, where every solid is thin. That is one where the two faces really meet at one edge near the place, now or before the new edge was rounded, or both reach the joint there. A side between them, however low, makes it a wall; only a corner blunter than about 53 degrees may be rounded or cut off.
 - Full air everywhere further than 3 mm from the joint. A triangle that reaches over that line is divided only where something is too near; the last pieces on the line count whole. Besides, every contact must come free somewhere.
 - No more than 1.2 mm for the thing and 2 mm for any point (`movedMm`). The points of the new skin are measured from the taut fill of the cut.
 
-It refuses in plain words. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.
+It refuses in plain words, and `at` of the error names one place where it is too thin or runs into something. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.
 
 Open for review - raised folds end at the fill instead of running on under the thing. Physical validation remains open. Split it for me does not free anything by itself.
 
