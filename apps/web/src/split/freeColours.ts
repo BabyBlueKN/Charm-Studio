@@ -14,6 +14,8 @@ export interface CleanSizes {
   /** Clean skin counts when at least this share of that within `sharedMm` has nearly its colour. */
   leastShared: number;
   sharedMm: number;
+  /** Or when it goes on as a patch at least this large beyond the reach of the other colour, such as a lace: that is meant, mm2. */
+  ownMm2: number;
 }
 type Lab = [number, number, number];
 const far = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number): number => Math.hypot(a[i]! - b[j]!, a[i + 1]! - b[j + 1]!, a[i + 2]! - b[j + 2]!);
@@ -66,7 +68,18 @@ export function cleanColours(mesh: TriMesh, made: Uint8Array, side: Uint8Array, 
     round.set(t, list);
   }
   const shared = (t: number, list: readonly number[], apart: number): number => list.reduce((s, u) => s + Number(far(lab, 3 * t, lab, 3 * u) <= apart), 0) / list.length;
-  const good = new Set(clean.filter((t) => shared(t, round.get(t)!, 2 * sizes.sameColour) >= sizes.leastShared));
+  const areaOf = (t: number): number => { const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], e = (o: number, k: number): number => p[o + k]! - p[a + k]!; return Math.hypot(e(b, 1) * e(c, 2) - e(b, 2) * e(c, 1), e(b, 2) * e(c, 0) - e(b, 0) * e(c, 2), e(b, 0) * e(c, 1) - e(b, 1) * e(c, 0)) / 2; };
+  /** Whether the colour goes on out there as a patch of its own. */
+  const patch = (start: number): boolean => {
+    const seen = new Set([start]), row = [start];
+    let mm2 = 0;
+    for (let t = row.pop(); t !== undefined; t = row.pop()) {
+      if ((mm2 += areaOf(t)) >= sizes.ownMm2) return true;
+      for (let k = 0; k < 3; k++) { const u = near[3 * t + k]!; if (u >= 0 && !seen.has(u) && side[u] === side[start] && reached[u]! < 0 && far(lab, 3 * u, lab, 3 * start) <= 2 * sizes.sameColour) { seen.add(u); row.push(u); } }
+    }
+    return false;
+  };
+  const good = new Set(clean.filter((t) => shared(t, round.get(t)!, 2 * sizes.sameColour) >= sizes.leastShared || patch(t)));
   const donor = spread([...good], (t) => reached[t]! >= 0);
   for (let t = 0; t < n; t++) {
     const d = donor[t]!;

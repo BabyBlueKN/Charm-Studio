@@ -713,15 +713,21 @@ export const splitterDefaults = {
     leastValley: 0.35, facingTurns: 2,
     /** Where it stays joined is known when that is at least this long, mm. */
     leastJoinMm: 3,
+    /**
+     * Skin that is face and arms in one: a place where the arms lie on the clothes has an outline at least `leastMm` long, `dress` of it beside clothes, and the
+     * skin along it faces less than `mostOutward` out of it: -0.41 to 0.12 on the figures measured, and 0.44 or more where an arm comes out of a sleeve.
+     */
+    arms: { leastMm: 5, dress: 0.9, mostOutward: 0.28 },
     /** A click on "stays joined here" takes the skin this far round it, mm. */
     joinMm: 1.5,
     /** So many things at most in one go. */
     most: 12,
     /**
      * Colours where a thing came free. Old skin within `bleedMm` of the new may hold some of the other colour, when it is at least `leastMix`
-     * of the way to it. Colours within `sameColour` (CIE76) are the same. Clean skin counts when `leastShared` of that within `sharedMm` is like it.
+     * of the way to it. Colours within `sameColour` (CIE76) are the same. Clean skin counts when `leastShared` of that within `sharedMm` is like it,
+     * or it goes on as a patch of `ownMm2`: a lace that ends there. The lengths are for a model `cleanTallMm` tall and follow its size, as the colours ran in its picture.
      */
-    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3 },
+    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3, ownMm2: 4 }, cleanTallMm: 150,
   },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser

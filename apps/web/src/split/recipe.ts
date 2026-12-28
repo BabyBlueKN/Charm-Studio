@@ -262,9 +262,12 @@ export const touchSizes = (): TouchSizes => {
   const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes } = splitterDefaults.fill;
   return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
 };
-/** The sizes something is freed with; kept with the step, so that it is made again the same. */
+/** The sizes something is freed with; kept with the step, so that it is made again the same. What the printer needs is in mm; how far colours ran follows the size of the model. */
 export type FreeSizes = SmallGapSizes & CleanSizes;
-export const freeSizes = (gapMm: number): FreeSizes => ({ ...splitterDefaults.free.clean, ...smallGapDefaults, gapMm });
+export const freeSizes = (gapMm: number, tallMm: number = splitterDefaults.free.cleanTallMm): FreeSizes => {
+  const { clean, cleanTallMm } = splitterDefaults.free, f = tallMm / cleanTallMm;
+  return { ...clean, bleedMm: f * clean.bleedMm, sharedMm: f * clean.sharedMm, ownMm2: f * f * clean.ownMm2, ...smallGapDefaults, gapMm };
+};
 /** One thing to free: its triangles and those beside it where it stays joined (`packChoice`), null where the engine is to choose. */
 export interface FreeThing { name: string; object: string; joined: string | null }
 /** Things of the whole model that touch something else were given a little air (`smallGaps`), one after the other: only those that came free. */

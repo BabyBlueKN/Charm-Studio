@@ -4,7 +4,7 @@ import { smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, loadEngine, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { freeJob, TouchFinder } from './freeJob';
 import { PickJob } from './pickJob';
-import { freeSizes, readRecipe, uncutSteps, type FreeThing } from './recipe';
+import { freeSizes, readRecipe, uncutSteps, type FreeSizes, type FreeThing } from './recipe';
 
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 
@@ -85,6 +85,28 @@ describe('freeing', () => {
   }, 60_000);
 });
 
+describe('skin that is face and arms in one', () => {
+  it('opens only where a hand lies on the dress: not at the neck, and not where the arm comes out of the sleeve', () => {
+    // A thick neck and a hand on the dress, joined by an arm, which grows wider into a sleeve at its other end.
+    const { cube, cylinder } = engine.Manifold, box = (size: Vec3, to: Vec3): Manifold => cube(size, true).translate(to);
+    const skin = box([6, 6, 8], [-9, 0, 4]).add(box([18, 2, 2], [-1, 0, 7])).add(cylinder(6.5, 1, 2, 24).translate([4, 0, 0])).add(cylinder(3, 1, 3, 24).rotate([0, 90, 0]).translate([8, 0, 7]));
+    const raw = box([34, 14, 3], [0, 0, -1.5]).add(box([4, 8, 12], [13, 0, 6])).add(skin).refineToLength(0.4).getMesh(), m = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts }) as Mesh;
+    const paint = new Uint8Array(m.indices.length), mid = (t: number, k: number): number => [0, 1, 2].reduce((n, c) => n + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0), isSkin = (t: number): boolean => mid(t, 2) > 1e-3 && mid(t, 0) < 10.99;
+    m.source.forEach((_, t) => paint.set(isSkin(t) ? [240, 200, 170] : [70, 90, 200], 3 * t));
+    const job = new PickJob(m, paint), { things } = job.model.inner!, skinned = new TouchFinder(job), first = skinned.click([-9, 0, 20], down)!;
+    // The names a figure would give.
+    const on = unpackChoice(m, first.object), { at: smallest } = job.model.inner!;
+    on.forEach((yes, t) => { const k = smallest[t]!; if (k >= 0) things[k]!.name = yes ? 'Face and arms' : 'Body'; });
+    const arms = skinned.click([-9, 0, 20], down)!, joined = unpackChoice(m, arms.joined!), near: Record<string, number> = { neck: 0, hand: 0, sleeve: 0 }, stays = { ...near };
+    const beside = (t: number): string => (mid(t, 0) > 10 ? 'sleeve' : mid(t, 0) > 0 ? 'hand' : 'neck'), corners = new Set<number>();
+    on.forEach((yes, t) => { if (yes) for (let k = 0; k < 3; k++) corners.add(m.indices[3 * t + k]!); });
+    on.forEach((yes, t) => { if (!yes && [0, 1, 2].filter((k) => corners.has(m.indices[3 * t + k]!)).length > 1) { near[beside(t)]!++; stays[beside(t)]! += joined[t]!; } });
+    expect(arms).toMatchObject({ name: 'Arms', sure: true });
+    expect(near.hand).toBeGreaterThan(8);
+    expect(stays).toEqual({ ...near, hand: 0 });
+  }, 60_000);
+});
+
 describe('colours where it came free', () => {
   it('takes the clean colour of its own side where the two ran into each other, and leaves other colours and the shape', async () => {
     // The grey of the plate within 0.6 mm of the red bar is half red, as in a picture that bleeds; a green dot further out is meant.
@@ -102,6 +124,17 @@ describe('colours where it came free', () => {
     expect(count(plain.mesh!, '185,95,95')).toBeGreaterThan(1000);
     expect(count(clean.mesh!, '185,95,95')).toBeLessThan(10);
     expect(count(clean.mesh!, '40,180,60')).toBe(count(plain.mesh!, '40,180,60'));
+  }, 60_000);
+  it('leaves a painted lace that ends there, though its colour lies between the two', async () => {
+    const { positions: p, indices: x } = mesh, laced = Uint8Array.from(colours), lace = new Uint8Array(x.length / 3);
+    for (let t = 0; t < lace.length; t++) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, q) => s + p[3 * x[3 * t + q]! + k]! / 3, 0)) as Vec3;
+      if (Math.abs(c) < 1e-6 && Math.abs(a - 2) < 0.5 && b > -3) { laced.set([185, 95, 95], 3 * t); lace[t] = 1; }
+    }
+    const kept = async (sizes: FreeSizes): Promise<number> => (await freeJob(mesh, [thing(-5)], sizes, laced)).mesh!.source.reduce((n, s) => n + Number(s >= 0 && lace[s]!), 0);
+    const [all, now, before] = [await kept({ ...freeSizes(0.4), sameColour: 1e6 }), await kept(freeSizes(0.4)), await kept({ ...freeSizes(0.4), ownMm2: 1e6 })];
+    expect(now).toBe(all);
+    expect(before).toBeLessThan(all);
   }, 60_000);
   it('gives a strip that ran over the edge back to what it lies on, in the colour of that', async () => {
     // Away from the joint the red of the bar runs 0.7 mm out over the plate, and was chosen with the bar (wider, the end of the strip leaves the bar a lip that is too thin, and that is refused).
@@ -127,6 +160,10 @@ describe('the step that is kept', () => {
   });
   it('is refused when it is damaged', () => {
     for (const bad of [step({ things: [] }), step({ things: [{ name: 'Arms', object: 5, joined: null }] }), step({}, { gapMm: -1 }), step({}, { gapMm: 50 }), step({}, { turns: 'many' })]) expect(readRecipe(bad)).toBeNull();
+  });
+  it('looks for run colours as far as the size of the model says, and keeps what the printer needs', () => {
+    const [large, small] = [freeSizes(0.4, 150), freeSizes(0.4, 75)];
+    expect(small).toEqual({ ...large, bleedMm: large.bleedMm / 2, sharedMm: large.sharedMm / 2, ownMm2: large.ownMm2 / 4 });
   });
   it('begins with a gap of 0.4 mm, within the range of the slider', () => {
     const { gapMm, gapRangeMm: [least, most] } = splitterDefaults.free;

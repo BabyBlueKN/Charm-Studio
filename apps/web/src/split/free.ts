@@ -127,7 +127,7 @@ export const setGap = (gapMm: number): void => set({ gapMm: Math.round(1000 * ga
 export async function freeNow(): Promise<void> {
   const { items, gapMm, working, finding } = get(), key = keyNow(), picked = items.filter((i) => i.on), mine = turn;
   if (!key || !picked.length || working || finding) return;
-  const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm) }, n = picked.length;
+  const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm, useModel.getState().tallMm) }, n = picked.length;
   const says = (i: number): string => `Freeing ${picked[i]!.name}${n > 1 ? `, ${i + 1} of ${n}` : ''}…`;
   set({ working: true, problem: null, joining: null, hover: null, items: items.map((i) => ({ ...i, why: null })) });
   const r = await tryAside(says(0), async (a, say) => a.freeTry(key, step, (await import('comlink')).proxy((i: number) => say(says(i)))));

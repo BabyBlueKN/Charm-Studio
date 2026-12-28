@@ -17,8 +17,8 @@ const D = splitterDefaults.free;
 const at = (p: ArrayLike<number>, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 
 /** By the names of the parts of a figure (`figure.ts`). What a thing goes into or is held by; the head; what other things lie against; and what cannot hang free. */
-const HOLDS = /sleeve|glove|\barms?$/i, ARM = /\b(arms?|hand)$/i, HEAD = /face|head/i, BODY = /body|bodice|skirt|hair$|legs|underside/i;
-const FIXED = /eye|mouth|belly|face$|head$|body|bodice|sleeve|glove|skirt|neck|band|claw|leg|foot|underside/i;
+const HOLDS = /sleeve|glove|\barms?$/i, ARM = /\b(arms?|hand)$/i, HEAD = /face|head/i, BODY = /body|bodice|skirt|hair$|legs|underside/i, CLOTHES = /body|bodice|skirt/i;
+const FIXED = /eye|mouth|belly|face$|head$|body|bodice|sleeve|skirt|neck|band|claw|leg|foot|underside/i;
 /** The way each triangle faces, evened over its neighbours, length 1. */
 function facings({ positions: p, indices: x }: TriMesh, near: Int32Array): Float32Array {
   const long = (f: Float32Array): Float32Array => { for (let i = 0; i < f.length; i += 3) { const l = Math.hypot(f[i]!, f[i + 1]!, f[i + 2]!) || 1; for (let k = 0; k < 3; k++) f[i + k]! /= l; } return f; };
@@ -56,7 +56,8 @@ export class TouchFinder {
   }
   /**
    * Of a thing: where it lies against the body, clothes or hair it is to come free. It stays joined to what it goes into or holds: a sleeve, an
-   * arm, something smaller. With nothing of that kind beside it, where it stays joined is a guess.
+   * arm, something smaller. With nothing of that kind beside it, where it stays joined is a guess. Skin that is the face and the arms in one comes
+   * free only where the arms lie on the clothes (`armsOn`).
    */
   private of(triangle: number, called: string | null): Touching | null {
     const { mesh, near, picks } = this, { positions: p, indices: x } = mesh, inner = picks.model.inner, { on, areas } = pickPart(picks.model, { add: [triangle] });
@@ -68,17 +69,48 @@ export class TouchFinder {
       if (HOLDS.test(beside) || (/hair/i.test(name ?? '') && HEAD.test(beside)) || (HEAD.test(beside) && !ARM.test(name ?? ''))) return false;
       return BODY.test(beside) || things[k]!.areaMm2 > area;
     };
-    const joined = new Uint8Array(on.length), rest = { mm: 0, held: false };
+    const joined = new Uint8Array(on.length), rest = { mm: 0, held: false }, skin = HEAD.test(name ?? '') && ARM.test(name ?? ''), lies = skin ? this.armsOn(on, (u) => CLOTHES.test(things[smallest[u]!]?.name ?? '') || smallest[u]! < 0) : null;
     let touchMm = 0;
     for (let i = 0; i < x.length; i++) {
       const t = Math.floor(i / 3), u = near[i]!;
       if (!on[t] || u < 0 || on[u]) continue;
       const k = smallest[u]!, a = at(p, x[i]!), b = at(p, x[i % 3 === 2 ? i - 2 : i + 1]!), mm = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (lies) {
+        // The line between two colours may run beside the crease here, so all of it counts.
+        if (lies.has(i)) touchMm += mm; else { joined[u] = 1; rest.mm += mm; }
+        continue;
+      }
       if (!kinds.has(k)) kinds.set(k, opens(k));
       if (!kinds.get(k)) { joined[u] = 1; rest.mm += mm; rest.held ||= ARM.test(things[k]!.name ?? '') || HOLDS.test(things[k]!.name ?? ''); } else if (this.valley(t, u)) touchMm += mm;
     }
     const known = rest.mm >= D.leastJoinMm, { shape } = picks.pick([{ triangle, out: false }]);
-    return shape && { name: name ?? 'This part', triangle, object: packChoice(mesh, on), joined: known ? packChoice(mesh, joined) : null, sure: known && (rest.held || ARM.test(name ?? '') || /hair/i.test(name ?? '')), touchMm, shape };
+    return shape && { name: lies?.size ? 'Arms' : name ?? 'This part', triangle, object: packChoice(mesh, on), joined: known ? packChoice(mesh, joined) : null, sure: known && (lies ? lies.size > 0 : rest.held || ARM.test(name ?? '') || /hair/i.test(name ?? '')), touchMm, shape };
+  }
+  /**
+   * Of skin that is face and arms in one: the edges where an arm or a hand lies on the clothes, by their place in `indices`. Each such place has an
+   * outline of its own; the longest beside clothes is the neckline. Where an arm comes out of a sleeve the skin faces outward all along, away from it.
+   */
+  private armsOn(on: Uint8Array, clothes: (u: number) => boolean): Set<number> {
+    const { near } = this, { positions: p, indices: x } = this.mesh, up = new Map<number, number>(), root = (v: number): number => { let r = v; while (up.has(r)) r = up.get(r)!; return r; };
+    const rim: number[] = [], end = (i: number): number => x[i % 3 === 2 ? i - 2 : i + 1]!, f = this.facing ??= facings(this.mesh, near);
+    for (let i = 0; i < x.length; i++) {
+      if (!on[Math.floor(i / 3)] || near[i]! < 0 || on[near[i]!]) continue;
+      rim.push(i);
+      const a = root(x[i]!), b = root(end(i));
+      if (a !== b) up.set(a, b);
+    }
+    const lines = new Map<number, { edges: number[]; mm: number; dress: number; faces: Vec3; area: Vec3 }>();
+    for (const i of rim) {
+      const a = at(p, x[i]!), b = at(p, end(i)), mm = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), key = root(x[i]!), l = lines.get(key) ?? { edges: [], mm: 0, dress: 0, faces: [0, 0, 0], area: [0, 0, 0] }, t = 3 * Math.floor(i / 3);
+      lines.set(key, l);
+      l.edges.push(i);
+      l.mm += mm;
+      if (clothes(near[i]!)) l.dress += mm;
+      for (let k = 0; k < 3; k++) { const m = (k + 1) % 3, n = (k + 2) % 3; l.faces[k]! += mm * f[t + k]!; l.area[k]! += (a[m]! * b[n]! - a[n]! * b[m]!) / 2; }
+    }
+    const beside = [...lines.values()].filter((l) => l.dress > l.mm / 2), neck = beside.reduce((m, l) => Math.max(m, l.mm), 0);
+    const outward = (l: { mm: number; faces: Vec3; area: Vec3 }): number => l.faces.reduce((s, v, k) => s + v * l.area[k]!, 0) / (l.mm * Math.hypot(...l.area) || 1);
+    return new Set(beside.filter((l) => l.mm < neck && l.mm >= D.arms.leastMm && l.dress >= D.arms.dress * l.mm && outward(l) < D.arms.mostOutward).flatMap((l) => l.edges));
   }
   /** Whether the skin goes inward between two neighbours, as where one thing lies against another. */
   private valley(t: number, u: number): boolean {
