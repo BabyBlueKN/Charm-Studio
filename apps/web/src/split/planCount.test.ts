@@ -13,7 +13,7 @@ const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0],
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!, names = () => plan().items.map((i) => i.name), row = (name: string): number => names().indexOf(name);
 const found = (name: string) => ({ name, kind: 'colour' as const, chosen: true as const, why: 'natural' as const, object: name, rgb: [1, 2, 3] as [number, number, number], suggested: 'peg' as const, supportSavedMm3: 0 as const, changesSaved: 0 as const, gainMm3: 0 as const });
 /** What the worker was asked, when it answers, and what it cut. */
-let asked: { count: number; had: HadPart[] }[] = [], cut: string[] = [], alsoLoose: Record<string, number> = {}, gate: Promise<void> | null = null;
+let asked: { count: number; had: HadPart[] }[] = [], cut: string[] = [], alsoLoose: Record<string, number> = {}, gate: Promise<void> | null = null, worker: Record<string, unknown> = {};
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
@@ -21,7 +21,7 @@ beforeEach(() => {
   [asked, cut, gate] = [[], [], null];
   alsoLoose = {};
   vi.mocked(toast).mockClear();
-  workerForTest({
+  worker = {
     planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
     rough: async () => ({ places: [], triangles: [], roughMm: [] }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
     // As the real one: what was changed by hand stays, the rest is made anew for this number, the body among them.
@@ -33,7 +33,8 @@ beforeEach(() => {
     },
     planFurther: async (_: string, had: HadPart[], index: number) => [`${had[index]!.object} a`, `${had[index]!.object} b`].map(found),
     cutOut: async (key: string, object: string) => { cut.push(object); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), volumeMm3: 9000, chosen: false, out: null }, ...(alsoLoose[object] ? [{ ...data(`${key}.3`), volumeMm3: alsoLoose[object], chosen: false, out: null }] : [])], blocked: false }; },
-  } as never);
+  };
+  workerForTest(worker as never);
   const part = (key: string, number: number): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number });
   const items = ['Part 0', 'Part 1', 'Part 2'].map((n, i): PlanItem => ({ ...found(n), on: true, connector: 'auto', given: n, id: `i${i}` }));
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, problem: null, now: { parts: [part('0', 1)], cuts: [] }, past: [], future: [], selected: '0', names: {}, hidden: [],
@@ -79,6 +80,22 @@ it('a large piece that came loose and was not planned has a name and is told', a
   await cutPlan();
   expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 2']);
   expect(vi.mocked(toast).mock.calls.at(-1)).toEqual([expect.stringContaining('A large piece that was not planned came loose: it is named “Loose piece”.'), 'warning', 10000]);
+});
+it('the last part on a piece that came loose takes all of it, and no scrap is left over', async () => {
+  // The first cut lets a piece come loose with the other two parts on it; the last of them is most of what is left of it.
+  alsoLoose = { 'Part 0': 1400 };
+  const asks: [string, string, boolean | undefined][] = [], off = (o: string): boolean => cut.includes(o);
+  workerForTest({
+    ...worker,
+    locate: async (object: string, keys: string[]) => (off(object) ? null : keys.filter((k) => !cut.length || k.startsWith('0.3')).at(-1) ?? null),
+    home: async () => null,
+    isAll: async (object: string, key: string, last?: boolean) => { asks.push([object, key, last]); return !!last; },
+  } as never);
+  await cutPlan();
+  expect(asks).toEqual([['Part 1', '0.3', false], ['Part 2', '0.3.2', true]]);
+  expect(cut).toEqual(['Part 0', 'Part 1']);
+  expect(s().names['0.3.2']).toBe('Part 2');
+  expect(Object.values(s().names)).not.toContain('Loose piece');
 });
 it('says of a hem that it takes the underside along, and of no other part', () => {
   const [item] = plan().items as [PlanItem], hem = { ...item, under: 7400 };

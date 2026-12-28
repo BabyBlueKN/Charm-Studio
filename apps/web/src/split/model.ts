@@ -3830,7 +3830,13 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           continue;
         }
         // Come loose already by a cut beside it: there is nothing left to cut.
-        if (get().now.parts.length > 1 && (await ask((a) => a.isAll(item.object, at)))) {
+        // So it is with the last part on a piece that came loose: a scrap that no part of the plan is would be left, held by the parts round it. It stays on.
+        const largest = get().now.parts.filter((p) => ours(p.key) && !get().names[p.key]).reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined);
+        const loose = !get().names[at] && !!largest && largest.key !== at, others = loose ? queue.slice(n + 1).filter((i) => i.kind !== 'plane') : [];
+        let only = loose;
+        for (const o of others) if (only && (await ask((a) => a.locate(o.object, [at])))) only = false;
+        if (gone()) return null;
+        if (get().now.parts.length > 1 && (await ask((a) => a.isAll(item.object, at, only)))) {
           // Not where only a small thing that lies on it has come off, as a bare arm in its sleeve: then most of its skin is elsewhere.
           const home = await ask((a) => a.home(item.object, among));
           if (gone()) return null;

@@ -562,8 +562,8 @@ export const splitterDefaults = {
    * by less than `leastDiffers` (of 441) have no slivers; one belongs to the other side from `share` of the way there on, when it lies
    * within `offLine` of the way between the two. One with more than `hangs` of its border against a patch that stays belongs to that. Chosen on two figures.
    */
-  /** A piece of a cut that no plan asked for and that is as large as this, mm3, is no crumb: it gets a name, and is told. */
-  strayPiece: { leastMm3: 100 },
+  /** A piece of a cut that no plan asked for and that is as large as this, mm3, is no crumb: it gets a name, and is told. The last part of the plan on such a piece takes all of it, from `lastShare` of its skin on. */
+  strayPiece: { leastMm3: 100, lastShare: 0.8 },
   /**
    * A natural part that comes straight off (packages/mesh/src/pull.ts, where each number is explained; owner, 2026-12-25: "only 25 parts out
    * of 76 has a connector"). Tried on six real figures of 0.5 to 1.1 million triangles. NOT TESTED in print: the room between the

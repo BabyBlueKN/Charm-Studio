@@ -2165,12 +2165,12 @@ const api = {
     if (!loop) throw new Error('This cut has no line to put dots on.');
     return placeDots(seamSkinOf(key, false), loop, splitterDefaults.placeDots, { ...SEAM_SIZES, ...splitterDefaults.seam });
   },
-  /** Whether a part is all there is of what `object` chose: it came loose by a cut beside it, as arms do from between two sleeves. */
-  isAll(object: string, key: string): boolean {
+  /** Whether a part is all there is of what `object` chose: it came loose by a cut beside it, as arms do from between two sleeves. `last`: nothing else of the plan is on it, so most of its skin is enough. */
+  isAll(object: string, key: string, last = false): boolean {
     const mesh = part(key), on = unpackChoice(mesh, object);
     let mine = 0, all = 0;
     for (let t = 0; t < on.length; t++) if (mesh.source[t]! >= 0) { const a = triangleArea(mesh.positions, mesh.indices, t); all += a; if (on[t]) mine += a; }
-    return mine >= splitterDefaults.manyColours.allShare * all;
+    return mine >= (last ? splitterDefaults.strayPiece.lastShare : splitterDefaults.manyColours.allShare) * all;
   },
   /** Which of these parts has the most skin of what `object` chose: a small part in fine triangles can have more of them than a large one. */
   home(object: string, keys: string[]): string | null {
