@@ -166,7 +166,10 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
      * line does not part the skin in two: something inside it goes on elsewhere, a tail that comes out of a belly.
      */
     areaInside(key: string, line: Vec3[]): { text: string; shape: PickShape } | null {
-      const mesh = part(key), near = neighboursOf(mesh.indices, mesh.positions.length / 3), on = insideLine(mesh, near, new TriTree(mesh.positions, mesh.indices), line, null, splitterDefaults.planFix.line);
+      const mesh = part(key), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices);
+      // Beside a thin rim a wide strip along the line reaches over to its other side: then once more with a narrow one.
+      let on: Uint8Array | null = null;
+      for (const bandMm of splitterDefaults.cutTools.besideLineMm) if ((on = insideLine(mesh, near, tree, line, null, { ...splitterDefaults.planFix.line, bandMm }))) break;
       if (!on) return null;
       const shape = choiceShape(mesh, near, on);
       return Comlink.transfer({ text: packChoice(mesh, on), shape }, [shape.positions, shape.indices, shape.edge].map((a) => a.buffer as ArrayBuffer));

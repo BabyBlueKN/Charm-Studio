@@ -417,8 +417,10 @@ export const splitterDefaults = {
    * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
    * hair under the end of something cut a wafer of 0.005 mm off without a word. An inlay on a flat face is 0.6 mm (`loopPlug.slabMm`)
    * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
+   * `besideLineMm`: how wide a strip of skin beside a drawn line tells which side is inside, tried one after the other, mm: a wide one
+   * bears a line that is not exactly on an edge, a narrow one keeps to its own side of a thin rim.
    */
-  cutTools: { leastThickMm: 0.4 },
+  cutTools: { leastThickMm: 0.4, besideLineMm: [1, 0.3] },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
