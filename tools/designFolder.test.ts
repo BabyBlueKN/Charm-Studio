@@ -529,6 +529,19 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
     expect(await inside(await DesignFolder.open(folder))).toEqual(['Plum 5', 'Sand 7', 'Sky 1']);
   });
 
+  it.each(['filaments', 'times'] as const)('a change by hand while the app still writes is seen, and nothing goes over it (right after %s)', async (after) => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000), own = f as unknown as { write: (id: string, name: string, ...a: unknown[]) => Promise<string> }, write = own.write.bind(f);
+    const written = at(after).slice(folder.length + 1);
+    let once = true;
+    own.write = async (id, name, ...a) => { const mark = await write(id, name, ...a); if (name === written && once) { once = false; byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000); } return mark; };
+    const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)]));
+    expect(once).toBe(false);
+    expect(await f.joinFilaments({ ...rolls([]), mark })).not.toHaveProperty('same');
+    await f.joinFilaments(rolls([roll('Mint', 1, T + 60_000)]));
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    expect(csv()).toContain('Plum,,,5');
+  });
+
   it('a device that has seen it hears only that; nothing is written when nothing is new', async () => {
     const f = await DesignFolder.open(folder);
     const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)])), was = statSync(at('filaments')).mtimeMs;
