@@ -79,7 +79,7 @@ export interface Peg {
    * that part's own face, as one between parts that touch: (lengthMm - apartMm) / 2. Missing: they touch.
    */
   apartMm?: number;
-  /** Of that, how far the two parts lie apart there; the rest is how far the face rises under the peg (layout 10). */
+  /** How far the two parts lie apart along the peg there, where the face also rises under it (layout 10). */
   openMm?: number;
   /** One of the few sizes of loose pegs (layout 10): printed with one spare of each. */
   sized?: true;
@@ -189,6 +189,8 @@ const SNUG_FLAT = 0.995;
 const LEVEL_MM = 0.3;
 /** So much of a hole at least lies where its whole wall was looked at, mm. */
 const LEAST_IN_MM = 1;
+/** The room in a joint may be wider by this round a hole than at the hole: less than one printed layer. More is a step, and no wall. */
+const UNEVEN_MM = 0.15;
 /** Two ways are the same when they lean apart by no more than this, the cosine. */
 const ALIKE = 0.999;
 /** Wide enough apart, in widths, for a second peg to be worth it. */
@@ -465,7 +467,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     /** The hole of a loose peg with its wall, where it goes from one part into the other: all of it lies in the two parts together. Its mouth is wider by less than the wall. */
     const rimHolds = (p: Peg, pair: readonly [number, number], sizes: PegSizes, highMm: number, way = p.way): boolean => {
       const L = sizes.loose!, { gapMm: g, endGapMm: e } = roomOf(p, sizes), { roofMm: _, pointed: __, ...bare } = p, at = dot(p.at, way);
-      return filled(pair, own(own(own(prism(engine, bare, g + L.wallMm, e + L.wallMm, 0, sizes.edge)).trimByPlane(way, at - highMm)).trimByPlane(back(way), -at - highMm)), way, p.openMm ?? p.apartMm ?? 0);
+      return filled(pair, own(own(own(prism(engine, bare, g + L.wallMm, e + L.wallMm, 0, sizes.edge)).trimByPlane(way, at - highMm)).trimByPlane(back(way), -at - highMm)), way, p.openMm ?? 0);
     };
     const fitsAcross = (p: Peg, [a, b]: readonly [number, number], sizes: PegSizes, faceMm = (p.apartMm ?? 0) / 2): boolean => {
       const L = sizes.loose!, { gapMm: g, endGapMm: e, mouthMm: m } = roomOf(p, sizes), from = Math.max(faceMm, (p.apartMm ?? 0) / 2) + L.skinMm, { roofMm: _, ...bare } = p;
@@ -487,7 +489,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       type Kinds = readonly { r: number; make: (at: Vec3, riseMm: number) => Peg | null }[];
       /** This one there, if it fits. A face that is steeper than 45 degrees is no place for one. */
       const tried = (room: JointRoom, { r, make }: Kinds[number], p: Flat): Peg | null => {
-        const face = room.face(p, r), wide = room.face(p, r + L.wallMm), plain = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0), peg = plain && { ...plain, ...(plain.apartMm && { openMm: face!.openMm }) };
+        const face = room.face(p, r), wide = room.face(p, r + L.wallMm), plain = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0), peg = plain && { ...plain, ...(face!.openMm > TOUCH_MM && { openMm: Math.max(face!.openMm, Math.min(wide?.openMm ?? 0, face!.openMm + UNEVEN_MM)) }) };
         return (peg && pointedFirst(peg).find((q) => fitsAcross(q, [a, b], sizes, wide ? Math.abs(dot(wide.at, way) - dot(q.at, way)) + wide.riseMm / 2 : undefined))) || null;
       };
       /** In the middle, the first size that fits; else as near to it as any of them does. */

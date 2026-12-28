@@ -17,7 +17,7 @@ export interface JointRoom {
   beside: (r: number, wallMm: number) => Flat[];
   /** Two places on one line through the middle, as far apart as `mostMm`, where both have that room; null where there are none `leastMm` apart. */
   pair: (r: number, wallMm: number, leastMm: number, mostMm: number) => [Flat, Flat] | null;
-  /** The face within `r` of a point: the middle of its height along the way, and how far it rises, with the room between the two parts, `openMm` of it; null off the joint. */
+  /** The face within `r` of a point: the middle of its height along the way, and how far it rises, with the room between the two parts; `openMm`: that room along the way; null off the joint. */
   face: (at: Flat, r: number) => { at: Vec3; riseMm: number; openMm: number } | null;
 }
 export type Flat = readonly [number, number];
@@ -50,8 +50,8 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, { righ
     const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
     return [n[0] / l, n[1] / l, n[2] / l];
   };
-  /** How high the face is, and how far the other part lies over it. */
-  const high = new Float64Array(nx * ny).fill(NaN), gap = new Float64Array(nx * ny);
+  /** How high the face is, and how far the other part lies over it, square to the face and along the way. */
+  const high = new Float64Array(nx * ny).fill(NaN), gap = new Float64Array(nx * ny), open = new Float64Array(nx * ny);
   // The outermost points stay empty, so that every point of the joint has four beside it.
   for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const x = x0 + i * step, y = y0 + j * step, hits: [number, number][] = [];
@@ -61,7 +61,7 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, { righ
       // Walls beside the joint and what looks the other way are no place for a hole.
       if (dot(n, way) < 0.2 || from + far > hi[2]! + 1) continue;
       const off = meets(point(x, y, from + far), n);
-      if (off >= 0) { high[j * nx + i] = from + far + off / 2; gap[j * nx + i] = off; break; }
+      if (off >= 0) { high[j * nx + i] = from + far + off / 2; gap[j * nx + i] = off; open[j * nx + i] = off / dot(n, way); break; }
     }
   }
   const room = new Int32Array(nx * ny).fill(-1), rooms: number[][] = [];
@@ -107,9 +107,9 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, { righ
         return best;
       },
       face: (p, r) => {
-        let low = Infinity, top = -Infinity, wide = 0;
-        for (const c of cells) { const q = at(c); if (Math.hypot(q[0] - p[0], q[1] - p[1]) > r + step / 2) continue; low = Math.min(low, high[c]!); top = Math.max(top, high[c]!); wide = Math.max(wide, gap[c]!); }
-        return low <= top ? { at: point(p[0], p[1], (low + top) / 2), riseMm: top - low + wide, openMm: wide } : null;
+        let low = Infinity, top = -Infinity, wide = 0, openMm = 0;
+        for (const c of cells) { const q = at(c); if (Math.hypot(q[0] - p[0], q[1] - p[1]) > r + step / 2) continue; low = Math.min(low, high[c]!); top = Math.max(top, high[c]!); wide = Math.max(wide, gap[c]!); openMm = Math.max(openMm, open[c]!); }
+        return low <= top ? { at: point(p[0], p[1], (low + top) / 2), riseMm: top - low + wide, openMm } : null;
       },
     };
   }).filter((r) => r.areaMm2 >= leastMm2).sort((a, b) => b.areaMm2 - a.areaMm2);
