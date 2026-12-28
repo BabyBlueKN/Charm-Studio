@@ -2,7 +2,7 @@
  * Parts of the plan made one, taken apart again, and one part of it divided (owner, 2026-12-28), as the model's worker makes them. Whatever is done
  * here, no other part of the plan gets or loses skin. Plain functions, so that they are tested without the worker.
  */
-import { ownersOf, packChoice, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { ownersOf, packChoice, triangleArea, widthOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { mixedOf } from './everyColour';
 import { planAt, type HadPart, type MixedArea, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { maskOf, near } from './planShape';
@@ -13,6 +13,8 @@ export interface GroupSizes {
   touchMm: number;
   /** A side of a line, or a colour, with less skin than this, mm2, is no part. */
   leastMm2: number;
+  /** A part by colour that is nowhere wider than this, mm, is told to be narrow before anything is cut. */
+  narrowMm: number;
 }
 const masksFor = (mesh: Mesh, objects: readonly string[]): (Uint8Array | null)[] => objects.map((o) => (o ? maskOf(mesh, o) : null));
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.every((v, t) => !v === !b[t]);
@@ -105,19 +107,27 @@ export function acrossObjects(mesh: Mesh, objects: readonly string[], index: num
   return index < 0 ? [text(small)] : [text(small), text(3 - small)];
 }
 
-export interface ByColour { items: ShapeItem[]; /** Colours that stay on, and why. */ stays: MixedArea[] }
+export interface ByColour { items: ShapeItem[]; /** Colours that stay on, and why. */ stays: MixedArea[]; /** Those nowhere wider than `GroupSizes.narrowMm`: how many, and how wide the narrowest is where it is widest, mm. */ narrow: { count: number; mm: number } | null }
+/** The list by every colour, and the part of it on each triangle: worked out once for a figure, as it takes some seconds. */
+const everyList = new WeakMap<ShapePlan, { items: ShapeItem[]; theirs: Int32Array }>();
+function listOf(every: ShapePlan): { items: ShapeItem[]; theirs: Int32Array } {
+  let l = everyList.get(every);
+  if (!l) { const { items } = planAt(every, every.figure.natural); everyList.set(every, (l = { items, theirs: ownersOf(items.map((i) => maskOf(every.shown, i.object)), every.shown.source.length) })); }
+  return l;
+}
 /** One part of the list with every colour of it its own part; what cannot be printed by itself stays on. `every`: the plan of the figure by every colour. The first of the list is cut first. */
-export function byColour(every: ShapePlan, had: readonly HadPart[], index: number, { leastMm2 }: GroupSizes): ByColour {
-  const { shown } = every, n = shown.source.length, masks = had.map((h) => (h.object && !h.off ? maskOf(shown, h.object) : null)), owner = ownersOf(masks, n), items = planAt(every, every.figure.natural).items, theirs = ownersOf(items.map((i) => maskOf(shown, i.object)), n);
+export function byColour(every: ShapePlan, had: readonly HadPart[], index: number, { leastMm2, narrowMm }: GroupSizes): ByColour {
+  const { shown } = every, n = shown.source.length, masks = had.map((h) => (h.object && !h.off ? maskOf(shown, h.object) : null)), owner = ownersOf(masks, n), { items, theirs } = listOf(every);
   const all = new Map<number, number>(), here = new Map<number, number>(), of = every.shownOf(), pieces = new Map<number, number>(), add = (m: Map<number, number>, k: number, v: number): void => void m.set(k, (m.get(k) ?? 0) + v);
   for (let t = 0; t < n; t++) { const mm2 = triangleArea(shown.positions, shown.indices, t); add(all, theirs[t]!, mm2); if (owner[t] === index) add(here, theirs[t]!, mm2); }
   // What is mostly on another part is only its edge; the largest is the part itself, and takes the rest.
   const whole = [...here].filter(([k, mm2]) => mm2 >= leastMm2 && mm2 > all.get(k)! / 2).sort((a, b) => b[1] - a[1]), main = whole[0]?.[0] ?? [...here].sort((a, b) => b[1] - a[1])[0]?.[0], off = whole.slice(1).map(([k]) => k).filter((k) => k >= 0).sort((a, b) => a - b);
   for (let t = 0; t < n; t++) if (owner[t] === index && !off.includes(theirs[t]!) && of[t]! >= 0) add(pieces, of[t]!, triangleArea(shown.positions, shown.indices, t));
   const stays = mixedOf(every.figure, pieces, every.sizes.every.speckMm2).map(({ colour, ...a }): MixedArea => ({ on: index, ...a, rgb: [...(every.colours[colour] ?? [200, 200, 200])] as [number, number, number] }));
-  if (!off.length || main === undefined) return { items: [], stays };
+  if (!off.length || main === undefined) return { items: [], stays, narrow: null };
   // Those that come off lie on the part: it keeps the skin under them, and is cut after them.
   const list = off.map((k): ShapeItem => { const on = maskOf(shown, items[k]!.object); return { ...items[k]!, object: packed(shown, Uint8Array.from(on, (v, t) => (v && (owner[t] === index || (owner[t]! >= 0 && (index < 0 || owner[t]! < index))) ? 1 : 0)), items[k]!.object) }; });
-  if (index < 0) return { items: list, stays };
-  return { items: [...list, { ...(items[main] ?? list[0]!), object: had[index]!.object }], stays };
+  const wide = off.map((k) => widthOf(shown, near(shown), Uint8Array.from(owner, (o, t) => (o === index && theirs[t] === k ? 1 : 0)), 2 * narrowMm)).filter((mm) => mm <= narrowMm), narrow = wide.length ? { count: wide.length, mm: Math.min(...wide) } : null;
+  if (index < 0) return { items: list, stays, narrow };
+  return { items: [...list, { ...(items[main] ?? list[0]!), object: had[index]!.object }], stays, narrow };
 }

@@ -87,7 +87,8 @@ describe('one part divided', () => {
   });
   it('by colour: every colour that can be printed, and no other part changes', () => {
     items.forEach((_, k) => {
-      const { items: got } = byColour(every, had(objects), k, G);
+      const { items: got, narrow } = byColour(every, had(objects), k, G);
+      if (narrow) expect(narrow.mm).toBeLessThanOrEqual(G.narrowMm);
       if (!got.length) return;
       expect(got.length).toBeGreaterThan(1);
       const list = objects.flatMap((o, i) => (i === k ? got.map((g) => g.object) : [o]));

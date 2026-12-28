@@ -58,6 +58,7 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
             <button type="button" className="btn" disabled={wait} data-testid="plan-by-straight" onClick={() => drawPlanLine('straight')}><Slash aria-hidden /> Straight cut</button>
           </div>
           {levels && !known && <p className="hint" role="status" data-testid="plan-looking">Looking for its colours and shapes…</p>}
+          {colours?.narrow && <p className="hint" data-testid="plan-narrow">By colour gives {colours.narrow.count === 1 ? 'a narrow part' : `${colours.narrow.count} narrow parts`}, from {colours.narrow.mm.toFixed(1)} mm wide. Those may come out rough or break.</p>}
           {stays.length > 0 && <ul className="plan-stays" data-testid="plan-stays">{stays.map((m) => <li key={`${m.why} ${m.rgb.join()}`}><span className="swatch" style={{ background: `rgb(${m.rgb.join()})` }} aria-hidden /><small>{colourWord(m.rgb)} stays on. {whyMixed(m)}.</small></li>)}</ul>}
         </>
       )}

@@ -3294,6 +3294,13 @@ export function setPlanCount(count: number, move?: object): Promise<void> {
     }
   })());
 }
+/** A name that no other part has, with a number behind it if need be. */
+function newName(names: Set<string>, base: string): string {
+  let name = base;
+  for (let k = 2; names.has(name); k++) name = `${base} ${k}`;
+  names.add(name);
+  return name;
+}
 /** What came of splitting one part goes in its place, as one step; no other part changes. `was`: the part that was split, none for the body. */
 async function putSplit(plan: PlanState, was: PlanItem | undefined, fresh: PlanItem[]): Promise<void> {
   const items = was ? plan.items.flatMap((i) => (i === was ? fresh : [i])) : [...plan.items, ...fresh], { lit: _, line: _l, ...rest } = get().plan!;
@@ -3327,7 +3334,8 @@ export async function splitPlanItem(index: number, known?: readonly PlanItemData
     if (me !== session) return;
     set({ busy: null });
     if (!got) return toast(`No natural line was found in ${index < 0 ? 'the body' : item!.name || 'this part'}. It stays one part.`, 'success', 8000);
-    await putSplit(plan, item, got.map((i, k): PlanItem => { const name = i.name || `${item?.name || 'Part'} ${k + 1}`; return { ...gapped(asItem({ ...i, name }), plan), mine: true }; }));
+    const names = new Set(plan.items.map((i) => (i === item ? '' : i.name)));
+    await putSplit(plan, item, got.map((i, k): PlanItem => { const name = newName(names, i.name || `${item?.name || 'Part'} ${k + 1}`); return { ...gapped(asItem({ ...i, name }), plan), mine: true }; }));
   } catch (e) {
     if (me === session) fail(e);
   }
@@ -3455,10 +3463,7 @@ export async function splitByColour(id: string, { items: got }: ByColour): Promi
   const no = item && heldFast([item]), names = new Set(plan.items.map((i) => i.name));
   if (no) return void set({ problem: no });
   const fresh = (item ? got.slice(0, -1) : got).map((i): PlanItem => {
-    let name = i.name || `${item?.name || 'Body'}, ${colourWord(i.rgb).toLowerCase()}`;
-    if (names.has(name)) name = `${item?.name || 'Body'}, ${colourWord(i.rgb).toLowerCase()}`;
-    for (let k = 2, first = name; names.has(name); k++) name = `${first} ${k}`;
-    names.add(name);
+    const name = newName(names, i.name && !names.has(i.name) ? i.name : `${item?.name || 'Body'}, ${colourWord(i.rgb).toLowerCase()}`);
     return { ...gapped(asItem({ ...i, name }), plan), mine: true };
   });
   await putSplit(plan, item, item ? [...fresh, { ...item, mine: true }] : fresh);
@@ -3485,9 +3490,9 @@ export function planLine(eye: Vec3, ways: Vec3[]): boolean {
       set({ finding: null });
       if (now?.items !== plan.items) return;
       if (!r) return void set({ problem: `That line does not divide ${item ? `“${name}”` : name}. Draw it right across that part.` });
-      const names = new Set(plan.items.map((i) => i.name)), called = (base: string): string => { let k = 2; while (names.has(`${base} ${k}`)) k++; return `${base} ${k}`; };
+      const names = new Set(plan.items.map((i) => i.name));
       const from: PlanItem = item ?? { id: '', name: 'Part of the body', kind: 'colour', chosen: true, on: true, connector: 'auto', why: 'support', object: '', rgb: [200, 200, 200], suggested: 'peg', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 };
-      const small = asPiece(from, item || names.has(from.name) ? called(from.name) : from.name, r[0]!.object, r[0]!.suggested, plan);
+      const small = asPiece(from, newName(names, from.name), r[0]!.object, r[0]!.suggested, plan);
       await putSplit(now, item, item ? [small, { ...asArea(item), object: r[1]!.object, suggested: r[1]!.suggested, mine: true }] : [small]);
     } catch (e) {
       if (me === session) fail(e);

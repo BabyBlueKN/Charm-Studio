@@ -93,7 +93,7 @@ it('leaves parts on the body that are chosen with it, as one step', async () => 
 it('divides only the chosen part, by colour and by a line, with one step back each', async () => {
   const before = plan().items;
   choose('p102');
-  await splitByColour('p102', { items: [found('Part A', 'B1'), found('Part B', 'BBBB')], stays: [] });
+  await splitByColour('p102', { items: [found('Part A', 'B1'), found('Part B', 'BBBB')], stays: [], narrow: null });
   expect(plan().items.map((i) => i.object)).toEqual(['AAAA', 'B1', 'BBBB', 'CCCC', 'DDDD']);
   expect(new Set(names()).size).toBe(5);
   expect(named('Part B').id).toBe('p102');
