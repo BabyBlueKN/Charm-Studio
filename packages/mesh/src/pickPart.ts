@@ -89,9 +89,11 @@ function pieceAt(m: PickInner, t: number, outs: readonly number[], adds: readonl
     for (const [q, d] of gone) if (d + (edge.get(q) ?? Infinity) <= thin) on[q] = 0;
   }
   if (!on[t]) return 'clash';
-  if (!open.length) return { list: listed(on), ...rest };
-  const side = grown(m, t, open, on);
-  return side ? { list: listed(side.on), ...rest } : 'clash';
+  // What lay in it without being a part of it, the eyes in a face, does not come along now either.
+  if (!open.length) return { list: listed(on), ...rest, ...(area && { sized: true }) };
+  // The area was right but for that: as little as is clear goes.
+  const side = grown(m, t, open, on, !!area);
+  return side ? { list: listed(side.on), ...rest, ...(area && { sized: true }) } : 'clash';
 }
 
 /** How far each patch lies from the nearest of some, from middle to middle over the skin, through `inside` only. */
@@ -131,9 +133,10 @@ interface Side { on: Uint8Array; clear: number; areaMm2: number }
 /**
  * The side of a point when it and others to leave out grow over `base` until they meet; null when they are so near to each other that
  * nothing lies between them. Every border on the way from the one to the others is tried. The first that closes off a clear piece
- * is taken, looking out from the point, then in from the others; where none does, the one halfway. It then settles where it costs least.
+ * is taken, looking out from the point, then in from the others (`fromOuts`: the other way round); where none does, the one halfway. It then
+ * settles where it costs least.
  */
-function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Array): Side | null {
+function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Array, fromOuts = false): Side | null {
   const { net, tree: { patch }, sizes, unit } = m, from = patch[t]!, to = [...new Set(outs.map((o) => patch[o]!))], inside = new Uint8Array(net.count);
   if (to.includes(from)) return null;
   for (let i = 0; i < base.length; i++) if (base[i]) inside[patch[i]!] = 1;
@@ -152,7 +155,7 @@ function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Arra
       // Between two alike the one farther from both points.
       score[i] = clearness(Math.min(size, all - size), Math.max(0, cost), unit) * (1 - lead[r]! ** 2 / 2);
     });
-    const best = clearest(area, score, all, sizes.clear / 2), end = best < 0 ? steps.filter((r) => lead[r]! <= 0).length : best + 1;
+    const best = clearest(area, score, all, sizes.clear / 2, fromOuts), end = best < 0 ? steps.filter((r) => lead[r]! <= 0).length : best + 1;
     side.fill(0);
     for (const r of steps.subarray(0, end)) side[r] = 1;
     settle(net, side, inside, [from], to);
@@ -164,7 +167,7 @@ function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Arra
 }
 
 /** Of borders one after the other the first with a clear piece behind it: on the near side, else the last with one on the far side; -1 when there is none. */
-function clearest(area: Float64Array, score: Float64Array, all: number, clear: number): number {
+function clearest(area: Float64Array, score: Float64Array, all: number, clear: number, fromOuts: boolean): number {
   const most = score.reduce((a, b) => Math.max(a, b), 0), least = Math.min(clear, 0.75 * most);
   // Nothing is clearer than a round patch in smooth skin.
   if (most < 1.2) return -1;
@@ -173,8 +176,9 @@ function clearest(area: Float64Array, score: Float64Array, all: number, clear: n
     for (const step of [-1, 1]) for (let j = i + step; j >= 0 && j < score.length && size(j) < 2.5 * size(i) && size(i) < 2.5 * size(j); j += step) if (score[j]! > score[i]!) return false;
     return true;
   };
-  for (let i = 0; i < score.length; i++) if (peak(i, (j) => area[j]!)) return i;
-  for (let i = score.length - 1; i >= 0; i--) if (peak(i, (j) => all - area[j]!)) return i;
+  const near = (): number => { for (let i = 0; i < score.length; i++) if (peak(i, (j) => area[j]!)) return i; return -1; }, far = (): number => { for (let i = score.length - 1; i >= 0; i--) if (peak(i, (j) => all - area[j]!)) return i; return -1; };
+  const [one, two] = fromOuts ? [far, near] : [near, far], first = one(), found = first >= 0 ? first : two();
+  if (found >= 0) return found;
   return score.indexOf(most);
 }
 
