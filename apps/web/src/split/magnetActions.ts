@@ -4,7 +4,7 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetHold, type Magnet, type MagnetAsk } from '@charm-studio/mesh';
 import { holdsItself } from './clean';
 import { allWords, forAll, gluedThrough, insteadOf, listed, magnetFor, type GluedThrough, type JointMagnets } from './magnets';
-import { askModel, chooseJoints, failWith, partNamed, setPegs, useModel, type Joined, type ModelPart, type ModelState } from './model';
+import { askModel, chooseJoints, failWith, partNamed, partsThen, setPegs, useModel, type Joined, type ModelPart, type ModelState } from './model';
 import { isMagnet, jointKey, MAGNET_LAYOUT, type JointChoice, type MagnetChoice } from './recipe';
 
 export interface Fit { magnet: Magnet; fit: 0 | 1 | 2 }
@@ -115,7 +115,6 @@ export function pegsEverywhere(): void {
 
 /** The joints with magnets that glue holds together all the same. */
 export function gluedNow(s: Pick<ModelState, 'now' | 'past'>, joints: Joined['joints'], magnets: readonly JointMagnets[]): GluedThrough[] {
-  const then = new Map([...s.past, s.now].flatMap((q) => q.parts.map(({ key, way, clean }) => [key, { key, way, ...(clean && { clean }) }] as const)));
-  return gluedThrough(joints, magnets, s.now.cuts, then);
+  return gluedThrough(joints, magnets, s.now.cuts, new Map(partsThen(s).map((p) => [p.key, p])));
 }
 export { listed };

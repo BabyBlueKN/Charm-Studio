@@ -852,7 +852,7 @@ export const modelingDefaults = {
   autosaveDebounceMs: 1000,
   /** How long the start waits for the folder on the owner's computer to say whether another device has a newer design. */
   otherDeviceWaitMs: 1500,
-  /** How long that folder may take to answer when a design is deleted there. */
+  /** How long that folder may be silent before a question to it is given up. */
   folderAnswerMs: 10_000,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
@@ -1576,6 +1576,16 @@ export const printEstimateDefaults = {
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },
 } as const;
+
+/**
+ * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
+ * these amounts opens in Bambu Studio with 0 and the warning "Partial purging volume set to 0" (owner, 2026-12-28). It is the estimate above
+ * (`flush`) with room to spare, since too little shows as a wrong colour: compared with what Bambu Studio itself worked out for five plates
+ * (48 changes of colour, one and two nozzles), the estimate alone came to 0.64 of it at the least. `times`: for any colour; `darkTimes`: after one
+ * darker than `dark` (0 black to 1 white), which stains most. `otherMaterial`: at least so much between two materials, as Bambu Studio has it for
+ * PLA and PETG. `most`: never more. mm3. NOT TESTED in print.
+ */
+export const purgeAmountDefaults = { times: 1.25, darkTimes: 1.6, dark: 0.1, otherMaterial: 650, most: 900, step: 5 } as const;
 
 /**
  * When a filament is called weak across the layers on the Print page: below this impact strength in its profile of Bambu Studio (`impact_strength_z`,
