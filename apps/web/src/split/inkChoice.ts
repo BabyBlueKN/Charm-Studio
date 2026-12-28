@@ -98,9 +98,13 @@ export function useFoundInks(): InkChoice['found'] {
   }, [on, busy, now, tidy, most, found]);
   return found;
 }
+/** The colours that were found, while they are those of the parts as they are cleaned now: with others a colour of a part would have no filament in the file. */
+export const inksNow = (found: InkChoice['found'], tidy: TidyColours): Ink[] | null => (found?.tidy === tidy ? found.inks : null);
+/** How many of these colours are printed: one that was left out before and is gone since does not count. */
+export const usedInks = (plan: readonly InkPlan[], left: readonly string[]): number => plan.filter((p) => !left.includes(p.hex)).length;
 /** The filament of every colour. Null until the colours and the list of filaments are there. */
 export function useInkPlan(): InkPlan[] | null {
-  const inks = useInks((s) => s.found?.inks ?? null), finish = useInks((s) => s.finish), chosen = useInks((s) => s.chosen), owned = useOwned((o) => o.list), catalog = usePrinting((p) => p.catalog);
+  const tidy = useModel((s) => s.tidyColours), inks = useInks((s) => inksNow(s.found, tidy)), finish = useInks((s) => s.finish), chosen = useInks((s) => s.chosen), owned = useOwned((o) => o.list), catalog = usePrinting((p) => p.catalog);
   return useMemo(() => (inks && catalog ? planInks(inks.map((i) => i.hex), owned, catalog, finish, chosen) : null), [inks, catalog, owned, finish, chosen]);
 }
 
@@ -114,7 +118,9 @@ export const splitSubject = (id: string | null): string => `model ${id}`;
 export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only'] }
 export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {
   const { left, most, painted: chosen, noSupport, touch, touchSeen, contact } = useInks.getState(), joined = joinOkNow(useInks.getState(), useModel.getState()), id = other.printerId ?? useSplitPrinter.getState().id, order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
-  if (!id || plan.length <= left.length) return null;
+  // Also when it was asked for with the colours of a moment ago.
+  const { found } = useInks.getState();
+  if (!id || !usedInks(plan, left) || (found && found.tidy !== useModel.getState().tidyColours)) return null;
   const { spools, to } = spoolsToPrint(plan, left), painted = other.painted ?? paintedNow(chosen, many), several = painted && many > 1, turns = several && order !== 'layers' && order !== 'plates' ? turnsOf(order, other.shape) : null;
   const filaments = spools.map((s): Omit<FilamentSlot, 'id'> => {
     const product = filamentById(catalog, s.productId)!;

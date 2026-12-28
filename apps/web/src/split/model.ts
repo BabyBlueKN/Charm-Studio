@@ -3,6 +3,7 @@
  * are what those steps give, so a model is kept as its file and its steps, and opening it again makes the cuts again.
  */
 import { colourAsk, rememberTidy, usualTidy, type ColourAsk, type TidyColours } from './colourAsk';
+import { inOneColour } from './partColour';
 import { goFor, partTints } from './apart';
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
@@ -94,7 +95,7 @@ type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goa
  * they were in view, so that what was found for them is still known to be theirs. `lay`, of a step that is no cut either: what was chosen to hold
  * the parts while they print, on the other side of it.
  */
-interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health }
+interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health }
 type LayHold = Partial<LayChoice>;
 
 export interface ModelState {
@@ -2626,7 +2627,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   if ((s.busy && !anyway) || !s[from].length) return;
   clearTimeout(looking);
   const past = [...s.past], future = [...s.future];
-  const back = from === 'past' ? past.pop()! : future.pop()!, to = back.of ?? back, whole = back.pegs?.here === s.pegs ? back.pegs.there : null;
+  const back = from === 'past' ? past.pop()! : future.pop()!, to = back.of ?? back, whole = back.pegs?.here === s.pegs ? back.pegs.there : null, tidy = back.colours?.here === s.tidyColours ? back.colours.there : null;
   if (back.tidy) {
     (from === 'past' ? future : past).push({ ...s.now, tidy: s.tidyColours });
     set({ tidyColours: back.tidy, past, future });
@@ -2651,9 +2652,9 @@ function step(from: 'past' | 'future', anyway = false): void {
     keep();
     return;
   }
-  (from === 'past' ? future : past).push(whole ? { ...s.now, of: s.now, pegs: { there: s.pegs, here: whole } } : s.now);
+  (from === 'past' ? future : past).push(whole || tidy ? { ...s.now, of: s.now, ...(whole && { pegs: { there: s.pegs, here: whole } }), ...(tidy && { colours: { there: s.tidyColours, here: tidy } }) } : s.now);
   asked++;
-  set({ ...IDLE, ...(whole && { pegs: whole }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  set({ ...IDLE, ...(whole && { pegs: whole }), ...(tidy && { tidyColours: tidy }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
@@ -3620,7 +3621,7 @@ const namedBy = (steps: readonly PlanCutStep[], of: PlanCutStep, parts: readonly
 /** What the parts of a plan are called, by the plan's own names for them. */
 const calledNow = (steps: readonly PlanCutStep[]): Record<string, string | undefined> => { const s = get(); return Object.fromEntries(steps.map((q) => { const part = namedBy(steps, q, s.now.parts); return [q.id, part && s.names[part.key]]; })); };
 
-const ASIDE = ['now', 'past', 'future', 'names', 'pegs', 'lay', 'hidden', 'hollow', 'apart', 'byPart', 'selected', 'joined', 'health', 'tried', 'holds', 'ways'] as const;
+const ASIDE = ['now', 'past', 'future', 'names', 'pegs', 'lay', 'hidden', 'hollow', 'apart', 'byPart', 'selected', 'joined', 'health', 'tried', 'holds', 'ways', 'tidyColours'] as const;
 type Aside = Pick<ModelState, (typeof ASIDE)[number]>;
 /** The cut parts, while their plan is gone over: nothing of that is stored until they are cut again. */
 let aside: { session: number; cut: PlanCut; kept: Aside } | null = null;
@@ -3699,7 +3700,7 @@ async function finishedNow(now: Shown): Promise<Record<string, string>> {
   if (wanted(get()) && get().joined?.now !== now) await place();
   return ask((a) => a.prints(now.parts.map((p) => p.key)));
 }
-/** What was chosen by hand for a part that is cut again goes on with the part that took its place: how it is held, a room inside, and how it lies. */
+/** What was chosen by hand for a part that is cut again goes on with the part that took its place: how it is held, a room inside, how it lies, and that it is of one colour. */
 function carryOver(was: readonly PlanCutStep[], before: readonly ModelPart[], is: readonly PlanCutStep[]): void {
   const s = get(), parts = s.now.parts, body = (steps: readonly PlanCutStep[], of: readonly ModelPart[]): ModelPart | undefined => of.filter((p) => !steps.some((q) => q.pieces.some((k) => under(p.key, k)))).reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined), to = new Map<string, string>();
   const pair = (a: ModelPart | undefined, b: ModelPart | undefined): void => { if (a && b) to.set(a.key, b.key); };
@@ -3713,6 +3714,14 @@ function carryOver(was: readonly PlanCutStep[], before: readonly ModelPart[], is
   }
   if (Object.keys(joints).length) set({ pegs: { ...s.pegs, joints: { ...s.pegs.joints, ...joints } } });
   const moved = [...to].filter(([a, b]) => a !== b), rooms = moved.flatMap(([a, b]) => { const h = hollowOf(s.hollow, a); return h.on ? [[b, h] as const] : []; }), stay = moved.flatMap(([a, b]) => (s.lay.stay.includes(a) ? [b] : []));
+  if (s.tidyColours.one.length) {
+    // Each part by itself: the names of new parts begin like that of the body, whose choice is not theirs.
+    const from = new Map(before.map((p) => [p.key, p.key]));
+    for (const [a, b] of to) from.set(b, a);
+    for (const q of is) { const old = was.find((i) => i.id === q.id), had = old ? partsOf(was, old, before) : []; partsOf(is, q, parts).slice(1).forEach((p, i) => { const a = had[i + 1] ?? had[0]; if (a && !from.has(p.key)) from.set(p.key, a.key); }); }
+    const one = parts.flatMap((p) => { const a = from.get(p.key); return a !== undefined && inOneColour(s.tidyColours, a) ? [p.key] : []; }), mine = new Set(one);
+    if (parts.some((p) => inOneColour(s.tidyColours, p.key) !== mine.has(p.key))) set({ tidyColours: { ...s.tidyColours, one } });
+  }
   if (rooms.length) set({ hollow: { ...s.hollow, ...Object.fromEntries(rooms) } });
   if (stay.length) set((n) => ({ lay: { ...n.lay, stay: [...new Set([...n.lay.stay, ...stay])] } }));
 }
@@ -3817,8 +3826,8 @@ export async function recutPlan(): Promise<void> {
   }
   cutsOf.set(get().now.parts, { plan: { ...fixed, walk: undefined, cut: undefined, back: [], forth: [] }, before: cut.before, steps: [...stays, ...(made?.steps ?? [])], stopped: false, ...((first || cut.again) && { again: true as const }) });
   // One step back takes all of it back.
-  const pegs = get().pegs;
-  set((n) => ({ past: [...kept.past, { ...now, of: now, ...(pegs !== kept.pegs && { pegs: { there: kept.pegs, here: pegs } }) }], future: [], cutPlans: n.cutPlans + 1 }));
+  const { pegs, tidyColours: tidy } = get();
+  set((n) => ({ past: [...kept.past, { ...now, of: now, ...(pegs !== kept.pegs && { pegs: { there: kept.pegs, here: pegs } }), ...(tidy !== kept.tidyColours && { colours: { there: kept.tidyColours, here: tidy } }) }], future: [], cutPlans: n.cutPlans + 1 }));
   keep();
   toast(all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${fixed.items.filter((i) => i.on && out.has(i.id)).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
 }

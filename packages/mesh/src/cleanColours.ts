@@ -17,9 +17,9 @@ import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
 
 export interface CleanColourSizes {
-  /** Remains are looked for up to this far from a cut, along the skin, mm. Small ones are up to `speckMm2` large or `stripMm` wide: they begin within `besideMm` of it, or are no more than `looseMm2` or `looseMm`. */
-  reachMm: number; speckMm2: number; stripMm: number; besideMm: number; looseMm2: number; looseMm: number;
-  /** Larger ones are paint when they begin beside the cut, have at least the share `along` of their border there and `open` of it on the skin, and the skin turns by no more than `creaseDeg` where they end. On skin that turns by less than `flatDeg` they may reach on. */
+  /** Remains are looked for up to this far from a cut, along the skin, mm, and no further than `reachShare` of the size of the part (the root of its skin): what reaches on is a detail, also on flat skin. Small ones are up to `speckMm2` large or `stripMm` wide: they begin within `besideMm` of it, or are no more than `looseMm2` or `looseMm`. */
+  reachMm: number; reachShare: number; speckMm2: number; stripMm: number; besideMm: number; looseMm2: number; looseMm: number;
+  /** Larger ones are paint when they begin beside the cut, have at least the share `along` of their border there and `open` of it on the skin, and the skin turns by no more than `creaseDeg` where they end. On skin that turns by less than `flatDeg` the share `along` is not asked for. */
   along: number; open: number; creaseDeg: number; flatDeg: number;
   /** Those show the colour of the other part to within `pure`, or are a mix to within `mix` (of 441) and no wider than `mixMm`. */
   pure: number; mix: number; mixMm: number;
@@ -229,7 +229,7 @@ function evenWays(s: Skin, now: ArrayLike<number>): Float32Array {
 export interface PatchFacts { rgb: Vec3; host: Vec3; area: number; wide: number; near: number; furthest: number; crease: number; along: number; open: number; pure: boolean; mix: boolean; gone: boolean }
 
 function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (f: PatchFacts) => void): Generator<void, CleanedPart> {
-  const n = s.area.length, D = sizes, { colours, lab } = s, now = Uint8Array.from(s.label), all = s.area.reduce((a, b) => a + b, 0), raised: CleanedPart['raised'] = [], own = new Set<number>();
+  const n = s.area.length, D = sizes, { colours, lab } = s, now = Uint8Array.from(s.label), all = s.area.reduce((a, b) => a + b, 0), raised: CleanedPart['raised'] = [], own = new Set<number>(), reach = Math.min(D.reachMm, D.reachShare * Math.sqrt(all));
   const shares = new Float64Array(colours.length);
   for (let i = 0; i < n; i++) shares[now[i]!]! += s.area[i]!;
   const main = shares.indexOf(Math.max(...shares)), apart = (a: number, b: number): number => Math.hypot(lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!);
@@ -237,7 +237,7 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   const host = (p: Patch): number => { const h = mostOf(p.round); return h < 0 ? main : h; };
   // Colours the part has on much of its skin away from the cuts are its own, and so is a lighter or darker tone of the one round it.
   const away = new Float64Array(colours.length), chroma = (k: number): number => Math.hypot(lab[3 * k + 1]!, lab[3 * k + 2]!);
-  for (const p of patchesOf(s, now, D.besideMm)) if (p.furthest > D.reachMm) away[p.label]! += p.area / all;
+  for (const p of patchesOf(s, now, D.besideMm)) if (p.furthest > reach) away[p.label]! += p.area / all;
   const itsOwn = (p: Patch, h: number): boolean => away[p.label]! >= D.owns || (apart(p.label, h) <= D.tone && Math.min(chroma(p.label), chroma(h)) >= D.tone);
   /** The colours of the parts that lay beside a patch, as far as they are others than the one round it. None when both are there too: then nothing says whose it is. */
   const others = (p: Patch, h: number): Vec3[] => {
@@ -290,7 +290,7 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
   const beyondOf = (p: Patch, next: (q: Patch) => Set<Patch>): { h: number; rim: Patch[] } => {
     const plain = host(p);
     // Only a mark that is plainly of another part has a rim of its own; a tone in an iris has none.
-    if (p.near > D.reachMm || !beside(part, s.seam[p.first]!).some((o) => far(o.rgb, p.rgb) <= D.pure)) return { h: plain, rim: [] };
+    if (p.near > reach || !beside(part, s.seam[p.first]!).some((o) => far(o.rgb, p.rgb) <= D.pure)) return { h: plain, rim: [] };
     const thin = (q: Patch): boolean => q.label !== p.label && q.area < 0.5 * all && wide(q) <= D.rimMm, first = next(p);
     if (![...first].some((q) => q.label === plain && thin(q))) return { h: plain, rim: [] };
     // Outwards through what is thin, to the colour most of it ends at.
@@ -319,19 +319,19 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
     // From the cut outwards, so that what hangs on a remain is looked at after it.
     for (const p of [...patches].sort((a, b) => a.near - b.near)) {
       if (p.area >= 0.5 * all) continue;
-      const w = wide(p), apartOf = p.area >= D.leastMm2 && p.near > D.besideMm, { h, rim } = beyond(p), small = p.area <= D.speckMm2 || w <= D.stripMm, from = p.near <= D.reachMm && h !== p.label ? others(p, h).filter((o) => light(p.rgb) <= Math.max(light(o), light(colours[h]!)) + D.shine || pale(p, o)) : [], around = colours[h]!;
+      const w = wide(p), apartOf = p.area >= D.leastMm2 && p.near > D.besideMm, { h, rim } = beyond(p), small = p.area <= D.speckMm2 || w <= D.stripMm, from = p.near <= reach && h !== p.label ? others(p, h).filter((o) => light(p.rgb) <= Math.max(light(o), light(colours[h]!)) + D.shine || pale(p, o)) : [], around = colours[h]!;
       if (from.length) {
         // An area that stands free of the cut is a detail. Only paint in the plain colour of the other part goes, beside the cut or as a speck, and what is too small to be printed.
         const plain = plainly(p, h, from), free = (prints(p, D.leastMm) || apartOf) && hanging(p) < D.hangs && (plain ? p.near > D.besideMm && p.area >= D.looseMm2 : p.area >= D.shineMm2);
         const along = p.along / p.border, open = 1 - p.cut / p.border;
         let goes: boolean, turn = 0;
-        if (small) goes = from.some((o) => far(p.rgb, o) <= 2 * D.off || pale(p, o) || mixOf(p.rgb, around, o, D) > 0.1) && (p.area <= D.looseMm2 || w <= D.looseMm || (p.near <= D.besideMm && (p.area <= D.speckMm2 || along >= D.along)));
+        if (small) goes = (p.area <= D.speckMm2 || p.furthest <= reach) && from.some((o) => far(p.rgb, o) <= 2 * D.off || pale(p, o) || mixOf(p.rgb, around, o, D) > 0.1) && (p.area <= D.looseMm2 || w <= D.looseMm || (p.near <= D.besideMm && (p.area <= D.speckMm2 || along >= D.along)));
         else {
           const pure = from.some((o) => far(p.rgb, o) <= D.pure), mix = w <= D.mixMm && from.some((o) => besideWay(p.rgb, around, o) <= D.mix);
           goes = false;
           if (p.near <= D.besideMm && (pure || mix) && !itsOwn(p, h)) {
             turn = crease(p, (way ??= evenWays(s, now)));
-            goes = open >= D.open && ((p.furthest <= D.reachMm && along >= D.along && turn <= D.creaseDeg) || (pure && turn <= D.flatDeg));
+            goes = open >= D.open && p.furthest <= reach && ((along >= D.along && turn <= D.creaseDeg) || (pure && turn <= D.flatDeg));
             if (goes && much[h]! < D.hostTimes * p.area) {
               goes = false;
               // When a darker tone of its own colour lies round it, that goes first, and then it is looked at again.
@@ -346,7 +346,8 @@ function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number,
         if (goes) for (const q of [p, ...rim]) if (hanging(q) >= D.hangs || q !== p) for (const i of q.list) gone[i] = 1;
         if (goes) { to.push([p, [h]], ...rim.map((q): [Patch, number[]] => [q, [h]])); continue; }
       }
-      if (w > D.rimMm) continue;
+      // Nor is an area that can be printed blurred by a cut that is far from it: it is a shade of its own.
+      if (w > D.rimMm || (p.near > reach && p.area >= D.leastMm2)) continue;
       // A band in the middle of a soft run of colours is no blurred edge: moved to one side it would make a hard, ragged line of it.
       const soft = w >= D.leastMm;
       const meets = [...p.round].filter(([, v]) => v >= (w >= D.leastMm || apartOf ? D.bothSides : 0.12) * p.border).map(([k]) => k);

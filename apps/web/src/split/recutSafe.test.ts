@@ -11,6 +11,7 @@ vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer:
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockPlanItem, modelLibrary, openModelFile, partsOf, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, workerForTest } = await import('./model');
+const { inOneColour } = await import('./partColour');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Job = (...a: unknown[]) => unknown;
@@ -266,6 +267,40 @@ describe('names, connectors and locks', () => {
     const after = jointKey(key(one!), key('Body'));
     expect(after).not.toBe(before);
     expect(s().pegs.joints![after]).toMatchObject({ mode: 'pin', widthMm: 3.5 });
+  }, 300_000);
+  it('gives one colour chosen by hand on to the part that takes the place of the old one, and to no other; Undo and Stop bring back what was', async () => {
+    const [one, two] = await cutBall(), key = (name: string): string => s().now.parts.find((p) => s().names[p.key] === name)!.key, chosen = (): string[] => s().now.parts.filter((p) => inOneColour(s().tidyColours, p.key)).map((p) => s().names[p.key]!).sort(), was = { on: false, one: [key(one!), key('Body')] };
+    useModel.setState({ tidyColours: was });
+    // It fails on the way: as it was.
+    reopenPlan();
+    await wider(one!);
+    instead.cutOut = () => { throw new Error('no'); };
+    await recutPlan();
+    expect(s().problem).toContain('as they were before');
+    expect(s().tidyColours).toBe(was);
+    instead = {};
+    // The body was chosen, a new part that comes off it was not.
+    reopenPlan();
+    setPlanItem(at('Fourth'), { on: true });
+    await recutPlan();
+    expect(s()).toMatchObject({ busy: null, problem: null });
+    expect(key('Fourth')).toBeTruthy();
+    expect(chosen()).toEqual(['Body', one].sort());
+    const after = s().tidyColours;
+    undoModel();
+    expect(s().tidyColours).toBe(was);
+    redoModel();
+    expect(s().tidyColours).toBe(after);
+    expect(chosen()).toEqual(['Body', one].sort());
+    // Both are made anew: the chosen one still is, the other still is not.
+    const old = [key(one!), key(two!)];
+    reopenPlan();
+    await wider(one!);
+    await wider(two!);
+    await recutPlan();
+    expect(s()).toMatchObject({ busy: null, problem: null });
+    expect([key(one!), key(two!)].some((k) => old.includes(k))).toBe(false);
+    expect(chosen()).toEqual(['Body', one].sort());
   }, 300_000);
   it('measures a part with the pin that stands out of it', () => {
     const p = { key: '0.1', min: [0, 0, 0], max: [1, 1, 1] } as never, box = { min: [0, 0, -4], max: [1, 1, 1] };

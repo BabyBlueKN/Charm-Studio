@@ -161,6 +161,24 @@ describe('the colours of the parts after a cut', () => {
     near(m.at(body, a!, -8.2, 0), SKIN);
     near(m.at(body, a!, 8.2, 0), SKIN);
   });
+  it('keeps a stripe in the colour of the other part that runs on from the cut over flat skin', () => {
+    const m = new Model(), stripe = (x: number, y: number): boolean => x < 17 && Math.abs(y) < 0.6, body = m.sheet(20, (x) => x > 0, (x, y) => (stripe(x, y) ? DARK : SKIN)), [a] = m.clean(body, m.sheet(20, (x) => x <= 0, () => DARK));
+    for (const d of [5, 10, 15]) near(m.at(body, a!, d, 0), DARK);
+    expect(a!.one).toBe(false);
+    expect(a!.raised).toHaveLength(1);
+  });
+  it('measures what is a streak by the size of the part: on a small one a mark of some mm is a detail', () => {
+    const mark = (x: number, y: number): boolean => x > 0.8 && Math.abs(y) < 0.6, m = new Model(), [face, eye] = faceWith(m, () => null, (x, y) => (mark(x, y) ? SKIN : DARK)), [, b] = m.clean(face, eye);
+    for (const d of [1.5, 2.5, 3.5]) near(m.at(eye, b!, d, 0), SKIN);
+    // As long a streak along the edge is one.
+    const n = new Model(), [skin, dot] = faceWith(n, () => null, (x, y) => (r(x, y) > 3.2 && x > 0 && Math.abs(y) < 1.6 ? SKIN : DARK)), [, c] = n.clean(skin, dot);
+    near(n.at(dot, c!, 3.7, 0), DARK);
+    expect(c!.one).toBe(true);
+  });
+  it('leaves a thin shade between two colours alone when it lies far from every cut', () => {
+    const shade = mix(DARK, SKIN, 0.5), m = new Model(), [face, eye] = faceWith(m, (x) => (x > 10.6 ? DARK : x > 10.2 ? shade : null)), [a] = m.clean(face, eye);
+    for (const y of [-6, 0, 6]) near(m.at(face, a!, 10.4, y), shade);
+  });
   it('changes no shape, gives only colours the part has, and says the colour of all of it', () => {
     const m = new Model(), [face, eye] = faceWith(m, (x, y) => (r(x, y) < 4.4 ? DARK : null)), before = [face, eye].map((p) => structuredClone(p)), out = m.clean(face, eye);
     [face, eye].forEach((p, i) => {
