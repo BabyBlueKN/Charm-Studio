@@ -1586,6 +1586,30 @@ export async function makeBase(): Promise<void> {
   }
 }
 
+/** Whether Undo would bring a deleted part back, or Redo delete it again: said so on the button. */
+export const dropAt = ({ now, past, future }: Pick<ModelState, 'now' | 'past' | 'future'>, way: 'undo' | 'redo'): boolean => {
+  const [from, to] = way === 'undo' ? [past.at(-1)?.cuts, now.cuts] : [now.cuts, future.at(-1)?.cuts], last = to?.at(-1);
+  return !!from && !!last && to!.length > from.length && 'drop' in last;
+};
+/** Takes a part away: it is not shown, saved or printed any more. Undo brings it back, with its name. */
+export async function deletePart(key: string, name: string): Promise<void> {
+  if (correcting()) return;
+  const s = get(), me = session;
+  if (s.busy || s.quick || s.now.parts.length < 2 || !s.now.parts.some((p) => p.key === key)) return;
+  cutting = me;
+  set({ busy: 'Deleting the part…', problem: null });
+  try {
+    await make({ part: key, drop: true }, 0);
+    if (me !== session) return;
+    done(key);
+    toast(`“${name}” is deleted. Undo brings it back.`, 'success');
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
 /* ------------------------------------------------------------------ a part made whole again */
 
 /** Whether something was cut off a part, so that there is a place to make whole. */
@@ -2315,6 +2339,10 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the edge. The piece has a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
+  } else if ('drop' in step) {
+    if (from.parts.length < 2) throw new Error('This is the only part, so it stays.');
+    stored = step;
+    made = [];
   } else if ('rejoin' in step) {
     const r = await ask((a) => a.rejoin(step.part, step.rejoin.whole, step.rejoin.gaps, step.rejoin.sizes));
     if (me !== session) return null;
@@ -2355,7 +2383,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
   // After an object the rest is next in line, for the next object.
-  const onward = 'object' in step || 'divide' in step ? made.find((p) => p.way === old.way)! : made[0]!, loose = now.parts.length > 1;
+  const onward = 'object' in step || 'divide' in step ? made.find((p) => p.way === old.way)! : made[0] ?? now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)), loose = now.parts.length > 1;
   asked++;
   set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: goesOn ? fewerTouched([...s.past, from], step.part) : [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0), health: health ?? openedHealth });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
