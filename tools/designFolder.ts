@@ -237,9 +237,7 @@ export class DesignFolder {
   private async keep(name: string, most: number, text: string, list: unknown): Promise<void> {
     const bytes = Buffer.from(text);
     if (bytes.length > most || (await this.used()).size + bytes.length > this.limits.folder) throw new Refused(507, 'full');
-    await this.write(name.replace('.json', ''), name, bytes);
-    const s = await lstat(join(this.root, name));
-    this.lists.set(name, { mark: `${s.mtimeMs}:${s.size}:${s.ino}`, list });
+    this.lists.set(name, { mark: await this.write(name.replace('.json', ''), name, bytes), list });
   }
 
   private async markOf(name: string): Promise<{ mark: string; at: number; file: boolean }> {
@@ -294,8 +292,9 @@ export class DesignFolder {
     return fromRolls(rolls.values(), mergeVendors(bambuCatalog, vendorData).filaments);
   }
 
+  /** The marks after the folder has written. That of Filaments.csv is only ever the one of what was read or written here: taken from the disk now, a change made by hand since would count as seen, and be written over. */
   private async marked(): Promise<void> {
-    this.stock!.mark = (await Promise.all([LISTS.filaments, LISTS.times, LISTS.before].map((n) => this.markOf(n)))).map((m) => m.mark).join(' ');
+    this.stock!.mark = [this.stock!.mark.split(' ')[0]!, ...(await Promise.all([LISTS.times, LISTS.before].map((n) => this.markOf(n)))).map((m) => m.mark)].join(' ');
   }
   private async keepTimes(all: Entries<Filament>): Promise<void> {
     await this.write('filaments-times', LISTS.times, Buffer.from(`${JSON.stringify(toSend(FILAMENTS, all.values()))}\n`));
@@ -309,8 +308,8 @@ export class DesignFolder {
       if (bytes.length > this.limits.filaments || (await this.used()).size + 2 * bytes.length > this.limits.folder) throw new Refused(507, 'full');
       // Changed by hand while this was worked out: that is read first.
       const still = async () => (await this.markOf(LISTS.filaments)).mark === mark.split(' ')[0];
-      await this.write('Filaments', LISTS.filaments, bytes, still).catch(held);
-      this.stock = { ...this.stock!, text: next, table: keyed(readTable(FILAMENTS, next) as Table<Filament>, all) };
+      const now = await this.write('Filaments', LISTS.filaments, bytes, still).catch(held);
+      this.stock = { ...this.stock!, mark: [now, ...mark.split(' ').slice(1)].join(' '), text: next, table: keyed(readTable(FILAMENTS, next) as Table<Filament>, all) };
     }
     await this.keepTimes(all);
   }
@@ -441,8 +440,8 @@ export class DesignFolder {
     });
   }
 
-  /** Beside it first and then in its place, in one step: a half file never has the name of a design. */
-  private async write(id: string, name: string, bytes: Buffer, still?: () => Promise<boolean>): Promise<void> {
+  /** Beside it first and then in its place, in one step: a half file never has the name of a design. The mark of what was written, which it keeps when it gets its name. */
+  private async write(id: string, name: string, bytes: Buffer, still?: () => Promise<boolean>): Promise<string> {
     const half = join(this.root, `${id}.${randomBytes(8).toString('hex')}.tmp`);
     try {
       const file = await open(half, 'wx', 0o600);
@@ -454,7 +453,9 @@ export class DesignFolder {
       }
       await this.check();
       if (still && !(await still())) throw new Refused(409, 'changed');
+      const s = await lstat(half);
       await moved(half, join(this.root, name));
+      return `${s.mtimeMs}:${s.size}:${s.ino}`;
     } catch (e) {
       await rm(half, { force: true }).catch(() => undefined);
       throw e;
