@@ -6,7 +6,7 @@ import type { LitShape } from '@charm-studio/render';
 import { loadVendorCatalog } from '../printing/printing';
 import type { FilamentCoat } from './handPaint';
 import { useInks } from './inkChoice';
-import { askModel, clearWork, colourAskNow, endPaint, handOf, useModel } from './model';
+import { askModel, beforeGoing, clearWork, colourAskNow, endPaint, handOf, useModel } from './model';
 import { paintParts } from './paintPart';
 import { touchSizes } from './recipe';
 import { closeFree } from './free';
@@ -129,6 +129,8 @@ export function paintNow(keys: readonly string[], ask: PaintAsk): void {
     }
   });
 }
+// The 3D Editor gets the model with all that was painted.
+beforeGoing.push(async () => { await line; return true; });
 /** A click on a part. False: nothing is painted by hand now. */
 export function paintSpot(part: string, from: Vec3, way: Vec3): boolean {
   const ask = asked(from, [way]);

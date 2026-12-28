@@ -9,19 +9,19 @@ import { colourByCode, filamentById, slotFor, type BambuCatalog } from '@charm-s
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, StrategyKind } from '@charm-studio/document';
 import { isUnchanged, NO_CHANGES } from '@charm-studio/printopt';
-import { loadVendorCatalog, usePrinting } from '../printing/printing';
+import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { chosenWith, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { changePaint, chooseHold, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { changePaint, chooseHold, handOf, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { PieceShape } from '@charm-studio/bambu3mf';
-import type { Ink } from './worker';
+import type { InFilaments, Ink } from './worker';
 
 interface InkChoice {
   /** The colours were asked for. */
@@ -100,6 +100,9 @@ useModel.subscribe((s, was) => {
   } else if (!was.id && s.id && !isUnchanged(ownOf(nameless))) {
     setOwn(splitSubject(s.id), ownOf(nameless));
     setOwn(nameless, NO_CHANGES);
+  } else if (was.id && s.id && was.id !== s.id && s.phase === 'open') {
+    // It goes on as a copy, because another window changed the one it was (`keep`).
+    setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
   }
   // Opened with its filaments, chosen in "Paint with filaments", or taken back.
   if (s.phase === 'open' && (s.paint !== was.paint || was.phase !== 'open')) {
@@ -200,6 +203,22 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
   const roll = !turns && !noSupportNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog) : null;
   if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
   return { catalog, printerId: id, filaments, ...(roll && { contact: filaments.length }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
+}
+
+/** The filaments that the model is painted with, for the 3D Editor: worked out as for "As printed", also when nothing is on screen that asked for them. Null as long as it has the colours of its file. */
+export async function filamentsNow(): Promise<{ print: InFilaments; slots: (Omit<FilamentSlot, 'id'> | null)[] } | null> {
+  const s = useModel.getState(), { paint, now } = s;
+  if (!paint.on) return null;
+  const most = paint.most ?? START.most, left = paint.left ?? [], hand = handOf(s), inks = await inksOfModel(most);
+  const way = paint.way ?? (useInks.getState().panel ? firstWay(useOwned.getState().list.length) : null), catalog = ((way || namesBrands(paint)) && (await loadVendorCatalog())) || (await loadCatalog());
+  if (!inks?.length) return null;
+  if (!catalog) throw new Error('The list of filaments could not be loaded.');
+  const plan = planInks(inks.map((i) => i.hex), useOwned.getState().list, catalog, paint.finish ?? null, chosenWith(paint.chosen, handInks(hand)), way), { spools, all } = spoolsToPrint(plan, left), bare = unchosen(plan, left);
+  if (!spools.length && !bare.length) return null;
+  return {
+    print: { most, to: all, colours: plan.map((p) => p.hex), painted: paintedNow(paint.painted ?? null, now.parts.length), hand, hexes: [...spools.map((x) => x.hex), ...bare.map((i) => plan[i]!.hex.slice(0, 7))] },
+    slots: [...spools.map((x) => { const product = filamentById(catalog, x.productId)!; return slotFor(product, (x.code && colourByCode(product, x.code)) || product.colours.find((c) => c.name === x.colour) || null); }), ...bare.map(() => null)],
+  };
 }
 
 /** What the words about the last file are about. */

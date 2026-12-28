@@ -1,7 +1,7 @@
 import { mergeVendors, nearestSpools, plainSpools, slotFor, type FilamentProduct } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { newId } from '@charm-studio/core';
-import type { MeshNode, Project } from '@charm-studio/document';
+import type { FilamentSlot, MeshNode, Project } from '@charm-studio/document';
 import { paletteOf } from '@charm-studio/mesh';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import type { Shape } from './read3mf';
@@ -35,6 +35,27 @@ export function groupPaint(shapes: Shape[]) {
     v += s.positions.length;
   }
   return paletteOf({positions,indices},rgb,16);
+}
+
+/** Filaments chosen in the 3D Splitter, with the colour each shows. */
+export interface Chosen { hexes: string[]; slots: (Omit<FilamentSlot, 'id'> | null)[] }
+/** Parts whose triangles say which filament they have: just these, nothing is matched, and two of one colour stay two. Null when that cannot be told: more than 16 of them, or a colour without a filament. */
+export function paintAs(project: Project, bodies: readonly { of?: Uint8Array }[], shapes: readonly Shape[], { hexes, slots }: Chosen): Map<Shape, MeshNode['paint']> | null {
+  const used = [...new Set(bodies.flatMap((b) => [...new Set(b.of)]))].sort((a, b) => a - b);
+  if (used.length > 16 || !bodies.every((b) => b.of) || used.some((f) => !slots[f])) return null;
+  const have = project.printing.filaments, ids = new Map(used.map((f) => {
+    const s = slots[f]!;
+    let slot = have.find((h) => h.productId === s.productId && h.name === s.name && h.colourName === s.colourName);
+    if (!slot) have.push(slot = { ...s, id: newId('f') });
+    return [f, slot.id] as const;
+  }));
+  return new Map(shapes.map((shape, i) => {
+    const of = bodies[i]!.of!, count = new Map<number, number>();
+    for (const f of of) count.set(f, (count.get(f) ?? 0) + 1);
+    // The one with most triangles first, as the part itself is in that one.
+    const list = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([f]) => f), digit = new Map(list.map((f, k) => [f, '0123456789abcdef'.charCodeAt(k)]));
+    return [shape, { of: new TextDecoder().decode(Uint8Array.from(of, (f) => digit.get(f)!)), colours: list.map((f) => ({ hex: hexes[f]!.toLowerCase(), filamentId: ids.get(f)! })) }];
+  }));
 }
 
 export async function matchPaint(project: Project, shapes: Shape[], owned: OwnedFilament[]) {

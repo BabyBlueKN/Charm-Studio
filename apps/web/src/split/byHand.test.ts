@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const at = vi.hoisted(() => ({ model: { phase: 'open', busy: null, info: { coloured: true }, health: { ready: true }, now: {}, byPart: false } as Record<string, unknown>, heard: [] as ((s: object, was: object) => void)[], wait: [] as ((said: string) => void)[], panel: true }));
 vi.mock('../printing/printing', () => ({ loadVendorCatalog: () => undefined }));
 vi.mock('./inkChoice', () => ({ useInks: { getState: () => ({ panel: at.panel, most: 12 }), setState: (s: { panel?: boolean }) => { if (s.panel !== undefined) at.panel = s.panel; } } }));
-vi.mock('./model', () => ({ askModel: () => undefined, clearWork: () => undefined, endPaint: { now: null }, handOf: () => ({}), useModel: { getState: () => at.model, setState: (s: object) => { at.model = { ...at.model, ...s }; }, subscribe: (f: (s: object, was: object) => void) => { at.heard.push(f); } } }));
+vi.mock('./model', () => ({ askModel: () => undefined, beforeGoing: [], clearWork: () => undefined, endPaint: { now: null }, handOf: () => ({}), useModel: { getState: () => at.model, setState: (s: object) => { at.model = { ...at.model, ...s }; }, subscribe: (f: (s: object, was: object) => void) => { at.heard.push(f); } } }));
 vi.mock('./paintPart', () => ({ paintParts: () => new Promise((go, no) => { at.wait.push((said) => (said === 'broken' ? no(new Error('no')) : go(said))); }) }));
 vi.mock('./recipe', () => ({ touchSizes: () => ({}) }));
 vi.mock('./free', () => ({ closeFree: () => undefined }));

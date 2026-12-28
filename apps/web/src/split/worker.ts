@@ -1,3 +1,4 @@
+import { posed, posedSize, type Pose } from './pose';
 import { coloursOf, bitmapOf, decode } from '../state/modelColours';
 /**
  * Everything heavy about one opened model: reading the file, its colours, the check, the cuts and the saved files. One worker
@@ -108,6 +109,10 @@ export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'dro
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
 export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane; /** Chosen by hand: all of it comes off (`ObjectStep.whole`). */ whole?: true }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
+/** A part on its way to the 3D Editor. */
+export interface Body { key: string; positions: Float32Array; indices: Uint32Array; rgb?: Uint8Array; /** The filament of each triangle, by its place in `InFilaments.hexes`; `rgb` has its colour then. */ of?: Uint8Array }
+/** What the parts are painted with, as for `paintLook`. `hexes`: the colour of each filament. */
+export interface InFilaments { most: number; to: number[]; colours: string[]; painted: boolean; hand: HandNow; hexes: string[] }
 export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
@@ -1017,17 +1022,50 @@ const api = {
   },
 
   /** Puts the whole model at its place and size. Parts made before are gone. */
-  settle(scale: number, turns: number): PartData {
+  settle(scale: number, turns: number, pose?: Pose): PartData {
     if (!file) throw new Error('No model is open.');
     dropCutter();
     objects = null;
     parts.clear();
     heldParts = null;
     touchPaint = null;
-    placed = { positions: place(file.positions, { scale, turns }), indices: file.indices };
+    placed = { positions: place(pose ? posed(file.positions, pose) : file.positions, { scale, turns }), indices: file.indices };
     parts.set('0', connect(placed));
     const d = dataOf('0');
     return Comlink.transfer(d, buffersOf(d));
+  },
+
+  /** How large the file is with what the 3D Editor did to it, in its own units. */
+  sizeWith(pose: Pose): Vec3 {
+    if (!file) throw new Error('No model is open.');
+    return posedSize(file.positions, pose);
+  },
+  /** The parts as they are now, for the 3D Editor: with one colour for each triangle, as in the file. Faces made by a cut get the one most of the part has. */
+  /** `clean`: with the colours as they are shown. */
+  /** `print`: in these filaments, as "As printed" shows them; else in the colours of the file. */
+  async bodies(keys: string[], clean: ColourAsk | null = null, print: InFilaments | null = null): Promise<Body[]> {
+    const rgb = await (triangleColours ??= coloursByTriangle()), show = await partPaint.over(clean), by = rgb && print && (await printsIn(print.most, print.to, print.colours, print.hand)), inks = print?.hexes.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+    const out = keys.map((key): Body => {
+      const mesh = show(key, part(key)), body: Body = { key, positions: mesh.positions.slice(), indices: mesh.indices.slice() };
+      if (!rgb) return body;
+      if (by && inks) {
+        const raw = part(key), { filament, paint } = by(key, raw, mesh, print.painted, { mesh: raw }), of = Uint8Array.from(mesh.source, (_, t) => (paint?.[t] || filament) - 1), seen = new Uint8Array(3 * of.length);
+        of.forEach((f, t) => seen.set(inks[f]!, 3 * t));
+        return { ...body, rgb: seen, of };
+      }
+      const own = new Uint8Array(mesh.indices.length), area = new Map<number, number>(), bare: number[] = [];
+      for (let t = 0; t < mesh.source.length; t++) {
+        const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
+        if (s < 0) { bare.push(t); continue; }
+        const [r, g, b] = [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!], c = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+        own.set([r, g, b], 3 * t);
+        area.set(c, (area.get(c) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
+      }
+      const most = [...area].reduce((a, b) => (b[1] > a[1] ? b : a), [0xccc, 0])[0];
+      for (const t of bare) own.set([(most >> 8) * 17, ((most >> 4) & 15) * 17, (most & 15) * 17], 3 * t);
+      return { ...body, rgb: own };
+    });
+    return Comlink.transfer(out, out.flatMap((b) => [b.positions.buffer, b.indices.buffer, ...(b.rgb ? [b.rgb.buffer] : []), ...(b.of ? [b.of.buffer] : [])]) as ArrayBuffer[]);
   },
 
   async check(): Promise<Health> {

@@ -300,3 +300,49 @@ test('how a part is held is asked beside the button that saves, and the answer g
   await id(page, 'side-cut').click();
   await expect(id(page, 'model-problem')).toBeVisible();
 });
+
+test('the 3D Editor has the same filaments, before and after a split, and going there and back changes nothing', async ({ page }) => {
+  await start(page);
+  await open(page);
+  await id(page, 'paint-go').click();
+  await expect(id(page, 'paint-making')).toHaveCount(0, { timeout: 30_000 });
+  await expect(id(page, 'look-printed')).toHaveAttribute('aria-pressed', 'true');
+  const chosen = async (): Promise<string[]> => [...new Set(await rows(page).locator('.ink-pair i:last-child').evaluateAll((all) => all.map((e) => `#${getComputedStyle(e).backgroundColor.match(/\d+/g)!.slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`)))].sort();
+  const want = await chosen();
+  await id(page, 'paint-done').click();
+  type Hook = { docStore: { project: { rootIds: string[]; nodes: Record<string, { filamentId?: string; paint?: { colours: { hex: string; filamentId: string }[] } }>; printing: { filaments: { id: string; hex: string }[] } } } };
+  /** The colours of the filaments of each part there. */
+  const there = (): Promise<string[][]> => page.evaluate(() => {
+    const p = (window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project;
+    return p.rootIds.map((i) => [...new Set((p.nodes[i]!.paint?.colours.map((c) => c.filamentId) ?? [p.nodes[i]!.filamentId]).map((f) => p.printing.filaments.find((x) => x.id === f)!.hex.toLowerCase()))].sort());
+  });
+  const toEditor = async (parts: number): Promise<void> => { await id(page, 'tab-editor').click(); await expect.poll(async () => (await there()).length, { timeout: 60_000 }).toBe(parts); await expect(id(page, 'shared-busy')).toHaveCount(0, { timeout: 60_000 }); };
+  const back = async (): Promise<void> => { await id(page, 'tab-splitter').click(); await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 }); await expect(id(page, 'shared-busy')).toHaveCount(0); await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 }); };
+  await toEditor(1);
+  expect(await there()).toEqual([want]);
+  await page.waitForTimeout(1500);
+  await shot(page, 'editor-whole');
+  await back();
+  await expect(id(page, 'look-printed')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  await shot(page, 'splitter-again');
+  // Split: one filament for each part.
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-cut-flat').click();
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part').first()).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  const parts = await id(page, 'model-part').count();
+  await toEditor(parts);
+  const split = await there();
+  for (const p of split) { expect(p).toHaveLength(1); expect(want).toContain(p[0]); }
+  await page.waitForTimeout(1500);
+  await shot(page, 'editor-split');
+  await back();
+  await expect(id(page, 'model-part')).toHaveCount(parts);
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+  await expect(id(page, 'look-printed')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  // Nothing changed: the same parts in the same tab.
+  await toEditor(parts);
+  expect(await there()).toEqual(split);
+  await expect(id(page, 'doc-tab')).toHaveCount(1);
+});
