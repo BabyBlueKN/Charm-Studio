@@ -20,6 +20,7 @@
 - Colours that were left out and later painted over no longer keep a model from being saved.
 - "Done" and "Print it" wait until all strokes are painted.
 - "My filaments" matches by itself with spools of one plain colour only; others can still be chosen by hand.
+- No special plastic is matched by itself (high temperature, with fibres or wood, foaming, glowing): it wants other settings than the plain ones beside it. It can still be chosen by hand.
 - "Colour by part" and "As printed" switch each other off.
 
 ## Test results

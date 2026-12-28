@@ -26,13 +26,15 @@ export function likeness(hex: string, { spool, distance }: SpoolMatch): string {
 const shops = new WeakMap<BambuCatalog, Map<string, Spool[]>>();
 /** Of several colours, or speckled, though the catalogue gives it one code. Those of Bambu Lab say so themselves. */
 const isOdd = (s: Spool): boolean => s.vendor !== BRAND && (PAINT.odd.some((w) => s.product.toLowerCase().includes(w)) || PAINT.oddColours.some((w) => s.colour.toLowerCase().includes(w)));
+/** One that wants other settings than the plain ones on the same plate. */
+const isSpecial = (s: Spool): boolean => PAINT.special.some((w) => `${s.product} ${s.type} ${s.finish}`.toLowerCase().includes(w));
 /** What may be suggested: plain PLA of Bambu Lab for figures, and with `every` that of the other brands as far as they are loaded. */
 function shopOf(cat: BambuCatalog, finish: Finish | null, every: boolean): Spool[] {
   const known = shops.get(cat) ?? new Map<string, Spool[]>(), key = `${finish} ${every}`;
   shops.set(cat, known);
   let list = known.get(key);
   if (!list) known.set(key, list = plainSpools(cat.filaments.filter((f) => (!finish || f.finish === finish) && (products.includes(f.name) || (every && PAINT.alsoOurs.includes(f.name))
-    || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0)))).filter((s) => !isOdd(s)));
+    || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0)))).filter((s) => !isOdd(s) && !isSpecial(s)));
   return list;
 }
 /** The nearest first; one that shines only before a plain one when its colour is nearer by `silkCosts`. */
@@ -48,9 +50,9 @@ export function matchColour(hex: string, spools: readonly Spool[], bambu: boolea
   return { list: [liked, ...(closer ? [closer] : []), ...ours, ...rest].slice(0, more + 1), ...(closer && { closer }) };
 }
 
-/** The spools at hand of one plain colour that can be printed together: of PLA, or of anything when there is no PLA. Others are only taken by hand. */
+/** The spools at hand of one plain colour and no special plastic that can be printed together: of PLA, or of anything when there is no PLA. Others are only taken by hand. */
 export function atHand(owned: readonly OwnedSpool[], cat: BambuCatalog, finish: Finish | null = null): Spool[] {
-  const mine = new Set(owned.map((o) => `${o.productId} ${o.colour}`)), all = plainSpools(cat.filaments.filter((f) => owned.some((o) => o.productId === f.id))).filter((s) => mine.has(`${s.productId} ${s.colour}`) && !isOdd(s) && (!finish || s.finish === finish)), usual = all.filter((s) => s.type === TYPE);
+  const mine = new Set(owned.map((o) => `${o.productId} ${o.colour}`)), all = plainSpools(cat.filaments.filter((f) => owned.some((o) => o.productId === f.id))).filter((s) => mine.has(`${s.productId} ${s.colour}`) && !isOdd(s) && !isSpecial(s) && (!finish || s.finish === finish)), usual = all.filter((s) => s.type === TYPE);
   return usual.length ? usual : all;
 }
 /**

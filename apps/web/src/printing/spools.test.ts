@@ -67,7 +67,10 @@ describe('painting with filaments', () => {
     // The codes the catalogue gives for two of them: a teal that is green and blue in turns, and a marbled light one.
     const hexes = ['#145b6d', '#c4e1d3', ...brands.filaments.filter((f) => f.vendor !== D.brand && f.type === 'PLA').flatMap((f) => f.colours.filter((c) => /[+&]|rainbow|marble/i.test(c.name)).map((c) => c.hex[0]!.slice(0, 7)))];
     expect(hexes.length).toBeGreaterThan(20);
-    for (const p of planInks(hexes, [], brands, null, {}, all(false))) for (const m of [spoolFor(p)!, ...p.others!]) expect(`${m.spool.product} ${m.spool.colour}`).not.toMatch(/ [^ ]*\w[+]\w| & |rainbow|marble|magic/i);
+    for (const p of planInks(hexes, [], brands, null, {}, all(false))) for (const m of [spoolFor(p)!, ...p.others!]) {
+      expect(m.spool.colour).not.toMatch(/[+&]/);
+      expect(`${m.spool.product} ${m.spool.colour}`).not.toMatch(/rainbow|marble|magic/i);
+    }
   });
   it('puts Bambu first as long as it is close enough, and shows another brand that is much closer', () => {
     const bambu = made(D.brand, '#c02020'), near = made('Other', '#ff0000'), like = made('Other', '#c82424');
@@ -124,6 +127,17 @@ describe('painting with filaments', () => {
     expect([spoolFor(p!)!, ...p!.others!].some((m) => m.spool.colour === two.colour)).toBe(false);
     // By hand it can be had.
     expect(spoolFor(planInks([hex], [two], brands, null, { [hex]: two }, mine())[0]!)!.spool.colour).toBe(two.colour);
+  });
+  it('matches by itself with no plastic that wants other settings beside plain PLA, neither out of all nor of those at home', () => {
+    const special = plainSpools(brands.filaments.filter((f) => /HT-PLA|LW-PLA|Tough Pro|PLA-CF|PLA-GF|PLA CF|Carbon|Wood|Glow|Luminous|Aero|PLA Air/i.test(f.name))), plain = of('Bambu PLA Basic', 3);
+    expect(new Set(special.map((s) => s.product)).size).toBeGreaterThan(20);
+    const hexes = [...new Set(special.map((s) => s.hex))], names = new Set(special.map((s) => s.product));
+    for (const way of [mine(), { ...mine(), from: 'all' as const, bambu: false }]) for (const p of planInks(hexes, [as(plain), ...special.map(as)], brands, null, {}, way)) {
+      expect([p.own, ...p.buy, ...p.others!].flatMap((m) => (m && names.has(m.spool.product) ? [m.spool.product] : []))).toEqual([]);
+    }
+    // By hand each of them can be had.
+    const s = special.find((x) => x.product === 'Polymaker HT-PLA')!;
+    expect(spoolFor(planInks([s.hex], [], brands, null, { [s.hex]: as(s) }, mine())[0]!)!.spool).toMatchObject(as(s));
   });
   it('takes the nearest at home, and says what to buy when nothing at home is close enough', () => {
     const red = of('Bambu PLA Basic', 3), have = [as(red)], wish = '#20a040';
