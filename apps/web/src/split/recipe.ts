@@ -3,7 +3,7 @@ import { readTidy, type TidyColours } from './colourAsk';
 import type { Vec3 } from '@charm-studio/core';
 import type { CleanSizes } from './freeColours';
 import { magnetDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { BrushSizes, BrushStroke, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SmallGapSizes } from '@charm-studio/mesh';
+import type { BrushSizes, BrushStroke, EvenLimit, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SmallGapSizes } from '@charm-studio/mesh';
 import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import type { Pieces } from '@charm-studio/mesh';
@@ -100,7 +100,7 @@ export interface DrawnArea { eye: [number, number, number]; ways: [number, numbe
  * Spots of a part made smooth, each around the middle of one of its triangles, or the place a loop was drawn around (`area`, then no
  * spots). `keepColours`: what was painted there stays.
  */
-export interface SmoothStep { part: string; smooth: { /** What was protected. */ protect?: Spared; spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean; /** Stops at folds and colour lines, found with these sizes. Missing: goes over them, as before 2026-12-26. */ stops?: FoldSizes; /** The place in `area` is taken out and grown again from what is round it, with these sizes. */ fresh?: RebuildSizes } }
+export interface SmoothStep { part: string; smooth: { /** What was protected. */ protect?: Spared; spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean; /** Stops at folds and colour lines, found with these sizes. Missing: goes over them, as before 2026-12-26. */ stops?: FoldSizes; /** The place in `area` is taken out and grown again from what is round it, with these sizes. */ fresh?: RebuildSizes; /** The limit it was made with (`evenOut`); missing in a step from before there was one. */ even?: EvenLimit } }
 /**
  * Pegs that join the parts again. They are not a step: they follow from the parts. `shape`: of every peg not chosen by hand (missing:
  * square). `joints`: what was chosen by hand for the joint of two parts, by `jointKey` (owner, 2026-12-21: as in KitCut).
@@ -443,12 +443,13 @@ export function readRecipe(raw: unknown): Recipe | null {
   };
   const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(way) && facing(a.ways));
   const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));
+  const limit = (e: EvenLimit): boolean => !!e && typeof e === 'object' && num(e.times, 0, 100) && num(e.overMm, 0, 10) && num(e.mostMm, 0, 100);
   const stops = (f: FoldSizes | undefined): boolean => f === undefined || (!!f && typeof f === 'object' && (['closeMm', 'wideTimes', 'turn', 'weak', 'round', 'times', 'longMm', 'wrinkle'] as const).every((k) => typeof f[k] === 'number' && f[k] > 0 && f[k] <= 100));
   // Stretches of triangles, one after the other: none is named twice.
   const spared = (s: Spared | undefined): boolean => s === undefined || (!!s && typeof s === 'object' && (s.fineMm === undefined || num(s.fineMm, 0.05, 1000)) && (s.pieces === undefined ? list(s.faces) : pieces(s.pieces) && Array.isArray(s.faces) && (!s.faces.length || list(s.faces))));
   const pieces = (q: Pieces): boolean => !!q && typeof q === 'object' && Array.isArray(q.points) && Array.isArray(q.corners) && q.points.length % 3 === 0 && q.corners.length > 0 && q.corners.length % 3 === 0 && q.points.every((v) => num(v, -1e5, 1e5)) && q.corners.every((i) => whole(i, 0, q.points.length / 3 - 1));
   const list = (l: number[]): boolean => (Array.isArray(l) && l.length > 0 && l.length % 2 === 0 && l.every((v, i) => Number.isSafeInteger(v) && (i % 2 ? v > 0 && v <= 1e9 : v >= (i ? l[i - 2]! + l[i - 1]! : 0) && v <= 1e9)));
-  const smooth = (c: SmoothStep): boolean => spared(c.smooth?.protect) && stops(c.smooth?.stops) && (c.smooth?.fresh === undefined || (alike(c.smooth.fresh, splitterDefaults.rebuild) && !!c.smooth.area)) && typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
+  const smooth = (c: SmoothStep): boolean => spared(c.smooth?.protect) && stops(c.smooth?.stops) && (c.smooth?.fresh === undefined || (alike(c.smooth.fresh, splitterDefaults.rebuild) && !!c.smooth.area)) && typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && (c.smooth.even === undefined || (!!c.smooth.triangles && limit(c.smooth.even))) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   const whole = (v: unknown, lo: number, hi: number): boolean => num(v, lo, hi) && Number.isInteger(v);
   const enhance = (c: EnhanceStep): boolean => {
@@ -463,14 +464,14 @@ export function readRecipe(raw: unknown): Recipe | null {
       && whole(d.before, 4, 1e9) && whole(d.after, 4, d.before) && num(d.movedMm, 0, l.moveMm);
   };
   // The sizes for a surface that passes through itself, and those for colours along a picture, came later: a step without that job may lack them, as those from before do.
-  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, ...rest } = readySizes(), { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
+  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, even: _limit, ...rest } = readySizes(), { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && (sizes.even === undefined || limit(sizes.even)) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
   const ready = (c: ReadyStep): boolean => {
     const y = c.ready, d = y?.done, n = (v: unknown): boolean => whole(v, 0, 1e9);
     if (!y || typeof y !== 'object' || !Array.isArray(y.jobs) || !y.jobs.length || new Set(y.jobs).size !== y.jobs.length || !y.jobs.every((j) => READY_JOBS.includes(j)) || !readyAlike(y) || !spared(y.protect)) return false;
     if ((y.all !== undefined && y.all !== true) || (y.from !== undefined && !n(y.from)) || !d || typeof d !== 'object') return false;
     const { repair: p, through: u, loose: l, smooth: s, picture: g, colours: k, simplify: z } = d;
     return READY_JOBS.every((j) => d[j] === undefined || (typeof d[j] === 'object' && d[j] !== null && y.jobs.includes(j)))
-      && (!p || [p.holes, p.doubled, p.turned, p.joined].every(n)) && (!u || [u.places, u.joined, u.left].every(n)) && (!l || [l.crumbs, l.hollows].every(n)) && (!s || (n(s.places) && whole(s.levels, 0, ENHANCE_MOST.levels))) && (!g || (!!k && n(g.triangles))) && (!k || (n(k.lines) && n(k.specks) && num(k.mm2, 0, 1e9)))
+      && (!p || [p.holes, p.doubled, p.turned, p.joined].every(n)) && (!u || [u.places, u.joined, u.left].every(n)) && (!l || [l.crumbs, l.hollows].every(n)) && (!s || (n(s.places) && whole(s.levels, 0, ENHANCE_MOST.levels) && (s.stayed === undefined || n(s.stayed)))) && (!g || (!!k && n(g.triangles))) && (!k || (n(k.lines) && n(k.specks) && num(k.mm2, 0, 1e9)))
       && (!z || lighten({ part: c.part, lighten: { ...y.sizes.simplify, done: z } })) && (d.left === undefined || (Array.isArray(d.left) && d.left.every((j) => READY_JOBS.includes(j))));
   };
   const sculpt = (c: SculptStep): boolean => {

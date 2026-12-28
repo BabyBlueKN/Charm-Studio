@@ -1,5 +1,6 @@
 /** After a plan was cut: one part is put right on the plan, and only that is cut again. The app's own code and the model worker's, run here. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { ballObj } from './testBall';
 import type { ModelWorkerApi, PartData } from './worker';
 
@@ -8,6 +9,8 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
+// The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
+Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
 const { cutPlan, cutPlanOf, dropPlan, fixPlan, modelLibrary, planParts, recutPlan, redoModel, reopenPlan, resizeModel, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 

@@ -27,7 +27,7 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } 
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { furthestMoved, placeDots, type PlacedDots, type Protection, samePaint, looseHold } from '@charm-studio/mesh';
+import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -938,6 +938,10 @@ function bareInlay<T extends InlayCut>(cut: T, cleanup: number | undefined): T {
   return { ...cut, parts: cut.parts.filter((_, i) => !speck[i]) };
 }
 
+/** Whether a rough place lies along the faces of a cut. */
+const besideCut = (mesh: Mesh, near: Int32Array, r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
+/** What `even` made last, for the step that follows it. */
+let lastEven: { mesh: Mesh; triangles: number[]; made: RepairResult } | null = null;
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
@@ -978,8 +982,7 @@ const api = {
   /** `key`: another part than the model as it was opened; `seams`: only rough places along the faces of its cuts. */
   rough(key = '0', seams = false): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
     const mesh = part(key), { positions: q, indices: x } = mesh, near = seams ? neighboursOf(x, q.length / 3) : null;
-    const bySeam = (r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near![3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
-    const list = findRough(mesh).filter((r) => !seams || bySeam(r));
+    const list = findRough(mesh).filter((r) => !near || besideCut(mesh, near, r));
     return {
       triangles: list.map((r) => r.triangles),
       roughMm: list.map((r) => r.roughMm),
@@ -989,6 +992,22 @@ const api = {
         return placeOf({ id, centre: r.centre, areaMm2: r.areaMm2, face: { positions, indices: Uint32Array.from({ length: 3 * r.triangles.length }, (_, i) => i) } });
       }),
     };
+  },
+  /**
+   * Which rough places can be made smooth without moving further than the limit (`evenOut`): the triangles of those, and how
+   * many there are and stay as they were. What comes out is kept for the `smooth` that follows. `seams`: as for `rough`.
+   */
+  async even(key: string, limit: EvenLimit, seams = false): Promise<{ triangles: number[]; places: number; stayed: number }> {
+    const engine = await ready(), mesh = part(key), near = seams ? neighboursOf(mesh.indices, mesh.positions.length / 3) : null, list = findRough(mesh).filter((r) => !near || besideCut(mesh, near, r));
+    if (!list.length) return { triangles: [], places: 0, stayed: 0 };
+    const colours = await (triangleColours ??= coloursByTriangle());
+    dropCutter(); // its memory is needed
+    let r: ReturnType<typeof evenOut>;
+    const stay = keptDesk.of(mesh, keptDesk.on(mesh))?.faces(mesh);
+    try { r = evenOut(engine, mesh, list, limit, colours, stay); } catch (e) { if (isFatal(e)) throw e; return { triangles: [], places: list.length, stayed: list.length }; }
+    const triangles = [...new Set(list.flatMap((q, i) => (r.places[i]!.made ? q.triangles.filter((t) => !stay?.[t]) : [])))].sort((a, b) => a - b);
+    lastEven = r.made && { mesh, triangles, made: r.made };
+    return { triangles, places: list.length, stayed: r.places.filter((q) => !q.made).length };
   },
   /** Where the check found one kind of fault on the model as it was opened, or as a step left it that says so: the surface around each point, near points as one place. */
   marks(kind: MeshIssueKind, aroundMm: number, key = '0'): PlaceData[] {
@@ -1511,7 +1530,7 @@ const api = {
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */
   /** `fresh`: the place is taken out and grown again. */
-  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[], stops?: FoldSizes, fresh?: RebuildSizes, protect?: Spared): Promise<{ part: PartData; addedMm3: number; movedMm: number }> {
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[], stops?: FoldSizes, fresh?: RebuildSizes, protect?: Spared, limit?: EvenLimit): Promise<{ part: PartData; addedMm3: number; movedMm: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
@@ -1524,23 +1543,27 @@ const api = {
     const kept = guard && ((m: TriMesh) => guard.faces(m));
     if (guard && chosen) guard.faces(mesh).forEach((v, t) => { if (v) chosen[t] = 0; });
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
-    const r = fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare, ...(kept && { kept }) }, colours);
+    const had = keepColours && lastEven?.mesh === mesh && lastEven.triangles.length === triangles?.length && lastEven.triangles.every((t, i) => t === triangles[i]) ? lastEven.made : null;
+    lastEven = null;
+    const r = had ?? (fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours, ...(limit && guard && { stay: guard.faces(mesh) }) }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare, ...(kept && { kept }) }, colours));
     if (fixed.has(mesh)) fixed.add(r.mesh);
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;
     if (under) {
-      const rough = new Uint8Array(under.source.length);
-      for (const q of findRough(under)) for (const t of q.triangles) rough[t] = 1;
+      const places = findRough(under), rough = new Uint8Array(under.source.length);
+      for (const q of places) for (const t of q.triangles) rough[t] = 1;
       planned.set(r.mesh, under);
       try {
-        if (rough.includes(1)) planned.set(r.mesh, smoothArea(engine, under, { chosen: rough, keepColours }, colours).mesh);
+        // With the limit there as well, so that what is planned on has the same knobs.
+        if (limit) planned.set(r.mesh, evenOut(engine, under, places, limit, colours, guard?.faces(under)).made?.mesh ?? under);
+        else if (rough.includes(1)) planned.set(r.mesh, smoothArea(engine, under, { chosen: rough, keepColours }, colours).mesh);
       } catch (e) {
         if (isFatal(e)) throw e;
       }
     }
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
-    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, movedMm: furthestMoved(mesh, r.mesh) }, buffersOf(d));
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, movedMm: Math.max(furthestMoved(mesh, r.mesh), furthestMoved(r.mesh, mesh)) }, buffersOf(d));
   },
 
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */
