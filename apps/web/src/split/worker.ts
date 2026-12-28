@@ -2355,6 +2355,13 @@ const api = {
     const c = coated(key, { [key]: from });
     return c && packCoats<FilamentCoat>(c.of, c.coats);
   },
+  /** A model just opened, in coats by the triangles of its file: `of` is the place of each in `hexes` and `coats`. Null when these are not its colours. */
+  async coatFile(of: Uint16Array, hexes: string[], coats: (Omit<FilamentCoat, 'on'> | null)[]): Promise<HandPaint | null> {
+    const rgb = await (triangleColours ??= coloursByTriangle()), mesh = part('0'), want = hexes.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+    if (rgb?.length !== 3 * of.length || !of.every((f, t) => want[f]!.every((v, k) => Math.abs(v - rgb[3 * t + k]!) < 3))) return null;
+    const list = coats.filter((c) => c !== null), at = coats.map((c) => (c ? list.indexOf(c) + 1 : 0));
+    return packCoats<FilamentCoat>(Uint8Array.from(mesh.source, (s) => (s < 0 ? 0 : at[of[s]!]!)), list);
+  },
   /** The same on the parts `keys` that were made of the parts `from`, one for each. */
   handOnto(keys: string[], from: string[], hand: HandNow): HandPaint[] {
     return coatsOnto(keys.map(part), from.map((k) => ({ mesh: part(k), coated: coated(k, hand) })));

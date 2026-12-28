@@ -583,6 +583,96 @@ describe('a model painted with filaments', () => {
     expect((await kept(w)).some((p) => p.printing.filaments.some((f) => f.colourName === 'Mine'))).toBe(true);
   }, 240_000);
 
+  type Roll = typeof RED;
+  const rolls = async (): Promise<Roll[]> => (await import('@charm-studio/catalog/bambu')).bambuCatalog.filaments.flatMap((p) => p.colours.map((c) => ({ productId: p.id, colour: c.name, hex: c.hex[0]!.toLowerCase() })));
+  /** Two products of the very same colour. */
+  const twins = async (): Promise<[Roll, Roll]> => { const all = await rolls(), a = all.find((x) => all.some((y) => y.productId !== x.productId && y.hex === x.hex))!; return [a, all.find((y) => y.productId !== a.productId && y.hex === a.hex)!]; };
+  const nameOf = (s: Roll): string => `${s.productId} ${s.colour}`;
+
+  it('painted again and again, the design keeps no filament that nothing uses, but all that the person added or uses elsewhere', async () => {
+    const w = await ball(), all = await rolls(), many = [...new Map(all.map((x) => [x.hex, x])).values()].slice(0, 40);
+    await go(w, 'editor');
+    const slots = () => doc(w).printing.filaments, mine = { ...slots()[0]!, id: 'mine', colourName: 'Mine' };
+    let used = '';
+    w.app.docStore.transact('Filament', (d) => { d.printing.filaments.push(mine); });
+    for (const [i, x] of many.entries()) {
+      await go(w, 'splitter');
+      await put(w, ['0'], x);
+      await go(w, 'editor');
+      expect(names(w).at(-1)).toEqual([nameOf(x)]);
+      if (i === 3) {
+        // A part of one's own takes a filament that a hand-over brought. Hidden, so it does not go along.
+        const id = box(w, [200, 0, 0]);
+        used = (doc(w).nodes[doc(w).rootIds[0]!] as Mesh).filamentId!;
+        w.app.docStore.transact('Own part', (d) => { d.nodes[id]!.filamentId = used; d.nodes[id]!.visible = false; });
+      }
+    }
+    expect(slots().length).toBeLessThan(20);
+    expect(slots().filter((f) => f.id === 'mine' || f.id === used)).toHaveLength(2);
+    expect(slots().filter((f) => many.some((x) => nameOf(x) === `${f.productId} ${f.colourName}`)).length).toBeLessThanOrEqual(3 + 5);
+    // One step back: the filament of then is there again.
+    w.app.docStore.undo();
+    validateProject(structuredClone(doc(w)));
+    expect(names(w).at(-1)).toEqual([nameOf(many.at(-2)!)]);
+  }, 240_000);
+
+  it('a design that is full of filaments of its own stays, and the painted model comes beside it', async () => {
+    const w = await ball(), some = [...new Map((await rolls()).map((x) => [x.hex, x])).values()];
+    await go(w, 'editor');
+    const { id } = doc(w), one = doc(w).printing.filaments[0]!;
+    w.app.docStore.transact('Filaments', (d) => { d.printing.filaments.forEach((f, i) => { f.colourName = `Mine ${i}`; }); while (d.printing.filaments.length < 32) d.printing.filaments.push({ ...one, id: `own ${d.printing.filaments.length}`, colourName: `Own ${d.printing.filaments.length}` }); });
+    await go(w, 'splitter');
+    await put(w, ['0'], some.find((x) => !doc(w).printing.filaments.some((f) => `${f.productId} ${f.colourName}` === nameOf(x)))!);
+    await go(w, 'editor');
+    expect([doc(w).id === id, doc(w).printing.filaments.length]).toEqual([false, 1]);
+    expect((await kept(w)).find((p) => p.id === id)!.printing.filaments).toHaveLength(32);
+  }, 120_000);
+
+  it('another filament of the same colour is the new one after a reload too', async () => {
+    const w = await ball(), [a, b] = await twins();
+    await put(w, ['0'], a);
+    await go(w, 'editor');
+    await w.designs.keepDesign();
+    await w.designs.allKept();
+    const [design] = await w.designs.designs.list(), next = await openWindow();
+    await show(next, design!.id, null);
+    await go(next, 'splitter');
+    await put(next, ['0'], b);
+    await go(next, 'editor');
+    expect([doc(next).id, names(next)]).toEqual([doc(w).id, [[nameOf(b)]]]);
+  }, 120_000);
+
+  it('one colour without a filament: those that were chosen stay just these, and only the missing one is matched', async () => {
+    const w = await ball(), [a, b] = await twins(), inks = (await w.model.inksOfModel(12))!, [bare, ...rest_] = inks.map((i) => i.hex), of = [a, b, RED, BLUE];
+    expect(rest_.length).toBeGreaterThanOrEqual(2);
+    w.model.setPaint({ on: true, painted: true, way: { from: 'mine', bambu: true, auto: false }, chosen: Object.fromEntries(rest_.map((h, i) => [h, of[i % 4]!])) });
+    await rest(w);
+    await go(w, 'editor');
+    const [there] = names(w);
+    for (const x of rest_.map((_, i) => of[i % 4]!)) expect(there).toContain(nameOf(x));
+    expect((doc(w).nodes[doc(w).rootIds[0]!] as Mesh).paint!.colours.map((c) => c.hex)).toContain(bare);
+  }, 60_000);
+
+  it('parts painted by hand still have just their filaments when their changed shape is taken over', async () => {
+    const w = await ball(), [a, b] = await twins();
+    await cut(w, 0.5);
+    const keys = model(w).now.parts.map((p) => p.key);
+    await put(w, [keys[0]!], a);
+    await put(w, [keys[1]!], b);
+    await go(w, 'editor');
+    for (const id of doc(w).rootIds) w.doc.commands.resize(w.app.docStore, id, [0.5, 0.5, 0.5]);
+    w.app.docStore.transact('Closer', (d) => { for (const id of d.rootIds) { const { position } = d.nodes[id]!.transform; for (let k = 0; k < 3; k++) position[k] = position[k]! / 2; } });
+    await go(w, 'splitter', true);
+    expect([model(w).now.parts.length, model(w).paint.on]).toEqual([1, true]);
+    const put_ = await w.paint.filamentsNow();
+    expect(put_!.slots.map((s) => s && `${s.productId} ${s.colourName}`)).toEqual(expect.arrayContaining([nameOf(a), nameOf(b)]));
+    // Smaller again as one piece: in the 3D Editor both are there.
+    await w.model.resizeModel(model(w).tallMm / 2, model(w).turns);
+    await rest(w);
+    await go(w, 'editor');
+    expect(names(w)).toEqual([[nameOf(a), nameOf(b)].sort()]);
+  }, 240_000);
+
   it('a stroke that is still being painted goes along', async () => {
     const w = await ball();
     w.paint.setHand({ tool: 'part', spool: RED });

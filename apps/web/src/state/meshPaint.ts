@@ -37,14 +37,20 @@ export function groupPaint(shapes: Shape[]) {
   return paletteOf({positions,indices},rgb,16);
 }
 
+async function matcherOfAll(owned: OwnedFilament[]): Promise<ReturnType<typeof matcher>> {
+  const [{ bambuCatalog }, { vendorData }] = await Promise.all([import('@charm-studio/catalog/bambu'), import('@charm-studio/catalog/vendors')]);
+  return matcher(mergeVendors(bambuCatalog, vendorData).filaments, owned);
+}
+
 /** Filaments chosen in the 3D Splitter, with the colour each shows. */
 export interface Chosen { hexes: string[]; slots: (Omit<FilamentSlot, 'id'> | null)[] }
-/** Parts whose triangles say which filament they have: just these, nothing is matched, and two of one colour stay two. Null when that cannot be told: more than 16 of them, or a colour without a filament. */
-export function paintAs(project: Project, bodies: readonly { of?: Uint8Array }[], shapes: readonly Shape[], { hexes, slots }: Chosen): Map<Shape, MeshNode['paint']> | null {
+/** Parts whose triangles say which filament they have: just these, and two of one colour stay two. Only a colour that was given none is matched. Null when that cannot be told: more than 16 of them. */
+export async function paintAs(project: Project, bodies: readonly { of?: Uint8Array }[], shapes: readonly Shape[], { hexes, slots }: Chosen, owned: OwnedFilament[]): Promise<Map<Shape, MeshNode['paint']> | null> {
   const used = [...new Set(bodies.flatMap((b) => [...new Set(b.of)]))].sort((a, b) => a - b);
-  if (used.length > 16 || !bodies.every((b) => b.of) || used.some((f) => !slots[f])) return null;
+  if (used.length > 16 || !bodies.every((b) => b.of)) return null;
+  const match = used.some((f) => !slots[f]) ? await matcherOfAll(owned) : null;
   const have = project.printing.filaments, ids = new Map(used.map((f) => {
-    const s = slots[f]!;
+    const s = slots[f] ?? match!(hexes[f]!);
     let slot = have.find((h) => h.productId === s.productId && h.name === s.name && h.colourName === s.colourName);
     if (!slot) have.push(slot = { ...s, id: newId('f') });
     return [f, slot.id] as const;
@@ -64,8 +70,7 @@ export async function matchPaint(project: Project, shapes: Shape[], owned: Owned
   if (!painted.length) return result;
   const { of, colours } = groupPaint(painted);
   if (!colours.length) return result;
-  const [{ bambuCatalog }, { vendorData }] = await Promise.all([import('@charm-studio/catalog/bambu'), import('@charm-studio/catalog/vendors')]);
-  const match = matcher(mergeVendors(bambuCatalog, vendorData).filaments, owned);
+  const match = await matcherOfAll(owned);
   const slots = project.printing.filaments;
   const palette = colours.map(({rgb}) => {
     const hex = '#' + rgb.map(v => v.toString(16).padStart(2,'0')).join('');

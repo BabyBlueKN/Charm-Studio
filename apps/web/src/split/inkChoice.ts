@@ -15,8 +15,8 @@ import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type Owne
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
-import { chosenWith, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { changePaint, chooseHold, handOf, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
+import { askModel, changePaint, chooseHold, setPaint, handOf, inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
@@ -219,6 +219,19 @@ export async function filamentsNow(): Promise<{ print: InFilaments; slots: (Omit
     print: { most, to: all, colours: plan.map((p) => p.hex), painted: paintedNow(paint.painted ?? null, now.parts.length), hand, hexes: [...spools.map((x) => x.hex), ...bare.map((i) => plan[i]!.hex.slice(0, 7))] },
     slots: [...spools.map((x) => { const product = filamentById(catalog, x.productId)!; return slotFor(product, (x.code && colourByCode(product, x.code)) || product.colours.find((c) => c.name === x.colour) || null); }), ...bare.map(() => null)],
   };
+}
+
+/** A model that was painted in filaments (`was`) comes back as a new file: its triangles get the filaments they have in the design (`slots`, one for each of `inks`). A colour that was only matched there stays as it is. False when some could not go along. */
+export async function paintFile(of: Uint16Array, inks: readonly { hex: string }[], slots: readonly (FilamentSlot | undefined)[], was: Paint): Promise<boolean> {
+  const catalog = (await loadVendorCatalog()) ?? (await loadCatalog()), own = inks.map(({ hex }, i) => slots[i]?.hex.toLowerCase() === hex);
+  const coats = slots.map((s, i) => {
+    const p = s && own[i] ? catalog?.filaments.find((f) => (s.custom ? !!f.own && f.name === s.name : f.id === s.productId)) : null;
+    return p?.colours.some((c) => c.name === s!.colourName) ? { productId: p.id, colour: s!.colourName, hex: inks[i]!.hex } : null;
+  });
+  if (coats.length > MOST_COATS) return false;
+  const hand = await askModel((a) => a.coatFile(of, inks.map((i) => i.hex), coats));
+  if (hand) setPaint({ ...(was.way && { way: was.way }), ...(was.most !== undefined && { most: was.most }), ...(was.finish && { finish: was.finish }), on: true, painted: true, ...(hand.coats.length > 0 && { hand: { 0: hand } }) });
+  return !!hand && coats.every((c, i) => c || !own[i]);
 }
 
 /** What the words about the last file are about. */

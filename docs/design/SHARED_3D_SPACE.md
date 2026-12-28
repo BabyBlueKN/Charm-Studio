@@ -62,8 +62,11 @@ second nothing changes, and the question comes again only after the next change.
 **Painted with filaments.** Once "Paint with these filaments" was pressed, or something was painted by hand, the parts come into the 3D Editor in
 just the filaments that "As printed" shows, not matched anew (`filamentsNow` in `inkChoice.ts`, `paintAs` in `meshPaint.ts`). The choices count as
 a step of the Splitter (`stampOf`), so a repaint goes over, and Undo in the Editor takes it back in the Splitter as well. Turned or resized as a
-whole, the model keeps its paint. "Use the changed shape" keeps it too; when single parts were painted by hand, the shape is taken with its
-colours instead. More than 16 filaments, or a colour without one, are matched as for a file. Rolls at home that change later do not count as a
+whole, the model keeps its paint. "Use the changed shape" keeps it too; when single parts were painted by hand, the shape is
+written as a new file and each triangle gets the filament it had (`paintFile`). What cannot come along is said. More than 16 filaments are matched
+as for a file, and so is a single colour that was given none, beside those that were. The record of a hand-over (`brought`) names the filaments it
+added to the design: once nothing in the design names one any more it goes, unless it was changed since. One that the person added never goes. With
+more filaments than a design may have, the model comes beside it. Rolls at home that change later do not count as a
 change: the Editor shows them the next time something else does.
 
 **Undo.** Each tab has its own steps. What comes from the Splitter is one step in the Editor, so Undo there brings the parts from before
