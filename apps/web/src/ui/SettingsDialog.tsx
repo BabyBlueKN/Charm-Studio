@@ -20,7 +20,10 @@ import { applyLayout, deleteLayout, LAYOUT_NAME_MAX, refuseLayoutName, saveLayou
 import { openPage } from '../state/pages';
 import { resetRibbon, RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
 import { applySettings, parseSettingsFile, SETTINGS_FILE_MAX_BYTES, settingsFileName, settingsFileText } from '../state/settingsFile';
-import { forget, learnedLines, setLearning, useLearning } from '../state/learning';
+import { decisionsKept, forget, isAlways, learnedLines, setAlways, setLearning, unreadCount, useLearning } from '../state/learning';
+import { usedLines } from '../state/learnedLines';
+import { BringIn, LearnedEntries } from './LearnedEntries';
+import { SharedLine } from './SharedLine';
 import { useLengths } from '../state/units';
 import { closeSettings, openSettings, SETTINGS_SECTIONS, useSettingsUi, type SettingsSection } from '../state/settingsUi';
 import { plural } from '../state/wording';
@@ -39,7 +42,7 @@ const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse
 const NOTES: Partial<Record<SettingsSection, string>> = {
   toolbar: 'The groups of tools on the left of the 3D Editor.',
   snapping: 'Parts jump to the nearest useful place while you move them.',
-  learned: 'A new picture starts between the usual lines and the ones you choose, nearer to yours each time you set them. A picture whose lines have no room starts at less. The app learns when you save a design or go on to printing. This stays in this browser and is never sent anywhere. Designs you already have, and the sizes a cutter needs, never change.',
+  learned: 'A new picture starts between the usual lines and the ones you choose, nearer to yours each time you set them. A picture whose lines have no room starts at less. The app learns when you save a design or go on to printing. Prints, sliced files and figures you cut teach it too, and it only uses what does better than its usual rule. It stays on your own devices. Designs you already have, and the sizes a cutter needs, never change.',
 };
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
@@ -168,7 +171,7 @@ function useOptions(say: Say): Option[] {
   const model = cat && printer ? printerById(cat, printer.modelId) : undefined;
   const load = useRef<HTMLInputElement>(null);
   const { on: learning, rev: _again } = useLearning(), lengths = useLengths();
-  const learned = learnedLines((mm) => lengths.len(mm));
+  const learned = [...learnedLines((mm) => lengths.len(mm)), ...usedLines(decisionsKept())];
 
   const level = detailLevelOf(detail);
   const setSnap = (patch: Partial<SnapPrefs>) => setPrefs({ snap: { ...snap, ...patch } });
@@ -259,11 +262,14 @@ function useOptions(say: Say): Option[] {
     { id: 'learn', section: 'learned', title: 'Learn from what I do', text: 'Off keeps nothing new and uses nothing. What is below stays until you forget it.', words: 'machine learning smart private history', control: <Switch id="learn" on={learning} set={(on) => { if (!setLearning(on)) say(NOT_STORED, true); }} /> },
     ...learned.map((l): Option => ({
       id: l.about, section: 'learned', title: l.title, text: l.text, says: true, words: 'learned remember forget',
-      control: <button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button>,
+      control: <>{isAlways(l.about) && <button type="button" className="btn" aria-label={`Ask first: ${l.title}`} onClick={() => { const ok = setAlways(false, l.about); say(ok ? 'From now on the app asks first.' : NOT_STORED, !ok); document.querySelector<HTMLElement>(`[data-testid="forget-${l.about}"]`)?.focus(); }} data-testid={`ask-${l.about}`}>Ask first</button>}<button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button></>,
     })),
-    ...(learned.length
-      ? [{ id: 'learned-all', section: 'learned', title: 'Everything', text: 'Forgets all of the above. This cannot be undone.', words: 'forget delete clear reset learned', control: <ForgetAll say={say} /> } satisfies Option]
+    // Whatever is kept can be seen and removed, also a kind this version has no sentence for.
+    ...(decisionsKept().length || unreadCount()
+      ? [{ id: 'learned-each', section: 'learned', title: 'What it goes by', text: 'Every single result, with where it is from. Each can be removed.', words: 'source evidence results remove photo', more: <LearnedEntries say={say} /> } satisfies Option,
+        { id: 'learned-all', section: 'learned', title: 'Everything', text: 'Forgets all of the above. This cannot be undone. What another device learned and did not share yet stays there.', words: 'forget delete clear reset learned', control: <ForgetAll say={say} /> } satisfies Option]
       : [{ id: 'learned-none', section: 'learned', title: 'Nothing yet', says: true, text: 'Make a cookie from a picture, and save it.', words: 'learned remember' } satisfies Option]),
+    { id: 'learned-bring', section: 'learned', title: 'Bring in results', text: 'A file with what prints, sliced files or figures cut by hand showed. Only what was measured is taken.', words: 'import evidence prints', control: <BringIn say={say} />, more: <SharedLine kind="learned" /> },
 
     { id: 'assistant', section: 'assistant', title: 'Chat on this computer', text: 'The helper connects Charm Studio to Claude Code or Codex using your usual sign-in on this computer.', words: 'AI pairing connection stay connected apply automatically warnings', more: <AssistantSettings /> },
     { id: 'copy', section: 'saving', title: 'Automatic copy', text: 'The app keeps a copy of your design in this browser while you work, and brings it back after a crash. Clearing your browser data deletes it.', words: 'autosave backup recovery last saved', control: <span data-testid="set-copy">{savedAt ? `Last copy at ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'No new copy yet'}</span> },

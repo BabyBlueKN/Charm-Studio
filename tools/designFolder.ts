@@ -6,7 +6,7 @@
  * never reads whole designs and the two can never disagree. A save names the version it replaces and is refused when the folder has
  * another one. Nothing here logs, and no answer holds a path or what went wrong inside.
  *
- * With a switch of its own it also keeps the filaments of the Inventory, My shapes and the fit tests, in files of fixed names. A device sends only what
+ * With a switch of its own it also keeps the filaments of the Inventory, My shapes, the fit tests and what was learned, in files of fixed names. A device sends only what
  * it changed, and that is joined with the file here, one after another, so no list ever replaces another one. Filaments.csv is also
  * changed by hand (docs/design/INVENTORY.md): what is new in it since it was last read counts as changed when it was saved.
  */
@@ -15,6 +15,7 @@ import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promi
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { parseProject, serializeProject } from '@charm-studio/document';
+import { joinShared, noShared, readShared, sharedFile, type Shared } from '@charm-studio/learning';
 import { decodeText } from '../apps/web/src/inventory/csv';
 import { FILAMENTS, type Filament } from '../apps/web/src/inventory/filaments';
 import { JOBS, type Job } from '../apps/web/src/inventory/jobs';
@@ -33,7 +34,7 @@ export const LIMITS = {
   /** The first line of a file, with its picture (characters). */
   card: 400_000, picture: 300_000,
   /** The filaments, the saved prints that wait, My shapes and the fit tests, and how much of My shapes goes in one answer (bytes). */
-  filaments: 2 * 2 ** 20, prints: 2 * 2 ** 20, shapes: 32 * 2 ** 20, fits: 2 ** 20, answer: 8 * 2 ** 20,
+  filaments: 2 * 2 ** 20, prints: 2 * 2 ** 20, shapes: 32 * 2 ** 20, fits: 2 ** 20, learned: 2 ** 20, answer: 8 * 2 ** 20,
   requestsPerMinute: 300, uploadsAtOnce: 3,
 };
 export type Limits = typeof LIMITS;
@@ -41,11 +42,11 @@ export type Limits = typeof LIMITS;
 const ID = /^n_[0-9a-z]{14}$/;
 const LIVE = /^(n_[0-9a-z]{14})\.wcad$/;
 const GONE = /^(n_[0-9a-z]{14})\.(n_[0-9a-z]{14})\.(\d{13})\.wcad$/;
-const HALF = /^(n_[0-9a-z]{14}|my-shapes|my-fit-tests|saved-prints|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
+const HALF = /^(n_[0-9a-z]{14}|my-shapes|my-fit-tests|what-i-learned|saved-prints|Filaments|filaments-times)\.[0-9a-f]{16}\.tmp$/;
 /** The list as it was before lines were taken out of the file by hand. */
 const COPY = /^Filaments\.(\d{13})\.csv$/;
 /** The only names of the lists. `times`: when each row of the filaments last changed, and what was removed. `before`: the filaments until 2026-12-24, taken over once. `prints`: what was saved and not printed yet. */
-export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', prints: JOBS.file, shapes: 'my-shapes.json', fits: 'my-fit-tests.json' } as const;
+export const LISTS = { filaments: FILAMENTS.file, times: 'filaments-times.json', before: 'my-filaments.json', prints: JOBS.file, shapes: 'my-shapes.json', fits: 'my-fit-tests.json', learned: 'what-i-learned.json' } as const;
 
 export interface FolderCard { id: string; version: string; name: string; about: string; savedAt: string; picture: Record<string, unknown> | null }
 type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed' | 'broken' | 'open';
@@ -354,6 +355,24 @@ export class DesignFolder {
     });
   }
 
+  private known = () => this.listed<Shared>(LISTS.learned, this.limits.learned, noShared, readShared);
+  /** What was learned from use (W-72), with what each device has seen. */
+  learned(): Promise<object> { return this.alone(async () => sharedFile(await this.known())); }
+  /** As `joinFilaments`. The oldest entries go when there are too many. */
+  joinLearned(given: unknown): Promise<object> {
+    const more = readShared(given);
+    // What cannot be read stays in the file, but nothing like that is taken from a device.
+    if (!more || more.aside) throw new Refused(422, 'not-a-design');
+    return this.alone(async () => {
+      const there = await this.known(), all = joinShared(there, more);
+      // Entries of more devices than may be known: nothing is changed.
+      if (!all) throw new Refused(507, 'full');
+      const text = `${JSON.stringify(sharedFile(all), null, 1)}\n`;
+      if (text !== `${JSON.stringify(sharedFile(there), null, 1)}\n`) await this.keep(LISTS.learned, this.limits.learned, text, all);
+      return sharedFile(all);
+    });
+  }
+
   private waiting = () => this.listed<Entries<Job>>(LISTS.prints, this.limits.prints, new Map(), (v) => readSent(JOBS, v));
   /** Saved prints that wait to be printed. */
   prints(): Promise<object> { return this.alone(async () => toSend(JOBS, (await this.waiting()).values())); }
@@ -526,6 +545,8 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
     if (req.method === 'GET' && list === 'prints') return store.prints();
     if (req.method === 'GET' && list === 'shapes') return store.shapes();
     if (req.method === 'GET' && list === 'fits') return store.fits();
+    if (req.method === 'GET' && list === 'learned') return store.learned();
+    if (req.method === 'POST' && list === 'learned') return store.joinLearned(await body(req, limits.learned));
     if (req.method === 'POST' && list === 'fits') return store.joinFits(await body(req, limits.fits));
     if (req.method === 'POST' && list === 'filaments') return store.joinFilaments(await body(req, limits.filaments * 1.5));
     if (req.method === 'POST' && list === 'prints') return store.joinPrints(await body(req, limits.prints * 1.5));

@@ -3,8 +3,8 @@ import { downloadBytes } from '@charm-studio/io';
 import type { FilamentNeed, PieceArea } from '@charm-studio/bambu3mf';
 import type { PrintSide } from '@charm-studio/document';
 
-/** What printing a file takes. `subject`: the design or the model it is of. `about`: not from the slicer. */
-export interface MadeJob { subject: string; name: string; about: boolean; uses: readonly FilamentNeed[] }
+/** What printing a file takes. `subject`: the design or the model it is of. `printer`: where a figure is saved for several, each with a file that is printed. `about`: not from the slicer. */
+export interface MadeJob { subject: string; printer?: { id: string; name: string }; name: string; about: boolean; uses: readonly FilamentNeed[] }
 export interface MadeFile {
   file: string;
   bytes: Uint8Array;

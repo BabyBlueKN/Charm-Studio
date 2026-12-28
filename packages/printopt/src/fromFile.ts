@@ -258,7 +258,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
       objects: plans,
       nozzle: null,
       notes: [],
-      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates, flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
+      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates,  flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
     },
   };
 }
