@@ -731,6 +731,43 @@ describe('a model painted with filaments', () => {
     expect(names(w)).toEqual([[nameOf(a), nameOf(b)].sort()]);
   }, 240_000);
 
+  it('a deleted part takes its filament along, and brings it back with Undo, in the 3D Editor and after a reload too', async () => {
+    const w = await ball();
+    await cut(w, 0.5);
+    const parts = model(w).now.parts.map((p) => p.key), last = parts.at(-1)!;
+    await put(w, parts, RED);
+    await put(w, [last], BLUE);
+    const all = hand(w), slots = async (of: Win): Promise<string[]> => (await of.paint.filamentsNow())!.slots.map((s) => s!.colourName).sort();
+    await go(w, 'editor');
+    const both = names(w);
+    expect([both.length, both.flat().sort().at(0), await slots(w)]).toEqual([parts.length, 'GFA00 Blue', ['Blue', 'Red']]);
+    await go(w, 'splitter');
+    await w.model.deletePart(last, 'Top');
+    await rest(w);
+    // It is not printed any more, so its filament is not needed, and nothing else changed.
+    expect([model(w).now.parts.map((p) => p.key), await slots(w), hand(w)]).toEqual([parts.slice(0, -1), ['Red'], all]);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(parts.slice(1).map(() => ['GFA00 Red']));
+    expect(doc(w).printing.filaments.map((f) => f.colourName)).toEqual(['Red']);
+    await go(w, 'splitter');
+    // Painted after that: a step of its own.
+    await put(w, [parts[0]!], BLUE);
+    w.model.undoModel();
+    await rest(w);
+    expect([model(w).now.parts.length, hand(w)]).toEqual([parts.length - 1, all]);
+    const { id } = model(w), next = await openWindow(), back = async (of: Win): Promise<void> => {
+      of.model.undoModel();
+      await rest(of);
+      expect([model(of).now.parts.map((p) => p.key), hand(of), await slots(of)]).toEqual([parts, all, ['Blue', 'Red']]);
+    };
+    await show(next, null, id);
+    expect([model(next).now.parts.length, await slots(next)]).toEqual([parts.length - 1, ['Red']]);
+    await back(next);
+    await back(w);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(both);
+  }, 240_000);
+
   it('a stroke that is still being painted goes along', async () => {
     const w = await ball();
     w.paint.setHand({ tool: 'part', spool: RED });

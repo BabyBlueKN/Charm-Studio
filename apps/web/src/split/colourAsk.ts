@@ -12,10 +12,10 @@ export interface CleanedPlace { at: Vec3; hex: string; mm2: number }
 /** `one`: names of parts; one that is cut again gives it on to its pieces. */
 export interface TidyColours { on: boolean; one: string[]; places?: CleanedPlace[] }
 /** The same for the worker, with all parts of the split: what lies beside a cut is seen on the parts on both sides of it. */
-export interface ColourAsk extends TidyColours { keys: string[] }
+export interface ColourAsk extends TidyColours { keys: string[]; /** Parts that were deleted: they lay beside a cut too, so the others look as they did before. */ gone?: string[] }
 
 /** Null when nothing is to be changed: off and no part chosen, or not cut. */
-export const colourAsk = (tidy: TidyColours, keys: readonly string[]): ColourAsk | null => (keys.length > 1 && (tidy.on || keys.some((k) => inOneColour(tidy, k))) ? { on: tidy.on, one: keys.filter((k) => inOneColour(tidy, k)), keys: [...keys], ...(tidy.on && tidy.places?.length && { places: tidy.places }) } : null);
+export const colourAsk = (tidy: TidyColours, keys: readonly string[], gone: readonly string[] = []): ColourAsk | null => (keys.length + gone.length > 1 && (tidy.on || keys.some((k) => inOneColour(tidy, k))) ? { on: tidy.on, one: keys.filter((k) => inOneColour(tidy, k)), keys: [...keys], ...(gone.length && { gone: [...gone] }), ...(tidy.on && tidy.places?.length && { places: tidy.places }) } : null);
 
 /** As kept with a model: missing for one that was cut before there was this, so that it opens as it was. */
 export function readTidy(raw: unknown): TidyColours | undefined {

@@ -10,7 +10,7 @@ import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Pr
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { beforeGoing, calledAs, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
@@ -300,7 +300,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     break;
   }
   if (!still()) return instead();
-  const named = now.parts.map((q) => ({ key: q.key, name: now.parts.length > 1 ? partNamed(s, q) : s.name })), keys = named.map((n) => n.key);
+  const named = now.parts.map((q) => ({ key: q.key, name: calledAs(s, q) })), keys = named.map((n) => n.key);
   if (link && link.stamp === stamp && link.source === source) {
     // Nothing new here but perhaps names. What was done in the 3D Editor since is there as it was left.
     onlyIn('editor');

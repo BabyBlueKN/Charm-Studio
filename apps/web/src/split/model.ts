@@ -25,7 +25,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
-import { touchSizes, type FreeStep, type TouchStep } from './recipe';
+import { deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, type PartLooks } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
@@ -512,7 +512,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     // Steps that came along with a file are in no store until it is added.
     if (id || !(r.cuts.length || r.pose)) stored.set(me, recipeNow());
     // A recipe from before is kept once all of it is made again, with what each step made: so it is judged by that from then on.
-    let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made));
+    let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made && !('drop' in c)));
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
       let made = false, refused: string | null = null;
@@ -829,6 +829,8 @@ export const showModel = (): void => set({ inView: true });
 /* ------------------------------------------------------------------ the cut */
 
 const partOf = ({ key, volumeMm3, min, max, picture }: PartData, way: Vec3, number: number): ModelPart => ({ key, volumeMm3, min, max, shape: picture, way, number });
+/** What a part is called where it is handed on: the model's own name when it is all there is, unless it is what is left of a split and has a name. */
+export const calledAs = (s: Pick<ModelState, 'names' | 'now' | 'name'>, p: ModelPart): string => (s.now.parts.length > 1 || (s.names[p.key] && deletedOf(s.now.cuts).length) ? partNamed(s, p) : s.name);
 export const partNamed = (s: Pick<ModelState, 'names' | 'now'>, p: ModelPart): string => s.names[p.key] ?? (s.now.parts.length < 2 ? 'Whole model' : `Part ${p.number}`);
 export const selectedPart = (s: ModelState): ModelPart | undefined => s.now.parts.find((p) => p.key === s.selected);
 
@@ -1607,6 +1609,30 @@ export async function makeBase(): Promise<void> {
   }
 }
 
+/** Whether Undo would bring a deleted part back, or Redo delete it again: said so on the button. */
+export const dropAt = ({ now, past, future }: Pick<ModelState, 'now' | 'past' | 'future'>, way: 'undo' | 'redo'): boolean => {
+  const [from, to] = way === 'undo' ? [past.at(-1)?.cuts, now.cuts] : [now.cuts, future.at(-1)?.cuts], last = to?.at(-1);
+  return !!from && !!last && to!.length > from.length && 'drop' in last;
+};
+/** Takes a part away: it is not shown, saved or printed any more. Undo brings it back, with its name. */
+export async function deletePart(key: string, name: string): Promise<void> {
+  if (correcting()) return;
+  const s = get(), me = session;
+  if (s.busy || s.quick || s.now.parts.length < 2 || !s.now.parts.some((p) => p.key === key)) return;
+  cutting = me;
+  set({ busy: 'Deleting the part…', problem: null });
+  try {
+    await make({ part: key, drop: true }, 0);
+    if (me !== session) return;
+    done(key);
+    toast(`“${name}” is deleted. Undo brings it back.`, 'success');
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
 /* ------------------------------------------------------------------ a part made whole again */
 
 /** Whether something was cut off a part, so that there is a place to make whole. */
@@ -2344,6 +2370,10 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the edge. The piece has a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
+  } else if ('drop' in step) {
+    if (from.parts.length < 2) throw new Error('This is the only part, so it stays.');
+    stored = step;
+    made = [];
   } else if ('rejoin' in step) {
     const r = await ask((a) => a.rejoin(step.part, step.rejoin.whole, step.rejoin.gaps, step.rejoin.sizes));
     if (me !== session) return null;
@@ -2384,7 +2414,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
   // After an object the rest is next in line, for the next object.
-  const onward = 'object' in step || 'divide' in step ? made.find((p) => p.way === old.way)! : made[0]!, loose = now.parts.length > 1;
+  const onward = 'object' in step || 'divide' in step ? made.find((p) => p.way === old.way)! : made[0] ?? now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)), loose = now.parts.length > 1;
   asked++;
   set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: goesOn ? fewerTouched([...s.past, from], step.part) : [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0), health: health ?? openedHealth });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
@@ -2489,7 +2519,7 @@ function done(part: string, busyStill = false): void {
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => k !== again && !changed.some((c) => k.startsWith(`${c}.`))));
   const pieces = new Map(changed.map((c) => [c, now.parts.map((p) => p.key).filter((k) => k.startsWith(`${c}.`))]));
   set((n) => {
-    const names = others(n.names), hidden = n.hidden.filter((k) => !changed.some((c) => k.startsWith(`${c}.`)));
+    const names = others(n.names), hidden = n.hidden.filter((k) => !changed.some((c) => k.startsWith(`${c}.`)) && !('drop' in last && now.parts.length === 1 && now.parts[0]!.key === k)); // the only one left has no list to show it again
     for (const k of same) {
       if (names[k]) names[onto(k)] = names[k];
       if (hidden.includes(k)) hidden.push(onto(k));
@@ -2976,7 +3006,7 @@ export function setPaint(next: Paint): void {
   keep();
 }
 /** How the colours of the parts are cleaned, for the worker. */
-export const colourAskNow = (): ColourAsk | null => { const { tidyColours, now } = get(); return colourAsk(tidyColours, now.parts.map((p) => p.key)); };
+export const colourAskNow = (): ColourAsk | null => { const { tidyColours, now } = get(); return colourAsk(tidyColours, now.parts.map((p) => p.key), deletedOf(now.cuts)); };
 /** Another choice for the colours of the parts: a step to undo, though no cut. The switch is remembered for the next model, unless it is not `lasting`. */
 export function chooseTidy(to: TidyColours, lasting = true): void {
   const s = get();
@@ -2984,7 +3014,7 @@ export function chooseTidy(to: TidyColours, lasting = true): void {
   if (s.busy || s.splitting || recutting === session) return;
   if (lasting && to.on !== s.tidyColours.on) rememberTidy(to.on);
   // Before the first cut there is nothing to see of it, so nothing to undo.
-  if (s.now.parts.length < 2) set({ tidyColours: to });
+  if (s.now.parts.length + deletedOf(s.now.cuts).length < 2) set({ tidyColours: to });
   else {
     dropFuture();
     set({ tidyColours: to, past: [...s.past, { ...s.now, tidy: s.tidyColours }], future: [] });
@@ -3175,7 +3205,7 @@ const placingNow = async (): Promise<void> => {
 async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean } | null> {
   const s = get(), me = session;
   if (s.quick) throw new Error(PREVIEW_ONLY);
-  const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
+  const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: calledAs(s, p) }));
   const pegs = wanted(s);
   if (pegs && get().joined?.now !== s.now) {
     await placingNow();
@@ -3241,7 +3271,8 @@ export async function sheetInput(): Promise<SheetInput | null> {
   const magnets = joined?.magnets ?? [], magnetsOf = new Map(magnets.filter((m) => m.pairs.length).map((m) => [jointKey(...m.between), m])), withMagnets = (two: [string, string]): { magnets?: JointMagnets } => { const m = magnetsOf.get(jointKey(...two)); return m ? { magnets: m } : {}; };
   const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why, ...(j.built && { built: j.built }), ...(j.made?.axis && { between: j.between, ...leans(j) }) }), ...withMagnets(l.between) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
   return {
-    title: s.name, tallMm: s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
+    // What was deleted may have been the top or the foot.
+    title: s.name, tallMm: deletedOf(now.cuts).length ? Math.max(...now.parts.map((p) => p.max[2])) - Math.min(...now.parts.map((p) => p.min[2])) : s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
     parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: sizeOf(finishedBox(joined, p)), way: ways.get(p.key)!, shape: cleanShape.of?.(p.key) ?? joined?.shapes[p.key] ?? p.shape, tint: tints.get(p.key)!, pieces: pieces[i]! })),
     pegs: (joined?.pegs ?? []).map((p, i) => ({ ...p, peg: sizes[i]! })),
     magnets, discs: joined?.discs ?? [], ...(own.length && { own }),

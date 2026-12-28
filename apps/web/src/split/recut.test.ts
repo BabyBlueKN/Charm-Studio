@@ -191,6 +191,7 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   /** The parts, and how much of which paint is on each. */
   const now = async () => ({ keys: keys(), inks: await api.inks(keys(), 12, handOf()) });
   const stopSoon = (): (() => void) => useModel.subscribe((n) => { if (n.splitting === 'on' && Object.keys(n.cutSoFar?.ready ?? {}).length) stopSplitting(); });
+  const bare = await now();
   await planParts(8, plate);
   // A plan smooths the seams first, further than 0.3 mm here: no colour of the file shows between the paint.
   const whole = await now(), paint = s().paint, only = (n: typeof whole): void => { expect(n.inks!.map((i) => i.hex.slice(0, 7)).sort()).toEqual(['#0000cc', '#cc0000']); };
@@ -207,8 +208,9 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   const cut = await now(), cutPaint = s().paint, steps = s().past.length;
   expect(cut.keys.length).toBeGreaterThan(3);
   only(cut);
+  // One step with what was made smooth for it.
   while (keys().length > 1) await undoModel();
-  expect(await now()).toEqual(whole);
+  expect(await now()).toEqual(bare);
   while (s().future.length) await redoModel();
   expect(s().past.length).toBe(steps);
   expect(await now()).toEqual(cut);
