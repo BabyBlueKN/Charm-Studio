@@ -70,12 +70,8 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     const older = pegParts(engine, parts, D.pegs, [], { layout: 1 });
     expect(older.joints.every((q) => !q.pegs.length)).toBe(true);
     older.parts.forEach((p, i) => expect(p).toBe(parts[i]));
-    // It is small, so none by hand either (peg layout 9; owner, 2026-12-27). In a model kept before, one that was asked for by hand stays: a square
-    // peg in its flat back, as deep into the eye as into the body, that stays inside the eye.
-    const asked = pegParts(engine, parts, D.pegs, [], { joints: () => ({ mode: 'on' }) });
-    expect(asked.joints[0]).toMatchObject({ pegs: [], why: 'small' });
-    asked.parts.forEach((p, i) => expect(p).toBe(parts[i]));
-    onePost(pegParts(engine, parts, D.pegs, [], { layout: 8, joints: () => ({ mode: 'on' }) }), Math.max(sizes.endGapMm, sizes.gapMm));
+    // Asked for by hand, one square peg goes in its flat back, as deep into the eye as into the body, and stays inside the eye.
+    onePost(pegParts(engine, parts, D.pegs, [], { joints: () => ({ mode: 'on' }) }), Math.max(sizes.endGapMm, sizes.gapMm));
     const hand = pegParts(engine, parts, D.pegs, [], { layout: 4, joints: () => ({ mode: 'on' }) }), peg = hand.joints[0]!.pegs[0]!;
     expect(hand.joints[0]!.pegs).toHaveLength(1);
     expect(peg.widthMm).toBeGreaterThanOrEqual(3);

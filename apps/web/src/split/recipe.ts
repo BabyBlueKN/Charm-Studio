@@ -315,6 +315,12 @@ export function planTries(part: string, object: string, connector: ConnectorChoi
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
 export interface Recipe { version: 1 | 2; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
+/** The cut that took this part off with a flat back, asked for once more with a slanted one: all cuts, or null where that cannot be. `key`: the part. */
+export function slantedCuts(cuts: readonly CutStep[], key: string): CutStep[] | null {
+  const at = cuts.findIndex((c) => 'object' in c && typeof c.object === 'string' && `${c.part}.1` === key && !c.slant && !c.plug && tapers(c.connector?.kind)), all = at < 0 ? null : scaledCuts(cuts, 1);
+  return all && all.map((c, i) => (i === at ? { ...c, slant: true as const } as CutStep : c));
+}
+
 /** What is read of a file to give it a first size: here, and where the 3D Editor opens one. */
 export type FileSize = Pick<Opened, 'size' | 'up' | 'unitMm'>;
 const highOf = (o: FileSize): number => o.size[o.up === 'y' ? 1 : 2]!;

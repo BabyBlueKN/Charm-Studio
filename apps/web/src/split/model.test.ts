@@ -6,7 +6,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { HEIGHT_FIRST, cutsAt, remakeAt, sayHeight, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { HEIGHT_FIRST, cutsAt, remakeAt, slantBack, sayHeight, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -642,6 +642,22 @@ describe('the height that connectors go by', () => {
       // Another height can be tried at once.
       expect(cutsAt(is, 200)).toHaveLength(2);
     }
+  });
+  it('makes a part again with a slanted back only when that is asked for, all or nothing too', async () => {
+    const eye = { ...(step('flower') as object), fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP } as never;
+    useModel.setState((s) => ({ problem: null, now: { ...s.now, cuts: [eye] } }));
+    await remakeAt(300);
+    expect(useModel.getState().now.cuts[0]).not.toHaveProperty('slant');
+    // No other part than the one that this cut took off.
+    said.length = 0;
+    await slantBack('0.7');
+    expect(said).toEqual([]);
+    await slantBack('0.1');
+    expect(useModel.getState()).toMatchObject({ tallMm: 300, busy: null, problem: null, now: { cuts: [{ object: 'flower', slant: true }] } });
+    // It leans already.
+    said.length = 0;
+    await slantBack('0.1');
+    expect(said).toEqual([]);
   });
   it('leaves a model alone whose cuts belong to their size', async () => {
     useModel.setState((s) => ({ now: { ...s.now, cuts: [{ part: '0', repair: { places: [0], aroundMm: 2, fit: false } }] as never } }));
