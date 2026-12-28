@@ -27,7 +27,7 @@ import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, wi
 import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
-import { CLEANUP, closedParts, crumbsIn, cuffsIn, cutFlatBack, flatsIn, leansIn, growth, widest, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { looseIn, pegKinds, withSpares, type PegPlace, CLEANUP, closedParts, crumbsIn, cuffsIn, cutFlatBack, flatsIn, leansIn, growth, widest, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
@@ -94,7 +94,7 @@ export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'dro
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
 export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** The flat back of an eye leans, for a smoother face: asked for by hand. */ slant?: true; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
-export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number; /** The flat back of a small part: it sits in a shallow seat, or is glued on flat; that of an eye goes deep. */ flat?: 'seat' | 'glue' | 'deep'; /** Less deep than it was to be: the body has no more room. */ short?: boolean; /** The back leans by this, degrees. */ leanDeg?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
+export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number; /** Where the cut found room for them (cleanup 21): the joint gets them. */ places?: PegPlace[]; /** The flat back of a small part: it sits in a shallow seat, or is glued on flat; that of an eye goes deep. */ flat?: 'seat' | 'glue' | 'deep'; /** Less deep than it was to be: the body has no more room. */ short?: boolean; /** The back leans by this, degrees. */ leanDeg?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -125,7 +125,7 @@ export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[num
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
+export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; places?: PegPlace[] }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
@@ -139,7 +139,8 @@ let checking: object | null = null;
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all }: ChosenJoints): ByHand => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, places }: ChosenJoints): ByHand => ({
+  ...(places && { places }),
   ...(shape && { shape }),
   ...(all && { all }),
   ...(layout !== undefined && { layout }),
@@ -748,6 +749,11 @@ function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
   }
   return noneHere();
 }
+/** What the loose pegs are called in a project and as a file: how many, and how many of them are spares. */
+function pegsName(pegs: readonly PegJoint['pegs'][number][]): string {
+  const spares = pegKinds(pegs).reduce((n, k) => n + k.print - k.needed, 0);
+  return spares ? `Loose pegs (${pegs.length} and ${spares} spare)` : `Pegs (${pegs.length})`;
+}
 /** What of a part got no flat back, for as long as that part is there. */
 const noFlat = new WeakMap<Mesh, { on: Uint8Array; gapMm: number; tries: number }[]>();
 /** What is chosen covers so much, seen along a way, or along the one it faces, mm2, and is so wide there. */
@@ -772,8 +778,8 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
  * something tiny that has no such way. `cleanup`: made as that one does.
  */
-function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { unseen, cutCrumbs: crumbs } = splitterDefaults, newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
+function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
+  const { unseen, cutCrumbs: crumbs } = splitterDefaults, apart = looseIn(cleanup), newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(apart && splitterDefaults.pullPlaces), ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: (apart ? splitterDefaults.pullPlaces : usual).widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
@@ -786,10 +792,10 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     const wide = how === 3 ? withUnseen(line.mesh, line.on, unseen) : null, from = wide ? { mesh: line.mesh, on: wide } : line;
     if (how === 3 && !wide) continue;
     try {
-      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(how === 2 && { own: true }) }, onStage, along, how === 3 ? undefined : failed[i]), closed = closedParts(whole, cut.parts);
+      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(how === 2 && { own: true }) }, onStage, along, how === 3 ? undefined : failed[i], apart), closed = closedParts(whole, cut.parts);
       if (!closed) continue;
       const crumb = cutCrumbs(closed, crumbs), parts = closed.filter((_, i) => !crumb[i]), [peg] = cut.pegs, { endGapMm } = pull;
-      const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
+      const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
       return { from, parts, way: cut.way, clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null } };
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
@@ -842,7 +848,7 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
     parts.set(name, p.mesh);
     return {
       ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh),
-      ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share, placed }) => ({ kind, areaMm2, depthMm, holeMm, share, ...(placed && { placed }) })), why: done.why, supportMm3: done.supportMm3, down: done.down, ...(done.seat && { seat: true }) } }),
+      ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share, placed, places }) => ({ kind, areaMm2, depthMm, holeMm, share, ...(placed && { placed }), ...(places && { places }) })), why: done.why, supportMm3: done.supportMm3, down: done.down, ...(done.seat && { seat: true }) } }),
     };
   });
 }
@@ -1115,7 +1121,7 @@ const api = {
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way.
-    const pulled = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg') ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow) : null, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
+    const pulled = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg') ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow, clean.kind === 'peg') : null, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.
     if (pulled && !pulled.clean.connectors.length) {
       const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
@@ -2124,8 +2130,8 @@ const api = {
     });
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     if (pegs.length) {
-      const m = pegsToPrint(await ready(), pegs, splitterDefaults.pegs);
-      out.push({ name: `Pegs (${pegs.length})`, filament: largest.filament, hidden: new Uint8Array(m.indices.length / 3).fill(1), positions: m.positions, indices: m.indices });
+      const all = withSpares(pegs), m = pegsToPrint(await ready(), all, splitterDefaults.pegs);
+      out.push({ name: pegsName(pegs), filament: largest.filament, hidden: new Uint8Array(m.indices.length / 3).fill(1), positions: m.positions, indices: m.indices });
     }
     return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, p.hidden, ...(p.paint ? [p.paint] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
@@ -2143,7 +2149,7 @@ const api = {
       const { mesh, positions } = toSave(one, finished);
       return { name: freeName(safeFileName(one.support === false ? `${one.name} (own support)` : one.name, '')), bytes: writeBinaryStl([{ ...mesh, positions }]) };
     });
-    if (pegs.length) files.push({ name: freeName(`Pegs (${pegs.length})`), bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
+    if (pegs.length) files.push({ name: freeName(pegsName(pegs)), bytes: writeBinaryStl([pegsToPrint(await ready(), withSpares(pegs), splitterDefaults.pegs)]) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };
     return Comlink.transfer(out, [out.bytes.buffer as ArrayBuffer]);
   },

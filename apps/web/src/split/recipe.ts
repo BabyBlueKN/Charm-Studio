@@ -60,7 +60,7 @@ export const WAITS = 'It waits until more is off.';
 export const HELD = 'It waits until what lies in front of it is off.';
 /** And of a tiny one that nothing can free: cut off, it could not be put in again. */
 export const STAYS = 'It is held from all around, and too small to be a part of its own.';
-export const CLEANUP = 20;
+export const CLEANUP = 21;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -126,7 +126,7 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 9;
+export const PEG_LAYOUT = 10;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. Else 1.
@@ -138,8 +138,8 @@ export const jointKey = (a: string, b: string): string => (a < b ? `${a}|${b}` :
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
   const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100);
-  if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
-  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
+  if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.loose === undefined || typeof r.loose === 'boolean') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
+  return { ...(r.mode && { mode: r.mode }), ...(typeof r.loose === 'boolean' && { loose: r.loose }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
 const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
 /** The gap, turn, count and place of a connector: each missing, or one its sliders can set. */

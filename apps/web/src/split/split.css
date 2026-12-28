@@ -141,6 +141,8 @@
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }
+.peg-way { display: flex; align-items: center; gap: 6px; }
+.peg-way .segmented { flex: 1; }
 /* Magnets (CX-47): what holds a joint, the sizes with whether they fit, the warning, and joints that glue holds all the same. */
 .magnet-sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0; }
 .magnet-sizes button { min-height: 36px; padding: 4px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }

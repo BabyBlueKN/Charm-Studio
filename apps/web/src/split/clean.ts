@@ -11,6 +11,8 @@ const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (
  * strip where the body has room (cleanup 8). A loose one beside them, pointing another way, would keep it from going in.
  */
 export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
+/** The connectors that the cut itself made; a place for a peg is none yet. */
+export const madeWithCut = (c: PartClean | undefined): PartClean['connectors'] => c?.connectors.filter((k) => !k.places) ?? [];
 /** Only an estimate of nothing is called no support; a little is said as a little, and none known as that. */
 function supportWords(mm3: number | null): string {
   const cm3 = (mm3 ?? 0) / 1000;
@@ -26,6 +28,7 @@ export function connectorLine(c: PartClean): string {
   const back = flatBackWords(c);
   if (back) return `${back} · ${supportWords(c.supportMm3)}`;
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
+  if (c.connectors.some((k) => k.places)) return 'Held by a peg, see Join';
   // Pegs put where the body has room hold it in its place: it is not made to stand on them.
   const pegs = placedPegs(c), names = pegs ? `${pegs === 1 ? 'Peg' : `${pegs} pegs`} to hold it in place` : [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and ');
   return `${names} · ${supportWords(c.supportMm3)}${c.seat ? ' · flat seat' : ''}`;
@@ -93,6 +96,7 @@ export function cleanWords(objects: readonly (PartClean | undefined)[], fill: bo
   if (failed) return `Split off, but it could not be filled and connected: ${failed}`;
   const joined = objects.filter((o) => o?.connectors.length), filled = fill && objects.some((o) => o?.filled), one = objects.length === 1;
   if (one && objects[0]?.connectors.some((k) => k.flat)) return 'Split off. The small part got a flat back, so it lies flat to print.';
+  if (one && objects[0]?.connectors.some((k) => k.places)) return `Split off.${filled ? ' The hidden sides are filled.' : ''} A peg will hold it: see Join.`;
   const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))], pegs = joined.map((o) => placedPegs(o!)), first = pegs[0] ?? 0;
   const got = !connect ? '' : !joined.length ? (one ? `the object got no connector: ${NO_CONNECTOR[objects[0]?.why ?? 'small']}` : 'no object got a connector') : one
     ? `the object got ${first ? `${first === 1 ? 'a peg' : `${first} pegs`} to hold it in place` : `${CONNECTOR_WORDS[kinds[0]!]} to stand on`}`

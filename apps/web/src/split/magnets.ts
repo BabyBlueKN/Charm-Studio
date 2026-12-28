@@ -2,6 +2,7 @@
  * Magnets between the parts of a split figure (CX-47): what a joint got, in plain words, and what follows from all of them together. Pure,
  * so it is tested without a browser. The pockets themselves are made in packages/mesh, beside the model's worker.
  */
+import { madeWithCut } from './clean';
 import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
@@ -68,7 +69,7 @@ function gluedPairs(joints: readonly PegsHere[], magnets: readonly JointMagnets[
   const loose = new Set(magnetPairs(magnets).map((two) => jointKey(...two))), seen = new Set<number>();
   return joints.flatMap(({ between: [a, b], pegs, built }): Pair[] => {
     // A connector of its own is where the two sides of its cut meet in most.
-    const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => then.get(k)?.clean?.connectors.length);
+    const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => madeWithCut(then.get(k)?.clean).length > 0);
     if (own) seen.add(by.step);
     return !loose.has(jointKey(a, b)) && (pegs || built || own) ? [[a, b]] : [];
   });
