@@ -38,8 +38,10 @@ describe('an estimate that can be too low', () => {
     // Estimated and sliced, g, of docs/design/INVENTORY.md. Every one of them has to be inside.
     for (const [est, sliced] of [[54.6, 57.8], [56.2, 59.7], [23.5, 22.9]] as const) expect(couldTake(est, 'one')).toBeGreaterThan(sliced);
     for (const [est, sliced] of [[104.2, 133], [91.5, 118.3], [17.9, 29.4], [6.8, 14.3], [5.6, 13.3], [68.5, 85.9]] as const) expect(couldTake(est, 'several')).toBeGreaterThan(sliced);
-    expect(couldTake(26.7, 'turns')).toBeGreaterThan(223.6);
-    expect(couldTake(0, 'turns')).toBe(0);
+    // Much support in one colour; the colour that the slicer flushes most; three filaments one part after another on two nozzles.
+    for (const [est, sliced] of [[30.5, 35.2], [34.5, 38.8], [12.2, 14.7]] as const) expect(couldTake(est, 'one')).toBeGreaterThan(sliced);
+    for (const [est, sliced] of [[6.1, 21.7], [22.7, 31.6], [199.3, 223.6]] as const) expect(couldTake(est, 'several')).toBeGreaterThan(sliced);
+    expect(couldTake(0, 'several')).toBe(0);
   });
   it('is never enough by a hair', () => {
     const need = (g: number, rows: Filament[]) => levelOf(g, rows, 0, couldTake(g, 'several'));

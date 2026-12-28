@@ -105,6 +105,39 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
 
+## Prepare · Small gaps (engine only, 2026-12-26)
+
+Proposed interaction — click the detail, then **Apply** after checking the highlighted attachment and the air in a section view. Reuse Click a part and its corrections. If the guess is uncertain, ask for one click at **Keep joined here**. Offer the width under More options. Preview in the worker, keep the original on refusal and make Apply one undoable step. Leave existing plans alone.
+
+Call `smallGaps(mesh, chosen, smallGapDefaults, attachment, { colours, tick })` with a connected indexed solid. `colours` are red, green and blue per triangle of the original; without them fewer edges are turned beside the gap. `tick` is called again and again, and what it throws stops the work. Pass the neighbouring triangles to keep as `{ triangles }`. The selection can contain several pieces. Keep each marked arc welded, including when a rim continues from the joint onto a surface to free. An explicit edge on one of several rims marks that whole rim. Without a mark, the largest footprint wins (medium confidence only if over twice the next area). A single outline uses the highest edge, preferring an end on ties and then the lowest X, Y and Z, whatever the order of the triangles, with low confidence: ask before Apply. Show the returned attachment, including any widening at short edges and small contacts right beside the joint, which stay joined because they would get too little air.
+
+When opening a gap under a limb, include both the joint and anything held in the attachment mask. When opening a gap behind the held detail, include the gripping surfaces. The operation does not infer a grip from colour. The mask must come from the caller.
+
+How it works, in this order:
+
+1. The outline is laid into the crease between thing and body, by up to 1.5 mm and never beside a joint. A colour that runs up the wall would otherwise leave a strip of the thing standing on the body. Triangles that change sides are shown (`shown`) in the colour of their new side at that contact; `source` still says where they lie. The middle of a narrow strip between two runs of the outline, such as the body between two fingers, never changes sides.
+2. Long triangles are halved, down to 0.4 mm beside the outline, because long thin ones show as teeth where the skin is bent.
+   When the result would be refused as too thin or for want of room, a tunnel in the skin finer than a printed line (no more than 1.2 mm round) right beside the contact is looked for, stopped up and taken out (`pores.ts`), and the work is done once more; such a tunnel would leave a film under the new skin. Without one, the first refusal stands.
+3. The contact is cut along the outline and closed twice. The body's new skin and 0.6 mm round it settle as one bent sheet; body points further out stay to the point. The thing's underside starts as a copy of that skin.
+4. The thing shifts off the body by the gap plus a small margin. The shift is carried along the whole thing and runs out to nothing at the joint, so the shape stays. A thing joined at two ends moves in the middle.
+5. The new edge of the thing is rounded within 1.5 mm, fading out towards the joint, but never over more than half the way to the middle of the contact, so that a finger is not hollowed out. Places still too near are pushed further, spread over the whole thing.
+
+An outline with long edges (0.6 mm on average) belongs to a plain shape with sharp edges, so its fill stays flat and nothing is rounded. Default air is 0.4 mm, as in the figures cut by hand, and runs out within 3 mm of the joint. All sizes are NOT TESTED in print.
+
+The work is done on a copy sorted by position, so the order of triangles and points does not change the result. Points of the input keep their numbers.
+
+Before it returns, `gapFault` (`gapCheck.ts`) judges the finished mesh against the model as it was. It does not know how the gap was made, looks at every triangle near one that moved, is new or got other corners, and refuses where it cannot be sure:
+
+- One closed shell, with one fan of triangles at every point, in the input as well.
+- No new crossing or touching, and none that was there gets deeper; a crossing that ends exactly on the sides of the triangles counts. No triangle folded onto a neighbour or without height, unless it was before.
+- At least 0.8 mm of material straight behind every point, up to the very edge of the new skin. Allowed is old skin that was already nearer than that, and no more than 0.06 mm nearer now, or that stood at the limit and moved by 0.005 mm at most; and a true edge or corner, where every solid is thin. That is one where the two faces really meet at one edge near the place, now or before the new edge was rounded, or both reach the joint there. A side between them, however low, makes it a wall; only a corner blunter than about 53 degrees may be rounded or cut off.
+- Full air everywhere further than 3 mm from the joint. A triangle that reaches over that line is divided only where something is too near; the last pieces on the line count whole. Besides, every contact must come free somewhere.
+- No more than 1.2 mm for the thing and 2 mm for any point (`movedMm`). The points of the new skin are measured from the taut fill of the cut.
+
+It refuses in plain words, and `at` of the error names one place where it is too thin or runs into something. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.
+
+Open for review - raised folds end at the fill instead of running on under the thing. Worker integration, UI, undo, replay and physical validation remain open. Existing plans do not invoke this tool.
+
 ## Go over the parts (2026-12-26)
 
 Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
