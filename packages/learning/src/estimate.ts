@@ -11,7 +11,7 @@
  * learned is used only while these guesses were nearer to what the person kept than the rule was.
  * The same decisions always give the same result.
  */
-import type { Decision, Value } from './record';
+import { canBeSet, type Decision, type Value } from './record';
 
 export const learnDefaults = {
   /** The rule counts as this many decisions. */
@@ -103,7 +103,7 @@ function guess(from: readonly NumberDecision[], rule: number, step: number): num
 
 /** What to start with in this situation, where the fixed rule gives `rule`. `decisions`: oldest first, of any kind. */
 export function learn(decisions: readonly Decision[], setting: Setting, situation: Decision['situation'], rule: number): Learned {
-  const { about, min, max, step } = setting, all = decisions.filter((d) => d.about === about).filter(isNumber);
+  const { about, min, max, step } = setting, all = decisions.filter((d) => d.about === about && canBeSet(about, d.kept)).filter(isNumber);
   const mine = counting(all, situation, step), enough = weightOf(mine, step) >= learnDefaults.atLeast;
   const set = mine.filter((d) => !isLeftAlone(d, step));
   const nothing: Learned = { value: rule, learned: false, from: mine.length, enough, usually: mine.length ? steadyMean((set.length ? set : mine).map((d) => d.kept), step) : null, test: null };

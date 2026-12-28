@@ -50,6 +50,7 @@ import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
 import { Phone, ToPhone, usePhone } from './phone/Phone';
+import './state/printPhotos';
 
 // Button-based radio groups need the same arrow keys as native radio inputs.
 // Handle these before a dialog or a modelling shortcut can consume the key.
