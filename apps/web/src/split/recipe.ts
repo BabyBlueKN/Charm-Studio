@@ -297,6 +297,8 @@ export type CutStep = (FreeStep | TouchStep | SculptStep | RejoinStep | Straight
   made?: number[];
   /** After the last step of a plan that was cut: the number and the colour of each part there is then. Missing in recipes from before 2026-12-27, whose parts are numbered in the order they were made. */
   looks?: PartLooks;
+  /** One step for the person together with the one before it, as the cuts of a plan are: Undo takes back all of them. Missing in recipes from before 2026-12-28, where each cut of a plan is a step. */
+  withLast?: true;
 };
 /** The numbers and colours of parts, by their names. `version`: how they are written, 1 since 2026-12-27. */
 export interface PartLooks { version: 1; parts: Record<string, { number: number; tint?: string }> }
@@ -348,7 +350,7 @@ export interface Recipe { version: 1 | 2 | 3; checked?: number; tallMm: number; 
 /** What a model with these steps looks like, in a few letters: the same after a reload, and whatever its pegs, names and measured volumes are. How the colours of its parts are cleaned counts, and which filaments it is painted with: the 3D Editor shows them so. */
 export function stampOf({ tallMm, turns, pose, cuts, clean, paint }: Pick<Recipe, 'tallMm' | 'turns' | 'pose' | 'cuts' | 'clean' | 'paint'>): string {
   const raw = JSON.parse(JSON.stringify({ version: recipeVersion(undefined, pose), tallMm, turns, pose, cuts, names: {} })) as Recipe, r = readRecipe(raw) ?? raw;
-  const inOrder = (_: string, v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'made' && k !== 'looks').sort(([x], [y]) => (x < y ? -1 : 1))) : v);
+  const inOrder = (_: string, v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'made' && k !== 'looks' && k !== 'withLast').sort(([x], [y]) => (x < y ? -1 : 1))) : v);
   const text = JSON.stringify([r.tallMm, r.turns, r.pose ?? null, r.cuts, ...(cuts.length && (clean?.on || clean?.one.length) ? [clean] : []), ...(paint?.on ? [{ paint: tidyPaint(paint) }] : [])], inOrder);
   let a = 0x811c9dc5, b = 5381;
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
@@ -561,7 +563,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   // What a step made is only there to compare with: one that cannot be read is left out, as if the step had none, and the cuts stay.
   const sound = (made: unknown): boolean => Array.isArray(made) && made.length > 0 && made.length <= 10000 && made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
   const plain = r.cuts.map((kept) => {
-    const { looks: raw, ...bare } = kept, looks = readLooks(raw), c = ('looks' in kept ? { ...bare, ...(looks && { looks }) } : kept) as CutStep;
+    const { looks: raw, withLast, ...bare } = kept, looks = readLooks(raw), c = ('looks' in kept || 'withLast' in kept ? { ...bare, ...(withLast === true && { withLast }), ...(looks && { looks }) } : kept) as CutStep;
     if (!('made' in c) || sound(c.made)) return c;
     const { made: _bad, ...rest } = c;
     return rest as CutStep;

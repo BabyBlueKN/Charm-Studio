@@ -70,7 +70,9 @@ more filaments than a design may have, the model comes beside it. Rolls at home 
 change: the Editor shows them the next time something else does.
 
 **Undo.** Each tab has its own steps. What comes from the Splitter is one step in the Editor, so Undo there brings the parts from before
-back. A size that comes from the Editor is like a size typed in the Splitter: its steps start there.
+back. A size that comes from the Editor is like a size typed in the Splitter: its steps start there. In the Splitter all cuts of one plan are one
+step, with what was made smooth for it: one Undo, one Redo, also when the model is opened again (`withLast` in the recipe), so half a plan is never
+stored or handed on. When only a part of a plan can be made again, that part is one step too, and the cuts that wait go and come back with it. A plan kept before 2026-12-28 has no such mark, and there Undo still takes back one cut at a time once it is opened again.
 
 **After a reload.** The design that was on screen is opened as it was last stored, in its snapshot or in My designs (`state/startUp.ts`,
 `state/newest.ts`; also for a normal start and for a design brought back after a crash). The rules, so that no work is lost without a word:
@@ -83,7 +85,9 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
   from another device, never gets the link into a snapshot of an earlier state. An entry that moved apart remembers which one it was, for a
   snapshot that could not be told any more.
 - **A copied browser tab** starts with the state of the original and a link marked `copy`, under an id that no entry has yet. Unchanged, it
-  shows its own state, whatever the original did since. Its first change, or being set aside, makes a design of its own.
+  shows its own state, whatever the original did since. Its first change, or being set aside, makes a design of its own. It remembers which entry
+  it was copied from (`of`): when that was deleted since, an unchanged copy does not bring it back. A copy made while the original had changes that
+  were not in My designs yet cannot know that, and is kept as a design of its own.
 - **Nothing twice.** Before something is kept beside another design, an entry with the very same contents is used instead.
 - **Not stored is said.** A change counts as stored only after a write that succeeded. When the storage is full, a copy goes to the small store of
   the browser, My designs is still tried, and a message with "Save a file" stays until a write succeeds. If even the small store is full, the
@@ -97,9 +101,15 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
 - **Nothing is deleted while the app starts.** Closing or reloading before the design is back leaves everything that is stored as it is.
 - **Deleted stays deleted.** A snapshot with nothing that My designs did not have is not opened in a new window when its design was deleted since. A
   window that still showed it goes on showing it, and it goes back into My designs only with a change, also when its tab is closed. Only the
-  version the person saw is deleted, here and in the folder: one that was kept since stays, and that is said.
+  version the person saw is deleted, here and in the folder: one that was kept since stays, and that is said. A design that is still on its way from
+  the folder when it is deleted does not come back with it.
+- **What a full storage left behind is offered.** A change that My designs did not take is offered by the next window, also when another tab was on
+  screen, and nothing is written over it before that.
 - **Asked only for a reason.** The browser asks before closing when something is in no store: a tab whose state differs from the one that is
-  stored, or a model in the 3D Splitter whose steps, size or protected places differ from those that were kept last. An Undo counts too.
+  stored, or a model in the 3D Splitter whose steps, size or protected places differ from those that were kept last. An Undo counts too, and while
+  a step is being written neither it nor the one before counts as stored.
+- **The folder on the computer never holds things up.** Every question to it ends when nothing goes or comes for 10 seconds; something large that
+  goes or comes slowly goes on (`state/sharedAsk.ts`). A design that comes from there takes a place only while that is as it was when it was asked for.
 - **Another device.** At the start the folder on the computer is asked first, for at most 1.5 seconds; after that only what is here is read. When it answers later with something newer,
   a message offers it. What is on screen is never replaced by itself.
 
