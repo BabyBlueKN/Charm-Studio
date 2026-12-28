@@ -5,10 +5,10 @@ import { caller, readJson } from './mcpBridge.ts';
 import { isSplitTool, LIMITS } from './src/ai/splitContract.ts';
 
 /**
- * Between an assistant and the 3D Splitter in the browser: the browser waits for the next request, the assistant waits for the answer.
+ * Between an assistant and the 3D Splitter in the browser, or the Inventory with its own tools (`known`): the browser waits for the next request, the assistant waits for the answer.
  * One window, one request at a time. It only passes things on: the browser checks and does them. Nothing is kept.
  */
-export function splitterBridge(pairing: string, client: string, { answerMs = LIMITS.answerMs + 15_000, holdMs = 300_000, comeBackMs = 3000 } = {}): Connect.NextHandleFunction {
+export function splitterBridge(pairing: string, client: string, { answerMs = LIMITS.answerMs + 15_000, holdMs = 300_000, comeBackMs = 3000, known = isSplitTool as (name: unknown) => boolean } = {}): Connect.NextHandleFunction {
   let window: ServerResponse | null = null, job: { id: string; done(answer: unknown): void } | null = null, arrived: (() => void) | null = null;
   return async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -33,7 +33,7 @@ export function splitterBridge(pairing: string, client: string, { answerMs = LIM
         arrived?.();
         return;
       }
-      if (!isSplitTool(data['name'])) return end(400);
+      if (!known(data['name'])) return end(400);
       if (job) return end(429);
       const id = randomUUID();
       let answered!: (a: unknown) => void;

@@ -8,6 +8,7 @@ import type { Made, MadeFile } from '../printing/madeFiles';
 import { slicerThere, sliceProject, type SliceProblem, type SliceState, type SliceTools } from '../printing/sliceClient';
 import type { LookPart } from '../printing/lookFor';
 import type { ShownPlate, Thrown } from '../printing/shownLayers';
+import type { ModelState } from '../split/model';
 
 /** What the layers would be of, now. */
 export interface LayersSource {
@@ -40,6 +41,8 @@ interface LayersState {
 export type LayersEnd = 'done' | 'stopped' | 'nothing' | 'not-there' | SliceProblem;
 const NOTHING: Pick<LayersState, 'run' | 'kept' | 'problem' | 'open' | 'ask' | 'unchecked'> = { run: null, kept: null, problem: null, open: false, ask: null, unchecked: null };
 export const useLayers = create<LayersState>(() => ({ there: null, ...NOTHING }));
+/** What of a split model its layers are made from. The colours of the parts too: one can change where the filaments stay the same. */
+export const slicedOf = (s: Pick<ModelState, 'now' | 'pegs' | 'hollow' | 'lay' | 'names' | 'name' | 'tidyColours'>): readonly unknown[] => [s.now, s.pegs, s.hollow, s.lay, s.names, s.name, s.tidyColours];
 export const sameOf = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Asked again whenever the page is opened: Bambu Studio may have come or gone. */

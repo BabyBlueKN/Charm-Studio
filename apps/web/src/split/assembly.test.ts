@@ -137,3 +137,11 @@ describe('where a connector leans', () => {
     expect([...slantedWays(ways, [{ between: ['a', 'b'] }, ...hangs])]).toEqual([...ways]);
   });
 });
+
+it('what a deleted part held is not put together: only a cut without one says how to line it up', () => {
+  const two = [body, eyeL].map((k) => parts.find((p) => p.key === k)!), kept = make([], two), gone = make([], two, [...cuts, { part: head, drop: true }]);
+  expect(kept.steps.flat().map((j) => [j.sure, j.apart])).toEqual([[false, undefined]]);
+  expect(gone.steps.flat().map((j) => [j.sure, j.apart])).toEqual([[false, true]]);
+  // Where two still touch nothing changes.
+  expect(make(meetings, parts.filter((p) => p.key !== eyeL), [...cuts, { part: eyeL, drop: true }]).steps.flat().some((j) => j.apart)).toBe(false);
+});

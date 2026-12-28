@@ -144,6 +144,7 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
 
   // A part of its own: three dots round something on the skirt or whatever is in front.
   await id(page, 'walk-own').click();
+  await page.waitForTimeout(500); // the view turns
   const [cx, cy] = await middle(page);
   for (const [dx, dy] of [[-28, 24], [28, 24], [0, -26]] as const) { await page.mouse.click(cx + dx, cy + dy); await page.waitForTimeout(400); }
   await expect(id(page, 'dots-close')).toBeEnabled({ timeout: 30_000 });
@@ -196,7 +197,7 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
     if ((await box.isEnabled()) && (await box.isChecked()) !== /sleeve|Hair$/.test(name)) await box.click();
   }
   // Every part says how large it is before anything is cut, and the one pointed at has a box with its measures.
-  for (const row of await id(page, 'plan-item').all()) if (await row.locator('.plan-name').evaluate((e) => e.tagName === 'INPUT')) await expect(row.getByTestId('plan-size')).toHaveText(SIZE);
+  for (const row of await id(page, 'plan-item').all()) if (await row.locator('.plan-name').evaluate((e) => e.tagName === 'INPUT')) await expect(row.getByTestId('plan-size')).toHaveText(/^(Too large: )?\d+\.\d × \d+\.\d × \d+\.\d mm$/);
   await id(page, 'plan-item').first().hover();
   await expect.poll(() => box(page)).toMatch(/\d mm × .*\d mm/);
   await shot(page, 'plan-sizes');

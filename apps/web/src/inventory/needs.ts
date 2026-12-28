@@ -2,7 +2,6 @@
  * Whether what is at home is enough for a print (W-71): the grams each filament has to give against the grams left, less what saved prints
  * that wait still take. Pure. The rule and its words are in docs/design/INVENTORY.md, "The counter".
  */
-import { ROLLS_MAX } from '../printing/ownedLimits';
 import { gramsLeft, withLeft, type Filament } from './filaments';
 
 /** A filament as a file has it: also one that the catalogue does not know. */
@@ -28,7 +27,7 @@ export function lessGrams(f: Filament, grams: number): Filament {
   return { ...f, rolls, left: left === rolls * f.grams ? null : left };
 }
 /** What was taken off by mistake comes back. */
-export const moreGrams = (f: Filament, grams: number): Filament => withLeft({ ...f, rolls: Math.min(f.rolls, ROLLS_MAX) }, gramsLeft(f) + grams);
+export const moreGrams = (f: Filament, grams: number): Filament => withLeft(f, gramsLeft(f) + grams);
 
 /** `tight`: it is enough only if the estimate is right. */
 export type Lasts = 'enough' | 'tight' | 'second' | 'short';

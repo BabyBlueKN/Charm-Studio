@@ -1,6 +1,7 @@
 import { decorateSpool, type SpoolPattern } from './spool';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
 import { distanceFor, halfHeightAt } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -284,6 +285,7 @@ export class Viewport {
   /** The camera in use: with perspective, or flat (`setFlat`). */
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.depthCamera;
   readonly controls: OrbitControls;
+  private readonly stopLaying: () => void;
   readonly gizmo: TransformControls;
   private readonly pivot = new THREE.Object3D();
   private readonly objects = new THREE.Group();
@@ -427,6 +429,8 @@ export class Viewport {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.requestRender());
     this.controls.addEventListener('start', () => { this.turn = null; });
+    // The flat view zooms in even steps by itself.
+    this.stopLaying = beforeMoving(container, this.renderer.domElement, [1], (at) => this.layTurn(at));
 
     this.scene.add(this.pivot);
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
@@ -1737,6 +1741,20 @@ export class Viewport {
     return hit ? this.pickHit(hit) : null;
   }
 
+  /** The view turns round a point as deep as what is under the pointer, so that zooming and moving stay as quick from close by. */
+  private layTurn([x, y]: readonly [number, number]): void {
+    if (this.flat) return;
+    const camera = this.camera as THREE.PerspectiveCamera, meshes = this.targets(true, null, null).filter((m) => m.visible), box = new THREE.Box3();
+    for (const m of meshes) { m.updateWorldMatrix(true, false); const b = m.geometry.boundingBox; if (b) box.union(b.clone().applyMatrix4(m.matrixWorld)); }
+    turnRoundDepth(camera, this.controls, depthToTurn(camera, box, () => {
+      const el = this.renderer.domElement;
+      this.raycaster.setFromCamera(new THREE.Vector2((2 * x) / el.clientWidth - 1, 1 - (2 * y) / el.clientHeight), camera);
+      (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+      const hit = this.raycaster.intersectObjects(meshes, false)[0];
+      return hit ? depthOf(camera, hit.point) : Infinity;
+    }));
+  }
+
   /** Every surface along the view ray, nearest first, the far sides and undersides too. */
   pickAll(ev: { clientX: number; clientY: number }, only: string | null = null, except: string | null = null): PickHit[] {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
@@ -1913,6 +1931,41 @@ export class Viewport {
   lookFrom(direction: Vec3, animate = true): void {
     this.turn = cubeTurn(this.camera.position.clone().sub(this.controls.target), [...direction], performance.now(), animate ? undefined : 0);
     this.stepTurn();
+  }
+
+  /** The same by the name both 3D views have. */
+  lookTo(direction: Vec3, animate = true): void { this.lookFrom(direction, animate); }
+
+  /** Small square pictures of the parts alone, from these sides; the view stays as it is. Empty without parts. */
+  sidePictures(ways: readonly Vec3[], size: number): string[] {
+    const boxes = this.objects.children.filter((o) => o.visible).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty());
+    if (!boxes.length || this.pictureOn) return [];
+    const box = boxes.reduce((a, b) => a.union(b), new THREE.Box3()), { center, radius } = box.getBoundingSphere(new THREE.Sphere());
+    const eye = new THREE.PerspectiveCamera(35, 1, radius / 50, radius * 20), canvas = this.renderer.domElement, light = this.headLight.parent;
+    const helpers = [this.overlays, this.plate, this.workplaneGrid, this.gizmo.getHelper(), this.cookies].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const px = Math.min(canvas.width, canvas.height), c = document.createElement('canvas');
+    c.width = c.height = size;
+    eye.up.set(0, 0, 1);
+    eye.add(this.headLight);
+    this.scene.add(eye);
+    for (const o of helpers) o.visible = false;
+    this.renderer.setViewport(0, 0, px / this.renderer.getPixelRatio(), px / this.renderer.getPixelRatio());
+    try {
+      return ways.map((way) => {
+        eye.position.copy(center).addScaledVector(new THREE.Vector3(...way).normalize(), (radius * 1.02) / Math.sin(THREE.MathUtils.degToRad(eye.fov / 2)));
+        eye.lookAt(center);
+        this.renderer.render(this.scene, eye);
+        c.getContext('2d')!.drawImage(canvas, 0, canvas.height - px, px, px, 0, 0, size, size);
+        return c.toDataURL('image/jpeg', 0.8);
+      });
+    } finally {
+      for (const o of helpers) o.visible = true;
+      eye.removeFromParent();
+      light?.add(this.headLight);
+      const at = this.renderer.getSize(new THREE.Vector2());
+      this.renderer.setViewport(0, 0, at.x, at.y);
+      this.requestRender();
+    }
   }
 
   /** Turn the view by a drag on the view cube, in pixels. */
@@ -2106,6 +2159,7 @@ export class Viewport {
     window.removeEventListener('keydown', this.onGizmoKey, true);
     window.removeEventListener('keyup', this.onGizmoKey, true);
     this.gizmo.dispose();
+    this.stopLaying();
     this.controls.dispose();
     disposeObject(this.plate);
     disposeObject(this.overlays);

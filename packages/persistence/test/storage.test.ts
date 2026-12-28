@@ -4,9 +4,10 @@
  * fallback used where Web Locks are missing.
  */
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, type ProfileRegion, type Project, CURRENT_SCHEMA_VERSION } from '@charm-studio/document';
-import { ProjectStorage } from '../src/index';
+import { hasMore, ProjectStorage, stepOf } from '../src/index';
 
 class MemStorage {
   private m = new Map<string, string>();
@@ -115,7 +116,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       const at = (await live.saveNow(projectWithBox(44)))!;
       const other = open('O', name);
       await other.beginSession();
-      expect(await other.discard('L', at)).toBe(false);
+      expect(await other.discard((await live.loadAutosave())!)).toBe(false);
       expect(await other.adopt({ sessionId: 'L', savedAt: at, name: 'x', project: projectWithBox(44) })).toBe(false);
       expect(width((await live.loadAutosave())!.project)).toBe(44);
     });
@@ -173,7 +174,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       await new Promise((r) => setTimeout(r, 5));
       await dead.saveNow(projectWithBox(67)); // a newer version of the record appears
       expect(await me.adopt(rec)).toBe(false);
-      expect(await me.discard('P', rec.savedAt)).toBe(false);
+      expect(await me.discard(rec)).toBe(false);
       expect(width((await open('R', name).beginSession())!.project)).toBe(67);
     });
 
@@ -201,6 +202,8 @@ describe('the last change before a page closes', () => {
     vi.stubGlobal('sessionStorage', new MemStorage());
   });
   afterEach(() => vi.unstubAllGlobals());
+  /** The lock of a page that ended is free a moment later. Before that, a second page with its session is a copied tab. */
+  const released = (): Promise<void> => new Promise((done) => { setTimeout(done, 20); });
   /** Close with a change that is in no snapshot yet, and lose the database write, as browsers may. */
   const closeLosingTheWrite = async (name: string, sid: string, saved: number, last: number) => {
     const s = new ProjectStorage({ sessionId: sid, dbName: name });
@@ -221,11 +224,64 @@ describe('the last change before a page closes', () => {
     await s.saveNow(p);
     await s.setKept(link, p.id);
     s.dispose();
-    expect((await new ProjectStorage({ sessionId: 'L', dbName: name }).loadAutosave())!.kept).toEqual(link);
+    await released();
+    const again = new ProjectStorage({ sessionId: 'L', dbName: name });
+    expect((await again.loadAutosave())!.kept).toEqual(link);
+    again.dispose();
+    await released();
     await closeLosingTheWrite(name, 'L', 10, 20);
+    await released();
     const back = new ProjectStorage({ sessionId: 'L', dbName: name });
     expect(width((await back.loadAutosave())!.project)).toBe(20);
     expect(localStorage.getItem('web-cad:last:L')).toBeNull();
+    back.dispose();
+  });
+
+  it('is one design, not two, when both writes of the closing page arrived, also from before there were steps', async () => {
+    for (const steps of [true, false]) {
+      const name = dbName(), s = new ProjectStorage({ sessionId: 'B', dbName: name }), p = projectWithBox(30), link = { id: 'd', version: 'v' };
+      await s.beginSession();
+      await s.saveNow(p);
+      const db = await openDB(name), { step, tick, ...plain } = await db.get('autosave', 'B') as Record<string, unknown>, r = steps ? { ...plain, step, tick } : plain;
+      await db.put('autosave', { ...r, kept: link });
+      db.close();
+      s.dispose();
+      await new Promise((r) => setTimeout(r, 20)); // its lock is free
+      localStorage.setItem('web-cad:last:B', JSON.stringify({ ...r, savedAt: new Date(Date.now() + 5).toISOString(), clean: true }));
+      const back = new ProjectStorage({ sessionId: 'B', dbName: name });
+      expect(await back.beginSession()).toBeNull();
+      expect((await back.loadAutosave())!.kept).toEqual(link);
+      expect(localStorage.getItem('web-cad:last:B')).toBeNull();
+      back.dispose();
+      const after = await openDB(name);
+      expect(await after.count('autosave')).toBe(1);
+      after.close();
+    }
+  });
+
+  it('comes back when its snapshot was still being written', async () => {
+    const name = dbName(), s = new ProjectStorage({ sessionId: 'W', dbName: name });
+    await s.beginSession();
+    // The write that is on its way never arrives, nor does the last one.
+    Object.assign(s, { dbp: new Promise(() => undefined), ready: null });
+    void s.saveNow(projectWithBox(40));
+    s.endSession(projectWithBox(40));
+    s.dispose();
+    const back = new ProjectStorage({ sessionId: 'W', dbName: name });
+    expect(width((await back.loadAutosave())!.project)).toBe(40);
+    back.dispose();
+  });
+
+  it('comes back after a reload while the page of before is still closing', async () => {
+    const name = dbName(), s = new ProjectStorage({ sessionId: 'R', dbName: name });
+    await s.beginSession();
+    await s.saveNow(projectWithBox(50));
+    const type = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' }] as unknown as PerformanceEntryList);
+    const back = new ProjectStorage({ sessionId: 'R', dbName: name }), started = back.loadAutosave();
+    setTimeout(() => s.dispose(), 200);
+    expect(width((await started)!.project)).toBe(50);
+    expect(back.sessionId).toBe('R');
+    type.mockRestore();
     back.dispose();
   });
 
@@ -257,7 +313,11 @@ describe('duplicated tab (round 2, critical)', () => {
     const duplicate = new ProjectStorage({ sessionId: 'T', dbName: name }); // inherited sessionStorage
     await duplicate.beginSession();
     expect(duplicate.sessionId).not.toBe('T');
-    expect(width((await duplicate.loadAutosave())!.project)).toBe(88); // starts as a copy
+    const copy = (await duplicate.loadAutosave())!;
+    expect(width(copy.project)).toBe(88); // starts as a copy
+    // All of it is with the original, and its entry is not that of the original.
+    expect(copy.kept).toMatchObject({ copy: true, version: '' });
+    expect(hasMore(copy)).toBe('no');
     await duplicate.saveNow(projectWithBox(99));
     expect(width((await original.loadAutosave())!.project)).toBe(88); // the original is untouched
     duplicate.endSession(projectWithBox(99));
@@ -265,5 +325,96 @@ describe('duplicated tab (round 2, critical)', () => {
     expect(await new ProjectStorage({ sessionId: 'U', dbName: name }).discard('T')).toBe(false);
     original.dispose();
     duplicate.dispose();
+  });
+});
+
+describe('one exact record, whatever else its window left', () => {
+  const put = IDBObjectStore.prototype.put, all: ProjectStorage[] = [];
+  const open = (sessionId: string, name: string, results?: { clear(): Promise<void> }): ProjectStorage => { const s = new ProjectStorage({ sessionId, dbName: name, ...(results && { results }) }); all.push(s); return s; };
+  /** So many writes to the database find no room. */
+  const noRoom = (times: number): void => {
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<typeof put>) { if (times-- > 0) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); };
+  };
+  beforeEach(() => { vi.stubGlobal('localStorage', new MemStorage()); vi.stubGlobal('sessionStorage', new MemStorage()); });
+  afterEach(() => { IDBObjectStore.prototype.put = put; for (const s of all.splice(0)) s.dispose(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+  /** A window that left A in the database and B, for which there was no room, in the small store. */
+  const twoOf = async (name: string, clean: boolean): Promise<[Project, Project]> => {
+    const w = open('W', name), a = projectWithBox(11), b = projectWithBox(22);
+    await w.beginSession();
+    await w.saveNow(a, clean);
+    await new Promise((r) => setTimeout(r, 5)); // so that B is the later one
+    noRoom(Infinity);
+    await w.saveNow(b);
+    w.dispose();
+    return [a, b];
+  };
+  it('declining one design of a window leaves the other, also when both are of the same moment', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const name = dbName(), [a] = await twoOf(name, true), me = open('ME', name), offered = (await me.beginSession())!;
+    expect(width(offered.project)).toBe(22);
+    expect(await me.discard(offered)).toBe(true);
+    expect((await me.leftovers()).map((r) => r.project.id)).toEqual([a.id]);
+  });
+  it('the second of two crashed designs is still there to offer once the first is taken', async () => {
+    const name = dbName(), [a, b] = await twoOf(name, false), me = open('ME', name), offered = (await me.beginSession())!;
+    const other = offered.project.id === a.id ? b : a;
+    expect(await me.adopt(offered)).toBe(true);
+    expect((await me.leftovers()).map((r) => r.project.id)).toEqual([other.id]);
+  });
+  it.each(['database', 'small store'] as const)('a write that had to wait for room does not go over a later one (%s)', async (where) => {
+    const name = dbName();
+    let room: (() => void) | null = null;
+    const s = open('W', name, { clear: () => new Promise<void>((go) => { room = go; }) }), older = projectWithBox(11), newer = { ...projectWithBox(22), id: older.id };
+    await s.beginSession();
+    noRoom(1);
+    const late = s.saveNow(older);
+    await vi.waitFor(() => expect(room).not.toBeNull());
+    if (where === 'small store') expect(s.backUp(newer)).toBe(true); else await s.saveNow(newer);
+    if (where === 'small store') noRoom(Infinity);
+    room!();
+    await late;
+    s.dispose();
+    await new Promise((r) => setTimeout(r, 5)); // its lock is let go
+    IDBObjectStore.prototype.put = put;
+    expect(width((await open('W', name).loadAutosave())!.project)).toBe(22);
+  });
+  it.each([true, false])('a write that had to wait stores nothing when a later state is in My designs (%s), else that later one', async (kept) => {
+    const name = dbName();
+    let room: (() => void) | null = null;
+    const s = open('W', name, { clear: () => new Promise<void>((go) => { room = go; }) }), first = projectWithBox(11), later = { ...projectWithBox(22), id: first.id }, other = projectWithBox(33);
+    await s.beginSession();
+    noRoom(1);
+    const late = s.saveNow(first);
+    await vi.waitFor(() => expect(room).not.toBeNull());
+    s.scheduleAutosave(later, 60_000);
+    if (kept) await s.markKept({ id: 'D', version: '2', step: stepOf(later) }, later.id);
+    s.cancelAutosave();
+    await s.saveNow(other);
+    room!();
+    await late;
+    s.dispose();
+    await new Promise((r) => setTimeout(r, 5));
+    const again = open('X', name);
+    expect((await again.leftovers()).filter((r) => r.project.id === first.id).map((r) => width(r.project))).toEqual(kept ? [] : [22]);
+    expect((await open('W', name).loadAutosave())!.project.id).toBe(other.id);
+  });
+  it('nor does one of a design that was left meanwhile, and it is not lost', async () => {
+    const name = dbName();
+    let room: (() => void) | null = null;
+    const s = open('W', name, { clear: () => new Promise<void>((go) => { room = go; }) }), older = projectWithBox(11), newer = projectWithBox(22);
+    await s.beginSession();
+    noRoom(1);
+    const late = s.saveNow(older);
+    await vi.waitFor(() => expect(room).not.toBeNull());
+    await s.saveNow(newer);
+    room!();
+    await late;
+    s.dispose();
+    await new Promise((r) => setTimeout(r, 5)); // its lock is let go
+    const again = open('W', name);
+    const back = (await again.loadAutosave())!;
+    expect(back.project.id).toBe(newer.id);
+    again.took(back);
+    expect((await again.leftovers()).map((r) => r.project.id)).toEqual([older.id]);
   });
 });

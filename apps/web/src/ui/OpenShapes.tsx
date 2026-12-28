@@ -1,6 +1,7 @@
 import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
+import { openedFrom } from '../state/sharedModel';
 import { openExactShapes, openProjectFile, openShapes } from '../state/actions';
 import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
@@ -28,6 +29,8 @@ export function OpenShapes() {
   const worker = useRef<Worker | null>(null);
   const [preview, show] = useState<Preview>();
   const [unit, choose] = useState(1);
+  /** The size that was chosen, for the file that is being opened. */
+  const taken = useRef(1), repaired = useRef(false);
   /** Use the print settings of the file, and which of its code. Off until the user says so. */
   const [use, setUse] = useState(false);
   const [code, setCode] = useState<ReadonlySet<string>>(new Set());
@@ -84,6 +87,8 @@ export function OpenShapes() {
           if (data.preview.followup) dialog.current?.showModal();
         } else if ('project' in data) {
           dialog.current?.close();
+          // Colours that came from files beside it, and what was repaired, are only in the design: the 3D Splitter must not get the file as it was.
+          if (!companions.length && !repaired.current) openedFrom(data.project, file, taken.current);
           openShapes(data.project);
           epoch = docStore.loadEpoch;
           if (!pending) stop();
@@ -136,6 +141,8 @@ export function OpenShapes() {
   }, []);
   function open(fix: boolean) {
     show(undefined);
+    taken.current = unit;
+    repaired.current = fix;
     worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
   const L = useLengths(), plate = usePlate();
@@ -150,7 +157,7 @@ export function OpenShapes() {
       {ask && <div className="shape-height">
         <NumberField label={size[2] > 0 ? 'Height' : 'Longest side'} value={Number(side.toFixed(3))} min={0.1} max={splitterDefaults.heightRangeMm[1]} step={5} testId="shape-height"
           onCommit={(v) => choose(v / (side / unit))} />
-        <span data-testid="shape-in-file">In the file: {preview.unitMm === null ? `${Number((side / unit).toPrecision(6))}, no unit` : L.len(side / unit * preview.unitMm, 2)}</span>
+        <span data-testid="shape-in-file">{preview.guess && preview.unitMm !== null ? 'We chose this size. Change it here.' : <>In the file: {preview.unitMm === null ? `${Number((side / unit).toPrecision(6))}, no unit` : L.len(side / unit * preview.unitMm, 2)}</>}</span>
       </div>}
       {preview.unitMm === null && <div className="shape-units">
         <span>Read it as</span>

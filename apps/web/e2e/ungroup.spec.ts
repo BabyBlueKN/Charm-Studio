@@ -22,7 +22,8 @@ test.afterEach(() => expect(errors).toEqual([]));
 /** Two lines that cross at (-10, 0), and a ring round a dot at (10, 0). */
 async function setup(page: Page, mode: 'deboss' | 'emboss' = 'deboss'): Promise<string> {
   await page.goto('/');
-  await expect(page.getByTestId('kernel-status')).toContainText('ready', { timeout: 60_000 });
+  // Not by its words: "Getting ready…" has them too, and what comes after is "Ready".
+  await expect(page.getByTestId('kernel-status')).toHaveClass(/kernel-ready/, { timeout: 60_000 });
   const id = await page.evaluate(async (mode) => {
     const cs = (window as unknown as W).__charmStudio;
     const circle = (r: number) => Array.from({ length: 48 }, (_, i) => [10 + r * Math.cos((i * Math.PI) / 24), r * Math.sin((i * Math.PI) / 24)]);

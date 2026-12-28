@@ -11,6 +11,12 @@ import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventor
 import { jobOf, JOBS, type Job } from '../apps/web/src/inventory/jobs';
 import { readSent, toSend } from '../apps/web/src/inventory/table';
 import { readShapesFile } from '../apps/web/src/state/shapesFile';
+/** Before a file gets its name: may do something, and refuse as Windows does while another program holds the file. */
+const naming = vi.hoisted(() => ({ before: null as null | ((to: string) => void) }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return { ...real, rename: async (from: string, to: string) => { naming.before?.(to); return real.rename(from, to); } };
+});
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
 
@@ -31,6 +37,7 @@ beforeEach(() => {
   folder = join(root, 'Charm Studio');
 });
 afterEach(async () => {
+  naming.before = null;
   for (const s of servers) { s.closeAllConnections(); await new Promise((done) => { s.close(done); }); }
   servers = [];
   rmSync(root, { recursive: true, force: true });
@@ -39,6 +46,17 @@ const files = () => readdirSync(folder).filter((f) => f !== 'deleted').sort();
 const gone = () => readdirSync(join(folder, 'deleted'));
 
 describe('the folder', () => {
+  it('a design that is deleted while a save of it waits for its file is a conflict: the save does not decide that it comes back', async () => {
+    const f = await DesignFolder.open(folder), file = join(folder, `${A}.wcad`);
+    await f.save(card(), null, design());
+    let once = true;
+    naming.before = (to) => { if (!once || to !== file) return; once = false; rmSync(file); throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+    await expect(f.save(card({ version: V2 }), V1, design(20))).rejects.toEqual(word('changed'));
+    expect(files()).toEqual([]);
+    // The app asks once more, now knowing that it is gone: what was made since is kept.
+    await f.save(card({ version: V2 }), V1, design(20));
+    expect(files()).toEqual([`${A}.wcad`]);
+  });
   it('saves a design as a file the app opens, lists it, gives it back and replaces the version that is named', async () => {
     const f = await DesignFolder.open(folder), picture = { kind: 'cookie', box: '0 0 10 10', size: 10, outline: 'M0 0L1 1Z', detail: '' };
     await f.save(card({ picture }), null, design());
@@ -529,6 +547,68 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
     expect(await inside(await DesignFolder.open(folder))).toEqual(['Plum 5', 'Sand 7', 'Sky 1']);
   });
 
+  it.each(['filaments', 'times'] as const)('a change by hand while the app still writes is seen, and nothing goes over it (right after %s)', async (after) => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000), own = f as unknown as { write: (id: string, name: string, ...a: unknown[]) => Promise<string> }, write = own.write.bind(f);
+    const written = at(after).slice(folder.length + 1);
+    let once = true;
+    own.write = async (id, name, ...a) => { const mark = await write(id, name, ...a); if (name === written && once) { once = false; byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000); } return mark; };
+    const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)]));
+    expect(once).toBe(false);
+    expect(await f.joinFilaments({ ...rolls([]), mark })).not.toHaveProperty('same');
+    await f.joinFilaments(rolls([roll('Mint', 1, T + 60_000)]));
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    expect(csv()).toContain('Plum,,,5');
+  });
+
+  /** The first try for this file is refused, and a person saves it before the next. */
+  const heldOnce = (file: string, change: () => void): (() => boolean) => {
+    let once = true;
+    naming.before = (to) => { if (!once || to !== file) return; once = false; change(); throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+    return () => !once;
+  };
+  it('a change by hand while the file was held is read first, not written over', async () => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000);
+    await f.joinFilaments(rolls([roll('Plum', 2)]));
+    const was = heldOnce(at('filaments'), () => byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000));
+    await f.joinFilaments(rolls([roll('Mint', 1, T + 60_000)]));
+    expect(was()).toBe(true);
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    expect(csv()).toContain('Plum,,,5');
+  });
+  it('nor is a design, or another list', async () => {
+    const f = await DesignFolder.open(folder), file = join(folder, `${A}.wcad`);
+    await f.save(card(), null, design());
+    const other = design(33), text = `{"card":${JSON.stringify(card({ version: V3 }))},\n${other.slice(1)}`, was = heldOnce(file, () => writeFileSync(file, text));
+    await expect(f.save(card({ version: V2 }), V1, design(20))).rejects.toEqual(word('changed'));
+    expect(was()).toBe(true);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    await f.joinPrints(toSend(JOBS, []) as unknown as Record<string, unknown>);
+    await f.joinFits(fits([fit()]));
+    const before = readFileSync(at('fits'), 'utf8'), again = heldOnce(at('fits'), () => { writeFileSync(at('fits'), `${before}\n\n`); });
+    await f.joinFits(fits([fit({ at: T + 1000 })]));
+    expect(again()).toBe(true);
+    expect(readFileSync(at('fits'), 'utf8')).not.toBe(before);
+  });
+
+  it('a change made by hand in the moment the folder has just written or read the file is seen, and not written over', async () => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000), inner = f as unknown as { write(id: string, ...more: unknown[]): Promise<unknown> }, own = inner.write.bind(f);
+    // Between the list and its times.
+    let then: (() => void) | null = null;
+    inner.write = (id, ...more) => { if (id === 'filaments-times') { then?.(); then = null; } return own(id, ...more); };
+    then = () => byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000);
+    await f.joinFilaments(rolls([roll('Plum', 2), roll('Mint')]));
+    expect(then).toBeNull();
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    // The same just after a change made by hand was read.
+    byHand(csv().replace('Mint,,,1', 'Mint,,,3'), T + 60_000);
+    then = () => byHand(csv().replace('Plum,,,5', 'Plum,,,8'), T + 70_000);
+    await f.filaments();
+    expect(then).toBeNull();
+    await f.joinFilaments(rolls([roll('Sand')]));
+    expect(await inside(f)).toEqual(['Mint 3', 'Plum 8', 'Sand 1']);
+    expect(csv()).toContain('Plum,,,8');
+  });
+
   it('a device that has seen it hears only that; nothing is written when nothing is new', async () => {
     const f = await DesignFolder.open(folder);
     const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)])), was = statSync(at('filaments')).mtimeMs;
@@ -624,11 +704,43 @@ describe('saved prints that wait (W-71)', () => {
   });
 });
 
+describe('what was learned in the folder (W-72)', () => {
+  const fact = (over: object = {}) => ({ about: 'print-minutes', of: 'e-1', when: T, app: '1.0.0', situation: { colours: 'one' }, usual: 10, proposed: 10, kept: 12, from: 'slice', by: 'd-pc', n: 1, ...over });
+  /** `seen`: up to which number this device has seen the entries of `d-pc`, on which all of them are made. */
+  const learned = (decisions: object[], seen = decisions.length) => ({ format: 'charm-studio-learned', version: 1, seen: seen ? { 'd-pc': seen } : {}, decisions });
+  it('is one small file of a fixed name, joined with what is there; what is forgotten on one device stays gone', async () => {
+    const f = await DesignFolder.open(folder);
+    expect([await f.learned(), files()]).toEqual([learned([]), []]);
+    const both = learned([fact(), fact({ of: 'e-2', n: 2 })]);
+    await f.joinLearned(both);
+    await f.joinLearned({ ...both, seen: { ...both.seen, 'd-phone': 5 }, decisions: [...both.decisions, fact({ by: 'd-phone', n: 5, when: T - 1, kept: 99 })] });
+    // Removed there; a device that was away still has it.
+    await f.joinLearned(learned([fact()], 2));
+    await f.joinLearned(both);
+    expect([files(), readdirSync(root)]).toEqual([['what-i-learned.json'], ['Charm Studio']]);
+    expect(await (await DesignFolder.open(folder)).learned()).toEqual({ ...learned([fact()]), seen: { 'd-pc': 2, 'd-phone': 5 } });
+    expect((await f.list()).designs).toEqual([]);
+  });
+  it('refuses what is no entry, a name or a path in one, a link in its place and a damaged file', async () => {
+    const f = await DesignFolder.open(folder), good = async () => f.joinLearned(learned([fact()]));
+    for (const bad of [null, [], {}, learned([fact({ about: '../../secret' })]), learned([fact({ situation: { model: 'My Figure.3mf' } })]), learned([fact({ from: 'guess' })]), { ...learned([]), seen: { 'C:\\x': 1 } }, learned([fact()], 0), learned([fact({ by: undefined })])]) expect(() => f.joinLearned(bad), JSON.stringify(bad)?.slice(0, 80)).toThrow('not-a-design');
+    expect(files()).toEqual([]);
+    writeFileSync(at('learned'), '{"format":"charm-studio-learned"');
+    await expect(good()).rejects.toEqual(word('broken'));
+    expect(readFileSync(at('learned'), 'utf8')).toBe('{"format":"charm-studio-learned"');
+    rmSync(at('learned'));
+    mkdirSync(join(root, 'outside'));
+    symlinkSync(join(root, 'outside'), at('learned'), 'junction');
+    await expect(good()).rejects.toEqual(word('broken'));
+    expect(readdirSync(join(root, 'outside'))).toEqual([]);
+  });
+});
+
 describe('who may ask for my filaments and my shapes', () => {
-  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints'], ['GET', '/fits'], ['POST', '/fits']] as const;
+  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints'], ['GET', '/fits'], ['POST', '/fits'], ['GET', '/learned'], ['POST', '/learned']] as const;
   const all = async (s: Awaited<ReturnType<typeof serve>>, over: Record<string, string | undefined>) => {
     const codes = [];
-    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
+    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/learned' ? { format: 'charm-studio-learned', version: 1, seen: { d: 1 }, decisions: [{ about: 'x', of: 'y', when: 1, app: '1.0.0', situation: {}, usual: 1, proposed: 1, kept: 1, by: 'd', n: 1 }] } : p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
     return codes;
   };
 
@@ -636,7 +748,7 @@ describe('who may ask for my filaments and my shapes', () => {
     const s = await serve({}, true, true);
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true,"lists":true}');
     expect(await all(s, {})).toEqual(paths.map(() => 200));
-    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json', 'saved-prints.json']);
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json', 'saved-prints.json', 'what-i-learned.json']);
     // The designs work beside them.
     expect((await s.save()).code).toBe(200);
   });

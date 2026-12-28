@@ -8,6 +8,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
+import type { Spared } from './keptDesk';
 import type { HealMark, MeshHealth, TriMesh } from '@charm-studio/mesh';
 // Not all of that package: what else is in it does not decide how a split comes out (`splitCode.ts`).
 import { ResultLibrary, sizeOf, sumOf } from '@charm-studio/persistence/results';
@@ -31,7 +32,9 @@ export interface Desk {
   fixed: WeakSet<Mesh>;
   planned: { get(mesh: Mesh): Mesh | undefined; set(mesh: Mesh, before: Mesh): unknown };
   /** Puts back what goes with a model whose colours were touched up (`wasTouched` in worker.ts). What a plan is made on is not kept: it is worked out when a plan asks for it. */
-  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes): Promise<void>;
+  touched(mesh: Mesh, from: Mesh, marks: readonly HealMark[], sizes: TouchSizes, protect?: Spared): Promise<void>;
+  /** Where the skin of a brushed model was before (`LookPlaces`). `key`: of the part it was brushed on. */
+  brushed: { was(mesh: Mesh): Float32Array | undefined; set(key: string, mesh: Mesh, was: Float32Array): void };
   held: WeakMap<TriMesh, Partial<Record<Held, Mesh>>>;
   ways: WeakMap<TriMesh, PartWay>;
   /** False when the colours of the model could not be read: what is made then is not what it should be. */
@@ -39,7 +42,7 @@ export interface Desk {
 }
 
 /** What goes with a mesh beside its triangles. `under`: what a plan is made on (`planned` in worker.ts): the part it was made from, what that had, or `own`. */
-interface Aside { health?: MeshHealth; fixed?: true; under?: 'from' | 'same' | { own: Mesh; fixed?: true } }
+interface Aside { /** Of a model that was brushed: where its points were. */ was?: Float32Array; health?: MeshHealth; fixed?: true; under?: 'from' | 'same' | { own: Mesh; fixed?: true } }
 interface KeptStep { answer: unknown; meshes: { name: string; mesh: Mesh; aside: Aside }[] }
 /** Null: the part is as it was before the pegs. */
 interface KeptPegs { answer: Omit<PegData, 'parts'>; changed: number[]; parts: (Mesh | null)[]; holed: (Mesh | null)[] }
@@ -51,13 +54,15 @@ type Args = unknown[];
 const without = (o: unknown, name: string): Record<string, unknown> => { const { [name]: _, ...rest } = o as Record<string, unknown>; return rest; };
 /** What decides how a model made ready before comes out: only the jobs that did something are done again. What was `left` is only told. */
 function readyAs(ask: unknown, done: unknown): unknown {
-  const { jobs, sizes } = ask as { jobs: string[]; sizes: unknown };
-  return done ? { jobs: jobs.filter((j) => (done as Record<string, unknown>)[j]), sizes, done: without(done, 'left') } : { jobs, sizes };
+  const { jobs, sizes, protect } = ask as { jobs: string[]; sizes: unknown; protect?: unknown }, spared = protect ? { protect } : {};
+  return done ? { jobs: jobs.filter((j) => (done as Record<string, unknown>)[j]), sizes, done: without(done, 'left'), ...spared } : { jobs, sizes, ...spared };
 }
 /**
  * The steps that give new parts. `from`: the parts they are made from. `again`: how the same step is asked for when it is made again from the
  * list of steps, which then has what came out the first time; without it, as it was asked. `whole`: false for an answer that is not kept.
  */
+/** A touch without the part it goes on from; with what was protected, if anything was. */
+const touchAs = ([k, marks, sizes, , protect]: Args): Args => [k, marks, sizes, ...(protect ? [protect] : [])];
 const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record<string, unknown>): Args; whole?(r: Record<string, unknown>): boolean; /** Made for the first time: there is nothing to look for. */ first?(a: Args): boolean; /** The answer to a step that is made again, where the step itself says more. */ said?(a: Args, kept: object): object }> = {
   cut: { from: ([k]) => [k as string], again: ([k, plane, , fix], r) => [k, plane, r.at && { at: r.at, of: 0 }, fix], whole: (r) => !!r.parts },
   // Where something could not be made it may have been for want of memory: another time it might be.
@@ -68,8 +73,10 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   lighten: { from: ([k]) => [k as string], again: ([k, l], r) => [k, { ...without(l, 'done'), done: r.done }], first: ([, l]) => !(l as { done?: unknown }).done },
   makeReady: { from: ([k]) => [k as string], again: ([k, l], r) => [k, readyAs(l, r.done)], first: ([, l]) => !(l as { done?: unknown }).done, whole: (r) => !!r.part, said: ([, l], kept) => ({ ...kept, done: (l as { done: unknown }).done }) },
   smooth: { from: ([k]) => [k as string] },
+  free: { from: ([k]) => [k as string], whole: (r) => !!r.part },
+  sculpt: { from: ([k]) => [k as string] },
   // The part it goes on from only saves time.
-  touch: { from: ([k]) => [k as string], again: ([k, marks, sizes]) => [k, marks, sizes], whole: (r) => !!r.part },
+  touch: { from: ([k]) => [k as string], again: touchAs, whole: (r) => !!r.part },
   seamCut: { from: ([k]) => [k as string] },
   loopCut: { from: ([k]) => [k as string] },
   bandCut: { from: ([k]) => [k as string] },
@@ -164,20 +171,21 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
 
   for (const [what, { from, again, whole, first, said }] of Object.entries(STEPS)) out[what] = async (...a) => {
     const keys = from(a), before = keys.map((k) => desk.parts.get(k)), ids = before.map((m) => m && names.get(m));
-    const asked = what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : what === 'touch' ? a.slice(0, 3) : a, key = nameOf(what, ids, asked);
+    const asked = what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : what === 'touch' ? touchAs(a) : a, key = nameOf(what, ids, asked);
     const kept = key && !first?.(a) ? ((await library.get(key)) as KeptStep | null) : null;
     if (kept && kept.meshes.every(({ mesh }) => closedMesh(mesh)) && keys.every((k, i) => desk.parts.get(k) === before[i])) {
       const [origin] = before as Mesh[];
       kept.meshes.forEach(({ name, mesh, aside }, i) => {
         desk.parts.set(name, mesh);
         names.set(mesh, `${key}/${i}`);
+        if (aside.was) desk.brushed.set(keys[0]!, mesh, aside.was);
         if (aside.health) desk.checked.set(mesh, aside.health);
         if (aside.fixed) desk.fixed.add(mesh);
         const under = aside.under === 'from' ? origin : aside.under === 'same' ? desk.planned.get(origin!) : aside.under?.own;
         if (under) desk.planned.set(mesh, under);
         if (typeof aside.under === 'object' && aside.under.fixed) desk.fixed.add(aside.under.own);
       });
-      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes);
+      if (what === 'touch') for (const { mesh } of kept.meshes) await desk.touched(mesh, origin!, a[1] as HealMark[], a[2] as TouchSizes, a[4] as Spared | undefined);
       const pictures: Transferable[] = [];
       const answer = eachPart(kept.answer, (p) => { const d = desk.dataOf(p.key); pictures.push(...desk.buffersOf(d)); return { ...p, picture: d.picture }; }) as object;
       return Comlink.transfer(said ? said(a, answer) : answer, pictures);
@@ -190,7 +198,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
       const mesh = desk.parts.get(p.key)!, health = desk.checked.get(mesh), under = what === 'touch' ? undefined : desk.planned.get(mesh);
       names.set(mesh, `${later}/${meshes.length}`);
       meshes.push({ name: p.key, mesh: plain(mesh), aside: {
-        ...(health && { health }), ...(desk.fixed.has(mesh) && { fixed: true }),
+        ...(desk.brushed.was(mesh) && { was: desk.brushed.was(mesh)! }), ...(health && { health }), ...(desk.fixed.has(mesh) && { fixed: true }),
         ...(under && { under: under === origin ? 'from' : under === desk.planned.get(origin!) ? 'same' : { own: plain(under), ...(desk.fixed.has(under) && { fixed: true }) } }),
       } });
       return without(p, 'picture');

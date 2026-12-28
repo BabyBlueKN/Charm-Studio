@@ -8,13 +8,18 @@ export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export const inventoryDefaults = {
-  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
-  rollGrams: 1000,
-  rollGramsRange: [1, 20_000] as const,
-  /** A filament is running low below this, g, until the person sets another number: four cookie sets in one colour (proposed by Claude, docs/design/INVENTORY.md). */
-  lowGrams: 100,
-} as const;
+export * from './inventory';
+
+/**
+ * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
+ * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
+ * stood on: `field` is the side of the squares, points, in which the ground is looked for; a difference of up to `grain` (0 to 255) is paper, the rest counts `stronger`
+ * times. `numberHigh`: a single number is looked at again that high, points; `numberSure`: from this on it counts (the right ones had 95 and more).
+ * Before a picture is opened its size is read from the first `headBytes` of its file: more than `mostPoints` points, or a side above `longestSide`, may not fit into a
+ * phone, so it is refused (a phone's 48-megapixel photo is 48.8e6).
+ * `startSeconds`: the reader is given up when it has not started by then.
+ */
+export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, stronger: 2, numberHigh: 106, numberSure: 70, cutWide: 1000, mostPictures: 10, mostBytes: 40e6, headBytes: 2e6, mostPoints: 50e6, longestSide: 32_000, startSeconds: 60 } as const;
 
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
@@ -58,8 +63,8 @@ export const workspaceDefaults = {
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
-  /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
-  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
+  /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
+  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   heightRangeMm: [5, 2000] as const,
   /** How long a cut has to stay still before its places are looked for. */
   lookAfterMs: 40,
@@ -81,6 +86,12 @@ export const splitterDefaults = {
    * `rejoin`: putting parts back together to cut them again (`RejoinSizes`); a step keeps those it was made with. `edgeMm`: nothing on the outside moves by more, far below what a printer or an eye can show (lead, 2026-12-27).
    */
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 } },
+  /**
+   * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
+   * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
+   * stand apart at first. `free`: pulled apart they lie free of each other: compared in cells of this share of the model, moved on in steps of that share, so many at most; `front`: the way the view looks at a model first.
+   */
+  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 1, free: { cell: 0.02, step: 0.03, steps: 60, front: [0.28, -1, 0.22] as const }, crumb: 0.002 },
   /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
@@ -401,17 +412,23 @@ export const splitterDefaults = {
    * that cuts is `slabMm` thick; the seam may lie `nearMm` from the loop (as `curveCut.nearMm`).
    * The way in: clear for the height of the plug and `clearMm` more, `clearMostMm` at most, but for `clearShare` of the cut face;
    * where the way straight off the face is not, ways leaning from it by `tiltsDeg` are tried to `ways` sides.
+   * A line that crosses itself, seen along the way: a small ring in it, no longer than `tidyMm` or `tidyShare` of the line, whichever is
+   * more, and where its two strands lie within `tidyMm` of each other, is taken out; else the ways that lean by `untangleDeg` are tried.
    * Which of the two has the plug is chosen by the support both need, with the overhang of `wayUp`.
    * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
    */
-  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
+  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8, tidyMm: 3, tidyShare: 0.08, untangleDeg: [15, 30, 45, 60] as readonly number[] },
   /**
    * The splitting tools (Click a part, Draw around it) make the cut once before Cut is pressed, and refuse it where a piece would be
    * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
    * hair under the end of something cut a wafer of 0.005 mm off without a word. An inlay on a flat face is 0.6 mm (`loopPlug.slabMm`)
    * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
+   * `besideLineMm`: how wide a strip of skin beside a drawn line tells which side is inside, tried one after the other, mm: a wide one
+   * bears a line that is not exactly on an edge, a narrow one keeps to its own side of a thin rim.
+   * `edgeFromLineMm`: how far the edge of that skin may lie from the line, mm. It goes along whole triangles, so on a plain box it can be a
+   * whole side away. A line drawn by hand on a figure of 394,000 triangles lay 0.75 mm from it at most.
    */
-  cutTools: { leastThickMm: 0.4 },
+  cutTools: { leastThickMm: 0.4, besideLineMm: [1, 0.3], edgeFromLineMm: 3 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -540,7 +557,7 @@ export const splitterDefaults = {
    * faces and round the pegs is that of the other connectors or less, and no part has been put together yet.
    */
   pull: {
-    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
+    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, handWrong: 0.02, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
   /**
@@ -575,6 +592,21 @@ export const splitterDefaults = {
   strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
   /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
   fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, lowMm: 0.04, islandShare: 0.02, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1, /** All stripes of a ring by turns (CX-69, `stripes.ts`): chosen on the two sleeves of one figure. */ stripes: { alike: 6, shares: 0.34, painted: 1, ours: 0.7, offBy: 32, most: 24 } },
+  /**
+   * Lines that a repair does not run over (packages/mesh/src/folds.ts, where each number is explained; owner, 2026-12-26). Chosen on made-up
+   * folds and on two figures of 150 mm, whose triangles are 0.3 to 0.4 mm. NOT TESTED on prints.
+   */
+  folds: { closeMm: 0.6, wideTimes: 2.5, turn: 0.45, weak: 0.5, round: 0.5, times: 1.3, longMm: 4, wrinkle: 3 },
+  /**
+   * Brushes on the shape (packages/mesh/src/brush.ts explains `sizes`). A dab every `apartShare` of the half width. A model of larger triangles than
+   * `fineMm` is divided first, up to `mostTriangles`. Every stroke can be taken back while the tool is open.
+   */
+  brush: {
+    wideMm: 6, wideRangeMm: [1, 30] as const, wideStepMm: 0.5, strength: 0.5, strengthRange: [0.05, 1] as const, apartShare: 0.25, fineMm: 0.8, mostTriangles: 1_200_000, strokeMost: 4000, mostStrokes: 5000, mirrorCos: 0.5,
+    sizes: { rounds: 8, roundSteps: 6, keep: 0.98, lift: 0.05, fade: 1, crisp: 0.3, crispMost: 0.012, crispDeep: 0.15, crispNet: 12, crispSteps: 3, softSteps: 6, crispWide: 40, wrinkle: 4, mostPull: 1, pullStep: 0.15, turnCos: 0.2, smoothWrinkle: 2, smoothBy: 0.6, smoothWide: 0.4, levelBy: 0.5, fillLow: 0.01, asideCos: 0.5, asideSteps: 12, leastShare: 0.4, sideShare: 0.12, sideMm: 0.12, mostHalved: 300_000 },
+  },
+  /** Rebuild a patch (packages/mesh/src/rebuild.ts explains each). Chosen on made-up crumples and on two figures of 150 mm. */
+  rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04, carry: { outShare: 0.45, evenRounds: 8, oneWay: [0.7, 0.9] as [number, number] } },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
   thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
   /**
@@ -593,6 +625,13 @@ export const splitterDefaults = {
    * curl and goes, pieces thinner than `splinterMm` beside the new line go to their neighbours. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
    * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
    */
+  /**
+   * Rough places are made smooth by laying new skin across them, which can cut a corner. The skin of a place may move by its own
+   * roughness, `times` over, and `overMm` more, real mm; a place that would move further keeps its old skin (2026-12-27: a knob of 5 mm was taken off that way).
+   * `times`: the roughness of a place is that of its skin on the whole; its highest points stand out some 3 times as far (measured on skin made rough by 0.2 and 0.4 mm).
+   * `mostMm`: never further than this, however rough it is, so that no real detail goes.
+   */
+  even: { times: 3.5, overMm: 0.1, mostMm: 0.6 },
   ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
@@ -602,6 +641,18 @@ export const splitterDefaults = {
    * figures and on made-up ones, NOT TESTED on prints.
    */
   seamBlur: { differs: 14, dark: 0.5, bright: 1.2, off: 25, others: 0.1, calmMm: 2, perMm: 8, edgeMm: 0.6 },
+  /**
+   * The colours of all parts made clean after the cuts (packages/mesh/src/cleanColours.ts says what each is; owner, 2026-12-27). Chosen on six
+   * figures by looking at every part before and after, NOT TESTED on prints. `on`: for new splits, until the person chooses otherwise.
+   */
+  cleanColours: {
+    on: true,
+    sizes: {
+      reachMm: 6, reachShare: 0.25, folded: 0.6, wantedMm: 1, wantedTimes: 3, mostly: 0.7, speckMm2: 2, stripMm: 0.5, besideMm: 1.2, looseMm2: 0.6, looseMm: 0.3, along: 0.35, open: 0.3, creaseDeg: 18, flatDeg: 8,
+      pure: 20, mix: 12, mixMm: 1.05, owns: 0.05, tone: 9, shine: 12, tintMm: 3, tint: 8, readMm: 2.5, readShare: 0.1, off: 25, offShare: 0.12, dark: 0.5, bright: 1.2,
+      differs: 14, hangs: 0.2, bothSides: 0.3, tintMost: 30, shineMm2: 0.3, hostTimes: 3, pale: 0.3, rimMm: 0.8, leastMm2: 1, leastMm: 0.42, dots: 4, dotMm2: 0.5, dotMm: 0.25, shade: 18, shadeLight: 40, shadeMm: 1, shadeShare: 0.1, step: 0.35, same: 10, calmMm: 2,
+    },
+  },
   /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
    * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
@@ -654,7 +705,14 @@ export const splitterDefaults = {
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
-    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
+    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[],
+    /**
+     * Paint with filaments. `more`: other choices beside the best. `muchCloser`: another brand is shown beside a preferred one when its colour is this
+     * much nearer (CIEDE2000). `silkCosts`: a silk one shines, so its colour has to be this much nearer than that of a plain one: skin came out as shiny pink. `whites`: white stays a colour of its own beside a pale one (`paletteOf`): white gloves came out pale blue. `restTurn`: the pointer has not moved since a click while it points less than this beside it (about 5 dots). `alsoOurs`: plain ones of Bambu Lab that count here besides `products`. `finishes`: what is suggested without being asked; a product with one of the words `odd` in its name changes colour,
+     * foams or is no filament for figures. `details`: a small solid spot of its own colour, as the middle of a flower, outlasts shade (`Details` in palette.ts). `carryMm`: paint goes on to skin that a cut or a repair moved at most so far. `clear`: how much of
+     * the light a see-through one lets pass in the view. All judged on a screen, NOT TESTED on prints.
+     */
+    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
@@ -699,6 +757,37 @@ export const splitterDefaults = {
    * light and shade within that may become flat. When more than `mostLeft` of the triangles would stay, nothing is changed.
    */
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
+  /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
+  free: {
+    gapMm: 0.4, gapRangeMm: [0.2, 0.8], gapStepMm: 0.05,
+    /** Only what touches something larger for at least this long is named by "Find them for me", mm. */
+    leastTouchMm: 8,
+    /** The skin goes inward there: how far the two sides face each other, 0 flat and 2 for a closed fold; evened over so many rings of triangles. */
+    leastValley: 0.35, facingTurns: 2,
+    /** Where it stays joined is known when that is at least this long, mm. */
+    leastJoinMm: 3,
+    /**
+     * Skin that is face and arms in one: a place where the arms lie on the clothes has an outline at least `leastMm` long, `dress` of it beside clothes, and the
+     * skin along it faces less than `mostOutward` out of it: -0.41 to 0.12 on the figures measured, and 0.44 or more where an arm comes out of a sleeve.
+     */
+    arms: { leastMm: 5, dress: 0.9, mostOutward: 0.28 },
+    /** A click on "stays joined here" takes the skin this far round it, mm. */
+    joinMm: 1.5,
+    /** A click answers a question only when that has been on the screen this long, ms: the second of two quick ones is not meant for it. */
+    readMs: 400,
+    /** The place where a thing stays joined lights up this far on both sides of its edge, mm. */
+    showMm: 1,
+    /** So many things at most in one go. */
+    most: 12,
+    /**
+     * Colours where a thing came free. Old skin within `bleedMm` of the new may hold some of the other colour, when it is at least `leastMix`
+     * of the way to it. Colours within `sameColour` (CIE76) are the same. Clean skin counts when `leastShared` of that within `sharedMm` is like it,
+     * or it goes on as a patch of `ownMm2`: a lace that ends there. New skin takes a paint in its usual light round there: tints within
+     * `sameColour` and lightness within `shade` are one paint, so a shadow painted into a fold does not run on. Of a cube of `sharedMm`
+     * with more than `cellMost` clean triangles about so many are looked at. The lengths are for a model `cleanTallMm` tall and follow its size, as the colours ran in its picture.
+     */
+    clean: { bleedMm: 1.5, sameColour: 6, leastMix: 0.15, leastShared: 0.25, sharedMm: 3, ownMm2: 4, shade: 20, cellMost: 1000 }, cleanTallMm: 150,
+  },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
    * runs out first. What it holds is only given back after a step (`restBytes`); the next steps reuse the rest. A step is refused, in words,
@@ -748,6 +837,10 @@ export const modelingDefaults = {
   duplicateOffsetMm: 5,
   historyDepth: 200,
   autosaveDebounceMs: 1000,
+  /** How long the start waits for the folder on the owner's computer to say whether another device has a newer design. */
+  otherDeviceWaitMs: 1500,
+  /** How long that folder may be silent before a question to it is given up. */
+  folderAnswerMs: 10_000,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
    * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding
@@ -1447,6 +1540,8 @@ export const printOptDefaults = {
  * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
  * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two. `supportShare` of the
+ * space under what is held up and `supportMm` of its area: fitted to 86 sliced plates of figures; before, support came out at a third of what it was.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -1455,19 +1550,29 @@ export const printOptDefaults = {
  */
 export const printEstimateDefaults = {
   /**
-   * How far below the slicer the grams of one filament can be (sliced with Bambu Studio, 2026-12-24, docs/design/INVENTORY.md): the share of what it really takes, and at
-   * least so many g more. `one`: a plate without a change of filament; at most 6 % too low (54.6 g for 57.8), cookie sets on the A1 1 to 7 % too high. Support was not
-   * in these files. `several`: 22 to 24 % too low for the large amounts, 17.9 g for 29.4 (39 %) and 5.6 g for 13.3 for small ones. `turns`: three filaments or more, one part
-   * after another, on a printer with two nozzles: 26.7 g for 223.6, since the slicer flushes at every change there. Not solved, so it is always said.
+   * How far below the slicer the grams of one filament can be (Bambu Studio's command line, 99 plates of figures, 2026-12-26, tools/bambu/estimate-sliced.ts): the
+   * share of what it really takes, and at least so many g more. `one`: a plate without a change of filament; 30.5 g for 35.2 with much support. `several`: with
+   * changes; the slicer chooses the order in a layer, and with it which filament is flushed, so one can be 6.1 g for 21.7 while the plate is 53 g for 62.
+   * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
-  off: { one: { share: 0.1, more: 2 }, several: { share: 0.4, more: 10 }, turns: { share: 0.9, more: 10 } },
+  off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
-  flush: { least: 130, lighter: 450, darker: 40, flow: 12, flowShare: 0.9 },
-  supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
+  supportShare: 0.26, supportMm: 0.5, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },
 } as const;
+
+/**
+ * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
+ * these amounts opens in Bambu Studio with 0 and the warning "Partial purging volume set to 0" (owner, 2026-12-28). It is the estimate above
+ * (`flush`) with room to spare, since too little shows as a wrong colour: compared with what Bambu Studio itself worked out for five plates
+ * (48 changes of colour, one and two nozzles), the estimate alone came to 0.64 of it at the least. `times`: for any colour; `darkTimes`: after one
+ * darker than `dark` (0 black to 1 white), which stains most. `otherMaterial`: at least so much between two materials, as Bambu Studio has it for
+ * PLA and PETG. `most`: never more. mm3. NOT TESTED in print.
+ */
+export const purgeAmountDefaults = { times: 1.25, darkTimes: 1.6, dark: 0.1, otherMaterial: 650, most: 900, step: 5 } as const;
 
 /**
  * When a filament is called weak across the layers on the Print page: below this impact strength in its profile of Bambu Studio (`impact_strength_z`,
@@ -1899,4 +2004,88 @@ export const lookDefaults = {
   saveGrams: 10,
   /** Rows in sight; the rest behind one button. */
   shown: 6,
+} as const;
+
+/** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
+export const smallGapDefaults = {
+  /** Air between the skins: one line width, as in the figures cut by hand. NOT TESTED in print. */
+  gapMm: 0.4,
+  /** Shift this much further than the gap, so that it also holds between the vertices. NOT TESTED in print. */
+  marginMm: 0.06,
+  /** Refuse when any place of the thing would have to move further than this. NOT TESTED in print. */
+  mostMm: 1.2,
+  /** Refuse when any point of the model would move further than this, those of the rounded edge included. NOT TESTED in print. */
+  bendMm: 2,
+  /** Keep at least two line widths of material at the joint and behind the new skin. NOT TESTED in print. */
+  wallMm: 0.8,
+  /** Skin that was there before and stood just at that limit may come this much nearer; new skin may not. NOT TESTED in print. */
+  hairMm: 0.005,
+  /** The air runs out to nothing within this distance of a joint. NOT TESTED in print. */
+  jointMm: 3,
+  /** Round this much of the thing's skin on either side of its new edge. NOT TESTED in print. */
+  thingBandMm: 1.5,
+  /** But no more than this share of the way from the edge of a contact to its middle. NOT TESTED in print. */
+  thingShare: 0.5,
+  /** Body skin further than this from the outline stays to the point. An outline with longer edges is meant to be sharp. NOT TESTED in print. */
+  bodyBandMm: 0.6,
+  /** The outline may move this far into the crease between the thing and the body. NOT TESTED in print. */
+  creaseMm: 1.5,
+  /** The outline is worth this share of its length even in the deepest crease; how fast a deeper one becomes cheaper; and the bend per mm beyond which it gets no cheaper. NOT TESTED in print. */
+  creaseLeast: 0.04,
+  creaseSharp: 4,
+  creaseMost: 1.5,
+  /** Skin with two runs of the outline about as near, up to this many times, lies in the middle of a strip and keeps its side. NOT TESTED in print. */
+  stripShare: 1.3,
+  /** Lower limit for the triangles of the new skin. NOT TESTED in print. */
+  patchMm: 0.45,
+  /** Halve longer edges of the thing, so that the shift can run out along it. NOT TESTED in print. */
+  coarseMm: 1,
+  /** Halve edges longer than this where the skin beside the outline is bent; long thin triangles show as teeth there. NOT TESTED in print. */
+  fineMm: 0.4,
+  /** Even the way off the body over about this distance. NOT TESTED in print. */
+  wayMm: 6,
+  /** Stop up a tunnel beside the contact that is no further round than this, finer than one line across; and the most triangles taken out on either side. NOT TESTED in print. */
+  poreMm: 1.2,
+  poreFaces: 5000,
+  /** How taut the body's new skin is against how evenly it bends, per square millimetre. Slack skin would fold over a pleat, taut skin shows its edge. NOT TESTED in print. */
+  bodyTension: 1,
+  /** The same where the shape around has sharp edges: it does not bend at all. NOT TESTED in print. */
+  filmTension: 1000000,
+  /** The same for the rounded edge of the thing: slack, so that it runs into the skin beside it. NOT TESTED in print. */
+  thingTension: 0.5,
+  /** The same for the shift along the thing. NOT TESTED in print. */
+  shiftTension: 0.3,
+  /** The same for a push further out where it is still too near: taut, so that a push beside a joint does not swing up further along. NOT TESTED in print. */
+  pushTension: 20,
+  /** Push places that are still too near this many times at most; two were enough on the figures tried. NOT TESTED in print. */
+  turns: 6,
+  /** Look this many gaps deep for new skin that ended up inside the body. NOT TESTED in print. */
+  insideTimes: 3,
+  /** Triangles closer together than this count as this far apart when the crease is judged. NOT TESTED in print. */
+  nearMm: 0.15,
+  /** Neighbours count as nearly flat, so that their shared edge may be turned, down to this cosine of the angle between them. NOT TESTED in print. */
+  flat: 0.9,
+  /** The same for neighbours in one plane, turned wherever a coarse shape was divided. NOT TESTED in print. */
+  plane: 0.9999,
+  /** Limits for the pull of one edge and the least area of a vertex, so that slivers do not upset the smoothing. NOT TESTED in print. */
+  leastWeight: 0.05,
+  mostWeight: 10,
+  leastAreaMm2: 0.002,
+  /** Two neighbours count as folded onto each other when they face opposite ways to within this cosine. NOT TESTED in print. */
+  fold: 0.98,
+  /** A corner blunter than this cosine, 53 degrees, may be rounded or cut off and still be a corner. NOT TESTED in print. */
+  blunt: 0.6,
+  /** Skin counts as one face of a wedge down to this cosine; thin is allowed only where two such faces meet at an edge. NOT TESTED in print. */
+  alike: 0.8,
+  /** Refuse beyond so many triangles, before the memory is asked for. NOT TESTED in print. */
+  mostTriangles: 4000000,
+  /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
+  mostRim: 800,
+  mostPatch: 100000,
+} as const;
+
+/** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */
+export const learnedLineDefaults = {
+  width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
+  smooth: { min: 0, max: 100, step: 5 },
 } as const;

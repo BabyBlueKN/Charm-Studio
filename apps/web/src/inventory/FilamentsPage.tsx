@@ -1,6 +1,6 @@
 /** Inventory, Filaments (W-71): what someone has at home, with brand, colour, rolls and grams left, and the ways to add to it. The list is Filaments.csv; stock.ts keeps it. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, Download, FileUp, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
+import { BookOpen, Bot, ChevronDown, Download, FileUp, ImagePlus, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { downloadBytes } from '@charm-studio/io';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
@@ -11,37 +11,89 @@ import { FilamentPicker } from '../ui/FilamentPicker';
 import { HelpMark } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { SharedLine } from '../ui/SharedLine';
-import { CheckTable } from './CheckTable';
+import { useAssistant } from './assistant';
+import { CheckTable, type Asked } from './CheckTable';
 import { Draft, Fields, GramsLeft, Rolls } from './Fields';
 import { decodeText } from './csv';
-import { FILAMENTS, gramsLeft, NEW_FILAMENT, type Filament } from './filaments';
-import { readGiven, type Reading } from './given';
+import { FILAMENTS, gramsLeft, NEW_FILAMENT, withLeft, type Filament } from './filaments';
+import { FromPicture, picturesIn } from './FromPicture';
+import { readGiven, type Given, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
-import { tell, useInventory } from './open';
+import { tell, useInventory, type View } from './open';
 import { kilos, spoken, StockName, words } from './parts';
-import { Done, WaitingAll } from './SavedPrints';
+import { forgetAdded, noteAdded } from './readBefore';
+import { Done, putBack, WaitingAll } from './SavedPrints';
 import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
-import { addRows, removeRow, setRow, takeBack, takeList, useStock, type Row } from './stock';
+import { addRows, removeRow, setLefts, setRow, takeList, useStock, type Change, type Row } from './stock';
 import { writeTable } from './table';
+import { WithAssistant } from './WithAssistant';
 
 const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** PLA is always on top (owner, 2026-12-24). */
 const ease = (f: Filament): number => { const m = f.material || f.product; return /^PLA\+?$/i.test(m) ? 0 : /^PLA\b/i.test(m) ? 1 : /^PETG$/i.test(m) ? 2 : 3; };
 const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour, undefined, { numeric: true }) || (a.key < b.key ? -1 : 1);
-const kept = (ok: boolean): void => { if (!ok) toast('This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
-const show = (view: 'list' | 'text' | 'catalogue' | 'free'): void => useInventory.setState({ view });
+const kept = (r: Pick<Change, 'why'>): void => { if (r.why) toast(r.why, 'warning', 8000); };
+const show = (view: View): void => useInventory.setState({ view });
+const NONE: readonly File[] = [];
 
 export function FilamentsPage() {
   const view = useInventory((s) => s.view), cat = usePrinting((s) => s.catalog), vendors = usePrinting((s) => s.vendors), failed = usePrinting((s) => s.catalogError);
-  const [reading, setReading] = useState<Reading | null>(null);
-  useEffect(() => { void loadCatalog(); return () => { show('list'); tell(null); }; }, []);
+  const [reading, setNow] = useState<Reading | null>(null), [pictures, setPictures] = useState(NONE), cuts = useRef<string[]>([]);
+  /** The pieces of a picture are let go with the table that shows them. */
+  const letGo = (): void => { cuts.current.forEach((c) => URL.revokeObjectURL(c)); cuts.current = []; };
+  const setReading = (r: Reading | null): void => { letGo(); cuts.current = r?.rows.flatMap((x) => x.cut || []) ?? []; setPictures(NONE); setNow(r); };
+  useEffect(() => { void loadCatalog(); return () => { letGo(); show('list'); tell(null); }; }, []);  
+  // What an assistant proposes opens here to check, but never over another table.
+  const proposed = useAssistant((s) => s.proposed);
+  useEffect(() => {
+    if (proposed && !reading) { setReading(proposed); useAssistant.setState({ proposed: null, page: 'checking' }); } else useAssistant.setState({ page: reading ? 'checking' : 'open' });
+  }, [proposed, reading]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => useAssistant.setState({ page: 'closed' }), []);
+  // A picture can be dropped or pasted anywhere here, but not over a table that is being checked.
+  useEffect(() => {
+    if (reading) return;
+    const take = (e: Event, d: DataTransfer | null): void => {
+      const all = document.querySelector('.inventory[inert]') ? [] : picturesIn(d);
+      if (!all.length) return;
+      e.preventDefault();
+      setPictures(all);
+      show('picture');
+    };
+    const drop = (e: DragEvent): void => take(e, e.dataTransfer), over = (e: DragEvent): void => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    // Cells copied from Excel come as text and as a picture: then the text is meant.
+    const paste = (e: ClipboardEvent): void => { if (!e.clipboardData?.types.includes('text/plain')) take(e, e.clipboardData); };
+    window.addEventListener('drop', drop);
+    window.addEventListener('dragover', over);
+    window.addEventListener('paste', paste);
+    return () => { window.removeEventListener('drop', drop); window.removeEventListener('dragover', over); window.removeEventListener('paste', paste); };
+  }, [reading]);
   const back = (): void => { setReading(null); show('list'); };
-  const add = (items: readonly Filament[], stock: boolean): void => {
-    const undo = takeBack(), r = stock ? takeList(items) : addRows(items);
-    useOwned.setState({ mine: true });
-    kept(r.kept);
-    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => kept(undo()) });
+  /** Grams that were approved go to exactly the rows that were shown. One that is not as it was then is asked about again, and nothing is changed yet. */
+  const change = async (rows: readonly Given[]): Promise<Asked> => {
+    const r = await setLefts(rows.flatMap((g) => (g.left?.was ? [{ key: g.left.key, was: g.left.was, grams: gramsLeft(g.item) }] : [])));
+    if (r.changed.size) return {
+      why: `${words(r.changed.size, 'filament')} changed on your list meanwhile. Look at the marked ones again. Nothing was changed yet.`,
+      again: new Map(rows.flatMap((g): [number, Partial<Given>][] => {
+        const now = g.left && r.changed.get(g.left.key);
+        return now === undefined ? [] : [[g.id, { on: false, left: { key: g.left!.key, was: now }, ...(now ? { item: withLeft(now, gramsLeft(g.item)), unsure: ['It was changed meanwhile. Are these grams still right?'] } : { unsure: ['It is not on your list any more.'] }) }]];
+      })),
+    };
+    if (r.why) return { why: r.why };
+    kept(r);
+    tell({ text: `${words(rows.length, 'filament')} changed.`, undo: () => putBack(r.undo) });
     back();
+    return null;
+  };
+  const add = async (items: readonly Filament[], stock: boolean, mark?: string): Promise<Asked> => {
+    // On a picture what belongs together has been joined: what is there twice are two purchases.
+    const r = await (stock ? takeList(items) : addRows(items, !!mark));
+    if (r.why) return { why: r.why };
+    useOwned.setState({ mine: true });
+    kept(r);
+    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: async () => { const did = await putBack(r.undo); if (did && mark) forgetAdded(mark); return did; } });
+    if (mark) noteAdded(mark);
+    back();
+    return null;
   };
   const open = async (f: File | undefined): Promise<void> => {
     if (!f) return;
@@ -53,19 +105,22 @@ export function FilamentsPage() {
     setReading(r);
   };
   if (failed) return <p className="hint">The list of filaments did not load. Reload the page to try again.</p>;
-  if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(items) => add(items, reading.stock)} />;
+  if (reading) return <CheckTable reading={reading} onBack={() => setReading(null)} onAdd={(rows) => (rows.some((r) => r.left) ? change(rows) : add(rows.map((r) => r.item), reading.stock, reading.mark))} />;
+  if (view === 'picture') return <FromPicture first={pictures} onRead={setReading} onBack={back} />;
+  if (view === 'assistant') return <WithAssistant onBack={back} />;
   if (view === 'text') return <FromText onRead={setReading} onBack={back} />;
-  if (view === 'free') return <ByHand onAdd={(f) => add([f], false)} onBack={back} />;
+  if (view === 'free') return <ByHand onAdd={(f) => void add([f], false).then((no) => { if (no) toast(no.why, 'warning', 8000); })} onBack={back} />;
   if (view === 'catalogue') return (
     <section className="stock-hand" aria-label="Choose from the catalogue" data-testid="stock-catalogue">
       <div className="stock-say"><button type="button" className="btn" data-testid="stock-back" onClick={back}>Back to the list</button><button type="button" className="link-btn" data-testid="stock-not-listed" onClick={() => show('free')}>It is not in the catalogue</button></div>
       {cat && vendors !== 'idle' ? null : <p className="hint" role="status">Loading the filaments…</p>}
-      {cat && <FilamentPicker cat={cat} own to="your filaments" onAdd={(slot) => {
+      {cat && <FilamentPicker cat={cat} own to="your filaments" onAdd={async (slot) => {
         const p = cat.filaments.find((f) => f.id === slot.productId), c = p?.colours.find((x) => x.name === slot.colourName);
         if (!p || !c) { toast('Choose a colour.', 'warning'); return false; }
         useOwned.setState({ mine: true });
-        kept(addRows([rowOf(p, c)]).kept);
-        return true;
+        const r = await addRows([rowOf(p, c)]);
+        kept(r);
+        return !r.why;
       }} />}
     </section>
   );
@@ -86,24 +141,30 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     order.current = all.map((r) => r.key);
     return all;
   }, [some.map((r) => r.key).join(), rows, refs, text, open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (key: string, item: Filament): string | null => {
-    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
-    const r = setRow(key, item);
-    kept(r.kept);
+  const change = async (key: string, item: Filament, was: Filament, step?: number): Promise<void> => {
+    const r = await setRow(key, item, was, step);
+    kept(r);
     if (r.key !== key) { order.current = order.current.map((k) => (k === key ? r.key : k)); setOpen((o) => (o === key ? r.key : o)); }
+  };
+  const set = (key: string, item: Filament, was: Filament, step?: number): string | null => {
+    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
+    void change(key, item, was, step);
     return null;
   };
-  const remove = (r: Row): void => {
-    const undo = takeBack();
-    kept(removeRow(r.key));
+  const remove = async (r: Row): Promise<void> => {
+    const done = await removeRow(r.key);
+    kept(done);
+    if (done.why) return;
     setOpen(null);
-    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => kept(undo()) });
+    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => putBack(done.undo) });
   };
   const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + gramsLeft(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
   const add = (
     <MenuButton className="btn btn-primary stock-add" title="Add filaments" menu="Add filaments" testId="stock-add" label={<><Plus aria-hidden /> Add filaments</>} entries={() => [
+      { label: 'From a picture', hint: 'An order, a receipt or a label', icon: ImagePlus, testId: 'add-picture', run: () => show('picture') },
       { label: 'From a list', hint: 'Paste an order, or one filament on each line', icon: ListPlus, testId: 'add-text', run: () => show('text') },
+      { label: 'With Claude or Codex', hint: 'It reads an order for you, and you check it', icon: Bot, testId: 'add-assistant', run: () => show('assistant') },
       { label: 'By hand', hint: 'Choose it from the catalogue, or write it yourself', icon: BookOpen, testId: 'add-hand', run: () => show('catalogue') },
       'separator',
       { label: 'Open a CSV', hint: 'A list from Excel or another program', icon: FileUp, testId: 'open-csv', run: () => file.current?.click() },
@@ -111,11 +172,14 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     ]} />
   );
   const input = <input ref={file} type="file" hidden accept=".csv,.txt,.tsv,.json,text/csv,text/plain" data-testid="stock-file" onChange={(e) => { onOpen(e.target.files?.[0]); e.target.value = ''; }} />;
-  const faults = bad.length > 0 && (
+  const ready = useStock((s) => s.ready), off = useStock((s) => s.off), back = useStock((s) => s.back), over = useStock((s) => s.over), faults = <>{off && <Problem severity="warning" testId="stock-off" message={off} />}{over && <Problem severity="warning" testId="stock-over" message={over} />}{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
     <Problem severity="warning" testId="stock-bad" message={`${words(bad.length, 'line')} of Filaments.csv cannot be read and ${bad.length === 1 ? 'is' : 'are'} left as ${bad.length === 1 ? 'it is' : 'they are'}.`}>
       <ul>{bad.slice(0, 3).map((b) => <li key={b.line}>Line {b.line}: {b.why}</li>)}{bad.length > 3 && <li>And {bad.length - 3} more.</li>}</ul>
     </Problem>
-  );
+  )}</>;
+  if (!ready) return <p className="hint" role="status">Loading your filaments…</p>;
+  // Not "No filaments yet": they may be there.
+  if (off && !rows.length) return faults;
   if (!rows.length) return (
     <div className="stock-none" data-testid="stock-none">
       <h2>No filaments yet</h2>
@@ -137,7 +201,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
       <Low low={low} only={onlyLow && low.length > 0} setOnly={setOnlyLow} />
       <div className="stock-top" aria-hidden><span>Filament</span><span>Colour</span><span>Rolls</span><span>Grams left</span></div>
       <ul className="stock-list" data-testid="stock-list">
-        {shown.map((r) => <Line key={r.key} r={r} planned={planned(r)} low={low.includes(r)} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f) => set(r.key, f)} remove={() => remove(r)} />)}
+        {shown.map((r) => <Line key={r.key} r={r} planned={planned(r)} low={low.includes(r)} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f, step) => set(r.key, f, r.item, step)} remove={() => void remove(r)} />)}
       </ul>
       {!shown.length && <p className="hint" role="status">Nothing on your list matches. Try fewer words.</p>}
     </section>
@@ -163,7 +227,7 @@ function Low({ low, only, setOnly }: { low: readonly Row[]; only: boolean; setOn
   );
 }
 
-function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; planned: number; low: boolean; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament) => string | null; remove: () => void }) {
+function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; planned: number; low: boolean; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament, step?: number) => string | null; remove: () => void }) {
   const f = r.item, name = spoken(f);
   return (
     <li className={`stock-row${f.rolls ? '' : ' used'}${open ? ' open' : ''}`} data-testid="stock-row">

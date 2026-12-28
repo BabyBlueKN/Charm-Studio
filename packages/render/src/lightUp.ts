@@ -13,12 +13,19 @@ export interface LitShape { positions: Float32Array; indices: Uint32Array; edge:
 export interface LitPoint { at: readonly [number, number, number]; out: boolean; /** A place in the way of a cut, not a point that was put there. */ warn?: true }
 
 export const LIT = { light: '#8b2cf5', cut: '#ff3b6b', add: '#1a8f49', out: '#c2255c', warn: '#b45309', pointPx: 18 } as const;
-const BEFORE = (share: number) => (shader: { vertexShader: string }): void => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position = projectionMatrix * vec4(${share} * mvPosition.xyz, 1.0);`); };
+type Shader = { vertexShader: string; uniforms: Record<string, { value: unknown }> };
+/** The flat view looks from far away (`PartsView.setFlat`): there a share of the way to the eye is this much smaller. Set before each drawing. */
+export const PULL = { value: 1 };
+/** Draws at this share of the way from the eye, so a hair's breadth before the skin. */
+export const BEFORE = (share: number) => (shader: Shader): void => {
+  shader.uniforms['pull'] = PULL;
+  shader.vertexShader = 'uniform float pull;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position = projectionMatrix * vec4((1.0 - ${(1 - share).toFixed(6)} * pull) * mvPosition.xyz, 1.0);`);
+};
 
 /** A line on the skin, `px` wide, half a percent nearer than it is. `pairs`: each piece by its two ends. */
 export function skinLine(pairs: ArrayLike<number>, colour: string, px: number): LineSegments2 {
   const look = new LineMaterial({ color: colour, linewidth: px, transparent: true, depthWrite: false });
-  look.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('gl_Position = clip;', 'clip.z += 0.005 * projectionMatrix[ 3 ][ 2 ];\ngl_Position = clip;'); };
+  look.onBeforeCompile = (shader) => { shader.uniforms['pull'] = PULL; shader.vertexShader = 'uniform float pull;\n' + shader.vertexShader.replace('gl_Position = clip;', 'clip.z += 0.005 * pull * projectionMatrix[ 3 ][ 2 ];\ngl_Position = clip;'); };
   const l = new LineSegments2(new LineSegmentsGeometry().setPositions(Float32Array.from(pairs)), look);
   l.frustumCulled = false;
   return l;

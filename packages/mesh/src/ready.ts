@@ -14,7 +14,9 @@ import { isFatal, type Engine } from './engine';
 import { lighten, type LightenSizes, type LightenStage } from './lighten';
 import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 import { mend, type Mended, type MendSizes } from './mend';
+import type { Protection } from './protect';
 import { neighboursOf } from './regions';
+import { evenOut, type EvenLimit } from './evenOut';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
 import { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
@@ -27,6 +29,8 @@ export const READY_JOBS = ['repair', 'through', 'loose', 'smooth', 'picture', 'c
 export type ReadyJob = (typeof READY_JOBS)[number];
 export interface ReadySizes {
   mend: MendSizes;
+  /** How far a rough place may move when it is made smooth (`evenOut`). Missing in a step from before there was any limit: it is made again without one. */
+  even?: EvenLimit;
   /** Missing in a step from before there was any: bodies that share space are joined by `mend` then, and a surface that passes through itself stays. */
   through?: ThroughSizes;
   loose: LooseSizes;
@@ -72,7 +76,8 @@ export interface ReadyDone {
   repair?: { holes: number; doubled: number; turned: number; joined: number };
   through?: { places: number; joined: number; left: number };
   loose?: { crumbs: number; hollows: number };
-  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number };
+  /** `stayed`: rough places that kept their skin, as smoothing would have taken part of the shape along. */
+  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number; stayed?: number };
   /** So many triangles more, divided along the picture. */
   picture?: { triangles: number };
   colours?: { lines: number; specks: number; mm2: number };
@@ -234,18 +239,20 @@ export interface ReadyHooks {
   again?: ReadyDone;
   /** What `checkMesh` said of the model that comes in, when it is known. */
   health?: MeshHealth;
+  /** Places that no job may move or recolour. A job that cannot be done round them is left (`ReadyDone.left`). */
+  guard?: Protection | null;
 }
 export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean; /** As it was before its colours were fixed and it was made lighter, when one of the other jobs changed it: a plan of the parts is made on this. */ before?: Local }
 
 /** Does these jobs, each only where the model needs it, and checks the model again. It gives a sound model, or the one that came in. */
-export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again, health: known }: ReadyHooks = {}): MadeReady {
+export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again, health: known, guard }: ReadyHooks = {}): MadeReady {
   const done: ReadyDone = {}, left: ReadyJob[] = [], wants = (j: ReadyJob): boolean => jobs.includes(j) && (!again || !!again[j]);
   let now = mesh, health = known ?? checkMesh(engine, mesh);
   const kinds = (h: MeshHealth): Set<string> => new Set(h.issues.map((i) => i.kind));
   /** Takes a new surface when it is as sound as the one before it. */
   const take = (job: ReadyJob, next: Local | null): boolean => {
     const h = next && checkMesh(engine, next), was = kinds(health);
-    if (!h?.ready || (health.ready && [...kinds(h)].some((k) => !was.has(k)))) {
+    if (!h?.ready || (health.ready && [...kinds(h)].some((k) => !was.has(k))) || (guard && !guard.heldBy(next!))) {
       if (!left.includes(job)) left.push(job);
       return false;
     }
@@ -258,7 +265,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
   const broken = !health.ready, crosses = !!sizes.through && wants('through') && health.issues.some((i) => i.kind === 'self-intersecting' || i.kind === 'overlapping-shells');
   if ((wants('repair') && broken) || crosses) {
     const r = repaired(engine, now, sizes, health, wants('repair'), wants('through'), onStage);
-    if (r) {
+    if (r && (r.mesh === now || !guard || guard.heldBy(r.mesh))) {
       now = r.mesh;
       health = r.health;
       if (r.repair) done.repair = countsOf(r.repair);
@@ -277,29 +284,42 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     if (wants('smooth')) {
       onStage?.('smooth');
       const rough = findRough(now);
-      let places = 0;
+      let places = 0, stayed = 0;
       const smooth = (triangles: readonly number[]): boolean => {
         const chosen = new Uint8Array(now.source.length);
         for (const t of triangles) chosen[t] = 1;
-        const r = tried(() => smoothArea(engine, now, { chosen, keepColours: true }, paint?.rgb));
+        const stay = guard?.faces(now);
+        stay?.forEach((v, t) => { if (v) chosen[t] = 0; });
+        if (stay && !chosen.includes(1)) return false;
+        const r = tried(() => smoothArea(engine, now, { chosen, keepColours: true, ...(stay && { stay }) }, paint?.rgb));
         return !!r && take('smooth', r.mesh);
       };
-      if (rough.length && smooth(rough.flatMap((r) => r.triangles))) places = rough.length;
+      /** With the limit: how many of these were made smooth; the others keep their skin. */
+      const even = (list: typeof rough): number => {
+        const r = tried(() => evenOut(engine, now, list, sizes.even!, paint?.rgb, guard?.faces(now)));
+        return r?.made && take('smooth', r.made.mesh) ? r.places.filter((p) => p.made).length : 0;
+      };
+      if (sizes.even) {
+        if (rough.length) places = even(rough);
+        if (!places && rough.length > 1) for (let i = 0, k = 0; i < rough.length; i++) { const next = findRough(now)[k]; if (!next) break; if (even([next])) places++; else k++; }
+        stayed = Math.max(0, rough.length - places);
+      } else if (rough.length && smooth(rough.flatMap((r) => r.triangles))) places = rough.length;
       // All at once did not come out sound: one after the other, each found anew as the triangles change.
       else if (rough.length > 1) for (let i = 0, k = 0; i < rough.length; i++) { const next = findRough(now)[k]; if (!next) break; if (smooth(next.triangles)) places++; else k++; }
       if (places) left.splice(0, left.length, ...left.filter((j) => j !== 'smooth'));
+      else if (stayed && !left.includes('smooth')) left.push('smooth');
       let levels = 0;
       if (again?.smooth ? again.smooth.levels > 0 : facetsShow(now, sizes)) {
         const r = enhance(now, { ...sizes.enhance, ...(again?.smooth && { levels: again.smooth.levels }) });
         if (take('smooth', r.mesh)) levels = r.levels;
       }
-      if (places || levels) done.smooth = { places, levels };
+      if (places || levels) done.smooth = { places, levels, ...(stayed && { stayed }) };
     }
     before = now;
     let edged: Uint8Array | undefined;
     if (wants('colours') && paint) {
       onStage?.('colours');
-      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by);
+      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => { const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by); return c && guard ? { ...c, mesh: guard.coloursBack(c.mesh) } : c; };
       let along = alongOf(paint, sizes, wants('picture')), c = lay(along), laid = !!c && take('colours', c.mesh);
       if (c && !laid && along) {
         // Not sound along the picture: along the sides of the triangles then, rather than not at all.
@@ -315,12 +335,13 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       }
     }
     if (wants('simplify') && (again || now.source.length >= sizes.simplifyFrom || jobs.length === 1)) {
-      const model = (s: number): number => Math.max(s, likeOf(s)), rgb = paint && new Uint8Array(3 * now.source.length);
-      if (rgb) now.source.forEach((s, t) => rgb.set(paint.rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t));
+      const model = (s: number): number => Math.max(s, likeOf(s)), stay = guard?.faces(now), rgb = paint || stay ? new Uint8Array(3 * now.source.length) : null;
+      if (rgb && paint) now.source.forEach((s, t) => rgb.set(paint.rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t));
       // Light and shade of one filament need no triangle of their own once the lines are laid: thousands stayed for that alone.
-      const r = lighten(engine, now, rgb && { rgb, keep: Uint8Array.from(now.source, (s) => (s >= 0 && paint!.mixed?.[s] && (!edged || edged[s]) ? 1 : 0)) }, { ...sizes.simplify, ...(again?.simplify && { again: again.simplify }) }, health, (pass, stage) => onStage?.('simplify', pass, stage));
+      const r = lighten(engine, now, rgb && { rgb, keep: Uint8Array.from(now.source, (s, t) => (stay?.[t] || (s >= 0 && paint?.mixed?.[s] && (!edged || edged[s])) ? 1 : 0)) }, { ...sizes.simplify, ...(again?.simplify && { again: again.simplify }) }, health, (pass, stage) => onStage?.('simplify', pass, stage));
       if (again && !r.mesh) return { mesh: null, done, health, other: true };
-      if (r.mesh) {
+      if (r.mesh && guard && !guard.heldBy(r.mesh)) left.push('simplify');
+      else if (r.mesh) {
         now = r.mesh;
         const { before, after, movedMm, toleranceMm, print, frozen } = r;
         done.simplify = { before, after, movedMm, toleranceMm, print, frozen };

@@ -1,0 +1,2 @@
+/** Work of a tab with a store of its own (the 3D Splitter) that would be lost if the page closed now. Asked by `wouldLose`. */
+export const outstanding: (() => boolean)[] = [];

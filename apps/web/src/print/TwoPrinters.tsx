@@ -103,7 +103,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     return plates.length ? { ...plates[0]!.size, plates } : null;
   }, [on, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [], costs = wanted.flatMap((k) => { const c = now?.[k]?.cost; return c && !('problem' in c) ? [c] : []; });
-  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses), ...(costs.some((c) => c.far) && { far: true as const }) } : undefined;
+  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses) } : undefined;
   return {
     to: wanted.map((k) => pair[k]), takes, on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
     ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),

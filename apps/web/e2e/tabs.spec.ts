@@ -1,4 +1,5 @@
 /** W-20a, W-61: the workspaces, the places inside them, and the tool panel of the 3D Editor. Nothing is cut off at any width or with a wide font. */
+import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openTools, openView, ribbonTool } from './ribbon';
@@ -45,7 +46,9 @@ test('going to another workspace or place changes nothing in the design; the las
   await tab(page, 'editor').click();
   await expect(page.getByTestId('sketch-start')).toHaveCount(0);
 
-  // Arrow keys move between the workspaces, and only that.
+  // Arrow keys move between the workspaces, and only that. The design is open in both here.
+  await openIn(page, 'cookie');
+  await tab(page, 'editor').click();
   await tab(page, 'editor').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'cookie')).toBeFocused();
@@ -189,3 +192,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project).includes('"fillet"'))).toBe(true);
   });
 }
+
+test('light or dark in one click in every tab, and it stays (W-78)', async ({ page }) => {
+  const html = page.locator('html'), was = (await html.getAttribute('data-theme'))!;
+  let now = was;
+  for (const id of ['cookie', 'splitter', 'editor', 'print', 'inventory'] as const) {
+    await tab(page, id).click();
+    now = now === 'dark' ? 'light' : 'dark';
+    await page.getByTestId('theme-toggle').click();
+    await expect(html).toHaveAttribute('data-theme', now);
+    expect(await misfits(page)).toEqual([]);
+  }
+  expect(now).not.toBe(was);
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', now);
+});
