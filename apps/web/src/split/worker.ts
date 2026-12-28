@@ -804,7 +804,7 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * something tiny that has no such way. `cleanup`: made as that one does.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { unseen, cutCrumbs: crumbs } = splitterDefaults, apart = looseIn(cleanup), newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(apart && splitterDefaults.pullPlaces), ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: (apart ? splitterDefaults.pullPlaces : usual).widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
+  const { unseen, cutCrumbs: crumbs } = splitterDefaults, apart = looseIn(cleanup), newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);

@@ -581,8 +581,6 @@ export const splitterDefaults = {
    * of 76 has a connector"). Tried on six real figures of 0.5 to 1.1 million triangles. NOT TESTED in print: the room between the
    * faces and round the pegs is that of the other connectors or less, and no part has been put together yet.
    */
-  /** From cleanup 21 the pegs along that way go as deep into the rest as into the part, as loose ones do: these take the place of the numbers in `pull`. */
-  pullPlaces: { widthsMm: [10, 8, 6, 5, 4, 3] as readonly number[], leastDeepMm: 2, leastShare: 0.5, rootMm: 4 },
   pull: {
     ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
