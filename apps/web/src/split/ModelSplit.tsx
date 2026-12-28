@@ -223,8 +223,8 @@ function View() {
   useEffect(() => view.current?.setLaid(laid), [laid]);
   const plates = laid?.plates.length ?? 0, seen = plates ? printer : null;
   useEffect(() => { if (useModel.getState().phase === 'open') view.current?.fit(true); }, [plates, seen]);
-  useEffect(() => { view.current?.setApart(apart); if (!lookingClose()) view.current?.fitAll(); }, [apart]);
-  // What is pulled apart stays in sight.
+  useEffect(() => { view.current?.setApart(apart); if (quickShown(useModel.getState()) && !lookingClose()) view.current?.fitAll(); }, [apart]);
+  // What the preview pulls apart stays in sight; after a cut the view stays where the user has it.
   const pieces = quick?.pieces;
   useEffect(() => { if (pieces && !lookingClose()) view.current?.fitAll(); }, [pieces]);
   useEffect(() => view.current?.select(selected), [selected]);
