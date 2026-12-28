@@ -800,6 +800,38 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
   } else if ((waits || held || tiny) && mayWait) throw new Error(waits ? WAITS : HELD);
   return null;
 }
+/** The pieces of the rest that hang on nothing: large enough to count, and not the largest, which is the body. */
+const strayOf = (list: readonly { chosen: boolean; volumeMm3: number }[]): number[] => {
+  const rest = list.flatMap((p, i) => (p.chosen ? [] : [i])).sort((a, b) => list[b]!.volumeMm3 - list[a]!.volumeMm3);
+  return rest.slice(1).filter((i) => list[i]!.volumeMm3 >= splitterDefaults.strayPiece.leastMm3);
+};
+/**
+ * What was chosen together with the skin of pieces that came loose with it: they hung on the body by it alone, so cut with it they stay on it
+ * and nothing new is cut. Each area of what was not chosen belongs to one piece; its corners tell which. Null when none is found.
+ */
+export function withLoose(mesh: TriMesh, on: Uint8Array, near: ArrayLike<number>, loose: readonly TriMesh[]): Uint8Array | null {
+  const at = (p: ArrayLike<number>, i: number): string => `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`, corners = new Set<string>(), more = Uint8Array.from(on), met = Uint8Array.from(on);
+  for (const { positions } of loose) for (let i = 0; i < positions.length / 3; i++) corners.add(at(positions, i));
+  let any = false;
+  for (let s = 0; s < on.length; s++) {
+    if (met[s]) continue;
+    const list = [s];
+    let its = 0;
+    met[s] = 1;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]!;
+      for (let k = 0; k < 3; k++) {
+        its += Number(corners.has(at(mesh.positions, mesh.indices[3 * t + k]!)));
+        const o = near[3 * t + k]!;
+        if (o >= 0 && !met[o]) { met[o] = 1; list.push(o); }
+      }
+    }
+    if (its <= 1.5 * list.length) continue;
+    for (const t of list) more[t] = 1;
+    any = true;
+  }
+  return any ? more : null;
+}
 /** The line of a planned cut: the edge it follows, or round the place its plane goes through. */
 function lineOf(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): Vec3[] | undefined {
   if (cut.edge || !cut.plane) return cut.edge?.loop;
@@ -1088,7 +1120,25 @@ const api = {
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
   /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
+  /** From cleanup 22 a large piece that comes loose with it is cut once more, now with it: what hung on the body by this part alone stays on this part. */
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false): Promise<ObjectCutData> {
+    const first = await api.cutOnce(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait);
+    if (!clean || !joinsIn(clean.cleanup) || clean.stand || clean.end || deeper || Array.isArray(object)) return first;
+    const stray = strayOf(first.parts), its = first.parts.reduce((s, p) => s + (p.chosen ? p.volumeMm3 : 0), 0);
+    if (!stray.length || stray.reduce((s, i) => s + first.parts[i]!.volumeMm3, 0) > splitterDefaults.pull.join.share * its) return first;
+    const mesh = part(key), more = withLoose(mesh, unpackChoice(mesh, object), neighboursOf(mesh.indices, mesh.positions.length / 3), stray.map((i) => part(first.parts[i]!.key))), kept = first.parts.map((p) => [p.key, part(p.key)] as const);
+    if (!more) return first;
+    const second = await api.cutOnce(key, packChoice(mesh, more), deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
+    if (second?.parts.some((p) => p.chosen) && strayOf(second.parts).length < stray.length) {
+      for (const [k] of kept) if (!second.parts.some((p) => p.key === k)) parts.delete(k);
+      return second;
+    }
+    for (const p of second?.parts ?? []) parts.delete(p.key);
+    for (const [k, m] of kept) parts.set(k, m);
+    return first;
+  },
+  /** One cut, as `cutOut` asks for it. */
+  async cutOnce(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object) ? 'colour' : 'object');
@@ -1110,7 +1160,7 @@ const api = {
     if (pulled && !pulled.clean.connectors.length) {
       const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
       // Not for a connector when it leaves more behind that hangs on nothing.
-      const stray = (list: readonly { chosen: boolean; volumeMm3: number }[]): number => { const rest = list.filter((p) => !p.chosen).map((p) => p.volumeMm3).sort((a, b) => b - a).slice(1); return rest.reduce((s, v) => s + (v >= splitterDefaults.strayPiece.leastMm3 ? v : 0), 0); };
+      const stray = (list: readonly { chosen: boolean; volumeMm3: number }[]): number => strayOf(list).reduce((s, i) => s + list[i]!.volumeMm3, 0);
       const worse = !!was && joinsIn(clean!.cleanup) && stray(was.parts) > stray(pulled.parts.map((p) => ({ chosen: p.chosen, volumeMm3: volume(p.mesh) })));
       if (!worse && was?.parts.some((p) => p.chosen && p.clean?.connectors.length)) return was;
       for (const p of was?.parts ?? []) parts.delete(p.key);
