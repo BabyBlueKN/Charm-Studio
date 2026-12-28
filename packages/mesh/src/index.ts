@@ -25,6 +25,7 @@ export { insideLoop } from './loop';
 export { placesAround } from './marks';
 export { findScars, loopArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { rejoin, type RejoinSizes } from './rejoin';
+export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';

@@ -60,6 +60,12 @@
 .print-fewer i { width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .print-fewer p { margin: 0; }
 .print-fewer .btn { justify-self: start; height: auto; min-height: 32px; white-space: normal; }
+.print-alike { display: grid; font-size: var(--fs-sm); line-height: 1.45; }
+.alike-row { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 0; border-bottom: 1px solid var(--border); }
+.alike-row p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.alike-row .print-dots { flex: none; margin: 0; }
+.alike-row .print-dots i { width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.alike-row > button { flex: none; min-height: 32px; }
 .print-missing { padding: 6px 0; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; overflow-wrap: anywhere; }
 .print-missing strong { color: var(--warn-text); }
 .print-pick { padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }

@@ -2584,6 +2584,8 @@ export function liesOtherwise(s: ModelState, key: string, goal: Goal): boolean {
   return a && b ? a.some((v, k) => Math.abs(v - b[k]!) > 1e-6) : !!a !== !!b;
 }
 /** The few colours of the model in view. */
+/** Which of those colours meet on the figure as it is now, and which parts sit against each other. */
+export const meetingOfModel = (most: number): ReturnType<ModelWorkerApi['meeting']> => ask((a) => a.meeting(get().now.parts.map((p) => p.key), most));
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
 /** The test piece for pegs, or with `magnet` the one for its pockets. */
 export async function saveTestPiece(of: { magnet: Magnet } | { like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number } }): Promise<void> {

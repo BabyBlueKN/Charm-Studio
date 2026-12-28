@@ -42,6 +42,9 @@ let held: { key: string; parts: readonly LookPart[] } | null = null;
 /** Each part in the one filament it has most of. */
 const inOne = (parts: readonly LookPart[]): LookPart[] => parts.map(({ paint: _, ...p }) => p);
 
+/** With other filaments in the place of theirs: `as[f - 1]` for `f`. What a part has painted in its own filament stays part of it. */
+const inOther = (parts: readonly LookPart[], as: readonly number[]): LookPart[] => { const to = (f: number): number => (f ? as[f - 1] ?? f : 0); return parts.map((p) => ({ ...p, filament: to(p.filament), ...(p.paint && { paint: Uint8Array.from(p.paint, to) }) })); };
+
 /** One way to print the parts that are held. All that is asked of them goes through `listOf`, so that the picture, the figures and the shares are of the same job as the file. `spots`: where the purge pieces were put (`OrderPart.pieceAt`). */
 type Way = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'needPost'> & { key: string; plain: boolean; spots?: readonly (FigureInput['parts'][number]['pieceAt'])[] };
 const partsOf = (key: string): readonly LookPart[] | null => (held?.key === key ? held.parts : null);
@@ -112,11 +115,11 @@ const api = {
     const list = given.parts ?? partsOf(key);
     return list && lookAt({ ...given, parts: listOf(list, plain, spots) });
   },
-  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. */
-  async figureCost({ key, plain, spots, post, ...job }: Way & { post?: number }): Promise<PrintCost | null> {
+  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. */
+  async figureCost({ key, plain, spots, post, as, ...job }: Way & { post?: number; as?: readonly number[] }): Promise<PrintCost | null> {
     const all = partsOf(key);
     if (!all) return null;
-    const list = listOf(all, plain, spots), parts = post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p));
+    const list = listOf(as ? inOther(all, as) : all, plain, spots), parts = post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p));
     return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));
   },
   /** As `figureCost`, but only for some of the parts: on one of two printers. Also what is loaded for each plate, and with `look` how they lie on them. */

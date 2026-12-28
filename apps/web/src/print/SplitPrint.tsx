@@ -12,7 +12,7 @@ import { nearness, spoolsToPrint, type InkPlan } from '../printing/spools';
 import type { ShownPlate } from '../printing/shownLayers';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { Ink } from '../split/worker';
-import { splitJob, joinedNow, joinInks, joinOkNow, joinSupport, makeSplit, paintedNow, splitSubject, undoJoin, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
+import { alikeNow, printAlike, splitJob, useMeeting, joinedNow, joinInks, joinOkNow, joinSupport, makeSplit, paintedNow, splitSubject, undoJoin, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
 import { openFitTest } from '../split/fitTest';
 import { jointWays } from '../split/jointWays';
 import { ownWay } from '../split/holdWords';
@@ -34,6 +34,8 @@ import { aboutTime, costNote, moreTime, postNote, useCosts } from './costs';
 import { DESIGN_QUALITIES } from './designChoices';
 import { isTurns, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } from './PrintOrders';
 import { SHAPE_WORDS } from './pieceShapes';
+import { AlikeShades } from './AlikeShades';
+import { alikeOffers, alikeSaving, insteadOf, LESS, type AlikeOffer, type Meets } from './alike';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
 import { GoesWhere, type Loaded } from './GoesWhere';
@@ -58,6 +60,7 @@ import { contactOf, contactOn, contactRolls, rinseStops } from '../printing/cont
 import { ContactSaid, SupportContact } from './SupportContact';
 import { shortSpool } from './words';
 
+const NOTHING_MEETS: Meets = { colours: [], parts: [] };
 type Support = 'own' | 'studio' | 'none';
 /** With and without even gloss: always both worked out here, never one of them by the slicer. */
 const GLOSS = ['0', '1'];
@@ -102,10 +105,14 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const kept = useLayers((l) => l.kept), looking = useLayers((l) => l.open) && !!kept, fresh = !!kept && sameOf(of, kept.of), tips = useMemo(() => (fresh ? [...new Set([...kept.plates.values()].flatMap((p) => looksOf(p).flatMap((r) => (r.kind === 'hot' && r.fault?.part?.id ? [r.fault.part.id] : []))))].filter((id) => changes.parts[plates.keys[Number(id)] ?? '']?.thin_post !== '1') : []), [fresh, kept, changes, plates.keys]);
   // With layers that follow the shape, and with even ones.
   if (printer) ways.push(...['1', '0'].map((f) => `${wayId(row, way.strategy)} follow ${f}`));
+  // Shades that look alike as one filament, against each its own: both worked out here. What meets is only asked for when there are any.
+  const shadesIn = useMemo(() => (plan && found?.inks && found.of === now ? { ...spoolsToPrint(plan, left), hexes: plan.map((p) => p.hex), share: found.inks.map((i) => i.share), left, mains: many > 1 && !painted ? mainInks(found.inks, plan, now.parts) : null } : null), [plan, found, now, left, many, painted]);
+  const offersFor = (meets: Meets): AlikeOffer[] => (shadesIn ? alikeOffers({ ...shadesIn, have: (f) => !!plan?.some((p, i) => p.has && shadesIn.to[i] === f), meets }) : []), meets = useMeeting(offersFor(NOTHING_MEETS).length > 0), alikes = meets ? offersFor(meets) : [];
+  if (alikes.length) ways.push(...['-', ...alikes.map((o) => `${o.from}>${o.into}`)].map((id) => `${wayId(row, way.strategy)} alike ${id}`));
   if (tips.length) ways.splice(1, 0, ...['-', ...tips].map((id) => `${wayId(row, way.strategy)} post ${id}`));
   const costs = useCosts({ basis: [...plates.basis, plates.roll], ways, now: wayId(row, way.strategy), of, ready: !!plates.key && !busy, cost: async (id) => {
-    const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
-    return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.keys), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }) });
+    const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' || what === 'alike' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
+    return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.keys), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }), ...(what === 'alike' && tip !== '-' && { as: insteadOf(job.filaments.length, ...(tip!.split('>').map(Number) as [number, number])) }) });
   } });
   // The prime tower and the purge pieces have outside walls too.
   const more = printEstimateDefaults.gloss[painted ? 'painted' : 'plain'];
@@ -214,6 +221,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       </>
     );
   };
+  const shades = to ? spoolNames(to.spools) : [], alikeRows = alikes.flatMap((o) => { const from = to?.spools[o.from - 1], into = to?.spools[o.into - 1], costOf = (id: string) => costs[`${wayId(row, way.strategy)} alike ${id}`], words = { from: shades[o.from - 1]!, to: shades[o.into - 1]! }; return from && into ? [{ key: `${o.from}>${o.into}`, from: words.from, into: words.to, hexes: [from.hex, into.hex] as const, saving: sharing.on || !printer ? LESS : alikeSaving(costOf('-'), costOf(`${o.from}>${o.into}`)), use: () => printAlike({ hexes: o.hexes, into, ...words }) }] : []; });
   const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name, model = catalog && printer ? printerById(catalog, printer) : undefined;
   const products = rows.flatMap(([c]) => (c?.now?.productId && !left.includes(c.key) ? [c.now.productId] : []));
@@ -246,6 +254,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
             );
           })}
         </ul>
+        <AlikeShades offers={alikeRows} done={alikeNow(useInks.getState())} disabled={fixed} />
         <FilamentNotes catalog={catalog} products={products} on={on} standing={standing} />
         {joined && <Joined words={joined.words} />}
         {!lines.length && <p className="print-hint" role="status">Looking at the colours…</p>}

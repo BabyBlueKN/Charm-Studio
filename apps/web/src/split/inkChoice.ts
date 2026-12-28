@@ -14,13 +14,14 @@ import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
-import { inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { inksOfModel, makeProject, meetingOfModel, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { PieceShape } from '@charm-studio/bambu3mf';
 import type { Ink } from './worker';
 
+export interface Alike { hexes: readonly string[]; was: readonly (OwnedSpool | null)[]; into: OwnedSpool; /** The names of both filaments. */ from: string; to: string }
 interface InkChoice {
   /** The colours were asked for. */
   on: boolean;
@@ -45,12 +46,14 @@ interface InkChoice {
   joinOk: { of: object; held: Readonly<Record<string, object | null>> } | null;
   /** Filaments that were put together at once, and what was chosen before, as long as nothing else is chosen since. */
   joined: { words: string; was: Pick<InkChoice, 'chosen' | 'left' | 'joined'>; chosen: InkChoice['chosen']; left: InkChoice['left'] } | null;
+  /** Shades that were offered as one filament, each to be undone by itself: the colours of the model, what was chosen for them before, and the filament they got. */
+  alike: readonly Alike[];
   /** `inks`: null for a file without colours. */
   found: { of: object; most: number; inks: Ink[] | null; failed?: string } | null;
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
-const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: false, touchSeen: true, contact: null, joinOk: null, joined: null, found: null, said: null };
+const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: false, touchSeen: true, contact: null, joinOk: null, joined: null, alike: [], found: null, said: null };
 export const useInks = create<InkChoice>(() => START);
 /** Another way to hold the parts is asked about anew. */
 const HOLDS = ['touch', 'touchSeen', 'noSupport'] as const;
@@ -67,6 +70,20 @@ export const joinOkNow = ({ joinOk }: Pick<InkChoice, 'joinOk'>, s: Parameters<t
 export function joinInks(hexes: readonly string[], spool: OwnedSpool, words: string): void {
   const { chosen: before, left: out, joined } = useInks.getState(), chosen = { ...before, ...Object.fromEntries(hexes.map((h) => [h, { productId: spool.productId, colour: spool.colour }])) }, left = out.filter((h) => !hexes.includes(h));
   setInks({ chosen, left, joined: { words, was: { chosen: before, left: out, joined }, chosen, left } });
+}
+const sameSpool = (a: OwnedSpool | undefined, b: OwnedSpool): boolean => a?.productId === b.productId && a.colour === b.colour;
+/** Prints a shade in the filament of an alike one. Everything else stays as it is chosen. */
+export function printAlike({ hexes, into, from, to }: Omit<Alike, 'was'>): void {
+  const { chosen } = useInks.getState(), was = hexes.map((h) => chosen[h] ?? null), spool = { productId: into.productId, colour: into.colour };
+  setInks({ chosen: { ...chosen, ...Object.fromEntries(hexes.map((h) => [h, spool])) }, alike: [...alikeNow(useInks.getState()), { hexes, was, into: spool, from, to }] });
+}
+/** Those that can be undone: whose colours still have the filament they got. */
+export const alikeNow = ({ alike, chosen }: Pick<InkChoice, 'alike' | 'chosen'>): readonly Alike[] => alike.filter((a) => a.hexes.every((h) => sameSpool(chosen[h], a.into)));
+/** Gives this shade its own filament back, whatever was chosen for other colours since. */
+export function undoAlike(one: Alike): void {
+  const { chosen, alike } = useInks.getState(), next = { ...chosen };
+  one.hexes.forEach((h, i) => { const w = one.was[i]; if (w) next[h] = w; else delete next[h]; });
+  setInks({ chosen: next, alike: alike.filter((a) => a !== one) });
 }
 /** What can be undone now. */
 export const joinedNow = ({ joined, chosen, left }: InkChoice): InkChoice['joined'] => (joined && joined.chosen === chosen && joined.left === left ? joined : null);
@@ -96,6 +113,20 @@ export function useFoundInks(): InkChoice['found'] {
     return () => { gone = true; };
   }, [on, busy, now, most, found]);
   return found;
+}
+type Meeting = Awaited<ReturnType<typeof meetingOfModel>>;
+const useMet = create<{ last: { of: object; most: number; meets: Meeting } | null }>(() => ({ last: null }));
+/** What meets on the figure as it is now, looked for once it is `wanted`. Null until it is there, and when it cannot be told. */
+export function useMeeting(wanted: boolean): Meeting {
+  const now = useModel((s) => s.now), busy = useModel((s) => !!s.busy || s.phase !== 'open'), most = useInks((s) => s.most), last = useMet((m) => m.last), fresh = last?.of === now && last.most === most;
+  useEffect(() => {
+    if (!wanted || busy || fresh) return;
+    let gone = false;
+    const keep = (meets: Meeting): void => { if (!gone) useMet.setState({ last: { of: now, most, meets } }); };
+    meetingOfModel(most).then(keep, () => keep(null));
+    return () => { gone = true; };
+  }, [wanted, busy, now, most, fresh]);
+  return fresh ? last.meets : null;
 }
 /** The filament of every colour. Null until the colours and the list of filaments are there. */
 export function useInkPlan(): InkPlan[] | null {
