@@ -28,7 +28,6 @@ import { PlanSize } from './PlanSize';
 import { useSizesView } from './sizesView';
 import { sizeOf, sizeText } from './partSize';
 import { heightSpot, lineAt, pointNow, useHeightPoint } from './heightPoint';
-import { aboutTime } from '../print/costs';
 import { useWalkView } from './WalkPanel';
 import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
@@ -353,6 +352,9 @@ function Problem() {
   );
 }
 
+/** How long the computer needs, roughly, for a sentence. */
+const waitWords = (seconds: number): string => (seconds < 50 ? 'less than a minute' : `about ${Math.ceil(seconds / 60)} min`);
+
 function SizeSection() {
   const L = useLengths(), s = useModel(), { info, tallMm, turns, now, busy, plan, selected, joined, names } = s;
   const pick = useHeightPoint(), point = pointNow(s, pick), [want, setWant] = useState<number | null>(null);
@@ -371,7 +373,7 @@ function SizeSection() {
   return (
     <Section kind="size" title="Size" id="model-size" hint={size}>
       <div className="simple-line">
-        <div className="segmented" role="group" aria-label="What the height is measured to">
+        <div className="segmented size-to" role="group" aria-label="What the height is measured to">
           <button type="button" className={pick.on ? '' : 'on'} aria-pressed={!pick.on} disabled={off} data-testid="height-whole" onClick={() => useHeightPoint.setState({ on: false })}>Whole figure</button>
           <button type="button" className={pick.on ? 'on' : ''} aria-pressed={pick.on} disabled={off} data-testid="height-point" onClick={() => useHeightPoint.setState({ on: true })}>Up to a point</button>
         </div>
@@ -381,7 +383,7 @@ function SizeSection() {
       <div className="size-two">{by('Width', wide, 'model-width')}{by('Depth', deep, 'model-depth')}</div>
       {want !== null && (
         <div className="size-ask" role="status" data-testid="size-ask">
-          <p className="hint">Splits it again at {L.size([(wide * want) / tall, (deep * want) / tall, want], 1)}: {aboutTime(resizeTakes(s))}. Gaps and pegs keep their size.</p>
+          <p className="hint">Splits it again at {L.size([(wide * want) / tall, (deep * want) / tall, want], 1)}: {waitWords(resizeTakes(s))}. Gaps and pegs keep their size.</p>
           <button type="button" className="btn primary" disabled={off} data-testid="size-go" onClick={() => void resizeSplit(want)}>Make it</button>
           <button type="button" className="btn" data-testid="size-no" onClick={() => setWant(null)}>Cancel</button>
         </div>

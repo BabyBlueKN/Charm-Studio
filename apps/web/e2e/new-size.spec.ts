@@ -25,7 +25,7 @@ test('a split figure gets another size, whole or up to a point, and goes back in
   await height.press('Enter');
   await expect(id(page, 'size-ask')).toContainText('Splits it again');
   await shot(page, 'ask');
-  expect((await new AxeBuilder({ page }).include('#model-size').analyze()).violations).toEqual([]);
+  expect((await new AxeBuilder({ page }).include('[data-kind="size"]').analyze()).violations).toEqual([]);
   await id(page, 'size-no').click();
   await expect(height).toHaveValue('40');
   await height.fill('30');
@@ -45,7 +45,8 @@ test('a split figure gets another size, whole or up to a point, and goes back in
   await id(page, 'height-point').click();
   await expect(id(page, 'height-click')).toBeVisible();
   const box = (await page.locator('.parts-canvas').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await shot(page, 'before-click');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.35); // on the upper half: the middle is the gap between the parts
   await expect(id(page, 'height-click')).toHaveCount(0);
   await shot(page, 'point');
   const at = Number(await height.inputValue());
