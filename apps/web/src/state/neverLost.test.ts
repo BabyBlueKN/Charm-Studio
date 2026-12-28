@@ -915,8 +915,8 @@ function accounts(devices: Device[], wins: Win[], fail: (what: string) => never)
     f();
     const b = on(w);
     if (a === b) return;
-    // The original still has it: what a copy of its tab does gives nothing up.
-    if (theirs) add(copied, a, w);
+    // The original still has it: what a copy of its tab does gives nothing up. Not when the original went on and this tab made it again by Undo.
+    if (theirs && !remade.get(a)?.has(w.session)) add(copied, a, w);
     else if (a) {
       const by = remade.get(a);
       by?.delete(w.session);

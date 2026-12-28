@@ -282,7 +282,11 @@ describe('a model that is put away or opened again', () => {
       await openModelFile(new File(['nothing'], 'broken.obj'));
       expect(s()).toMatchObject({ phase: 'open', id: 'first', keeping: false, unsaved: !works });
     }
+    // The last name is in no store: closing asks.
+    const asked = vi.fn(() => true);
+    vi.stubGlobal('confirm', asked);
     closeModel();
+    expect(asked).toHaveBeenCalledTimes(1);
   }, 60_000);
   it('refuses a split whose parts were joined without all its sizes, which no released version ever made', async () => {
     const [one] = await cutBall();
