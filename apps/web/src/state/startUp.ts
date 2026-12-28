@@ -2,6 +2,7 @@
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
 import { docStore, initialRevision, storage, toast, useApp } from './app';
+import { keptState } from './designs';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
 import { outstanding } from './outstanding';
 import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, unkept } from './tabs';
@@ -40,6 +41,7 @@ async function bringBack(stopped: () => boolean): Promise<void> {
   if (stopped()) return;
   if (shown && untouched()) {
     restoreSnapshot(shown);
+    if (own && shown.project === own.project) storage.took(own);
     void fitWhenReady();
   } else if (!own && untouched() && notNoted(mine)) {
     toast('There was no room to keep what was open here. What was saved is in My designs.', 'info', 8000);
@@ -75,7 +77,7 @@ async function keepAdopted(last: RecoveryInfo): Promise<void> {
 /** The page is about to close, and changes would be nowhere, in any tab or in the 3D Splitter: then the browser has to ask. What there is room for goes to the small store. */
 export function wouldLose(): boolean {
   const set = unkept().map(({ project, link }) => storage.backUp(project, true, link)); // each of them, before the one on screen
-  const shown = !storage.unsaved || !docStore.project.rootIds.length || storage.backUp(docStore.project, true);
+  const shown = !storage.unsaved || !docStore.project.rootIds.length || keptState().safe === docStore.project || storage.backUp(docStore.project, true);
   return !shown || set.includes(false) || outstanding.some((f) => f());
 }
 

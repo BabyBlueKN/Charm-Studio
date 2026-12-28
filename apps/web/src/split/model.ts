@@ -423,7 +423,9 @@ const places = new Map<number, Seen & { id: string }>();
 /** Which file the open model was made from: the same for every model of that file, also after a reload. */
 let source = '';
 /** An opening that ended: forgotten once all of it is kept, unless it came back. */
-const retire = (ended: number): void => void Promise.all([adding, saving]).then(() => { if (ended !== session && ended !== before?.session) places.delete(ended); });
+const retire = (ended: number): void => void Promise.all([adding, saving]).then(() => { if (ended !== session && ended !== before?.session) { places.delete(ended); stored.delete(ended); } });
+/** The steps of each opening as they were last stored, or as its file was opened: that is still on the computer. */
+const stored = new Map<number, Recipe>();
 /** What a model was when it was closed before its file was written. */
 let closedEarly: { session: number; recipe: Recipe; about: string } | null = null;
 /**
@@ -475,6 +477,8 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (!id) adding = add(fileName, data, name, me, from);
     held = null;
     checkedBefore = r.checked === 1;
+    // Steps that came along with a file are in no store until it is added.
+    if (id || !(r.cuts.length || r.pose)) stored.set(me, recipeNow());
     // A recipe from before is kept once all of it is made again, with what each step made: so it is judged by that from then on.
     let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made));
     for (const [i, step] of r.cuts.entries()) {
@@ -543,9 +547,10 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
 
 async function add(fileName: string, data: ArrayBuffer, name: string, me: number, from: string): Promise<void> {
   try {
-    const made = await modelLibrary.add(fileName, data, name, goodOf(me)?.recipe ?? recipeNow(), from);
+    const recipe = goodOf(me)?.recipe ?? recipeNow(), made = await modelLibrary.add(fileName, data, name, recipe, from);
     places.set(me, { id: made, rev: 0 });
     if (me === session) {
+      stored.set(me, recipe);
       set({ id: made });
       // With its picture, and anything done while the file was being written; but nothing that is half done.
       const good = goodOf(me);
@@ -731,14 +736,16 @@ export async function fileNow(): Promise<{ fileName: string; data: ArrayBuffer }
   return kept ? { fileName: kept.fileName, data: kept.data } : null;
 }
 
+/** Its steps are not as they were last stored. */
+const changed = (s: ModelState, of: number, good: Good | null): boolean => JSON.stringify(good?.recipe ?? recipeNow(s, of)) !== JSON.stringify(stored.get(of));
 /** Work that is only here is not thrown away without a question. */
 const mayLose = (): boolean => {
   const s = get();
-  return !s.unsaved || !s.now.cuts.length || confirm(`Close “${s.name}”? Its cuts could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
+  return !s.unsaved || !changed(s, session, goodOf(session)) || confirm(`Close “${s.name}”? Its last changes could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
 };
-/** Of the model in view, and of the one that waits while another is opened: what is kept in no store yet. A file that was only opened is still on the computer. */
-const unkeptWork = (s: ModelState | undefined): boolean => !!s && s.phase === 'open' && (s.keeping || !!s.handSteps?.back || ((s.unsaved || !s.id) && (s.now.cuts.length > 0 || !!s.pose)));
-outstanding.push(() => unkeptWork(get()) || unkeptWork(before?.state));
+/** Of the model in view, and of the one that waits while another is opened: what is kept in no store yet. */
+const unkeptWork = (s: ModelState, of: number, good: Good | null): boolean => s.phase === 'open' && (!!s.handSteps?.back || ((s.keeping || s.unsaved || !s.id) && changed(s, of, good)));
+outstanding.push(() => unkeptWork(get(), session, goodOf(session)) || (!!before && unkeptWork(before.state, before.session, before.good)));
 /** Ends the model in view, or the opening of one: then the model that was open before comes back. */
 function giveUp(): void {
   clearTimeout(looking);
@@ -2957,8 +2964,8 @@ export function renamePart(key: string, name: string): void {
 }
 export const hidePart = (key: string): void => set((s) => ({ hidden: s.hidden.includes(key) ? s.hidden.filter((k) => k !== key) : [...s.hidden, key] }));
 
-const recipeNow = (): Recipe => {
-  const s = get(), waiting = s.rest.length > 0, back = waiting && held?.session === session && held.at < s.now.cuts.length ? held : null;
+const recipeNow = (s = get(), of = session): Recipe => {
+  const waiting = s.rest.length > 0, back = waiting && held?.session === of && held.at < s.now.cuts.length ? held : null;
   // While steps wait behind one that came out otherwise, that one is stored as it was kept, and the recipe as it was: see `held`.
   const cuts = (s.staged ?? s.now).cuts.map((c, i) => {
     if (i !== back?.at) return c;
@@ -3016,6 +3023,7 @@ export function keep(): void {
       }
       kept = !!own;
     }
+    if (kept) stored.set(me, recipe);
     tell({ unsaved: !kept, ...(!older() && { keeping: false }) });
     if (!kept && still()) toast('This model was deleted from the list, so changes to it are no longer kept.', 'warning');
     listChanged();

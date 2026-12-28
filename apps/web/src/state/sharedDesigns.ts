@@ -4,6 +4,7 @@
  * the folder is fetched when it is opened. Without the folder, or while it cannot be reached, everything else works as before.
  */
 import { create } from 'zustand';
+import { modelingDefaults } from '@charm-studio/defaults';
 import { parseProject } from '@charm-studio/document';
 import type { DesignCard } from '@charm-studio/persistence';
 import { toast } from './app';
@@ -182,24 +183,29 @@ async function bring(id: string): Promise<void> {
   }
 }
 
-/** Changed on the other device since: it stays there, and is in the list again. */
+const stays = (name: string | undefined, where: string): void => toast(`${name ? `“${name}”` : 'The design you deleted'} was changed since ${where}. The changed one stays in My designs.`, 'info', 9000);
+/** Deletes this version. One that was changed on the other device since stays there, and is in the list again. */
 async function tellDeleted(id: string, version: string): Promise<void> {
   try {
-    await ask('/delete', { id, version });
+    await ask('/delete', { id, version }, modelingDefaults.folderAnswerMs);
     inFolder(null, id);
   } catch (e) {
     if (!(e instanceof Told && (e.code === 409 || e.code === 422))) throw e;
+    if (e.code === 409) stays(useShared.getState().folder?.get(id)?.name, 'on your other device');
   }
 }
 /** Delete it here, and move it to the "deleted" folder on the computer, now or as soon as that can be reached. */
-export async function deleteDesign(c: DesignCard): Promise<void> {
-  const { offered, folder } = useShared.getState();
-  const version = folder?.get(c.id)?.version ?? c.copied;
+export async function deleteDesign(c: ListedDesign): Promise<void> {
+  // Only what the person saw: a version from after that stays, here and in the folder.
+  const there = useShared.getState().folder?.get(c.id)?.version, version = !there || there === c.version || there === c.copied ? there ?? c.copied : c.version;
   // Also while it is not known yet whether there is a folder: it was copied to one.
   // First of all: a deletion that is not noted would come back from there.
   if (version && !setLeaving(c.id, version)) await tellDeleted(c.id, version).catch((e: unknown) => { throw new Error('There is no room to note it for the folder on your computer, which cannot be reached now. Try again when it can.', { cause: e }); });
-  await designs.remove(c.id);
-  if (offered) await copyDesigns(false);
+  if (!(await designs.remove(c.id, c.here ?? c.version))) {
+    setLeaving(c.id, null);
+    stays(c.name, 'in another window');
+  }
+  void copyDesigns(false);
 }
 
 /** The list of both, for My designs and the start page. */

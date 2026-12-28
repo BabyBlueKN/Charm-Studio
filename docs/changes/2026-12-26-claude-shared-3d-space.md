@@ -112,4 +112,12 @@ later one; a deleted design came back from an old snapshot; the page closed with
 unnoted; the second of two crashed designs was not offered; and a save to the folder could bring back a file deleted meanwhile without knowing it.
 The random test excuses only the states the app itself knows it could not store, until they are stored, and follows an Undo in each window by itself.
 
+A third independent review found seven more cases, each now with a test that failed before. A deletion took a version with it that another window had kept
+since: now only the version the person saw goes, here and in the folder, and the app says when a newer one stays. An Undo of the last cut in the 3D Splitter
+that could not be kept went without a question; the steps, the size and the protected places are now compared with what was kept last. After a reload a
+design that only the database had was not offered when another one came back. Closing the unchanged tab of a design deleted elsewhere brought it back. A
+write that had waited could bring back an earlier state; so could a state that was put aside before a later one was kept. A folder that never answers held up
+a deletion for ever; it now has 10 seconds, and the design stays. And the browser asked before closing a design that was safely stored. The rules of the
+random test now follow each exact state whose writing failed, and have two fixed tests of their own.
+
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.

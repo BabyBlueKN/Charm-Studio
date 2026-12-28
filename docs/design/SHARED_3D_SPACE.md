@@ -81,10 +81,15 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
   exactly what was read is taken out. What still finds no room is offered, one after another.
   A second state of a design that is open gets an id of its own when it is opened or brought back, so the two never share a place.
   A stored state is named by its window, design, time and number (`recordKey`), wherever it is offered, taken over or deleted. A write that had to
-  wait for room never goes over a later one.
+  wait for room stores the newest state of its design at that moment, or nothing when that is stored already. A state that was put aside has one
+  place for each window and design, and goes once My designs has it or a later one. After a reload everything the window left is looked at, but
+  for the very state that came back.
 - **Nothing is deleted while the app starts.** Closing or reloading before the design is back leaves everything that is stored as it is.
 - **Deleted stays deleted.** A snapshot with nothing that My designs did not have is not opened in a new window when its design was deleted since. A
-  window that still showed it goes on showing it, and it goes back into My designs only with a change.
+  window that still showed it goes on showing it, and it goes back into My designs only with a change, also when its tab is closed. Only the
+  version the person saw is deleted, here and in the folder: one that was kept since stays, and that is said.
+- **Asked only for a reason.** The browser asks before closing when something is in no store: a tab whose state differs from the one that is
+  stored, or a model in the 3D Splitter whose steps, size or protected places differ from those that were kept last. An Undo counts too.
 - **Another device.** At the start the folder on the computer is asked first, for at most 1.5 seconds; after that only what is here is read. When it answers later with something newer,
   a message offers it. What is on screen is never replaced by itself.
 

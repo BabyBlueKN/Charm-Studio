@@ -80,7 +80,8 @@ describe('my designs', () => {
     await l.copy(a.link.id, 'A copy');
     const copy = (await l.list()).find((c) => c.name === 'A copy')!;
     expect((await l.open(copy.id))!.project).toMatchObject({ name: 'A copy' });
-    await l.remove(a.link.id);
+    expect(await l.remove(a.link.id, 'an earlier one')).toBe(false);
+    expect(await l.remove(a.link.id, a.link.version)).toBe(true);
     expect(await l.open(a.link.id)).toBeNull();
     expect((await l.list()).map((c) => c.id)).toEqual([copy.id]);
     expect(await l.keep(box(13), card('A'), a.link)).toMatchObject({ apart: false, link: { id: a.link.id } });

@@ -225,7 +225,7 @@ async function close(key: number): Promise<void> {
   if (!stays) {
     if (hasDrawing(key) && !confirm(`Close “${tab.empty ? 'New design' : tab.name}”? A drawing in it is not finished, and it will be lost.`)) return;
     const p = parked.get(key);
-    const safe = key === useTabs.getState().active ? await keepBeforeLeaving(true) : !p || 'designId' in p || (await keepState(p.kept, p.doc.project, true));
+    const safe = key === useTabs.getState().active ? await keepBeforeLeaving() : !p || 'designId' in p || (await keepState(p.kept, p.doc.project, true));
     if (!safe && !confirm(`Close “${tab.name}”? It could not be kept in My designs, so it will be lost. Save it as a file first to keep it.`)) return;
   }
   const now = useTabs.getState();

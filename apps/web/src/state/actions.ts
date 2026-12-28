@@ -41,7 +41,7 @@ import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type P
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
-import { answer, keepLeftovers, newest, type Opened } from './newest';
+import { keepLeftovers, newest, type Opened } from './newest';
 import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
@@ -914,7 +914,7 @@ export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
   useApp.setState({ recovery: null });
-  answer(r);
+  storage.took(r);
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
     await storage.discard(r);

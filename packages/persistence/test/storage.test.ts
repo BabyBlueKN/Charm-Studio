@@ -7,7 +7,7 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, type ProfileRegion, type Project, CURRENT_SCHEMA_VERSION } from '@charm-studio/document';
-import { hasMore, ProjectStorage } from '../src/index';
+import { hasMore, ProjectStorage, stepOf } from '../src/index';
 
 class MemStorage {
   private m = new Map<string, string>();
@@ -359,7 +359,7 @@ describe('one exact record, whatever else its window left', () => {
     const name = dbName(), [a, b] = await twoOf(name, false), me = open('ME', name), offered = (await me.beginSession())!;
     const other = offered.project.id === a.id ? b : a;
     expect(await me.adopt(offered)).toBe(true);
-    expect((await me.leftovers([offered.project.id])).map((r) => r.project.id)).toEqual([other.id]);
+    expect((await me.leftovers()).map((r) => r.project.id)).toEqual([other.id]);
   });
   it.each(['database', 'small store'] as const)('a write that had to wait for room does not go over a later one (%s)', async (where) => {
     const name = dbName();
@@ -378,6 +378,26 @@ describe('one exact record, whatever else its window left', () => {
     IDBObjectStore.prototype.put = put;
     expect(width((await open('W', name).loadAutosave())!.project)).toBe(22);
   });
+  it.each([true, false])('a write that had to wait stores nothing when a later state is in My designs (%s), else that later one', async (kept) => {
+    const name = dbName();
+    let room: (() => void) | null = null;
+    const s = open('W', name, { clear: () => new Promise<void>((go) => { room = go; }) }), first = projectWithBox(11), later = { ...projectWithBox(22), id: first.id }, other = projectWithBox(33);
+    await s.beginSession();
+    noRoom(1);
+    const late = s.saveNow(first);
+    await vi.waitFor(() => expect(room).not.toBeNull());
+    s.scheduleAutosave(later, 60_000);
+    if (kept) await s.markKept({ id: 'D', version: '2', step: stepOf(later) }, later.id);
+    s.cancelAutosave();
+    await s.saveNow(other);
+    room!();
+    await late;
+    s.dispose();
+    await new Promise((r) => setTimeout(r, 5));
+    const again = open('X', name);
+    expect((await again.leftovers()).filter((r) => r.project.id === first.id).map((r) => width(r.project))).toEqual(kept ? [] : [22]);
+    expect((await open('W', name).loadAutosave())!.project.id).toBe(other.id);
+  });
   it('nor does one of a design that was left meanwhile, and it is not lost', async () => {
     const name = dbName();
     let room: (() => void) | null = null;
@@ -392,7 +412,9 @@ describe('one exact record, whatever else its window left', () => {
     s.dispose();
     await new Promise((r) => setTimeout(r, 5)); // its lock is let go
     const again = open('W', name);
-    expect((await again.loadAutosave())!.project.id).toBe(newer.id);
-    expect((await again.leftovers([newer.id])).map((r) => r.project.id)).toEqual([older.id]);
+    const back = (await again.loadAutosave())!;
+    expect(back.project.id).toBe(newer.id);
+    again.took(back);
+    expect((await again.leftovers()).map((r) => r.project.id)).toEqual([older.id]);
   });
 });

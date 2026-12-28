@@ -129,11 +129,11 @@ export function keepDesign(quiet = false): Promise<boolean> {
 }
 
 /** Keep one document as it is now, also when another one is on screen by the time it is written. */
-export function keepState(at: KeptState, project: Project, /** Its tab closes: make sure another window did not delete it. */ closing = false, quiet = false): Promise<boolean> {
+export function keepState(at: KeptState, project: Project, /** It leaves the screen or its tab closes. */ leaving = false, quiet = false): Promise<boolean> {
   const { results, meshes } = useApp.getState();
   const next = queue.then(async () => {
     // A copied tab that did not change has no entry: nothing to do while the original's is still the same.
-    if (closing && at.link && !(await (at.link.copy ? entryWith(project).then((e) => !!e) : designs.has(at.link.id)).catch(() => false))) at.safe = null;
+    if (leaving && at.link?.copy && !(await entryWith(project).catch(() => null))) at.safe = null;
   }).then(() => keepNow(at, project, { results, meshes }, quiet));
   queue = next;
   return next;
@@ -174,9 +174,9 @@ async function keepNow(at: KeptState, project: Project, shapes: Shapes, quiet: b
 }
 
 /** Before another document replaces this one: keep it, also what changed while it was being kept. */
-export async function keepBeforeLeaving(closing = false): Promise<boolean> {
+export async function keepBeforeLeaving(): Promise<boolean> {
   for (let i = 0; i < 3; i++) {
-    if (!(await keepState(here(), docStore.project, (closing || !!here().link?.copy) && i === 0))) return false;
+    if (!(await keepState(here(), docStore.project, i === 0))) return false;
     if (docStore.project.rootIds.length === 0 || here().safe === docStore.project) return true;
   }
   return false;

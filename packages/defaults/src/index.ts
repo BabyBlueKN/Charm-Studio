@@ -803,6 +803,8 @@ export const modelingDefaults = {
   autosaveDebounceMs: 1000,
   /** How long the start waits for the folder on the owner's computer to say whether another device has a newer design. */
   otherDeviceWaitMs: 1500,
+  /** How long that folder may take to answer when a design is deleted there. */
+  folderAnswerMs: 10_000,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
    * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding

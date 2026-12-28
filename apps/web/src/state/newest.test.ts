@@ -25,7 +25,7 @@ const widths = async () => (await Promise.all((await designs.list()).map(async (
 const row = (id: string | null, when: string, more: Partial<Saved['tabs'][number]> = {}): Saved => ({ session: 'S', active: 0, at: when, tick: tick(), tabs: [{ id, name: 'Toy', spaces: ['editor'], ...more }], last: {} });
 
 beforeEach(async () => {
-  for (const c of await designs.list()) await designs.remove(c.id);
+  for (const c of await designs.list()) await designs.remove(c.id, c.version);
   useApp.setState({ toasts: [] });
 });
 

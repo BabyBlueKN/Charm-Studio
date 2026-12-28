@@ -9,7 +9,7 @@ import { hasMore, recordKey, type KeptLink, type RecoveryInfo } from '@charm-stu
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast, useApp } from './app';
 import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
-import { openProjects, turnedSince, type Saved } from './tabs';
+import { turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
 /** `safe`: My designs has it just so. `gone`: it had, and it was deleted there since. It can still be shown, but does not go back by itself. */
@@ -70,14 +70,11 @@ export async function keepSafe(found: RecoveryInfo): Promise<boolean> {
   }
 }
 
-/** Offers that were answered since this window started. */
-const answered = new Set<string>();
-export const answer = (s: RecoveryInfo): void => void answered.add(recordKey(s));
 /** What windows that were closed before left goes into My designs. One that there is no room for is offered instead, one after another. */
 export async function keepLeftovers(): Promise<void> {
-  for (const s of await storage.leftovers(openProjects().map((p) => p.id)).catch(() => [])) {
+  for (const s of await storage.leftovers().catch(() => [])) {
     const { recovery } = useApp.getState();
-    if (answered.has(recordKey(s)) || (recovery && recordKey(recovery) === recordKey(s))) continue;
+    if (recovery && recordKey(recovery) === recordKey(s)) continue;
     if (!(await keepSafe(s)) && !useApp.getState().recovery) useApp.setState({ recovery: s });
   }
 }

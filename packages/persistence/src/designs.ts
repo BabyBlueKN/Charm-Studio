@@ -175,8 +175,11 @@ export class DesignLibrary {
     await tx.done;
   }
 
-  async remove(id: string): Promise<void> {
-    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
-    await Promise.all([tx.objectStore('cards').delete(id), tx.objectStore('data').delete(id), tx.done]);
+  /** Deletes the version the person saw. False when another window kept a newer one since: that stays. */
+  async remove(id: string, version: string): Promise<boolean> {
+    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), card = await tx.objectStore('cards').get(id), newer = !!card && card.version !== version;
+    if (!newer) await Promise.all([tx.objectStore('cards').delete(id), tx.objectStore('data').delete(id)]);
+    await tx.done;
+    return !newer;
   }
 }

@@ -90,10 +90,17 @@ type AutosaveStore = IDBPObjectStore<CadDB, ['autosave'], 'autosave', 'readwrite
 const inRow = (a: AutosaveRecord, b: AutosaveRecord): boolean => a.tick !== undefined && b.tick !== undefined;
 const isLater = (a: AutosaveRecord, b: AutosaveRecord): boolean => (inRow(a, b) ? a.tick! >= b.tick! : a.savedAt >= b.savedAt);
 const isEmpty = (r: AutosaveRecord): boolean => /"rootIds":\s*\[\s*\]/.test(r.data);
+/** Where a window puts a design aside: one place for each, so a later state takes that of an earlier one, and `markKept` finds it. */
+const asideKey = (sid: string, projectId: string): string => `${sid}:${projectId}`;
 /** Keeps a snapshot as that of a window that closed: it is offered at the next start. Not when all of it is in My designs. */
 async function putAside(store: AutosaveStore, r: AutosaveRecord): Promise<void> {
-  if (hasMore(r) !== 'no' && !isEmpty(r)) await store.put({ ...r, key: newId(), clean: false });
+  if (hasMore(r) === 'no' || isEmpty(r)) return;
+  // One from before there were numbers cannot be compared: it gets a place of its own.
+  const key = r.tick === undefined ? newId() : asideKey(r.key, r.projectId), there = await store.get(key);
+  if (!there || hasMore(there) === 'no' || isLater(r, there)) await store.put({ ...r, key, clean: false });
 }
+/** The same state wherever its window has put it since. */
+const stateKey = (sessionId: string, projectId: string, s: { savedAt: string; tick?: number }): string => [sessionId.split(':')[0], projectId, s.tick ?? s.savedAt].join(' ');
 
 interface LockManagerLike {
   request(name: string, options: { ifAvailable?: boolean; mode?: 'exclusive' }, cb: (lock: unknown) => Promise<void> | void): Promise<unknown>;
@@ -159,8 +166,12 @@ export interface StorageOptions {
 export class ProjectStorage {
   private dbp: Promise<IDBPDatabase<CadDB>>;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  /** The state on screen while it is in no snapshot and not in My designs. Only a write that succeeded takes it away. */
-  private open: Project | null = null;
+  /** Of each design of this page the newest state, with its entry, while it is in no snapshot and not in My designs. Only a write that succeeded takes it away. */
+  private readonly waiting = new Map<string, { project: Project; kept: KeptLink | null }>();
+  /** The design on screen. */
+  private shown: string | null = null;
+  /** Stored states that this page wrote, brought back or got an answer about: none of them is left over. */
+  private readonly known = new Set<string>();
   /** The app is still bringing back what was there: until then nothing that is stored is deleted or replaced. */
   private restoring = false;
   /** The design of the snapshot that is in the database, as far as is known. */
@@ -168,8 +179,6 @@ export class ProjectStorage {
   private deferred: (() => void) | null = null;
   /** What pages before left and the full database did not take, by its key in the small store: one for each window and design. It stays where it is, and counts here. */
   private left = new Map<string, AutosaveRecord>();
-  /** Designs whose snapshot was cleared, and up to when: a write from before that comes too late. */
-  private cleared = new Map<string, number>();
   private beat: ReturnType<typeof setInterval> | null = null;
   private lastError: string | null = null;
   private noRoom = false;
@@ -378,7 +387,7 @@ export class ProjectStorage {
     this.beat = null;
     // Closed before the design was back: what is stored is what was there. Only what was begun meanwhile is new.
     if (this.restoring) {
-      if (this.open && project.rootIds.length) this.backUp(project, true);
+      if (this.unsaved && project.rootIds.length) this.backUp(project, true);
       return;
     }
     const done = () => ls()?.removeItem(HEARTBEAT_PREFIX + this.sid);
@@ -388,13 +397,13 @@ export class ProjectStorage {
     }
     // The browser may drop a database write of a closing page. Changes that are in no snapshot yet also
     // go to localStorage, which is written before the page is gone; the next start takes them over.
-    if (this.open) this.backUp(project, true);
+    if (this.unsaved) this.backUp(project, true);
     const last = this.record(project, true);
     if (this.ready) {
       try {
         const tx = this.ready.transaction('autosave', 'readwrite');
         // At once when the snapshot there is known to be of this design: a closing page may not get to a second step.
-        if (this.inDb === project.id) { void tx.store.put(last).catch(() => undefined); tx.commit(); } else void this.replace(tx.store, last).then(() => tx.commit()).catch(() => undefined);
+        if (this.inDb === project.id) { void tx.store.put(last).catch(() => undefined); tx.commit(); } else void this.replace(tx.store, last, true).then(() => tx.commit()).catch(() => undefined);
         void tx.done.then(done, () => undefined);
         return;
       } catch {
@@ -408,8 +417,7 @@ export class ProjectStorage {
 
   /** A state that is in no database yet, in the small store that is written at once. False when it is too big for that. */
   backUp(project: Project, clean = false, kept: KeptLink | null = this.kept): boolean {
-    const { kept: _, ...r } = this.record(project, clean);
-    return this.toSmall(kept ? { ...r, kept } : r);
+    return this.toSmall(this.record(project, clean, kept));
   }
   /** Not over a later state of the design: that has this one's place. */
   private toSmall(r: AutosaveRecord): boolean {
@@ -434,7 +442,17 @@ export class ProjectStorage {
     }
   }
   /** The state on screen is stored nowhere but perhaps in the small store. */
-  get unsaved(): boolean { return this.open !== null; }
+  get unsaved(): boolean { return this.shown !== null && this.waiting.has(this.shown); }
+  private wait(project: Project): void {
+    this.shown = project.id;
+    this.waiting.set(project.id, { project, kept: this.kept });
+  }
+  /** This step of the design is stored. */
+  private stored(projectId: string, step: number): void {
+    const w = this.waiting.get(projectId);
+    if (w && stepOf(w.project) <= step) this.waiting.delete(projectId);
+    this.dropBackUp(projectId, step);
+  }
 
   /** The app starts: until `restored`, nothing that is stored is deleted or replaced. */
   startRestoring(): void { this.restoring = true; }
@@ -454,6 +472,7 @@ export class ProjectStorage {
     const db = await this.dbp;
     const stored = await db.getAll('autosave'), inDb = stored.find((r) => r.key === this.sid);
     // What the full database did not take from the small store counts too, also from other windows.
+    for (const r of stored) if (r.key.startsWith(asideKey(this.sid, ''))) after(r.step, r.tick);
     const all = this.withLeft(stored), own = all.filter((r) => r.key === this.sid).reduce<AutosaveRecord | undefined>((a, b) => (a && isLater(a, b) ? a : b), undefined);
     if (own) {
       this.inDb = inDb?.projectId ?? null;
@@ -470,13 +489,13 @@ export class ProjectStorage {
     return null;
   }
 
-  /** Snapshots of windows that were closed, with something in them that My designs may not have. `open`: the projects that are open here. */
-  async leftovers(open: readonly string[] = []): Promise<RecoveryInfo[]> {
-    const out: RecoveryInfo[] = [], small = new Set(this.left.values());
+  /** This stored state is on screen again, or the person said what to do with it. */
+  took(s: RecordId): void { this.known.add(stateKey(s.sessionId, s.project.id, s)); }
+  /** Snapshots of windows that were closed, and of this one before its reload, with something in them that My designs may not have. */
+  async leftovers(): Promise<RecoveryInfo[]> {
+    const out: RecoveryInfo[] = [];
     for (const r of this.withLeft(await (await this.dbp).getAll('autosave'))) {
-      // Also those of a crash, and in the small store of this window before its reload: only one of them was opened or offered.
-      if (r.key === this.sid && (!small.has(r) || open.includes(r.projectId))) continue;
-      if (hasMore(r) === 'no' || !(await this.isClosed(r.key))) continue;
+      if (this.known.has(stateKey(r.key, r.projectId, r)) || hasMore(r) === 'no' || !(await this.isClosed(r.key))) continue;
       const info = this.toInfo(r);
       if (info?.project.rootIds.length) out.push(info);
     }
@@ -492,7 +511,7 @@ export class ProjectStorage {
   /** Debounced autosave of this tab's project. */
   scheduleAutosave(project: Project, delayMs: number, onSaved?: (at: string) => void, onFailed?: () => void): void {
     if (this.timer) clearTimeout(this.timer);
-    this.open = project;
+    this.wait(project);
     this.timer = setTimeout(() => {
       this.timer = null;
       if (this.restoring) return void (this.deferred = () => this.scheduleAutosave(project, 0, onSaved, onFailed));
@@ -500,52 +519,54 @@ export class ProjectStorage {
     }, delayMs);
   }
 
-  private record(project: Project, clean: boolean): AutosaveRecord {
-    return { key: this.sid, savedAt: new Date().toISOString(), projectId: project.id, name: project.name, data: serializeProject(project), clean, step: stepOf(project), tick: tick(), ...(this.kept ? { kept: this.kept } : {}) };
+  private record(project: Project, clean: boolean, kept = this.kept): AutosaveRecord {
+    return { key: this.sid, savedAt: new Date().toISOString(), projectId: project.id, name: project.name, data: serializeProject(project), clean, step: stepOf(project), tick: tick(), ...(kept ? { kept } : {}) };
   }
 
   async saveNow(project: Project, clean = false): Promise<string | null> {
-    // Taken now: by the time it is written, another design can be on screen.
-    const record = this.record(project, clean);
-    this.open = project;
-    let written = true;
+    this.wait(project);
+    const { id } = project;
+    /** The newest there is of this design, also when it had to wait for room and another one is on screen by then. Null once that is stored. */
+    const newest = (): AutosaveRecord | null => {
+      const w = this.waiting.get(id);
+      return w ? this.record(w.project, clean, id === this.shown ? this.kept : w.kept) : null;
+    };
     try {
       const db = await this.dbp;
-      await withRoom(this.results, async () => {
+      const record = await withRoom(this.results, async () => {
+        const r = newest();
+        if (!r) return null;
         const tx = db.transaction('autosave', 'readwrite');
         const end = tx.done;
         end.catch(() => undefined);
-        written = await this.replace(tx.store, record);
+        const inPlace = await this.replace(tx.store, r, id === this.shown);
         await end;
+        if (inPlace) this.inDb = id;
+        return r;
       });
       this.lastError = null;
-      if (written) this.inDb = project.id;
-      if (this.open === project) this.open = null;
-      this.dropBackUp(project.id, record.step!);
+      if (record) this.stored(id, record.step!);
       void this.prune();
-      return record.savedAt;
+      return record?.savedAt ?? new Date().toISOString();
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
       this.noRoom = isFull(e);
       // The database is full or gone. What is on screen is only here, so at least the small store has it from now on.
-      this.toSmall(record);
+      const r = newest();
+      if (r) this.toSmall(r);
       return null;
     }
   }
   /**
-   * Writes this window's snapshot. One of another design whose last changes are nowhere else is put aside first. A record that had to wait never
-   * goes over a later one: of the same design it is not needed any more, of another it is put aside itself. False then.
+   * Writes this window's snapshot. One of another design whose last changes are nowhere else is put aside first. A design that is not on
+   * screen any more (`shown`) does not take the place of the one that is: it is put aside itself. False then.
    */
-  private async replace(store: AutosaveStore, record: AutosaveRecord): Promise<boolean> {
-    const cur = await store.get(record.key);
-    if ((this.cleared.get(record.projectId) ?? 0) > record.tick!) return false;
-    if (cur?.tick !== undefined && cur.tick > record.tick!) {
-      if (cur.projectId !== record.projectId) await putAside(store, record);
-      return false;
-    }
-    if (cur && cur.projectId !== record.projectId) await putAside(store, cur);
-    await store.put(record);
-    return true;
+  private async replace(store: AutosaveStore, record: AutosaveRecord, shown: boolean): Promise<boolean> {
+    const cur = await store.get(record.key), other = cur && cur.projectId !== record.projectId, inPlace = shown || !other;
+    if (other) await putAside(store, shown ? cur : record);
+    if (inPlace) await store.put(record);
+    this.known.add(stateKey(record.key, record.projectId, record));
+    return inPlace;
   }
 
   /**
@@ -573,7 +594,9 @@ export class ProjectStorage {
         after(src.step, src.tick);
         const mine = await tx.store.get(this.sid);
         if (mine) await putAside(tx.store, mine);
-        await tx.store.put({ ...src, ...named, key: this.sid, clean: false, savedAt: new Date().toISOString() });
+        const next: AutosaveRecord = { ...src, ...named, key: this.sid, clean: false, savedAt: new Date().toISOString() };
+        await tx.store.put(next);
+        this.known.add(stateKey(this.sid, next.projectId, next));
         await tx.store.delete(info.sessionId);
         await tx.done;
         return true;
@@ -603,6 +626,7 @@ export class ProjectStorage {
     box.removeItem(k);
     this.left.delete(k);
     this.left.set(to, mine);
+    this.known.add(stateKey(this.sid, mine.projectId, mine));
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(r.key);
     if (cur && cur.projectId === r.projectId && inRow(r, cur) && isLater(r, cur)) await tx.store.delete(r.key);
     await tx.done;
@@ -653,7 +677,9 @@ export class ProjectStorage {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.deferred = null;
-    this.open = null;
+    const w = this.shown !== null && this.waiting.get(this.shown);
+    if (w) w.kept = this.kept;
+    this.shown = null;
   }
 
   /**
@@ -672,11 +698,14 @@ export class ProjectStorage {
   async markKept(link: KeptLink, projectId: string): Promise<void> {
     if (link.step === 0) return;
     if (link.step !== undefined) {
-      if (this.open?.id === projectId && stepOf(this.open) <= link.step) this.open = null;
-      this.dropBackUp(projectId, link.step);
+      this.stored(projectId, link.step);
+      const w = this.waiting.get(projectId);
+      if (w) w.kept = link;
     }
     try {
       const tx = (await this.dbp).transaction('autosave', 'readwrite');
+      const aside = asideKey(this.sid, projectId), was = await tx.store.get(aside);
+      if (was && hasMore({ ...was, kept: link }) === 'no') await tx.store.delete(aside); else if (was) await tx.store.put({ ...was, kept: link });
       const cur = await tx.store.get(this.sid);
       if (cur?.projectId === projectId) await tx.store.put({ ...cur, kept: link });
       await tx.done;
@@ -689,9 +718,9 @@ export class ProjectStorage {
   async clearAutosave(ifSafe = false): Promise<void> {
     this.cancelAutosave();
     if (this.restoring) return;
-    if (!ifSafe) return void (await this.discard(this.sid));
+    if (!ifSafe) { this.waiting.clear(); return void (await this.discard(this.sid)); }
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(this.sid);
-    if (cur && hasMore(cur) === 'no') { this.cleared.set(cur.projectId, tick()); await tx.store.delete(this.sid); }
+    if (cur && hasMore(cur) === 'no') await tx.store.delete(this.sid);
     await tx.done;
   }
 

@@ -441,6 +441,30 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     w.model.renamePart(model(w).now.parts[0]!.key, 'Bump');
     await vi.waitFor(() => expect(asks()).toBe(false), { timeout: 20_000, interval: 5 });
   }, 60_000);
+  it('the browser asks when the last cut was undone and that could not be kept, and not when it is as it was stored', async () => {
+    const w = await block(), asks = (): boolean => w.outstanding.some((f) => f()), { put } = IDBObjectStore.prototype;
+    const settled = (): Promise<void> => vi.waitFor(() => expect(model(w)).toMatchObject({ busy: null, keeping: false, unsaved: true }), { timeout: 20_000, interval: 5 });
+    const failing = async (work: () => Promise<unknown> | void): Promise<void> => { IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); }; try { await work(); await settled(); } finally { IDBObjectStore.prototype.put = put; } };
+    await cut(w, 0.5);
+    expect(asks()).toBe(false);
+    await failing(() => w.model.undoModel());
+    expect([model(w).now.cuts.length, model(w).pose, asks()]).toEqual([0, null, true]);
+    await failing(() => w.model.redoModel());
+    expect([model(w).now.cuts.length, asks()]).toEqual([1, false]);
+    w.model.undoModel();
+    await rest(w);
+    expect(asks()).toBe(false);
+    // Another size of a model without a cut.
+    const { tallMm, turns } = model(w);
+    await failing(() => w.model.resizeModel(tallMm * 2, turns));
+    expect(asks()).toBe(true);
+    await failing(() => w.model.resizeModel(tallMm, turns));
+    expect(asks()).toBe(false);
+    // And what is protected.
+    await brush(w, 'protect');
+    await failing(async () => { w.hand.leaveSculpt(); await vi.waitFor(() => expect(model(w).spared).not.toBeNull(), { timeout: 20_000, interval: 5 }); });
+    expect(asks()).toBe(true);
+  }, 60_000);
   it('a rebuilt place without an answer does not go along', async () => {
     const w = await block(), plain = await inSplitter(w);
     w.model.startRebuild();
