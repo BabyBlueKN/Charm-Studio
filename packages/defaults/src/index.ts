@@ -1898,6 +1898,84 @@ export const lookDefaults = {
   shown: 6,
 } as const;
 
+/** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
+export const smallGapDefaults = {
+  /** Air between the skins: one line width, as in the figures cut by hand. NOT TESTED in print. */
+  gapMm: 0.4,
+  /** Shift this much further than the gap, so that it also holds between the vertices. NOT TESTED in print. */
+  marginMm: 0.06,
+  /** Refuse when any place of the thing would have to move further than this. NOT TESTED in print. */
+  mostMm: 1.2,
+  /** Refuse when any point of the model would move further than this, those of the rounded edge included. NOT TESTED in print. */
+  bendMm: 2,
+  /** Keep at least two line widths of material at the joint and behind the new skin. NOT TESTED in print. */
+  wallMm: 0.8,
+  /** Skin that was there before and stood just at that limit may come this much nearer; new skin may not. NOT TESTED in print. */
+  hairMm: 0.005,
+  /** The air runs out to nothing within this distance of a joint. NOT TESTED in print. */
+  jointMm: 3,
+  /** Round this much of the thing's skin on either side of its new edge. NOT TESTED in print. */
+  thingBandMm: 1.5,
+  /** But no more than this share of the way from the edge of a contact to its middle. NOT TESTED in print. */
+  thingShare: 0.5,
+  /** Body skin further than this from the outline stays to the point. An outline with longer edges is meant to be sharp. NOT TESTED in print. */
+  bodyBandMm: 0.6,
+  /** The outline may move this far into the crease between the thing and the body. NOT TESTED in print. */
+  creaseMm: 1.5,
+  /** The outline is worth this share of its length even in the deepest crease; how fast a deeper one becomes cheaper; and the bend per mm beyond which it gets no cheaper. NOT TESTED in print. */
+  creaseLeast: 0.04,
+  creaseSharp: 4,
+  creaseMost: 1.5,
+  /** Skin with two runs of the outline about as near, up to this many times, lies in the middle of a strip and keeps its side. NOT TESTED in print. */
+  stripShare: 1.3,
+  /** Lower limit for the triangles of the new skin. NOT TESTED in print. */
+  patchMm: 0.45,
+  /** Halve longer edges of the thing, so that the shift can run out along it. NOT TESTED in print. */
+  coarseMm: 1,
+  /** Halve edges longer than this where the skin beside the outline is bent; long thin triangles show as teeth there. NOT TESTED in print. */
+  fineMm: 0.4,
+  /** Even the way off the body over about this distance. NOT TESTED in print. */
+  wayMm: 6,
+  /** Stop up a tunnel beside the contact that is no further round than this, finer than one line across; and the most triangles taken out on either side. NOT TESTED in print. */
+  poreMm: 1.2,
+  poreFaces: 5000,
+  /** How taut the body's new skin is against how evenly it bends, per square millimetre. Slack skin would fold over a pleat, taut skin shows its edge. NOT TESTED in print. */
+  bodyTension: 1,
+  /** The same where the shape around has sharp edges: it does not bend at all. NOT TESTED in print. */
+  filmTension: 1000000,
+  /** The same for the rounded edge of the thing: slack, so that it runs into the skin beside it. NOT TESTED in print. */
+  thingTension: 0.5,
+  /** The same for the shift along the thing. NOT TESTED in print. */
+  shiftTension: 0.3,
+  /** The same for a push further out where it is still too near: taut, so that a push beside a joint does not swing up further along. NOT TESTED in print. */
+  pushTension: 20,
+  /** Push places that are still too near this many times at most; two were enough on the figures tried. NOT TESTED in print. */
+  turns: 6,
+  /** Look this many gaps deep for new skin that ended up inside the body. NOT TESTED in print. */
+  insideTimes: 3,
+  /** Triangles closer together than this count as this far apart when the crease is judged. NOT TESTED in print. */
+  nearMm: 0.15,
+  /** Neighbours count as nearly flat, so that their shared edge may be turned, down to this cosine of the angle between them. NOT TESTED in print. */
+  flat: 0.9,
+  /** The same for neighbours in one plane, turned wherever a coarse shape was divided. NOT TESTED in print. */
+  plane: 0.9999,
+  /** Limits for the pull of one edge and the least area of a vertex, so that slivers do not upset the smoothing. NOT TESTED in print. */
+  leastWeight: 0.05,
+  mostWeight: 10,
+  leastAreaMm2: 0.002,
+  /** Two neighbours count as folded onto each other when they face opposite ways to within this cosine. NOT TESTED in print. */
+  fold: 0.98,
+  /** A corner blunter than this cosine, 53 degrees, may be rounded or cut off and still be a corner. NOT TESTED in print. */
+  blunt: 0.6,
+  /** Skin counts as one face of a wedge down to this cosine; thin is allowed only where two such faces meet at an edge. NOT TESTED in print. */
+  alike: 0.8,
+  /** Refuse beyond so many triangles, before the memory is asked for. NOT TESTED in print. */
+  mostTriangles: 4000000,
+  /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
+  mostRim: 800,
+  mostPatch: 100000,
+} as const;
+
 /** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */
 export const learnedLineDefaults = {
   width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
