@@ -66,6 +66,17 @@ const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seam
   ['a line worked out for a limb', (fix) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, fix)],
   ['a divide', (fix) => api.divide('0', line, [0, 1, 0], 'none', 0.15, undefined, fix)],
 ];
+it('the ring of a band comes off against the way its middle looks', async () => {
+  // A dome on a disc: what of the disc lies beyond the dome is the ring, and it goes on from below.
+  const M = (await loadEngine()).Manifold, { vertProperties: p, triVerts: x } = M.union([M.cylinder(6, 20, 20, 96), M.sphere(15, 96).translate([0, 0, 6]).trimByPlane([0, 0, 1], 0)]).refineToLength(1.5).getMesh(), text = [...Array.from({ length: p.length / 3 }, (_, v) => `v ${p[3 * v]} ${p[3 * v + 1]} ${p[3 * v + 2]}`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${x[3 * t]! + 1} ${x[3 * t + 1]! + 1} ${x[3 * t + 2]! + 1}`)].join('\n');
+  await api.open('dome.obj', new TextEncoder().encode(text).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const line = Array.from({ length: 90 }, (_, i): Vec3 => [15 * Math.cos((2 * Math.PI * i) / 90), 15 * Math.sin((2 * Math.PI * i) / 90), 6]), { parts, seats } = await api.bandCut('0', line, [0, 0, 1], CLEANUP), seat = seats![0]!, of = (key: string): PartData => parts!.find((q) => q.key === key)!;
+  expect(seats).toHaveLength(1);
+  expect(of(seat.goes).max[2]).toBeLessThan(of(seat.stays).max[2] - 10);
+  for (const way of [seat.way!, seat.out!]) expect(way[2]).toBeCloseTo(-1, 6);
+});
 // As a cut kept from before the number was kept has it, and as a new one.
 it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
   await fresh();

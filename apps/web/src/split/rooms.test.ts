@@ -111,7 +111,7 @@ describe('room behind the seam', () => {
 describe('what is said about it', () => {
   it('names every reason a joint has no room, with how many, and nothing when all have', () => {
     expect(roomWords({ ...noRooms(), made: 4 })).toBe('');
-    expect(roomWords(addRooms({ made: 1, lies: 0, thin: 1, partly: 1, unsafe: 0 }, { made: 0, lies: 0, thin: 1, partly: 1, unsafe: 1 }))).toBe('2 joints stay snug all over: the wall there is too thin for room inside. 1 joint stays snug all over: there was no safe place for room inside. 2 joints are snug where the wall is thin.');
+    expect(roomWords(addRooms({ made: 1, lies: 0, thin: 1, partly: 1, unsafe: 0, large: 1 }, { made: 0, lies: 0, thin: 1, partly: 1, unsafe: 1, large: 0 }))).toBe('2 joints stay snug all over: the wall there is too thin for room inside. 1 joint stays snug all over: there was no safe place for room inside. 1 joint stays snug all over: too large to make room inside. 2 joints are snug where the wall is thin.');
   });
   it('names a joint that touches inside first in plain words, after what does not go together at all', () => {
     const w = faultWords({ kind: 'inside-first', part: '0.1', other: '0.2', mm: 0.21 }, (k) => (k === '0.1' ? 'Hair' : 'Head'), (mm, d = 1) => `${mm.toFixed(d)} mm`, 0.4);

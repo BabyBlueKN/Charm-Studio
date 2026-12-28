@@ -11,6 +11,7 @@ import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
+import { jointFace, pegBoxes, type KeptBox, type SourcedMesh } from './jointRoom';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, unpinched, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
@@ -82,8 +83,8 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>): PullCut {
-  const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
+export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>): PullCut {
+  const { wide } = plain, sizes: PullSizes = wide ? { ...plain, ...wide } : plain, model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
@@ -105,12 +106,16 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
     }
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
-      return withSolids((own) => {
+      const made = (sizes: PullSizes): PullCut | null => withSolids((own) => {
         const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow });
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
-        const r = cut(false), rest = cut(true).parts.filter((p) => !p.chosen);
-        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs };
+        const r = cut(false), way = pull.frame[2];
+        // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
+        if (sizes !== plain && !isWide(r.parts, pegBoxes({ way, pegs: pull.pegs }, sizes.pegGapMm, sizes.endGapMm), wide!.leastAcrossMm)) return null;
+        const rest = cut(true).parts.filter((p) => !p.chosen);
+        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, wrongMm2: pull.wrongMm2, pegs: pull.pegs };
       });
+      return made(sizes) ?? made(plain)!;
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
       last = e;
@@ -127,6 +132,11 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
   throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
 }
+/** Whether what was chosen meets the rest over a face at least so wide, mm. */
+const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: number): boolean => {
+  const [on, off] = [true, false].map((yes) => parts.filter((p) => p.chosen === yes).map((p) => p.mesh as SourcedMesh)) as [SourcedMesh[], SourcedMesh[]];
+  return on.reduce((s, a) => s + off.reduce((n, b) => n + (jointFace(a, b, { keep })?.areaMm2 ?? 0), 0), 0) >= (Math.PI / 4) * leastMm ** 2;
+};
 type Pull = PullPlan & { sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
 /** Shells smaller than this that are inside out or have no thickness are rounding of the cut, mm2 of surface. With one of them in it the part could not be cut again. */
 const STRAY_MM2 = 1;

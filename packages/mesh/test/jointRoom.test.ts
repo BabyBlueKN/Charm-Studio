@@ -3,7 +3,7 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { BAND_CUT_SIZES, checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutAtPlane, cutBand, cutLargeSeat, cutPull, gapAt, insideFirst, jointFace, loadEngine, measureJoint, pegBoxes, roomFor, sealed, TriTree, volume, withRoom, type Engine, type JointMeasure, type RoomAsk, type SourcedMesh, type TriMesh, type Vec3 } from '../src';
-import { withoutSpecks } from '../src/jointRoom';
+import { skinGone, withoutSpecks } from '../src/jointRoom';
 
 const D = splitterDefaults, S = D.jointRoom;
 let engine: Engine;
@@ -17,9 +17,10 @@ const flat = (across = 30): Joint => {
   return { part: side(1), rest: side(-1), way: [0, 0, 1] };
 };
 /** Hair round a head of radius 20 on a neck: a bowl whose walls run along the way it goes on. */
+const WIDE = { leastAcrossMm: S.leastAcrossMm, gapMm: S.rimMm, pegBevelMm: S.bevelMm };
 const pulled = (bevel = true): Joint => {
   const { Manifold: M } = engine, m = meshOf(M.union([M.sphere(20, 96), M.cylinder(26, 9, 9, 48).translate([0, 0, -40])]).refineToLength(1.2)), hair = pick(m, ([x, y, z]) => Math.hypot(x, y, z) > 19.5 && z > -14 && !(y < -6 && Math.abs(x) < 12 && z < 10));
-  const c = cutPull(engine, m, hair, { ...D.pull, pegGapMm: D.pegs.gapMm, ...(bevel && { pegBevelMm: S.bevelMm }) });
+  const c = cutPull(engine, m, hair, { ...D.pull, pegGapMm: D.pegs.gapMm, ...(bevel ? { wide: WIDE } : { gapMm: S.rimMm }) });
   return { part: c.parts.find((p) => p.chosen)!.mesh, rest: c.parts.find((p) => !p.chosen)!.mesh, way: c.way, ask: { keep: pegBoxes(c, D.pegs.gapMm, D.pull.endGapMm) } };
 };
 /** A post that enters a round trunk: the edge is a saddle. */
@@ -53,6 +54,13 @@ function touchAway({ part, rest, way, ask }: Joint, made: SourcedMesh, offMm: nu
   });
   expect(looked).toBeGreaterThan(1000);
   return least;
+}
+/** Places of the skin that went, further from the seam than its rim may be open. */
+function gone(rest: SourcedMesh, made: SourcedMesh): Vec3[] {
+  const line: number[] = [], n = rest.positions.length / 3, hidden = new Set<number>(), p = rest.positions, x = rest.indices, own = new Map([...rest.source.keys()].filter((t) => rest.source[t] !== -1).map((t) => [rest.source[t]!, t]));
+  rest.source.forEach((s, t) => { if (s === -1) for (let k = 0; k < 3; k++) hidden.add(x[3 * t + k]! * n + x[3 * t + ((k + 1) % 3)]!); });
+  rest.source.forEach((s, t) => { if (s !== -1) for (let k = 0; k < 3; k++) { const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!, c = 3 * x[3 * t + ((k + 2) % 3)]!; if (hidden.has((b / 3) * n + a / 3)) line.push(p[a]!, p[a + 1]!, p[a + 2]!, p[b]!, p[b + 1]!, p[b + 2]!, ...[0, 1, 2].map((d) => p[a + d]! + 0.001 * (p[c + d]! - p[a + d]!))); } });
+  return skinGone(rest, { ...made, source: made.source.map((s) => (s === -1 ? -1 : own.get(s)!)) }, new TriTree(Float32Array.from(line), Uint32Array.from({ length: line.length / 3 }, (_, i) => i)), 2 * S.rimMm + 0.03);
 }
 /** Every triangle of the skin that lies away from the seam is there still, corner for corner. */
 function skinKept(before: SourcedMesh, after: SourcedMesh, awayMm: number): void {
@@ -96,7 +104,7 @@ describe('what a joint gets', () => {
 });
 
 describe('room behind the seam', () => {
-  it.each([['flat', flat, 0, S.flatMm], ['pulled straight off', pulled, D.pull.gapMm, S.bowlMm], ['bent', bent, D.curveCut.gapMm, S.bowlMm], ['band', band, BAND_CUT_SIZES.gapMm, S.bowlMm], ['tapered', tapered, D.pegs.gapMm, null]] as const)('%s: the seam closes first, the room is there, and nothing else changes', (_, build, rim, inside) => {
+  it.each([['flat', flat, 0, S.flatMm], ['pulled straight off', pulled, S.rimMm, S.bowlMm], ['bent', bent, D.curveCut.gapMm, S.bowlMm], ['band', band, BAND_CUT_SIZES.gapMm, S.bowlMm], ['tapered', tapered, D.pegs.gapMm, null]] as const)('%s: the seam closes first, the room is there, and nothing else changes', (_, build, rim, inside) => {
     const joint = build(), was = measure(joint), r = make(joint);
     // A taper has its room from its own cut, and its edge is too sharp to take more off: it stays as it is, and all below holds for it.
     expect(r.why).toBe(inside === null ? 'narrow' : null);
@@ -110,13 +118,35 @@ describe('room behind the seam', () => {
     // Pushed on, the seam touches, and behind it there is still room by then, more than before.
     expect(now.touchRimMm!).toBeLessThan(0.02);
     // Right beside a peg, which is left alone with what it stands on, a few places keep the room of the cut; everywhere else there is more.
-    expect(now.touchInsideMm!).toBeGreaterThan(now.touchRimMm! + (joint.ask?.keep ? D.pull.gapMm - 0.01 : 0.15));
-    if (joint.ask?.keep) expect(touchAway(joint, r.mesh, 1)).toBeGreaterThan(0.15);
+    expect(now.touchInsideMm!).toBeGreaterThan(now.touchRimMm! + (joint.ask?.keep ? S.rimMm - 0.01 : 0.15));
+    if (joint.ask?.keep) expect(touchAway(joint, r.mesh, 1)).toBeGreaterThan(S.rimMm + 0.01);
+    // Not the middle one alone: nineteen of twenty places inside have most of it.
+    if (inside !== null) expect(now.insideLeastMm!).toBeGreaterThan(0.6 * inside);
     expect(now.touchInsideMm!).toBeGreaterThan(was.touchInsideMm! - 0.001);
     // Only the hidden face gave way: as much as is told, and no more than a skin of it.
     expect(volume(joint.rest) - volume(r.mesh)).toBeCloseTo(r.why ? 0 : r.takenMm3, 1);
     if (!r.why) expect(r.takenMm3).toBeLessThan(r.room.roomMm * r.face.areaMm2 * 1.2);
     skinKept(joint.rest, r.mesh, 1.5);
+    // And up to the seam: every place of the skin further from it than the rim is open is still there.
+    expect(gone(joint.rest, r.mesh)).toEqual([]);
+  });
+  it('skin that is seen beside a joint is never carved, though the other part lies against it', () => {
+    // A plug that fits a socket all round; on one side the wall above the middle is skin that is seen.
+    const { Manifold: M } = engine, plug = M.cube([20, 20, 20], true).translate([0, 0, 12]), shown = ([x, y, z]: Vec3): boolean => x > 9.99 && Math.abs(y) < 4 && z > 6;
+    const cut = (m: Manifold, hidden: (c: Vec3) => boolean): SourcedMesh => { const q = meshOf(m.refineToLength(1)), made = pick(q, (c) => hidden(c) && !shown(c)); return { ...q, source: Int32Array.from(made, (h, t) => (h ? -1 : t)) }; };
+    const rest = cut(M.cube([26, 26, 12], true).translate([0, 0, 6]).subtract(plug), ([x, y, z]) => Math.abs(x) < 10.001 && Math.abs(y) < 10.001 && z > 1.999 && z < 11.999), r = make({ part: cut(plug, ([, , z]) => z < 11.999), rest, way: [0, 0, 1] });
+    expect(r.why).toBeNull();
+    expect(gone(rest, r.mesh)).toEqual([]);
+    // It is a check of its own: with such a piece missing it names the place.
+    const less = [...rest.source.keys()].filter((t) => !(rest.source[t] !== -1 && shown([0, 1, 2].map((k) => [0, 1, 2].reduce((n, c) => n + rest.positions[3 * rest.indices[3 * t + c]! + k]! / 3, 0)) as Vec3))), holed = { positions: rest.positions, indices: Uint32Array.from(less.flatMap((t) => [0, 1, 2].map((k) => rest.indices[3 * t + k]!))), source: Int32Array.from(less) };
+    expect(skinGone(rest, holed, null, 0.3).length).toBeGreaterThan(100);
+  });
+  it('a hidden face of another cut close by does not count for the joint', () => {
+    // The upper one was cut once more, upright, right through the joint: that face ends at the lower one, and looks past it.
+    const { part, rest } = flat(), half = (m: Manifold): SourcedMesh => { const q = meshOf(m.refineToLength(0.4)), made = pick(q, ([x, y, z]) => (Math.abs(z - 20) < 1e-4 || Math.abs(x) < 1e-4) && Math.hypot(x, y) < 14.95); return { ...q, source: Int32Array.from(made, (h, t) => (h ? -1 : t)) }; };
+    const upper = half(engine.Manifold.cylinder(20, 15, 15, 96).translate([0, 0, 20]).trimByPlane([1, 0, 0], 0)), whole = jointFace(part, rest)!, face = jointFace(upper, rest)!;
+    expect(face.areaMm2).toBeCloseTo(whole.areaMm2 / 2, -1);
+    expect(face.bent).toBeLessThan(0.001);
   });
   it('the peg of a part that comes straight off keeps its size and its room', () => {
     const joint = pulled(), r = make(joint), [box] = joint.ask!.keep!, inside = (m: TriMesh): number => {
@@ -134,6 +164,13 @@ describe('room behind the seam', () => {
     expect(off).toBeGreaterThan(1.2 * wide * S.bevelMm ** 2);
     expect(off).toBeLessThan(2.1 * wide * S.bevelMm ** 2);
     expect([checkMesh(engine, tipped.rest).ready, sealed(tipped.rest)]).toEqual([true, true]);
+  });
+  it('a small part that comes straight off keeps the peg and the room it had before', () => {
+    const { Manifold: M } = engine, m = meshOf(M.union(M.cylinder(12, 9, 9, 64), M.cylinder(8, 2.6, 2.6, 48).translate([0, 0, 11])).refineToLength(0.8)), on = pick(m, ([, , z]) => z > 12.01), sizes = { ...D.pull, pegGapMm: D.pegs.gapMm };
+    const [was, now] = [cutPull(engine, m, on, sizes), cutPull(engine, m, on, { ...sizes, wide: WIDE })];
+    expect(was.pegs.length).toBeGreaterThan(0);
+    expect(now.pegs).toEqual(was.pegs);
+    now.parts.forEach((p, i) => { expect(p.mesh.positions).toEqual(was.parts[i]!.mesh.positions); expect(p.mesh.indices).toEqual(was.parts[i]!.mesh.indices); });
   });
   it('a joint under 6 mm across stays just as it was, and says why', () => {
     const joint = flat(5), r = make(joint);
@@ -165,6 +202,9 @@ describe('the check before printing', () => {
     expect(f!.mm).toBeCloseTo(0.2, 2);
     expect(Math.hypot(f!.centre[0], f!.centre[1])).toBeLessThan(8.1);
     expect(f!.face.indices.length).toBeGreaterThan(0);
+  });
+  it('names it also where the seam stands open further than faces of a joint are apart', () => {
+    for (const mm of [0.7, 1.5]) { const [f] = look(posts(mm)); expect(f).toMatchObject({ kind: 'inside-first', part: 0, other: 1 }); expect(f!.mm).toBeCloseTo(mm, 2); }
   });
   it('and none that closes at its seam or touches all over', () => {
     expect(look(posts(0))).toEqual([]);
@@ -261,9 +301,20 @@ describe('the least wall', () => {
     const r = make({ ...joint, rest: { ...rest, source: Int32Array.from(hidden, (h, t) => (h ? -1 : t)) } }), tree = new TriTree(r.mesh.positions, r.mesh.indices);
     let least = Infinity;
     for (let z = 5; z < 9; z += 0.2) for (const d of [-0.04, 0, 0.04]) { const at: number[] = []; tree.ray([10.85 + 0.05, y + d, z], [-1, 0, 0], (_, far) => { at.push(far); }, 3); at.sort((v, w) => v - w); least = Math.min(least, at.at(-1)! - at[0]!); }
-    expect(least).toBeGreaterThan(S.wallMm - 0.03);
+    expect(least).toBeGreaterThan(S.wallMm - 0.005);
     expect(least).toBeLessThan(0.86);
     expect(r.why).toBeNull();
+  });
+  it('nor behind triangles far smaller than a printed line', () => {
+    // The same groove, its floor in triangles of under 0.001 mm2.
+    const joint = socket(3), { Manifold: M } = engine, plug = M.cube([20, 20, 20], true).translate([0, 0, 12]), floor = M.cube([1, 0.06, 0.6], true).refineToLength(0.04).translate([11.35, 0.4, 7]);
+    const rest = meshOf(M.cube([26, 26, 12], true).translate([0, 0, 6]).subtract(plug).subtract(M.union(floor, M.cube([2, 0.06, 0.6], true).translate([12.2, 0.4, 7])))), hidden = pick(rest, ([a, b, z]) => Math.abs(a) < 10.001 && Math.abs(b) < 10.001 && z > 1.999 && z < 11.999);
+    const r = make({ ...joint, rest: { ...rest, source: Int32Array.from(hidden, (h, t) => (h ? -1 : t)) } }), tree = new TriTree(r.mesh.positions, r.mesh.indices);
+    expect(r.why).toBeNull();
+    let least = Infinity;
+    for (let z = 6.75; z < 7.26; z += 0.05) for (const d of [-0.02, 0.001, 0.02]) { const at: number[] = []; tree.ray([10.9, 0.4 + d, z], [-1, 0, 0], (_, far) => { at.push(far); }, 3); at.sort((v, w) => v - w); least = Math.min(least, at.at(-1)! - at[0]!); }
+    expect(least).toBeGreaterThan(S.wallMm - 0.005);
+    expect(least).toBeLessThan(0.86);
   });
   it('a wall with enough to spare has all its room, and nothing is said', () => {
     const r = make(socket(3));
@@ -305,6 +356,11 @@ describe('large joints', () => {
     const all = depths(r.mesh, 170, 150, 45);
     expect([Math.min(...all) > S.flatMm - 0.04, Math.max(...all) < S.flatMm + 0.02]).toEqual([true, true]);
   }, 300000);
+  it('one larger than any that is printed in one piece is left snug and says so, instead of taking all memory', () => {
+    const joint = blocks(400), r = make(joint);
+    expect(r.why).toBe('large');
+    expect(r.mesh).toBe(joint.rest);
+  });
   it('the inside of a large bowl has room right across the edges of the tiles', () => {
     const { Manifold: M } = engine, ball = M.sphere(80, 320), side = (m: Manifold): SourcedMesh => { const g = meshOf(m); return { ...g, source: Int32Array.from(pick(g, (c) => Math.abs(Math.hypot(...c) - 80) < 0.6), (v, t) => (v ? -1 : t)) }; };
     const part = side(ball), rest = side(M.cube([192, 192, 128], true).translate([0, 0, -48]).subtract(ball)), r = make({ part, rest, way: [0, 0, 1] }), m = measure({ part, rest: r.mesh, way: [0, 0, 1] });

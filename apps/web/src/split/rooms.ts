@@ -36,14 +36,14 @@ export function wayBetween(pairs: readonly Pair[]): (i: number, k: number) => Ve
   return (i, k) => known.get(`${i} ${k}`) ?? null;
 }
 
-/** How many joints have room behind their seam, and how many stayed snug, by why: both parts lie on the joint, the wall is too thin (`partly`: in places only), or no safe place was found. */
-export interface Rooms { made: number; lies: number; thin: number; partly: number; unsafe: number }
-export const noRooms = (): Rooms => ({ made: 0, lies: 0, thin: 0, partly: 0, unsafe: 0 });
-export const addRooms = (a: Rooms, b: Rooms): Rooms => ({ made: a.made + b.made, lies: a.lies + b.lies, thin: a.thin + b.thin, partly: a.partly + b.partly, unsafe: a.unsafe + b.unsafe });
+/** How many joints have room behind their seam, and how many stayed snug, by why: both parts lie on the joint, the wall is too thin (`partly`: in places only), no safe place was found, or it is larger than there is memory for. */
+export interface Rooms { made: number; lies: number; thin: number; partly: number; unsafe: number; large: number }
+export const noRooms = (): Rooms => ({ made: 0, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0 });
+export const addRooms = (a: Rooms, b: Rooms): Rooms => ({ made: a.made + b.made, lies: a.lies + b.lies, thin: a.thin + b.thin, partly: a.partly + b.partly, unsafe: a.unsafe + b.unsafe, large: a.large + b.large });
 /** One line about the joints that stayed snug; nothing when all have room, or want none. */
-export function roomWords({ lies, thin, partly, unsafe }: Rooms): string {
+export function roomWords({ lies, thin, partly, unsafe, large }: Rooms): string {
   const some = (n: number, why: string): string[] => (n ? [`${n === 1 ? '1 joint stays' : `${n} joints stay`} snug all over: ${why}.`] : []);
-  return [...some(lies, 'both parts lie on the joint while they print'), ...some(thin, 'the wall there is too thin for room inside'), ...some(unsafe, 'there was no safe place for room inside'), ...(partly ? [`${partly === 1 ? '1 joint is' : `${partly} joints are`} snug where the wall is thin.`] : [])].join(' ');
+  return [...some(lies, 'both parts lie on the joint while they print'), ...some(thin, 'the wall there is too thin for room inside'), ...some(unsafe, 'there was no safe place for room inside'), ...some(large, 'too large to make room inside'), ...(partly ? [`${partly === 1 ? '1 joint is' : `${partly} joints are`} snug where the wall is thin.`] : [])].join(' ');
 }
 
 export interface RoomPart {
@@ -96,6 +96,7 @@ export function giveRoom(engine: Engine, own: RoomPart, to: Gives['to'], part: (
     });
     if (r.why === 'thin') rooms.thin++;
     else if (r.why === 'unsafe') rooms.unsafe++;
+    else if (r.why === 'large') rooms.large++;
     if (r.why) continue;
     // Whatever was worked out before: a part whose lowest place went with the room does not lie on the plate any more.
     if (lowest(r.mesh, down) < lowest(mesh, down) - SUNK_MM) { rooms.lies++; continue; }

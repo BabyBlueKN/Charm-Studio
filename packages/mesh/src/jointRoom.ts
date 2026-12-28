@@ -16,7 +16,7 @@ import { prepare, read, concat, type Local, type Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { edges, triangleArea, volumes } from './topology';
 import { frameOf, type PullPeg } from './pull';
-import { TriTree } from './tree';
+import { toTriangle, TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 import type { Manifold } from 'manifold-3d';
 
@@ -84,6 +84,8 @@ const WEDGE_COS = 0.8, WEDGE_SHARE = 1.25;
 const PLACE_MM = 0.8, ENOUGH_MM2 = 60000, COARSE = 100000;
 /** So many corners of a grid and steps of a tool at most at once, about 300 MB with all that belongs to them: enough for a joint of 11 cm each way. One that needs more goes tile by tile, each so large, mm. */
 const MOST_CELLS = 1.2e7, MOST_STEPS = 8e6, TILE_MM = 32;
+/** A joint larger than this gets no room, mm2: more than half a ball as wide as the plate of the printers, 256 mm, and what the memory was measured for. */
+const MOST_FACE_MM2 = 130000;
 /** Tiles reach this far beyond a step of the tool into each other, mm, as the tool of each closes within the last step before its edge and is thin there; and they see so much more around: further than one place has a say in the gap at another. Each goes a hair deeper than the last, so that no two surfaces lie in one another. */
 const OVER_MM = 0.3, AROUND_MM = 3.5, HAIR_DEEP_MM = 0.001;
 /** A tile that is nowhere near skin that is seen has cells so many times as large: its gap is even, and the rim is not touched there. Its steps stay, or the thin tool would get holes. */
@@ -95,8 +97,8 @@ const HELD_SHARE = 0.2, MOST_LACKS = 0.9;
 /** Where thin walls hold the gap back it changes no faster than this, rise over run: no step in the hidden face, and no bite. */
 const GENTLE = 0.4;
 /** What was made is looked at again: where a wall thinner than it may be was still carved, by more than so much, mm, it is made once more with nothing taken so far around it, mm, each time further.
- * Dust at the seam is no wall: a triangle under so much, mm2, is passed over, and what is left at the end may add up to no more than a spot of 0.2 by 0.2 mm, half as wide as a line that is printed. */
-const BITTEN_MM = 0.02, BITTEN_MM2 = 0.002, LEFT_MM2 = 0.05, AROUND_BITE_MM = [0.6, 0.9, 1.3, 1.8, 1.8, 1.8, 1.8, 1.8] as const;
+ * Only at the pointed edge of a seam, where no wall can be so thick, dust is passed over, a triangle under so much, mm2, and what is left at the end may add up to a spot of 0.2 by 0.2 mm, half as wide as a line that is printed. Everywhere else every triangle counts, and nothing may be left but rounding. */
+const BITTEN_MM = 0.003, BITTEN_MM2 = 0.002, LEFT_MM2 = 0.05, ROUNDING_MM2 = 1e-4, AROUND_BITE_MM = [0.6, 0.9, 1.3, 1.8, 1.8, 1.8, 1.8, 1.8] as const;
 /** So far beside a place its wall is looked at once more, mm. */
 const ASIDE_MM = 0.01;
 /** So far two corners at one place are moved apart, mm. */
@@ -135,6 +137,7 @@ function only({ positions: p, indices: x }: TriMesh, list: readonly number[]): {
   return { positions: Float32Array.from(pos), indices: idx };
 }
 type Box = [number, number, number, number, number, number];
+const ALL: Box = [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity];
 const boxOf = (m: TriMesh, yes: (t: number) => boolean, more: number): Box => {
   const b: Box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], { positions: p, indices: x } = m;
   for (let t = 0; 3 * t < x.length; t++) if (yes(t)) for (let i = 0; i < 9; i++) { const k = i % 3, v = p[3 * x[3 * t + Math.floor(i / 3)]! + k]!; b[k] = Math.min(b[k]!, v - more); b[k + 3] = Math.max(b[k + 3]!, v + more); }
@@ -253,21 +256,35 @@ export function pegBoxes({ way, pegs }: { way: Vec3; pegs: readonly PullPeg[] },
 /** At a peg: on it, or on the wall or the floor of its hole. */
 const atPeg = ({ at, axes, half, roomMm }: KeptBox, v: Vec3): boolean => { const q: Vec3 = [v[0] - at[0], v[1] - at[1], v[2] - at[2]]; return axes.every((a, k) => Math.abs(dot(q, a)) <= half[k]! + roomMm); };
 
+/** Two faces belong to one joint only when they look at each other: the way of one is against that of the other by this much at least (a cosine). */
+const FACING_COS = 0.5;
+/** Whether a face lies against another one near a place, that looks at it. One that is as near but looks elsewhere is of another cut, or the far side of a thin wall. */
+function facedBy(face: TriMesh, reach: number): (at: Vec3, out: Vec3) => boolean {
+  const { positions: p, indices: x } = face, tree = new TriTree(p, x), ways = Array.from({ length: x.length / 3 }, (_, t) => normalOf(p, x, t));
+  return (at, out) => {
+    const [, t] = tree.near(at[0], at[1], at[2], reach);
+    if (t < 0) return false;
+    if (dot(ways[t]!, out) < -FACING_COS) return true;
+    let met = false;
+    tree.query(at[0] - reach, at[1] - reach, at[2] - reach, at[0] + reach, at[1] + reach, at[2] + reach, (o) => { if (!met && dot(ways[o]!, out) < -FACING_COS && toTriangle(p, 3 * x[3 * o]!, 3 * x[3 * o + 1]!, 3 * x[3 * o + 2]!, at[0], at[1], at[2]) < reach * reach) met = true; });
+    return met;
+  };
+}
 interface Contact extends JointFace { samples: Vec3[]; /** The direction of the face at each, and how much of it each stands for, mm2. */ out: Vec3[]; each: number[]; /** How far apart they are at most, mm. */ apart: number; box: Box }
-/** Where the hidden face of a part lies against that of the other: only faces made by a cut (`source` -1) count. */
+/** Where the hidden face of a part lies against that of the other: only faces made by a cut (`source` -1) that look at each other count. */
 function contactOf(part: SourcedMesh, rest: SourcedMesh, reach: number, keep: readonly KeptBox[]): Contact | null {
   const made = (m: SourcedMesh) => (t: number): boolean => m.source[t] === -1;
   if (!part.source.includes(-1) || !rest.source.includes(-1)) return null;
   const mine = boxOf(part, made(part), reach), theirs = within(rest, mine, made(rest));
   if (!theirs.length) return null;
-  const face = only(rest, theirs), tree = new TriTree(face.positions, face.indices), list = within(part, boxOf(face, () => true, reach), made(part)), { positions: p, indices: x } = part;
+  const face = only(rest, theirs), faced = facedBy(face, reach), list = within(part, boxOf(face, () => true, reach), made(part)), { positions: p, indices: x } = part;
   const whole = list.reduce((s, t) => s + triangleArea(p, x, t), 0), apart = whole > ENOUGH_MM2 ? Math.max(PLACE_MM, Math.sqrt((2 * whole) / COARSE)) : PLACE_MM;
   const sum: Vec3 = [0, 0, 0], samples: Vec3[] = [], out: Vec3[] = [], each: number[] = [], box: Box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   let area = 0;
   for (const t of list) {
     const n = normalOf(p, x, t);
     for (const { at, mm2, q } of pieces(p, x, t, apart)) {
-      if (tree.nearest(at[0], at[1], at[2], reach) === Infinity || keep.some((b) => atPeg(b, at))) continue;
+      if (!faced(at, n) || keep.some((b) => atPeg(b, at))) continue;
       area += mm2;
       for (let k = 0; k < 3; k++) { sum[k]! += mm2 * n[k]!; box[k] = Math.min(box[k]!, q[k]!, q[k + 3]!, q[k + 6]!); box[k + 3] = Math.max(box[k + 3]!, q[k]!, q[k + 3]!, q[k + 6]!); }
       samples.push(at);
@@ -299,7 +316,7 @@ export function liesOnJoint(part: SourcedMesh, other: SourcedMesh, down: Vec3, w
   return on > LIES_MM2;
 }
 
-export type NoRoomWhy = /** The two do not meet. */ 'apart' | /** Too small a joint: it touches all over. */ 'small' | /** It would not have come out sound. */ 'unsafe' | /** All of it is band. */ 'narrow' | /** The wall behind it is as thin as it may be. */ 'thin';
+export type NoRoomWhy = /** The two do not meet. */ 'apart' | /** Too small a joint: it touches all over. */ 'small' | /** It would not have come out sound. */ 'unsafe' | /** All of it is band. */ 'narrow' | /** The wall behind it is as thin as it may be. */ 'thin' | /** Larger than there is memory for. */ 'large';
 export type RoomMade<M> = { mesh: M; why: null; face: JointFace; room: JointRoom; takenMm3: number; /** A good part of it stays snug, as the wall there is as thin as it may be. */ thin?: true } | { mesh: M; why: NoRoomWhy; face: JointFace | null };
 /** The rest with room behind the seam where a part lies against it. As it was, and why, where that cannot be had: nothing is ever half done. */
 export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: SourcedMesh, sizes: JointRoomSizes, ask: RoomAsk = {}): RoomMade<M> {
@@ -308,9 +325,12 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
   const face: JointFace = { areaMm2: contact.areaMm2, acrossMm: contact.acrossMm, bent: contact.bent }, room = roomFor(face, sizes);
   if (!room) return { mesh: rest, why: 'small', face };
   const stop = (why: NoRoomWhy): RoomMade<M> => ({ mesh: rest, why, face });
+  if (face.areaMm2 > MOST_FACE_MM2) return stop('large');
   const most = Math.max(room.rimMm, room.roomMm), pad = INTO_MM + 2 * CELL_MM, box = contact.box.map((v, i) => (i < 3 ? v - pad : v + pad)) as Box, deep = sizes.bandMm + sizes.rampMm + sizes.wallMm;
   const near = only(part, within(part, box.map((v, i) => (i < 3 ? v - 2 : v + 2)) as Box, () => true)), wide = box.map((v, i) => (i < 3 ? v - 3 : v + 3)) as Box, back = within(rest, wide, () => true), behind = only(rest, back), wall = new TriTree(behind.positions, behind.indices), had: Behind = { tree: wall, mesh: behind, hidden: (t) => rest.source[back[t]!] === -1 };
   const seam = seamOf(plain, box), was = before && lazy(() => { const list = within(before, wide, () => true); return { tree: new TriTree(before.positions, before.indices), any: list.length > 0 }; });
+  /** Within the pointed edge of the seam. */
+  const bySeam = (q: Vec3): boolean => !!seam && seam.nearest(q[0], q[1], q[2], WEDGE_SHARE * sizes.wallMm) < WEDGE_SHARE * sizes.wallMm;
   /** How thick the wall is behind a place on the face, as if both of its faces gave way and it stayed `wallMm`: then each can spare half of what is more. */
   const thick = (at: Vec3, out: Vec3, of = had): number => {
     const [u, w] = frameOf(out), found = thickAt(at, out, of);
@@ -339,7 +359,7 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     if (hidden(far)) return { mm, far: true };
     // A way out through skin that is seen: that stays where it is, so this face alone can spare all that is more. The edge of a wedge, where skin
     // and face run together at the seam, is no wall.
-    if (lean < WEDGE_COS && seam && seam.nearest(from[0], from[1], from[2], WEDGE_SHARE * sizes.wallMm) < WEDGE_SHARE * sizes.wallMm) return { mm: PLENTY_MM, far: true };
+    if (lean < WEDGE_COS && bySeam(from)) return { mm: PLENTY_MM, far: true };
     return { mm: 2 * mm - sizes.wallMm, far: true };
   };
   /** A fold no thicker than a flake where the tools of two tiles cross, over a wall that was more than thick enough for all of the room: it holds nothing. */
@@ -349,11 +369,17 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     return t >= 0 && thick(q, normalOf(behind.positions, behind.indices, t).map((v) => -v) as Vec3) > sizes.wallMm + 2 * most;
   };
   /** Where what was made has a wall thinner than it may be that was carved: places between those looked at first, in folds and at narrow bridges. */
-  const bitten = (made: Local): { at: Vec3[]; mm2: number } => {
+  const bitten = (made: Local): { at: Vec3[]; atSeam: number; away: number } => {
     const list = within(made, wide, () => true), mesh = only(made, list), now: Behind = { tree: new TriTree(mesh.positions, mesh.indices), mesh, hidden: (t) => { const from = made.source[list[t]!]!; return from < 0 || rest.source[from] === -1; } }, at: Vec3[] = [];
-    let mm2 = 0;
+    let atSeam = 0, away = 0;
+    const found = (q: Vec3, a: number, dust: boolean): void => {
+      if (!bySeam(q)) away += a;
+      else if (dust) return;
+      else atSeam += a;
+      at.push(q);
+    };
     list.forEach((from, t) => {
-      if (triangleArea(mesh.positions, mesh.indices, t) < BITTEN_MM2) return;
+      const dust = triangleArea(mesh.positions, mesh.indices, t) < BITTEN_MM2;
       // From the other side as well: a groove there may be so narrow that no place on this one lies behind it.
       if (made.source[from]! >= 0) {
         const into = normalOf(mesh.positions, mesh.indices, t).map((v) => -v) as Vec3;
@@ -362,9 +388,10 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
           now.tree.ray(q.map((v, k) => v + ASIDE_MM * into[k]!) as Vec3, into, (o, far, side) => { if (side >= 0 && far + ASIDE_MM < end) { end = far + ASIDE_MM; on = o; } }, end);
           if (on < 0 || made.source[list[on]!]! >= 0) continue;
           const there = q.map((v, k) => v + end * into[k]!) as Vec3, lean = Math.abs(dot(normalOf(mesh.positions, mesh.indices, on), into));
-          if (lean < WEDGE_COS || wall.nearest(there[0], there[1], there[2], BITTEN_MM) < BITTEN_MM) continue;
-          at.push(there);
-          mm2 += a;
+          if ((lean < WEDGE_COS && bySeam(there)) || wall.nearest(there[0], there[1], there[2], BITTEN_MM) < BITTEN_MM) continue;
+          // The underside of a flake that the cut made: what has to hold lies behind the slit.
+          if (end < THIN_MM && rest.source[made.source[from]!] === -1 && thick(there, normalOf(mesh.positions, mesh.indices, on).map((v) => -v) as Vec3, now) >= sizes.wallMm - BITTEN_MM) continue;
+          found(there, a, dust);
         }
         return;
       }
@@ -372,23 +399,23 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
       for (const { at: q, mm2: a } of pieces(mesh.positions, mesh.indices, t, PLACE_MM)) {
         if (wall.nearest(q[0], q[1], q[2], BITTEN_MM) < BITTEN_MM) continue;
         const mm = thick(q, out, now);
-        if (mm < sizes.wallMm - BITTEN_MM && !foldAt(q, mm)) { at.push(q); mm2 += a; }
+        if (mm < sizes.wallMm - BITTEN_MM && !foldAt(q, mm)) found(q, a, dust);
       }
     });
-    return { at, mm2 };
+    return { at, atSeam, away };
   };
   const solid = new Signed(near.positions, near.indices, way, sizes.alongCos);
   const seen = within(plain, box.map((v, i) => (i < 3 ? v - deep : v + deep)) as Box, (t) => plain.source[t] !== -1), skin = only(plain, seen), under = new TriTree(skin.positions, skin.indices);
-  let inner = 0, wants = 0, held = 0;
+  let inner = 0, wants = 0, snug = 0;
   const thicks = contact.samples.map((q, i) => {
     const gap = gapAt(under.nearest(q[0], q[1], q[2], deep), 0, room, sizes), mm = thick(q, contact.out[i]!);
     if (gap > room.rimMm + 0.02) inner += contact.each[i]!;
-    if (gap > 0.03) { wants += contact.each[i]!; if ((mm - sizes.wallMm) / 2 - 0.05 < gap / 2) held += contact.each[i]!; }
+    if (gap > 0.03) { wants += contact.each[i]!; if ((mm - sizes.wallMm) / 2 - 0.05 < gap / 2) snug += contact.each[i]!; }
     return mm;
   }), first = Math.max(sizes.stepMm[0], Math.min(sizes.stepMm[1], sizes.stepShare * face.acrossMm));
   if (inner / face.areaMm2 < 0.02 && !room.rimMm) return stop('narrow');
   // Nothing to be had anywhere: the wall is as thin as it may be behind all of it.
-  if (held > 0.98 * wants) return stop('thin');
+  if (snug > 0.98 * wants) return stop('thin');
   const tiles = tilesOf(part, box, first, contact);
   /** How much of the room that was wanted is not there in what was made, whatever kept it, as a share: less than half of the gap counts as none. */
   const lacking = (made: Local): number => {
@@ -472,50 +499,56 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     };
     return made;
   };
+  const old = seamOf(rest, ALL), held = new Held(), /** Skin this far from the seam may go, where the rim is open right through to it: a face that meets the skin at 30 degrees. */ edge = 2 * room.rimMm + SKIN_MM;
   try {
     return withSolids((own: Own): RoomMade<M> => {
       const { originalId, bodies } = prepare(engine, rest, own), stay = solids.flatMap((m) => { const one = own(new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }))); return onto(m, contact).map((v) => own(one.translate(v))); }), pegs = [...stay, ...keep.map(({ at, axes: [u, w, z], half }) => own(own(engine.Manifold.cube([2 * half[0], 2 * half[1], 2 * half[2]], true)).transform([...u, 0, ...w, 0, ...z, 0, ...at, 1] as Parameters<Manifold['transform']>[0])))];
       // Where the steps of the tool meet the edge of a face just so, two corners come to lie at one place: other steps do not.
-      const bites: Bite[] = [];
+      const bites = new Bites();
       let last: { share: number; tools: (Manifold | null)[]; seen: number } | null = null;
       for (let i = 0, round = 0; i < AGAIN.length; ) {
         const [share, more] = AGAIN[i]!, same: typeof last = last?.share === share ? last : null;
-        // One tile after the other, so that only its own grids are there at a time.
+        // One tile after the other, so that only its own grids are there at a time; and what is made anew goes before the next one.
+        if (last && !same) for (const m of last.tools) held.free(m);
         const tools: (Manifold | null)[] = tiles.map((tile, k) => {
           // Only the tiles that a new bite lies in are made anew.
-          if (same && !bites.some(({ at: q, mm }, b) => b >= same.seen && q.every((v, c) => v > tile.box[c]! - mm && v < tile.box[c + 3]! + mm))) return same.tools[k]!;
-          const f = fieldOf(tile, bites);
+          if (same && !bites.all.some(({ at: q, mm }, b) => b >= same.seen && q.every((v, c) => v > tile.box[c]! - mm && v < tile.box[c + 3]! + mm))) return same.tools[k]!;
+          held.free(same?.tools[k] ?? null);
+          const f = fieldOf(tile, bites.all);
           if (!f) return null;
           const [X, Y, Z] = f.axes, to = new Array<number>(16).fill(0), [x0, y0, z0, x1, y1, z1] = f.box;
           f.again(share * first, more * sizes.wallMm);
           to[X] = to[4 + Y] = to[8 + Z] = to[15] = 1;
-          const raw = engine.Manifold.levelSet(f.field, { min: [x0, y0, z0], max: [x1, y1, z1] }, f.step, 0, f.exact), even = tile.list ? raw.simplify(f.exact) : raw;
-          if (even !== raw) raw.delete();
-          return own(own(even).transform(to as Parameters<Manifold['transform']>[0]));
+          return withSolids((now) => {
+            const raw = now(engine.Manifold.levelSet(f.field, { min: [x0, y0, z0], max: [x1, y1, z1] }, f.step, 0, f.exact)), even = tile.list ? now(raw.simplify(f.exact)) : raw;
+            return held.own(even.transform(to as Parameters<Manifold['transform']>[0]));
+          });
         }), made = tools.filter((m) => m !== null);
-        last = { share, tools, seen: bites.length };
+        last = { share, tools, seen: bites.all.length };
         if (!made.length) return stop('narrow');
-        const whole = made.length > 1 ? own(engine.Manifold.union(made)) : made[0]!, tool = pegs.length ? own(whole.subtract(pegs.length > 1 ? own(engine.Manifold.union(pegs)) : pegs[0]!)) : whole, reach = tool.boundingBox();
         let taken = 0;
-        const loose: Vec3[] = [], all = bodies.map(({ part: own1, solid: whole, volume }): Local | null => {
-          const b = boxOf(own1, () => true, 0);
-          if ([0, 1, 2].some((k) => b[k]! > reach.max[k]! || b[k + 3]! < reach.min[k]!)) return own1;
-          const left = own(whole().subtract(tool)), mesh = withoutSpecks(read(left, originalId), own1, rest.source);
-          if (Array.isArray(mesh)) { loose.push(...mesh); return null; }
-          if (mesh) taken += volume - left.volume();
-          return mesh;
+        const loose: Vec3[] = [], all = withSolids((now) => {
+          const whole = made.length > 1 ? now(engine.Manifold.union(made)) : made[0]!, tool = pegs.length ? now(whole.subtract(pegs.length > 1 ? now(engine.Manifold.union(pegs)) : pegs[0]!)) : whole, reach = tool.boundingBox();
+          return bodies.map(({ part: own1, solid, volume }): Local | null => {
+            const b = boxOf(own1, () => true, 0);
+            if ([0, 1, 2].some((k) => b[k]! > reach.max[k]! || b[k + 3]! < reach.min[k]!)) return own1;
+            const left = now(solid().subtract(tool)), mesh = withoutSpecks(read(left, originalId), own1, rest.source);
+            if (Array.isArray(mesh)) { loose.push(...mesh); return null; }
+            if (mesh) taken += volume - left.volume();
+            return mesh;
+          });
         });
         if (loose.length && round < AROUND_BITE_MM.length) {
-          for (const at of loose) bites.push({ at, mm: AROUND_BITE_MM[round]!, bare: true });
+          for (const at of loose) bites.add({ at, mm: AROUND_BITE_MM[round]!, bare: true });
           round++;
           continue;
         }
         if (all.includes(null)) { i++; continue; }
-        const mesh = concat(all as Local[]), { at: still, mm2: left } = bitten(mesh);
-        if (left > LEFT_MM2) {
-          if (round === AROUND_BITE_MM.length) return stop('thin');
-          const before = bites.length;
-          for (const at of still) bites.push({ at, mm: AROUND_BITE_MM[round]!, bare: bites.slice(0, before).some((b) => Math.hypot(b.at[0] - at[0], b.at[1] - at[1], b.at[2] - at[2]) < b.mm) });
+        const mesh = concat(all as Local[]), { at: still, atSeam, away } = bitten(mesh), gone = skinGone(rest, mesh, seam, edge, old);
+        if (atSeam > LEFT_MM2 || away > ROUNDING_MM2 || gone.length) {
+          if (round === AROUND_BITE_MM.length) return stop(gone.length ? 'unsafe' : 'thin');
+          const mm = AROUND_BITE_MM[round]!, next: Bite[] = [...still.map((at) => ({ at, mm, bare: bites.near(at) })), ...gone.map((at) => ({ at, mm, bare: true }))];
+          next.forEach((b) => bites.add(b));
           round++;
           continue;
         }
@@ -527,17 +560,27 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
         if (taken < NOTHING_MM * face.areaMm2) return stop('narrow');
         // Closed also as it will be saved, where the rest was.
         const free = sealed(mesh) ? mesh : untouched(mesh, new Set([...mesh.source.keys()].filter((t) => mesh.source[t]! < 0)), rest), done = sealed(free) ? free : (closedParts(rest, [{ mesh }])?.[0]?.mesh ?? null);
-        if (!done) { i++; continue; }
+        // What was mended is looked at once more: mending may not cost any skin either.
+        if (!done || (done !== mesh && skinGone(rest, done, seam, edge, old).length)) { i++; continue; }
         const lacks = lacking(mesh);
         if (lacks > MOST_LACKS) return stop('thin');
-        return { mesh: { ...rest, positions: done.positions, indices: done.indices, source: done.source.map((t) => (t < 0 ? -1 : rest.source[t]!)) }, why: null, face, room, takenMm3: taken, ...((held > HELD_SHARE * wants || lacks > HELD_SHARE) && { thin: true as const }) };
+        return { mesh: { ...rest, positions: done.positions, indices: done.indices, source: done.source.map((t) => (t < 0 ? -1 : rest.source[t]!)) }, why: null, face, room, takenMm3: taken, ...((snug > HELD_SHARE * wants || lacks > HELD_SHARE) && { thin: true as const }) };
       }
       return stop('unsafe');
     });
   } catch (e) {
     if (isFatal(e)) throw e;
     return stop('unsafe');
+  } finally {
+    held.freeAll();
   }
+}
+/** Solids that go one by one, as soon as others take their place: the library has no room to keep them all. */
+class Held {
+  private readonly all = new Set<Manifold>();
+  own(m: Manifold): Manifold { this.all.add(m); return m; }
+  free(m: Manifold | null): void { if (m && this.all.delete(m)) m.delete(); }
+  freeAll(): void { for (const m of this.all) m.delete(); this.all.clear(); }
 }
 /** Corners of a grid within this many cells of a place have its wall, squared: along the face, so that none beside it is without one, and across it, as far as the corners of a cell it goes through are off it. */
 const WALL_ALONG2 = 1.25 ** 2, WALL_ACROSS2 = 4;
@@ -545,6 +588,47 @@ const WALL_ALONG2 = 1.25 ** 2, WALL_ACROSS2 = 4;
 interface Behind { tree: TriTree; mesh: TriMesh; hidden: (t: number) => boolean }
 /** Where no gap may be so far around, mm. `bare`: no tool either, as without a gap something still went: the two parts run into each other there. */
 interface Bite { at: Vec3; mm: number; bare: boolean }
+/** All of them, and whether a place lies in one: found by cells as large as the largest, not one after the other. */
+class Bites {
+  readonly all: Bite[] = [];
+  private readonly cells = new Map<string, Bite[]>();
+  private readonly mm = Math.max(...AROUND_BITE_MM);
+  add(b: Bite): void {
+    this.all.push(b);
+    const key = b.at.map((v) => Math.floor(v / this.mm)).join(), list = this.cells.get(key);
+    if (list) list.push(b);
+    else this.cells.set(key, [b]);
+  }
+  near(q: Vec3): boolean {
+    const [i, j, k] = q.map((v) => Math.floor(v / this.mm)) as Vec3;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (let c = k - 1; c <= k + 1; c++) if (this.cells.get(`${a},${b},${c}`)?.some((o) => Math.hypot(o.at[0] - q[0], o.at[1] - q[1], o.at[2] - q[2]) < o.mm)) return true;
+    return false;
+  }
+}
+/** A place of the skin is still there when what was made lies this near to it, mm; a triangle of which less than this share is left is gone; places looked at lie so far apart, mm. */
+const SKIN_MM = 0.02, SAME_MM = 0.005, GONE_SHARE = 0.01, LOOK_MM = 0.15;
+/**
+ * Where skin that was seen is gone, further than `edge` from the seam: such a place is in no joint, however little it is. `made` numbers its
+ * triangles by those of `rest`. What went has an edge where the skin now ends, and that has to lie by the seam, or be one that was there (`old`: all lines where skin ended before); triangles that went whole are looked at themselves.
+ */
+export function skinGone(rest: SourcedMesh, made: Local, seam: TriTree | null, edge: number, old = seamOf(rest, ALL)): Vec3[] {
+  const { positions: p, indices: x, source } = made, n = p.length / 3, left = new Float64Array(rest.source.length), cut = new Set<number>(), out: Vec3[] = [], far = (q: Vec3): boolean => !seam || seam.nearest(q[0], q[1], q[2], edge) >= edge;
+  const seen = (t: number): boolean => source[t]! >= 0 && rest.source[source[t]!] !== -1;
+  source.forEach((from, t) => { if (seen(t)) left[from]! += triangleArea(p, x, t); else for (let k = 0; k < 3; k++) cut.add(x[3 * t + k]! * n + x[3 * t + ((k + 1) % 3)]!); });
+  source.forEach((_, t) => {
+    if (seen(t)) for (let k = 0; k < 3; k++) {
+      const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
+      if (!cut.has(b * n + a)) continue;
+      const from = [0, 1, 2].map((c) => p[3 * a + c]!), way = [0, 1, 2].map((c) => p[3 * b + c]! - from[c]!), many = Math.ceil(Math.hypot(...way) / LOOK_MM) || 1;
+      for (let i = 0; i <= many; i++) { const q = from.map((v, c) => v + (i / many) * way[c]!) as Vec3; if (far(q) && !(old && old.nearest(q[0], q[1], q[2], SAME_MM) < SAME_MM)) out.push(q); }
+    }
+  });
+  const whole = [...left.keys()].filter((t) => rest.source[t] !== -1 && left[t]! <= GONE_SHARE * triangleArea(rest.positions, rest.indices, t));
+  if (!whole.length) return out;
+  const near = only(made, within(made, boxOf(only(rest, whole), () => true, SKIN_MM), seen)), tree = new TriTree(near.positions, near.indices);
+  for (const t of whole) for (const { at } of pieces(rest.positions, rest.indices, t, Math.max(LOOK_MM, Math.sqrt(triangleArea(rest.positions, rest.indices, t)) / 10))) if (tree.nearest(at[0], at[1], at[2], SAME_MM) >= SAME_MM && far(at)) out.push(at);
+  return out;
+}
 const lazy = <T>(make: () => T): (() => T) => { let made: { v: T } | null = null; return () => (made ??= { v: make() }).v; };
 /** The line between skin and cut face, as slivers to be near to; null without one. */
 function seamOf({ positions: p, indices: x, source }: SourcedMesh, box: Box): TriTree | null {
@@ -576,11 +660,11 @@ function tilesOf({ positions: p, indices: x, source }: SourcedMesh, box: Box, st
 function placesOf(part: SourcedMesh, list: readonly number[], box: Box, rest: SourcedMesh, reach: number, keep: readonly KeptBox[], thick: (at: Vec3, out: Vec3) => number): { samples: Vec3[]; outs: Vec3[]; thicks: number[] } {
   const { positions: p, indices: x } = part, face = only(rest, within(rest, box.map((v, k) => (k < 3 ? v - reach : v + reach)) as Box, (t) => rest.source[t] === -1)), samples: Vec3[] = [], outs: Vec3[] = [], thicks: number[] = [];
   if (!face.indices.length) return { samples, outs, thicks };
-  const tree = new TriTree(face.positions, face.indices);
+  const faced = facedBy(face, reach);
   for (const t of list) {
     const n = normalOf(p, x, t);
     for (const { at } of pieces(p, x, t, PLACE_MM, box)) {
-      if (tree.nearest(at[0], at[1], at[2], reach) === Infinity || keep.some((b) => atPeg(b, at))) continue;
+      if (!faced(at, n) || keep.some((b) => atPeg(b, at))) continue;
       samples.push(at);
       outs.push(n);
       thicks.push(thick(at, n));
@@ -662,13 +746,17 @@ export interface JointMeasure extends JointFace {
   /** Where that is. */
   insideAt: Vec3 | null;
 }
+/** A seam that does not touch where the inside does is looked for up to this far apart, mm. */
+const OPEN_MM = 3;
 /** How a joint closes, measured on the parts themselves. `way`: the way the part comes off. */
 export function measureJoint(part: SourcedMesh, rest: SourcedMesh, sizes: Pick<JointRoomSizes, 'bandMm' | 'rampMm' | 'ledgeMm'>, { way = null, withinMm = 0.6, keep = [] }: RoomAsk = {}): JointMeasure | null {
   const c = contactOf(part, rest, withinMm, []);
   if (!c) return null;
-  const deep = sizes.bandMm + sizes.rampMm, pad = deep + 1, box = c.box.map((v, i) => (i < 3 ? v - pad : v + pad)) as Box;
+  const deep = sizes.bandMm + sizes.rampMm, pad = deep + 1;
+  let box = c.box.map((v, i) => (i < 3 ? v - pad : v + pad)) as Box;
   const treeOf = (m: SourcedMesh, yes: (t: number) => boolean): TriTree => { const q = only(m, within(m, box, yes)); return new TriTree(q.positions, q.indices); };
-  const skins = [part, rest].map((m) => treeOf(m, (t) => m.source[t] !== -1)), wholes = [part, rest].map((m) => treeOf(m, () => true));
+  const treesOf = (): [skins: TriTree[], wholes: TriTree[]] => [[part, rest].map((m) => treeOf(m, (t) => m.source[t] !== -1)), [part, rest].map((m) => treeOf(m, () => true))];
+  let [skins, wholes] = treesOf();
   const under = (v: Vec3): number => Math.min(...skins.map((s) => s.nearest(...v, deep + 0.01)));
   const rim: number[] = [], inside: number[] = [];
   let touchRim = Infinity, touchInside = Infinity, insideAt: Vec3 | null = null;
@@ -691,6 +779,14 @@ export function measureJoint(part: SourcedMesh, rest: SourcedMesh, sizes: Pick<J
   each(part, 1, c.samples, into);
   const back = contactOf(rest, part, withinMm, []);
   if (back) each(rest, 0, back.samples, w);
+  // Something behind the seam touches and the seam itself does not: it may stand open further than faces of a joint are apart.
+  if (into && touchRim === Infinity && touchInside < Infinity) for (const [m, o, other, dir] of [[part, rest, 1, into], [rest, part, 0, w!]] as const) {
+    const open = contactOf(m, o, OPEN_MM, []);
+    if (!open) continue;
+    box = open.box.map((v, i) => (i < 3 ? v - pad - OPEN_MM : v + pad + OPEN_MM)) as Box;
+    [skins, wholes] = treesOf();
+    for (const v of open.samples) { const b = under(v); if (b <= deep) pushed(v, wholes[other]!, dir, b); }
+  }
   const at = (list: number[], share: number): number | null => (list.length ? list.sort((a, b) => a - b)[Math.floor(share * (list.length - 1))]! : null), far = (v: number): number | null => (v === Infinity ? null : v);
   return { areaMm2: c.areaMm2, acrossMm: c.acrossMm, bent: c.bent, rimMm: at(rim, 0.5), insideMm: at(inside, 0.5), insideLeastMm: at(inside, 0.05), touchRimMm: far(touchRim), touchInsideMm: far(touchInside), insideAt };
 }
