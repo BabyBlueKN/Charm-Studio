@@ -66,7 +66,7 @@ function SimpleToolbar() {
   // With a 3D model in view, Undo, Redo and the main button are about the model.
   const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   // While drawing dots the steps are those of the dots.
-  const dots = useModel((s) => !!s.dots), back = useModel((s) => (s.dots ? dotSteps(s).back : s.past.length > 0)), forth = useModel((s) => (s.dots ? dotSteps(s).forth : s.future.length > 0));
+  const dots = useModel((s) => !!s.dots), back = useModel((s) => (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
@@ -132,7 +132,7 @@ function PrintToolbar() {
   const print = useAppTab() === 'print';
   const { tip } = useKeyLabels();
   const inView = useModel(modelInView), model = useWorkspaceId() === 'splitter' && inView, idle = useModel((s) => !s.busy);
-  const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
+  const back = useModel((s) => !!s.plan?.back?.length || s.past.length > 0), forth = useModel((s) => !!s.plan?.forth?.length || s.future.length > 0), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
   const [ref, step] = useFit<HTMLElement>(6, 'print');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>

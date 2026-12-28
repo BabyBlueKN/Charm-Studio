@@ -9,7 +9,7 @@ import { knownSize, transformToMatrix, type MeshNode, type Project } from '@char
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { bodiesNow, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { pauseCorrecting, bodiesNow, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
 import { isPose } from '../split/pose';
 import { readRecipe, stampOf, type Recipe } from '../split/recipe';
 import { fitWhenReady } from './actions';
@@ -233,6 +233,8 @@ function bringIn(made: { project: Project; ids: string[] }, then: readonly unkno
 export const toEditor = (seen: CameraView | null): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in the 3D Editor. It is still in the 3D Splitter.', async (mine) => {
   const instead = (): void => { if (mine()) ownWorkspace('editor'); };
   if (!(await modelRests('editor')) || !mine()) return instead();
+  // Never the uncut model of a plan that is being gone over: the parts are what belongs here.
+  pauseCorrecting();
   const s = useModel.getState(), { now } = s, opening = openingNow(), source = sourceNow(), model = await keptId();
   // What is shown goes along, not what waits because it could not be made again.
   const { steps, waiting } = stepsNow(), stamp = stampOf(steps), still = (): boolean => mine() && openingNow() === opening && useModel.getState().now === now;
@@ -356,6 +358,7 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
       ownTab('splitter');
       showModel();
       if (!(await modelRests('splitter')) || !mine()) return;
+      pauseCorrecting();
       const { base, change } = atThatTime(link, p), s = useModel.getState(), opening = openingNow(), { steps, waiting } = stepsNow(), stamp = stampOf(steps);
       if (opening !== link.opening) return;
       if (base.parts) base.sent = base.sent.map((x) => {

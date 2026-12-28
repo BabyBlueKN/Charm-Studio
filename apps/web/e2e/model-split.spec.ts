@@ -309,8 +309,8 @@ test('cuts the place that was chosen when two have the same middle', async ({ pa
   await page.getByTestId('cut-place').first().uncheck(); // the wall stays whole
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
-  await expect(page.getByTestId('model-part').nth(0)).toContainText('40 × 40 × 40');
-  await expect(page.getByTestId('model-part').nth(1)).toContainText('8 × 8 × 20');
+  await expect(page.getByTestId('model-part').nth(0)).toContainText('40.0 × 40.0 × 40.0');
+  await expect(page.getByTestId('model-part').nth(1)).toContainText('8.0 × 8.0 × 20.0');
 });
 
 test('closing a model while its cut is looked at does not stop the next one, and moving a cut while saving is looked at later', async ({ page }) => {
@@ -666,7 +666,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(part).toHaveCount(3);
     // A straight cut of what is left.
     await page.getByTestId('choose-stop').click();
-    await part.filter({ hasText: /× 100 × 9\d|× 100 × 100/ }).first().click();
+    await part.filter({ hasText: /× 100\.0 × (9\d|100)\./ }).first().click();
     await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-side').click();
     await page.getByTestId('model-cut-go').click();
@@ -1663,7 +1663,7 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // Six parts, as many as allowed in all before: the body can still be split by its colours.
   // The body is by far the largest, about 98 mm wide where its limbs came off flat; a limb is about 34 mm.
-  const body = parts.filter({ hasText: /(9\d|\d{3}) × (9\d|\d{3}) ×/ });
+  const body = parts.filter({ hasText: /(9\d|\d{3})\.\d × (9\d|\d{3})\.\d ×/ });
   await expect(body).toHaveCount(1);
   await body.click();
   await expect(body).toHaveAttribute('aria-pressed', 'true');

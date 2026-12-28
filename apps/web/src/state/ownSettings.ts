@@ -16,8 +16,8 @@ export const FIELDS: Record<keyof MeshNode, 'made' | 'compared' | 'colours' | 't
   name: 'compared', transform: 'compared', role: 'compared',
   color: 'colours', filamentId: 'colours', paint: 'colours',
   visible: 'taken', locked: 'taken', support: 'taken', brim: 'taken', seam: 'taken', ironing: 'taken',
-  // Extra shaping is not in the triangles that go along; print settings of an opened file hold for its heights, places and painted triangles.
-  features: 'stays', filePrint: 'stays',
+  // Extra shaping is not in the triangles that go along; the model without its letters belongs to just this shape; print settings of an opened file hold for its heights, places and painted triangles.
+  features: 'stays', filePrint: 'stays', texts: 'stays',
 };
 const TAKEN = (Object.keys(FIELDS) as (keyof MeshNode)[]).filter((k) => FIELDS[k] === 'taken');
 /** Supports that were never set are off. */
