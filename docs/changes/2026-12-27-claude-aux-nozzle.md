@@ -7,6 +7,10 @@
 - "Tiny parts in their own file, 0.2 mm nozzle": where a figure has parts of 15 mm or less beside larger ones and the printer has that nozzle, saving makes two files. The tiny parts print together, layer by layer, with one prime tower, and never from the auxiliary nozzle, whatever is chosen for it. Both files wait to be printed by their own names.
 - What the contact layers cost is also shown under the sliced plates when a figure is shared over two printers or has a file of tiny parts.
 
+### Print: how a figure stood on its plate is kept for learning
+
+- When a figure is saved, the app keeps on this device how well its weakest part stands on the plate, whether that has a brim, and whether the app had warned. What you answer about the print afterwards then says something about the plate. The warning itself is not changed by it: it goes by height against width since the last print, while learning measures the first layer against the height, so the two cannot be joined yet.
+
 ## Test results
 
 ### The auxiliary nozzle and the file of tiny parts, 2026-12-27

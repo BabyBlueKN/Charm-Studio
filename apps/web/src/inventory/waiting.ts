@@ -9,6 +9,7 @@ import { inventoryDefaults } from '@charm-studio/defaults';
 import { later } from '@charm-studio/persistence';
 import { madeOutside, type MadeJob } from '../printing/madeFiles';
 import { usePrinting } from '../printing/printing';
+import { notePrintFacts } from '../state/learnedUse';
 import { FILAMENTS, type Filament } from './filaments';
 import { jobOf, JOBS, NAME_MAX, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
@@ -58,9 +59,11 @@ export function takeJobs(there: Entries<Job>): void {
 export const jobId = (subject: string, part?: string): string => (part ? `${subject} ${part}` : subject);
 const short = (printer: string): string => printer.replace(/^Bambu Lab /, '');
 /** A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. */
-export function noteJob({ subject, printer, name, about, uses }: MadeJob, side?: string): void {
+export function noteJob({ subject, printer, name, about, uses, facts }: MadeJob, side?: string): void {
   const more = printer ? short(printer.name) : side, item = jobOf({ id: jobId(subject, printer?.id ?? side), name: more ? `${name.slice(0, NAME_MAX - more.length - 2)}, ${more}` : name, about, uses: [...uses] });
   if (!item) return;
+  // Under the name the print is asked about once it is printed.
+  if (facts) notePrintFacts(item.id, facts);
   change((all) => {
     if (printer) for (const e of [...all.values()]) if (e.item && e.key.startsWith(`${item.id} `)) all.set(e.key, { key: e.key, at: later(e.at), item: null });
     if (!printer) for (const e of [...all.values()]) if (e.item && e.key !== item.id && (side ? e.key === subject : e.key.startsWith(`${subject} `))) all.set(e.key, { key: e.key, at: later(e.at), item: null });

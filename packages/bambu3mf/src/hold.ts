@@ -45,6 +45,13 @@ export interface Hold {
   fine: boolean;
 }
 
+/** What is kept of a saved file for learning how prints hold (W-72): the part with the least first layer for its height, mm² for each mm. `warned`: one of the parts was said to come loose. */
+export function weakestOf(holds: readonly Hold[]): { grip: number; heightMm: number; brim: boolean; warned: boolean } | null {
+  if (!holds.length) return null;
+  const grip = (h: Hold): number => h.areaMm2 / Math.max(h.heightMm, 0.1), least = holds.reduce((a, b) => (grip(b) < grip(a) ? b : a));
+  return { grip: grip(least), heightMm: least.heightMm, brim: least.has.brimMm > 0, warned: holds.some((h) => !h.fine) };
+}
+
 export interface Grid { x0: number; y0: number; w: number; h: number; cell: number }
 export const boundsOf = (m: readonly Pick<Mesh, 'positions'>[]): { lo: number[]; hi: number[] } => {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

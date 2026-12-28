@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { holdDefaults as R } from '@charm-studio/defaults';
-import { brimRound, holdOf, joinedFoot, notOnPlate } from '../src';
+import { brimRound, holdOf, joinedFoot, notOnPlate, weakestOf, type Hold } from '../src';
 
 type M = { positions: number[]; indices: number[]; filament: number };
 /** Boxes: from, to. */
@@ -107,4 +107,11 @@ describe('the brim in the sliced file', () => {
     expect(brimRound(part, [50, 60, 0], 6, ring(2), R)).toBeCloseTo(0.5, 1);
     expect(brimRound(part, [50, 60, 0], 6, [], R)).toBe(0);
   });
+});
+
+it('keeps of a file the part with the least first layer for its height, and whether any was warned of', () => {
+  const of = (areaMm2: number, heightMm: number, brimMm: number, fine: boolean): Hold => ({ areaMm2, heightMm, fine, has: { brimMm, foot: false } }) as unknown as Hold;
+  expect(weakestOf([])).toBeNull();
+  expect(weakestOf([of(400, 20, 0, true), of(100, 20, 6, true)])).toEqual({ grip: 5, heightMm: 20, brim: true, warned: false });
+  expect(weakestOf([of(400, 20, 0, false), of(100, 20, 6, true)])!.warned).toBe(true);
 });

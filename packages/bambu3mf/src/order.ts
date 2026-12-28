@@ -70,7 +70,7 @@ export interface Ordered {
   posts?: PostBlock[];
   /** The joined feet round parts, like the posts. Only with `layoutOnly`. */
   feet?: PostBlock[];
-  /** How each part holds on the plate, in the order they were given. Only with `layoutOnly`. */
+  /** How each part holds on the plate, in the order they were given. */
   holds?: Hold[];
   /** Support of our own for each part, in the same order. */
   cradles?: CradleSaid[];
