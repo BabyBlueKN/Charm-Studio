@@ -30,6 +30,8 @@ export interface ShapePlan {
 export interface HadPart { object: string; keep: boolean; off: boolean }
 export interface ShapeItem {
   name: string; kind: 'colour'; chosen: true; why: 'natural'; object: string; rgb: Rgb; suggested: 'plug' | 'bars' | 'peg' | 'seat'; supportSavedMm3: 0; changesSaved: 0; gainMm3: 0;
+  /** A part only for its colour: left on where a part of its own could not be put on, or would leave a wall too thin (`colourCut.ts`). */
+  area?: true;
   /** It is this one of the list that was handed in, unchanged. */
   had?: number;
 }
@@ -54,7 +56,7 @@ function itemOf(plan: ShapePlan, part: ShapePart): ShapeItem {
     plan.made.set(key, (made = { object: plan.pack(on), suggested: part.small ? 'seat' : plan.connector(on) }));
     plan.pieces.set(made.object, part.pieces);
   }
-  return { name: part.name, kind: 'colour', chosen: true, why: 'natural', ...made, rgb: [...(plan.colours[part.colour] ?? [200, 200, 200])] as Rgb, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 };
+  return { name: part.name, kind: 'colour', chosen: true, why: 'natural', ...made, rgb: [...(plan.colours[part.colour] ?? [200, 200, 200])] as Rgb, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, ...(part.pieces.every((i) => plan.figure.pieces[i]!.area) && { area: true as const }) };
 }
 
 /** The list with `count` parts, the body among them, or as near to that as it goes. What was changed by hand stays, and counts. */

@@ -58,6 +58,9 @@ export const WAITS = 'It waits until more is off.';
 export const HELD = 'It waits until what lies in front of it is off.';
 /** And of a tiny one that nothing can free: cut off, it could not be put in again. */
 export const STAYS = 'It is held from all around, and too small to be a part of its own.';
+/** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
+export const ROUND = 'It lies round the part it is on, so it could not be put on.';
+export const THIN = 'A wall beside it would be too thin to print.';
 export const CLEANUP = 18;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';

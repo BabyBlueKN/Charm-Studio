@@ -19,13 +19,14 @@ import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
-import { HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { HELD, ROUND, STAYS, THIN, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { mixedIn, planAt, planFurther, planTake, type HadPart, type Levels, type MixedArea, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { fitsStanding } from '@charm-studio/mesh';
 import { shapeFigure, type ShapeFigure } from './shapePlan';
 import { everyColour } from './everyColour';
+import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
@@ -618,6 +619,8 @@ export interface PlanItemData {
   limited?: boolean;
   /** What it takes, as kept with the model (`packChoice`). */
   object: string;
+  /** A part only for its colour (`ShapeItem`). */
+  area?: true;
   /**
    * A limb or a shell is cut flat along this plane, through the one place near its point, so that its edge is clean and it stands on
    * that face to print. The plane is turned and moved near the joint until the part needs least support so (`printablePlane`,
@@ -1065,7 +1068,16 @@ const api = {
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
   /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false): Promise<ObjectCutData> {
+  /** `area`: it is a part only for its colour, so nothing is cut, and it throws `ROUND` or `THIN`, where it would be no good part (`colourFault`); `HELD` while it may wait. */
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void, seamsToo = 0, mayWait: MayWait = false, area = false): Promise<ObjectCutData> {
+    if (area) {
+      const r = await api.cutOut(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait), off = r.parts.filter((p) => p.chosen), rest = r.parts.filter((p) => !p.chosen).sort((a, b) => b.volumeMm3 - a.volumeMm3)[0];
+      let fault: ColourFault | null = null;
+      if (rest) for (const p of off) fault ??= colourFault(part(key), { mesh: part(p.key), way: p.out }, part(rest.key), checkSizes());
+      if (!fault) return r;
+      for (const p of r.parts) parts.delete(p.key);
+      throw new Error(mayWait && mayWait !== 'last' ? HELD : fault === 'round' ? ROUND : THIN);
+    }
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object) ? 'colour' : 'object');

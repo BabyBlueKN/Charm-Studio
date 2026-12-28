@@ -117,7 +117,7 @@ export function everyColour(mesh: TriMesh, near: Int32Array, f: ShapeFigure, col
   pieces.forEach((q, i) => {
     const old = f.pieces[i];
     if (old) Object.assign(q, { name: old.name, openings: old.openings, small: old.small, worth: old.worth, from: old.from });
-    else Object.assign(q, { from: from[i]!, small: q.mm2 < 0.008 * f.mm2 });
+    else Object.assign(q, { from: from[i]!, area: true, small: q.mm2 < 0.008 * f.mm2 });
   });
   pieces.forEach((q, i) => {
     if (i >= f.pieces.length && q.mm2) {

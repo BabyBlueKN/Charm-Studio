@@ -48,6 +48,8 @@ export interface Piece extends PartFacts {
   unseen?: true;
   /** With every colour its own part: why it stays on another one all the same, and how wide or long it is, mm. */
   stays?: { why: 'thin' | 'small' | 'hidden' | 'skin' | 'shade'; sizeMm: number };
+  /** And that it is a piece only for its colour. */
+  area?: true;
 }
 export interface ShapeFigure {
   /** The smallest pieces: the one of each triangle, -1 for none. */
