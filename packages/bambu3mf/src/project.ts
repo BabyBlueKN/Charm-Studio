@@ -16,6 +16,7 @@ import { brimOfSettings, fitsHeight, isPrinted } from './finalJob';
 import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
+import { purgeAmounts } from './purgeAmounts';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
 import { keepGap, touchedHere, touchNumber, mixes } from './touchFilament';
 
@@ -408,10 +409,9 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // Code of a file's own, which the user turned on. Listed as a change, so Bambu Studio says so too.
   const changed = projectSettings.different_settings_to_system as string[];
   if (file?.standard.length) changed[0] = changed[0]!.split(';').filter((k) => !file.standard.includes(k)).join(';');
-  if (file?.flush) {
-    projectSettings.flush_volumes_matrix = file.flush.matrix;
-    if (file.flush.multiplier) projectSettings.flush_multiplier = file.flush.multiplier;
-  }
+  // Always said, or Bambu Studio takes 0: as an opened file has it, else worked out from the colours and materials.
+  projectSettings.flush_volumes_matrix = file?.flush?.matrix ?? purgeAmounts(fil.map((f) => ({ hex: f.colour, type: String([f.overrides.filament_type ?? f.preset.filament_type ?? ''].flat()[0]) })), model.extruders.length);
+  projectSettings.flush_multiplier = file?.flush?.multiplier ?? model.extruders.map(() => '1');
   for (const [k, v] of Object.entries(file?.code ?? {})) {
     projectSettings[k] = v;
     const at = changed.length - 1;

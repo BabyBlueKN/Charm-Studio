@@ -141,6 +141,16 @@ describe('Bambu Studio project export', () => {
     }
   });
 
+  it('says how much is purged at each change of filament, so that Bambu Studio does not open it with 0 (regression, 2026-12-28)', () => {
+    const r = setup({ filaments: [pla, custom], cutterFilament: 1, place: { stamp: [0, 0, -60], cutter: [0, 0, 0], handle: [0, 0, 60] } }).run();
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    const { cfg } = unzip(r.bytes), amounts = (cfg.flush_volumes_matrix as string[]).map(Number);
+    expect(amounts).toHaveLength(4);
+    expect([amounts[0], amounts[3]]).toEqual([0, 0]);
+    // PLA and PETG do not mix: at least so much in both directions.
+    expect(Math.min(amounts[1]!, amounts[2]!)).toBeGreaterThanOrEqual(650);
+    expect(cfg.flush_multiplier).toEqual(['1']);
+  });
   it('refuses a part that is on no plate', () => {
     const r = setup({ place: { stamp: [0, 0, -60], cutter: [-1, 0, 0], handle: [0, 0, 60] } }).run();
     expect(r.ok).toBe(false);

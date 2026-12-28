@@ -147,9 +147,9 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
 
 const bits = (u: number): number[] => { const out: number[] = []; for (let f = 1; f < 32; f++) if (u & (1 << f)) out.push(f); return out; };
 /** How light a colour looks, 0 to 1. */
-const light = (hex: string): number => { const [r, g, b] = [1, 3, 5].map((k) => (parseInt(hex.slice(k, k + 2), 16) || 0) / 255) as [number, number, number]; return 0.299 * r + 0.587 * g + 0.114 * b; };
+export const light = (hex: string): number => { const [r, g, b] = [1, 3, 5].map((k) => (parseInt(hex.slice(k, k + 2), 16) || 0) / 255) as [number, number, number]; return 0.299 * r + 0.587 * g + 0.114 * b; };
 /** Out of the nozzle at a change, mm³: a light colour after a dark one takes most, then one of quite another hue. `two`: on a printer with two nozzles. */
-const flushed = (from: EstimateFilament | undefined, to: EstimateFilament | undefined, two: boolean): number => {
+export const flushed = (from: { hex: string } | undefined, to: { hex: string } | undefined, two: boolean): number => {
   const a = from?.hex ?? '#808080', b = to?.hex ?? '#808080', lighter = light(b) - light(a), w = E.flush[two ? 'two' : 'one'], at = (h: string, k: number): number => (parseInt(h.slice(k, k + 2), 16) || 0) / 255;
   return w.least + w.lighter * Math.max(0, lighter) + w.hue * Math.hypot(...[1, 3, 5].map((k) => at(b, k) - at(a, k) - lighter));
 };
