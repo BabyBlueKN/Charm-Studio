@@ -273,7 +273,7 @@ export function ToolPanel() {
       if (e.key === 'Shift') return useCutTool.setState({ shift: e.type === 'keydown' });
       if (e.type === 'keydown' && (e.key === 'Tab' || e.key.startsWith('Arrow'))) useCutTool.setState({ keys: true });
       const t = e.target as HTMLElement | null;
-      if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || t?.matches('input:not([type="checkbox"], [type="range"]), textarea, select, button, summary, a') || document.querySelector('[role="dialog"], dialog[open]')) return;
+      if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || t?.matches('input:not([type="checkbox"], [type="range"]), textarea, select, button, summary, a') || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       const now = useCutTool.getState(), clicking = now.kind === 'click' && now.step === 'choose';
       if (e.key === 'Enter' ? now.keys && t?.matches('.parts-canvas') && clicking : !(clicking && now.points.length && (e.key === 'Backspace' || e.key === 'Delete'))) return;
       e.preventDefault();

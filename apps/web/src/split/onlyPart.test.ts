@@ -16,5 +16,9 @@ describe('what is out of the way while a part is cut', () => {
     expect(outOfTheWay(['body'], at({ kind: 'click', part: 'body' }))).toEqual([]);
     expect(outOfTheWay(PARTS, at({ kind: 'click', part: 'gone' }))).toEqual([]);
   });
+  it('goes by the part the dots are on in the first step, and by the tool\'s own after that', () => {
+    expect(outOfTheWay(PARTS, at({ kind: 'draw', part: 'body' }, { part: 'arm' }))).toEqual(['body', 'head']);
+    expect(outOfTheWay(PARTS, at({ kind: 'draw', step: 'check', part: 'arm' }, { part: 'body' }))).toEqual(['body', 'head']);
+  });
   it('does the same for a plan or a line on one part', () => expect(outOfTheWay(PARTS, at({}, { part: 'body' }))).toEqual(['arm', 'head']));
 });

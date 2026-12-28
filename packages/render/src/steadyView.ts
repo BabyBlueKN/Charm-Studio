@@ -24,7 +24,9 @@ export const depthOf = (camera: THREE.PerspectiveCamera, at: THREE.Vector3): num
 export function depthToTurn(camera: THREE.PerspectiveCamera, box: THREE.Box3, under: () => number): number {
   if (box.isEmpty()) return under();
   const size = box.getSize(new THREE.Vector3()).length(), middle = box.getCenter(new THREE.Vector3());
-  if (camera.position.distanceTo(middle) > 1.5 * size) return depthOf(camera, middle);
+  const far = camera.position.distanceTo(middle);
+  // Looking past it, the middle lies hardly ahead of the eye, or behind it: half the way to it at least, so that a step there still moves the view.
+  if (far > 1.5 * size) return Math.max(depthOf(camera, middle), far / 2);
   const skin = under();
   return Number.isFinite(skin) ? skin : Math.max(box.distanceToPoint(camera.position), size / 20);
 }
