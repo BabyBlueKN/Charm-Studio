@@ -431,7 +431,7 @@ async function preview(mine = ++asked): Promise<void> {
       if (mine !== asked) return;
       const r = await tryCut(part, askOf(step));
       if (mine !== asked) return;
-      if (!r.ok) return (await alongEdge(line, mine)) ? undefined : void (hidePreview(false), set({ plug: null, smaller: false, working: null, problem: refused(line, r.message, r.stretch) }));
+      if (!r.ok) return !r.thin && (await alongEdge(line, mine)) ? undefined : void (hidePreview(false), set({ plug: null, smaller: false, working: null, problem: refused(line, r.message, r.stretch) }));
       // Under a new name: the sliders and the connector start again on the face as it is cut, not on the one shown meanwhile.
       if (toolCut.of) hideJoin(toolCut.of);
       toolCut.of = `${TOOL_CUT}${mine} exact`;
@@ -502,7 +502,7 @@ function tryLater(mine: number): void {
     void tryCut(step.part, askOf(step)).then(async (r) => {
       if (mine !== asked || get().step !== 'check' || get().working) return;
       if (r.ok) return set({ tried: true });
-      if (await alongEdge(line, mine)) return;
+      if (!r.thin && (await alongEdge(line, mine))) return;
       hidePreview(false);
       set({ plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
     }, () => undefined);
@@ -584,7 +584,7 @@ async function cutNow(): Promise<void> {
   if (toolStep && !s.tried) {
     const mine = asked, r = await tryCut(part, askOf(toolStep)).catch((e: unknown): CutTried => ({ ok: false, message: wordsOf(e), stretch: null }));
     if (mine !== asked || !toolOpen()) return;
-    if (!r.ok && (await alongEdge(line, mine))) return;
+    if (!r.ok && !r.thin && (await alongEdge(line, mine))) return;
     if (!r.ok) return void (hidePreview(false), set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) }));
   }
   hidePreview();

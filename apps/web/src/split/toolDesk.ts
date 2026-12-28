@@ -32,7 +32,7 @@ function floorOf(line: readonly Vec3[], way: Vec3): { ring: Vec3[]; point: Vec3 
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
 export type CutAsked = { outline: OutlineStep['outline'] } | { loop: Vec3[]; way: Vec3 };
 /** `on`: of a cut with a flat floor, that floor as it was cut. */
-export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: string; stretch: { from: number; to: number } | null };
+export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: string; stretch: { from: number; to: number } | null; /** The piece itself is too thin to print: no other way of cutting helps. */ thin?: true };
 /**
  * A cut that was tried before Cut was pressed (`cutTry`), so that what is in its way is said before, and not after. It is kept until the
  * same cut is asked for, which then is not worked out again, or until another is tried or the tools are closed. One for the whole worker.
@@ -196,7 +196,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
         const cut = cutLoopPlug(e, plan, shape, on ?? undefined);
         if (!cut.ok) return { ok: false, message: cut.why.message, stretch: cut.why.stretch ?? null };
         const thin = tooThin(cut.parts.find((q) => q.side === 1)!.mesh, cut.parts.find((q) => q.side === -1)!.mesh, cut.way);
-        if (thin) return { ok: false, message: thin, stretch: null };
+        if (thin) return { ok: false, message: thin, stretch: null, thin: true };
         tried = { mesh, about: JSON.stringify(['outline', line, way ?? null, sizes, shape, on ?? null]), outline: cut };
         return { ok: true };
       }
@@ -210,7 +210,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       // Only the layer between the floor and the lid, cut out of something thin whose rest stays where it is: not a piece that came off.
       if (cut.lidMm2 > LID_SHARE * cut.floorMm2) return { ok: false, message: 'What is inside this line does not come free along it: the line does not go all the way round it. Draw the line on the skin all round the part.', stretch: null };
       const thin = tooThin(cut.parts[0].mesh, cut.parts[1].mesh, cut.plane.normal);
-      if (thin) return { ok: false, message: thin, stretch: null };
+      if (thin) return { ok: false, message: thin, stretch: null, thin: true };
       tried = { mesh, about: aboutLoop(ask.loop, ask.way), loop: cut };
       // The piece stands on its floor; the rest has the floor of its recess, which lies the end gap under that and is smaller.
       const { normal, point } = cut.plane, face = (ring: Vec3[], at: Vec3, n: Vec3): FaceShown => { const f = withMiddle(taperFace(ring, at, n)); return { face: f, ...acrossOf(f.way), reach: reachOf(f) }; };
