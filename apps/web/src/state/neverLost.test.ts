@@ -224,23 +224,25 @@ const change = (w: Win): void => as(w, () => void w.code.doc.commands.addPrimiti
 /** Another size for a part that is there, one that no part ever had. */
 const resize = (w: Win, k = 0): void => as(w, () => { const { docStore } = w.code.app, ids = docStore.project.rootIds; w.code.doc.commands.setParams(docStore, ids[k % ids.length]!, { width: 10 + ++size / 100 }); });
 
-/** Everything that is stored on a device. */
-async function stored(of: Device): Promise<State[]> {
-  const out: State[] = [];
+/** Everything that is stored on a device, with where: the version of an entry, or the step of a snapshot. */
+async function placesOf(of: Device): Promise<[string, State][]> {
   const texts = await as({ device: of, session: new Box(), dead: false }, async () => {
-    const { openDB } = await import('idb'), found: string[] = [], there = (await of.idb.databases()).map((d) => d.name);
+    const { openDB } = await import('idb'), found: [string, string][] = [], there = (await of.idb.databases()).map((d) => d.name);
     for (const [name, store, field] of [['web-cad', 'autosave', 'data'], ['web-cad-designs', 'data', 'text']] as const) {
       if (!there.includes(name)) continue; // opening it would make it, without its stores
       const db = await openDB(name).catch(() => null);
-      if (db?.objectStoreNames.contains(store)) for (const r of await db.getAll(store) as Record<string, string>[]) found.push(r[field]!);
+      if (db?.objectStoreNames.contains(store)) {
+        const cards = store === 'data' ? new Map((await db.getAll('cards') as { id: string; version: string }[]).map((c) => [c.id, c.version])) : null;
+        for (const r of await db.getAll(store) as Record<string, string>[]) found.push([cards ? `${r.id} ${cards.get(r.id!)}` : `${r.projectId} ${r.step}`, r[field]!]);
+      }
       db?.close();
     }
     return found;
   });
-  for (const [k, v] of of.box.m) if (k.startsWith('web-cad:last:')) texts.push((JSON.parse(v) as { data: string }).data);
-  for (const t of texts) out.push(state(parseProject(t)));
-  return out;
+  for (const [k, v] of of.box.m) if (k.startsWith('web-cad:last:')) { const r = JSON.parse(v) as { data: string; projectId: string; step: number }; texts.push([`${r.projectId} ${r.step}`, r.data]); }
+  return texts.map(([at, t]) => [at, state(parseProject(t))]);
 }
+const stored = async (of: Device): Promise<State[]> => (await placesOf(of)).map(([, s]) => s);
 
 describe('what the fifth review found', () => {
   it.each([-1, 1])('a clock that is set %i hour does not bring an earlier state back over a later one', async (hours) => {
@@ -416,6 +418,110 @@ async function settle(x: Device): Promise<void> {
   }
 }
 
+describe('no room', () => {
+  it.each(['closed', 'crash'] as const)('two designs of one window (%s) are both offered while the database stays full', async (how) => {
+    const pc = device(false);
+    const w = await open(pc);
+    pc.full = true;
+    change(w);
+    await pass(1500);
+    const first = on(w);
+    as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); });
+    change(w);
+    await pass(1500);
+    const next = on(w);
+    if (how === 'crash') end(w); else await leave(w, false);
+    const x = await open(pc), found: State[] = on(x) ? [on(x)] : [];
+    await pass(1500);
+    for (let i = 0; i < 4 && as(x, () => x.code.app.useApp.getState().recovery); i++) {
+      await done(as(x, () => x.code.actions.recover(true)));
+      found.push(on(x));
+    }
+    expect(found.sort()).toEqual([first, next].sort());
+    await leave(x, false);
+    const all = await stored(pc);
+    for (const s of [first, next]) expect(all).toContain(s);
+    pc.full = false;
+    await settle(pc);
+    expect((await inMyDesigns(pc)).sort()).toEqual([first, next].sort());
+  });
+  it('deleting the copy of one leaves the other', async () => {
+    const pc = device(false), w = await open(pc);
+    pc.full = true;
+    change(w);
+    await pass(1500);
+    as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); });
+    change(w);
+    await pass(1500);
+    const both = [...pc.box.m.keys()].filter((k) => k.startsWith('web-cad:last:'));
+    expect(both).toHaveLength(2);
+    end(w);
+    const x = await open(pc), given = state(as(x, () => x.code.app.useApp.getState().recovery)!.project);
+    await done(as(x, () => x.code.actions.recover(false)));
+    const other = as(x, () => x.code.app.useApp.getState().recovery);
+    expect(other && state(other.project)).not.toBe(given);
+    const left = await stored(pc);
+    expect(left).not.toContain(given);
+    expect(left).toContain(state(other!.project));
+  });
+  it('a newer state written and closed between the two looks of another start is the one that comes', async () => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await done(as(w, () => w.code.app.storage.saveNow(doc(w))));
+    pc.full = true;
+    resize(w);
+    await pass(1500); // in the small store
+    pc.full = false;
+    const { request } = pc.locks, session = as(w, () => w.code.app.storage.sessionId);
+    let last = '';
+    pc.locks.request = function (this: Locks, name: string, ...a: [never, never]) {
+      if (!last && here.getStore() !== w && name.endsWith(session)) {
+        resize(w);
+        last = on(w);
+        pc.full = true; // the browser drops what the closing page still writes
+        as(w, () => { w.code.start.leavePage(); end(w); });
+        pc.full = false;
+      }
+      return request.call(this, name, ...a);
+    };
+    const x = await open(pc);
+    expect(last).not.toBe('');
+    if (as(x, () => x.code.app.useApp.getState().recovery)) await done(as(x, () => x.code.actions.recover(true)));
+    expect(on(x)).toBe(last);
+    await pass(1500);
+    expect(await inMyDesigns(pc)).toContain(last);
+  });
+  it('a window that comes back empty as there was no room to note its design says so', async () => {
+    const pc = device(false), session = new Box(() => full);
+    let full = false;
+    const w = await open(pc, session);
+    change(w);
+    await pass(6000);
+    const kept = on(w);
+    // Nothing of it but the entry in My designs, and an old row.
+    full = pc.boxFull = true;
+    session.setItem = (k, v) => { if (v.length > 150) throw new DOMException('no room', 'QuotaExceededError'); session.m.set(k, v); };
+    as(w, () => w.code.tabs.leaveTabs());
+    await as(w, () => w.code.app.storage.clearAutosave());
+    end(w);
+    const x = await open(pc, session);
+    expect(on(x)).toBe('');
+    expect(x.said).toEqual(['There was no room to keep what was open here. What was saved is in My designs.']);
+    expect(await inMyDesigns(pc)).toEqual([kept]);
+  });
+  it('a design opened from My designs is there again after a crash, with no room for a snapshot', async () => {
+    const pc = device(false), w = await open(pc);
+    change(w);
+    await pass(6000);
+    const kept = on(w), other = await open(pc), id = as(w, () => w.code.designs.openDesignId())!;
+    pc.full = pc.boxFull = true;
+    await done(as(other, () => other.code.actions.openDesign(id)));
+    await pass(1500);
+    end(other);
+    expect(on(await open(pc, other.session))).toBe(kept);
+  });
+});
+
 describe('a copied browser tab', () => {
   /** A design stored everywhere in an open window, and a copy of that window. */
   const two = async (): Promise<{ pc: Device; w: Win; copy: Win; a: State }> => {
@@ -569,17 +675,18 @@ describe('any order of steps', () => {
       /** What was on screen and nobody went on from, deleted or was told to be unsaved. */
       const needed = new Set<State>();
       /** Gone on from, undone or deleted by hand. Another window can still show it; it only counts again when somebody makes it again. */
-      const given = new Set<State>(), by = new Map<State, Set<Box>>();
+      const given = new Set<State>();
       /** Which states a state was made from, by a change or by Undo. */
       const from = new Map<State, Set<State>>();
       /** Lost, but the person was told of just that. What it was made from may then still be there. */
       const excused = new Set<State>();
-      /** Shown by a copied tab: set aside there it is a design of its own, whatever the original did since. */
-      const copied = new Set<State>();
-      /** Made again by Undo while another window had gone on from it: it may be kept, and need not be. */
-      const remade = new Set<State>();
-      /** On screen when a page ended that had warned that its last changes are not stored. */
-      const unsaved = new Set<State>();
+      /** Shown by a copied tab (by session): set aside there it is a design of its own, whatever the original did since. Once for each such tab. */
+      const copied = new Map<State, Set<Box>>();
+      /** Made again by Undo in these windows: another window that goes on from it does not take it from them. */
+      const remade = new Map<State, Set<Box>>();
+      const add = (m: Map<State, Set<Box>>, s: State, w: Win): void => void m.set(s, (m.get(s) ?? new Set<Box>()).add(w.session));
+      /** On screen when its page ended, in no snapshot, and that page had said so; with the places that had an earlier one just like it. Stored anywhere since, it counts again. */
+      const unsaved = new Map<State, Set<string>>();
       const spared = (s: State): void => { if (excused.has(s)) return; excused.add(s); from.get(s)?.forEach(spared); };
       const excuse = (s: State): void => { needed.delete(s); given.add(s); spared(s); };
       const fail = (what: string): never => { throw new Error(`Order ${order}: ${what}\n${log.join(', ')}`); };
@@ -590,15 +697,21 @@ describe('any order of steps', () => {
         f();
         const b = on(w);
         if (a === b) return;
-        if (theirs) copied.add(a);
         // The original still has it: what a copy of its tab does gives nothing up.
-        if (a && !theirs) { needed.delete(a); given.add(a); by.set(a, (by.get(a) ?? new Set()).add(w.session)); }
-        // Back at a state from before by Undo: it counts again, unless another window went on from it too.
-        if (b) { if ([...(by.get(b) ?? [])].every((x) => x === w.session)) given.delete(b); else remade.add(b); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
+        if (theirs) add(copied, a, w);
+        else if (a) { remade.get(a)?.delete(w.session); if (!remade.get(a)?.size) { needed.delete(a); given.add(a); } }
+        // Back at a state from before by Undo: it counts again until this window goes on from it.
+        if (b) { if (given.delete(b)) add(remade, b, w); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
         look(w);
       };
       const alter = (w: Win): void => work(w, () => { if (on(w) && roll(2)) resize(w, roll(5)); else change(w); });
-      const inStores = async (): Promise<State[]> => [...(await Promise.all(devices.map(stored))).flat(), ...[...folder.all.values()].map((d) => state(parseProject(d.design)))];
+      const places = async (): Promise<[string, State][]> => [...(await Promise.all(devices.map(placesOf))).flat(), ...[...folder.all.values()].map((d): [string, State] => [`${d.card.id} ${d.card.version}`, state(parseProject(d.design))])];
+      const inStores = async (): Promise<State[]> => (await places()).map(([, s]) => s);
+      /** Which warned states count again, and which are gone as the person was told. */
+      const settleUnsaved = async (): Promise<void> => {
+        const now = await places(), open = wins.flatMap(inTabs);
+        for (const [s, had] of [...unsaved]) if (now.some(([at, x]) => x === s && !had.has(at))) unsaved.delete(s); else if (needed.has(s) && !open.includes(s) && !now.some(([, x]) => x === s)) excuse(s);
+      };
       const inTabs = (w: Win): State[] => as(w, () => w.code.tabs.openProjects()).map(state);
       const warnedNow = (w: Win): boolean => w.warned > 0 || as(w, () => w.code.app.useApp.getState().toasts).some((t) => UNSAVED.test(t.text));
       /** Changes a window warned about just now, or still does: those that are only on its screen. */
@@ -610,15 +723,16 @@ describe('any order of steps', () => {
       };
       const told = new Map<Win, Set<State>>();
       const note = async (w: Win): Promise<void> => { const t = told.get(w) ?? new Set<State>(); for (const s of await warnings(w)) t.add(s); told.set(w, t); };
-      const check = async (what: string): Promise<void> => { const all = new Set([...wins.flatMap(inTabs), ...(await inStores())]); for (const s of unsaved) if (needed.has(s) && !all.has(s)) excuse(s); const lost = [...needed].find((n) => !all.has(n)); if (lost) fail(`${what}: ${lost} is gone`); };
+      const check = async (what: string): Promise<void> => { await settleUnsaved(); const all = new Set([...wins.flatMap(inTabs), ...(await inStores())]), lost = [...needed].find((n) => !all.has(n)); if (lost) fail(`${what}: ${lost} is gone`); };
       /** The page is gone. What was only in it is given up when the person was told of it. */
       const gone = async (w: Win, how: 'closed' | 'dropped' | 'crash'): Promise<boolean> => {
         const last = on(w);
-        let warned = warnedNow(w);
+        // Of just this state: it is in no snapshot.
+        let warned = warnedNow(w) && as(w, () => w.code.app.storage.unsaved);
         await note(w);
         if (how === 'crash') { end(w); await pass(0); } else if (await leave(w, how === 'dropped')) { told.get(w)!.add(last); warned = true; }
         // Its last change is in no store of its own, though another entry may have the same state now: then what it was made from is still there.
-        if (warned) { unsaved.add(last); from.get(last)?.forEach(spared); }
+        if (warned) { unsaved.set(last, new Set((await places()).filter(([, s]) => s === last).map(([at]) => at))); from.get(last)?.forEach(spared); }
         wins.splice(wins.indexOf(w), 1);
         const all = new Set([...wins.flatMap(inTabs), ...(await inStores())]);
         for (const s of told.get(w)!) if (!all.has(s)) excuse(s);
@@ -628,15 +742,13 @@ describe('any order of steps', () => {
       const broken = async (d: Device, session: Box): Promise<void> => {
         for (let k = roll(3); k > 0; k--) { const cut = roll(2) ? { moments: roll(150) } : { writes: roll(8) }, crash = roll(2) === 0; log.push(`start broken off ${JSON.stringify(cut)}${crash ? ' by a crash' : ''}`); await partly(d, session, cut, crash); }
       };
-      const start = async (d: Device, session = new Box()): Promise<Win> => { await broken(d, session); const w = await open(d, session); wins.push(w); look(w); const theirs = ofTheOther(w); if (theirs) copied.add(theirs); return w; };
+      const start = async (d: Device, session = new Box()): Promise<Win> => { await broken(d, session); const w = await open(d, session); wins.push(w); look(w); const theirs = ofTheOther(w); if (theirs) add(copied, theirs, w); return w; };
       const again = async (w: Win, how: 'closed' | 'dropped' | 'crash'): Promise<void> => {
         const was = on(w);
         const warned = await gone(w, how);
         const x = await start(w.device, w.session);
         if (x.said.some((t) => t.includes('An earlier copy of it was kept too'))) spared(on(x));
-        // With no room at all the window could not even note which design was open. That design itself must be in My designs.
-        const noRoom = w.device.boxFull && (await inMyDesigns(w.device)).includes(was);
-        if (on(x) !== was && needed.has(was) && !warned && !noRoom && !x.said.length && !as(x, () => x.code.app.useApp.getState().recovery)) fail(`after a reload ${was} is not on screen but ${on(x)}, and nothing was said`);
+        if (on(x) !== was && needed.has(was) && !warned && !x.said.length && !as(x, () => x.code.app.useApp.getState().recovery)) fail(`after a reload ${was} is not on screen but ${on(x)}, and nothing was said`);
       };
       for (let i = 0; i < STEPS; i++) {
         if (!wins.length) { log.push('open'); await start(devices[roll(2)]!); }
@@ -680,10 +792,12 @@ describe('any order of steps', () => {
       for (const w of [...wins]) await gone(w, 'closed');
       await check('all closed');
       for (const x of [...devices, pc]) await settle(x);
+      await settleUnsaved();
       const kept = await Promise.all(devices.map(inMyDesigns)), all = new Set(kept.flat()), lost = [...needed].find((x) => !all.has(x));
       if (lost) fail(`at the end ${lost} is not in My designs`);
       for (const k of kept) {
-        const twice = k.find((s, i) => k.indexOf(s) !== i && !copied.has(s)), old = k.find((s) => !needed.has(s) && !excused.has(s) && !copied.has(s) && !remade.has(s));
+        const own = (s: State): boolean => needed.has(s) || excused.has(s) || !!remade.get(s)?.size, copies = (s: State): number => copied.get(s)?.size ?? 0;
+        const twice = k.find((s) => k.filter((x) => x === s).length > Math.max(1, Number(own(s)) + copies(s))), old = k.find((s) => !own(s) && !copies(s));
         if (twice) fail(`at the end ${twice} is twice in My designs`);
         if (old) fail(`at the end ${old} is in My designs, though somebody went on from it`);
       }

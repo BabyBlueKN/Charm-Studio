@@ -2,8 +2,8 @@
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
 import { docStore, initialRevision, storage, toast, useApp } from './app';
-import { keepSafe, onScreenBefore } from './newest';
-import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs } from './tabs';
+import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
+import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs } from './tabs';
 
 /** `stopped`: the page that asked is not there any more. */
 export async function startUp(stopped: () => boolean = () => false): Promise<void> {
@@ -40,6 +40,8 @@ async function bringBack(stopped: () => boolean): Promise<void> {
   if (shown && untouched()) {
     restoreSnapshot(shown);
     void fitWhenReady();
+  } else if (!own && untouched() && notNoted(mine)) {
+    toast('There was no room to keep what was open here. What was saved is in My designs.', 'info', 8000);
   } else if (own && !untouched()) await keepSafe(own);
   if (recovery && recovery.project.rootIds.length > 0) {
     // Read now: this window writes its own row over it.
@@ -65,11 +67,6 @@ async function bringBack(stopped: () => boolean): Promise<void> {
 async function keepAdopted(last: RecoveryInfo): Promise<void> {
   await keepSafe(last);
   await restoreTabs(null);
-}
-
-/** Windows that were closed before this one, whose last changes did not get into My designs. */
-async function keepLeftovers(): Promise<void> {
-  for (const s of await storage.leftovers().catch(() => [])) await keepSafe(s);
 }
 
 /** The page is about to close, and the last changes would be nowhere: then the browser has to ask. */

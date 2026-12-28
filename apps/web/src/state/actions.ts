@@ -40,8 +40,8 @@ import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type P
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
-import { newest, type Opened } from './newest';
-import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
+import { keepLeftovers, newest, type Opened } from './newest';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import type { WayGoal } from '@charm-studio/mesh';
@@ -778,6 +778,8 @@ export async function openDesign(id: string): Promise<void> {
     roomForDesign();
     docStore.load(d.project);
     openedDesign(d.link, true);
+    // The row of tabs was written before this one had its entry.
+    saveTabs();
     useApp.setState({ selection: [], fileName: null });
     await fitWhenReady();
   } catch (e) {
@@ -912,7 +914,7 @@ export async function recover(accept: boolean): Promise<void> {
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
     await storage.discard(r.sessionId, r.savedAt);
-    return;
+    return keepLeftovers();
   }
   // Copy the snapshot into this tab's own record first; the crashed tab's copy is removed in the
   // same transaction, so there is always exactly one durable copy.
@@ -927,6 +929,8 @@ export async function recover(accept: boolean): Promise<void> {
   await restoreTabs(rowOf(r.sessionId));
   await fitWhenReady();
   toast('Your design is back.', 'success');
+  // Another one of that window can still wait.
+  await keepLeftovers();
 }
 
 /** Browser snapshots have no verified link to a saved project file. */

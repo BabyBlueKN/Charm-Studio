@@ -7,9 +7,9 @@ import { modelingDefaults } from '@charm-studio/defaults';
 import { parseProject, type Project } from '@charm-studio/document';
 import { hasMore, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
-import { docStore, storage, toast } from './app';
+import { docStore, storage, toast, useApp } from './app';
 import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
-import { turnedSince, type Saved } from './tabs';
+import { openProjects, turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
 /** `safe`: My designs has it just so. */
@@ -67,6 +67,15 @@ export async function keepSafe(found: RecoveryInfo): Promise<boolean> {
     return true;
   } catch {
     return false; // it stays where it is
+  }
+}
+
+/** What windows that were closed before left goes into My designs. One that there is no room for is offered instead, one after another. */
+export async function keepLeftovers(): Promise<void> {
+  for (const s of await storage.leftovers(openProjects().map((p) => p.id)).catch(() => [])) {
+    const { recovery } = useApp.getState();
+    if (recovery?.sessionId === s.sessionId && recovery.savedAt === s.savedAt) continue;
+    if (!(await keepSafe(s)) && !useApp.getState().recovery) useApp.setState({ recovery: s });
   }
 }
 

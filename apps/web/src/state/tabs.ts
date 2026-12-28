@@ -406,9 +406,9 @@ export const showAllTools = (): void => openIn('editor');
 // ---------------------------------------------------------------- after a reload
 
 const KEY = 'charm-studio:tabs';
-export interface Saved { session: string; /** When it was written: time, and in the row of this window's steps. */ at?: string; tick?: number; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
+export interface Saved { session: string; /** When it was written: time, and in the row of this window's steps. */ at?: string; tick?: number; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Nothing was in it, whatever My designs has from before. */ empty?: boolean; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>>; /** There was no room for the row itself. */ noRoom?: boolean }
 
-function saveTabs(): void {
+export function saveTabs(): void {
   if (!restored) return;
   const { tabs, active, last } = useTabs.getState();
   const entry = (t: DocTab) => { const p = parked.get(t.key); return t.key === active ? openDesignId() : p ? ('designId' in p ? p.designId : p.kept.link?.id ?? null) : null; };
@@ -422,9 +422,16 @@ function saveTabs(): void {
     globalThis.sessionStorage?.setItem(KEY, text);
     globalThis.localStorage?.setItem(KEY, text);
   } catch {
-    /* private mode: the other tabs are in My designs, not in the row */
+    // Private mode, or no room: the other tabs are in My designs, not in the row. An old row would open something else, so this says there is none.
+    try {
+      if (globalThis.sessionStorage?.getItem(KEY) === text) return;
+      globalThis.sessionStorage?.removeItem(KEY);
+      globalThis.sessionStorage?.setItem(KEY, JSON.stringify({ session: storage.sessionId, active: -1, tabs: [], last: {}, noRoom: !tabs.find((t) => t.key === active)?.empty } satisfies Saved));
+    } catch { /* not even that */ }
   }
 }
+/** Something was open in the window of this row, and there was no room to note what. */
+export const notNoted = (row: Saved | null): boolean => { const t = row?.tabs[row.active]; return !!row?.noRoom || (!!t && !t.id && !t.empty && !t.draw); };
 /** The window is closing or reloading. */
 export const leaveTabs = saveTabs;
 
@@ -463,7 +470,7 @@ function readRow(session: string): Saved | null {
       const s = JSON.parse(globalThis[where]?.getItem(KEY) ?? 'null') as Saved | null;
       if (s?.session !== session || !Array.isArray(s.tabs)) continue;
       const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces), ...(t?.empty === true ? { empty: true } : {}), ...(typeof t?.draw === 'string' && isStored(t.draw) ? { draw: t.draw } : {}) }));
-      return { session, ...(typeof s.at === 'string' ? { at: s.at } : {}), ...(typeof s.tick === 'number' ? { tick: s.tick } : {}), active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
+      return { session, ...(typeof s.at === 'string' ? { at: s.at } : {}), ...(typeof s.tick === 'number' ? { tick: s.tick } : {}), active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {}, ...(s.noRoom === true ? { noRoom: true } : {}) };
     } catch {
       /* unreadable: as if there were none */
     }

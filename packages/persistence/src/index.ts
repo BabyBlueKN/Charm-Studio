@@ -77,6 +77,9 @@ export interface RecoveryInfo {
   tick?: number;
 }
 
+/** The window whose last state is under this key of the small store. */
+const sessionOf = (k: string): string => k.slice(LAST_PREFIX.length).split(':')[0]!;
+
 type AutosaveStore = IDBPObjectStore<CadDB, ['autosave'], 'autosave', 'readwrite'>;
 /** Both are of one window, so their numbers can be compared. Time only says something about records from before there were numbers. */
 const inRow = (a: AutosaveRecord, b: AutosaveRecord): boolean => a.tick !== undefined && b.tick !== undefined;
@@ -158,7 +161,7 @@ export class ProjectStorage {
   /** The design of the snapshot that is in the database, as far as is known. */
   private inDb: string | null = null;
   private deferred: (() => void) | null = null;
-  /** What a page before left and the full database did not take. It stays where it is, and counts here. */
+  /** What pages before left and the full database did not take, by its key in the small store: one for each window and design. It stays where it is, and counts here. */
   private left = new Map<string, AutosaveRecord>();
   private beat: ReturnType<typeof setInterval> | null = null;
   private lastError: string | null = null;
@@ -277,26 +280,44 @@ export class ProjectStorage {
     return this.started;
   }
 
+  /** The keys of the small store with a last state in them: all, or those of one window. */
+  private lastKeys(sid?: string): string[] {
+    const box = ls(), all = box ? Array.from({ length: box.length }, (_, i) => box.key(i)).filter((k): k is string => !!k?.startsWith(LAST_PREFIX)) : [];
+    return sid === undefined ? all : all.filter((k) => sessionOf(k) === sid);
+  }
+  /** What is there now, exactly as it is written. Null when it is not one of ours. */
+  private lastAt(k: string): { raw: string; last: AutosaveRecord } | null {
+    try {
+      const raw = ls()!.getItem(k)!, last = JSON.parse(raw) as AutosaveRecord | null;
+      return last && last.key === sessionOf(k) && typeof last.savedAt === 'string' ? { raw, last } : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Together with `stored`, what the full database did not take: of each design of a window the later one. */
+  private withLeft(stored: AutosaveRecord[]): AutosaveRecord[] {
+    const left = [...this.left].filter(([k, r]) => this.lastAt(k)?.last.savedAt === r.savedAt).map(([, r]) => r), one = (a: AutosaveRecord, b: AutosaveRecord): boolean => a.key === b.key && a.projectId === b.projectId;
+    return [...stored.filter((r) => !left.some((l) => one(l, r) && !isLater(r, l))), ...left.filter((l) => !stored.some((r) => one(l, r) && isLater(r, l)))];
+  }
+
   /** Put what closed pages left in localStorage into the database. What the database does not take stays there. */
   private async takeOverLast(): Promise<void> {
     const box = ls();
     if (!box) return;
-    const keys = Array.from({ length: box.length }, (_, i) => box.key(i)).filter((k): k is string => !!k?.startsWith(LAST_PREFIX));
-    const left = new Map<string, { k: string; last: AutosaveRecord }[]>();
-    for (const k of keys) {
-      const sid = k.slice(LAST_PREFIX.length).split(':')[0]!;
-      let r: AutosaveRecord | null = null;
-      try { r = JSON.parse(box.getItem(k) ?? 'null') as AutosaveRecord | null; } catch { /* not one of ours */ }
-      if (!r || r.key !== sid || typeof r.savedAt !== 'string' || !this.toInfo(r)) continue;
-      left.set(sid, [...(left.get(sid) ?? []), { k, last: r }]);
-    }
     // A page that ended in `moveSmall` left the same twice: only the one it was moved to stays, which is of this window or has the later time.
-    const each = [...left.values()].flat().map((x) => x.last), moved = (r: AutosaveRecord): boolean => r.key !== this.sid
-      && each.some((o) => o.key !== r.key && o.projectId === r.projectId && o.tick === r.tick && o.data === r.data && (o.key === this.sid || o.savedAt > r.savedAt));
+    const moved = (r: AutosaveRecord): boolean => r.key !== this.sid && this.lastKeys().filter((k) => k.endsWith(`:${r.projectId}`)).some((k) => {
+      const o = this.lastAt(k)?.last;
+      return !!o && o.key !== r.key && o.projectId === r.projectId && o.tick === r.tick && o.data === r.data && (o.key === this.sid || o.savedAt > r.savedAt);
+    });
+    // Only the names now: a window that is still open can write more before it closes. What it left is read once its lock is held here.
     // All of a window at once: its lock is not free again at once after it was let go.
-    for (const [sid, all] of left) await this.withDeadSession(sid, async () => {
-      for (const { k, last } of all) {
-        if (moved(last)) { box.removeItem(k); continue; }
+    for (const sid of new Set(this.lastKeys().map(sessionOf))) await this.withDeadSession(sid, async () => {
+      for (const k of this.lastKeys(sid)) {
+        const there = this.lastAt(k);
+        if (!there || !this.toInfo(there.last)) continue;
+        // Exactly what was read, nothing that came after it.
+        const { raw, last } = there, remove = (): void => { if (box.getItem(k) === raw) box.removeItem(k); };
+        if (moved(last)) { remove(); continue; }
         try {
           const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(sid);
           if (cur && cur.data === last.data) {
@@ -308,10 +329,9 @@ export class ProjectStorage {
             await tx.store.put(last);
           } else if (cur.projectId !== last.projectId || !inRow(last, cur)) await putAside(tx.store, last);
           await tx.done;
-          box.removeItem(k);
+          remove();
         } catch {
-          const other = this.left.get(sid);
-          if (!other || isLater(last, other)) this.left.set(sid, last);
+          this.left.set(k, last);
         }
       }
     });
@@ -322,7 +342,7 @@ export class ProjectStorage {
     await this.claim();
     await this.takeOverLast();
     const db = await this.dbp;
-    const all = (await db.getAll('autosave')).filter((r) => r.clean === false && r.key !== this.sid).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    const all = this.withLeft(await db.getAll('autosave')).filter((r) => r.clean === false && r.key !== this.sid).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     for (const r of all) {
       const dead = await this.withDeadSession(r.key, async () => true);
       if (!dead) continue;
@@ -420,8 +440,7 @@ export class ProjectStorage {
     const db = await this.dbp;
     const stored = await db.getAll('autosave'), inDb = stored.find((r) => r.key === this.sid);
     // What the full database did not take from the small store counts too, also from other windows.
-    const all = [...stored.filter((r) => !this.left.has(r.key) || isLater(r, this.left.get(r.key)!)), ...[...this.left.values()].filter((l) => { const r = stored.find((x) => x.key === l.key); return !r || !isLater(r, l); })];
-    const own = all.find((r) => r.key === this.sid);
+    const all = this.withLeft(stored), own = all.filter((r) => r.key === this.sid).reduce<AutosaveRecord | undefined>((a, b) => (a && isLater(a, b) ? a : b), undefined);
     if (own) {
       this.inDb = inDb?.projectId ?? null;
       after(own.step, own.tick, own.kept?.step);
@@ -437,11 +456,13 @@ export class ProjectStorage {
     return null;
   }
 
-  /** Snapshots of windows that were closed, with something in them that My designs may not have. */
-  async leftovers(): Promise<RecoveryInfo[]> {
-    const out: RecoveryInfo[] = [];
-    for (const r of await (await this.dbp).getAll('autosave')) {
-      if (r.key === this.sid || r.clean === false || hasMore(r) === 'no' || !(await this.isClosed(r.key))) continue;
+  /** Snapshots of windows that were closed, with something in them that My designs may not have. `open`: the projects that are open here. */
+  async leftovers(open: readonly string[] = []): Promise<RecoveryInfo[]> {
+    const out: RecoveryInfo[] = [], small = new Set(this.left.values());
+    for (const r of this.withLeft(await (await this.dbp).getAll('autosave'))) {
+      // Those of the small store all count, also of a crash and of this window before its reload: only one of them was opened or offered.
+      if (small.has(r) ? r.key === this.sid && open.includes(r.projectId) : r.key === this.sid || r.clean === false) continue;
+      if (hasMore(r) === 'no' || !(await this.isClosed(r.key))) continue;
       const info = this.toInfo(r);
       if (info?.project.rootIds.length) out.push(info);
     }
@@ -512,8 +533,8 @@ export class ProjectStorage {
     if (info.sessionId === this.sid) return true;
     try {
       const ok = await this.withDeadSession(info.sessionId, async () => {
-        const db = await this.dbp, small = this.left.get(info.sessionId);
-        if (small && small.savedAt === info.savedAt) return this.moveSmall(small);
+        const db = await this.dbp, small = [...this.left].find(([, r]) => r.key === info.sessionId && r.projectId === info.project.id && r.savedAt === info.savedAt);
+        if (small) return this.moveSmall(...small);
         const tx = db.transaction('autosave', 'readwrite');
         const src = await tx.store.get(info.sessionId);
         if (!src || src.savedAt !== info.savedAt) {
@@ -537,19 +558,19 @@ export class ProjectStorage {
   }
 
   /** The same within the small store, while the database is full. An earlier state of the design in the database goes: this one was made from it. */
-  private async moveSmall(r: AutosaveRecord): Promise<boolean> {
-    const box = ls()!, k = `${LAST_PREFIX}${r.key}:${r.projectId}`;
-    if (box.getItem(k) === null) return false;
+  private async moveSmall(k: string, r: AutosaveRecord): Promise<boolean> {
+    const box = ls()!, to = `${LAST_PREFIX}${this.sid}:${r.projectId}`;
+    if (this.lastAt(k)?.last.savedAt !== r.savedAt) return false;
     const mine: AutosaveRecord = { ...r, key: this.sid, clean: false, savedAt: new Date().toISOString() };
     try {
-      box.setItem(`${LAST_PREFIX}${this.sid}:${r.projectId}`, JSON.stringify(mine));
+      box.setItem(to, JSON.stringify(mine));
     } catch {
       return false; // no room for both: it stays where it is
     }
     // Only now: the page can end between the two.
     box.removeItem(k);
-    this.left.delete(r.key);
-    this.left.set(this.sid, mine);
+    this.left.delete(k);
+    this.left.set(to, mine);
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(r.key);
     if (cur && cur.projectId === r.projectId && inRow(r, cur) && isLater(r, cur)) await tx.store.delete(r.key);
     await tx.done;
@@ -558,23 +579,25 @@ export class ProjectStorage {
 
   /**
    * Remove a session's snapshot. For another session this only happens if its tab is gone and,
-   * when `expectedSavedAt` is given, the record is still that version.
+   * when `expectedSavedAt` is given, the record is still that version. Then only that design goes: the window can have left others.
    */
   async discard(sessionId: string, expectedSavedAt?: string): Promise<boolean> {
     const res = await this.withDeadSession(sessionId, async () => {
       const db = await this.dbp;
       const tx = db.transaction('autosave', 'readwrite');
-      const cur = await tx.store.get(sessionId);
-      if (cur && expectedSavedAt !== undefined && cur.savedAt !== expectedSavedAt) {
+      const cur = await tx.store.get(sessionId), small = this.lastKeys(sessionId).map((k) => ({ k, r: this.lastAt(k)?.last }));
+      const it = expectedSavedAt === undefined ? undefined : [cur, ...small.map((x) => x.r)].find((r) => r?.savedAt === expectedSavedAt);
+      if (expectedSavedAt !== undefined && !it && cur) {
         tx.abort();
         await tx.done.catch(() => undefined);
         return false;
       }
-      if (cur) await tx.store.delete(sessionId);
+      // An earlier state of the same design goes with it.
+      const goes = (r: AutosaveRecord | undefined): boolean => expectedSavedAt === undefined || (!!it && !!r && (r === it || (r.projectId === it.projectId && isLater(it, r))));
+      if (cur && goes(cur)) await tx.store.delete(sessionId);
       await tx.done;
       if (sessionId !== this.sid) ls()?.removeItem(HEARTBEAT_PREFIX + sessionId);
-      const box = ls(), keys = box ? Array.from({ length: box.length }, (_, i) => box.key(i)) : [];
-      for (const k of keys) if (k === LAST_PREFIX + sessionId || k?.startsWith(`${LAST_PREFIX}${sessionId}:`)) box!.removeItem(k);
+      for (const { k, r } of small) if (goes(r)) { ls()!.removeItem(k); this.left.delete(k); }
       return true;
     });
     return res === true;
