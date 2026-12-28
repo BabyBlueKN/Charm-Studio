@@ -12,7 +12,7 @@ import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, askOtherTall, cutsAt, remakeAt, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, kindOf, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, askOtherTall, cutsAt, remakeAt, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
@@ -364,14 +364,14 @@ function HeightAsk() {
 /** Another height for a model that is split: which parts would be held in another way, and making them again. */
 function OtherHeight() {
   const L = useLengths(), s = useModel(), { tallMm, otherTall, busy, joined, now, pegs } = s;
-  const mine = joined?.now === now ? joined.joints : [], other = otherTall === null ? [] : heldOtherwise(mine, otherTall / tallMm, (j) => !!pegs.joints?.[jointKey(...j.between)]);
+  const mine = joined?.now === now ? joined.joints : [], other = otherTall === null ? [] : heldOtherwise(mine, otherTall / tallMm, (j, flat) => { const by = pegs.joints?.[jointKey(...j.between)]; return !!by && (!flat || (kindOf(by) !== 'peg' && kindOf(by) !== 'pin')); });
   const names = (flat: boolean): string => other.filter((o) => o.flat === flat).map((o) => partNamed(s, now.parts.find((p) => p.key === o.part)!)).join(', ');
   return (
     <>
       <NumberField label="Height" value={two(otherTall ?? tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={askOtherTall} />
       {otherTall !== null && (
         <>
-          <p className="hint" role="status" data-testid="other-height">{joined?.now !== now ? 'How each part is held is decided anew for that height.' : !other.length ? 'Every part is held as it is now.' : [names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')} <HelpMark what="making them again">The cuts are made again, so that the gaps stay right. Connectors you chose by hand stay.</HelpMark></p>
+          <p className="hint" role="status" data-testid="other-height">{joined?.now !== now ? 'How each part is held is decided anew for that height.' : !other.length ? 'Every part is held as it is now.' : [names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')} <HelpMark what="making them again">The cuts are made again, so that the gaps stay right. Connectors you chose by hand stay, but a part that is small then gets no peg.</HelpMark></p>
           <button type="button" className="btn btn-primary" disabled={!!busy} data-testid="other-height-make" onClick={() => void remakeAt(otherTall)}>Make the parts again at {L.len(otherTall, 1)}</button>
           <button type="button" className="btn" disabled={!!busy} data-testid="other-height-keep" onClick={() => askOtherTall(null)}>Keep {L.len(tallMm, 1)}</button>
         </>
