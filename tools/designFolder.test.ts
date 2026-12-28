@@ -624,11 +624,43 @@ describe('saved prints that wait (W-71)', () => {
   });
 });
 
+describe('what was learned in the folder (W-72)', () => {
+  const fact = (over: object = {}) => ({ about: 'print-minutes', of: 'e-1', when: T, app: '1.0.0', situation: { colours: 'one' }, usual: 10, proposed: 10, kept: 12, from: 'slice', by: 'd-pc', n: 1, ...over });
+  /** `seen`: up to which number this device has seen the entries of `d-pc`, on which all of them are made. */
+  const learned = (decisions: object[], seen = decisions.length) => ({ format: 'charm-studio-learned', version: 1, seen: seen ? { 'd-pc': seen } : {}, decisions });
+  it('is one small file of a fixed name, joined with what is there; what is forgotten on one device stays gone', async () => {
+    const f = await DesignFolder.open(folder);
+    expect([await f.learned(), files()]).toEqual([learned([]), []]);
+    const both = learned([fact(), fact({ of: 'e-2', n: 2 })]);
+    await f.joinLearned(both);
+    await f.joinLearned({ ...both, seen: { ...both.seen, 'd-phone': 5 }, decisions: [...both.decisions, fact({ by: 'd-phone', n: 5, when: T - 1, kept: 99 })] });
+    // Removed there; a device that was away still has it.
+    await f.joinLearned(learned([fact()], 2));
+    await f.joinLearned(both);
+    expect([files(), readdirSync(root)]).toEqual([['what-i-learned.json'], ['Charm Studio']]);
+    expect(await (await DesignFolder.open(folder)).learned()).toEqual({ ...learned([fact()]), seen: { 'd-pc': 2, 'd-phone': 5 } });
+    expect((await f.list()).designs).toEqual([]);
+  });
+  it('refuses what is no entry, a name or a path in one, a link in its place and a damaged file', async () => {
+    const f = await DesignFolder.open(folder), good = async () => f.joinLearned(learned([fact()]));
+    for (const bad of [null, [], {}, learned([fact({ about: '../../secret' })]), learned([fact({ situation: { model: 'My Figure.3mf' } })]), learned([fact({ from: 'guess' })]), { ...learned([]), seen: { 'C:\\x': 1 } }, learned([fact()], 0), learned([fact({ by: undefined })])]) expect(() => f.joinLearned(bad), JSON.stringify(bad)?.slice(0, 80)).toThrow('not-a-design');
+    expect(files()).toEqual([]);
+    writeFileSync(at('learned'), '{"format":"charm-studio-learned"');
+    await expect(good()).rejects.toEqual(word('broken'));
+    expect(readFileSync(at('learned'), 'utf8')).toBe('{"format":"charm-studio-learned"');
+    rmSync(at('learned'));
+    mkdirSync(join(root, 'outside'));
+    symlinkSync(join(root, 'outside'), at('learned'), 'junction');
+    await expect(good()).rejects.toEqual(word('broken'));
+    expect(readdirSync(join(root, 'outside'))).toEqual([]);
+  });
+});
+
 describe('who may ask for my filaments and my shapes', () => {
-  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints'], ['GET', '/fits'], ['POST', '/fits']] as const;
+  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints'], ['GET', '/fits'], ['POST', '/fits'], ['GET', '/learned'], ['POST', '/learned']] as const;
   const all = async (s: Awaited<ReturnType<typeof serve>>, over: Record<string, string | undefined>) => {
     const codes = [];
-    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
+    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/learned' ? { format: 'charm-studio-learned', version: 1, seen: { d: 1 }, decisions: [{ about: 'x', of: 'y', when: 1, app: '1.0.0', situation: {}, usual: 1, proposed: 1, kept: 1, by: 'd', n: 1 }] } : p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
     return codes;
   };
 
@@ -636,7 +668,7 @@ describe('who may ask for my filaments and my shapes', () => {
     const s = await serve({}, true, true);
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true,"lists":true}');
     expect(await all(s, {})).toEqual(paths.map(() => 200));
-    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json', 'saved-prints.json']);
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-fit-tests.json', 'my-shapes.json', 'saved-prints.json', 'what-i-learned.json']);
     // The designs work beside them.
     expect((await s.save()).code).toBe(200);
   });

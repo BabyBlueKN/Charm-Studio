@@ -1,6 +1,6 @@
 # Learning from use (W-72)
 
-Status: **proposal of the lead, asked for by the owner on 2026-12-24**: "I would like to incorporate machine learning throughout the software so it gets better and smarter as I use it instead of relying on a set of static rules". Step a is built (2026-12-24), the rest is not.
+Status: **proposal of the lead, asked for by the owner on 2026-12-24**: "I would like to incorporate machine learning throughout the software so it gets better and smarter as I use it instead of relying on a set of static rules". Step a is built (2026-12-24). Of b, c, e, f and g the learners, the record they share and the question after a print are built (2026-12-26); the other tabs do not call them yet. h is not started.
 
 ## What it means
 
@@ -8,7 +8,7 @@ Today the app decides by fixed rules and start values. When the person moves a s
 
 ## Rules for everything that learns
 
-1. **It proposes, the person decides.** A learned value is shown as one ("From your last 6 pictures"), with one tap back to the usual value.
+1. **It proposes, the person decides.** A learned value never changes a shape by itself: it is offered ("Suggested: 1.2 mm, smooth 25 %") and used after one press. Only after "Always" it is used without asking, shown as learned, with one tap back to the usual value.
 2. **On the person's own devices.** Nothing is sent anywhere, no account, no key. Kept like My filaments: in the browser, and in the folder on the person's computer where that is on.
 3. **It can be seen and forgotten.** One page, "What I learned", lists it in plain words; each line and all of it can be removed.
 4. **It never changes the standard** for cookie cutters, stamps, handles and locks (`reference/charm-cookie-cutter/CURRENT_STANDARD.md`), a design that is already made, or a default for others. Limits for a safe print stay fixed rules.
@@ -36,13 +36,13 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 
 ## Step a as built
 
-**The record** (`packages/learning/src/record.ts`). One entry: `about` (the kind of decision), `of` (a code for the design and part; the same one again replaces its entry), `when`, `app` (version), `situation` (a few numbers and code words), `usual` (what the fixed rule gives), `proposed`, `kept`. Words are lower-case codes without spaces or dots, so names, file names and typed texts are refused. At most 200 of a kind, 1000 in all and 400,000 characters, the oldest out first; broken entries are left out; a record written by a newer app is not touched. It is stored in this browser under `charm-studio:learning` (`state/learning.ts`).
+**The record** (`packages/learning/src/record.ts`). One entry: `about` (the kind of decision), `of` (a code for the design and part; the same one again replaces its entry), `when`, `app` (version), `situation` (a few numbers and code words), `usual` (what the fixed rule gives), `proposed`, `kept`. Words are lower-case codes without spaces or dots, so names, file names and typed texts are refused. At most 200 of a kind, 1000 in all and 400,000 characters, the oldest out first; an entry that cannot be read is used for nothing but stays stored, here and in the shared file, and the page says how many there are; a record written by a newer app is not touched. It is stored in this browser under `charm-studio:learning` (`state/learning.ts`).
 
 **What is a decision**: the value when the design is saved as a file, exported (STL, STEP), or taken to "Save for printing" or the Print tab. Not a move of a slider, not closing a design or going to another tab. A change that is still being worked out is waited for.
 
 **The learner** (`estimate.ts`). The mean of what was set, with odd values brought in, drawn to the rule, which counts as 4 decisions. A proposal that was left alone counts a quarter and never pushes a set value out of the newest 20, so the app does not confirm itself. Only the same situation counts once there are 4 decisions in it. Each decision is guessed from those before it; the learned value is used from 3 decisions on and only while these guesses are nearer than the rule.
 
-**The first use** (`state/pictureLines.ts`): Line thickness and Smooth lines after a picture import in Cookie Cutter, in an undo step of its own after the set stands there. The fixed rule for the thickness is what the import gave for that picture. Safeguards: at least 0.5 mm; every line gets the same change, and a thickness that fewer than 95 % of the lines can follow comes back towards the usual one; nothing when more pieces would be too thin to print; back again when the finished stamp has a new warning; nothing when the person is at the sliders already.
+**The first use** (`state/pictureLines.ts`): Line thickness and Smooth lines after a picture import in Cookie Cutter. The set stays as it was imported; one line under the sliders offers the learned values, with Use and Always. Use changes the lines in one undo step. Always also does that for the next pictures, for each of the two settings on its own, until "Ask first" or Forget under What I learned. That choice is kept in this browser only (`charm-studio:learning-always`) and not in the shared record, so nothing that comes from outside can switch it on. An older app kept values its slider cannot have (lines of 0.4 mm): they stay and are never offered, and none is kept anew. The lines go only onto the same picture in the design as it was when they were measured, and "Always" is asked again right before the change: after "Ask first" they are offered instead. The fixed rule for the thickness is what the import gave for that picture. Safeguards: at least 0.5 mm; every line gets the same change, and a thickness that fewer than 95 % of the lines can follow comes back towards the usual one; nothing when more pieces would be too thin to print; back again when the finished stamp has a new warning (also after Use, which then says so); nothing when the person is at the sliders already.
 
 **To do when the even lines (`claude/even-lines`) are on main.** There the import draws the lines of a picture anew with one pen (`packages/contours/src/pen.ts`), whose thickness is the least that prints. Then:
 - The learned thickness goes in as the thickness of that pen: a value of its own beside `minFeatureWidthMm` (which stays the least) in `ArtworkSettings` (`ui/artworkImport.ts`), handed on in `trace` of `processArtwork`, to `ThickenOptions` in `contours/worker.ts` and to `penned` in `widen` (`thicken.ts`). `penned` makes room between lines, so all lines get it alike. Smooth lines likewise goes to `fair`.
@@ -50,9 +50,47 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 - What the import gives without learning is another value then, so the kind of decision gets a new name (`picture-line-width-2`): thicknesses kept on uneven lines are not mixed with it.
 - Pictures that the pen does not draw (thick lines, photos, SVG files) keep the way of today.
 
-**The folder on the computer (later, nothing built).** The record asks only for a `Store` that reads and writes a text, and every entry has `about`, `of` and `when`. The folder would hold the same text as one file, beside My filaments. Two devices are joined by taking the entries of both, the newest for each `about` and `of`, and then the limits. Forgetting has to reach the other device: the file then also needs when each kind was forgotten last, and older entries of it are dropped (a new version of the record). The switch stays with each device.
+## The folder, evidence and the next uses (2026-12-26)
+
+**The folder on the computer.** The same record as one file, `what-i-learned.json`, beside `Filaments.csv`, through the host like My filaments (switch `CHARM_DESIGNS_LISTS`). Devices are joined by the newest entry for each `about` and `of`; what was said of one print counts as one, so one answer takes the place of another as a whole. Each shared entry has the device it was made on (a random name, `by`) and a number that only goes up there (`n`), and each device and the file know up to which number of every device they have seen everything (`seen`). An entry that one side has seen and does not have was removed there, so it goes on all; one it has not seen is new and stays, also after Forget all. Nothing has to be remembered of what was removed, and no clock decides it. At most 200 devices are known (a browser whose data was cleared is a new one). The ones that have entries always stay known, and each device itself; of the others the oldest go. With entries of more than 200 devices nothing is joined and nothing changed, and the page says that there are too many. Something removed could come back only from a device that was away while 200 others came. The switch stays with each device; one that is off sends only what was removed. Nothing is sent when the browser could not store that it shares. The record is version 2 once it has a source or is shared, and stays version 1 otherwise.
+
+**Evidence** (`evidence.ts`). A text file, one fact as JSON on each line: `about`, `situation`, `usual` (the fixed rule), `turnedOut`, `from` (`print`, `slice`, `hand-made`), `source`. Only these kinds are taken, each field checked (`KINDS`): `print-minutes`, `print-grams`, `held-on-plate`, `print-surface`, `connector-fit`, `parts-together`. Never the lines of a picture or filaments for colours, which only the app notes, so a file cannot change how a stamp starts. A real print counts 4, a sliced file and a cut by hand 2, a decision in the app 1. Refused, and said: a guess, a line without a source, a result that is not known, words that are no codes. `source` is needed but not kept, because it can hold names. `situation.case` is the model or print and has to be there, for facts without it could all be of one model: a guess is never tested on the case it learned from. Evidence files are private and never go into the repository.
+
+**The page What I learned** says one sentence for each kind, and under "What it goes by" each entry with its source and Remove. "Bring in results" reads an evidence file.
+
+**The question** (`inventory/HowItCameOut.tsx`) comes after Printed or Did not finish: came out well, came off the plate, rough (and where), parts too tight, parts too loose. A photo is made small, kept in this browser only and removed with its entry, whichever device removed that. The code of a print comes from the design and when it was saved, so the phone and the computer answer about the same one. Undo takes the answer away too.
+
+| Use | Learner | Used when |
+|---|---|---|
+| Hold on the plate (g) | `hold.ts`: the limit of first layer (mm2) for each mm of height | A print that came loose without a warning raises it at once, to 1.25 times what came loose. Three good prints below it bring it half the way back. Never below the fixed limit |
+| Minutes, grams (c) | `ratio.ts`: a factor for each printer, one, two or more colours, and version of the estimate | At least 3 models, 10 % less error on models it has not seen, better for most of them |
+| Where to cut (e) | `parts.ts`: a vote over figures for each pair of parts | At least 3 figures agree, three quarters of all, and it guesses more unseen figures right than the plan |
+| Colours (f) | `colour.ts`: the nearest colour of an earlier model | At least 3 models with such a colour, and for that colour more guessed right than by the rule |
+| Fit (b) | Only the answers are kept | No answers yet, so no value |
+
+**Measured on 2026-12-26**, each model guessed from the others only. 99 plates of six figures that were already sliced; error is the typical distance from the slicer.
+
+| | Fixed rule | Learned | Used |
+|---|---|---|---|
+| Grams, X2D, one colour | 19 % | 17 % | yes, x 1.11 |
+| Grams, X2D, two colours | 23 % | 14 % | yes, x 1.18 |
+| Grams, X2D, three or more | 38 % | 19 % | yes, x 1.26 |
+| Minutes, X2D, one / two / more | 19 / 12 / 12 % | 20 / 13 / 13 % | no, the rule is as good |
+| Grams with the new estimate of `claude/filaments-next` at 2f4c0149, one / two / more | 18 / 18 / 18 % | 17 / 12 / 12 % | no / x 1.13 / x 1.09 |
+| Arms and head apart (3 figures with both) | 1 of 3 right | 3 of 3 | yes |
+| Eyes and head, hair and head apart (6 figures each) | 6 of 6 | 6 of 6 | no, the plan does it already |
+| Body and sleeves in one piece (3 figures) | 1 of 3 | 0 of 3 | no |
+
+A factor belongs to one version of the estimate, so `estimate` is part of the situation: when the estimate gets better, the old factor is not used with it.
+
+**What this does not show.** A sliced file is not a print: no real minutes or grams were measured. Three figures cut by one hand are few, and the names of the parts were matched by hand. The A1 has plates of one figure only. One part came loose, with 1 to 5 mm2 for each mm of height (which of two files was printed is not known); the limits of the Print tab (10 and 6) were chosen after that print and warn of it already, so it changes nothing and proves nothing. Filaments on today's plates were mostly picked by the assistant, so they do not count as choices.
+
+**What the other tabs call** (`apps/web/src/state/learnedUse.ts`): `holdLimitFor`, `notePrintFacts`, `estimateFactor`, `noteCut`, `cutHabits`, `noteColour`, `filamentFor`. Each gives the fixed rule while learning is off or not better.
 
 ## Open
 
 - Pictures brought in on the phone page or in the 3D Editor are not learned from yet, and do not start at learned values.
-- Phone and computer learn together only when the shared folder is on.
+- Phone and computer learn together only when the shared folder is on. Photos of prints stay on the device they were added on, each with the one answer it was added to: when another answer takes its place the photo goes, and Undo of that other answer does not bring it back. A photo from before answers had their own key goes to the answer that is there; one that belongs to none is kept unseen until its entry, its kind or everything is forgotten.
+- An entry of the shared file that cannot be read cannot be removed by the app: after Forget all it is still in the file, and counted.
+- Needs use: real minutes and grams of prints, answers about fit, more figures cut or corrected in the app, prints on the A1.
+- An entry that was removed comes back when the same evidence file is brought in again.

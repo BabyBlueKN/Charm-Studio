@@ -20,14 +20,14 @@ import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
 import { MergeButton } from './GroupButtons';
 import { Taper } from './Taper';
-import { FromPictures, useFromPictures } from './FromPictures';
+import { FromPictures, LinesOffer, useFromPictures, useOffer } from './FromPictures';
 import { InsideChoice, lineNote, useLineView } from './lineControls';
 import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
 
 /** Line thickness, smooth lines and the inside of the chosen pieces: the same as in the box beside them. */
 export function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: StampNode; d: CookieDesign; ids: readonly string[]; disabled: boolean; plain?: boolean }) {
-  const view = useLineView(stamp, ids, d), learned = useFromPictures(stamp, view), note = view && lineNote(view, stamp.settings.mode === 'emboss');
+  const view = useLineView(stamp, ids, d), learned = useFromPictures(stamp, view), offer = useOffer(stamp, view), note = view && lineNote(view, stamp.settings.mode === 'emboss');
   const drawn = ids.every((id) => d.entities.find((e) => e.id === id)?.kind === 'stroke');
   const slide = (now: number, v: number, change: LineChange) => void previewLines(v === now ? null : change);
   const body = (
@@ -41,7 +41,9 @@ export function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp
         onSlide={(v) => slide(Math.round(view!.smooth * 100), v, { smooth: v / 100 })} onCommit={(v) => void setLines({ smooth: v / 100 })} />
       {!!view?.choices.length && <div className="field inside-row"><span className="field-label">Inside{view.inside === null && <small data-testid="piece-inside-mixed">Mixed</small>}</span><InsideChoice view={view} disabled={disabled} /></div>}
       {/* One line at most, so that the panel does not grow: a limit goes first, an explanation behind the "?". */}
-      {plain && learned && view?.note !== 'room' && view?.note !== 'thinnest'
+      {plain && offer && (offer.width || (view?.note !== 'room' && view?.note !== 'thinnest'))
+        ? <LinesOffer stampId={stamp.id} offer={offer} more={note} disabled={disabled} />
+        : plain && learned && view?.note !== 'room' && view?.note !== 'thinnest'
         ? <FromPictures start={learned} more={note} disabled={disabled} />
         : note && <p className="hint" data-testid="piece-lines-note">{note}</p>}
     </>
