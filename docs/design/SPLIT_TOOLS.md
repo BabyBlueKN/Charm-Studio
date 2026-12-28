@@ -121,3 +121,13 @@ A cut only cuts: snug, with nothing taken off for room. The room is made last, o
 What this step then makes of a rim with gap 0: a flat joint goes on touching over the band (`bandMm`); a bent one touches at the seam itself (`ledgeMm`) and has `rimMm` behind it, also right through to the skin where the face runs along the way in, as there it would rub all the way. So `splitterDefaults.jointRoom.rimMm` alone decides the rim. A cut that adds a gap at the rim by itself would have both.
 
 Not proven by a print: `rimMm` waits for the test piece with 0.15, 0.25 and 0.38 mm. Walls that touch all round over the first 0.3 mm may bind.
+
+## Go over the parts (2026-12-26)
+
+Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
+
+- Engine: `packages/mesh/src/planFix.ts` (who has which triangle, give, take, brush, edge by mm, line, stray bits, `settle`), `rejoin.ts` (the body as it was, less what the cuts that stay took). Worker side: `apps/web/src/split/planFixJob.ts`. Sizes: `splitterDefaults.planFix`.
+- Screen: `walk.ts` and `WalkPanel.tsx`. The plan keeps its own steps back and forth (`PlanState.back`, `forth`).
+- A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
+- After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
+- The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
