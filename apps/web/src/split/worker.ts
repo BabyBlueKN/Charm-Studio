@@ -975,10 +975,10 @@ const api = {
       }),
     };
   },
-  /** Where the check found one kind of fault on the model as it was opened: the surface around each point, near points as one place. */
-  marks(kind: MeshIssueKind, aroundMm: number): PlaceData[] {
-    const mesh = part('0'), { positions: q, indices: x } = mesh;
-    return placesAround(mesh, found.get(kind) ?? [], aroundMm).map((triangles, id) => {
+  /** Where the check found one kind of fault on the model as it was opened, or as a step left it that says so: the surface around each point, near points as one place. */
+  marks(kind: MeshIssueKind, aroundMm: number, key = '0'): PlaceData[] {
+    const mesh = part(key), { positions: q, indices: x } = mesh;
+    return placesAround(mesh, (key === '0' ? found.get(kind) : checked.get(mesh)?.issues.find((i) => i.kind === kind)?.at) ?? [], aroundMm).map((triangles, id) => {
       const positions = new Float32Array(9 * triangles.length), centre: Vec3 = [0, 0, 0];
       triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) { const v = 3 * x[3 * t + c]!; positions.set(q.subarray(v, v + 3), 9 * i + 3 * c); for (let k = 0; k < 3; k++) centre[k]! += q[v + k]! / (3 * triangles.length); } });
       return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(q, x, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });

@@ -72,6 +72,9 @@ export function closeFree(): boolean {
 
 /** The ticked thing that is asked about: the one whose pin was pressed, or the first where it is only a guess where it stays joined. */
 export const askedFor = ({ items, joining }: Pick<FreeState, 'items' | 'joining'> = get()): FreeItem | null => items.find((i) => i.object === joining) ?? items.find((i) => i.on && !i.sure) ?? null;
+/** The question on the screen, and since when: a click is no answer to one that nobody can have read yet. */
+let asked: { object: string; since: number } | null = null;
+export function questionShown(object: string | null): void { if (object !== (asked?.object ?? null)) asked = object === null ? null : { object, since: performance.now() }; }
 /** The guess that is shown is right. */
 export function sayYes(): void {
   const to = askedFor();
@@ -82,11 +85,13 @@ export function sayYes(): void {
 let line: Promise<void> = Promise.resolve();
 function look(job: (key: string) => Promise<void>): Promise<void> {
   const mine = turn;
+  // From now on, not from when its turn comes: what is clicked meanwhile does not count.
+  set({ finding: true, problem: null, hover: null });
   return (line = line.then(async () => {
-    const key = keyNow();
-    if (mine !== turn || !key) return;
-    set({ finding: true, problem: null, hover: null });
+    if (mine !== turn) return;
     try {
+      const key = keyNow();
+      if (!key) return;
       await job(key);
     } catch (e) {
       if (mine === turn) set({ problem: wordsOf(e) });
@@ -115,10 +120,11 @@ export const findTouching = (): Promise<void> => look(async (key) => {
 /** A click on the model. False: the tool is not open. */
 export function freeSpot(from: Vec3, way: Vec3): boolean {
   if (!get().open) return false;
-  if (get().tried || get().working) return true;
+  const { tried, working, finding } = get(), to = askedFor();
+  if (tried || working || finding || (to && (asked?.object !== to.object || performance.now() - asked.since < D.readMs))) return true;
   under = null;
   void look(async (key) => {
-    const mine = turn, to = askedFor();
+    const mine = turn;
     if (to) {
       const r = await askModel((a) => a.freeJoin(key, to.object, from, way));
       if (mine === turn && r) set((s) => ({ joining: null, items: s.items.map((i) => (i.object === to.object ? { ...i, joined: r.joined, at: r.at, sure: true, why: null, on: true } : i)) }));

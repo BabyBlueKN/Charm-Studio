@@ -47,7 +47,7 @@ export function freeDesk({ part, dataOf, buffersOf, colours, against, keep }: Gi
       if (end === mine) end = null;
     }
   }
-  const healthOf = (h: MeshHealth): Health => ({ ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) });
+  const healthOf = (h: MeshHealth): Health => ({ ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) });
   return {
     /** Frees things without changing the model, to be looked at first. What is refused says why; the others go on. */
     async freeTry(key: string, step: FreeStep['free'], onThing?: (index: number) => void): Promise<FreeTried | null> {

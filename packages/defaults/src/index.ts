@@ -735,6 +735,8 @@ export const splitterDefaults = {
     arms: { leastMm: 5, dress: 0.9, mostOutward: 0.28 },
     /** A click on "stays joined here" takes the skin this far round it, mm. */
     joinMm: 1.5,
+    /** A click answers a question only when that has been on the screen this long, ms: the second of two quick ones is not meant for it. */
+    readMs: 400,
     /** The place where a thing stays joined lights up this far on both sides of its edge, mm. */
     showMm: 1,
     /** So many things at most in one go. */

@@ -187,9 +187,9 @@ export function worse(was: TriMesh, now: TriMesh, from: Int32Array, health: Mesh
   const stayed = (t: number): boolean => from[t]! >= 0 && [0, 1, 2].every((k) => [0, 1, 2].every((i) => now.positions[3 * now.indices[3 * t + k]! + i] === was.positions[3 * was.indices[3 * from[t]! + k]! + i]));
   const changed = Uint8Array.from(from, (_, t) => Number(!stayed(t))), least = 4 * roundingOf(now.positions), found = crossings(now.positions, now.indices, (t) => !!changed[t]).filter((c) => c.depthMm > least);
   if (!found.length) return false;
-  const before = new Set(found.flatMap((c) => [parent(from[c.a]!), parent(from[c.b]!)])), old = new Set<number>();
-  for (const c of crossings(was.positions, was.indices, (t) => before.has(t))) old.add(c.a).add(c.b);
-  return found.some((c) => !old.has(parent(from[c.a]!)) || !old.has(parent(from[c.b]!)));
+  // The same two have to have met before: that each met something says nothing. New skin met nothing yet.
+  const two = (a: number, b: number): string => `${Math.min(a, b)},${Math.max(a, b)}`, before = new Set(found.flatMap((c) => [from[c.a]!, from[c.b]!])), old = new Set(crossings(was.positions, was.indices, (t) => before.has(t)).map((c) => two(c.a, c.b)));
+  return found.some((c) => from[c.a]! < 0 || from[c.b]! < 0 || !old.has(two(from[c.a]!, from[c.b]!)));
 }
 const WORSE = 'Freeing it would damage the surface somewhere, so it was left as it was. Try another gap, or another place where it stays joined.';
 

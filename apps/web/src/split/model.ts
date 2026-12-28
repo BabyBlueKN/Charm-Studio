@@ -1473,11 +1473,11 @@ export function showMarks(kind: MeshIssueKind | null): void {
   const s = get(), me = session, turn = ++asked;
   if (s.busy) return;
   if (!kind || s.marking === kind) return void set({ ...IDLE });
-  // What the check found is on the model as it was opened: once it is cut or changed, the places would be shown in the wrong spot.
-  if (s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
+  // Once it is cut or changed otherwise, the places would be shown in the wrong spot.
+  if (!checkedNow(s)) return;
   // No places yet while they are found (`null`); none found is said as that.
   set({ ...IDLE, marking: kind, places: null });
-  void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
+  void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm, s.now.parts[0]!.key)).then((places) => {
     if (me === session && turn === asked && get().marking === kind) set({ places });
   }, (e: unknown) => {
     if (me !== session || turn !== asked) return;
@@ -1530,6 +1530,8 @@ function unfound(turn: number): void {
   if (turn === asked && a?.finding) set({ around: { area: null, fresh: a.fresh } });
 }
 const stopsNow = (): [FoldSizes] | [] => (get().spotStops ? [{ ...splitterDefaults.folds }] : []);
+/** Whether what the check found is of the model as it is now, so that it can be shown on it: as it was opened, or after a step that looked again and kept the places. */
+export const checkedNow = ({ now }: Pick<ModelState, 'now'>): boolean => now.parts.length === 1 && (now.parts[0]!.key === '0' || 'free' in (now.cuts.at(-1) ?? {}));
 /** Whether smoothing stops at folds and colour lines: what was chosen is shown again so. */
 export function setSpotStops(on: boolean): void {
   const { spots, selected, around, busy } = get();

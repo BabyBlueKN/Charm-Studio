@@ -32,3 +32,7 @@ it('goes on beside protected places that stay, and without any', async () => {
   kept.set(mesh, facing(-1));
   expect(await desk().freeTry('0', step as never)).toMatchObject({ results: [null], part: {} });
 });
+it('kept, it tells how many places of an older fault can be shown', async () => {
+  made.it = { ...(made.it as object), health: { ready: true, shells: 1, issues: [{ kind: 'self-intersecting', count: 3, at: [[0, 0, 0], [1, 0, 0]] }] } };
+  expect((await desk().free('0', step as never))!.health.issues).toEqual([{ kind: 'self-intersecting', count: 3, shown: 2 }]);
+});

@@ -5,11 +5,12 @@ const said = vi.hoisted(() => ({ files: 0 }));
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.mock('@charm-studio/io', async (real) => ({ ...(await real<object>()), downloadBytes: () => { said.files++; } }));
 
-import { closeFree, findTouching, freeNow, freeSpot, openFree, putBack, sayYes, tickFree, useFree } from './free';
-import { overModel, saveParts, useModel, workerForTest, type ModelPart } from './model';
+import { askedFor, closeFree, findTouching, freeNow, freeSpot, openFree, putBack, questionShown, sayYes, tickFree, useFree } from './free';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { checkedNow, overModel, saveParts, showMarks, useModel, workerForTest, type ModelPart } from './model';
 import { useReady } from './ready';
 
-const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms)), shape = { positions: new Float32Array(), indices: new Uint32Array(), edge: new Float32Array() };
+const D = splitterDefaults.free, tick = (ms = 20) => new Promise((r) => setTimeout(r, ms)), shape = { positions: new Float32Array(), indices: new Uint32Array(), edge: new Float32Array() };
 const joint = (joined: string) => ({ joined, at: [1, 2, 3], shape }), thing = (name: string, sure: boolean) => ({ name, triangle: 0, object: name, joined: sure ? 'known' : null, sure, guess: sure ? null : joint('guessed'), touchMm: 20, shape });
 let tried: { things: { name: string; joined: string | null }[] }[], saves: number;
 const model = (more: object = {}) => {
@@ -20,13 +21,16 @@ beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   [tried, saves] = [[], 0];
   workerForTest({
-    readyLook: async () => null, pickReady: async () => undefined, noFree: async () => undefined, freeFind: async () => [thing('Arms', true), thing('Flower', false)], freeJoin: async () => joint('clicked'),
+    readyLook: async () => null, pickReady: async () => undefined, noFree: async () => undefined, freeFind: async () => [thing('Arms', true), thing('Flower', false)], freeJoin: async () => joint('clicked'), freeAt: async () => thing('Braid', false), marks: async (_kind: string, _mm: number, key: string) => [{ id: 0, of: key }],
     freeTry: async (_: string, step: (typeof tried)[number]) => { tried.push(step); return { results: step.things.map(() => null), part: { picture: shape }, older: false }; },
     save: async () => { saves++; return { bytes: new Uint8Array(), name: 'x.stl' }; }, links: async () => [], places: async () => [], pieces: async () => [1],
   } as never);
   closeFree();
   model();
 });
+
+/** What the panel does once a question is on the screen, and the time to read it. */
+const read = async (): Promise<void> => { questionShown(askedFor()?.object ?? null); await tick(D.readMs + 20); };
 
 describe('a plan in progress', () => {
   const plan = { part: '0', items: [{ id: 'a', on: false }], back: [[]], forth: [] };
@@ -67,10 +71,29 @@ describe('where a thing stays joined', () => {
   });
   it('is the place that is clicked when the guess is wrong', async () => {
     tickFree('Flower', true);
+    await read();
     freeSpot([0, 0, 9], [0, 0, -1]);
     await tick();
     await freeNow();
     expect(tried[0]!.things[1]).toMatchObject({ name: 'Flower', joined: 'clicked' });
+  });
+  it('is not answered by a second click made before the question could be read', async () => {
+    closeFree();
+    openFree();
+    freeSpot([0, 0, 9], [0, 0, -1]);
+    // While the first thing is still looked for, just after it was found, and just as the question comes up.
+    freeSpot([0, 0, 9], [0, 0, -1]);
+    await tick();
+    expect(useFree.getState().items).toMatchObject([{ name: 'Braid', sure: false }]);
+    freeSpot([0, 0, 9], [0, 0, -1]);
+    questionShown('Braid');
+    freeSpot([0, 0, 9], [0, 0, -1]);
+    await tick();
+    expect(useFree.getState().items).toMatchObject([{ name: 'Braid', sure: false, joined: null }]);
+    await tick(D.readMs);
+    freeSpot([0, 0, 9], [0, 0, -1]);
+    await tick();
+    expect(useFree.getState().items).toMatchObject([{ name: 'Braid', sure: true, joined: 'clicked' }]);
   });
   it('is not asked where it is known', async () => {
     await freeNow();
@@ -97,4 +120,16 @@ it('opens on the model as it is, not on the one of before that is looked at', ()
   openFree();
   expect(useFree.getState().open).toBe(true);
   expect(useReady.getState().was).toBe(false);
+});
+
+it('older faults can be shown on the model once it is kept, but not after another step', async () => {
+  const part = { ...useModel.getState().now.parts[0]!, key: '0.1' };
+  model({ now: { parts: [part], cuts: [{ part: '0', free: {} }] } });
+  showMarks('self-intersecting');
+  await tick();
+  expect(useModel.getState()).toMatchObject({ marking: 'self-intersecting', places: [{ of: '0.1' }] });
+  model({ marking: null, places: null, now: { parts: [part], cuts: [{ part: '0', smooth: {} }] } });
+  expect(checkedNow(useModel.getState())).toBe(false);
+  showMarks('self-intersecting');
+  expect(useModel.getState().marking).toBeNull();
 });

@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { KeptLine } from './KeptLine';
-import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
+import { checkedNow, drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
 import { RebuildPanel, RebuildStart } from './RebuildPanel';
 import { useRebuilt } from './rebuilt';
@@ -117,7 +117,7 @@ function More({ open, children }: { open: boolean; children: ReactNode }) {
 
 /** What the check found as the model was opened, and where. */
 function Faults() {
-  const s = useModel(), { health, marking, busy, now } = s, stays = useReady((r) => lookNow(s, r)?.stays), issues = health!.issues.filter((i) => i.count > 0), first = now.parts.length === 1 && now.parts[0]!.key === '0';
+  const s = useModel(), { health, marking, busy } = s, stays = useReady((r) => lookNow(s, r)?.stays), issues = health!.issues.filter((i) => i.count > 0), first = checkedNow(s);
   if (!issues.length) return null;
   const show = (kind: MeshIssueKind) => (
     <button type="button" className={marking === kind ? 'btn on' : 'btn'} aria-pressed={marking === kind} aria-label={`${marking === kind ? 'Hide' : 'Show'} where: ${FAULT_WORDS[kind].what}`} disabled={!!busy} data-testid="check-show" onClick={() => showMarks(kind)}>

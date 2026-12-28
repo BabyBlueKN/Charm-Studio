@@ -1,9 +1,9 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, loadEngine, MeshError, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, connect, crossings, loadEngine, MeshError, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { cleanColours } from './freeColours';
-import { freeJob, refused, TouchFinder } from './freeJob';
+import { freeJob, refused, TouchFinder, worse } from './freeJob';
 import { PickJob } from './pickJob';
 import { freeSizes, readRecipe, uncutSteps, type FreeSizes, type FreeThing } from './recipe';
 
@@ -101,6 +101,18 @@ describe('faults of the surface', () => {
     expect(r.results).toEqual([null]);
     expect(through(r.health)).toBe(through(checkMesh(engine, old)));
   }, 60_000);
+  it('are told apart by the two that meet: a new one between two that each had one is refused', () => {
+    // Four loose triangles: A meets B and C meets D; after it A meets C as well.
+    const tri = (x: number, up: boolean): number[] => (up ? [x - 1, x / 25, -2, x + 1, x / 25, -2, x, x / 25, 3] : [x - 1, -2, 0.1, x + 1, -2, 0.1, x, 3, 0.1]);
+    const of = (...t: number[][]) => ({ positions: Float32Array.from(t.flat()), indices: Uint32Array.from({ length: 3 * t.length }, (_, i) => i) });
+    const was = of(tri(0, true), tri(0, false), tri(10, false), tri(10, true)), wide = [-10, 0, -2, 20, 0, -2, 5, 0, 6], now = of(wide, tri(0, false), tri(10, false), tri(10, true)), own = Int32Array.from([0, 1, 2, 3]);
+    const health = { ready: true, shells: 1, triangles: 4, volumeMm3: 0, issues: [{ kind: 'self-intersecting', count: 3, at: [] }] } as unknown as Parameters<typeof worse>[3];
+    const pairs = (m: typeof was) => crossings(m.positions, m.indices).map((c) => [c.a, c.b].sort().join('-')).sort();
+    expect(pairs(was)).toEqual(['0-1', '2-3']);
+    expect(pairs(now)).toEqual(['0-1', '0-2', '2-3']);
+    expect(worse(was, was, own, health, 1)).toBe(false);
+    expect(worse(was, now, own, health, 1)).toBe(true);
+  });
   it('that freeing brings, also far from the gap, are refused, and the model stays', async () => {
     spoil.by = spike;
     try {

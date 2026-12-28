@@ -2,12 +2,12 @@
 
 ### 2026-12-26 - Free what touches, in Prepare of the 3D Splitter
 
-- A new button **Free what touches**, before cutting: an arm, a braid, a flower or something held that lies against the figure gets a small gap (0.4 mm at first, 0.2 to 0.8). Click things on the model, or **Find them for me** lists them with ticks. When it is not known where a thing stays joined, the model lights up at the likely place: **Yes, joined there** confirms it, or a click shows the right one. A guess is never used by itself.
+- A new button **Free what touches**, before cutting: an arm, a braid, a flower or something held that lies against the figure gets a small gap (0.4 mm at first, 0.2 to 0.8). Click things on the model, or **Find them for me** lists them with ticks. When it is not known where a thing stays joined, the model lights up at the likely place: **Yes, joined there** confirms it, or a click shows the right one. A guess is never used by itself, and a quick second click never counts as the answer.
 - The result is looked at first, **Before** and **After**. **Keep it** makes it one step to undo, **Put it back** changes nothing. Cancel ends the work at once. What cannot be freed says why beside its name, and the others go on.
 - Where a thing came free, the skin takes the clean colour beside it, so nothing of the other colour stays behind. How far it looks follows the height of the model, and a painted lace beside the thing stays whole.
 - Gloves are found, and bare arms also when face and arms are one piece of skin: only where a hand or an arm lies on the clothes is opened, the neckline and the sleeves stay joined.
 - The skin that was covered takes the usual shade of the paint beside it, not that of a shadow painted into a fold.
-- Nothing may be worse than before anywhere on the model: holes, loose pieces, or the surface going through itself. Older faults are allowed and named in one line.
+- Nothing may be worse than before anywhere on the model: holes, loose pieces, or the surface going through itself. Older faults are allowed and named in one line; once kept, More shows where they are.
 - Places protected with a brush stay as they are: a gap that would change one is refused, with the reason.
 - A plan for the cuts, its line of dots and cut parts that are gone over are never thrown away: it says what to finish first. Saving waits while the result is only looked at.
 - Kept, it is part of the prepared model: Split it for me works on it, and a saved model opens with it. Sizes are NOT TESTED in print.
@@ -23,6 +23,7 @@
 - This tool, the saved steps and the kept results: 86 of 86. New tests: which outline of bare skin opens; a painted lace stays (fails without the change); the reach follows the height.
 - Split it for me on one freed figure: 12 parts, among them the arms and the held thing. The cut took 41 minutes on a busy computer; not compared with the same figure without gaps.
 - Review of 2026-12-27, seven points, all true, each with a test that fails on the code before: this tool with its button, 29 of 29; with the prepare steps, the saved steps and leaving Touch up, 85 of 85. Faults brought in far from the gap are refused, older ones are allowed; five of the six figures have such older places (3 to 21).
+- Second review, 2026-12-28, three points, each with a test that fails on the code before: a new crossing is told by the two triangles that meet; clicks do not count while the model is looked at, nor before a question was on the screen for 0.4 s; the places of older faults can be shown after a freeing is kept. The tests that open models saved before are those of main, unchanged, and pass.
 - Colour step on a made-up edge of 90,000 triangles close together: ran out of memory before, passes now. On the largest figure (1,109,400 triangles) 0.62 s before and 0.82 s after, memory the same, the same colours; with the usual shade 0.75 s.
 - The darker patches where hands lay and the small step on one arm were colour, not shape: seen in light alone both are smooth. The patches are gone in the picture of the skin itself, one faint spot of about 1 mm is left.
 - Still refused: the long hair of one figure (no room for an even gap). Of 21 places tried as the joint of plain bars, 2 are refused although the ones beside them work; that lies in the engine. Nothing was printed.

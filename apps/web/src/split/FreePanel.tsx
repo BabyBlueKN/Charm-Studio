@@ -5,7 +5,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { LitShape, PartsView, PartShape } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
-import { askedFor, closeFree, findTouching, freeNow, joinFree, keepFree, lookBefore, openFree, putBack, sayYes, setGap, tickFree, useFree } from './free';
+import { askedFor, closeFree, findTouching, freeNow, joinFree, keepFree, lookBefore, openFree, putBack, questionShown, sayYes, setGap, tickFree, useFree } from './free';
 import { useModel } from './model';
 
 let back = false;
@@ -24,6 +24,7 @@ export function FreePanel() {
   const refused = items.filter((i) => i.on && i.why), toJoin = askedFor(f), guess = !!toJoin?.guess && !toJoin.sure, open = items.some((i) => i.on && !i.sure);
   // The buttons change with the step: the keyboard goes on from what is said.
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) says.current?.focus(); }, [!!tried, busy, toJoin?.object]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { questionShown(toJoin && !f.finding && !tried ? toJoin.object : null); }, [toJoin?.object, f.finding, !!tried]); // eslint-disable-line react-hooks/exhaustive-deps
   // Left by a button or by Escape: the keyboard goes back to where it came from.
   useEffect(() => () => { back = true; }, []);
   if (tried) {
@@ -32,7 +33,7 @@ export function FreePanel() {
       <>
         <p className="free-done" role="status" tabIndex={-1} ref={says} data-testid="free-says"><CircleCheck aria-hidden className="check-ok" /> <span>{n === 1 ? `${tried.step.things[0]!.name}: free` : `${n} parts are free`}. Turn the model and compare.</span></p>
         {refused.map((i) => <p key={i.object} className="free-why" data-testid="free-why"><TriangleAlert aria-hidden /> <span>{i.name}: {i.why}</span></p>)}
-        {tried.older && <p className="hint" data-testid="free-older">Older faults of this model are still there, as before: see “What the check found” under More.</p>}
+        {tried.older && <p className="hint" data-testid="free-older">Older faults of this model are still there, as before. Once this is kept, “What the check found” under More shows where.</p>}
         <div className="ready-both" role="group" aria-label="Before and after">
           <button type="button" aria-pressed={tried.before} className={tried.before ? 'btn on' : 'btn'} disabled={busy} data-testid="free-before" onClick={() => lookBefore(true)}>Before</button>
           <button type="button" aria-pressed={!tried.before} className={tried.before ? 'btn' : 'btn on'} disabled={busy} data-testid="free-after" onClick={() => lookBefore(false)}>After</button>
