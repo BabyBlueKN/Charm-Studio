@@ -49,20 +49,24 @@ test('parts are selected, grouped, ungrouped as they were, divided, and still th
 
   // On the model: a click chooses what is there, with Ctrl another one beside it; Escape and a click beside the model let go.
   const box = (await page.locator('.parts-canvas').boundingBox())!, mid = box.x + box.width / 2, press = (y: number, more = false) => page.mouse.click(mid, box.y + y * box.height).then(() => more);
-  await press(0.5);
+  // The quick preview stands there pulled apart: its pieces are what is clicked.
+  await expect(id(page, 'quick-note')).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500); // the pieces move and the view follows
+  await shot(page, 'start');
+  await press(0.74);
   await expect(id(page, 'plan-chosen')).toBeVisible({ timeout: 20_000 });
   await shot(page, 'one-on-the-model');
   await page.keyboard.down('Control');
-  await press(0.3);
+  await press(0.42);
   await page.keyboard.up('Control');
   await expect(id(page, 'plan-chosen')).toHaveText('2 parts selected', { timeout: 20_000 });
   await shot(page, 'two-on-the-model');
   await page.keyboard.press('Escape');
   await expect(id(page, 'plan-chosen')).toHaveCount(0);
   await expect(id(page, 'plan-list')).toBeVisible();
-  await press(0.5);
+  await press(0.74);
   await expect(id(page, 'plan-chosen')).toBeVisible({ timeout: 20_000 });
-  await page.mouse.click(box.x + 200, box.y + 0.25 * box.height);
+  await page.mouse.click(box.x + 200, box.y + 0.8 * box.height);
   await expect(id(page, 'plan-chosen')).toHaveCount(0);
 
   // Grouped in the list, more and fewer parts, and back again.
@@ -104,6 +108,7 @@ test('parts are selected, grouped, ungrouped as they were, divided, and still th
   await page.keyboard.press('Escape');
   await expect(id(page, 'plan-line-hint')).toHaveCount(0);
   await id(page, 'plan-by-straight').click();
+  await page.waitForTimeout(1500); // the model is whole again, and the view follows
   await shot(page, 'line');
   let done = false;
   for (const y of [0.5, 0.45, 0.55, 0.4, 0.6]) {
@@ -169,6 +174,8 @@ test('a group is cut as one part, and one part can be divided after the cut as w
   await page.waitForTimeout(1500); // the view turns
   await id(page, 'plan-by-straight').click();
   const box = (await page.locator('.parts-canvas').boundingBox())!, [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.waitForTimeout(1500); // the model is whole again, and the view follows
+  await shot(page, 'before-the-line');
   await page.mouse.move(x - 150, y);
   await page.mouse.down();
   await page.mouse.move(x + 150, y, { steps: 6 });
