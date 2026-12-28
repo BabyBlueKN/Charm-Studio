@@ -2,7 +2,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { leansOf } from '../src/deepBack';
-import { checkMesh, connect, cutInlay, hangsOut, loadEngine, startsInAir, triangleArea, withoutSpecks, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutInlay, engineBytes, hangsOut, loadEngine, startsInAir, triangleArea, withoutSpecks, type Engine, type TriMesh, type Vec3 } from '../src';
 
 const S = D.deepInlay, keep = (s: CrossSection): CrossSection => s;
 let engine: Engine;
@@ -97,6 +97,15 @@ describe('a back that leans', () => {
     expect(under(head!.mesh, -S.endGapMm)).toBeGreaterThan(0.9 * made.areaMm2);
     for (const by of [0, 0.3, 1, 3, 6]) expect(solid.translate(made.way.map((v) => v * by) as Vec3).intersect(rest).volume()).toBeLessThan(0.02);
   });
+
+  it('lets go of what each try made, so that a large figure does not fill the library', async () => {
+    const model = partOf(engine.Manifold.sphere(20, 96).refineToLength(0.22)), chosen = eyeOn(model, 4), sizes = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm, whole: D.wholeMark.outline, mostAstray: D.inlayAstray };
+    const held = async (deep: object): Promise<number> => { const own = await loadEngine(); expect(cutInlay(own, model, chosen, { ...sizes, deep: { ...S, ...deep } }, null).deep).toBeDefined(); return engineBytes(own); };
+    expect(model.source.length).toBeGreaterThan(200_000);
+    // A flat one and a leaning one, each with its own copies of the ball, take hardly more room than the flat one alone.
+    const one = await held({}), both = await held({ lean: D.leanBack });
+    expect(both).toBeLessThan(1.25 * one);
+  }, 120_000);
 
   it('is flat unless a leaning one is asked for, also where a flat one hangs out', () => {
     const { model, chosen } = lashed();

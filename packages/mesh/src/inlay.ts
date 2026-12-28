@@ -23,6 +23,7 @@ import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
 import { neighboursOf } from './regions';
+import { withoutStrays } from './pinchLeft';
 import { connect, edges, triangleArea, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -330,8 +331,19 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
   };
   const turned = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0];
 
-  return withSolids((own) => {
+  return withSolids((outer) => {
     const sections: CrossSection[] = [];
+    let own = outer;
+    /** What one try makes is let go as soon as it is done: it gives back meshes only. The copies of a large body from a dozen tries filled the whole library (4 GB). */
+    const trying = <T>(job: () => T): T => withSolids((mineOnly) => {
+      const was = own;
+      own = mineOnly;
+      try {
+        return job();
+      } finally {
+        own = was;
+      }
+    });
     try {
       const { originalId, bodies } = prepare(engine, model, own), outline = new engine.CrossSection([ring.map(([a, b]): [number, number] => [a, b])]);
       sections.push(outline);
@@ -358,7 +370,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       const home = bodies.map((b, i) => ({ i, n: has(b.part) })).sort((a, b) => b.n - a.n)[0]!.i, whole = bodies[home]!.solid();
       let last: MeshError = new MeshError('too-deep', 'The body has no room behind what was chosen for a plug.');
       /** The two parts for a shape to take out, and the room its hole has beside it; null when that does not come out sound. */
-      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number; deep?: InlayCut['deep'] }, finish?: (piece: Manifold) => Manifold | null): InlayCut | null => {
+      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number; deep?: InlayCut['deep'] }, finish?: (piece: Manifold) => Manifold | null): InlayCut | null => trying(() => {
         const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
         if (!taken.length || !has(taken[0]!.mesh)) return null;
         // It has to be what was chosen, and no more: a narrow plug goes deep, and its shape can come out through skin beside it, the jaw
@@ -397,7 +409,13 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const others = bodies.filter((_, i) => i !== home).map((o) => o.part), films = seen ? [...taken.slice(1), ...rest.slice(1)] : rest.slice(1);
         // First as the two fit exactly, which is checked like any cut; then the hole is made deeper than the plug, and wider beside its walls.
         const exact = [{ mesh: piece.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...films.map((q) => ({ mesh: q.mesh, chosen: false }))];
-        const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
+        let gates = checkCut(model, exact.map((q) => q.mesh), null, false), flake = false;
+        // A place pinched by a cut before leaves a flake without thickness, and hardly any skin, that no cut can pass with.
+        if (!seen && gates.failed.join() === 'thickness') {
+          flake = true;
+          for (const q of exact) q.mesh = withoutStrays(q.mesh);
+          gates = checkCut(model, exact.map((q) => q.mesh), null, false);
+        }
         // A film can be too thin to be a body at all. It is left out, so that is no fault as long as the two parts have none.
         const thin = (m: Local): number => findBodies(m, edges(m.indices)).flat.length, onlyFilms = !!seen && gates.failed.join() === 'thickness' && !thin(exact[0]!.mesh) && !thin(exact[1]!.mesh);
         if (!gates.passed && !onlyFilms) {
@@ -410,7 +428,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
           return null;
         }
-        const body = room ? (seen || entire ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh;
+        const dug = room ? (seen || entire ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh, body = flake ? withoutStrays(dug) : dug;
         if (room && !checkMesh(engine, body).ready) {
           last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
           return null;
@@ -434,7 +452,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
           gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
         };
-      };
+      });
       if (shapes) {
         const keep = (s: CrossSection): CrossSection => { sections.push(s); return s; };
         for (const { solid, rooms, floor, plugMm } of shapes({ engine, own, keep, edge: flat, low, top, whole, gap, end, block, swept })) {
