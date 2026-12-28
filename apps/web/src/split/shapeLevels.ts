@@ -2,7 +2,8 @@
  * The plan of a figure by shape and colour (`shapePlan.ts`) as the list of Split it for me: with more or fewer parts, and with one part split further.
  * What a person changed is kept as it is. In the worker, but plain functions with what they need given, so that they are tested without it.
  */
-import { grooveDepths, neighboursOf, packChoice, shapeSplit, unpackChoice, type ManyColourSizes, type TriMesh } from '@charm-studio/mesh';
+import { grooveDepths, neighboursOf, packChoice, shapeSplit, triangleArea, unpackChoice, type ManyColourSizes, type TriMesh } from '@charm-studio/mesh';
+import { mixedOf, type EveryColourSizes, type MixedWhy } from './everyColour';
 import { LEAST_PARTS, addPiece, partsOf, rootsAt, skinOf, type ShapeFigure, type ShapePart, type ShapePlanSizes } from './shapePlan';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -17,7 +18,7 @@ export interface ShapePlan {
   colours: readonly Rgb[];
   pack: (on: Uint8Array) => string;
   connector: (on: Uint8Array) => 'plug' | 'bars' | 'peg' | 'seat';
-  sizes: ShapePlanSizes;
+  sizes: ShapePlanSizes & { every: EveryColourSizes };
   groove: readonly [number, number];
   /** Of a plan by colour (`splitterDefaults.manyColours`). */
   many: Pick<ManyColourSizes, 'smallShare' | 'onShare'>;
@@ -34,6 +35,8 @@ export interface ShapeItem {
 }
 /** How many parts there are, with the body, and how few and many there can be. */
 export interface Levels { at: number; least: number; most: number }
+/** An area of another colour that stays on a part of the list, or on the body (`on` -1), and why (`MixedWhy`). `pieces`: to take it off all the same. */
+export interface MixedArea { on: number; why: MixedWhy; rgb: Rgb; mm2: number; sizeMm: number; pieces: number[] }
 
 /** Which pieces something changed by hand has: most of their skin. */
 function piecesIn(plan: ShapePlan, object: string): number[] {
@@ -69,6 +72,27 @@ export function planAt(plan: ShapePlan, count: number, had: readonly HadPart[] =
   // Something drawn by hand that is most of no piece comes off first, so that it stays as it was drawn; so does what was changed.
   const drawn = kept.filter((i) => !plan.pieces.has(had[i]!.object)), first = drawn.map((i): ShapeItem => items.find((q) => q.had === i) ?? { name: '', kind: 'colour', chosen: true, why: 'natural', object: had[i]!.object, rgb: [200, 200, 200], suggested: 'seat', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, had: i });
   return { items: [...first, ...items.filter((q) => !first.includes(q))], levels: { at: sizes[level]!, least, most } };
+}
+
+/** With every colour its own part: what more than one colour is left on, by the list as it is now, ticked and changed by hand as it may be. */
+export function mixedIn(plan: ShapePlan, had: readonly Pick<HadPart, 'object' | 'off'>[]): MixedArea[] {
+  const { figure: f, shown } = plan, of = plan.shownOf(), n = of.length;
+  if (!f.every) return [];
+  // The first of the list that has a triangle takes it, as in the cutting; what is left is the body.
+  const whose = new Int32Array(n).fill(-1), has = new Map<number, Map<number, number>>();
+  had.forEach((h, i) => { if (h.object && !h.off) unpackChoice(shown, h.object).forEach((v, t) => { if (v && whose[t]! < 0) whose[t] = i; }); });
+  for (let t = 0; t < n; t++) {
+    if (of[t]! < 0) continue;
+    const m = has.get(whose[t]!) ?? new Map<number, number>();
+    has.set(whose[t]!, m.set(of[t]!, (m.get(of[t]!) ?? 0) + triangleArea(shown.positions, shown.indices, t)));
+  }
+  return [...has].sort((a, b) => a[0] - b[0]).flatMap(([on, m]) => mixedOf(f, m, plan.sizes.every.speckMm2).map(({ colour, ...a }): MixedArea => ({ on, ...a, rgb: [...(plan.colours[colour] ?? [200, 200, 200])] as Rgb })));
+}
+
+/** Some pieces as a part of the list by themselves, whatever they are too small for (`MixedArea`). */
+export function planTake(plan: ShapePlan, pieces: readonly number[]): ShapeItem {
+  const M = plan.figure.pieces.length, roots = plan.figure.pieces.map((_, i) => (pieces.includes(i) ? M + 1 : M)), part = partsOf(plan.mesh, plan.figure, roots, plan.colours, plan.many).find((q) => roots[q.pieces[0]!] === M + 1)!;
+  return itemOf(plan, { ...part, on: [] });
 }
 
 /** The two sides of a part made of several pieces, by the last of the steps that joined it. */

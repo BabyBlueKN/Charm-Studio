@@ -105,6 +105,7 @@ Owner, 2026-12-27. For a figure of several large colours that fits the plate. No
 - **By hand stays.** A part that was renamed, unticked, given a connector or split off by hand is left as it is at every number of parts (`byHand` in `model.ts`).
 - **Split a part further** takes the next best line in that one part or in the body, and says so when there is none.
 - **Before.** `splitterDefaults.shapeParts.on: false` gives the plan there was. Figures of one body colour and figures too large for the plate always get it. Kept splits store the parts themselves and do not plan again.
+- **Every colour its own part** (`everyColour.ts`, owner, 2026-12-27) is the same plan with each connected area of one colour as a piece, the eyes excepted. What is too thin, too small, hidden, on bare skin or a shade has next to no worth, so it joins its neighbour first; `mixedIn` works out from the list as it stands which part has a second colour and why, and `planTake` takes that off all the same. Sizes: `splitterDefaults.shapeParts.every`, NOT TESTED in print.
 
 ## Done means
 

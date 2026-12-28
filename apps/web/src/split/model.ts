@@ -252,6 +252,8 @@ export interface PlanState {
   plug?: PlugChoice;
   /** Of a plan by shape and colour: how few and how many parts there can be, worked out with so many of them not ticked. */
   levels?: { least: number; most: number; off: number };
+  /** Every colour its own part was asked for. */
+  every?: true;
   /** The parts before one was split further. */
   unsplit?: Pick<PlanState, 'items' | 'levels'>;
   /** The part that is looked at while going over them, by its `id`: the others are faint. */
@@ -2950,7 +2952,7 @@ export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.pl
  * Plans the split of the model: rough places on the model as opened are made smooth first (one step, undone again if the plan is
  * cancelled), then the parts worth cutting off are found and shown. Nothing is cut: `cutPlan` does that once the plan is right.
  */
-export async function planParts(most: number, plate: PlateSize): Promise<void> {
+export async function planParts(most: number, plate: PlateSize, every = false): Promise<void> {
   if (correcting()) return;
   if (get().busy || get().phase !== 'open' || !get().health?.ready) return;
   if (get().plan) dropPlan();
@@ -2996,7 +2998,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     set({ busy: 'Finding the parts that print better on their own…' });
     // "Parts, at most" counts the parts this plan makes, not the parts there are already (CX-35g).
     const allowed = most;
-    const { items, straight, levels, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, allowed));
+    const { items, straight, levels, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, allowed, every));
     if (me !== session) return;
     if (!items.length) {
       if (after && get().now === after) unsmooth();
@@ -3004,7 +3006,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, after, ...(levels && { levels: { ...levels, off: 0 } }) } });
+    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, after, ...(every && { every }), ...(levels && { levels: { ...levels, off: 0 } }) } });
   } catch (e) {
     if (me !== session) return;
     if (after && get().now === after) unsmooth();
@@ -3096,6 +3098,22 @@ export async function splitPlanItem(index: number): Promise<void> {
     if (me === session && get().plan?.part === plan.part) set({ plan: { ...get().plan!, unsplit } });
   } catch (e) {
     if (me === session) fail(e);
+  }
+}
+/** An area of another colour that would stay on item `on` (-1: the body) comes off as a part of its own all the same: before that one, as it lies on it. */
+export async function takeMixed(on: number, pieces: number[], name: string): Promise<void> {
+  await levelling;
+  const plan = get().plan, me = session;
+  if (!plan?.levels || plan.edit || get().busy) return;
+  try {
+    const got = await ask((a) => a.planTake(plan.part, pieces)), now = get().plan;
+    if (me !== session || now?.items !== plan.items) return;
+    const at = on < 0 ? plan.items.length : on, items = [...plan.items.slice(0, at), { ...asItem({ ...got, name }), mine: true as const }, ...plan.items.slice(at)];
+    const { lit: _, unsplit: __, ...rest } = now;
+    set({ problem: null, plan: stepped(rest, items, plan.items) });
+    void showPlan();
+  } catch (e) {
+    if (me === session) set({ problem: words(e) });
   }
 }
 /** Takes back the last split of one part. */
@@ -3328,7 +3346,7 @@ export async function planAgain(): Promise<void> {
   if (!old || old.edit || get().busy) return;
   await fixing;
   const kept = (get().plan ?? old).items.filter((i) => i.locked && i.on);
-  await planParts(old.most, old.plate);
+  await planParts(old.most, old.plate, old.every);
   const plan = get().plan;
   if (me !== session || !plan) return void (me === session && kept.length && set({ problem: 'No other part was found, so nothing was planned.' }));
   if (!kept.length) return;
@@ -3368,13 +3386,13 @@ function unsmooth(): void {
 
 /**
  * Cuts the parts of the plan, one after the other, each filled and with its connector; then smooths rough places along the new seams. Only
- * the part that was planned and what is cut from it is touched. Busy all the time, so nothing else changes the model in between.
+ * the part that was planned and what is cut from it is touched. Where the number of parts was set on the plan, that number counts and not the most it was planned with. Busy all the time, so nothing else changes the model in between.
  */
 export async function cutPlan(most?: number, quiet = false): Promise<PlanCut | null> {
   if (correcting()) return null;
   const s = get(), me = session, plan = s.plan;
   if (!plan || plan.edit || s.busy) return null;
-  const items = plan.items.filter((i) => i.on), limit = Math.min(most ?? plan.most, plan.most), before = new Set(s.now.parts.map((p) => p.key)), hidden = new Set(s.hidden.filter((k) => before.has(k)));
+  const items = plan.items.filter((i) => i.on), allowed = plan.levels ? Math.max(plan.most, items.length + 1) : plan.most, limit = Math.min(most ?? allowed, allowed), before = new Set(s.now.parts.map((p) => p.key)), hidden = new Set(s.hidden.filter((k) => before.has(k)));
   if (!items.length) return null;
   cutting = me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });

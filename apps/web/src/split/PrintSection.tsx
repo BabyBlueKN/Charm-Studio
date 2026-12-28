@@ -14,6 +14,7 @@ import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { PlanParts } from './PlanParts';
+import { PlanColours, WhichParts, useEvery } from './PlanColours';
 import { DotsPanel } from './DotsPanel';
 import { WalkPanel } from './WalkPanel';
 import { openWalk, walkCut } from './walk';
@@ -51,7 +52,7 @@ export function PrinterField({ testId }: { testId: string }) {
 const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb(90,190,110)', 'rgb(170,100,210)', 'rgb(240,130,190)', 'rgb(60,200,200)', 'rgb(150,110,70)', 'rgb(120,120,240)', 'rgb(200,220,80)'];
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
-  const s = useModel(), { busy, health, splitting, plan } = s, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), every = useEvery((e) => e.on), { busy, health, splitting, plan } = s, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
@@ -69,9 +70,10 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
         <>
           <ReadyFirst />
           <PrinterField testId="auto-printer" />
-          <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />
+          <WhichParts disabled={!!busy || s.choosing} />
+          {!every && <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />}
           {cutPlanOf(s) && <div className="simple-line"><button type="button" className="btn btn-main" data-testid="walk-cut" onClick={() => void walkCut()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows the model whole again with its parts in colour, to put right what is wrong. Only the parts you change are cut again; the others stay exactly as they are.</HelpMark></div>}
-          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health} data-testid="auto-plan" onClick={async () => planParts(most, await plate())}><WandSparkles aria-hidden /> Plan the parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health} data-testid="auto-plan" onClick={async () => planParts(most, await plate(), every)}><WandSparkles aria-hidden /> Plan the parts</button>
           <button type="button" className="btn" disabled={!!busy || !health} data-testid="auto-go" onClick={() => void go()}>Only cut it to fit the printer</button>
           {!health && <p className="hint" data-testid="auto-go-why">The model is still being checked…</p>}
         </>
@@ -143,6 +145,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     <>
       <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}</p>
       <PlanParts plan={plan} blocked={blocked} />
+      {plan.every && <PlanColours plan={plan} blocked={blocked} />}
       <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked || !items.some((i) => i.on && i.object)} data-testid="plan-walk" onClick={() => void openWalk()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows each part close up, those that may be wrong first. Put them right with a brush, a click or a slider, before anything is cut.</HelpMark></div>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (fold && folded.includes(i) ? null : row(item, i)))}

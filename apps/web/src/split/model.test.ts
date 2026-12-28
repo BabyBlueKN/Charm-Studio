@@ -255,7 +255,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect([names['0.2.1'], names['0.2.2']]).toEqual(['Shell', 'Shell rim']);
     expect(last.filter((k) => k !== '0.2.2').every((k) => (now().pegs.joints ?? {})[[k, '0.2.2'].sort().join('|')]?.mode === 'off')).toBe(true);
   });
-  it('cuts all that was planned within the most parts, also where small pieces come loose beside the cuts (CX-68)', async () => {
+  it.each([false, true])('cuts all that was planned within the most parts, also where small pieces come loose beside the cuts (CX-68); a number set on the plan counts instead (%s)', async (set) => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
@@ -264,8 +264,9 @@ describe('where the seam of a shell lies (CX-42)', () => {
       cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false), sized(`${key}.3`, 9, false)], blocked: false }),
     } as never);
     const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;
-    useModel.setState({ plan: { ...now().plan!, most: 4, items: ['Arms', 'Face', 'Hair', 'Hat'].map(one) } });
+    useModel.setState({ plan: { ...now().plan!, most: 4, items: ['Arms', 'Face', 'Hair', 'Hat'].map(one), ...(set && { levels: { least: 3, most: 9, off: 0 } }) } });
     await cutPlan();
+    if (set) return expect(Object.values(now().names).sort()).toEqual(['Arms', 'Body', 'Face', 'Hair', 'Hat']);
     // Three and the body are four; the three loose ones take no place, and the fourth that was planned is one too many.
     expect(Object.values(now().names).sort()).toEqual(['Arms', 'Body', 'Face', 'Hair']);
     expect(now().now.parts).toHaveLength(7);

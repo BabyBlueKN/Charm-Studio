@@ -22,9 +22,10 @@ import type { LightenWorkerApi } from './lighten.worker';
 import { HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
-import { planAt, planFurther, type HadPart, type Levels, type ShapeItem, type ShapePlan } from './shapeLevels';
+import { mixedIn, planAt, planFurther, planTake, type HadPart, type Levels, type MixedArea, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { fitsStanding } from '@charm-studio/mesh';
-import { shapeFigure } from './shapePlan';
+import { shapeFigure, type ShapeFigure } from './shapePlan';
+import { everyColour } from './everyColour';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
@@ -1596,7 +1597,7 @@ const api = {
    * The parts that are worth cutting off a part for printing, in the order they are to be cut: areas of colours such as eyes first, then
    * large areas such as a shell, then limbs at their joints. Each with why, and all of them coloured on the part.
    */
-  async plan(key: string, plate: PlateBox, most: number): Promise<PlanData> {
+  async plan(key: string, plate: PlateBox, most: number, every = false): Promise<PlanData> {
     const engine = await ready(), shown = part(key), mesh = planned.get(shown) ?? shown, rgb = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     let on: Int32Array | null = null;
@@ -1624,9 +1625,10 @@ const api = {
       const fine = figureParts(mesh, withoutSpecks(mesh, Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; }), D.project.leastPatchMm2), c.map((q) => q.rgb), own, D.manyColours, beside, CLEANUP);
       // By shape and colour together (owner, 2026-12-27), where the figure fits the printer as it stands.
       if (fine && D.shapeParts.on && fitsStanding(mesh.positions, plate)) {
-        const rgbs = c.map((q) => q.rgb), figure = shapeFigure(mesh, Int32Array.from(beside), fine, rgbs, own, frontFromEyes(mesh, fine.parts.slice(1), total) ?? [0, -1, 0], D.shapeParts, D.manyColours);
+        const rgbs = c.map((q) => q.rgb), close = Int32Array.from(beside), plain = shapeFigure(mesh, close, fine, rgbs, own, frontFromEyes(mesh, fine.parts.slice(1), total) ?? [0, -1, 0], D.shapeParts, D.manyColours), figure: ShapeFigure = every ? everyColour(mesh, close, plain, rgbs, D.shapeParts.every, D.shapeParts, D.manyColours) : plain;
         shaped = { key, plan: { figure, mesh, shown, shownOf: () => (mesh === shown ? figure.of : Int32Array.from((on ??= liesOn(shown, mesh)), (t) => (t < 0 ? -1 : figure.of[t]!))), colours: rgbs, pack, connector: (q) => (smallOn(mesh, q) ? 'seat' : connectorFor(mesh, q)), sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() } };
-        const { items, levels } = planAt(shaped.plan, Math.min(figure.natural, most));
+        // Every colour: as many as there are, whatever the most parts of a usual plan.
+        const { items, levels } = planAt(shaped.plan, every ? figure.natural : Math.min(figure.natural, most));
         return { ...planShape(shown, items.map((i) => i.object), PLAN_TINTS), items, levels, fits: true, straight: false };
       }
       if (fine) {
@@ -1938,6 +1940,13 @@ const api = {
   planFurther(key: string, had: HadPart[], index: number): ShapeItem[] | null {
     if (shaped?.key !== key) throw new Error('Plan the parts again first.');
     return planFurther(shaped.plan, had, index);
+  },
+  /** Where more than one colour is left on a part, and why, with every colour its own part; none when the plan is another one by now. */
+  planMixed: (key: string, had: { object: string; off: boolean }[]): MixedArea[] => (shaped?.key === key ? mixedIn(shaped.plan, had) : []),
+  /** An area of another colour that would stay on its part, as a part all the same (`MixedArea`). */
+  planTake(key: string, pieces: number[]): ShapeItem {
+    if (shaped?.key !== key) throw new Error('Plan the parts again first.');
+    return planTake(shaped.plan, pieces);
   },
   /** The planned parts with one of them lit up, the others faint: what a person points at in the list. */
   planLit: (key: string, objects: string[], lit: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),

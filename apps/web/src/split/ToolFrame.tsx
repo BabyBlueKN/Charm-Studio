@@ -18,6 +18,7 @@ import { TestGap } from './TestGap';
 import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
 import { toolCut } from './joinView';
 import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
+import { useEvery } from './PlanColours';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
@@ -45,7 +46,7 @@ export function SplitToolRail({ most }: { most: number }) {
     const soon = setTimeout(() => { looked.current = model; lookAhead(); }, 1500);
     return () => clearTimeout(soon);
   }, [ready, model]);
-  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id)); };
+  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
   return (
     <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid="split-rail" hidden={away}>
       {RAIL.map(({ of, name, about, icon: Icon }) => (

@@ -327,6 +327,13 @@
 .plan-count output { min-width: 2ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-further { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .plan-further select { flex: 1; min-width: 0; min-height: 36px; }
+.which-parts .segmented { flex: 1; min-width: 0; }
+.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
+.plan-colours ul { list-style: none; margin: 0; padding: 0; }
+.plan-colours li { margin: 0 0 8px; }
+.plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.plan-mixed-area .swatch { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border); }
+.plan-mixed-area small { flex: 1; min-width: 0; }
 .strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 190px; overflow-y: auto; }
 .strays li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
 .strays .check i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
