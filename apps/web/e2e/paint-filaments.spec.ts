@@ -3,7 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { bare } from './bare';
+import { bare as plain } from './bare';
 import { openBalls } from './balls';
 import { side } from './side';
 
@@ -38,6 +38,8 @@ async function open(page: Page): Promise<void> {
   await id(page, 'tool-paint').click();
   await expect(rows(page)).toHaveCount(3, { timeout: 90_000 });
 }
+/** Without the words beside a tool that was just used either. */
+const bare = { style: `${plain.style} .tool-about { display: none !important; }` };
 /** How many dots of the view are so near to a colour, by its share of red, green and blue: the light on it changes only how bright it is. */
 async function dots(page: Page, [r, g, b]: readonly [number, number, number]): Promise<number> {
   const url = `data:image/png;base64,${(await id(page, 'parts-view').screenshot(bare)).toString('base64')}`;
@@ -137,7 +139,7 @@ test('my filaments: what is missing is said and listed to buy, and choosing is u
   // Every change is a step back.
   await id(page, 'undo').click();
   await expect(id(page, 'paint-match')).toBeChecked();
-  await id(page, 'undo').click();
+  for (let i = 0; i < many; i++) await id(page, 'undo').click();
   await expect(id(page, 'buy-list').getByRole('listitem')).toHaveCount(many);
 });
 

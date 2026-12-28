@@ -32,9 +32,14 @@ function shopOf(cat: BambuCatalog, finish: Finish | null, every: boolean): Spool
     || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0 && !PAINT.odd.some((w) => f.name.toLowerCase().includes(w)))))));
   return list;
 }
+/** The nearest first; one that shines only before a plain one when its colour is nearer by `silkCosts`. */
+function bestLooking(hex: string, spools: readonly Spool[], most: number): SpoolMatch[] {
+  const by = (m: SpoolMatch): number => m.distance + (m.spool.finish === 'Silk' ? PAINT.silkCosts : 0);
+  return nearestSpools(hex, spools, spools.length).sort((a, b) => by(a) - by(b)).slice(0, most);
+}
 /** The best filament for a colour, `more` others, and one of another brand that is much nearer. `bambu`: Bambu Lab first as long as its colour is close enough. */
 export function matchColour(hex: string, spools: readonly Spool[], bambu: boolean, more: number = PAINT.more): { list: SpoolMatch[]; closer?: SpoolMatch } {
-  const list = nearestSpools(hex, spools, spools.length), first = list[0], liked = bambu ? list.find((m) => m.spool.vendor === BRAND) : undefined;
+  const list = bestLooking(hex, spools, spools.length), first = list[0], liked = bambu ? list.find((m) => m.spool.vendor === BRAND) : undefined;
   if (!first || !liked || liked === first || liked.distance > CLOSE) return { list: list.slice(0, more + 1) };
   const closer = liked.distance - first.distance >= PAINT.muchCloser ? first : undefined, ours = list.filter((m) => m.spool.vendor === BRAND && m !== liked && m.distance <= CLOSE), rest = list.filter((m) => m !== liked && m !== closer && !ours.includes(m));
   return { list: [liked, ...(closer ? [closer] : []), ...ours, ...rest].slice(0, more + 1), ...(closer && { closer }) };
@@ -53,7 +58,7 @@ export function planInks(hexes: readonly string[], owned: readonly OwnedSpool[],
   const way = asked ?? USUAL_WAY, mine = atHand(owned, cat, finish), have = new Set(owned.map((o) => `${o.productId} ${o.colour}`)), has = (s: OwnedSpool): boolean => have.has(`${s.productId} ${s.colour}`);
   const shop = shopOf(cat, finish, !!asked);
   return hexes.map((hex): InkPlan => {
-    const want = chosen[hex], spool = want && findSpool(cat.filaments, want.productId, want.colour), near = nearestSpools(hex, mine, PAINT.more + 1), own = near[0] ?? null;
+    const want = chosen[hex], spool = want && findSpool(cat.filaments, want.productId, want.colour), near = bestLooking(hex, mine, PAINT.more + 1), own = near[0] ?? null;
     const all = way.from === 'all' ? matchColour(hex, shop, way.bambu) : null, wide = all && all.list.length > 0 ? all : null;
     const rest = (now: Spool): SpoolMatch[] => (wide?.list ?? near).filter((m) => !(m.spool.productId === now.productId && m.spool.colour === now.colour)).slice(0, PAINT.more);
     if (spool) {

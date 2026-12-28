@@ -59,7 +59,7 @@ describe('painting with filaments', () => {
       const [p] = planInks([hex], [], brands, null, {}, all(false)), best = spoolFor(p!)!;
       expect(p!.others).toHaveLength(D.paint.more);
       for (const m of [best, ...p!.others!]) { expect(m.spool.type).toBe('PLA'); expect(D.paint.finishes).toContain(m.spool.finish); }
-      expect(p!.others!.every((m) => m.distance >= best.distance)).toBe(true);
+      expect(p!.others!.every((m) => m.distance + D.paint.silkCosts >= best.distance)).toBe(true);
       expect(new Set([best, ...p!.others!].map((m) => `${m.spool.productId} ${m.spool.colour}`)).size).toBe(4);
     }
   });
@@ -75,6 +75,12 @@ describe('painting with filaments', () => {
     const right = made('Other', '#d42828'), much = matchColour('#d42828', [made(D.brand, '#b81c1c'), right], true);
     expect(much.list.map((m) => m.spool.vendor)).toEqual([D.brand, 'Other']);
     expect(much.closer!.spool).toBe(right);
+  });
+  it('takes a shiny one only when its colour is clearly nearer than that of a plain one', () => {
+    const shiny = (hex: string) => ({ ...made(D.brand, hex), finish: 'Silk', colour: `silk ${hex}` }), skin = '#fbc9bd', plain = made(D.brand, '#f7ced7');
+    // Hardly nearer: the plain one. The shiny one is the next choice.
+    expect(matchColour(skin, [shiny('#f7ada6'), plain], true).list.map((m) => m.spool.finish)).toEqual([plain.finish, 'Silk']);
+    expect(matchColour(skin, [shiny(skin), plain], true).list[0]!.spool.finish).toBe('Silk');
   });
   it('says how close a filament is in plain words', () => {
     const say = (hex: string, other: string) => likeness(hex, matchColour(hex, [made('x', other)], false).list[0]!);
