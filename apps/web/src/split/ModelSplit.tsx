@@ -32,7 +32,7 @@ import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
-import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
+import { removePoint, takeBackOut, toolHover, toolSpot, toolStroke, useCutTool } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
 import { useTouchView } from './TouchPanel';
@@ -127,7 +127,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open);
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose' && !s.brush), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open);
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -143,7 +143,8 @@ function View() {
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
         onSpot: (id, from, way) => { if (!walkSpot(from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (_, eye, ways) => { if (!walkStroke(eye, ways)) touchStroke(eye, ways); },
+        onBrush: (id, eye, ways) => { if (!toolStroke(id, eye, ways) && !walkStroke(eye, ways)) touchStroke(eye, ways); },
+        onTakeBack: () => void takeBackOut(),
         onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),

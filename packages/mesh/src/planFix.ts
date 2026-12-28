@@ -166,6 +166,15 @@ export function settle(mesh: Skin, tree: RegionTree, masks: Masks, area: Uint8Ar
   }
   return [...there].some((i) => has[i + 1]! < keepShare * had[i + 1]!) ? masks.map((m) => m) : out;
 }
+/** `settle` for a stroke of a brush so wide: one that would mostly go back again, as it was not beside a line, settles less far, or stays as it was painted. `was`: the parts before it. */
+export function settleStroke(mesh: Skin, tree: RegionTree, was: Masks, painted: (Uint8Array | null)[], area: Uint8Array, part: number, sizes: SettleSizes, radiusMm: number, locked: readonly number[] = []): (Uint8Array | null)[] {
+  const n = area.length, owner = ownersOf(was, n), to = ownersOf(painted, n);
+  const stays = (now: Masks): number => { const is = ownersOf(now, n); let all = 0, kept = 0; for (let t = 0; t < n; t++) if (to[t] !== owner[t]) { all++; if (is[t] === to[t]) kept++; } return all ? kept / all : 1; };
+  const first = settle(mesh, tree, painted, area, part, sizes, locked);
+  if (stays(first) >= sizes.keepShare) return first;
+  const less = settle(mesh, tree, painted, area, part, { ...sizes, slipMm: Math.min(sizes.slipMm, radiusMm / 3) }, locked);
+  return stays(less) >= sizes.keepShare ? less : painted;
+}
 /** How wide an area is where it is widest, mm; no more than `mostMm` is told. */
 export function widthOf(mesh: Skin, near: Int32Array, on: Uint8Array, mostMm: number): number {
   let wide = 0;

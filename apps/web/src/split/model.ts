@@ -1215,7 +1215,7 @@ export function clearChoice(): void {
 export const choiceWidths = (): Promise<number[][]> => { const { choice } = get(); return ask(async (a) => (choice ? Promise.all(choice.picks.map((p) => a.widths(choice.part, p.triangle))) : [])); };
 /** Escape: one step back from what is being set up. */
 /** While a splitting tool is open (CX-56, `cutTool.ts`), Escape, undo, redo and Enter are its own; true: taken. */
-export const overModel: { cancel?: () => boolean; undo?: () => boolean; redo?: () => boolean; enter?: () => boolean } = {};
+export const overModel: { cancel?: () => boolean; undo?: () => boolean; redo?: () => boolean; enter?: () => boolean; /** The plan that waits while a part is clicked for it. */ plan?: () => PlanState | null } = {};
 /** Nothing is being set up any more but `more`. */
 export function clearWork(more: Partial<ModelState> = {}): void {
   asked++;
@@ -3706,7 +3706,7 @@ export function reopenPlan(): boolean {
 }
 const GOING_OVER = 'The parts are being gone over. Cut them again, or choose Cancel, before you change something else.';
 /** Whether the plan of cut parts is gone over, also while the line of one of them is moved by its dots. */
-const goingOver = (): boolean => { const s = get(); return !!(s.plan?.cut || s.dots?.plan?.state.cut); };
+const goingOver = (): boolean => { const s = get(); return !!(s.plan?.cut || s.dots?.plan?.state.cut || overModel.plan?.()?.cut); };
 /** Nothing else changes the model then: said, and true. */
 export function correcting(): boolean {
   if (!goingOver()) return false;
@@ -3717,7 +3717,7 @@ export function correcting(): boolean {
 export const whileGoingOver = (step: string): string | null => (goingOver() && step !== 'plan_change' && step !== 'plan_adjust' ? 'The user is going over the parts that are already cut, to put them right. Only plan_change and plan_adjust work now. Ask the user to press “Cut again” or “Cancel” in the app first.' : null);
 /** Whatever else takes the plan away while the parts are gone over: they come back, and the corrections wait. The only place that looks for it, so that nothing is held back from being stored for good. */
 useModel.subscribe((s, was) => {
-  if (!aside || aside.session !== session || s.phase !== 'open' || s.plan?.cut || s.dots?.plan?.state.cut) return;
+  if (!aside || aside.session !== session || s.phase !== 'open' || s.plan?.cut || s.dots?.plan?.state.cut || overModel.plan?.()?.cut) return;
   const draft = was.plan?.cut ? was.plan : was.dots?.plan?.state, cut = putBack();
   if (cut && draft) cutsOf.set(get().now.parts, { ...cut, draft: { ...draft, edit: null, walk: undefined, cut: undefined }, called: calledNow(cut.steps) });
 });

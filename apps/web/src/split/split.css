@@ -339,7 +339,7 @@
 .strays .check i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
-.touch-area input { flex: 1; min-width: 60px; }
+.touch-area input { flex: 1; min-width: 60px; min-height: 24px; }
 
 /* Go over the parts of a plan (WalkPanel.tsx). */
 .walk { display: grid; gap: 8px; }

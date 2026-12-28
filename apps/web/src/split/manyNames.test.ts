@@ -35,7 +35,7 @@ it('Click a part: the sleeve, the hair and the dress itself are each taken whole
     const k = DOLL_PARTS.indexOf(part);
     expect(job.names().map((q) => q.name)).toContain(name);
     // A click on the skin of that part, away from its edge, not on the name in the list.
-    const at = truth.findIndex((q, t) => q === k && job.pick([{ triangle: t, out: false }]).areas[0]?.name === name), took = job.pick([{ triangle: at, out: false }]);
+    const at = truth.findIndex((q, t) => q === k && job.pick({ points: [{ triangle: t, out: false }], strokes: [] }).areas[0]?.name === name), took = job.pick({ points: [{ triangle: at, out: false }], strokes: [] });
     expect(at, name).toBeGreaterThanOrEqual(0);
     expect(took.reason ?? null, name).toBeNull();
     expect(took.loop?.length ?? 0, name).toBeGreaterThan(10);

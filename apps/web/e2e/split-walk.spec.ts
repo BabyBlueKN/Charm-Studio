@@ -142,6 +142,27 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await settled(page);
   expect(await id(page, 'walk-name').inputValue()).toBe('Face');
 
+  // A part of its own by a click: the tool shows it with its size, and it goes into the plan with one button; Cancel leaves the plan as it was.
+  const before = await page.getByTestId('walk-count').innerText();
+  await id(page, 'walk-new').click();
+  await expect(id(page, 'tool-panel')).toBeVisible();
+  await id(page, 'tool-back').click();
+  await expect(id(page, 'walk-name')).toHaveValue('Face');
+  expect(await page.getByTestId('walk-count').innerText()).toBe(before);
+  await id(page, 'walk-new').click();
+  await page.mouse.click(...(await middle(page)));
+  await expect(id(page, 'tool-size')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'tool-go')).toHaveText(/Make it a part/);
+  await shot(page, 'click-new');
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'walk')).toBeVisible({ timeout: 60_000 });
+  await settled(page);
+  expect(await id(page, 'walk-name').inputValue()).not.toBe('Face');
+  await shot(page, 'click-new-part');
+  await id(page, 'walk-undo').click();
+  await settled(page);
+  await goTo(page, 'Face');
+
   // A part of its own: three dots round something on the skirt or whatever is in front.
   await id(page, 'walk-own').click();
   const [cx, cy] = await middle(page);

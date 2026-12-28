@@ -70,6 +70,8 @@ export interface PartsViewEvents {
   onLoopStart?(): void;
   /** While putting dots: a click on a dot chooses it (`choose`); a right-click takes it away (`remove`). */
   onDot?(index: number, act: 'choose' | 'remove'): void;
+  /** While choosing or brushing: a right click that did not turn or move the view. */
+  onTakeBack?(): void;
   /**
    * While putting dots: a dot is dragged, as the ray from the eye through the pointer to the part under it, in the part's own place;
    * `done` when let go. `id` is empty when it was let go off the part (or the drag was broken off): the dot stays where it last was.
@@ -1316,7 +1318,9 @@ export class PartsView {
     this.controls.update();
     this.draw();
   };
+  private rightAt: Px | null = null;
   private readonly onDown = (e: PointerEvent): void => {
+    this.rightAt = e.button === 2 && !this.dotting && (this.choosing || this.brush) ? this.place(e) : null;
     if (e.button !== 0) return;
     cancelAnimationFrame(this.tipping);
     if (this.brush) {
@@ -1392,6 +1396,12 @@ export class PartsView {
     for (const [k, v] of [['x1', this.line.from[0]], ['y1', this.line.from[1]], ['x2', x], ['y2', y]] as const) l.setAttribute(k, String(v));
   };
   private readonly onUp = (e: PointerEvent): void => {
+    const right = this.rightAt;
+    if (right && e.button === 2) {
+      this.rightAt = null;
+      const at = this.place(e);
+      if (Math.hypot(at[0] - right[0], at[1] - right[1]) <= 4) this.events.onTakeBack?.();
+    }
     if (this.brush) return void (this.brush.stroke?.pointer === e.pointerId && this.brushUp());
     if (this.grabbed) return void (e.pointerId === this.grabbed.pointer && this.letGo(false, this.place(e)));
     const drag = this.dragging;

@@ -5,6 +5,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
+import { openInPlan } from './cutTool';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
 import { PlanSize } from './PlanSize';
@@ -68,7 +69,8 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       <NumberField label="Edge" description="Moves the whole edge of this part out, or in with a minus." value={w.edge?.mm ?? 0} min={edgeRangeMm[0]} max={edgeRangeMm[1]} step={stepMm} slider={edgeRangeMm} disabled={off} testId="walk-edge" onSlide={slideEdge} onCommit={slideEdge} />
       <div className="walk-tools">
         <button type="button" className="btn" disabled={off || !!item.band} data-testid="walk-line" title="Drag points of its edge" onClick={() => void editPlanLine(at)}><Spline aria-hidden /> Move the edge</button>
-        <button type="button" className="btn" disabled={blocked} data-testid="walk-own" title="Draw round something, and it becomes a part" onClick={drawPlanPart}><Lasso aria-hidden /> New part</button>
+        <button type="button" className="btn" disabled={blocked || w.waiting > 0} data-testid="walk-new" title="Click something, and it becomes a part" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> Click a new part</button>
+        <button type="button" className="btn" disabled={blocked} data-testid="walk-own" title="Draw round something, and it becomes a part" onClick={drawPlanPart}><Lasso aria-hidden /> Draw a new part</button>
       </div>
       <label className="field long-choice">
         <span>Join with</span>

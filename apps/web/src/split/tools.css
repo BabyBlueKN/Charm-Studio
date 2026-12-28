@@ -62,6 +62,9 @@
 .tool-either { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
 .tool-either button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 4px 8px; border: 0; background: var(--panel); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
 .tool-either button + button { border-left: 1px solid var(--border-strong); }
+.tool-either.rows { grid-auto-flow: row; }
+.tool-either.rows button { justify-content: flex-start; text-align: left; }
+.tool-either.rows button + button { border-left: 0; border-top: 1px solid var(--border-strong); }
 .tool-either button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .tool-either button:disabled { color: var(--text-2); cursor: default; }
 .tool-either button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
