@@ -24,4 +24,4 @@ export const printedOf = <P extends { filament?: unknown }>(pegs: readonly P[]):
 export interface FilamentRoom { why: NoPeg | null; taper: boolean }
 const WHY: Partial<Record<NoPeg, string>> = { around: 'one part lies around the other', lock: 'with it the parts could not be put together', off: 'the parts do not meet in a face there' };
 /** Why it does not fit, in plain words, and the nearest thing that does. */
-export const noFilamentWords = (r: FilamentRoom, wall: string): string | null => (r.why === null ? null : `Filament does not fit: ${WHY[r.why] ?? `less than ${wall} of wall would stay around its hole`}. ${r.taper ? 'A taper fits.' : 'Flat and glued is best here.'}`);
+export const noFilamentWords = (r: FilamentRoom, wall: string): string | null => (r.why === null ? null : `Filament does not fit: ${WHY[r.why] ?? `a part is too thin here to keep ${wall} of wall around its hole`}. ${r.taper ? 'A taper fits.' : 'Flat and glued is best here.'}`);

@@ -192,8 +192,8 @@ const LEVEL_MM = 0.3;
 const LEAST_IN_MM = 1;
 /** The room in a joint may be wider by this round a hole than at the hole: less than one printed layer. More is a step, and no wall. */
 const UNEVEN_MM = 0.15;
-/** Two pieces of filament that do not fit as far apart as they could are tried so much nearer to each other, so often. */
-const NEARER = { byMm: 0.3, times: 4 };
+/** Two pieces of filament that do not fit as far apart as they could are tried so much nearer to each other. */
+const NEARER_PAIR_MM = 0.5;
 /** Two ways are the same when they lean apart by no more than this, the cosine. */
 const ALIKE = 0.999;
 /** Wide enough apart, in widths, for a second peg to be worth it. */
@@ -526,16 +526,18 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       // One round piece on a level face lets the part turn: two, where there is room for them.
       if (!only?.filament || (only.apartMm ?? 0) > LEVEL_MM) return { pegs, built: false, turns: false, middle };
       drop(pegs);
-      // As far apart as there is room; a little nearer where the wall beside them turns out too thin by a hair.
-      for (let most = F.mostApartMm, n = 0; n < NEARER.times; n++) {
+      // As deep as they go, and then as far apart: a short piece holds less than two that stand a little nearer to each other.
+      const pairs: [Flat, Flat][] = [];
+      for (let most = F.mostApartMm; most >= F.leastApartMm;) {
         const pair = rooms[0]!.pair(F.holeMm / 2, L.wallMm, F.leastApartMm, most);
         if (!pair) break;
-        for (const kind of thin) {
-          const two = pair.map((p) => tried(rooms[0]!, kind, p)).flatMap((p) => p ?? []);
-          if (two.length === 2) return { pegs: two, built: false, turns: false, middle };
-          drop(two);
-        }
-        most = Math.hypot(pair[0][0] - pair[1][0], pair[0][1] - pair[1][1]) - NEARER.byMm;
+        pairs.push(pair);
+        most = Math.hypot(pair[0][0] - pair[1][0], pair[0][1] - pair[1][1]) - NEARER_PAIR_MM;
+      }
+      for (const kind of thin) for (const pair of pairs) {
+        const two = pair.map((p) => tried(rooms[0]!, kind, p)).flatMap((p) => p ?? []);
+        if (two.length === 2) return { pegs: two, built: false, turns: false, middle };
+        drop(two);
       }
       fitsAcross(only, [a, b], sizes);
       return { pegs, built: false, turns: true, middle };

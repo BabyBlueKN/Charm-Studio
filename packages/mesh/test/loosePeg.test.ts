@@ -186,6 +186,13 @@ describe('filament chosen as the connector', () => {
     expect(one.joint).toMatchObject({ pegs: [{}], turns: true });
     holds(small(2.6), one);
   });
+  it('goes in deep and a little nearer to each other sooner than short and far apart', () => {
+    // Thick in the middle, only 3.7 mm at both ends.
+    const M = engine.Manifold, given = [M.cube([30, 12, 30], true).translate([0, 0, -15]), M.cube([30, 12, 3.7], true).translate([0, 0, 1.85]).add(M.cube([12, 12, 14], true).translate([0, 0, 7]))].map((s) => cutOn(s, level)), r = jointOf(given, { ...lying, joints: () => F_ });
+    expect(r.joint.pegs).toHaveLength(2);
+    for (const p of r.joint.pegs) expect(p.lengthMm).toBe(7.5);
+    holds(given, r);
+  });
   it('does not go where a wall would get too thin, to the side or behind it, and never through the skin', () => {
     for (const parts of [small(2), small(6, 2.5)]) {
       const r = jointOf(parts, { ...lying, joints: () => F_ });
