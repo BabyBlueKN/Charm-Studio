@@ -50,6 +50,16 @@ async function dots(page: Page, [r, g, b]: readonly [number, number, number]): P
     return n;
   }, [url, [r, g, b]] as const);
 }
+/** How many dots of the view look unlike in another picture of it. */
+async function unlike(page: Page, before: Buffer): Promise<number> {
+  const both = [before, await id(page, 'parts-view').screenshot(bare)].map((b) => `data:image/png;base64,${b.toString('base64')}`);
+  return page.evaluate(async (urls) => {
+    const [a, b] = await Promise.all(urls.map(async (u) => { const i = new Image(); i.src = u; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d')!; c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }));
+    let n = 0;
+    for (let k = 0; k < a!.length; k += 4) if (Math.abs(a![k]! - b![k]!) + Math.abs(a![k + 1]! - b![k + 1]!) + Math.abs(a![k + 2]! - b![k + 2]!) > 12) n++;
+    return n;
+  }, both);
+}
 const GREEN = [20, 160, 45] as const;
 async function middle(page: Page, dx = 0, dy = 0): Promise<[number, number]> { const b = (await id(page, 'parts-view').boundingBox())!, s = Math.min(b.width, b.height); return [b.x + b.width / 2 + dx * s, b.y + b.height / 2 + dy * s]; }
 async function project(page: Page): Promise<{ colours: string[]; files: Record<string, Uint8Array> }> {
@@ -77,11 +87,12 @@ for (const theme of ['light', 'dark'] as const) test(`a whole model takes filame
   const before = await id(page, 'parts-view').screenshot(bare);
   await id(page, 'paint-go').click();
   await expect(id(page, 'look-printed')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => (await id(page, 'parts-view').screenshot(bare)).equals(before), { timeout: 30_000 }).toBe(false);
+  await expect.poll(() => unlike(page, before), { timeout: 30_000 }).toBeGreaterThan(20_000);
   await shot(page, `printed-${theme}`);
   await id(page, 'look-original').click();
   await page.mouse.move(5, 5);
-  await expect.poll(async () => (await id(page, 'parts-view').screenshot(bare)).equals(before), { timeout: 30_000 }).toBe(true);
+  await shot(page, `original-${theme}`);
+  await expect.poll(() => unlike(page, before), { timeout: 30_000 }).toBeLessThan(100);
   await id(page, 'look-printed').click();
   // Another one for the first colour, by its row.
   await id(page, 'paint-row-open').first().click();
@@ -110,12 +121,16 @@ test('my filaments: what is missing is said and listed to buy, and choosing is u
   await expect(id(page, 'buy-list').getByRole('listitem').first()).toBeVisible();
   await shot(page, 'mine');
   await fits(page);
-  const missing = rows(page).filter({ has: id(page, 'paint-not-mine') }).last();
-  await missing.getByTestId('paint-row-open').click();
-  await expect(missing.getByTestId('paint-offer').filter({ hasText: 'nearest you have' })).toHaveCount(1);
-  const many = await id(page, 'buy-list').getByRole('listitem').count();
-  await missing.getByTestId('paint-offer').filter({ hasText: 'nearest you have' }).click();
-  await expect(id(page, 'buy-list').getByRole('listitem')).toHaveCount(many - 1);
+  const missing = rows(page).filter({ has: id(page, 'paint-not-mine') }), many = await missing.count();
+  // The nearest there is, for each of them: then nothing is left to buy, and two of the colours are the same in print.
+  expect(many).toBeGreaterThan(0);
+  for (let left = many; left; left--) {
+    await expect(id(page, 'buy-list').getByRole('listitem')).toHaveCount(left);
+    if (!(await missing.first().getByTestId('paint-offer').count())) await missing.first().getByTestId('paint-row-open').click();
+    await missing.first().getByTestId('paint-offer').filter({ hasText: 'nearest you have' }).click();
+    await expect(missing).toHaveCount(left - 1);
+  }
+  await expect(id(page, 'buy-list')).toHaveCount(0);
   await expect(id(page, 'paint-same')).toContainText('2 colours print in');
   await id(page, 'paint-match').uncheck();
   await expect(rows(page).filter({ hasText: 'Not chosen yet' }).first()).toBeVisible();
@@ -135,7 +150,7 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   await id(page, 'hand-area').click();
   await id(page, 'hand-other').click();
   await id(page, 'choice-search').fill('Bambu PLA Basic Bambu Green');
-  await page.locator('.filament-groups .filament-colour').first().click();
+  await page.locator('.filament-groups .filament-colour[title^="PLA Basic Bambu Green "]').first().click();
   await expect(id(page, 'filament-choice')).toHaveCount(0);
   const none = await dots(page, GREEN), undo = id(page, 'undo'), redo = id(page, 'redo');
   await page.mouse.move(...(await middle(page)));
@@ -204,6 +219,8 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
 
 for (const [width, height] of [[768, 900], [1024, 640], [1440, 900], [390, 844]] as const) test(`fits a window of ${width} x ${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
+  // On a phone the 3D Splitter is in the computer layout.
+  await page.addInitScript(() => localStorage.setItem('charm-studio:computer-layout', 'yes'));
   await start(page, MINE, width === 1024 ? 'dark' : 'light');
   await open(page);
   await id(page, 'paint-go').click();

@@ -33,6 +33,15 @@ function edgeThrough(pos: Float32Array, p: number, q: number, a: number, b: numb
   return Math.min(Math.abs(s) / area2, Math.abs(t) / area2, side(a, b, x), side(b, c, y), side(c, a, z));
 }
 
+/** How far two triangles pass through each other, mm; 0 when they do not. */
+export function crossingDepth(pos: Float32Array, idx: Uint32Array, t: number, u: number): number {
+  const a = 3 * idx[3 * t]!, b = 3 * idx[3 * t + 1]!, c = 3 * idx[3 * t + 2]!, d = 3 * idx[3 * u]!, e = 3 * idx[3 * u + 1]!, f = 3 * idx[3 * u + 2]!;
+  return Math.max(
+    edgeThrough(pos, a, b, d, e, f), edgeThrough(pos, b, c, d, e, f), edgeThrough(pos, c, a, d, e, f),
+    edgeThrough(pos, d, e, a, b, c), edgeThrough(pos, e, f, a, b, c), edgeThrough(pos, f, d, a, b, c),
+  );
+}
+
 /**
  * Crossing pairs, each once. `only` limits the search to pairs with at least one marked triangle.
  * Stops after `limit` pairs.
@@ -53,10 +62,7 @@ export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle:
       if (Math.min(pos[d]!, pos[e]!, pos[f]!) > x1 || Math.max(pos[d]!, pos[e]!, pos[f]!) < x0) return;
       if (Math.min(pos[d + 1]!, pos[e + 1]!, pos[f + 1]!) > y1 || Math.max(pos[d + 1]!, pos[e + 1]!, pos[f + 1]!) < y0) return;
       if (Math.min(pos[d + 2]!, pos[e + 2]!, pos[f + 2]!) > z1 || Math.max(pos[d + 2]!, pos[e + 2]!, pos[f + 2]!) < z0) return;
-      const depthMm = Math.max(
-        edgeThrough(pos, a, b, d, e, f), edgeThrough(pos, b, c, d, e, f), edgeThrough(pos, c, a, d, e, f),
-        edgeThrough(pos, d, e, a, b, c), edgeThrough(pos, e, f, a, b, c), edgeThrough(pos, f, d, a, b, c),
-      );
+      const depthMm = crossingDepth(pos, idx, t, u);
       if (depthMm > 0) out.push({ a: t, b: u, depthMm });
     });
   }

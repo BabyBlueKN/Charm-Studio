@@ -1,7 +1,7 @@
 /** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { FillSizes, HealMark, HealSizes } from '@charm-studio/mesh';
+import type { FillSizes, HealMark, HealSizes, RejoinSizes } from '@charm-studio/mesh';
 import { PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import { isBare, readPaint, type Paint } from './handPaint';
@@ -262,7 +262,13 @@ export const touchSizes = (): TouchSizes => {
   const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes } = splitterDefaults.fill;
   return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
 };
-export type CutStep = (TouchStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
+const REJOIN_SIZES = ['hairMm', 'onMm', 'filmRoundings', 'offMm3', 'offMm2', 'sampleMm', 'edgeMm'] as const satisfies readonly (keyof RejoinSizes)[];
+/**
+ * A correction after the cut: `part`, the body, and the parts in `gone` become one again, as `whole` was before the first cut that changes, less what each
+ * cut that stays took out of it (`gaps`: the part it was made in, and what was left of that). `sizes`: what is too little to be a part of it (`rejoin.ts`). All other parts stay to the last bit.
+ */
+export interface RejoinStep { part: string; rejoin: { whole: string; gone: string[]; gaps: string[][]; sizes: RejoinSizes } }
+export type CutStep = (TouchStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
    * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
@@ -359,6 +365,8 @@ export function recipeProblem(raw: unknown): string | null {
   // A foot came with cleanup 5: a cut along a line that has one beside an older cleanup, or none, was never made by any version.
   const feet = (r.cuts as { loop?: { foot?: unknown }; cleanup?: unknown }[]).filter((c) => c && typeof c === 'object' && c.loop && typeof c.loop === 'object' && c.loop.foot !== undefined && !(typeof c.cleanup === 'number' && c.cleanup >= FOOT_CLEANUP));
   if (feet.length) return `A limb is cut off with its root (a foot), which comes with cleanup ${FOOT_CLEANUP}, but that cut is marked ${typeof feet[0]!.cleanup === 'number' ? `cleanup ${feet[0]!.cleanup}` : 'with no cleanup'}. No version makes that mix, so the file was probably joined from two or changed by hand.`;
+  // Joining parts to cut them again came with all its sizes: one without them is from a trial build, and today's joining would make it otherwise.
+  if ((r.cuts as { rejoin?: { sizes?: Record<string, unknown> } }[]).some((c) => c && typeof c === 'object' && c.rejoin && !REJOIN_SIZES.every((k) => typeof c.rejoin!.sizes?.[k] === 'number'))) return 'Some of its parts were cut again by a trial version that was never released.';
   if (!(typeof r.pegs?.layout === 'number' && r.pegs.layout >= 2)) return null;
   // A split with no cleanup is let be: Split it for me kept its cuts so until 2026-12-22, beside pegs of layout 2, and it is made again as it was (cleanup 1).
   const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : null) : null)).filter((n): n is number => n !== null && n < 4);
@@ -462,13 +470,17 @@ export function readRecipe(raw: unknown): Recipe | null {
     return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
   };
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
-  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'divide', 'outline', 'band'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
+  const key = (k: unknown): boolean => typeof k === 'string' && /^\d+(\.\d+)*$/.test(k);
+  // All of them, or it is refused: no released version ever joined parts without, and with others than it was made with it would come out otherwise unseen.
+  const rejoinSized = (z: Partial<RejoinSizes> | undefined): boolean => !!z && typeof z === 'object' && REJOIN_SIZES.every((k) => Number.isFinite(z[k]) && z[k]! >= 0);
+  const rejoined = (c: RejoinStep): boolean => !!c.rejoin && rejoinSized(c.rejoin.sizes) && key(c.rejoin.whole) && Array.isArray(c.rejoin.gone) && c.rejoin.gone.every(key) && Array.isArray(c.rejoin.gaps) && c.rejoin.gaps.every((g) => Array.isArray(g) && g.length > 0 && g.every(key));
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'divide', 'outline', 'band', 'rejoin'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
     if ('seams' in c && !((c.seams === true || (Number.isInteger(c.seams) && (c.seams as number) > 12 && (c.seams as number) <= CLEANUP)) && ['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'band'].some((k) => k in c))) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
-    return 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'divide' in c ? divide(c) : straight(c);
+    return 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.
@@ -488,7 +500,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     return rest as CutStep;
   });
   // A divide keeps only the sizes it names, so nothing else it carries can reach the connector.
-  const cuts = plain.map((c) => ('divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
+  const cuts = plain.map((c) => ('rejoin' in c ? { ...c, rejoin: { ...c.rejoin, sizes: Object.fromEntries(REJOIN_SIZES.map((k) => [k, c.rejoin.sizes[k]])) as unknown as RejoinSizes } } : 'divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
   const paint = readPaint(r.paint);
   return { version: r.version, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(!isBare(paint) && { paint }), ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay, ...(r.lay.tilt && { tilt: r.lay.tilt }), ...(r.lay.props !== undefined && { props: r.lay.props }), ...(r.lay.goal && { goal: r.lay.goal }), ...(r.lay.hand && { hand: r.lay.hand }) } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }

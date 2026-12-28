@@ -111,6 +111,18 @@ describe('reading the layers of a sliced plate', () => {
     expect([p.slicerLayers, p.parts, p.madeBy]).toEqual([2, [0, 8, 12], 'BambuStudio 02.09.02.65']);
   });
 
+  it('knows the filament a plate begins with when it is not the first', () => {
+    // The start code of the printers loads it, and that part of their code is written with spaces in front.
+    for (const load of ['M620 S1A   ; switch material if AMS exist\n    M400\n    T1\n', '  M620 S1A H-1 B\n  T1 H-1\n', '\tT1\n']) {
+      const q = readLayers(bytes(CODE.replace('T1000\nT0\n', `${load}T1000\n`)));
+      expect(q.layers[0]!.order).toEqual([1]);
+      expect([...q.filament.slice(0, q.layers[0]!.to)].every((f) => f === 1)).toBe(true);
+      // Nothing was changed yet: the plate begins with it, and the T1 later on asks for what is there.
+      expect(q.layers.map((l) => l.changes)).toEqual([0, 0]);
+      expect(q.filaments[0]!.grams).toBe(0);
+    }
+  });
+
   it('keeps kind, width, height, filament and part of a line', () => {
     expect([...p.xy.slice(0, 4)]).toEqual([10, 10, 20, 10]);
     expect([named(0), p.width[0], p.height[0], p.filament[0], p.part[0]]).toEqual(['outer-wall', 420, 200, 0, 1]);

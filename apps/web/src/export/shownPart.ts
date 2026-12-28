@@ -1,11 +1,15 @@
 /** A part as it goes into the file, as something to draw: every triangle in the colour of its filament. */
-import type { BambuExportResult, ExportIssue, FilamentNeed, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, CradleSaid, TinyColour, ExportIssue, FilamentNeed, Hold, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock } from '@charm-studio/bambu3mf';
+import type { PlateLoad } from '@charm-studio/bambu3mf/load';
 import type { PartShape } from '@charm-studio/render';
 
 export interface ShownPart { shape: PartShape; /** The colour of the part's own filament. */ tint: string; /** Its filaments, counted from 1. */ filaments: number[] }
 export type FigureLook =
   | { ok: false; issues: ExportIssue[] }
-  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** The thin posts beside parts. */ posts: PostBlock[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
+  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** The thin posts beside parts. */ posts: PostBlock[]; /** The joined feet round parts. */ feet: PostBlock[]; /** How each part holds on the plate. */ holds: Hold[]; /** Support of our own for each. */ cradles: CradleSaid[]; /** The colours of each that are mostly tiny loops. */ tiny: TinyColour[][]; /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** Of each plate, where a roll outside feeds the second nozzle: the filament from there. */ outside?: (number | null)[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
+
+/** Some of the parts on one printer. */
+export interface FigureShare { cost: PrintCost; plates: PlateLoad[]; given: number[]; outside: boolean; /** Which parts, by their place among those held. */ only: number[]; /** How they lie, when that was asked. */ look?: FigureLook }
 
 /** What it takes to print something in one way. `about`: worked out here, not by the slicer. `problem`: it cannot be printed like that, and why. */
 export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[]; } | { problem: string };

@@ -32,7 +32,7 @@ describe('what each filament gives', () => {
     expect(three.each).toEqual(three.needs.map((n) => n.grams));
   });
   it('counts what the slicer flushes for three filaments, one part after another, on two nozzles', () => {
-    // Three plain shapes, sliced for the X2D: 307 g in turns and 138 g together (tools/bambu/estimate-check.ts); it said 107 g in turns once.
+    // Three plain shapes, sliced for the X2D: 138 g together; in turns 113 g with the best filament on the second nozzle and 307 g with another (tools/bambu/estimate-check.ts).
     const of = (count: number, inTurn: boolean) => {
       const r = buildFigureProject({ title: 'Blocks', catalog: cat, presets: bambuPresets, printerId: 'N6', filaments: filaments.slice(0, count), parts: [part(count), part(count), part(count)], inTurn, layoutOnly: true, estimate: true });
       if (!r.ok) throw new Error(r.issues[0]!.message);
@@ -45,6 +45,27 @@ describe('what each filament gives', () => {
     // A plate without a change is nearer.
     const [one] = of(1, true).needs;
     expect(one!.most! - one!.grams).toBeCloseTo(Math.max(3, one!.grams / 4), 6);
+  });
+  it('counts a purge piece once, for the filaments it is made of', () => {
+    for (const printerId of ['N2S', 'N6']) {
+      const of = (noPiece: boolean) => {
+        const r = buildFigureProject({ title: 'Blocks', catalog: cat, presets: bambuPresets, printerId, filaments: filaments.slice(0, 2), parts: [part(2), part(2)], inTurn: true, noPiece, layoutOnly: true, estimate: true });
+        if (!r.ok) throw new Error(r.issues[0]!.message);
+        const [e] = r.estimate!;
+        expect(r.estimate).toHaveLength(1);
+        expect(e!.each.reduce((n, g) => n + g, 0)).toBeCloseTo(e!.grams, 6);
+        expect(r.needs!.map((n) => n.grams)).toEqual(e!.each);
+        return { e: e!, mm3: (r.blocks ?? []).reduce((n, b) => n + b.mm3, 0) };
+      };
+      const plain = of(true), piece = of(false), more = piece.e.grams - plain.e.grams;
+      expect([plain.mm3, piece.mm3 > 0]).toEqual([0, true]);
+      // All of it is thrown away, and flushing stays what it was.
+      expect(more, printerId).toBeCloseTo(piece.e.binGrams - plain.e.binGrams, 6);
+      expect(piece.e.changes).toBe(plain.e.changes);
+      const whole = (piece.mm3 / 1000) * 1.24;
+      expect(more / whole, printerId).toBeGreaterThan(0.6);
+      expect(more / whole, printerId).toBeLessThan(1.3);
+    }
   });
   it('flushes nothing when each of two nozzles keeps its filament, and only the shared one with three', () => {
     // Sliced for the X2D, a cookie set in two colours had 43 changes and nothing flushed (tools/bambu/check-cookie-set.ts).

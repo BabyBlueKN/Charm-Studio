@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDecision, LearningRecord, recordLimits, type Decision, type Store } from '../src';
+import { cleanDecision, LearningRecord, RECORD_VERSION, recordLimits, type Decision, type Store } from '../src';
 
 const memory = (text: string | null = null): Store & { text: string | null } => ({ text, read() { return this.text; }, write(t) { this.text = t; } });
 const one = (over: Partial<Decision> = {}): Decision => ({ about: 'line-width', of: 'p-1', when: 1000, app: '1.0.0', situation: { kind: 'photo', sizeMm: 65 }, usual: 1, proposed: 1, kept: 1.4, ...over });
@@ -89,7 +89,7 @@ describe('the record of decisions', () => {
   });
 
   it('leaves the record of a newer app alone, except to forget all of it', () => {
-    const text = JSON.stringify({ version: 2, on: true, decisions: [one()], more: 1 }), s = memory(text), r = new LearningRecord(s);
+    const text = JSON.stringify({ version: RECORD_VERSION + 1, on: true, decisions: [one()], more: 1 }), s = memory(text), r = new LearningRecord(s);
     expect([r.on, r.decisions().length, r.keep(one()), r.setOn(false), r.forget('line-width'), s.text]).toEqual([false, 0, false, false, false, text]);
     r.forget();
     expect(r.on).toBe(true);

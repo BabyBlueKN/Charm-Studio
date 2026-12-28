@@ -20,7 +20,7 @@ export async function paintParts(keys: readonly string[], ask: PaintAsk, spool: 
   const hand = { ...settled.hand };
   let said: 'done' | 'same' | 'missed' = 'missed';
   for (const key of keys) {
-    const r = (await askModel((a) => a.paintPut(key, ask, spool && plain(spool), from))) as HandPaint | 'same' | 'missed';
+    const r = await askModel((a) => a.paintPut(key, ask, spool && plain(spool), from) as Promise<HandPaint | 'same' | 'missed'>);
     if (typeof r === 'string') { if (said !== 'done') said = r; } else { hand[key] = r; said = 'done'; }
   }
   const s = useModel.getState();

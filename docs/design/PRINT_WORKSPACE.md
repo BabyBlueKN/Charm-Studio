@@ -4,6 +4,46 @@ Owner, 2026-12-23: "the prepare print feature [...] should be where I configure 
 
 **Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
 
+## What the tab is to do by itself (list of 2026-12-26)
+
+The person brings a figure in parts or a cookie design, and the tab prepares the print. **No line below has been proven by a print** unless it says so.
+
+| Goal | Built | Open |
+|---|---|---|
+| **Two printers.** Which part goes on which, both ready at about the same time | "Two printers" (`TwoPrinters.tsx`, `packages/bambu3mf/src/share.ts`): each part is worked out on both, by time, room for colours and size; one click moves a part; one button saves both files, the plates of both are shown; one project for each printer | Times are ours, not the slicer's. Only for figures, not for cookie designs |
+| **What goes where.** Which slot of the AMS holds which colour, from the own inventory | `GoesWhere.tsx`, `load.ts`: the numbers of the saved file; on an X2D the colour that saves the most flushing hangs outside, on the second nozzle | More than one AMS; cookie designs leave the nozzle to Bambu Studio |
+| **One object after another** where it saves flushing | Was there; our own support can now be printed that way too | Which order is best is shown, not chosen by itself |
+| **It stays on the plate.** Height against the width under the weight for every part, support included | "Will it hold on the plate?" (`hold.ts`, `HoldCheck.tsx`): said once beside Save, with one button for a brim or a joined foot; after slicing, whether the ring round a part is really there (`lookFor.ts`, "ring") | The limits come from **one** print that failed, and careful guesses |
+| **Every piece stands on the plate** | Checked for each file we make; it is not saved otherwise | |
+| **Own support under hidden faces**, never against one that shows | `cradle.ts`, `OwnSupport.tsx`, see below | Off until chosen, for each part or all at once |
+| **Layers that follow the shape** | "Layers follow the shape" (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
+| **Smoother faces over the slicer's support** | "Lines under the part": apart, close, closed | Which is best with which filament |
+| **Support that touches in another material** | "Contact layers" (`touchFilament.ts`, `SupportContact.tsx`), offered with such a roll at home: PETG under PLA or the other way round, no gap. With the same material a gap is always kept | No print yet. On one nozzle: is enough flushed to keep the two apart? Not for designs, nor for parts printed one after another |
+| **Parts turned for the best surface** | The 3D Splitter's ways to lie | Together with the choice of printer: no |
+| **Hidden faces cost no colour changes** | `hiddenColour.ts`: they take a colour that shows at their height, and no darker one near a lighter skin. Sliced: up to 17 of 38 changes less on one part, nothing on others | A large hidden face in few triangles spans many heights and stays as it is. No print yet |
+| **A purge piece of use** | Was there (slice 9) | |
+
+### Support of our own from the Print tab (`cradle.ts`)
+
+- **Where:** solid from the plate up to 0.2 mm below hidden faces that hang. In space it stays 0.35 mm from everything that shows. Thin necks of 1 mm hold the part and snap off.
+- **A part that would hold badly by itself** stands on its support alone, 2 mm above the plate, if the necks can carry its weight; else on both.
+- **Where skin that shows is in the way below** a buttress leans in from the plate beside the part.
+- **Always** a joined foot 1.2 mm thick (0.4 mm where it also joins the part) and a brim of 6 mm without a gap. The rule of first layer against height is asked of part, support and foot together.
+- **A face that shows is touched only when the part would tip over without it:** at most four posts, as few as carry the weight, 2 mm from where two colours meet. They end 0.25 mm below the face, and a tip crosses that. The tips only touch (next section). They never count as holding: the page says that the part may let go early.
+- **What is left** hanging goes to Bambu Studio's support, which is kept off what the cradle holds. The page says so.
+
+**Open:** cradles shaped by hand (tried outside the app, not printed either) hold more than these in places; a face or an eye is only kept clear by its colour border and by using few posts, the tab does not know what a face is; the first way up is not changed to avoid a post.
+
+### What a real print of a figure showed (2026-12-26, 10 cm, 0.12 mm layers, A1 and X2D)
+
+| Seen | In the tab now | Open |
+|---|---|---|
+| Two colours in stripes 2 mm wide on a wall, a change of filament in every layer: holes and blobs, although each change went through a purge piece | `tinyColour.ts`: says so for a colour whose stretches in a layer are mostly under 3 mm, over 2 mm of height or more, and advises parts of their own, pressed in | A button that cuts them out. Whether 3 mm is the right limit |
+| Support under flowers 9 mm wide (gap 0.12 mm, layers 0.15 mm) was very hard to take off | Our own support is not offered for a piece up to 10 mm wide with a flat side; without one, the page says that it is hard to take off, and "all" leaves it out | Giving such pieces a flat back is a matter for the 3D Splitter |
+| Lines from support on the back of hair and head | "Lines under the part"; support kept to hidden faces | Which spacing is best: needs a print |
+| Edges of hair that began in the air became loops | After slicing, "Starts in the air" finds them | Counting such starts on faces that show **before** slicing, and choosing the way up by it |
+| Small parts pressed in (eyebrows, mouth) held without glue | | The gap that did it could be kept as the usual one for small parts |
+
 ## What there is today
 
 | Wish | Today | Where | What it lacks |
@@ -51,7 +91,7 @@ Cookie parts are left out: the standard says how they lie.
 
 **Support.** Ours where we have one, Bambu Studio's, or none.
 
-**The other settings** are below these, reached by scrolling and never behind a fold (owner, 2026-12-24): see "The settings".
+**The other settings** are below these, reached by scrolling and not behind a fold (owner, 2026-12-24), except two: "More about support", closed, which says how many were changed, and "Before you print", closed once it was read: see "The settings".
 
 **Show the layers** is the main button.
 
@@ -338,6 +378,45 @@ Found on the way and put right: our own support, which is a part to the slicer, 
 **Time:** on top of reading 0.1 to 0.4 s for a cookie set (up to 144,000 lines) and 1.8 to 2.8 s for the largest plate of a figure (1,000,000 to 1,430,000 lines; up to 4.2 s while other work ran), all in the worker.
 
 **Not covered:** support that stands on the skin of a part (only what lies on support is looked at); how hard the slicer's support holds; parts of a design whose skin is not known; the name of a part where its outline does not match the page's; curling, warping and stringing.
+
+## Supports that leave no marks (2026-12-24)
+
+Owner's wish of 2026-12-24, after a video. **Nothing here is called mark-free: no print of ours has shown it.** The aim is fewer marks and a clean mating face.
+
+**What our supports do today.** Two kinds of contact, both on hidden cut faces where there are enough of them (else on the underside, and the page says so): thin walls that end one empty layer below the part (0.2 mm; 0.4 mm for PETG), and small necks that are one with the part, 0.8 mm at the face (0.7 for PETG), 0.4 mm into it, some 8 mm from each other, with 0.5 mm of air beside them. The necks break off and leave stumps. That is out of sight, but a stump on a cut face can keep two parts from closing.
+
+| Idea | One nozzle, one material on an A1? | Costs | How sure, and from where |
+|---|---|---|---|
+| **The support is an object by itself that only touches.** The necks end at the face. The slicer then closes the outline of each, instead of drawing one line through both, so no thread of plastic runs from part to support | Yes, 0.4 mm. With 0.2 mm not looked at | No grams, no change of filament. It may let go too early | Shown in print in the video [1]: two parts side by side, PLA with carbon fibre on an H2S; with necks a row of marks, without them hardly to be seen and not to be felt. In an earlier test the support stayed on the plate, so it hardly held. We measured in the G-code that the lines do what is said (below) |
+| **A shorter way across to the part:** 0.25 mm instead of 0.5 mm, so that the short piece in the air does not sag | Yes | Nothing | The same video, by feel; no comparison there. Ours is 0.5 mm and stays until a print shows sagging |
+| **One empty layer below a flat underside** | Yes: we do it. Bambu Studio has 0.2 mm at 0.2 mm layers and 0.1 mm with the 0.2 mm nozzle | A rougher underside than a closed one | The settings that come with Bambu Studio; they round to whole layers in Orca [2] |
+| **A layer between in another material, without any gap:** PETG under PLA or the other way round, or a support filament | Needs a second filament and an AMS | Few changes under a flat face: about 8 min and 2 to 3 g on one nozzle; under a round one a third more time up to three times as much [3] | Well known, and Orca means a gap of 0 for such materials [2]. PETG has to be dry, and the two can lock into each other at upright faces; the author of [3] got nothing better from blocks they drew themselves |
+| **Smoothing the top of the support** (a setting of the slicer) | Yes, for the slicer's own support | Time | Only that the setting is there; no comparison found |
+
+[1] Clough42, "Without a Trace", youtube.com/watch?v=1Zocl7n98xY: chapters, description and the whole transcript read, the picture not seen; the method is also described at hackaday.com/2026/01/22/touchless-support-leaves-no-mark. [2] OrcaSlicer wiki, support_settings_advanced. [3] core-electronics.com.au, "How to get cleaner 3D print supports with PLA and PETG". Bambu's own wiki could not be read by us.
+
+**Built (2026-12-24), off unless chosen:** "Our support holds by": Small necks, or Touching only. The support is the same shape as before, ending exactly at the face; it goes into the project as an object of its own beside the part (`OrderPart.beside` in `packages/bambu3mf`, `apps/web/src/print/HoldTouch.tsx`). The foot within 3 mm of the spot where the part stands on the plate stays one with it (`packages/mesh/src/looseHold.ts`): that spot is often thinner than a line, and as two objects their lines ran across each other there, for which Bambu Studio refused 2 of 6 real parts. With the foot all six are sliced, with the same grams and minutes as with necks (within 0.4 g and 2 minutes). Where the two cannot be told apart cleanly, a part keeps its necks. With parts printed one after another it was not possible at first, as two objects cannot touch there; see 2026-12-26 below. Whether a part stands is worked out with necks that hold; for Touching only that is not known, and the page says so. The choice is not kept with the split.
+
+**Test piece** (`tools/bambu/contact-test.ts`, `packages/mesh/src/contactPiece.ts`; about 23 g and 71 minutes on an A1): plain blocks with a letter, four with a slope of 45° and three with a flat underside.
+
+| | Contact | In the G-code of Bambu Studio 02.09.02.65, 0.2 mm, PLA |
+|---|---|---|
+| A slope | necks, as today | a line runs through from part to support in all 32 layers of its 8 necks |
+| B slope | touching only | in none; the edges of the lines meet, 0.00 mm apart |
+| G slope (new) | touching only, 0.25 mm across | in none; the edges of the lines meet |
+| C slope | touching, pressed 0.1 mm into the part | in none; the lines overlap by 0.10 mm |
+| D flat | necks and an empty layer, as today | 0.20 mm empty above the walls, none above the necks |
+| E flat | the same, but the necks are not one with the part | the same heights as D |
+| F flat | an empty layer only | 0.20 mm empty everywhere |
+
+*What to look for:* does each support stay on until the end; how it comes off (by itself, by hand, with a tool); then marks on the slope and the underside, by eye and with a fingernail, A against B and C, D against E and F. B holds and is cleaner than A: it can become the usual way for braces. B lets go and C does not: C. Both let go: necks stay. The video prints the part before the support in each layer; here Bambu Studio printed the support first, and which comes first cannot be chosen, so that is part of the test. The blocks stand by themselves, so whether a contact keeps a leaning part from falling is not tested by them.
+
+**2026-12-26, owner's word: where a support has to touch a face that shows, it only touches, by itself.** "Only touch faces that show" is on; the choice for hidden faces stays small necks.
+- **In both print orders.** For parts printed one after another the support is a volume of the same object with another number of walls (3 in place of 2). Bambu Studio then draws the outline of each by itself. Looked at in the G-code (`contact-test.ts --check`, and `--turn` for one after another), at 8 necks on a slope: a line runs through from part to support in 32 of 32 layers with necks as before, in **0 of 32** where it only touches, in both orders. Likewise 0 on the round underside of a ball and on a real leaning part, in both orders. In one object the part was also printed before its support in each of these layers, as in the video.
+- **A shorter way across, 0.25 mm:** for the posts of `cradle.ts`, and block G of the test piece. The braces and props of the 3D Splitter keep 0.5 mm.
+- **The test piece** now has seven blocks: G is B with the shorter way. 23 g and 71 minutes. It is saved from the Print tab ("Save a test piece").
+
+**Not built:** another material between (two filaments for our supports, and the slicer's own setting does it for its supports).
 
 ## Proof of the layers (2026-12-23)
 

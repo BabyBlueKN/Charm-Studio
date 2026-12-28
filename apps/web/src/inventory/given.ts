@@ -1,7 +1,7 @@
 /** What someone gives to put on the list, as rows to check first (W-71): a pasted order or list, a CSV, or the list saved by an older version. */
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { norm, readList, rollsIn, LIST_MAX } from '../printing/readList';
-import { FILAMENTS, NEW_FILAMENT, type Filament } from './filaments';
+import { AMOUNT, centsOf, FILAMENTS, NEW_FILAMENT, samePrice, type Filament } from './filaments';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText, readTable, badLines, type BadLine } from './table';
 
@@ -17,6 +17,8 @@ export interface Given {
   /** A price that stood there without saying whether it is for one roll or for all. Until that is answered the row has none. */
   cost?: string;
   answer?: 'one' | 'all';
+  /** What all rolls cost together, when that is known: it stays when the number of rolls is put right. */
+  total?: string;
   /** It is added. */
   on: boolean;
   /** The piece of the picture it was read from, as an address to show. */
@@ -28,9 +30,25 @@ export interface Given {
 export interface Reading { rows: Given[]; bad: BadLine[]; stock: boolean; /** What could not be read at all, in words. */ notes?: string[]; /** Read from pictures: what stands for this order. */ mark?: string }
 
 /** The price of all rolls as that of one, written the same way. */
-export const eachOf = (price: string, rolls: number): string => price.replace(/\d+[.,]\d{2}/, (s) => (Math.round((100 * Number(s.replace(',', '.'))) / rolls) / 100).toFixed(2).replace('.', s.includes(',') ? ',' : '.'));
+export const eachOf = (price: string, rolls: number): string => price.replace(AMOUNT, (s) => (Math.round(centsOf(s)! / rolls) / 100).toFixed(2).replace('.', /,\d{1,2}$/.test(s) ? ',' : '.'));
+/** What stood beside a filament about its price. */
+type Paid = Pick<Given, 'cost' | 'answer' | 'total'>;
 /** What one roll cost, as far as it is known. For a single roll there is nothing to ask. */
-export const priceOf = (r: { cost: string; answer?: Given['answer'] }, rolls: number): string => (rolls < 2 || r.answer === 'one' ? r.cost : r.answer === 'all' ? eachOf(r.cost, rolls) : '');
+export const priceOf = (r: Paid, rolls: number): string => {
+  const all = r.total ?? (r.answer === 'all' ? r.cost : undefined);
+  return rolls < 2 ? r.total ?? r.cost ?? '' : all !== undefined ? eachOf(all, rolls) : r.answer === 'one' ? r.cost ?? '' : '';
+};
+/** Another number of rolls makes another price of one. A price that is written by hand is the answer. */
+export const priced = (r: Paid & { item: Filament }, item: Filament): Paid & { item: Filament } =>
+  item.price !== r.item.price ? { item, cost: undefined, answer: undefined, total: undefined } : r.cost === undefined && r.total === undefined ? { item } : { item: { ...item, price: priceOf(r, item.rolls) } };
+
+/** What one roll can have cost: two prices when it is open whether one stands for one roll or for all. None: nothing stood there. */
+export function canCost({ item, cost, total }: Paid & { item: Filament }): { price: string; /** Worked out, so the last cent can differ. */ about: boolean }[] {
+  if (total !== undefined || cost === undefined) { const price = total === undefined ? item.price : priceOf({ total }, item.rolls); return price ? [{ price, about: total !== undefined && item.rolls > 1 }] : []; }
+  return [{ price: cost, about: false }, ...(item.rolls > 1 ? [{ price: eachOf(cost, item.rolls), about: true }] : [])];
+}
+/** Those of `a` that `b` allows as well. The sign of the money counts only when both have one. */
+export const bothCost = (a: ReturnType<typeof canCost>, b: ReturnType<typeof canCost>): ReturnType<typeof canCost> => a.filter((x) => b.some((y) => samePrice(x.price, y.price, x.about || y.about ? 1 : 0)));
 
 export function readGiven(text: string, cat: BambuCatalog): Reading | { problem: string } {
   if (text.length > LIST_MAX) return { problem: 'This is too long to be a list of filaments.' };

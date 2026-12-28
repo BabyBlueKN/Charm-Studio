@@ -5,7 +5,7 @@ import { goToTab } from '../ui/AppTabs';
 /** What the filaments show: the list, or one of the ways to add to it. */
 export type View = 'list' | 'picture' | 'assistant' | 'text' | 'catalogue' | 'free';
 /** What was just done, and how to take it back. It stands in the line over the list, where it covers nothing. */
-export interface Done { text: string; undo: () => void }
+export interface Done { text: string; /** False: it did not work, so it is still offered. */ undo: () => Promise<boolean> }
 export const useInventory = create<{ onPhone: boolean; view: View; done: Done | null }>(() => ({ onPhone: false, view: 'list', done: null }));
 /** Long enough to read it and to reach Undo (ms). */
 const DONE_MS = 20_000;

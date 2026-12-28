@@ -111,18 +111,22 @@ for (const [theme, width] of [['light', 1280], ['dark', 768], ['dark', 390]] as 
 });
 
 test('a reader that never answers is stopped, and nothing of it goes on', async ({ page, browser }) => {
+  // Also the workers of a worker, which the page itself does not list.
+  const all = await browser.newBrowserCDPSession(), running = async () => (await all.send('Target.getTargets')).targetInfos.filter((t) => t.type === 'worker' && /picture\.worker|worker\.min/.test(t.url)).map((t) => t.url);
   await page.goto('/');
   await id(page, 'tab-inventory').click();
-  // The letters never come.
-  await page.route(/traineddata/, () => new Promise(() => undefined));
+  // The letters never come: the reader asks for them with this mark.
+  await page.context().route(/[?]of=/, () => new Promise(() => undefined));
   await id(page, 'stock-add').click();
   await id(page, 'add-picture').click();
-  const p = ORDER_PICTURES[2]!, pictures = () => page.workers().filter((w) => /picture|tesseract|worker\.min/.test(w.url())), asked = page.waitForRequest(/traineddata/);
+  const p = ORDER_PICTURES[2]!, asked = page.context().waitForEvent('request', (r) => r.url().includes('?of='));
   await id(page, 'picture-file').setInputFiles({ name: file(p), mimeType: 'image/png', buffer: await drawPicture(browser, p) });
   await asked;
-  expect(pictures().length).toBeGreaterThan(0);
+  const seen = await running();
+  console.log('running while it starts:', seen);
+  expect(seen.length).toBeGreaterThan(0);
   await id(page, 'picture-stop').click();
-  await expect.poll(() => pictures().length).toBe(0);
+  await expect.poll(running).toEqual([]);
   await expect(id(page, 'picture-choose')).toBeVisible();
 });
 
@@ -142,6 +146,10 @@ test('whose price it is, is asked beside a row that stays ticked', async ({ page
   await expect(row.getByTestId('price-all')).toHaveAttribute('aria-pressed', 'true');
   await expect(row.getByTestId('stock-price')).toHaveValue('$12.00');
   if (OUT) await page.screenshot({ path: `${OUT}/price-answered.png` });
+  // The sum of the line stays what it is when the number of rolls is put right.
+  // The row's own button; the fields below have one more for narrow windows, which is not shown here.
+  await row.getByTestId('rolls-more').first().click();
+  await expect(row.getByTestId('stock-price')).toHaveValue('$8.00');
   await row.getByTestId('price-one').click();
   await expect(row.getByTestId('stock-price')).toHaveValue('$23.99');
 });

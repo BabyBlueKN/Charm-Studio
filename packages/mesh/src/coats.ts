@@ -13,7 +13,7 @@ export interface Coat { on?: string }
 export interface CoatPaint<C extends Coat = Coat> { triangles: number; coats: C[] }
 
 /** One coat for the whole part, over all that was on it. The one way to give a part one colour. */
-export const coatWhole = <C extends Coat>(triangles: number, coat: Omit<C, 'on'>): CoatPaint<C> => ({ triangles, coats: [coat as C] });
+export const coatWhole = <C extends Coat>(triangles: number, coat: C): CoatPaint<C> => ({ triangles, coats: [coat] });
 export const bareCoats = (p: CoatPaint | undefined): boolean => !p?.coats.length;
 
 /** Which coat each triangle has, from 1; 0 for none. Null when it is not for a part with so many triangles, or cannot be read. */

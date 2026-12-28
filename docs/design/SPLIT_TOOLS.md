@@ -103,3 +103,25 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - Someone who has never seen it can say from a picture of each step what to press next. At most about seven choices in view.
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
+
+## Go over the parts (2026-12-26)
+
+Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
+
+- Engine: `packages/mesh/src/planFix.ts` (who has which triangle, give, take, brush, edge by mm, line, stray bits, `settle`), `rejoin.ts` (the body as it was, less what the cuts that stay took). Worker side: `apps/web/src/split/planFixJob.ts`. Sizes: `splitterDefaults.planFix`.
+- Screen: `walk.ts` and `WalkPanel.tsx`. The plan keeps its own steps back and forth (`PlanState.back`, `forth`).
+- A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
+- After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
+- The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
+
+## Paint with filaments (2026-12-27)
+
+What the model prints in, chosen and seen in one place (`PaintPanel.tsx`), before and after a split.
+
+- **Paint is no cut.** What is chosen and painted is kept beside the cuts (`handPaint.ts`, `recipe.paint`), so nothing is cut again for it. Each change is a step of Undo. A design without paint is written as before.
+- **By hand** is a layer over the colours of the file (`packages/mesh/src/coats.ts`): for each part the filament of each triangle, packed. A part that has none of its own takes it from what it was cut from, by the triangle of the file and the place. A face made by a cut gets the filament the part has most of.
+- **One function gives a part a filament**: `setPartColour` in `partColour.ts`. Other tools use it instead of one of their own.
+- **One plan** (`useInkPlan`, `planInks`): the panel, the Print tab, the sheet and the file read the same one. The view asks the worker with the same function as the file (`printsIn`), so what is seen is what is saved, triangle by triangle.
+- **Matching** is by CIEDE2000, in words for people (`likeness` in `spools.ts`). The limits are in `splitterDefaults.filaments.paint`. Without the choice "Prefer Bambu" the nearest wins; with it a Bambu filament does, unless another is nearer by `muchCloser`, which is then shown beside it.
+- **Grams** come from the same estimate as on the Print page, once the model is painted and a printer is chosen. Until then no grams are said.
+- Colours on a screen differ a little from plastic; the "?" says so. No match was compared with a printed piece yet.

@@ -22,9 +22,9 @@ import { canChoose, rowOf, type Ref } from './known';
 import { tell, useInventory, type View } from './open';
 import { kilos, spoken, StockName, words } from './parts';
 import { forgetAdded, noteAdded } from './readBefore';
-import { Done, WaitingAll } from './SavedPrints';
+import { Done, putBack, WaitingAll } from './SavedPrints';
 import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
-import { addRows, removeRow, setLefts, setRow, takeList, useStock, type Change, type Row, type Undo } from './stock';
+import { addRows, removeRow, setLefts, setRow, takeList, useStock, type Change, type Row } from './stock';
 import { writeTable } from './table';
 import { WithAssistant } from './WithAssistant';
 
@@ -32,13 +32,7 @@ const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').to
 /** PLA is always on top (owner, 2026-12-24). */
 const ease = (f: Filament): number => { const m = f.material || f.product; return /^PLA\+?$/i.test(m) ? 0 : /^PLA\b/i.test(m) ? 1 : /^PETG$/i.test(m) ? 2 : 3; };
 const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour, undefined, { numeric: true }) || (a.key < b.key ? -1 : 1);
-const kept = (r: Pick<Change, 'kept' | 'why'>): void => { if (!r.kept) toast(r.why ?? 'This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
-/** What was changed since stays as it is, and that is said. */
-const putBack = async (undo: Undo): Promise<void> => {
-  const r = await undo();
-  kept(r);
-  if (r.skipped && !r.why) toast(`${words(r.skipped, 'filament')} changed since then and ${r.skipped === 1 ? 'stays as it is' : 'stay as they are'}.`, 'info', 8000);
-};
+const kept = (r: Pick<Change, 'why'>): void => { if (r.why) toast(r.why, 'warning', 8000); };
 const show = (view: View): void => useInventory.setState({ view });
 const NONE: readonly File[] = [];
 
@@ -86,7 +80,7 @@ export function FilamentsPage() {
     };
     if (r.why) return { why: r.why };
     kept(r);
-    tell({ text: `${words(rows.length, 'filament')} changed.`, undo: () => void putBack(r.undo) });
+    tell({ text: `${words(rows.length, 'filament')} changed.`, undo: () => putBack(r.undo) });
     back();
     return null;
   };
@@ -96,7 +90,7 @@ export function FilamentsPage() {
     if (r.why) return { why: r.why };
     useOwned.setState({ mine: true });
     kept(r);
-    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => { void putBack(r.undo); if (mark) forgetAdded(mark); } });
+    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: async () => { const did = await putBack(r.undo); if (did && mark) forgetAdded(mark); return did; } });
     if (mark) noteAdded(mark);
     back();
     return null;
@@ -162,7 +156,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     kept(done);
     if (done.why) return;
     setOpen(null);
-    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => void putBack(done.undo) });
+    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => putBack(done.undo) });
   };
   const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + gramsLeft(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
@@ -178,11 +172,14 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     ]} />
   );
   const input = <input ref={file} type="file" hidden accept=".csv,.txt,.tsv,.json,text/csv,text/plain" data-testid="stock-file" onChange={(e) => { onOpen(e.target.files?.[0]); e.target.value = ''; }} />;
-  const back = useStock((s) => s.back), over = useStock((s) => s.over), faults = <>{over && <Problem severity="warning" testId="stock-over" message={over} />}{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
+  const ready = useStock((s) => s.ready), off = useStock((s) => s.off), back = useStock((s) => s.back), over = useStock((s) => s.over), faults = <>{off && <Problem severity="warning" testId="stock-off" message={off} />}{over && <Problem severity="warning" testId="stock-over" message={over} />}{back && <Problem severity="warning" testId="stock-back-again" message={back} />}{bad.length > 0 && (
     <Problem severity="warning" testId="stock-bad" message={`${words(bad.length, 'line')} of Filaments.csv cannot be read and ${bad.length === 1 ? 'is' : 'are'} left as ${bad.length === 1 ? 'it is' : 'they are'}.`}>
       <ul>{bad.slice(0, 3).map((b) => <li key={b.line}>Line {b.line}: {b.why}</li>)}{bad.length > 3 && <li>And {bad.length - 3} more.</li>}</ul>
     </Problem>
   )}</>;
+  if (!ready) return <p className="hint" role="status">Loading your filaments…</p>;
+  // Not "No filaments yet": they may be there.
+  if (off && !rows.length) return faults;
   if (!rows.length) return (
     <div className="stock-none" data-testid="stock-none">
       <h2>No filaments yet</h2>

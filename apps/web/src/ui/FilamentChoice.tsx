@@ -37,9 +37,9 @@ function useSlot(ids: readonly NodeId[]) {
 
 function Chosen({ product, colour }: { product: FilamentProduct; colour: FilamentColour }) {
   const had = useOwned((s) => s.list.find((o) => o.productId === product.id && o.colour === colour.name)?.rolls ?? 0);
-  /** What was just chosen shows at once, while the list waits for its turn. */
+  /** What was just chosen shows at once, while the list is being stored. */
   const [want, setWant] = useState<number | null>(null), rolls = want ?? had;
-  const set = async (n: number) => { setWant(n); const r = await setRolls({ productId: product.id, colour: colour.name }, n).finally(() => setWant(null)); if (!r.kept) toast(r.why ?? 'This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
+  const set = async (n: number) => { setWant(n); const r = await setRolls({ productId: product.id, colour: colour.name }, n).finally(() => setWant(null)); if (r.why) toast(r.why, 'warning'); };
   // The list that is shown now stays, also when the first filament is marked.
   const mark = (on: boolean) => { useOwned.setState((s) => ({ mine: s.mine ?? s.list.length > 0 })); void set(on ? 1 : 0); };
   const note = product.vendorData?.notes[0];

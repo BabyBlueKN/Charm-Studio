@@ -6,7 +6,8 @@ import { gramsLeft } from './filaments';
 import type { Use, UsedSpool } from './needs';
 import { addRows, setRow, useStock } from './stock';
 import { rowOf } from './known';
-import { dropJob, jobsNow, levelFor, noteJob, plannedFor, plannedOf, printed, takeJobs, useWaiting } from './waiting';
+import { useApp } from '../state/app';
+import { dropJob, jobId, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
 
 vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -35,7 +36,7 @@ describe('saved prints that wait', () => {
     expect(left(one)).toEqual([1, 1000]);
     // What is in view does not count against itself.
     expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog).values()]).toEqual([110]);
-    expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog, 'design a').values()]).toEqual([20]);
+    expect([...plannedFor(useWaiting.getState().jobs, bambuCatalog, { subject: 'design a' }).values()]).toEqual([20]);
     expect(await printed('design a')).toMatchObject({ grams: 90, missing: [] });
     expect([left(one), useWaiting.getState().jobs.map((j) => j.key)]).toEqual([[1, 910], ['design b']]);
     // Tapped twice, or on two devices one after the other: once.
@@ -50,6 +51,29 @@ describe('saved prints that wait', () => {
     await half.undo();
     expect([left(one), left(two)]).toEqual([[1, 1000], [1, 520]]);
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']);
+  });
+  it('a figure for two printers waits once for each, and both count', async () => {
+    const N2S = { id: 'N2S', name: 'Bambu Lab A1' }, N6 = { id: 'N6', name: 'Bambu Lab X2D' }, saveFor = (printer: { id: string; name: string }, grams: number) => noteJob({ subject: 'model a', printer, name: 'Bunny', about: true, uses: [{ of: of(one), grams }] });
+    // One saved before the printers were told apart.
+    await save('model a', [use(one, 7)]);
+    const old = useWaiting.getState().jobs[0]!;
+    await saveFor(N2S, 30);
+    await saveFor(N6, 50);
+    const waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.item.name, j.item.uses[0]!.grams])), planned = (but: Parameters<typeof plannedFor>[2] = null) => [...plannedFor(useWaiting.getState().jobs, bambuCatalog, but).values()];
+    expect(waits()).toEqual({ Bunny: 7, 'Bunny, A1': 30, 'Bunny, X2D': 50 });
+    expect(planned()).toEqual([87]);
+    await saveFor(N2S, 35);
+    expect(waits()).toEqual({ Bunny: 7, 'Bunny, A1': 35, 'Bunny, X2D': 50 });
+    // Looking at the A1, only its own file is replaced by saving.
+    expect(planned({ subject: 'model a', printers: ['N2S'] })).toEqual([57]);
+    // Shared over both, all of it on one of them, and before a printer is chosen.
+    expect(planned({ subject: 'model a', printers: ['N2S', 'N6'] })).toEqual([7]);
+    expect(planned({ subject: 'model a', printers: ['N6'] })).toEqual([42]);
+    expect(planned({ subject: 'model a', printers: [] })).toEqual([92]);
+    expect([old.key, jobsNow().get('model a')?.item]).toEqual(['model a', old.item]);
+    expect(await printed(jobId('model a', 'N6'))).toMatchObject({ grams: 50 });
+    expect(await printed('model a')).toMatchObject({ grams: 7 });
+    expect(waits()).toEqual({ 'Bunny, A1': 35 });
   });
   it('takes one filament that is used twice off in one sum', async () => {
     await save('design a', [use(one, 0.4), use(one, 0.4)]);
@@ -76,7 +100,7 @@ describe('saved prints that wait', () => {
   });
   it('are the same on both devices: printed on one, gone on the other', async () => {
     const now = Date.now() + 60_000;
-    vi.useFakeTimers({ now });
+    vi.useFakeTimers({ now, toFake: ['Date'] });
     await save('design a', [use(one, 84)]);
     const phone = new Map(jobsNow());
     vi.setSystemTime(now + 100);
@@ -87,6 +111,36 @@ describe('saved prints that wait', () => {
     await takeJobs(new Map([['design a', { ...phone.get('design a')!, at: now + 200 }]]));
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']);
     vi.useRealTimers();
+  });
+  it('one that was saved before and is noted late changes nothing, also after the newer one was printed', async () => {
+    const job = (grams: number) => ({ subject: 'design a', name: 'Bunny', about: true, uses: [{ of: of(one), grams }] }), first = savedNow(), second = savedNow();
+    expect(await noteJob(job(20), undefined, second)).toBe(true);
+    expect(await noteJob(job(10), undefined, first)).toBe(false);
+    // Nor as one of its sides.
+    expect(await noteJob(job(10), 'stamps', first)).toBe(false);
+    expect(useWaiting.getState().jobs.map((j) => [j.key, j.item.uses[0]!.grams])).toEqual([['design a', 20]]);
+    await printed('design a');
+    expect(await noteJob(job(10), undefined, first)).toBe(false);
+    expect(useWaiting.getState().jobs).toEqual([]);
+    expect(await noteJob(job(30))).toBe(true);
+  });
+  it('that cannot be noted is said, with a way to try again that keeps its time', async () => {
+    const broken = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('no', 'QuotaExceededError'); });
+    await noteSaved({ subject: 'design a', name: 'Bunny', about: true, uses: [use(one, 10)] });
+    broken.mockRestore();
+    const said = useApp.getState().toasts.at(-1)!;
+    expect(said.text).toMatch(/Your file for Bunny is saved, but it is not noted as waiting/);
+    expect(useWaiting.getState().jobs).toEqual([]);
+    said.action!.run();
+    await vi.waitFor(() => expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']));
+  });
+  it('taking off and waiting no more are one: when it cannot be stored, neither happened', async () => {
+    await save('design a', [use(one, 100)]);
+    const broken = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('no', 'QuotaExceededError'); });
+    expect((await printed('design a'))!.why).toMatch(/Nothing was changed/);
+    expect((await dropJob('design a'))!.why).toMatch(/Nothing was changed/);
+    broken.mockRestore();
+    expect([left(one), useWaiting.getState().jobs.length]).toEqual([[1, 1000], 1]);
   });
   it('printed in two windows at once is taken off once', async () => {
     await save('design a', [use(one, 100)]);

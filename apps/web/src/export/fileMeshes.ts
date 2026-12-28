@@ -7,6 +7,7 @@ import { transformToMatrix, triangles, type MeshNode, type Project } from '@char
 import { paintStates, renumberPaint } from '@charm-studio/io';
 import type { FilePlan } from '@charm-studio/printopt';
 import { unpackMarks, type MarkKind } from '../state/marks';
+import { leftOfPainted, marksOnText } from './marksOnText';
 
 const ATTRIBUTE: Readonly<Record<MarkKind, string>> = { colour: 'paint_color', support: 'paint_supports', seam: 'paint_seam', fuzzy: 'paint_fuzzy_skin' };
 type Point = readonly [number, number, number];
@@ -31,10 +32,13 @@ function saved(project: Project, n: MeshNode, turn: readonly number[], shift: Po
     const p = turned(turn, [positions[i]! + shift[0], positions[i + 1]! + shift[1], positions[i + 2]! + shift[2]]);
     for (let d = 0; d < 3; d++) out[i + d] = round(p[d]! + place[d]!, positions[i + d]!);
   }
+  let left: ReturnType<typeof leftOfPainted> | undefined;
   const marks = new Map<string, Map<number, string>>(), within = new Set<number>(), said = n.filePrint!.marks;
   for (const kind of Object.keys(ATTRIBUTE) as MarkKind[]) {
     if (!said?.[kind] || (kind === 'colour' && !n.paint)) continue;
     let of = unpackMarks(kind, said[kind], indices.length / 3);
+    // Where letters are, the triangles are others than the painted ones.
+    if (n.texts) of = marksOnText(n, kind, of, left ??= leftOfPainted(n));
     if (kind === 'colour') {
       const to = [0, ...n.paint!.colours.map((c) => project.printing.filaments.findIndex((f) => f.id === c.filamentId) + 1)], known = new Map<string, string>();
       if (to.slice(1).some((k) => k < 1 || k > MOST_PAINTED)) throw Error(`Choose one of the first ${MOST_PAINTED} filaments for each colour on ${n.name}.`);

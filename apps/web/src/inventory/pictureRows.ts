@@ -7,13 +7,13 @@ import type { BambuCatalog, FilamentColour, FilamentProduct } from '@charm-studi
 import { inventoryDefaults } from '@charm-studio/defaults';
 import { makeIndex, norm } from '../printing/readList';
 import { ROLLS_MAX } from '../printing/ownedLimits';
-import { gramsOf, NEW_FILAMENT, type Filament } from './filaments';
-import { eachOf } from './given';
+import { centsOf, gramsOf, NEW_FILAMENT, type Filament } from './filaments';
+import { priceOf } from './given';
 import type { Box, Line, Word } from './lines';
 import { materialIn, plainCatalogue, rowOf } from './known';
 import { plainText } from './table';
 
-export interface PictureRow { item: Filament; /** The filament, its colour, rolls or weight are in doubt. */ unsure: string[]; /** Something to know that keeps nothing back. */ asks: string[]; /** A price that is for one roll or for all of them: the item has none then. */ cost?: string; /** All that was read for it, to cut out. */ box: Box; /** Its rolls were not seen; where they should stand, when a column says so. */ rollsAt?: Box | null }
+export interface PictureRow { item: Filament; /** The filament, its colour, rolls or weight are in doubt. */ unsure: string[]; /** Something to know that keeps nothing back. */ asks: string[]; /** A price that is for one roll or for all of them: the item has none then. */ cost?: string; /** What all rolls cost together, when the picture says so: the item has the price of one. */ total?: string; /** All that was read for it, to cut out. */ box: Box; /** Its rolls were not seen; where they should stand, when a column says so. */ rollsAt?: Box | null }
 export interface PictureRead { rows: PictureRow[]; bought: string; shop: string; order: string }
 
 interface Piece { words: Word[]; text: string; box: Box; high: number; mid: number; /** Its height on the page as if taken straight. */ y: number; slope: number }
@@ -41,6 +41,9 @@ export function rowsOfLines(lines: readonly Line[]): Row[] {
       // Lines and pictures are read as dashes and single signs that nobody wrote.
       const good = part.filter((w) => /[\p{L}\d]/u.test(w.text) || (/^[+×]$/.test(w.text) && part.length > 1));
       part = [];
+      // The small picture of a thing is read as a letter or two before its name, far higher than print: they would move where the name begins, and join two things.
+      const print = median(good.filter((w) => w.text.replace(/[^\p{L}\d]/gu, '').length > 2).map((w) => w.box[3] - w.box[1]));
+      while (print && good[0]!.text.length < 3 && good[0]!.box[3] - good[0]!.box[1] > 1.5 * print) good.shift();
       if (!good.length) return;
       const box = span(good.map((w) => w.box)), high = median(good.map((w) => w.box[3] - w.box[1]));
       pieces.push({ words: good, text: good.map((w) => w.text).join(' '), box, high, mid: (box[1] + box[3]) / 2, slope, wide: box[2] - box[0] });
@@ -89,7 +92,7 @@ const LABEL = /^(?:colou?r|couleur|farbe|size|style|variant|type|material|weight
 const OTHER = /\b(?:nozzles?|hot ?ends?|glue|dryer|drying box|dry box|plates?|sheets?|scraper|cutter|gift card|ams|extruder|stickers?|reusable spools?|desiccant|bearings?|belts?|magnets?|screws?|3d printer(?!s| filament))\b/iu;
 const PLAIN = /\b(?:3d (?:printer |printing )?filament|filaments?|consumables|1[.,]75 ?mm|2[.,]85 ?mm|(?:\d+(?:[.,]\d+)?|[lI]) ?(?:kgs?|g|lbs?)|(?:with|without) spool|refill|cardboard spool|spool|\+\/- ?[\d.]+ ?mm)\b/giu;
 const MATERIAL = /\b(?:pla|petg?|tpu|abs|asa|pa\d*|pc|pva|hips)\b/iu;
-const MONEY = /(?:([$€£§])\s?)?(\d{1,4}[.,]\d{2})(?![\d.,\p{L}]|\s(?:mm|kg|g|lbs?)\b)(?:\s?(€|£|usd|eur|gbp|cad|aud|chf)(?!\p{L}))?/giu;
+const MONEY = /(?:([$€£§])\s?)?(\d{1,3}(?:[.,]\d{3})+[.,]\d{2}|\d{1,4}[.,]\d{2})(?![\d.,\p{L}]|\s(?:mm|kg|g|lbs?)\b)(?:\s?(€|£|usd|eur|gbp|cad|aud|chf)(?!\p{L}))?/giu;
 
 /** A name as it may be read: spaces come and go, above all before a plus sign. */
 const loose = (name: string): RegExp => new RegExp(`(?<![\\p{L}\\d+])${norm(name).trim().replace(/[.+]/g, '\\$&').replace(/ /g, ' ?').replace(/\\\+/g, ' ?\\+')}(?![\\p{L}\\d]| ?\\+)`, 'u');
@@ -173,7 +176,7 @@ const orderIn = (rows: readonly Row[]): string => {
 interface Found { rows: Row[]; pieces: Piece[]; start: Piece | null }
 
 const hasMaterial = (s: string, cat: BambuCatalog): boolean => materialIn(s, cat) !== null;
-const moneyIn = (s: string): { text: string; n: number }[] => [...s.matchAll(MONEY)].filter((m) => s[m.index - 1] !== '-').map((m) => ({ text: `${m[1] ? (m[1] === '§' ? '$' : m[1]) : ''}${m[2]}${m[3] ? ` ${m[3]}` : ''}`, n: Number(m[2]!.replace(',', '.')) }));
+const moneyIn = (s: string): { text: string; n: number }[] => [...s.matchAll(MONEY)].filter((m) => s[m.index - 1] !== '-').map((m) => ({ text: `${m[1] ? (m[1] === '§' ? '$' : m[1]) : ''}${m[2]}${m[3] ? ` ${m[3]}` : ''}`, n: centsOf(m[2]!)! / 100 }));
 /** The name itself: before what every filament has ("1.75mm Filament 1KG, tough, for all printers"), when that names a material. */
 const nameOf = (head: string, cat: BambuCatalog): string => {
   const first = [...head.matchAll(PLAIN)].map((m) => m.index).find((at) => hasMaterial(head.slice(0, at), cat));
@@ -193,7 +196,7 @@ const lostPoint = (pieces: readonly Piece[]): Piece[] => pieces.map((p) => {
   return pieces.some((o) => moneyIn(o.text).some((m) => { const k = m.n / n; return Math.round(k) >= 1 && k <= 20 && Math.abs(k - Math.round(k)) < 0.002; })) ? { ...p, text: n.toFixed(2) } : p;
 });
 const rollsSaid = (s: string): number | null => {
-  const m = /^(\d{1,2}) of:/iu.exec(s) ?? /^(\d{1,2}) ?[x×] ?(?=\p{L}{2})/iu.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?@/u.exec(s) ?? new RegExp(`(?<![\\p{L}])${QTY}\\W{0,3}(\\d{1,2})(?![\\d.,])`, 'iu').exec(s) ?? /^[x×»*]\s?(\d{1,2})$/iu.exec(s) ?? /^(\d{1,2})\s?[x×]$/iu.exec(s) ?? /^[-–—−]?\s?(\d{1,2})\s?\+$/u.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?[x×]\s?[$€£]?\d+[.,]\d\d/iu.exec(s) ?? /(?<![\d.,])(\d{1,2}) (?:rolls|spools)\b/iu.exec(s) ?? /(?<=\s)[x×]\s?(\d{1,2})$/iu.exec(s);
+  const m = /^(\d{1,2}) of:/iu.exec(s) ?? /^(\d{1,2}) ?[x×] ?(?=\p{L}{2})/iu.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?@/u.exec(s) ?? new RegExp(`(?<![\\p{L}])${QTY}\\W{0,3}(\\d{1,2})(?![\\d.,])`, 'iu').exec(s) ?? /^[x×»*]{1,2}\s?(\d{1,2})$/iu.exec(s) ?? /^(\d{1,2})\s?[x×]$/iu.exec(s) ?? /^[-–—−]?\s?(\d{1,2})\s?\+$/u.exec(s) ?? /(?<![\d.,])(\d{1,2})\s?[x×]\s?[$€£]?\d+[.,]\d\d/iu.exec(s) ?? /(?<![\d.,])(\d{1,2}) (?:rolls|spools)\b/iu.exec(s) ?? /(?<=\s)[x×]\s?(\d{1,2})$/iu.exec(s);
   const n = m ? Number(m[1]) : 0;
   return n > 0 && n <= ROLLS_MAX ? n : null;
 };
@@ -339,6 +342,10 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     const box = span(f.pieces.map((p) => p.box)), alone = f.pieces.filter((p) => /^[\dIl|]{1,2}$/.test(p.text) && p !== f.start), inColumn = alone.find((p) => under(p, heads.rolls));
     const told = f.pieces.map((p) => ({ p, n: rollsSaid(p.text) })).find((x) => x.n !== null) ?? (inColumn && { p: inColumn, n: Number(inColumn.text.replace(/[Il|]/g, '1')) || null }) ?? (!heads.rolls && alone.length === 1 && /^\d+$/.test(alone[0]!.text) ? { p: alone[0]!, n: Number(alone[0]!.text) || null } : undefined);
     if (told?.n) item.rolls = Math.min(told.n, ROLLS_MAX);
+    // The lines of two things taken for one: nothing of it is sure.
+    const counts = new Set(f.pieces.map((p) => rollsSaid(p.text)).filter((n) => n !== null)), colours = new Set(codes.map((h) => h.c.code));
+    if (counts.size > 1) unsure.push(`Two numbers of rolls stand beside it: ${[...counts].join(' and ')}. It could be two filaments.`);
+    else if (colours.size > 1) unsure.push(`Two numbers of colours stand beside it: ${[...colours].join(' and ')}. It could be two filaments.`);
     // The price of one roll beside the price of all of them says it too.
     const costs = [...new Set(f.pieces.flatMap((p) => moneyIn(p.text).map((m) => m.n)))].sort((a, b) => a - b), times = costs.length === 2 ? costs[1]! / costs[0]! : f.pieces.filter((p) => moneyIn(p.text).length).length === 2 && costs.length === 1 ? 1 : 0;
     const byPrice = !told?.n && times > 0 && times <= ROLLS_MAX && Math.abs(times - Math.round(times)) < 0.002 ? Math.round(times) : 0;
@@ -366,12 +373,13 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     if (p) {
       // The same filament in another colour costs as much for one roll.
       const alike = !unit && r.item.rolls > 1 && !eachPrices && read.some((o) => o.item !== r.item && o.item.product === r.item.product && o.item.brand === r.item.brand && o.item.rolls === 1 && o.prices.some((q) => Math.abs(q.n * r.item.rolls - p.n) < 0.02));
-      const ofAll = !unit && r.item.rolls > 1 && !eachPrices && (ofLine || lineTotals || alike);
-      if (ofAll) r.item.price = eachOf(p.text, r.item.rolls);
-      else if (unit || eachPrices || (r.item.rolls < 2 && r.rollsAt === undefined)) r.item.price = p.text;
-      else (r as PictureRow).cost = p.text;
+      // With single rolls only, both sums are the same and tell nothing: it is open again when the number of rolls is put right.
+      const each = unit || (eachPrices && (r.item.rolls > 1 || !lineTotals)), paid = each ? {} : ofLine || (lineTotals && !eachPrices) || alike ? { total: p.text } : { cost: p.text };
+      r.item.price = each ? p.text : r.rollsAt === undefined ? priceOf(paid, r.item.rolls) : '';
+      Object.assign(r, paid);
     }
-    else if (priced.length > read.length / 2) r.asks.push('No price could be read.');
+    // Beside others that have one: the line was not read well, and then its number of rolls may be wrong too.
+    else if (priced.length) r.unsure.push('No price could be read beside it. Check the number of rolls too.');
     out.push({ ...r, item: { ...r.item, bought, shop } });
   }
   return { rows: out, bought, shop, order };

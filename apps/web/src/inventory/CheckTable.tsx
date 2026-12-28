@@ -5,7 +5,7 @@ import { usePrinting } from '../printing/printing';
 import { Problem } from '../ui/Problem';
 import { Fields, GramsLeft, Rolls } from './Fields';
 import { FILAMENTS, gramsLeft, type Filament } from './filaments';
-import { priceOf, type Given, type Reading } from './given';
+import { priced, priceOf, type Given, type Reading } from './given';
 import { plainCatalogue, resolve } from './known';
 import { StockName, words } from './parts';
 import { wasAdded } from './readBefore';
@@ -19,8 +19,6 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
   const refs = useMemo(() => (cat ? resolve(rows.map((r) => ({ key: String(r.id), item: r.item })), cat, plainCatalogue(cat), true).refs : new Map()), [rows, cat]);
   const put = (id: number, change: Partial<Given>): void => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r)));
   const on = rows.filter((r) => r.on), ready = on.filter((r) => FILAMENTS.keyOf(r.item)), look = rows.filter((r) => r.unsure.length).length;
-  /** Another number of rolls makes another price of one; a price that is written by hand is the answer. */
-  const priced = (r: Given, item: Filament): Partial<Given> => (r.cost === undefined ? { item } : item.price !== r.item.price ? { item, cost: undefined, answer: undefined } : { item: { ...item, price: priceOf({ ...r, cost: r.cost }, item.rolls) } });
   const answer = (r: Given, answer: 'one' | 'all'): void => put(r.id, { answer, item: { ...r.item, price: priceOf({ cost: r.cost!, answer }, r.item.rolls) } });
   const busy = useRef(false);
   const add = async (): Promise<void> => {

@@ -82,7 +82,7 @@ Until it is switched on: send each cookie you want to keep to the computer on th
 
 ## The two lists: the filaments and My shapes
 
-Off unless `CHARM_DESIGNS_LISTS` is `on` beside the three settings of the designs. Then the same folder also has `Filaments.csv`, `filaments-times.json`, `saved-prints.json` and `my-shapes.json`. No other name is ever used, and nothing that a device sends is part of a path. The CSV is a normal table that Excel opens; how it is read and written is in [INVENTORY.md](INVENTORY.md). (Until 2026-12-24 the filaments were `my-filaments.json`. That file is taken over once and then stays in `deleted` for good.)
+Off unless `CHARM_DESIGNS_LISTS` is `on` beside the three settings of the designs. Then the same folder also has `Filaments.csv`, `filaments-times.json`, `saved-prints.json`, `my-shapes.json`, `my-fit-tests.json` and `what-i-learned.json` (LEARNING.md). No other name is ever used, and nothing that a device sends is part of a path. The CSV is a normal table that Excel opens; how it is read and written is in [INVENTORY.md](INVENTORY.md). (Until 2026-12-24 the filaments were `my-filaments.json`. That file is taken over once and then stays in `deleted` for good.)
 
 A design is one thing that is replaced as a whole. A list is many small things, so it is joined instead: a device sends only what it changed, and the server joins that with the file, one request after another. No device ever sends "the list", so none can overwrite it.
 
