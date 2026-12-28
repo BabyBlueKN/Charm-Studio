@@ -6,6 +6,7 @@ import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
+import { quickShown } from './quick';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
@@ -89,15 +90,22 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
   );
 }
 
+/** Close to one part, to put it right or to draw on it: then nothing else moves the view. */
+export const lookingClose = (): boolean => { const s = useModel.getState(); return !!(s.plan?.walk || s.dots); };
 /** What the walk needs of the 3D view: it turns to each part, and takes clicks or the brush. */
 export function useWalkView(view: RefObject<PartsView | null>): void {
   const id = useModel((s) => (s.plan?.edit ? undefined : s.plan?.walk)), part = useModel((s) => s.plan?.part), locked = useModel((s) => !!s.plan?.items.find((i) => i.id === s.plan!.walk)?.locked), { stops, at, way, add, brushMm, waiting, look, of } = useWalk(), on = !!id && !locked;
-  const doubt = stops[at]?.id === id ? stops[at]?.doubt : undefined, place = doubt?.key ?? id, known = !!look;
+  const doubt = stops[at]?.id === id ? stops[at]?.doubt : undefined, place = doubt?.key ?? id, known = !!look, apart = useModel((s) => !!quickShown(s)), drawn = useModel((s) => (s.dots?.plan?.index === -1 ? s.dots.plan.state.walk : undefined));
   useEffect(() => {
     if (!id || !part || !look || !of) return;
     const p = doubt ?? look.parts[of.findIndex((i) => i.id === id)];
-    if (p) view.current?.showSpot(part, p.at, p.way, p.radiusMm);
-  }, [place, part, known]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
+    if (p) view.current?.showSpot(quickShown(useModel.getState()) ? `quick ${id}` : part, p.at, p.way, p.radiusMm);
+  }, [place, part, known, apart]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
+  // A new part is drawn on the whole model: the view goes along to where the part looked at sits in it.
+  useEffect(() => {
+    const at = drawn && look?.parts[of?.findIndex((i) => i.id === drawn) ?? -1], whole = useModel.getState().dots?.plan?.state.part;
+    if (at && whole) view.current?.showSpot(whole, at.at, at.way, at.radiusMm);
+  }, [drawn]); // eslint-disable-line react-hooks/exhaustive-deps -- once, as it begins
   const clicks = on && way === 'click', brushes = on && way === 'brush';
   useEffect(() => {
     if (!clicks) return;

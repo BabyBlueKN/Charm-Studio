@@ -26,7 +26,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
 const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
-const { changeJoin, closeTool, goOn, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
+const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
 let data: ArrayBuffer;
@@ -364,4 +364,131 @@ describe('The cut is tried before Cut is pressed', () => {
       closeTool();
     }
   }, 120_000);
+});
+
+it('leaves the steps of an earlier check of a straight cut behind, so that what is shown is where the plane stands', async () => {
+  await open();
+  openTool('straight');
+  aim(WAYS.flat, 0.6);
+  await still();
+  goOn();
+  await until(() => tool().step === 'check');
+  await still();
+  changeJoin({ kind: 'none' });
+  await still();
+  cancelModel();
+  aim(WAYS.flat, 0.3);
+  await still();
+  goOn();
+  // Still being worked out: there is nothing to take back but the check itself.
+  expect([tool().step, tool().line, tool().cut]).toEqual(['check', null, null]);
+  undoModel();
+  expect(tool().step).toBe('choose');
+  await still();
+  goOn();
+  await until(() => tool().step === 'check' && !!tool().cut);
+  await still();
+  const { min, max } = model().now.parts[0]!, at = min[2] + 0.3 * (max[2] - min[2]);
+  for (const [, , z] of tool().line!) expect(z).toBeCloseTo(at, 1);
+  closeTool();
+});
+
+describe('The cut along a whole edge', () => {
+  const place = (x: number) => toolSpot('0', [x, -200, 11 + model().now.parts[0]!.min[2] + 28], [0, 1, 0]);
+  /** Answers `cutTry` with a refusal as long as `no` says so. */
+  const refuse = (no: () => boolean): (() => void) => {
+    const was = run.model['cutTry']!;
+    run.model['cutTry'] = (...args) => (no() ? { ok: false, message: 'Not this way.', stretch: null } : was(...args));
+    return () => { run.model['cutTry'] = was; };
+  };
+
+  it('takes two arms off at once, each with its own name, and Undo and Redo keep both; the connector switch ends the Redo', async () => {
+    await open();
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    // This figure is too plain for names to be found, so they are given here.
+    useCutTool.setState((t) => ({ picked: { ...t.picked!, areas: t.picked!.areas.map((q) => ({ ...q, name: q.at[0] > 0 ? 'Left arm' : 'Right arm' })) } }));
+    goOn();
+    expect([tool().step, !!tool().area, tool().cut]).toEqual(['check', true, null]);
+    holdArea(false);
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    const names = () => model().now.parts.map((p) => model().names[p.key]).filter(Boolean).sort();
+    expect([model().now.parts.length, tool().made!.others?.length, names()]).toEqual([3, 1, ['Left arm', 'Right arm']]);
+    // The name goes to the piece that was clicked: the arm to the right of the picture is the figure's left one.
+    const left = model().now.parts.find((p) => model().names[p.key] === 'Left arm')!;
+    expect(left.min[0]).toBeGreaterThan(0);
+    undoModel();
+    await until(() => tool().step === 'check' && !!tool().area);
+    expect(model().now.parts.length).toBe(1);
+    redoModel();
+    await until(() => tool().step === 'done');
+    expect([model().now.parts.length, names()]).toEqual([3, ['Left arm', 'Right arm']]);
+    // On to the next one and back: it still knows that two came off.
+    const { made } = tool();
+    goOn();
+    expect(tool().step).toBe('choose');
+    undoModel();
+    expect([tool().step, tool().made]).toEqual(['done', made]);
+    undoModel();
+    await until(() => tool().step === 'check' && !!tool().area);
+    expect(toolSteps(tool(), model()).forth).toBe(true);
+    holdArea(true);
+    expect(toolSteps(tool(), model()).forth).toBe(false);
+    closeTool();
+  });
+
+  it('leaves the steps of an earlier check behind', async () => {
+    await open();
+    await checkArm();
+    changeJoin({ kind: 'none' });
+    await still();
+    cancelModel();
+    expect(tool().step).toBe('choose');
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    await until(() => !!tool().area);
+    expect(toolSteps(tool(), model()).forth).toBe(false);
+    undoModel();
+    expect(tool().step).toBe('choose');
+    closeTool();
+  });
+
+  it('is offered where the line cannot be cut, and Undo goes back to the connector before; not where only that connector was refused', async () => {
+    await open();
+    await checkArm();
+    const kind = tool().join!.kind, other = kind === 'pin' ? 'peg' : 'pin';
+    let on = true;
+    const back = refuse(() => on);
+    try {
+      changeJoin({ kind: other });
+      await until(() => !!tool().area);
+      expect(tool().cut).toBeNull();
+      on = false;
+      undoModel();
+      await until(() => !tool().area && !!tool().cut && !tool().working);
+      expect(tool().join!.kind).toBe(kind);
+      // It was tried and can be made: from here on a refusal is about the connector.
+      await until(() => tool().tried);
+      on = true;
+      changeJoin({ kind: other });
+      await until(() => !!tool().problem);
+      expect([tool().area, tool().problem!.text]).toEqual([null, 'Not this way.']);
+    } finally { back(); }
+    closeTool();
+  });
+});
+
+it('gives no area for a line that the triangles of the part cannot follow, also where their long edges cross it', async () => {
+  const { Manifold: M } = await loadEngine(), g = M.cube([40, 40, 84], true).getMesh();
+  await open(plain, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
+  const { min, max } = model().now.parts[0]!, corners = [[max[0], min[1]], [max[0], max[1]], [min[0], max[1]], [min[0], min[1]]] as const;
+  for (const share of [0.2, 0.35, 0.5, 0.65, 0.8]) for (const wave of [0, 3]) {
+    const belt = corners.flatMap(([x, y], i) => { const [u, v] = corners[(i + 1) % 4]!; return Array.from({ length: 10 }, (_, k): Vec3 => [x + (k / 10) * (u - x), y + (k / 10) * (v - y), min[2] + share * (max[2] - min[2]) + wave * Math.sin((k * Math.PI) / 5)]); });
+    expect(await askModel((a) => a.areaInside('0', belt)), `${share} ${wave}`).toBeNull();
+  }
 });

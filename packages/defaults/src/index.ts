@@ -102,6 +102,12 @@ export const splitterDefaults = {
    */
   planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 } },
   /**
+   * The quick preview of a planned split: how the line between two parts is evened out by moving the points of the model along it, and how fine the
+   * skin is that closes a piece. Only looked at, never printed: `mostMm` keeps the line within a wall line of where the plan has it. `apart`: how far the pieces
+   * stand apart at first. `free`: pulled apart they lie free of each other: compared in cells of this share of the model, moved on in steps of that share, so many at most; `front`: the way the view looks at a model first.
+   */
+  planPieces: { rounds: 12, mostMm: 0.45, rows: 2, share: 0.08, leastMm: 0.8, stretch: 20, apart: 1, free: { cell: 0.02, step: 0.03, steps: 60, front: [0.28, -1, 0.22] as const }, crumb: 0.002 },
+  /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */
@@ -423,17 +429,23 @@ export const splitterDefaults = {
    * that cuts is `slabMm` thick; the seam may lie `nearMm` from the loop (as `curveCut.nearMm`).
    * The way in: clear for the height of the plug and `clearMm` more, `clearMostMm` at most, but for `clearShare` of the cut face;
    * where the way straight off the face is not, ways leaning from it by `tiltsDeg` are tried to `ways` sides.
+   * A line that crosses itself, seen along the way: a small ring in it, no longer than `tidyMm` or `tidyShare` of the line, whichever is
+   * more, and where its two strands lie within `tidyMm` of each other, is taken out; else the ways that lean by `untangleDeg` are tried.
    * Which of the two has the plug is chosen by the support both need, with the overhang of `wayUp`.
    * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
    */
-  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
+  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8, tidyMm: 3, tidyShare: 0.08, untangleDeg: [15, 30, 45, 60] as readonly number[] },
   /**
    * The splitting tools (Click a part, Draw around it) make the cut once before Cut is pressed, and refuse it where a piece would be
    * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
    * hair under the end of something cut a wafer of 0.005 mm off without a word. An inlay on a flat face is 0.6 mm (`loopPlug.slabMm`)
    * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
+   * `besideLineMm`: how wide a strip of skin beside a drawn line tells which side is inside, tried one after the other, mm: a wide one
+   * bears a line that is not exactly on an edge, a narrow one keeps to its own side of a thin rim.
+   * `edgeFromLineMm`: how far the edge of that skin may lie from the line, mm. It goes along whole triangles, so on a plain box it can be a
+   * whole side away. A line drawn by hand on a figure of 394,000 triangles lay 0.75 mm from it at most.
    */
-  cutTools: { leastThickMm: 0.4 },
+  cutTools: { leastThickMm: 0.4, besideLineMm: [1, 0.3], edgeFromLineMm: 3 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -574,7 +586,7 @@ export const splitterDefaults = {
    * faces and round the pegs is that of the other connectors or less, and no part has been put together yet.
    */
   pull: {
-    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
+    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, handWrong: 0.02, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
   heldBy: HELD_BY,

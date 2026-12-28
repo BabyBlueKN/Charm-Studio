@@ -1,6 +1,7 @@
 import { decorateSpool, type SpoolPattern } from './spool';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
 import { distanceFor, halfHeightAt } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -284,6 +285,7 @@ export class Viewport {
   /** The camera in use: with perspective, or flat (`setFlat`). */
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.depthCamera;
   readonly controls: OrbitControls;
+  private readonly stopLaying: () => void;
   readonly gizmo: TransformControls;
   private readonly pivot = new THREE.Object3D();
   private readonly objects = new THREE.Group();
@@ -427,6 +429,8 @@ export class Viewport {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.requestRender());
     this.controls.addEventListener('start', () => { this.turn = null; });
+    // The flat view zooms in even steps by itself.
+    this.stopLaying = beforeMoving(container, this.renderer.domElement, [1], (at) => this.layTurn(at));
 
     this.scene.add(this.pivot);
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
@@ -1737,6 +1741,20 @@ export class Viewport {
     return hit ? this.pickHit(hit) : null;
   }
 
+  /** The view turns round a point as deep as what is under the pointer, so that zooming and moving stay as quick from close by. */
+  private layTurn([x, y]: readonly [number, number]): void {
+    if (this.flat) return;
+    const camera = this.camera as THREE.PerspectiveCamera, meshes = this.targets(true, null, null).filter((m) => m.visible), box = new THREE.Box3();
+    for (const m of meshes) { m.updateWorldMatrix(true, false); const b = m.geometry.boundingBox; if (b) box.union(b.clone().applyMatrix4(m.matrixWorld)); }
+    turnRoundDepth(camera, this.controls, depthToTurn(camera, box, () => {
+      const el = this.renderer.domElement;
+      this.raycaster.setFromCamera(new THREE.Vector2((2 * x) / el.clientWidth - 1, 1 - (2 * y) / el.clientHeight), camera);
+      (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+      const hit = this.raycaster.intersectObjects(meshes, false)[0];
+      return hit ? depthOf(camera, hit.point) : Infinity;
+    }));
+  }
+
   /** Every surface along the view ray, nearest first, the far sides and undersides too. */
   pickAll(ev: { clientX: number; clientY: number }, only: string | null = null, except: string | null = null): PickHit[] {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
@@ -2106,6 +2124,7 @@ export class Viewport {
     window.removeEventListener('keydown', this.onGizmoKey, true);
     window.removeEventListener('keyup', this.onGizmoKey, true);
     this.gizmo.dispose();
+    this.stopLaying();
     this.controls.dispose();
     disposeObject(this.plate);
     disposeObject(this.overlays);

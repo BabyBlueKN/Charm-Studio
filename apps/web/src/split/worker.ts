@@ -21,6 +21,7 @@ import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { touchSizes, HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
@@ -100,7 +101,7 @@ export interface ChoiceData {
 export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
   | { grow: number; by: number } | { drop: number };
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
-export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** The flat back of an eye leans, for a smoother face: asked for by hand. */ slant?: true; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane }
+export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** The flat back of an eye leans, for a smoother face: asked for by hand. */ slant?: true; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane; /** Chosen by hand: all of it comes off (`ObjectStep.whole`). */ whole?: true }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
 export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number; /** The flat back of a small part: it sits in a shallow seat, or is glued on flat; that of an eye goes deep. */ flat?: 'seat' | 'glue' | 'deep'; /** Less deep than it was to be: the body has no more room. */ short?: boolean; /** The back leans by this, degrees. */ leanDeg?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
@@ -238,6 +239,8 @@ let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
 /** The parts as they were while they are made again at another size, until all of them are (`shelve`). */
 let shelf: { parts: Map<string, Mesh>; placed: TriMesh | null; found: typeof found } | null = null;
+/** The parts from before a plan is cut, until all of it is through (`holdParts`). */
+let heldParts: Map<string, Mesh> | null = null;
 /** The check before printing in mm, for the nozzle the projects are made for. */
 function checkSizes(): PartsCheckSizes {
   const { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
@@ -602,6 +605,11 @@ function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   return { min, max };
 }
 
+/** What the quick preview was last made of. */
+let quickHeld: QuickHeld | null = null;
+/** A piece of the quick preview: `key` is what the plan calls it. */
+export type QuickData = PartData & Omit<QuickRef, 'id'>;
+
 /** Models that were brushed: where their points were before, and how a place on them is found on the model as it was opened. */
 const brushed = new WeakMap<Mesh, { was: Float32Array; places: LookPlaces }>();
 /** For a part: of itself, or of the last one it comes from that was brushed. */
@@ -821,15 +829,15 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
  * something tiny that has no such way. `cleanup`: made as that one does.
  */
-function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { unseen, cutCrumbs: crumbs } = splitterDefaults, newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(!newest && { givesMm3: 0 }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
+function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, byHand = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
+  const { unseen, cutCrumbs: crumbs } = splitterDefaults, newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(!newest && { givesMm3: 0 }), ...(byHand && { mostWrong: usual.handWrong }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
   // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
   // 3: held between two sides of the rest, with the skin that nobody sees.
-  for (const how of mayWait === true ? [0] : !newest ? [0, 1] : mayWait === 'along' ? [0, 1, 3] : [0, 1, 2, 3]) for (const [i, line] of tries.entries()) {
+  for (const how of mayWait === true ? [0] : !newest || byHand ? [0, 1] : mayWait === 'along' ? [0, 1, 3] : [0, 1, 2, 3]) for (const [i, line] of tries.entries()) {
     const along = how > 0;
     if (how === 3 ? waits || !held || tiny || i > 0 : along && !loose[i]) continue;
     const wide = how === 3 ? withUnseen(line.mesh, line.on, unseen) : null, from = wide ? { mesh: line.mesh, on: wide } : line;
@@ -1001,6 +1009,7 @@ const api = {
     dropCutter();
     objects = null;
     parts.clear();
+    heldParts = null;
     touchPaint = null;
     placed = { positions: place(file.positions, { scale, turns }), indices: file.indices };
     parts.set('0', connect(placed));
@@ -1181,7 +1190,7 @@ const api = {
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way.
-    const pulled = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg') ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow) : null, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
+    const pulled = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg') ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, grow, clean.whole) : null, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.
     if (pulled && !pulled.clean.connectors.length) {
       const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
@@ -1637,6 +1646,14 @@ const api = {
   forget(keys: string[]): void {
     for (const k of keys) parts.delete(k);
   },
+  /** What there is now stays, whatever takes its names, until `letParts`: `back` makes it the parts again, and what was made since goes. */
+  holdParts(): void { heldParts = new Map(parts); },
+  letParts(back: boolean): void {
+    if (back && heldParts) { parts.clear(); for (const [k, m] of heldParts) parts.set(k, m); }
+    heldParts = null;
+  },
+  /** The names of the parts there are, for tests. */
+  partKeys: (): string[] => [...parts.keys()],
 
   /** Free what touches, before any cut. */
   ...freeDesk({ part, dataOf, buffersOf, colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); }, against: (from, made) => (keptDesk.holds(from, made) ? null : KEPT_WOULD_CHANGE), keep: (key, mesh, health, from) => { checked.set(mesh, health); if (fixed.has(from)) fixed.add(mesh); parts.set(key, mesh); } }),
@@ -2078,12 +2095,23 @@ const api = {
     const last = ops.at(-1);
     return { ...planShape(mesh, list, PLAN_TINTS, edit.index), objects: list, ops, steps: last ? regionsAt(tree, last.triangle).regions.length : 0 };
   },
+  /**
+   * The quick preview: the parts of the plan as pieces, nothing cut (`quickPieces.ts`). `ids`: what each object is called, so that only the
+   * pieces that differ from those given out before are made again; `fresh`: none was.
+   */
+  planPieces(key: string, objects: string[], ids: string[], fresh: boolean): { pieces: QuickData[]; ids: string[] } {
+    const mesh = part(key), r = quickPieces(mesh, objects, ids, fresh || quickHeld?.mesh !== mesh ? null : quickHeld);
+    quickHeld = r.held;
+    const pieces = r.pieces.map(({ id, mesh: m, out, open }): QuickData => ({ ...dataOf(id, m), out, open }));
+    return Comlink.transfer({ pieces, ids: r.ids }, pieces.flatMap(buffersOf));
+  },
+  planPiecesDone(): void { quickHeld = null; },
   /** The plan with one part to look at, the others faint. */
   planOnly: (key: string, objects: string[], only: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, only),
   /** A correction to the plan (Go over the parts): the objects as they are then. `locked`: parts that stay exactly as they are. `suggested`: the connectors of those that changed. */
   async planFix(key: string, objects: string[], fix: PlanFix, locked: number[] = []): Promise<PlanFixed & { suggested: Record<number, PlanItemData['suggested']> }> {
     const mesh = part(key), paint = await paintOn(mesh), tree = fix.kind === 'click' || (fix.kind === 'brush' && fix.settle) ? (await objectsOf(key)).tree : null;
-    const r = planFix(mesh, objects, fix, paint, () => tree!, locked), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
+    const only = 'on' in fix && fix.on && quickHeld?.mesh === mesh ? skinOfPiece(quickHeld, fix.on) : undefined, r = planFix(mesh, objects, fix, paint, () => tree!, locked, only), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
     return { ...r, suggested: Object.fromEntries(r.objects.flatMap((o, i) => { if (!o || o === was[i]) return []; const on = unpackChoice(mesh, o); return [[i, smallOn(mesh, on) ? 'seat' as const : connectorFor(mesh, on)]]; })) };
   },
   /** Where each part of the plan is, and what may be wrong with it. */

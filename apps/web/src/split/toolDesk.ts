@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, isFatal, loopPlan, MeshError, plugPreview, reachOf, readyForLoops, taperFace, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
@@ -13,7 +13,7 @@ import type { FaceShown, SeamCutData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** `standsMm3`: the support the part needs standing on that face, an estimate; null when it is not known. `on`: the face as each of the two has it, for a connector on it. */
-export interface CutLine { ok: true; /** Of a line that is not flat: `on` is the face as the cut makes it (`cutTry`), no longer about. */ exact?: true; flat: boolean; unevenMm: number; areaMm2: number; partMm3: number; way: Vec3; plane: Plane; standsMm3: number | null; on: { part: FaceShown; body: FaceShown } }
+export interface CutLine { ok: true; /** Of a line that is not flat: `on` is the face as the cut makes it (`cutTry`), no longer about. */ exact?: true; /** The line without the small rings in it that were taken out; it is cut along this one. */ line?: Vec3[]; flat: boolean; unevenMm: number; areaMm2: number; partMm3: number; way: Vec3; plane: Plane; standsMm3: number | null; on: { part: FaceShown; body: FaceShown } }
 export interface CutLineFailed { ok: false; why: LoopPlugWhy }
 /** The plug as it will be. `needsMm3`: the support the part needs with the plug on it or on the body, an estimate; null where none fits. */
 export interface PlugShown { ok: true; face: TriMesh; plug: TriMesh | null; hole: TriMesh | null; on: 'part' | 'body' | null; best: 'part' | 'body'; plugMm: number; widthMm: number; coverShare: number; needsMm3: { part: number | null; body: number | null } }
@@ -29,10 +29,27 @@ function floorOf(line: readonly Vec3[], way: Vec3): { ring: Vec3[]; point: Vec3 
   const point = [0, 1, 2].map((k) => flat.reduce((s, { q }) => s + q[k]!, 0) / flat.length) as Vec3, lean = Math.tan((wallDeg * Math.PI) / 180);
   return { point, ring: flat.map(({ q, h }) => { const d = Math.hypot(...q.map((v, k) => v - point[k]!)), keep = Math.max(1 - mostIn, 1 - (h * lean) / Math.max(d, 1e-6)); return q.map((v, k) => point[k]! + keep * (v - point[k]!)) as Vec3; }) };
 }
+/** How far these edges, given as pairs of points, go away from a closed line, mm: looked at from end to end, as a long one can cross the line. */
+function fromLine(edges: Float32Array, line: readonly Vec3[]): number {
+  let most = 0;
+  for (let i = 0; i < edges.length; i += 6) {
+    const p = edges.subarray(i, i + 3), q = edges.subarray(i + 3, i + 6), steps = Math.max(1, Math.ceil(Math.hypot(q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!)));
+    for (let s = 0; s <= steps; s++) most = Math.max(most, away([0, 1, 2].map((c) => p[c]! + (s / steps) * (q[c]! - p[c]!)) as Vec3, line));
+  }
+  return most;
+}
+function away(at: Vec3, line: readonly Vec3[]): number {
+  let near = Infinity;
+  line.forEach((a, k) => {
+    const b = line[(k + 1) % line.length]!, u = b.map((v, c) => v - a[c]!), long = u.reduce((t, v) => t + v * v, 0) || 1, h = Math.max(0, Math.min(1, u.reduce((t, v, c) => t + v * (at[c]! - a[c]!), 0) / long));
+    near = Math.min(near, Math.hypot(...u.map((v, c) => a[c]! + h * v - at[c]!)));
+  });
+  return near;
+}
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
 export type CutAsked = { outline: OutlineStep['outline'] } | { loop: Vec3[]; way: Vec3 };
 /** `on`: of a cut with a flat floor, that floor as it was cut. */
-export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: string; stretch: { from: number; to: number } | null };
+export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: string; stretch: { from: number; to: number } | null; /** The piece itself is too thin to print: no other way of cutting helps. */ thin?: true };
 /**
  * A cut that was tried before Cut was pressed (`cutTry`), so that what is in its way is said before, and not after. It is kept until the
  * same cut is asked for, which then is not worked out again, or until another is tried or the tools are closed. One for the whole worker.
@@ -161,6 +178,22 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
     /** The tools are closed: what was worked out for them goes. */
     noPick(): void { noPick(); last = null; tried = null; },
 
+    /**
+     * What lies inside a closed line on the skin, its smaller side, as the text a choice is kept with, and its shape to show. Null where the
+     * line does not part the skin in two: something inside it goes on elsewhere, a tail that comes out of a belly.
+     */
+    areaInside(key: string, line: Vec3[]): { text: string; shape: PickShape } | null {
+      const mesh = part(key), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices);
+      // Beside a thin rim a wide strip along the line reaches over to its other side: then once more with a narrow one.
+      let on: Uint8Array | null = null;
+      for (const bandMm of splitterDefaults.cutTools.besideLineMm) if ((on = insideLine(mesh, near, tree, line, null, { ...splitterDefaults.planFix.line, bandMm }))) break;
+      if (!on) return null;
+      const shape = choiceShape(mesh, near, on);
+      // Large triangles cannot follow the line: then this is not what was drawn.
+      if (fromLine(shape.edge, line) > splitterDefaults.cutTools.edgeFromLineMm) return null;
+      return Comlink.transfer({ text: packChoice(mesh, on), shape }, [shape.positions, shape.indices, shape.edge].map((a) => a.buffer as ArrayBuffer));
+    },
+
     /** The line of a straight cut, for `cutLine`. */
     planeLine: (key: string, plane: Plane): Vec3[] | null => around(key, plane) ?? null,
     /** A cut along a closed line, before anything is cut: its face, and how the part prints on it. `way`: the way the part comes off, about; null: the smaller of the two does. */
@@ -169,7 +202,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       if (!plan.ok) return { ok: false, why: plan.why };
       const plain = plugPreview(plan, null), { normal } = plan.plane, { ring, point } = plan.flat ? { ring: plan.seam, point: plan.plane.point } : floorOf(line, normal);
       const face = (n: Vec3): FaceShown => { const f = withMiddle(taperFace(ring, point, n)); return { face: f, ...acrossOf(f.way), reach: reachOf(f) }; };
-      return { ok: true, flat: plan.flat, unevenMm: plan.unevenMm, areaMm2: plan.areaMm2, partMm3: plan.partMm3, way: plan.way, plane: plan.plane, standsMm3: plain.ok ? needs(plain.sides.part) : null, on: { body: face(normal), part: face(normal.map((v) => -v) as Vec3) } };
+      return { ok: true, ...(plan.tidied && !plan.flat && { line: plan.seam.map((q) => q.map((v) => Math.round(1000 * v) / 1000) as Vec3) }), flat: plan.flat, unevenMm: plan.unevenMm, areaMm2: plan.areaMm2, partMm3: plan.partMm3, way: plan.way, plane: plan.plane, standsMm3: plain.ok ? needs(plain.sides.part) : null, on: { body: face(normal), part: face(normal.map((v) => -v) as Vec3) } };
     },
     /**
      * Makes the cut without keeping it, to learn what is in its way before Cut is pressed: the same call with the same numbers as `outlineCut`,
@@ -185,7 +218,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
         const cut = cutLoopPlug(e, plan, shape, on ?? undefined);
         if (!cut.ok) return { ok: false, message: cut.why.message, stretch: cut.why.stretch ?? null };
         const thin = tooThin(cut.parts.find((q) => q.side === 1)!.mesh, cut.parts.find((q) => q.side === -1)!.mesh, cut.way);
-        if (thin) return { ok: false, message: thin, stretch: null };
+        if (thin) return { ok: false, message: thin, stretch: null, thin: true };
         tried = { mesh, about: JSON.stringify(['outline', line, way ?? null, sizes, shape, on ?? null]), outline: cut };
         return { ok: true };
       }
@@ -199,7 +232,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       // Only the layer between the floor and the lid, cut out of something thin whose rest stays where it is: not a piece that came off.
       if (cut.lidMm2 > LID_SHARE * cut.floorMm2) return { ok: false, message: 'What is inside this line does not come free along it: the line does not go all the way round it. Draw the line on the skin all round the part.', stretch: null };
       const thin = tooThin(cut.parts[0].mesh, cut.parts[1].mesh, cut.plane.normal);
-      if (thin) return { ok: false, message: thin, stretch: null };
+      if (thin) return { ok: false, message: thin, stretch: null, thin: true };
       tried = { mesh, about: aboutLoop(ask.loop, ask.way), loop: cut };
       // The piece stands on its floor; the rest has the floor of its recess, which lies the end gap under that and is smaller.
       const { normal, point } = cut.plane, face = (ring: Vec3[], at: Vec3, n: Vec3): FaceShown => { const f = withMiddle(taperFace(ring, at, n)); return { face: f, ...acrossOf(f.way), reach: reachOf(f) }; };
