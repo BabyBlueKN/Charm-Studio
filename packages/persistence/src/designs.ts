@@ -17,6 +17,8 @@ export interface KeptLink {
   version: string;
   /** That version has everything of this window up to this step (`steps.ts`). Missing: from before there were steps. */
   step?: number;
+  /** Of a copied browser tab that did not change yet. `id` is then the entry it gets with its first change: that of the original is never its own. */
+  copy?: true;
 }
 
 /** What a design looks like in the list. Pictures are SVG path data or a small image, never markup. */

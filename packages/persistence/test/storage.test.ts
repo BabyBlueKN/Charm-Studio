@@ -7,7 +7,7 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, type ProfileRegion, type Project, CURRENT_SCHEMA_VERSION } from '@charm-studio/document';
-import { ProjectStorage } from '../src/index';
+import { hasMore, ProjectStorage } from '../src/index';
 
 class MemStorage {
   private m = new Map<string, string>();
@@ -202,6 +202,8 @@ describe('the last change before a page closes', () => {
     vi.stubGlobal('sessionStorage', new MemStorage());
   });
   afterEach(() => vi.unstubAllGlobals());
+  /** The lock of a page that ended is free a moment later. Before that, a second page with its session is a copied tab. */
+  const released = (): Promise<void> => new Promise((done) => { setTimeout(done, 20); });
   /** Close with a change that is in no snapshot yet, and lose the database write, as browsers may. */
   const closeLosingTheWrite = async (name: string, sid: string, saved: number, last: number) => {
     const s = new ProjectStorage({ sessionId: sid, dbName: name });
@@ -222,8 +224,13 @@ describe('the last change before a page closes', () => {
     await s.saveNow(p);
     await s.setKept(link, p.id);
     s.dispose();
-    expect((await new ProjectStorage({ sessionId: 'L', dbName: name }).loadAutosave())!.kept).toEqual(link);
+    await released();
+    const again = new ProjectStorage({ sessionId: 'L', dbName: name });
+    expect((await again.loadAutosave())!.kept).toEqual(link);
+    again.dispose();
+    await released();
     await closeLosingTheWrite(name, 'L', 10, 20);
+    await released();
     const back = new ProjectStorage({ sessionId: 'L', dbName: name });
     expect(width((await back.loadAutosave())!.project)).toBe(20);
     expect(localStorage.getItem('web-cad:last:L')).toBeNull();
@@ -306,7 +313,11 @@ describe('duplicated tab (round 2, critical)', () => {
     const duplicate = new ProjectStorage({ sessionId: 'T', dbName: name }); // inherited sessionStorage
     await duplicate.beginSession();
     expect(duplicate.sessionId).not.toBe('T');
-    expect(width((await duplicate.loadAutosave())!.project)).toBe(88); // starts as a copy
+    const copy = (await duplicate.loadAutosave())!;
+    expect(width(copy.project)).toBe(88); // starts as a copy
+    // All of it is with the original, and its entry is not that of the original.
+    expect(copy.kept).toMatchObject({ copy: true, version: '' });
+    expect(hasMore(copy)).toBe('no');
     await duplicate.saveNow(projectWithBox(99));
     expect(width((await original.loadAutosave())!.project)).toBe(88); // the original is untouched
     duplicate.endSession(projectWithBox(99));

@@ -4,27 +4,19 @@
  * says so; only which of the two is on screen then goes by time. Nothing is ever written over a state that was not looked at.
  */
 import { modelingDefaults } from '@charm-studio/defaults';
-import { parseProject, serializeProject, type Project } from '@charm-studio/document';
+import { parseProject, type Project } from '@charm-studio/document';
 import { hasMore, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast } from './app';
-import { aboutDesign, designName, designs, inTurn, keepDesign, keptState, openDesignId, outside } from './designs';
+import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
 import { turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
 /** `safe`: My designs has it just so. */
 export interface Opened { project: Project; kept?: KeptLink; step?: number; safe: boolean }
 
-const same = (a: Project, b: Project): boolean => serializeProject(a) === serializeProject(b);
-const keepBeside = (p: Project, link: KeptLink | null): Promise<KeptLink> => inTurn(async () => (await designs.keep(p, { name: designName(p), about: aboutDesign(p), picture: null }, link)).link);
-/** The entry that has just this already, for instance from a start that was broken off right after keeping it. */
-async function entryWith(p: Project): Promise<KeptLink | null> {
-  for (const c of (await designs.list()).filter((x) => x.name === designName(p))) {
-    const other = await designs.open(c.id).catch(() => null);
-    if (other && same(other.project, p)) return other.link;
-  }
-  return null;
-}
+/** Over the entry of `link`, or else in the one that has just this already, or in a new one. Looked up in turn: the design on screen can be kept at the same moment. */
+const keepBeside = (p: Project, link: KeptLink | null): Promise<KeptLink> => inTurn(async () => (!link && await entryWith(p)) || (await designs.keep(p, { name: designName(p), about: aboutDesign(p), picture: null }, link)).link);
 /** With the entry it belongs to now, when that moved apart just before the page ended. */
 const followed = async (s: RecoveryInfo): Promise<RecoveryInfo> => (s.kept ? { ...s, kept: await designs.follow(s.kept).catch(() => s.kept!) } : s);
 /** Its next writing becomes an entry of its own, whatever is in My designs. */
@@ -38,7 +30,9 @@ export async function newest(found: RecoveryInfo): Promise<Opened> {
     const link = await entryWith(s.project).catch(() => null);
     return link ? { ...mine, kept: link, step: 0, safe: true } : mine;
   }
-  await freshened(s.kept.id);
+  // A copied tab that did not change: what became of the original since is that of the original.
+  if (s.kept.copy && hasMore(s) === 'no') return { ...mine, safe: true };
+  if (!s.kept.copy) await freshened(s.kept.id);
   try {
     const d = await designs.read(s.kept.id);
     if (!d) return mine;
@@ -48,7 +42,7 @@ export async function newest(found: RecoveryInfo): Promise<Opened> {
     // Nobody wrote it since this window did, so the snapshot goes on from it.
     if (more === 'yes' && d.card.version === s.kept.version) return mine;
     // Another window or device went on with it, or nothing says which came later.
-    const link = (await entryWith(s.project)) ?? (await keepBeside(s.project, null));
+    const link = await keepBeside(s.project, null);
     await storage.markSafe(s, link).catch(() => undefined);
     const later = d.card.savedAt > s.savedAt;
     toast(`“${d.card.name}” was also changed in another place. ${later ? 'That one is open, and the one from here is' : 'The one from here is open, and the other one is'} in My designs too.`, 'info', 9000);
@@ -68,7 +62,7 @@ export async function keepSafe(found: RecoveryInfo): Promise<boolean> {
     if (d && same(parseProject(d.text), s.project)) link = { id: d.card.id, version: d.card.version };
     // Over its entry only when that is the version this one goes on from.
     const goesOn = s.kept && hasMore(s) === 'yes' && (!d || d.card.version === s.kept.version) ? s.kept : null;
-    link ??= (goesOn ? null : await entryWith(s.project)) ?? (await keepBeside(s.project, goesOn));
+    link ??= await keepBeside(s.project, goesOn);
     await storage.markSafe(s, link).catch(() => undefined);
     return true;
   } catch {

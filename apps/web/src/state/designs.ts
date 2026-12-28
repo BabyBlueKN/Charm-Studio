@@ -2,7 +2,7 @@
  * "My designs" (W-38): the open design is kept in this browser by itself, under its own entry, so
  * starting or opening another one loses nothing. Saving a file stays the way to have it elsewhere.
  */
-import { isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
+import { isPiece, serializeProject, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
 import { DesignLibrary, setStep, stepOf, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
 import { splitResults } from '../split/splitResults';
 import { drawPart } from '../ui/MeshPicture';
@@ -22,7 +22,7 @@ export async function readDesign(id: string): ReturnType<DesignLibrary['open']> 
 }
 
 /** A document that is open in a tab: its entry, and the state of it that is safe in the library. */
-export interface KeptState { epoch: number; link: KeptLink | null; safe: Project | null; told: boolean }
+export interface KeptState { epoch: number; link: KeptLink | null; safe: Project | null; told: boolean; /** From a snapshot without an entry. Another window's copy of it can be kept first. */ look?: boolean }
 /** That of the document on screen (by load epoch). */
 let open: KeptState = { epoch: -1, link: null, safe: null, told: false };
 
@@ -41,7 +41,7 @@ const here = () => {
 export function openedDesign(link: KeptLink | null, unchanged: boolean, step?: number): void {
   const at = step ?? (unchanged ? link?.step : undefined);
   if (at !== undefined) setStep(docStore.project, at);
-  open = { epoch: docStore.loadEpoch, link, safe: unchanged ? docStore.project : null, told: false };
+  open = { epoch: docStore.loadEpoch, link, safe: unchanged ? docStore.project : null, told: false, look: !link && step !== undefined };
   // Only for the snapshots to come: the one that is stored is of another state.
   void storage.setKept(link);
 }
@@ -100,6 +100,16 @@ function pictureOf(p: Project, { results, meshes }: Shapes): DesignPicture | nul
   return null;
 }
 
+export const same = (a: Project, b: Project): boolean => serializeProject(a) === serializeProject(b);
+/** The entry that has just this already, for instance from a start that was broken off right after keeping it. */
+export async function entryWith(p: Project): Promise<KeptLink | null> {
+  for (const c of (await designs.list()).filter((x) => x.name === designName(p))) {
+    const other = await designs.open(c.id).catch(() => null);
+    if (other && same(other.project, p)) return other.link;
+  }
+  return null;
+}
+
 /** One at a time, so a write always knows the version before it. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -122,7 +132,8 @@ export function keepDesign(quiet = false): Promise<boolean> {
 export function keepState(at: KeptState, project: Project, /** Its tab closes: make sure another window did not delete it. */ closing = false, quiet = false): Promise<boolean> {
   const { results, meshes } = useApp.getState();
   const next = queue.then(async () => {
-    if (closing && at.link && !(await designs.has(at.link.id).catch(() => false))) at.safe = null;
+    // A copied tab that did not change has no entry: nothing to do while the original's is still the same.
+    if (closing && at.link && !(await (at.link.copy ? entryWith(project).then((e) => !!e) : designs.has(at.link.id)).catch(() => false))) at.safe = null;
   }).then(() => keepNow(at, project, { results, meshes }, quiet));
   queue = next;
   return next;
@@ -131,6 +142,11 @@ export function keepState(at: KeptState, project: Project, /** Its tab closes: m
 async function keepNow(at: KeptState, project: Project, shapes: Shapes, quiet: boolean): Promise<boolean> {
   // Nothing to keep. What was there before everything was deleted stays in the list.
   if (project.rootIds.length === 0) return true;
+  if (at.look && !at.link) {
+    const there = await entryWith(project).catch(() => null);
+    if (there) { at.link = there; at.safe = project; if (open === at && docStore.loadEpoch === at.epoch) await storage.setKept(there); }
+  }
+  at.look = false;
   if (at.safe === project) {
     // The same as then, perhaps by Undo.
     if (at.link) void storage.markKept((at.link = { ...at.link, step: stepOf(project) }), project.id);
@@ -160,7 +176,7 @@ async function keepNow(at: KeptState, project: Project, shapes: Shapes, quiet: b
 /** Before another document replaces this one: keep it, also what changed while it was being kept. */
 export async function keepBeforeLeaving(closing = false): Promise<boolean> {
   for (let i = 0; i < 3; i++) {
-    if (!(await keepState(here(), docStore.project, closing && i === 0))) return false;
+    if (!(await keepState(here(), docStore.project, (closing || !!here().link?.copy) && i === 0))) return false;
     if (docStore.project.rootIds.length === 0 || here().safe === docStore.project) return true;
   }
   return false;

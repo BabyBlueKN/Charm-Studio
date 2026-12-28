@@ -255,7 +255,9 @@ export class ProjectStorage {
         try {
           const db = await this.dbp;
           const src = await db.get('autosave', original);
-          if (src) await db.put('autosave', { ...src, key: this.sid, clean: false, savedAt: new Date().toISOString() });
+          // The original has all of it. What is changed here becomes a design of its own, never the next state of the original's.
+          const step = src?.step ?? 0;
+          if (src) await db.put('autosave', { ...src, key: this.sid, clean: false, savedAt: new Date().toISOString(), step, kept: { id: newId(), version: '', step, copy: true } });
         } catch (e) {
           this.lastError = e instanceof Error ? e.message : String(e);
         }
@@ -280,13 +282,21 @@ export class ProjectStorage {
     const box = ls();
     if (!box) return;
     const keys = Array.from({ length: box.length }, (_, i) => box.key(i)).filter((k): k is string => !!k?.startsWith(LAST_PREFIX));
+    const left = new Map<string, { k: string; last: AutosaveRecord }[]>();
     for (const k of keys) {
       const sid = k.slice(LAST_PREFIX.length).split(':')[0]!;
       let r: AutosaveRecord | null = null;
       try { r = JSON.parse(box.getItem(k) ?? 'null') as AutosaveRecord | null; } catch { /* not one of ours */ }
       if (!r || r.key !== sid || typeof r.savedAt !== 'string' || !this.toInfo(r)) continue;
-      const last = r;
-      await this.withDeadSession(sid, async () => {
+      left.set(sid, [...(left.get(sid) ?? []), { k, last: r }]);
+    }
+    // A page that ended in `moveSmall` left the same twice: only the one it was moved to stays, which is of this window or has the later time.
+    const each = [...left.values()].flat().map((x) => x.last), moved = (r: AutosaveRecord): boolean => r.key !== this.sid
+      && each.some((o) => o.key !== r.key && o.projectId === r.projectId && o.tick === r.tick && o.data === r.data && (o.key === this.sid || o.savedAt > r.savedAt));
+    // All of a window at once: its lock is not free again at once after it was let go.
+    for (const [sid, all] of left) await this.withDeadSession(sid, async () => {
+      for (const { k, last } of all) {
+        if (moved(last)) { box.removeItem(k); continue; }
         try {
           const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(sid);
           if (cur && cur.data === last.data) {
@@ -303,8 +313,8 @@ export class ProjectStorage {
           const other = this.left.get(sid);
           if (!other || isLater(last, other)) this.left.set(sid, last);
         }
-      });
-    }
+      }
+    });
   }
 
   private async start(): Promise<RecoveryInfo | null> {
@@ -528,16 +538,16 @@ export class ProjectStorage {
 
   /** The same within the small store, while the database is full. An earlier state of the design in the database goes: this one was made from it. */
   private async moveSmall(r: AutosaveRecord): Promise<boolean> {
-    const box = ls()!, k = `${LAST_PREFIX}${r.key}:${r.projectId}`, text = box.getItem(k);
-    if (text === null) return false;
-    box.removeItem(k);
+    const box = ls()!, k = `${LAST_PREFIX}${r.key}:${r.projectId}`;
+    if (box.getItem(k) === null) return false;
     const mine: AutosaveRecord = { ...r, key: this.sid, clean: false, savedAt: new Date().toISOString() };
     try {
       box.setItem(`${LAST_PREFIX}${this.sid}:${r.projectId}`, JSON.stringify(mine));
     } catch {
-      box.setItem(k, text);
-      return false;
+      return false; // no room for both: it stays where it is
     }
+    // Only now: the page can end between the two.
+    box.removeItem(k);
     this.left.delete(r.key);
     this.left.set(this.sid, mine);
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(r.key);
