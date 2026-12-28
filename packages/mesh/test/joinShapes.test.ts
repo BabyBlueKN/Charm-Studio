@@ -44,3 +44,27 @@ it('says in words what cannot be done', () => {
   // A model that is inside out holds less than nothing.
   expect(() => joinShapes(engine, [named(invert(ball), 'Turned'), block], 'join')).toThrow();
 });
+const both = (...all: { positions: Float32Array; indices: Uint32Array }[]): { positions: Float32Array; indices: Uint32Array } => {
+  let n = 0;
+  return { indices: Uint32Array.from(all.flatMap((m) => { const from = n; n += m.positions.length / 3; return [...m.indices].map((i) => i + from); })), positions: Float32Array.from(all.flatMap((m) => [...m.positions])) };
+};
+it('refuses a shape whose own pieces run into each other, and names it', () => {
+  const twin = named(both(box(10, 10, 10), box(10, 10, 10, 6, 5, 4)), 'Twin'), small = named(box(4, 4, 4, -2, 1, 1), 'Small');
+  expect(checkMesh(engine, twin).issues.map((i) => i.kind)).toContain('overlapping-shells');
+  for (const way of ['join', 'cut', 'keep'] as const) expect(() => joinShapes(engine, [twin, small], way), way).toThrow('"Twin" already has pieces that run into each other');
+  expect(() => joinShapes(engine, [named(box(10, 10, 10, 1, 1, 1), 'Block'), twin], 'cut')).toThrow('"Twin" already has pieces');
+  // Pieces that stand apart, and one that is hollow, are as good as before.
+  sound(joinShapes(engine, [named(both(box(10, 10, 10), box(10, 10, 10, 20, 0, 0)), 'Pair'), small], 'cut'));
+  sound(joinShapes(engine, [named(both(box(10, 10, 10), invert(box(4, 4, 4, 5, 5, 5))), 'Hollow'), small], 'join'));
+});
+it('a surface that ran through itself before may stay so, away from the cut and across it', () => {
+  // A long bar whose end was pushed back through its own side.
+  const m = sphere(10, 24), positions = m.positions.slice();
+  for (let v = 0; v < positions.length; v += 3) if (positions[v + 2]! > 9.5) positions[v + 2] = -14;
+  const bent = named({ positions, indices: m.indices }, 'Bent'), before = checkMesh(engine, bent);
+  expect(before.issues.map((i) => i.kind)).toEqual(['self-intersecting']);
+  for (const tool of [named(box(6, 30, 3, 6, -15, -1), 'Side'), named(box(30, 30, 3, 0, -15, -11), 'Across')]) {
+    const r = joinShapes(engine, [bent, tool], 'cut');
+    expect(checkMesh(engine, r).ready).toBe(true);
+  }
+});

@@ -627,7 +627,8 @@ function giveUp(): void {
   // A loop that was still being worked out when the model was left: its answer is gone.
   // So are places still being found to show: no answer comes for them any more.
   const marksGone = !!back?.state.marking && back.state.places === null;
-  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area, fresh: back.state.around.fresh }, ...(marksGone && { marking: null }) } : NOTHING);
+  // The brushes were closed when the other model was begun: Undo is that of the model again.
+  set(back ? { ...back.state, handSteps: null, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area, fresh: back.state.around.fresh }, ...(marksGone && { marking: null }) } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
   // Nor for the line through the dots: the one shown may be for dots as they were before.
   if (back?.state.dots && !seamFits(back.state.dots)) redrawSeam();

@@ -24,7 +24,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./sculpt');
 const { leaveSculpt, openSculpt, sculptStroke, useSculpt } = await import('./sculpt'), { letGo, useKept } = await import('./kept'), { goRebuild, keepRebuilt, useRebuilt } = await import('./rebuilt');
-const { keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, saveParts, startRebuild, undoModel, useModel } = await import('./model');
+const { keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, closeModel, openModelFile, saveParts, startRebuild, undoModel, useModel } = await import('./model');
 
 
 const stored = (): Recipe => run.kept as Recipe, settle = async (): Promise<void> => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!useModel.getState().busy && !useSculpt.getState().opening && i > 6) break; } await quiet(); await new Promise((r) => setTimeout(r, 90)); };
@@ -138,6 +138,29 @@ it('what is protected is saved as it was while a rebuilt place is only looked at
   expect(stored().kept).toEqual(before);
   await open(stored());
   expect([useKept.getState().some, run.said]).toEqual([true, []]);
+}, 60_000);
+it('Undo works again when the brushes were open, another model was begun and that was given up', async () => {
+  await brushed('puff', [-6, 0, 6]);
+  expect(useModel.getState().past.length).toBeGreaterThan(0);
+  openSculpt();
+  await settle();
+  expect(useModel.getState().handSteps).toEqual({ back: false, forth: false });
+  // A file that is not read yet: it is given up before it comes.
+  let come: (v: ArrayBuffer) => void = () => undefined;
+  const other = openModelFile({ name: 'other.stl', arrayBuffer: () => new Promise((r) => { come = r; }) } as unknown as File);
+  await vi.waitFor(() => expect(useModel.getState().phase).toBe('opening'));
+  closeModel();
+  come(new ArrayBuffer(8));
+  await other;
+  await settle();
+  expect(useModel.getState().phase).toBe('open');
+  expect(useSculpt.getState().open).toBe(false);
+  expect(useModel.getState().past.length).toBeGreaterThan(0);
+  // While this is set the buttons of the app go by the brushes, not by the steps of the model.
+  expect(useModel.getState().handSteps).toBeNull();
+  undoModel();
+  await settle();
+  expect(top()).toEqual([]);
 }, 60_000);
 it('while the parts of a plan are gone over no brush opens and what is protected stays', async () => {
   await brushed('protect', [-1, 0, 1]);

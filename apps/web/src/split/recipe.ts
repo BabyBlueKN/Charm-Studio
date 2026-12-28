@@ -447,8 +447,8 @@ export function readRecipe(raw: unknown): Recipe | null {
       && (!z || lighten({ part: c.part, lighten: { ...y.sizes.simplify, done: z } })) && (d.left === undefined || (Array.isArray(d.left) && d.left.every((j) => READY_JOBS.includes(j))));
   };
   const sculpt = (c: SculptStep): boolean => {
-    const u = c.sculpt, { mostStrokes, strokeMost, sizes: like } = splitterDefaults.brush, dab = (d: unknown): boolean => Array.isArray(d) && d.length === 4 && d.every(Number.isFinite) && whole(d[0], 0, 1e9);
-    return !!u && typeof u === 'object' && Array.isArray(u.strokes) && u.strokes.length > 0 && u.strokes.length <= mostStrokes && u.folds !== undefined && stops(u.folds) && alike(u.sizes, like) && (u.fineMm === undefined || num(u.fineMm, 0.05, 1000)) && spared(u.protect)
+    const u = c.sculpt, { mostStrokes, strokeMost, sizes: { smoothWide, ...sized } } = splitterDefaults.brush, dab = (d: unknown): boolean => Array.isArray(d) && d.length === 4 && d.every(Number.isFinite) && whole(d[0], 0, 1e9);
+    return !!u && typeof u === 'object' && Array.isArray(u.strokes) && u.strokes.length > 0 && u.strokes.length <= mostStrokes && u.folds !== undefined && stops(u.folds) && alike(u.sizes, sized) && (u.sizes.smoothWide === undefined || num(u.sizes.smoothWide, 0, 50 * smoothWide)) && (u.fineMm === undefined || num(u.fineMm, 0.05, 1000)) && spared(u.protect)
       && u.strokes.every((s) => !!s && typeof s === 'object' && BRUSHES.includes(s.kind) && num(s.radiusMm, 0.05, 100) && num(s.strength, 0.001, 1) && (s.free === undefined || s.free === true) && Array.isArray(s.dabs) && s.dabs.length > 0 && s.dabs.length <= strokeMost && s.dabs.every(dab)
         && (s.kind === 'move' ? Array.isArray(s.by) && s.by.length === s.dabs.length && s.by.every(three) : s.by === undefined));
   };
@@ -514,7 +514,9 @@ export function readRecipe(raw: unknown): Recipe | null {
     return rest as CutStep;
   });
   // A divide keeps only the sizes it names, so nothing else it carries can reach the connector.
-  const cuts = plain.map((c) => ('rejoin' in c ? { ...c, rejoin: { ...c.rejoin, sizes: Object.fromEntries(REJOIN_SIZES.map((k) => [k, c.rejoin.sizes[k]])) as unknown as RejoinSizes } } : 'divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
+  const cuts = plain.map((c) => ('rejoin' in c ? { ...c, rejoin: { ...c.rejoin, sizes: Object.fromEntries(REJOIN_SIZES.map((k) => [k, c.rejoin.sizes[k]])) as unknown as RejoinSizes } } : 'divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } }
+    // Strokes from before Smooth reached further on divided skin did none of that.
+    : 'sculpt' in c ? { ...c, sculpt: { ...c.sculpt, sizes: { ...c.sculpt.sizes, smoothWide: c.sculpt.sizes.smoothWide ?? 0 } } } : c));
   return { version: r.version, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay, ...(r.lay.tilt && { tilt: r.lay.tilt }), ...(r.lay.props !== undefined && { props: r.lay.props }), ...(r.lay.goal && { goal: r.lay.goal }), ...(r.lay.hand && { hand: r.lay.hand }) } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), ...(r.kept !== undefined && { kept: spared(r.kept) && whole(r.kept.cuts, 0, cuts.length) ? { cuts: r.kept.cuts, faces: r.kept.faces, ...(r.kept.fineMm !== undefined && { fineMm: r.kept.fineMm }), ...(r.kept.pieces && { pieces: { points: r.kept.pieces.points, corners: r.kept.pieces.corners } }) } : { cuts: 0, faces: [] } }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 

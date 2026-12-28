@@ -100,6 +100,11 @@ it('is read back from a kept model only when nothing of it is damaged', () => {
   const sculpt = { strokes: [{ kind: 'smooth', radiusMm: 3, strength: 0.5, dabs: [[1, 0, 0, 5]] }, { kind: 'move', radiusMm: 3, strength: 1, free: true, dabs: [[1, 0, 0, 5]], by: [[0, 0, 1]] }], folds: { ...splitterDefaults.folds }, sizes: { ...splitterDefaults.brush.sizes } }, read = (s: unknown) => readRecipe({ version: 1, tallMm: 100, turns: 0, names: {}, cuts: [structuredClone({ part: '0', sculpt: s })] });
   expect(read(sculpt)).not.toBeNull();
   expect(read({ ...sculpt, fineMm: 0.8 })).not.toBeNull();
+  // Strokes from before Smooth reached further on divided skin: it is read as none of that, and may be saved so again.
+  const { smoothWide: _, ...older } = sculpt.sizes, old = read({ ...sculpt, sizes: older })!;
+  expect(old.cuts[0]).toMatchObject({ sculpt: { sizes: { ...older, smoothWide: 0 } } });
+  expect(readRecipe(JSON.parse(JSON.stringify(old)))).toEqual(old);
+  for (const smoothWide of [-1, 'x', null, 1e6]) expect(read({ ...sculpt, sizes: { ...older, smoothWide } })).toBeNull();
   expect(read({ ...sculpt, protect: { faces: [3, 2, 9, 1] } })).not.toBeNull();
   expect(read({ ...sculpt, protect: { faces: [3, 2], fineMm: 0.8 } })).not.toBeNull();
   for (const protect of [{ faces: [3, 2], fineMm: 0 }, [3, 2], {}, ...[[], [3], [3, 0], [3, 2, 4, 1], [-1, 2], 'all'].map((faces) => ({ faces }))]) expect(read({ ...sculpt, protect })).toBeNull();

@@ -438,7 +438,7 @@ export class Sculptor {
   private smooth(dab: Dab, radius: number, strength: number): void {
     const { list, weight, slot, sizes } = this, { p, first, last, to } = this.skin, n = list.length, ways = this.ways(3), high = new Float64Array(n);
     const finer = this.finer(), rounds = Math.max(1, Math.round(sizes.rounds * strength)), by = sizes.smoothBy * Math.min(1, sizes.rounds * strength);
-    if (finer > 1) {
+    if (finer > 1 && sizes.smoothWide > 0) {
       // It pushes more than Smooth does by itself, so it ends softly beside a line that stays, as the other brushes do.
       const plain = weight.slice();
       this.fade(dab, radius, sizes.fade * radius, false);
