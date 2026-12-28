@@ -220,17 +220,17 @@ function PlugSliders({ shape, disabled }: { shape: PlugShape; disabled: boolean 
 }
 const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Taper' } as const;
 function CheckCut() {
-  const { kind, cut, join, area, plug, smaller, working } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
+  const { kind, cut, join, area, plug, smaller, working, picked } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
   const stands = !cut || !join ? null : plug?.plug ? plug.needsMm3[join.on] : join.kind === 'none' || join.on === 'body' ? cut.standsMm3 : null;
   return (
     <>
-      <Card of="check" help={area ? helpLines('The part keeps all of the skin that is colored. Nothing is cut yet.', 'If arms or legs lie in front of it, it cannot be put back on around them. Take those off first, then this part.', 'Go back to add a place or leave one out.') : helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{area ? 'Check what is colored. All of it comes off.' : kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
+      <Card of="check" help={area ? helpLines('All of the skin that is colored stays on what comes off. Nothing is cut yet.', 'If arms or legs lie in front of it, it cannot be put back on around them. Take those off first, then this part.', 'Go back to add a place or leave one out.') : helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{area ? 'Check what is colored. All of it comes off.' : kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
       {chosen !== null && kind !== 'straight' && <button type="button" className="btn tool-dot" disabled={busy} data-testid="tool-dot-away" onClick={deleteChosenDot}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
       {area && (
         <>
-          <p className="tool-line" role="status" data-testid="tool-edge">The colored area comes off as one piece, cut along its whole edge.</p>
+          <p className="tool-line" role="status" data-testid="tool-edge">{kind === 'click' && (picked?.areas.length ?? 0) > 1 ? 'The colored places come off, cut along their whole edge. Those that touch become one piece.' : 'The colored area comes off as one piece, cut along its whole edge.'}</p>
           <label className="check"><input type="checkbox" checked={area.hold} disabled={busy} data-testid="tool-edge-hold" onChange={(e) => holdArea(e.target.checked)} /> Add a connector where it fits</label>
-          <p className="hint">This cut takes a minute or two on a large model.</p>
+          <p className="hint">This cut takes one to three minutes on a large model.</p>
         </>
       )}
       {cut && join && (
@@ -257,7 +257,7 @@ function DoneCut() {
   const keep = (): void => { if (text.trim() && text !== name) renamePart(made.piece, text); };
   return (
     <>
-      <Card of="done" help={helpLines('Undo takes the cut back, together with its connector.', 'Finish goes back to the whole splitter: there you can print, and change what holds the parts.')}>It is off. Give it a name, if you like.</Card>
+      <Card of="done" help={helpLines('Undo takes the cut back, together with its connector.', 'Finish goes back to the whole splitter: there you can print, and change what holds the parts.')}>{made.others?.length ? `${made.others.length + 1} pieces are off. Name the chosen one here, if you like; the others are in the list of parts.` : 'It is off. Give it a name, if you like.'}</Card>
       <label className="tool-name">Name of the new part
         <input ref={field} className="text-input" value={text} maxLength={80} data-testid="tool-name" onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); keep(); another(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (text === name) void cancelTool(); else setText(name); } }} />
       </label>

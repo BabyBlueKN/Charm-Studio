@@ -29,6 +29,20 @@ function floorOf(line: readonly Vec3[], way: Vec3): { ring: Vec3[]; point: Vec3 
   const point = [0, 1, 2].map((k) => flat.reduce((s, { q }) => s + q[k]!, 0) / flat.length) as Vec3, lean = Math.tan((wallDeg * Math.PI) / 180);
   return { point, ring: flat.map(({ q, h }) => { const d = Math.hypot(...q.map((v, k) => v - point[k]!)), keep = Math.max(1 - mostIn, 1 - (h * lean) / Math.max(d, 1e-6)); return q.map((v, k) => point[k]! + keep * (v - point[k]!)) as Vec3; }) };
 }
+/** How far the farthest of these edges, given as pairs of points, lies from a closed line, mm: its middle, as single corners stand out like teeth. */
+function fromLine(edges: Float32Array, line: readonly Vec3[]): number {
+  let most = 0;
+  for (let i = 0; i < edges.length; i += 6) {
+    const at = [0, 1, 2].map((c) => (edges[i + c]! + edges[i + 3 + c]!) / 2);
+    let near = Infinity;
+    line.forEach((a, k) => {
+      const b = line[(k + 1) % line.length]!, u = b.map((v, c) => v - a[c]!), long = u.reduce((t, v) => t + v * v, 0) || 1, h = Math.max(0, Math.min(1, u.reduce((t, v, c) => t + v * (at[c]! - a[c]!), 0) / long));
+      near = Math.min(near, Math.hypot(...u.map((v, c) => a[c]! + h * v - at[c]!)));
+    });
+    most = Math.max(most, near);
+  }
+  return most;
+}
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
 export type CutAsked = { outline: OutlineStep['outline'] } | { loop: Vec3[]; way: Vec3 };
 /** `on`: of a cut with a flat floor, that floor as it was cut. */
@@ -172,6 +186,8 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       for (const bandMm of splitterDefaults.cutTools.besideLineMm) if ((on = insideLine(mesh, near, tree, line, null, { ...splitterDefaults.planFix.line, bandMm }))) break;
       if (!on) return null;
       const shape = choiceShape(mesh, near, on);
+      // Large triangles cannot follow the line: then this is not what was drawn.
+      if (fromLine(shape.edge, line) > splitterDefaults.cutTools.edgeFromLineMm) return null;
       return Comlink.transfer({ text: packChoice(mesh, on), shape }, [shape.positions, shape.indices, shape.edge].map((a) => a.buffer as ArrayBuffer));
     },
 

@@ -419,8 +419,10 @@ export const splitterDefaults = {
    * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
    * `besideLineMm`: how wide a strip of skin beside a drawn line tells which side is inside, tried one after the other, mm: a wide one
    * bears a line that is not exactly on an edge, a narrow one keeps to its own side of a thin rim.
+   * `edgeFromLineMm`: how far the edge of that skin may lie from the line, mm. It goes along whole triangles, so on a plain box it can be a
+   * whole side away. A line drawn by hand on a figure of 394,000 triangles lay 0.75 mm from it at most.
    */
-  cutTools: { leastThickMm: 0.4, besideLineMm: [1, 0.3] },
+  cutTools: { leastThickMm: 0.4, besideLineMm: [1, 0.3], edgeFromLineMm: 3 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.

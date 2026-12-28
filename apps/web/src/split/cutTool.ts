@@ -20,7 +20,8 @@ export interface ToolPoint { triangle: number; at: Vec3; out: boolean }
 export interface ToolJoin { kind: JoinKind; on: 'part' | 'body'; tune: Tune; shape: PlugShape; by: boolean }
 /** What is in the way, in words. `at`: where, marked on the model. `fix`: what a button can do about it. */
 export interface ToolProblem { text: string; at?: Vec3[]; fix?: 'flat' | 'draw' | 'both' }
-interface Done { piece: string; body: string }
+/** `others`: further pieces that came off in the same cut. */
+interface Done { piece: string; body: string; others?: string[] }
 /** `text`: the chosen skin as it is kept (`packChoice`). `hold`: the parts get a connector where one has room. */
 export interface ToolArea { text: string; shape: PickShape | null; hold: boolean }
 interface CutTool {
@@ -77,13 +78,17 @@ let joins: { past: { join: ToolJoin; dots: number }[]; future: { join: ToolJoin;
 type Kept = Pick<ReturnType<typeof model>, 'dots' | 'dotEdit' | 'plane' | 'places' | 'kept'>;
 /** The cuts made since the tool was opened, as they were before Cut was pressed: Undo goes back into them. `again`: the one taken back just now. */
 interface Round { tool: CutTool; kept: Kept; clicks: typeof clicks; joins: typeof joins }
-let rounds: Round[] = [], again: { made: Done; name: string | undefined } | null = null;
+let rounds: Round[] = [], again: { made: Done; names: [string, string][] } | null = null;
 /** The dots as they were left when one went back from the check, for the same points. */
 let left: { points: ToolPoint[]; kept: Kept } | null = null;
 /** A change of the model that is the tool's own. */
 let ours = 0;
 /** While the dots are put back as they were. */
 let restoring = false;
+/** The line that a cut was made along when it was tried, with whatever connector: what is refused after that is the connector, not the line. */
+let went: Vec3[] | null = null;
+/** The dots were put on a flat cut: they are no longer the edge of what was clicked. */
+let flatDots = false;
 const own = <T>(job: () => T): T => { ours++; try { return job(); } finally { ours--; } };
 const keptNow = (): Kept => { const { dots, dotEdit, plane, places, kept } = model(); return { dots, dotEdit, plane, places, kept }; };
 const forgetSteps = (): void => { clicks = { past: [], future: [] }; joins = { past: [], future: [] }; left = null; again = null; };
@@ -124,6 +129,7 @@ export function openTool(kind: ToolKind, keys = false): void {
 /** Step one of a tool, on a part. */
 function begin(kind: ToolKind, part: string): void {
   asked++;
+  flatDots = false;
   forgetSteps();
   hidePreview();
   set({ ...FRESH, kind, part, out: false });
@@ -268,13 +274,14 @@ async function checkPicked(): Promise<void> {
   const { part, picked, points } = get(), mine = ++asked;
   if (!part || !picked?.loop) return;
   // Several places, or one with a second edge where something else comes out of it: no one line goes round that.
-  if (picked.text && (picked.areas.length > 1 || picked.areas[0]!.loops > 1)) return void (hidePreview(), set({ step: 'check', way: null, line: null, working: null, problem: null, hover: null, cut: null, join: null, plug: null, area: { text: picked.text, shape: picked.shape, hold: true } }));
+  if (picked.text && (picked.areas.length > 1 || picked.areas[0]!.loops > 1)) return void ((joins = { past: [], future: [] }), hidePreview(), set({ step: 'check', way: null, line: null, working: null, problem: null, hover: null, cut: null, join: null, plug: null, area: { text: picked.text, shape: picked.shape, hold: true } }));
   const loop = picked.loop, way = picked.areas[0]!.way;
   set({ step: 'check', way, working: 'Working out the cut…', problem: null, hover: null, cut: null, area: null, plug: null });
   try {
     // The line as it was corrected before, when nothing else was clicked since.
     if (left?.points === points && left.kept.dots) { own(() => { clearWork({ selected: part }); useModel.setState({ dots: left!.kept.dots, dotEdit: left!.kept.dotEdit }); }); return void checkSeam(); }
     joins = { past: [], future: [] };
+    flatDots = false;
     set({ join: null });
     const { dots } = await askModel((a) => a.planDots(part, { edge: { loop } }));
     if (mine === asked) own(() => putDots(part, dots));
@@ -327,17 +334,18 @@ async function plan(line: Vec3[]): Promise<void> {
  */
 async function alongEdge(line: Vec3[], mine: number): Promise<boolean> {
   const { kind, part, picked } = get();
-  if (!part || kind === 'straight') return false;
+  if (!part || kind === 'straight' || went === line) return false;
   // What was clicked, as long as its line was not moved by hand.
-  const own = kind === 'click' && !dotsPast() && picked?.text ? { text: picked.text, shape: picked.shape } : null, found = own ?? (await askModel((a) => a.areaInside(part, line) as Promise<{ text: string; shape: PickShape } | null>).catch(() => null));
+  const own = kind === 'click' && !flatDots && !dotsPast() && picked?.text ? { text: picked.text, shape: picked.shape } : null, found = own ?? (await askModel((a) => a.areaInside(part, line) as Promise<{ text: string; shape: PickShape } | null>).catch(() => null));
   if (mine !== asked) return true;
   if (!found) return false;
   hidePreview();
-  set({ cut: null, join: null, plug: null, tried: false, smaller: false, working: null, problem: null, area: { ...found, hold: true } });
+  // The connector stays as it was chosen: Undo goes back over it, and a line that is moved again starts from it.
+  set({ cut: null, plug: null, tried: false, smaller: false, working: null, problem: null, area: { ...found, hold: true } });
   return true;
 }
 /** Whether the parts of a cut along a whole edge get a connector. */
-export const holdArea = (hold: boolean): void => { const { area } = get(); if (area) set({ area: { ...area, hold }, problem: null }); };
+export const holdArea = (hold: boolean): void => { const { area } = get(); if (!area) return; again = null; set({ area: { ...area, hold }, problem: null }); };
 /**
  * A cut that cannot be made, with where and the way out. `crossed`: the line crosses itself seen the way the part comes off; with a line
  * that was found by a click, nobody drew that, so it is not said as a fault of the drawing.
@@ -431,6 +439,7 @@ async function preview(mine = ++asked): Promise<void> {
       if (mine !== asked) return;
       const r = await tryCut(part, askOf(step));
       if (mine !== asked) return;
+      if (r.ok) went = line;
       if (!r.ok) return !r.thin && (await alongEdge(line, mine)) ? undefined : void (hidePreview(false), set({ plug: null, smaller: false, working: null, problem: refused(line, r.message, r.stretch) }));
       // Under a new name: the sliders and the connector start again on the face as it is cut, not on the one shown meanwhile.
       if (toolCut.of) hideJoin(toolCut.of);
@@ -501,7 +510,7 @@ function tryLater(mine: number): void {
     if (mine !== asked || !step || !('outline' in step) || !line || get().step !== 'check' || get().working || get().problem) return;
     void tryCut(step.part, askOf(step)).then(async (r) => {
       if (mine !== asked || get().step !== 'check' || get().working) return;
-      if (r.ok) return set({ tried: true });
+      if (r.ok) return void ((went = line), set({ tried: true }));
       if (!r.thin && (await alongEdge(line, mine))) return;
       hidePreview(false);
       set({ plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
@@ -530,6 +539,9 @@ function putJoin(join: ToolJoin): void {
   hidePreview(false);
   toolCut.of = `${TOOL_CUT}${asked + 1}`;
   set({ join, problem: null });
+  // The cut had gone along the whole edge meanwhile: the one along the line is worked out again, with this connector.
+  const { cut, line } = get();
+  if (!cut && line) return void plan(line);
   // A model closed meanwhile closed the tool too: what fails after that is said nowhere.
   void preview().catch((e: unknown) => { if (toolOpen()) set({ working: null, problem: { text: wordsOf(e) } }); });
 }
@@ -562,7 +574,7 @@ export async function flatten(): Promise<void> {
   set({ working: 'Working out the cut…', problem: null });
   try {
     const { dots } = await askModel((a) => a.planDots(part, { plane }));
-    if (mine === asked) own(() => putDots(part, dots));
+    if (mine === asked) { flatDots = true; own(() => putDots(part, dots)); }
   } catch (e) {
     if (mine === asked) set({ working: null, problem: { text: wordsOf(e) } });
   }
@@ -578,11 +590,13 @@ async function cutNow(): Promise<void> {
   const toolStep = kind === 'straight' ? null : stepNow();
   const step: CutStep = toolStep ?? { part, plane: m.plane!, at: chosen.length === m.places!.length ? null : chosen.map(({ centre, areaMm2, reachMm }) => ({ centre, areaMm2, reachMm })) };
   noTry();
+  // What is still being worked out for the check comes too late now.
+  const mine = ++asked;
   set({ working: 'Cutting…', problem: null });
   // A cut of these tools is tried first, where it was not yet: what is in its way is said here, with where and the way out, and the cut
   // then takes what was made. Nothing of it is kept before that.
   if (toolStep && !s.tried) {
-    const mine = asked, r = await tryCut(part, askOf(toolStep)).catch((e: unknown): CutTried => ({ ok: false, message: wordsOf(e), stretch: null }));
+    const r = await tryCut(part, askOf(toolStep)).catch((e: unknown): CutTried => ({ ok: false, message: wordsOf(e), stretch: null }));
     if (mine !== asked || !toolOpen()) return;
     if (!r.ok && !r.thin && (await alongEdge(line, mine))) return;
     if (!r.ok) return void (hidePreview(false), set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) }));
@@ -608,6 +622,7 @@ const STAGES = { shaping: 'Working out where to cut…', cutting: 'Cutting along
 async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
   const part = s.part!, round: Round = { tool: s, kept: keptNow(), clicks, joins };
   noTry();
+  asked++;
   set({ working: STAGES.shaping, problem: null });
   hidePreview();
   ours++;
@@ -622,11 +637,24 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
     if (!r || 'places' in r) return backTo(round, model().problem ?? 'The cut could not be made. Choose a little more or less.');
     rounds.push(round);
     forgetSteps();
-    const name = s.picked?.areas[0]?.name;
-    if (name) renamePart(r.piece, freeName(name, r.piece));
-    set({ ...FRESH, step: 'done', made: r });
+    const made = nameArea(s, r.piece, r.body);
+    set({ ...FRESH, step: 'done', made });
+    useModel.setState({ selected: made.piece });
     if (s.kind === 'click') { set({ part: r.body }); look(r.body); }
   } finally { ours--; }
+}
+/** Each piece gets the name of the place it was clicked on: places that touch are one piece, and what else came loose is none of them. */
+function nameArea(s: CutTool, largest: string, body: string): Done {
+  const pieces = model().now.parts.filter((p) => p.key !== body && p.key.startsWith(`${s.part!}.`)), had: string[] = [];
+  for (const { at, name } of s.kind === 'click' ? s.picked?.areas ?? [] : []) {
+    const near = (p: (typeof pieces)[number]): number => { const q = p.shape.positions; let d = Infinity; for (let i = 0; i < q.length; i += 3) d = Math.min(d, (q[i]! - at[0]) ** 2 + (q[i + 1]! - at[1]) ** 2 + (q[i + 2]! - at[2]) ** 2); return d; };
+    const far = pieces.map(near), piece = pieces[far.indexOf(Math.min(...far))];
+    if (!piece || had.includes(piece.key)) continue;
+    had.push(piece.key);
+    if (name) renamePart(piece.key, freeName(name, piece.key));
+  }
+  const [piece = largest, ...others] = had;
+  return { piece, body, ...(others.length && { others }) };
 }
 /** A name that no other part has. */
 function freeName(name: string, key: string): string {
@@ -674,10 +702,10 @@ export function undoTool(): boolean {
   if (s.step === 'done') {
     const round = rounds.pop();
     if (!round || !s.made) return true;
-    const name = model().names[s.made.piece];
+    const names = [s.made.piece, ...(s.made.others ?? [])].flatMap((k): [string, string][] => { const name = model().names[k]; return name ? [[k, name]] : []; });
     own(() => stepModel('past'));
     backTo(round);
-    again = { made: s.made, name };
+    again = { made: s.made, names };
   } else if (s.step === 'check') {
     const last = joins.past.at(-1);
     if (last && dotsPast() <= last.dots) {
@@ -715,10 +743,10 @@ export function redoTool(): boolean {
       putJoin(next.join);
     } else if (dotSteps(model()).forth) stepDots(redoDots);
     else if (again) {
-      const { made, name } = again, round: Round = { tool: s, kept: keptNow(), clicks, joins };
+      const { made, names } = again, round: Round = { tool: s, kept: keptNow(), clicks, joins };
       hidePreview();
       own(() => stepModel('future'));
-      if (name) renamePart(made.piece, name);
+      for (const [key, name] of names) renamePart(key, name);
       own(() => useModel.setState({ selected: made.piece }));
       rounds.push(round);
       forgetSteps();

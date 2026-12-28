@@ -61,7 +61,7 @@ it('a split kept with cleanup 16 is made again with the tries of then', async ()
   expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
 }, 120_000);
 
-it('what is chosen by hand goes straight off only where it keeps nearly all of its skin, and takes nothing else along', async () => {
+it('what is chosen by hand goes straight off only where it keeps nearly all of its skin', async () => {
   const { handWrong, mostWrong } = splitterDefaults.pull;
   calls.length = 0;
   why = 'held';

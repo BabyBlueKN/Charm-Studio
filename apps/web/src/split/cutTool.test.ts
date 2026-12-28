@@ -25,7 +25,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
 const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
-const { changeJoin, closeTool, goOn, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
+const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
 let data: ArrayBuffer;
@@ -363,4 +363,95 @@ describe('The cut is tried before Cut is pressed', () => {
       closeTool();
     }
   }, 120_000);
+});
+
+describe('The cut along a whole edge', () => {
+  const place = (x: number) => toolSpot('0', [x, -200, 11 + model().now.parts[0]!.min[2] + 28], [0, 1, 0]);
+  /** Answers `cutTry` with a refusal as long as `no` says so. */
+  const refuse = (no: () => boolean): (() => void) => {
+    const was = run.model['cutTry']!;
+    run.model['cutTry'] = (...args) => (no() ? { ok: false, message: 'Not this way.', stretch: null } : was(...args));
+    return () => { run.model['cutTry'] = was; };
+  };
+
+  it('takes two arms off at once, each with its own name, and Undo and Redo keep both; the connector switch ends the Redo', async () => {
+    await open();
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    // This figure is too plain for names to be found, so they are given here.
+    useCutTool.setState((t) => ({ picked: { ...t.picked!, areas: t.picked!.areas.map((q) => ({ ...q, name: q.at[0] > 0 ? 'Left arm' : 'Right arm' })) } }));
+    goOn();
+    expect([tool().step, !!tool().area, tool().cut]).toEqual(['check', true, null]);
+    holdArea(false);
+    goOn();
+    await until(() => tool().step === 'done' && !model().busy);
+    const names = () => model().now.parts.map((p) => model().names[p.key]).filter(Boolean).sort();
+    expect([model().now.parts.length, tool().made!.others?.length, names()]).toEqual([3, 1, ['Left arm', 'Right arm']]);
+    // The name goes to the piece that was clicked: the arm to the right of the picture is the figure's left one.
+    const left = model().now.parts.find((p) => model().names[p.key] === 'Left arm')!;
+    expect(left.min[0]).toBeGreaterThan(0);
+    undoModel();
+    await until(() => tool().step === 'check' && !!tool().area);
+    expect(model().now.parts.length).toBe(1);
+    redoModel();
+    await until(() => tool().step === 'done');
+    expect([model().now.parts.length, names()]).toEqual([3, ['Left arm', 'Right arm']]);
+    undoModel();
+    await until(() => tool().step === 'check' && !!tool().area);
+    expect(toolSteps(tool(), model()).forth).toBe(true);
+    holdArea(true);
+    expect(toolSteps(tool(), model()).forth).toBe(false);
+    closeTool();
+  });
+
+  it('leaves the steps of an earlier check behind', async () => {
+    await open();
+    await checkArm();
+    changeJoin({ kind: 'none' });
+    await still();
+    cancelModel();
+    expect(tool().step).toBe('choose');
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    await until(() => !!tool().area);
+    expect(toolSteps(tool(), model()).forth).toBe(false);
+    undoModel();
+    expect(tool().step).toBe('choose');
+    closeTool();
+  });
+
+  it('is offered where the line cannot be cut, and Undo goes back to the connector before; not where only that connector was refused', async () => {
+    await open();
+    await checkArm();
+    const kind = tool().join!.kind, other = kind === 'pin' ? 'peg' : 'pin';
+    let on = true;
+    const back = refuse(() => on);
+    try {
+      changeJoin({ kind: other });
+      await until(() => !!tool().area);
+      expect(tool().cut).toBeNull();
+      on = false;
+      undoModel();
+      await until(() => !tool().area && !!tool().cut && !tool().working);
+      expect(tool().join!.kind).toBe(kind);
+      // It was tried and can be made: from here on a refusal is about the connector.
+      await until(() => tool().tried);
+      on = true;
+      changeJoin({ kind: other });
+      await until(() => !!tool().problem);
+      expect([tool().area, tool().problem!.text]).toEqual([null, 'Not this way.']);
+    } finally { back(); }
+    closeTool();
+  });
+});
+
+it('gives no area for a line that the triangles of the part cannot follow', async () => {
+  const { Manifold: M } = await loadEngine(), g = M.cube([40, 40, 40], true).getMesh(), belt: Vec3[] = [[20, -20], [20, 20], [-20, 20], [-20, -20]].flatMap(([x, y], i, all) => { const [u, v] = all[(i + 1) % 4]!; return Array.from({ length: 10 }, (_, k): Vec3 => [x! + (k / 10) * (u! - x!), y! + (k / 10) * (v! - y!), 20 + 2 * Math.sin((k * Math.PI) / 5)]); });
+  await open(plain, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
+  const z = model().now.parts[0]!.min[2];
+  expect(await askModel((a) => a.areaInside('0', belt.map(([x, y, h]) => [x, y, h + z] as Vec3)))).toBeNull();
 });

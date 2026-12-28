@@ -378,8 +378,11 @@ test('two places come off in one cut along their edges, and undo and redo take t
   await id(page, 'tool-redo').click();
   await expect(id(page, 'tool-name')).toBeVisible({ timeout: 180_000 });
   expect(await parts(page)).toBe(3);
+  await expect(id(page, 'tool-panel')).toContainText('2 pieces are off.');
   await id(page, 'tool-finish').click();
   await expect(id(page, 'model-part')).toHaveCount(3);
+  // Each has the name of the place that was clicked.
+  for (const name of ['Left arm', 'Right arm']) await expect(id(page, 'model-part').filter({ hasText: name })).toHaveCount(1);
 });
 
 test('what cannot be is said, with what helps: the body itself, and a line that cannot be cut', async ({ page }) => {
