@@ -17,7 +17,7 @@ import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import { inksOfModel, makeProject, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
-import { splitWayFor, turnsOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay, type Order } from './plates';
+import { splitWayFor, turnsOf, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { PieceShape } from '@charm-studio/bambu3mf';
 import type { Ink } from './worker';
 
@@ -122,19 +122,19 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
   // Only where Bambu Studio makes support, layer by layer, and only one that comes off all these filaments again.
   const roll = !turns && !noSupportNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog) : null;
   if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
-  return { catalog, printerId: id, filaments, ...(roll && { contact: filaments.length }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
+  return { catalog, printerId: id, filaments, ...(roll && { contact: filaments.length }), ...(!useSecondNozzle.getState().partsToo.includes(id) && { contactOnly: true }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
 }
 
 /** What the words about the last file are about. */
 const saidOf = (plan: readonly InkPlan[] | null): unknown[] => {
   const { left, painted, noSupport, touch, touchSeen, contact } = useInks.getState(), { now, lay, id } = useModel.getState();
-  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, usePieceShape.getState().shape, noSupport, touch, touchSeen, contact, contact && useOwned.getState().list, lay, useSplitWay.getState(), ownOf(splitSubject(id)), piecesOf(splitSubject(id))];
+  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, usePieceShape.getState().shape, noSupport, touch, touchSeen, contact, contact && useOwned.getState().list, lay, useSplitWay.getState(), useSecondNozzle.getState().partsToo, ownOf(splitSubject(id)), piecesOf(splitSubject(id))];
 };
 /** What was said about the last file, or null once something changed. */
 export function useSaid(plan: readonly InkPlan[] | null): string | null {
   const said = useInks((s) => s.said);
   // Read again whenever one of them changes.
-  useModel((s) => s.now); useModel((s) => s.lay); useSplitPrinter(); useOrder(); usePieceShape(); useSplitWay(); useOwnPrint();
+  useModel((s) => s.now); useModel((s) => s.lay); useSplitPrinter(); useOrder(); usePieceShape(); useSplitWay(); useSecondNozzle(); useOwnPrint();
   useInks((s) => s.left); useInks((s) => s.painted); useInks((s) => s.noSupport); useInks((s) => s.touch); useInks((s) => s.touchSeen); useInks((s) => s.contact);
   useOwned((o) => o.list);
   const of = saidOf(plan);

@@ -92,6 +92,23 @@ export function choosePrinter(id: string | null): void {
     else localStorage.removeItem(KEY);
   } catch { /* kept until the page is closed */ }
 }
+const PARTS_TOO = 'charm-studio:second-nozzle-parts';
+/** The printers whose second nozzle may print parts too. On all others it is kept for the contact of the support: small parts from it came out badly on a real printer. A choice of this browser. */
+export const useSecondNozzle = create<{ partsToo: readonly string[] }>(() => {
+  try {
+    const v: unknown = JSON.parse(kept(PARTS_TOO) ?? '[]');
+    return { partsToo: Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [] };
+  } catch {
+    return { partsToo: [] };
+  }
+});
+export function chooseSecondNozzle(id: string, parts: boolean): void {
+  const partsToo = [...useSecondNozzle.getState().partsToo.filter((p) => p !== id), ...(parts ? [id] : [])];
+  useSecondNozzle.setState({ partsToo });
+  try {
+    localStorage.setItem(PARTS_TOO, JSON.stringify(partsToo));
+  } catch { /* kept until the page is closed */ }
+}
 const WAY = 'charm-studio:splitter-profile';
 /** The profile and the nozzle a split model is printed with. Choices of this browser, like the printer. */
 export interface SplitWay { strategy: StrategyKind; nozzleMm: number; /** Undefined: the usual one of the printer. */ bedType?: string | undefined }

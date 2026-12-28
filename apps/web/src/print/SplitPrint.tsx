@@ -16,7 +16,7 @@ import { openFitTest } from '../split/fitTest';
 import { jointWays } from '../split/jointWays';
 import { ownWay } from '../split/holdWords';
 import { chooseHold, holdsNow, noSupportNow, partNamed, useModel } from '../split/model';
-import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, useSplitPrinter, useSplitWay } from '../split/plates';
+import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
 import { useOwnedData } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
@@ -38,6 +38,7 @@ import { HoldCheck, StuckSupport, TinyWarning, type HeldPart } from './HoldCheck
 import { toast } from '../state/app';
 import { saveContactPiece } from './contactFile';
 import { OwnSupport } from './OwnSupport';
+import { SecondNozzle } from './SecondNozzle';
 import { TwoPrinters, useSharing } from './TwoPrinters';
 import { HoldTouch } from './HoldTouch';
 import { PartWay, PartWays } from './PartWays';
@@ -81,13 +82,13 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, touch, touchSeen, contact: wanted, most } = useInks(), joinOk = joinOkNow(useInks(), s), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), owned = useOwned((o) => o.list);
   const found = useFoundInks(), plan = useInkPlan(), said = useSaid(plan), plates = useSplitPlates(catalog, plan), [open, setOpen] = useState<string | null>(null), [saving, setSaving] = useState(false);
   useOwnedData();
-  const subject = splitSubject(s.id), changes = useOwnOf(subject), chosenWay = useSplitWay(), way = useMemo(() => splitWayFor(catalog, printer, chosenWay), [catalog, printer, chosenWay]);
+  const subject = splitSubject(s.id), changes = useOwnOf(subject), chosenWay = useSplitWay(), partsToo = useSecondNozzle((n) => n.partsToo), way = useMemo(() => splitWayFor(catalog, printer, chosenWay), [catalog, printer, chosenWay]);
   const known = useBase(useMemo(() => (catalog && printer ? planFigure(catalog, printer, way) : null), [catalog, printer, way])), own = useMemo(() => (known.plan ? fitting(changes, known.plan.machinePreset, known.process) : changes), [changes, known]);
   // Coming here is asking for the colours.
   useEffect(() => { if (phase === 'open') setInks({ on: true }); }, [phase]);
   const back = () => goToTab('splitter'), many = now.parts.length, painted = paintedNow(chosen, many), several = painted && many > 1, inTurn = isTurns(order);
   // What the file is made from: also what its layers are of.
-  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, touch, touchSeen, plates.roll, joinOk.join(), most, printer, order, shape, chosenWay, changes, plates.places];
+  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, touch, touchSeen, plates.roll, joinOk.join(), most, printer, order, shape, chosenWay, partsToo, changes, plates.places];
   // Each order, and each profile in the order that is chosen: what it takes, before one chooses.
   const row: OrderId = !painted ? 'plain' : inTurn ? 'normal' : order as 'layers' | 'plates', orders: readonly OrderId[] = many > 1 && !!plan && plan.length > left.length + 1 ? ['layers', 'normal', 'plates', 'plain'] : [];
   // One after another with the purge piece that was chosen last.
@@ -215,8 +216,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         {printer && <MyRows h={host} tested={false} profile={{ kind: 'model', id: way.strategy }} onProfile={(id) => { const strategy = SPLIT_PROFILES.find((p) => p === id); if (strategy) chooseSplitWay({ strategy }); }} />}
       </Group>
-      {printer && plates.shown && !plates.problem && !sharing.on && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} disabled={fixed} onUseNear={useNear} />}
-      {printer && !plates.problem && <TwoPrinters sharing={sharing} parts={sharedParts} printers={printers} loadedOf={loadedOf} disabled={off} />}
+      {printer && plates.shown && !plates.problem && !sharing.on && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} contactOnly={!partsToo.includes(printer)} disabled={fixed} onUseNear={useNear}>{plates.outside && <SecondNozzle printerId={printer} contact={!!contact} disabled={fixed} />}</GoesWhere>}
+      {printer && !plates.problem && <TwoPrinters sharing={sharing} parts={sharedParts} printers={printers} loadedOf={loadedOf} contact={!!contact} disabled={off} />}
       {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colours" testId="print-colours">
         <ul className="print-colour-list">

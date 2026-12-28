@@ -10,13 +10,14 @@ import type { FigureShare, PrintCost } from '../export/shownPart';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import type { InkPlan } from '../printing/spools';
 import { saveShare, splitJob } from '../split/inkChoice';
-import { plateOf } from '../split/plates';
+import { plateOf, useSecondNozzle } from '../split/plates';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { costTime } from './costs';
 import { GoesWhere, type Loaded } from './GoesWhere';
 import { openLayers } from './layers';
 import { Group, Pick } from './parts';
 import type { PlatesShown } from './plates';
+import { SecondNozzle } from './SecondNozzle';
 import { platesOf, wayOf } from './useSplitPlates';
 
 /** Two printers of the owner: the one that is chosen, and this. Kept while the app is open. */
@@ -67,7 +68,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
           for (const k of [0, 1]) { const r = await ask(k, [i]); if (gone || !r) return; both.push('problem' in r.cost ? Infinity : r.cost.seconds); }
           seconds.push([both[0]!, both[1]!]);
         }
-        const room = [0, 1].map((k) => splitterDefaults.project.amsSlots + (outsideNozzle(printerById(catalog!, pair[k]!)) === null ? 0 : 1)) as [number, number];
+        const room = [0, 1].map((k) => splitterDefaults.project.amsSlots + (outsideNozzle(printerById(catalog!, pair[k]!)) === null || !useSecondNozzle.getState().partsToo.includes(pair[k]!) ? 0 : 1)) as [number, number];
         setKnown({ of: state, at: shareParts(seconds.map((v, i) => ({ seconds: v, colours: colours[i]! })), room, shareDefaults), pegs: colours.length > parts.length, seconds });
       } catch (e) { if (!gone) wrong(e); }
     })();
@@ -107,7 +108,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
   };
 }
 
-export function TwoPrinters({ sharing: s, parts, printers, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[]) => Loaded[]; disabled: boolean }) {
+export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[]) => Loaded[]; /** A roll for the contact of the support is chosen. */ contact: boolean; disabled: boolean }) {
   if (parts.length < 2) return null;
   const { at, known, label, moved } = s;
   return (
@@ -130,7 +131,7 @@ export function TwoPrinters({ sharing: s, parts, printers, loadedOf, disabled }:
                     <li key={p.key} data-testid="two-part"><span>{p.name}</span><button type="button" className="link-btn" disabled={disabled || !fits} data-testid="two-move" onClick={() => s.choose({ moved: { ...moved, [p.key]: (1 - k) as 0 | 1 } })} aria-label={`Move to ${label(1 - k)}: ${p.name}`}>{fits ? `Move to ${label(1 - k)}` : `Too large for ${label(1 - k)}`}</button></li>
                   ); })}
                 </ul>
-                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given)} outside={share.outside} disabled={disabled} inside />}
+                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given)} outside={share.outside} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} contact={contact} disabled={disabled} />}</GoesWhere>}
               </section>
             );
           })}

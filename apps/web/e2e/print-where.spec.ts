@@ -43,6 +43,14 @@ test('the slots of the A1 and the roll outside of the X2D are those of the saved
 
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
+  // Kept for the contact of the support until it is chosen for parts, and remembered.
+  await expect(id(page, 'second-nozzle')).toHaveValue('contact');
+  await expect(id(page, 'second-nozzle-idle')).toBeVisible();
+  expect((await rows(page)).map((r) => r.at)).toEqual(['Slot 1', 'Slot 2', 'Slot 3']);
+  expect((await saved(page)).plates[0]!.maps).toEqual([1, 1, 1]);
+  await shot(id(page, 'goes-where'), 'where-x2d-contact');
+  await id(page, 'second-nozzle').selectOption('parts');
+  await laid(page);
   await expect(id(page, 'goes-where')).toContainText('Roll outside');
   const x2d = await rows(page), two = await saved(page), out = x2d.filter((r) => r.at === 'Roll outside');
   expect(out).toHaveLength(1);
