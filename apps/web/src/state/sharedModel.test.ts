@@ -373,7 +373,7 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
 }
 
 describe('a plan of parts', () => {
-  const planned = async (): Promise<Win> => {
+  const planned = async (many = 2): Promise<Win> => {
     const w = await openWindow();
     w.bar.goToTab('splitter');
     await w.model.openModelFile(new File([ballObj().slice()], 'Ball.obj'));
@@ -381,7 +381,7 @@ describe('a plan of parts', () => {
     await vi.waitFor(() => expect(model(w).rough).not.toBeNull(), { timeout: 20_000, interval: 5 });
     await w.model.planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
     let on = 0;
-    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < 2 }));
+    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < many }));
     return w;
   };
   const asks = (w: Win): boolean => w.outstanding.some((f) => f()), looks = (w: Win): string[] => model(w).now.parts.map((p) => `${p.key} ${p.number} ${p.tint}`);
@@ -393,6 +393,24 @@ describe('a plan of parts', () => {
     alike(inEditor(doc(w)), whole);
     expect(model(w).now.cuts).toEqual(cuts);
   }, 120_000);
+  it('a plan that can be made again only in part is still one step, and Redo keeps the cuts that wait', async () => {
+    const w = await planned(3);
+    await w.model.cutPlan();
+    await rest(w);
+    const { id } = model(w), all = JSON.stringify(model(w).now.cuts), next = await openWindow(), jobs = next.inside.jobs.model, cutOut = jobs['cutOut']!;
+    let n = 0;
+    jobs['cutOut'] = (...a) => { if (++n > 2) throw new Error('not this time'); return cutOut(...a); };
+    await show(next, null, id);
+    const made = model(next).now.cuts.length, kept = async (): Promise<string> => JSON.stringify(((await next.model.modelLibrary.open(id!))!.recipe as { cuts: unknown[] }).cuts);
+    expect(made).toBe(2);
+    expect([model(next).past.length, model(next).rest.length > 0, await kept()]).toEqual([1, true, all]);
+    next.model.undoModel();
+    await rest(next);
+    expect([model(next).now.parts.length, model(next).rest.length, await kept()]).toEqual([1, 0, '[]']);
+    next.model.redoModel();
+    await rest(next);
+    expect([model(next).now.cuts.length, model(next).rest.length > 0, await kept()]).toEqual([made, true, all]);
+  }, 240_000);
   it('while it is cut the browser asks, and the 3D Editor waits for all of it; numbers and colours come back with Undo, the other tab and opening again', async () => {
     const w = await planned(), cutting = w.model.cutPlan(), counts: number[] = [], questions: boolean[] = [];
     const stop = w.model.useModel.subscribe((s) => { counts.push(s.now.parts.length); if (w.model.cuttingPlan()) questions.push(asks(w)); });

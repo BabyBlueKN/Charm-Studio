@@ -102,7 +102,7 @@ type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goa
  * they were in view, so that what was found for them is still known to be theirs. `lay`, of a step that is no cut either: what was chosen to hold
  * the parts while they print, on the other side of it.
  */
-interface Shown { parts: ModelPart[]; cuts: CutStep[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health }
+interface Shown { parts: ModelPart[]; cuts: CutStep[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health }
 type LayHold = Partial<LayChoice>;
 
 export interface ModelState {
@@ -458,6 +458,11 @@ interface Good { session: number; id: string | null; recipe: Recipe; about: stri
 let lastGood: Good | null = null;
 const goodOf = (of: number): Good | null => (lastGood?.session === of ? lastGood : null);
 
+/** The last cuts that were made again belong to one plan: they are one step again. Only once all that can be made are there, as until then they number their parts as they did when they were cut. */
+function together(cuts: readonly CutStep[]): void {
+  const more = cuts.length - 1 - cuts.map((c) => !c.withLast).lastIndexOf(true);
+  if (more > 0) set(({ past, now }) => ({ past: past.slice(0, -more), now: { ...now, then: waysOf(past.slice(-more)) } }));
+}
 async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, known: Recipe | null | ((info: Opened) => Recipe), rev = 0, from: string = newId()): Promise<void> {
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
   await adding;
@@ -524,6 +529,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       if (!mine()) return;
       if (!made) {
         remaking = 0;
+        if (step.withLast) together(r.cuts.slice(0, i));
         set({ busy: null, problem: refused ? `Cut ${i + 1} of ${r.cuts.length} was not made again: ${refused} The cuts before it are here; it and the ones after it stay stored with the model until you cut, undo or change its size.` : `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
         placeSoon();
         return layLater();
@@ -532,6 +538,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         // The steps after it were made for the parts as they were: on other parts they would cut something else, or nothing.
         // While they wait, what is stored keeps this step as it was kept (`recipeNow`), so that it is held back the next time too.
         remaking = 0;
+        together(r.cuts.slice(0, i + 1));
         const after = r.cuts.length - i - 1;
         held = { session: me, at: i, made: step.made };
         set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut or undoing removes it.' : `The ${after} cuts after it are kept for now; making a new cut or undoing removes them.`}` });
@@ -543,9 +550,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         keepAfter = !!id;
         toast('The last cut came out a little differently in this version than when it was made. Have a look at its parts.', 'warning', 10000);
       }
-      // The cuts of a plan are one step again, once all of them are there: until then they number their parts as they did when they were cut.
-      const cuts = r.cuts.slice(0, i + 1), more = cuts.length - 1 - cuts.map((c) => !c.withLast).lastIndexOf(true);
-      if (more > 0 && !r.cuts[i + 1]?.withLast) set(({ past, now }) => ({ past: past.slice(0, -more), now: { ...now, then: waysOf(past.slice(-more)) } }));
+      if (!r.cuts[i + 1]?.withLast) together(r.cuts.slice(0, i + 1));
       if (!(await sparedAgain(i + 1))) return;
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
@@ -3008,8 +3013,11 @@ function step(from: 'past' | 'future', anyway = false): void {
     const gone = s.now.parts.map((p) => p.key).filter((k) => ![to, ...past].some((f) => f.parts.some((p) => p.key === k)));
     ask((a) => a.forget(gone)).catch(() => undefined);
   } else (from === 'past' ? future : past).push(whole || tidy ? { ...s.now, of: s.now, ...(whole && { pegs: { there: s.pegs, here: whole } }), ...(tidy && { colours: { there: s.tidyColours, here: tidy } }) } : s.now);
+  // The rest of a plan goes and comes with the part of it that is there: alone, that would be stored as half a plan.
+  const other = from === 'past' ? future : past, left = other.at(-1);
+  if (s.rest[0]?.withLast && left && !s.staged) other[other.length - 1] = { ...left, rest: s.rest };
   asked++;
-  set({ ...IDLE, ...(whole && { pegs: whole }), ...(tidy && { tidyColours: tidy }), staged: null, stagedSpared: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  set({ ...IDLE, ...(whole && { pegs: whole }), ...(tidy && { tidyColours: tidy }), staged: null, stagedSpared: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: back.rest ?? [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
