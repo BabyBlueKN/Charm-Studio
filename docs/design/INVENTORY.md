@@ -134,3 +134,7 @@ The assistant on the owner's computer has two tools (`filament_list`, `filament_
 ## After printing
 
 "Printed" says what came off and which roll is running low now: "23 g taken off your filaments. Running low: PLA Tough+, White (87 g left)."
+
+## Painting a model with it (2026-12-27)
+
+"Paint with filaments" in the 3D Splitter reads this list and never changes it. "My filaments" matches each colour with the nearest one of it, says what is not near enough, and puts that on the buying list ([SPLIT_TOOLS.md](SPLIT_TOOLS.md)). The grams left are compared with what the painted model takes.

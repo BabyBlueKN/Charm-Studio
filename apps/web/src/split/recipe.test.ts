@@ -14,6 +14,16 @@ it('reads the numbers and colours of finished parts, and opens a recipe without 
   for (const bad of [null, { ...good, version: 2 }, { version: 1, parts: {} }, { version: 1, parts: { a: { number: 0 } } }, { version: 1, parts: { a: { number: 1 }, b: { number: 1 } } }, { version: 1, parts: { a: { number: 1, tint: 'url(x)' } } }]) expect(read(bad)).toEqual(recipe().cuts[0]);
 });
 
+it('reads back a part that was deleted, and refuses a damaged one', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2] }, read = (step: unknown) => readRecipe({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [cut, step] });
+  const good = { part: '0.2', drop: true, made: [] };
+  expect(read(good)!.cuts[1]).toEqual({ part: '0.2', drop: true }); // it makes nothing, so there is nothing to compare with
+  for (const bad of [{ part: '0.2', drop: false }, { part: 'x', drop: true }, { ...good, plane: cut.plane }, { ...good, seams: CLEANUP }]) expect(read(bad)).toBeNull();
+  // Another model than with the part: the 3D Editor has to hear of it.
+  const of = (cuts: unknown[]) => stampOf({ tallMm: 60, turns: 0, cuts: cuts as never });
+  expect(of([cut, good])).not.toBe(of([cut]));
+});
+
 describe('first size of a model', () => {
   it('takes the height in the file, exactly', () => {
     expect(defaultRecipe(file([0.1, 0.1234567, 0.1]))).toMatchObject({ tallMm: 123.4567, turns: 1 });

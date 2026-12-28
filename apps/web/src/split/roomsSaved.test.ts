@@ -143,8 +143,8 @@ it('a part with room is saved in its clean colours, in the same shape', async ()
   await api.check();
   const { parts, seats } = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 20.9] }, null, CLEANUP), keys = parts!.map((p) => p.key), low = parts!.findIndex((p) => p.min[2]! < 1), asked = { on: true, one: [], keys }, { at, hex, areaMm2 } = (await api.cleanParts(asked, []))!.about[keys[low]!]!.left[0]!, ask = { ...asked, places: [{ at, hex, mm2: areaMm2 }] };
   const saved = async (clean: typeof ask | null) => {
-    const inks = (await api.inks(keys, 6, clean))!;
-    return (await api.painted(keys.map((key) => ({ key, name: key })), false, 6, inks.map((_, i) => i + 1), inks.map((i) => i.hex), true, clean))[low]!;
+    const inks = (await api.inks(keys, 6, {}, clean))!;
+    return (await api.painted(keys.map((key) => ({ key, name: key })), false, 6, inks.map((_, i) => i + 1), inks.map((i) => i.hex), true, {}, clean))[low]!;
   };
   const cut = await saved(null), rooms = (await api.rooms(keys.map((key) => ({ key, turned: false })), seats!, null, false))!;
   expect(rooms.takenMm3).toBeGreaterThan(50);

@@ -1,6 +1,7 @@
 /** Clean colours after a cut, in the worker's own code: what is shown and what goes into a project changes, the parts themselves do not. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { sphere } from '../../../../packages/mesh/test/shapes';
+import type { HandNow, HandPaint } from './handPaint';
 import type { ModelWorkerApi } from './worker';
 
 let api!: ModelWorkerApi;
@@ -8,6 +9,7 @@ vi.stubGlobal('Worker', class { terminate(): void { /* none */ } });
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => ({}) }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
+const { touchSizes } = await import('./recipe');
 
 /** A ball, red on top and blue below: it is cut a little above the line, so a red ring stays on the blue part. */
 function ball(stripe = false): string {
@@ -27,7 +29,7 @@ beforeAll(async () => {
   high = keys.find((k) => k !== low)!;
 }, 60_000);
 
-const share = async (clean: Parameters<ModelWorkerApi['inks']>[2]): Promise<number[]> => (await api.inks(keys, 6, clean))!.map((i) => i.parts[low] ?? 0).filter((v) => v > 0.0005);
+const share = async (clean: Parameters<ModelWorkerApi['inks']>[3]): Promise<number[]> => (await api.inks(keys, 6, {}, clean))!.map((i) => i.parts[low] ?? 0).filter((v) => v > 0.0005);
 
 it('takes the ring off, and the filaments follow; without being asked everything is as it was cut', async () => {
   expect(keys).toHaveLength(2);
@@ -49,15 +51,51 @@ it('one part in one colour, with the cleaning off, leaves the other as it was cu
 });
 
 it('a project gets the clean colours, in the same shape, also with pegs', async () => {
-  const project = async (clean: Parameters<ModelWorkerApi['painted']>[6]) => {
-    const inks = (await api.inks(keys, 6, clean))!;
-    return api.painted(keys.map((key) => ({ key, name: key })) as never, false, 6, inks.map((_, i) => i + 1), inks.map((i) => i.hex), true, clean);
+  const project = async (clean: Parameters<ModelWorkerApi['painted']>[7]) => {
+    const inks = (await api.inks(keys, 6, {}, clean))!;
+    return api.painted(keys.map((key) => ({ key, name: key })) as never, false, 6, inks.map((_, i) => i + 1), inks.map((i) => i.hex), true, {}, clean);
   };
   const raw = await project(null), clean = await project({ on: true, one: [], keys });
   const kinds = (p: (typeof raw)[number]): number => new Set((p as unknown as { paint?: ArrayLike<number> }).paint ? Array.from((p as unknown as { paint: ArrayLike<number> }).paint) : [0]).size;
   expect(raw.map((p) => Object.values(p).filter((v) => v instanceof Float32Array))).toEqual(clean.map((p) => Object.values(p).filter((v) => v instanceof Float32Array)));
   expect(kinds(clean[keys.indexOf(low)]!)).toBeLessThan(kinds(raw[keys.indexOf(low)]!));
   expect(high).not.toBe('');
+});
+
+/** What was painted by hand on the two parts: a green patch right on the red ring of the low one, and all of the high one green. */
+async function byHand(): Promise<HandNow> {
+  const green = { productId: 'p', colour: 'Green', hex: '#00aa00' }, sizes = touchSizes();
+  const patch = await api.paintPut(low, { tool: 'brush', eye: [0, -60, 20.4], ways: [[0, 1, 0]], radiusMm: 3, stays: null, sizes }, green, {}) as HandPaint, all = await api.paintPut(high, { tool: 'part' }, green, {}) as HandPaint;
+  return { [low]: [{ key: low, paint: patch }], [high]: [{ key: high, paint: all }] };
+}
+/** The filament of each triangle in the view, and what the file has, by the same numbers. */
+async function look(hand: HandNow, clean: Parameters<ModelWorkerApi['inks']>[3]) {
+  const inks = (await api.inks(keys, 6, hand, clean))!, hexes = inks.map((i) => i.hex), to = inks.map((_, i) => i + 1);
+  const view = (await api.paintLook(keys, false, 6, to, hexes, true, hand, clean)).parts, file = await api.painted(keys.map((key) => ({ key, name: key })) as never, false, 6, to, hexes, true, hand, clean);
+  return { hexes: hexes.map((h) => h.slice(0, 7)), green: hexes.findIndex((h) => h.startsWith('#00aa00')) + 1, view: view.find((p) => p.key === low)!, file: file[keys.indexOf(low)]! };
+}
+it('paint lies over the clean colours: where it was painted nothing is cleaned, and all the rest is one filament, in the view and in the file', async () => {
+  const hand = await byHand(), raw = await look(hand, null), clean = await look(hand, { on: true, one: [], keys }), painted = (l: typeof raw): number[] => [...l.view.of.keys()].filter((t) => l.view.of[t] === l.green);
+  expect(painted(raw).length).toBeGreaterThan(5);
+  expect(painted(clean)).toEqual(painted(raw));
+  expect(new Set(raw.view.of).size).toBe(3);
+  expect([...new Set(clean.view.of)].sort()).toEqual([clean.green, clean.view.main].sort());
+  // The file: 0 is the filament the part has most of.
+  expect(clean.file.filament).toBe(clean.view.main);
+  expect([...new Set(clean.file.paint)].sort()).toEqual([0, clean.green]);
+  // A part in one colour, with the cleaning off, is so between the paint too.
+  const one = await look(hand, { on: false, one: [low], keys });
+  expect(painted(one)).toEqual(painted(raw));
+  expect(new Set(one.view.of).size).toBe(2);
+});
+it('a streak that is cleaned away asks for no filament', async () => {
+  // All red is under paint but the ring: that one goes.
+  const hand = await byHand(), raw = await look(hand, null), clean = await look(hand, { on: true, one: [], keys });
+  // The red of the ring, and its mixes with the blue.
+  expect(raw.hexes.length).toBeGreaterThan(2);
+  expect(clean.hexes).toHaveLength(2);
+  expect(clean.hexes).toContain('#00aa00');
+  expect(raw.hexes).toEqual(expect.arrayContaining(clean.hexes));
 });
 
 it('stops when it is told to, and what is saved meanwhile is clean all the same', async () => {

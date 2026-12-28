@@ -25,8 +25,8 @@ function balls([body, top, side]: readonly [string, string, string]): string {
   }
   return [...out, ...f].join('\n');
 }
-/** Opens it in the 3D Splitter and cuts it across, into two parts. */
-export async function split(page: Page, colours: readonly [string, string, string] = PLAIN) {
+/** Opens it in the 3D Splitter, 40 mm tall. */
+export async function openBalls(page: Page, colours: readonly [string, string, string] = PLAIN) {
   await id(page, 'tab-splitter').click();
   await id(page, 'model-input').setInputFiles({ name: 'balls.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(balls(colours)) });
   await side(page, 'ready', 'model-size');
@@ -34,6 +34,10 @@ export async function split(page: Page, colours: readonly [string, string, strin
   await id(page, 'model-height').fill('40');
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
+}
+/** Opens it and cuts it across, into two parts. */
+export async function split(page: Page, colours: readonly [string, string, string] = PLAIN) {
+  await openBalls(page, colours);
   await side(page, 'cut', 'model-cut');
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
