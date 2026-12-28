@@ -12,7 +12,7 @@
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { read, type Own } from './cut';
-import type { Engine } from './engine';
+import { withSolids, type Engine } from './engine';
 import { howHeld, widest, type HoldSizes } from './howHeld';
 import { alongLine, evenly, onward } from './inlay';
 import { MeshError, type Vec3 } from './types';
@@ -176,6 +176,13 @@ const upTo = (top: number, rings: { ring: Ring; at: number }[], from: number): {
  * then the part is to be cut another way.
  */
 export function flatShaft(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, s: FlatBackSizes, small: HoldSizes, inPlane = false): FlatShaft {
+  // Only what is given back stays: the two halves of a large body from every try would fill the library.
+  return withSolids((brief) => {
+    const made = shaftIn(engine, brief, whole, cutter, originalId, s, small, inPlane), kept = (m: Manifold): Manifold => own(m.translate([0, 0, 0]));
+    return { ...made, plug: kept(made.plug), room: kept(made.room), fill: made.fill && kept(made.fill) };
+  });
+}
+function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, s: FlatBackSizes, small: HoldSizes, inPlane: boolean): FlatShaft {
   const [taken, left] = whole.split(cutter).map(own) as [Manifold, Manifold], flat: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (flat.push(c), c);
   try {
     const all = taken.decompose().map(own).sort((a, b) => b.volume() - a.volume()), piece = all[0];
