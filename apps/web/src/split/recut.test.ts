@@ -8,7 +8,7 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
-const { cutPlan, cutPlanOf, dropPlan, fixPlan, planParts, recutPlan, redoModel, reopenPlan, resizeModel, setPlanItem, toRecut, undoModel, useModel, workerForTest } = await import('./model');
+const { cutPlan, cutPlanOf, dropPlan, fixPlan, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, toRecut, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -121,4 +121,24 @@ it('joins a part with the body: its cut goes, the others stay', async () => {
   expect(s()).toMatchObject({ busy: null, problem: null });
   expect(keys()).toHaveLength(was.length - 1);
   for (const [key, look] of stays) expect(corners(key)).toBe(look);
+}, 300_000);
+
+it('keeps the paint of a part that is cut again, and that of the body, and Undo has it as before', async () => {
+  const { names } = await cutBall(), api = made.api as ModelWorkerApi, one = names[0]!, body = keys().find((k) => !names.some((n) => named(n) === k))!, was = keys();
+  const spool = (colour: string, hex: string) => ({ productId: 'p', colour, hex }), whole = async (key: string, colour: string, hex: string) => (await api.paintPut(key, { tool: 'part' }, spool(colour, hex), {})) as never;
+  setPaint({ hand: { [body]: await whole(body, 'Blue', '#0000cc'), [named(one)]: await whole(named(one), 'Red', '#cc0000') } });
+  const on = (key: string): string[] => { const from = handOf()[key]; return (from && api.handOn(key, from)?.coats.map((c) => c.colour)) ?? []; };
+  expect([on(body), on(named(one))]).toEqual([['Blue'], ['Red']]);
+  reopenPlan();
+  expect(await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === one), mm: 1 })).toBeTruthy();
+  await recutPlan();
+  expect(s()).toMatchObject({ busy: null, problem: null });
+  // Its edge goes 1 mm into the body now: that rim was blue.
+  expect(on(named(one))).toContain('Red');
+  expect(on(keys().find((k) => !names.some((n) => named(n) === k))!)).toEqual(['Blue']);
+  await undoModel();
+  expect(keys()).toEqual(was);
+  expect([on(body), on(named(one))]).toEqual([['Blue'], ['Red']]);
+  await redoModel();
+  expect(on(named(one))).toContain('Red');
 }, 300_000);

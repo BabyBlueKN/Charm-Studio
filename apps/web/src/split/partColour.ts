@@ -17,6 +17,7 @@ const plain = ({ productId, colour, hex }: FilamentCoat): FilamentCoat => ({ pro
 /** One step to undo. `spool` null: the skin has the filaments of its own colours again. What came of it. */
 export async function paintParts(keys: readonly string[], ask: PaintAsk, spool: FilamentCoat | null): Promise<'done' | 'same' | 'missed' | 'gone'> {
   const { now, paint: was } = useModel.getState(), settled = settledPaint(was, handInks(handNow({ paint: was, parts: now.parts, cuts: now.cuts })), hexOfSpool), from = handNow({ paint: settled, parts: now.parts, cuts: now.cuts });
+  if (!keys.every((k) => now.parts.some((p) => p.key === k))) return 'gone';
   const hand = { ...settled.hand };
   let said: 'done' | 'same' | 'missed' = 'missed';
   for (const key of keys) {
@@ -26,8 +27,8 @@ export async function paintParts(keys: readonly string[], ask: PaintAsk, spool: 
   const s = useModel.getState();
   if (s.now !== now || s.paint !== was) return 'gone';
   if (said !== 'done') return said;
-  // Several filaments on one of several parts are only printed when the parts are painted.
-  const several = now.parts.length > 1 && ask.tool !== 'part' && spool !== null;
+  // Several filaments on a part are only printed when the parts are painted: also on those that it is split into later.
+  const several = ask.tool !== 'part' && spool !== null;
   setPaint({ ...settled, way: settled.way ?? firstWay(useOwned.getState().list.length), on: true, ...(several && { painted: true }), hand });
   return 'done';
 }

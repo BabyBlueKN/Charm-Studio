@@ -4,7 +4,7 @@ import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { mergeVendors } from '@charm-studio/catalog';
 import { vendorData } from '@charm-studio/catalog/vendors';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { likeness, matchColour, nextToJoin, planInks, sameSpool, spoolFor, spoolsToPrint, toBuy, type PaintWay } from './spools';
+import { likeness, matchColour, nextToJoin, planInks, sameSpool, spoolFor, spoolsToPrint, toBuy, unchosen, type PaintWay } from './spools';
 
 const all = plainSpools(cat.filaments), of = (product: string, i = 0) => all.filter((s) => s.product === product)[i]!;
 
@@ -103,6 +103,28 @@ describe('painting with filaments', () => {
     expect(say('#c04040', '#a87070')).toMatch(/paler$/);
     expect(say('#4040c0', '#c04040')).toMatch(/^much/);
   });
+  it('never puts another filament in the place of one that is not in the list any more', () => {
+    const red = of('Bambu PLA Basic', 3);
+    for (const way of [null, mine(), all(true)]) {
+      const plan = planInks([red.hex, '#ffffff'], [as(red)], brands, null, { [red.hex]: { productId: 'v:gone/pla', colour: 'Old Red' } }, way);
+      expect(plan[0]).toMatchObject({ gone: 'Old Red', has: false, buy: [] });
+      expect(spoolFor(plan[0]!)).toBeUndefined();
+      expect(plan[0]!.others!.length).toBeGreaterThan(0);
+      expect(spoolsToPrint(plan).to[0]).toBe(0);
+      expect(unchosen(plan)).toEqual([0]);
+    }
+    // The kind is still there, only the colour is not: then both are named.
+    expect(planInks([red.hex], [], brands, null, { [red.hex]: { productId: red.productId, colour: 'Old Red' } })[0]!.gone).toBe('Bambu PLA Basic Old Red');
+  });
+  it('matches by itself with spools of one plain colour only, also out of those at home', () => {
+    const two = { productId: 'GFA00', colour: 'Arctic Whisper' }, hex = '#9CDBD9', plain = of('Bambu PLA Basic', 3);
+    expect(cat.filaments.find((f) => f.id === two.productId)!.colours.find((c) => c.name === two.colour)!.hex.length).toBeGreaterThan(1);
+    const [p] = planInks([hex], [two, as(plain)], brands, null, {}, mine());
+    expect(p!.own!.spool.colour).toBe(plain.colour);
+    expect([spoolFor(p!)!, ...p!.others!].some((m) => m.spool.colour === two.colour)).toBe(false);
+    // By hand it can be had.
+    expect(spoolFor(planInks([hex], [two], brands, null, { [hex]: two }, mine())[0]!)!.spool.colour).toBe(two.colour);
+  });
   it('takes the nearest at home, and says what to buy when nothing at home is close enough', () => {
     const red = of('Bambu PLA Basic', 3), have = [as(red)], wish = '#20a040';
     const [a, b] = planInks([red.hex, wish], have, brands, null, {}, mine());
@@ -118,7 +140,14 @@ describe('painting with filaments', () => {
   });
   it('leaves the choice open without automatic matching, and keeps what was chosen by hand with it', () => {
     const [red, green] = [of('Bambu PLA Basic', 3), of('Bambu PLA Basic', 5)], have = [as(red), as(green)];
-    expect(planInks([red.hex], have, brands, null, {}, mine(false))[0]).toMatchObject({ open: true, own: { spool: as(red) } });
+    // The nearest is offered, but nothing prints with it until somebody says so.
+    const plan = planInks([red.hex, green.hex], have, brands, null, { [green.hex]: as(green) }, mine(false));
+    expect(plan[0]).toMatchObject({ open: true, has: false, buy: [], own: { spool: as(red) } });
+    expect(spoolFor(plan[0]!)).toBeUndefined();
+    expect(spoolsToPrint(plan)).toMatchObject({ spools: [as(green)], to: [0, 1] });
+    expect(toBuy(plan)).toEqual([]);
+    expect(unchosen(plan)).toEqual([0]);
+    expect(unchosen(plan, [red.hex])).toEqual([]);
     for (const way of [mine(), mine(false), all(true), all(false)]) {
       const [p] = planInks([red.hex], have, brands, null, { [red.hex]: as(green) }, way);
       expect(p).toMatchObject({ chosen: true, has: true, own: { spool: as(green) } });

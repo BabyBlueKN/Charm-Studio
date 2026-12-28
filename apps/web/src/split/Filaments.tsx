@@ -5,7 +5,7 @@ import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
-import { FINISHES, nearness, spoolName, toBuy, type Finish, type InkPlan } from '../printing/spools';
+import { FINISHES, nearness, spoolFor, spoolName, toBuy, type Finish, type InkPlan } from '../printing/spools';
 import { BuyList } from './BuyList';
 import { PaintStart } from './PaintPanel';
 import { openInventory } from '../inventory/open';
@@ -13,7 +13,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { StuckSupport } from '../print/HoldCheck';
-import { joinSupport, useHoldAsk, withoutOurs, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
+import { joinSupport, useHoldAsk, withoutOurs, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useMissing, useSaid, missingWords, neededOf } from './inkChoice';
 import { holdAsked, noSupportNow, partNamed, useModel } from './model';
 import { ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
@@ -36,7 +36,7 @@ function HoldAsk({ onSave }: { onSave: () => void }) {
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly InkPlan[] }) {
-  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
+  const { now, busy } = useModel(), missing = useMissing(plan), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   return (
     <>
       <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts on plates, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one colour for each part, a part gets the colour it has most of, and parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : 'With one colour, it gets the colour it has most of.'}</HelpMark></h3>
@@ -75,8 +75,8 @@ function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly 
         </>
       )}
       <HoldAsk onSave={() => void saveSplit(catalog, plan)} />
-      <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
-      <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : said ?? ''}</p>
+      <button type="button" className="btn btn-main" disabled={!!busy || !printer || missing.length > 0} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
+      <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : missing.length ? missingWords(plan, missing) : said ?? ''}</p>
       <ToPrint />
     </>
   );
@@ -105,12 +105,12 @@ export function FilamentSection() {
           {all && inks && (
             <ul className="inks" data-testid="inks">
               {all.map((p, i) => {
-                const ink = inks[i]!, at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005), best = p.has ? p.own! : p.buy[0], out = left.includes(p.hex);
+                const ink = inks[i]!, at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005), best = spoolFor(p), out = left.includes(p.hex);
                 return (
                   <li key={p.hex} className={out ? 'left-out' : undefined} data-testid="ink">
                     <span className="ink-pair" aria-hidden><i style={{ background: p.hex.slice(0, 7) }} /><i style={{ background: best?.spool.hex ?? 'transparent' }} /></span>
                     <span className="ink-says">
-                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `${p.chosen ? 'Chosen' : 'Nearest to buy'}: ${spoolName(best.spool)}`}</> : <b>Missing</b>}
+                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `${p.chosen ? 'Chosen' : 'Nearest to buy'}: ${spoolName(best.spool)}`}</> : p.open || p.gone ? <><b>Choose a filament</b> for Colour {i + 1}{p.gone ? `. Not in the list any more: ${p.gone}` : ''}</> : <b>Missing</b>}
                       <small>{best && !out ? `${nearness(best.distance)}, ` : ''}{percent(ink.share)} of the surface{now.parts.length > 1 && at.length ? `, on ${at.length > 3 ? `${at.length} parts` : at.map((q) => partNamed(s, q)).join(', ')}` : ''}</small>
                       {!out && !p.has && p.buy.slice(1).map((m) => <small key={spoolName(m.spool)}>or {spoolName(m.spool)}, {nearness(m.distance)}</small>)}
                     </span>
@@ -130,7 +130,7 @@ export function FilamentSection() {
           <NumberField label="Colours at most" unit="" integer value={most} min={D.mostRange[0]} max={D.mostRange[1]} step={1} testId="inks-most" onCommit={(most) => setInks({ most })} />
           <BuyList buy={buy} />
           <PaintStart />
-          {catalog && all && all.length > left.length && <ProjectSave catalog={catalog} plan={all} />}
+          {catalog && all && neededOf(all, left).length > 0 && <ProjectSave catalog={catalog} plan={all} />}
         </>
       )}
     </Section>

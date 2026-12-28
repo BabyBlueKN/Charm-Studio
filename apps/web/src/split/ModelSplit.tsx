@@ -238,7 +238,7 @@ function View() {
   useEffect(() => { if (useModel.getState().phase === 'open') view.current?.fit(true); }, [plates, seen]);
   useEffect(() => view.current?.setApart(apart), [apart]);
   useEffect(() => view.current?.select(selected), [selected]);
-  useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
+  useEffect(() => view.current?.setSingleColours(byPart && now.parts.length > 1), [byPart, now]);
   // See inside: not on the plates, where the parts lie apart and there is nothing to plan.
   useEffect(() => view.current?.setSeeInside(seeInside && !laid), [seeInside, laid]);
   // A chosen joint is seen through its parts as long as it is chosen.
@@ -323,7 +323,7 @@ function Busy() {
 }
 
 function ViewBar() {
-  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured), painted = useModel((s) => !!s.paint.on), original = useByHand((h) => h.original);
+  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured), painted = useModel((s) => !!s.paint.on), original = useByHand((h) => h.original), single = byPart && several;
   // See inside works with one part too: a plan or a cut is set up on it before there are more. On the plates only Colour by part is left.
   if (onPlate && !(several && coloured) && !painted) return null;
   return (
@@ -334,7 +334,7 @@ function ViewBar() {
         <span>Apart</span>
       </label>}
       {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and all that joins the parts (blue-green) inside it" data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><ScanEye aria-hidden /> See inside</button>}
-      {painted && <div className="look-switch" role="group" aria-label="Colours in the view"><button type="button" className={original ? 'btn on' : 'btn'} aria-pressed={original} title="The colours of your file" data-testid="look-original" onClick={() => showOriginal(true)}>Original</button><button type="button" className={original ? 'btn' : 'btn on'} aria-pressed={!original} title="The filaments you chose" data-testid="look-printed" onClick={() => showOriginal(false)}>As printed</button></div>}
+      {painted && <div className="look-switch" role="group" aria-label="Colours in the view"><button type="button" className={original && !single ? 'btn on' : 'btn'} aria-pressed={original && !single} title="The colours of your file" data-testid="look-original" onClick={() => showOriginal(true)}>Original</button><button type="button" className={original || single ? 'btn' : 'btn on'} aria-pressed={!original && !single} title="The filaments you chose" data-testid="look-printed" onClick={() => showOriginal(false)}>As printed</button></div>}
       {several && coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState({ byPart: !byPart })}><Palette aria-hidden /> Colour by part</button>}
     </div>
   );

@@ -21,7 +21,7 @@ import {
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
 import { gluedWords, hasMagnets, magnetLine } from './magnets';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
-import { chosenWith, handInks, isHandInk } from './handPaint';
+import { chosenWith, handInks, isHandInk, namesBrands } from './handPaint';
 import { hollowOf, jointKey } from './recipe';
 
 export interface LinkState {
@@ -131,14 +131,14 @@ async function choiceNow(): Promise<object | null> {
 }
 
 async function colours(most: number): Promise<Answer> {
-  const owned = useOwned.getState().list, others = owned.some((o) => o.productId.startsWith('v:'));
+  const owned = useOwned.getState().list, others = owned.some((o) => o.productId.startsWith('v:')) || namesBrands(get().paint);
   const inks = await inksOfModel(most), catalog = (others && (await loadVendorCatalog())) || (await loadCatalog());
   if (!catalog) return stop('The list of filaments could not be loaded.');
   const plan = inks && planInks(inks.map((i) => i.hex), owned, catalog, null, chosenWith(get().paint.chosen ?? {}, handInks(handOf()))), mine = atHand(owned, catalog);
   return { ok: true, text: JSON.stringify({
     colours: plan?.map((p, i) => ({
       colour: p.hex.slice(0, 7), ...(isHandInk(p.hex) && { paintedByHand: true }), sharePercent: round(100 * inks![i]!.share), onParts: Object.entries(inks![i]!.parts).filter(([, v]) => v >= 0.005).map(([key, v]) => ({ key, percent: round(100 * v) })),
-      owned: nearestSpools(p.hex.slice(0, 7), mine, 3).map((m) => ({ name: spoolName(m.spool), colour: m.spool.hex, near: nearness(m.distance) })), nearEnough: p.has, toBuy: p.buy.map((b) => ({ name: spoolName(b.spool), colour: b.spool.hex, near: nearness(b.distance) })),
+      owned: nearestSpools(p.hex.slice(0, 7), mine, 3).map((m) => ({ name: spoolName(m.spool), colour: m.spool.hex, near: nearness(m.distance) })), nearEnough: p.has, ...(p.gone && { chosenButNotInTheListAnyMore: p.gone }), toBuy: p.buy.map((b) => ({ name: spoolName(b.spool), colour: b.spool.hex, near: nearness(b.distance) })),
     })) ?? 'This file has no colours.',
     userOwns: owned.map((o) => { const f = findSpool(catalog.filaments, o.productId, o.colour); return { name: f ? spoolName(f) : o.colour, ...(f && { colour: f.hex, finish: f.finish }), rolls: o.rolls }; }),
     notes: 'Codes in brackets are the maker’s colour codes. Whether a shop has them, and for how much, is not known here: look it up.',

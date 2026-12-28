@@ -27,6 +27,16 @@ export function coatsOfPart(mesh: Mesh, from: HandNow[string] | undefined, meshO
   known.set(mesh, { by, got });
   return got;
 }
+/** What was put on several parts, on the one they were joined to: each bit of its skin has what was on the part it lies on. Null when nothing was. */
+export function coatsJoined(mesh: Mesh, from: readonly { mesh: Mesh; coated: Coated | null }[]): HandPaint | null {
+  const coats: FilamentCoat[] = [], places = new Map<string, number>();
+  const old = from.map(({ mesh: m, coated }) => {
+    // No more than a layer can tell apart (`coatsOn`).
+    const to = coated?.coats.map((c) => { const id = spoolId(c); if (!places.has(id) && coats.length < 254) places.set(id, coats.push(c)); return places.get(id) ?? 0; }) ?? [];
+    return { mesh: m, of: coated ? coated.of.map((v) => (v ? to[v - 1]! : 0)) : new Uint8Array(m.source.length) };
+  });
+  return coats.length ? packCoats<FilamentCoat>(carryCoats(old, mesh, splitterDefaults.filaments.paint.carryMm), coats) : null;
+}
 /** The same on the part with its holes for pegs and its room inside. */
 export function coatsOnFinished(mesh: Mesh, coated: Coated | null, finished: Mesh): Uint8Array | null {
   if (!coated || !coated.coats.length) return null;

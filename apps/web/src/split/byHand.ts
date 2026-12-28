@@ -28,6 +28,8 @@ interface HandState {
   turns: boolean;
   hover: { part: string; shape: LitShape } | null;
   waiting: number;
+  /** Done or Print it was pressed: what was painted is finished first, and nothing more is taken. */
+  ending: boolean;
   problem: string | null;
   /** The view: in the filaments, or in the colours of the file to compare. */
   original: boolean;
@@ -40,11 +42,12 @@ interface HandState {
   /** What the view shows in filaments now; another object after every change. */
   shown: object | null;
 }
-const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, problem: null, original: false, lost: [], used: null, making: false, shown: null };
+const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, ending: false, problem: null, original: false, lost: [], used: null, making: false, shown: null };
 export const useByHand = create<HandState>(() => CLOSED);
 const { getState: get, setState: set } = useByHand;
 
-let turn = 0, under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;
+/** `turn`: of the light under the pointer. `life`: of the model that is painted; strokes that were accepted are only let go with it. */
+let turn = 0, life = 0, under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;
 /** Where it was painted last. As long as the pointer rests there nothing lights up, so that the new colour is seen. */
 let just: { from: Vec3; way: Vec3 } | null = null;
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l) as Vec3; };
@@ -65,15 +68,26 @@ export function closePaint(): boolean {
   useInks.setState({ panel: false });
   return true;
 }
+/** Closes it once all that was painted is on the model. False when it stays open: something could not be painted, or it was closed meanwhile. */
+export async function finishPaint(): Promise<boolean> {
+  if (get().ending) return false;
+  const mine = life;
+  set({ ending: true, hover: null });
+  await line;
+  if (mine !== life) return false;
+  set({ ending: false });
+  return get().problem !== FAILED && closePaint();
+}
 // Escape ends painting by hand first, then closes the panel.
 endPaint.now = () => { if (get().tool) { setHand({ tool: null }); return true; } return closePaint(); };
 
 export function setHand(change: Partial<Pick<HandState, 'tool' | 'spool' | 'own' | 'brushMm' | 'stays' | 'size' | 'turns'>>): void {
   under = just = null;
   if (change.tool === null) turn++;
-  set({ ...change, ...(change.spool && { own: false }), hover: null, problem: null, ...(change.tool === null && { waiting: 0 }) });
+  set({ ...change, ...(change.spool && { own: false }), hover: null, problem: null });
 }
-export const showOriginal = (original: boolean): void => set({ original });
+/** In the filaments or in the colours of the file: then not each part in a colour of its own. */
+export function showOriginal(original: boolean): void { set({ original }); if (useModel.getState().byPart) useModel.setState({ byPart: false }); }
 
 const deep = (size: number): number => splitterDefaults.fill.depthsMm[size]!;
 /** What the tool as it is set would do from here. */
@@ -88,22 +102,25 @@ function asked(eye: Vec3, ways: Vec3[]): PaintAsk | null {
   }
 }
 const SAYS = { same: 'It has this filament already.', missed: 'There is nothing to paint here. Click the skin of the model.', gone: 'The model has changed. Try again.', done: null } as const;
+const FAILED = 'This could not be painted. Try a place beside it.';
 /** One after the other, in the order they were clicked. */
 let line: Promise<void> = Promise.resolve();
 export function paintNow(keys: readonly string[], ask: PaintAsk): void {
-  const { spool, own } = get(), mine = turn;
+  const { spool, own, ending } = get(), mine = life;
+  if (ending) return;
   if (!spool && !own) return set({ problem: 'Choose a filament first.' });
   under = null;
-  set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1, original: false }));
+  showOriginal(false);
+  set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
   line = line.then(async () => {
-    if (mine !== turn) return;
+    if (mine !== life) return;
     try {
       const said = await paintParts(keys, ask, own ? null : spool);
-      if (mine === turn) set({ problem: said === 'same' && own ? 'It has its own colour already.' : SAYS[said] });
+      if (mine === life) set({ problem: said === 'same' && own ? 'It has its own colour already.' : SAYS[said] });
     } catch {
-      if (mine === turn) set({ problem: 'This could not be painted. Try a place beside it.' });
+      if (mine === life) set({ problem: FAILED });
     } finally {
-      if (mine === turn) set((t) => ({ waiting: Math.max(0, t.waiting - 1) }));
+      if (mine === life) set((t) => ({ waiting: Math.max(0, t.waiting - 1) }));
     }
   });
 }
@@ -148,7 +165,7 @@ async function light(): Promise<void> {
 
 // Another tool, another model: this is over. A model that is worked on stays as it is painted.
 useModel.subscribe((s, was) => {
-  if (s.phase !== was.phase && s.phase !== 'open') { turn++; under = null; set(CLOSED); return; }
+  if (s.phase !== was.phase && s.phase !== 'open') { turn++; life++; under = null; set(CLOSED); return; }
   if (useInks.getState().panel && (!canPaint(s) || s.plane || s.places || s.choosing || s.plan || s.dots || s.base || s.mend || s.spots || s.dividing || s.marking || s.drawing || s.onPlate)) closePaint();
 });
 useTouch.subscribe((t) => { if (t.open) closePaint(); });

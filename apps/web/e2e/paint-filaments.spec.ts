@@ -135,7 +135,19 @@ test('my filaments: what is missing is said and listed to buy, and choosing is u
   await expect(id(page, 'buy-list')).toHaveCount(0);
   await expect(id(page, 'paint-same')).toContainText('2 colours print in');
   await id(page, 'paint-match').uncheck();
-  await expect(rows(page).filter({ hasText: 'Not chosen yet' }).first()).toBeVisible();
+  const unset = rows(page).filter({ hasText: 'Not chosen yet' });
+  await expect(unset.first()).toContainText('Choose a filament for Colour');
+  await expect(id(page, 'buy-list')).toHaveCount(0);
+  await shot(page, 'not-chosen');
+  await fits(page);
+  // Nothing is saved with a filament nobody chose.
+  await id(page, 'paint-done').click();
+  await side(page, 'save', 'model-filaments');
+  await id(page, 'project-printer').selectOption({ label: 'Bambu Lab A1' });
+  await expect(id(page, 'project-save')).toBeDisabled();
+  await expect(id(page, 'project-said')).toContainText('Choose a filament first for Colour');
+  await shot(page, 'not-saved');
+  await id(page, 'tool-paint').click();
   // Every change is a step back.
   await id(page, 'undo').click();
   await expect(id(page, 'paint-match')).toBeChecked();
@@ -196,8 +208,18 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   await expect(id(page, 'model-part')).toHaveCount(2);
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   await id(page, 'tool-paint').click();
-  await id(page, 'paint-parts-painted').click();
+  // Nothing has to be chosen for it: the stroke is printed on parts too.
+  await expect(id(page, 'paint-parts-painted')).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => dots(page, GREEN), { timeout: 60_000 }).toBeGreaterThan(300);
+  const printed = id(page, 'look-printed'), byPart = id(page, 'by-part');
+  await byPart.click();
+  await expect(byPart).toHaveAttribute('aria-pressed', 'true');
+  await expect(printed).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => dots(page, GREEN)).toBeLessThan(300);
+  await printed.click();
+  await expect(byPart).toHaveAttribute('aria-pressed', 'false');
+  await expect(printed).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => dots(page, GREEN)).toBeGreaterThan(300);
   await shot(page, 'after-cut');
   await fits(page);
   await id(page, 'hand-part').click();

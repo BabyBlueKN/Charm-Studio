@@ -38,7 +38,7 @@ import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import { nearestTo, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
-import { areaAt, coatsAsSaved, coatsOfPart, coatsOnFinished, filamentsOn, placesOf, putOn, sharesOf, type Coated } from './paintWork';
+import { areaAt, coatsAsSaved, coatsJoined, coatsOfPart, coatsOnFinished, filamentsOn, placesOf, putOn, sharesOf, type Coated } from './paintWork';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -2245,6 +2245,10 @@ const api = {
   handOn(key: string, from: HandNow[string]): HandPaint | null {
     const c = coated(key, { [key]: from });
     return c && packCoats<FilamentCoat>(c.of, c.coats);
+  },
+  /** The same on a part that these were joined to. */
+  handJoined(key: string, from: string[], hand: HandNow): HandPaint | null {
+    return coatsJoined(part(key), from.map((k) => ({ mesh: part(k), coated: coated(k, hand) })));
   },
   /** The skin that a click or a stroke would paint. Null when it does not meet the part. */
   async paintFind(key: string, ask: PaintAsk, hand: HandNow): Promise<HealFound['shape'] | null> {

@@ -14,6 +14,13 @@
 - Spools of several colours, rainbow and marbled ones are no longer suggested for one plain colour.
 - Small details keep their colour: a small solid spot that looks clearly different, such as the yellow middle of a flower or the colour of an eye, outlasts shade and specks when a model has more colours than are wanted. It never costs a large colour. Only for painting; cuts are as before.
 - When our support cannot only touch a part, how it is held is now asked right above "Save the project", with both answers as buttons, and the answer goes on with saving. It stood at the top of the panel, out of sight.
+- Painted parts keep their paint when a cut is corrected with "Cut again".
+- An area, a stroke or a stripe painted on the whole model is also printed after a split, without choosing "Like the model".
+- A chosen filament that is not in the list any more is named, and another one has to be chosen before the model is saved. Nothing takes its place in silence. With "Match automatically" off, colours without a filament ask for one in the same way.
+- Colours that were left out and later painted over no longer keep a model from being saved.
+- "Done" and "Print it" wait until all strokes are painted.
+- "My filaments" matches by itself with spools of one plain colour only; others can still be chosen by hand.
+- "Colour by part" and "As printed" switch each other off.
 
 ## Test results
 
@@ -26,3 +33,4 @@
 - Six private figures, whole and split: the panel opens in 0.9 to 2.6 seconds on the whole ones, and faces, eyes and flowers stay recognisable. They need 9 to 12 filaments. With 12 colours at most, shade goes before small details since the change of 2026-12-28: the yellow middle of a flower and the colour of the eyes are back on the figure that had lost them.
 - Bambu Studio command line: a whole painted figure (11 filaments) and a split one (3 plates) were sliced for a Bambu Lab A1 with the result Success, each in the chosen filaments. The whole one was saved before the last matching rules. Nothing was printed.
 - After merging main (f35d2a37), 2026-12-28: typecheck and lint clean, 150 of 150 tests in the files touched, `paint-filaments.spec.ts` 9 of 9, one of them new (its setup missed a click in the first run). Whole suites run on GitHub.
+- After an independent review, 2026-12-28: a failing test first for each point, then the change; tests in `spools`, `inkChoice`, `handPaint`, `partColour`, `byHand` and `recut`. `paint-filaments.spec.ts` 9 of 9, now without the extra choice after a cut.

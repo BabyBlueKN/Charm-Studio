@@ -3931,7 +3931,7 @@ export async function recutPlan(): Promise<void> {
   if (me !== session) return;
   set({ busy: null });
   putBack();
-  const kept = Object.fromEntries(ASIDE.map((k) => [k, get()[k]])) as Aside, now = kept.now;
+  const kept = Object.fromEntries(ASIDE.map((k) => [k, get()[k]])) as Aside, now = kept.now, painted = get().paint, hand = handOf();
   lastGood = goodNow();
   const rename = (): void => { for (const s of cut.steps) if (!out.has(s.id)) { const p = namedBy(cut.steps, s, get().now.parts), name = fixed.items.find((i) => i.id === s.id)?.name; if (p && name && get().names[p.key] !== name) renamePart(p.key, name); } };
   if (!out.size) { lastGood = null; rename(); cutsOf.set(get().now.parts, { ...cut, plan: { ...fixed, walk: undefined, cut: undefined, back: [], forth: [] }, draft: undefined, called: undefined }); toast('Nothing changed, so nothing was cut again.'); return; }
@@ -3939,7 +3939,7 @@ export async function recutPlan(): Promise<void> {
     const s = get(), stay = new Set([kept.now, ...kept.past].flatMap((q) => q.parts.map((p) => p.key))), gone = [...new Set([s.now, ...s.past, ...kept.future].flatMap((q) => q.parts.map((p) => p.key)))].filter((k) => !stay.has(k)), tried = s.now !== kept.now;
     cutsOf.set(kept.now.parts, { ...cut, draft: { ...fixed, walk: undefined, cut: undefined }, called: calledNow(cut.steps) });
     // What could be done again made room for the new parts.
-    set({ ...IDLE, ...kept, ...(tried && { future: [] }), busy: null, splitting: null, problem: `${why} The parts are as they were before. Your corrections wait under “Go over the parts”.` });
+    set({ ...IDLE, ...kept, paint: painted, ...(tried && { future: [] }), busy: null, splitting: null, problem: `${why} The parts are as they were before. Your corrections wait under “Go over the parts”.` });
     if (tried) ask((a) => a.forget(gone)).catch(() => undefined);
   };
   /** A part that is locked and would be cut again, whatever the reason. */
@@ -3967,6 +3967,12 @@ export async function recutPlan(): Promise<void> {
         if (me !== session) return;
         done(leaf);
         from = `${leaf}.1`;
+        // What was painted on each of them goes on with what is made of them again. What was there before stays for Undo.
+        if (mine.some((k) => hand[k])) {
+          const joined = from, paint = await ask((a) => a.handJoined(joined, mine, hand));
+          if (me !== session) return;
+          if (paint) set((n) => ({ paint: { ...n.paint, hand: { ...n.paint.hand, [joined]: paint } } }));
+        }
         break;
       } catch (e) {
         if (me !== session) return;

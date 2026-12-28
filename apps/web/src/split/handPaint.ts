@@ -3,6 +3,7 @@
  * them. The colours of the file stay as they are: each of its few colours gets a filament (`chosen`, else the one that fits best), and a part
  * can have filaments of its own on top (`hand`, packages/mesh/src/coats.ts). No cut is made again for it.
  */
+import { isVendorId } from '@charm-studio/catalog';
 import type { Coat, CoatPaint } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { FINISHES, type Finish, type OwnedSpool, type PaintWay } from '../printing/spools';
@@ -39,7 +40,7 @@ export function tidyPaint(p: Paint): Paint {
   };
 }
 
-const HEX = /^#[0-9a-f]{6}$/i, INK = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
+const HEX = /^#[0-9a-f]{6}$/i, INK = /^#([0-9a-f]{6}|[0-9a-f]{8,16})$/i;
 const text = (v: unknown, most = 200): v is string => typeof v === 'string' && v.length > 0 && v.length <= most;
 const spoolIn = (v: unknown): OwnedSpool | null => { const s = v as Partial<OwnedSpool> | null; return s && typeof s === 'object' && text(s.productId) && text(s.colour) ? { productId: s.productId, colour: s.colour } : null; };
 const record = (v: unknown): [string, unknown][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).slice(0, 5000) : []);
@@ -64,6 +65,9 @@ export function readPaint(raw: unknown): Paint {
   });
 }
 
+/** Something in it is of another brand than Bambu Lab: it is only known once those are loaded. */
+export const namesBrands = (p: Paint): boolean => [...Object.values(p.chosen ?? {}), ...Object.values(p.hand ?? {}).flatMap((h) => h.coats)].some((s) => isVendorId(s.productId));
+
 /** Where the coats of a part are looked for: at the part itself, else at what it was made from, the nearest first. */
 export function handFrom(hand: Paint['hand'], key: string, cuts: readonly CutStep[]): { key: string; paint: HandPaint }[] {
   if (!hand) return [];
@@ -83,20 +87,20 @@ export function handNow({ paint, parts, cuts }: { paint: Paint; parts: readonly 
 }
 
 export const spoolId = (s: OwnedSpool): string => `${s.productId}\n${s.colour}`;
-/** A filament put on by hand is a colour of its own beside those of the model. It is named by eight digits, so it is never taken for one of them. */
-export const isHandInk = (id: string): boolean => id.length === 9;
+/** A filament put on by hand is a colour of its own beside those of the model. It is named by eight digits or more, so it is never taken for one of them. */
+export const isHandInk = (id: string): boolean => id.length > 7;
 export interface HandInk { id: string; spool: FilamentCoat }
 /** The filaments that are on these parts by hand, each once, always in the same order and by the same names. */
 export function handInks(hand: HandNow): HandInk[] {
   const all = new Map<string, FilamentCoat>();
   for (const from of Object.values(hand)) for (const { paint } of from) for (const c of paint.coats) if (!all.has(spoolId(c))) all.set(spoolId(c), { productId: c.productId, colour: c.colour, hex: c.hex });
   const taken = new Set<string>();
+  let more = 0;
   return [...all].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, spool]) => {
     // Two filaments of the same hex code still are two.
     let end = 0;
     for (let i = 0; i < key.length; i++) end = (end * 31 + key.charCodeAt(i)) % 64;
-    let id: string;
-    do { id = `${spool.hex.toLowerCase()}${(255 - end).toString(16).padStart(2, '0')}`; end = (end + 1) % 128; } while (taken.has(id));
+    const hex = spool.hex.toLowerCase(), short = Array.from({ length: 128 }, (_, i) => `${hex}${(255 - ((end + i) % 128)).toString(16).padStart(2, '0')}`).find((n) => !taken.has(n)), id = short ?? `${hex}00${(more++).toString(16).padStart(6, '0')}`;
     taken.add(id);
     return { id, spool };
   });
@@ -114,6 +118,6 @@ export function settledPaint(p: Paint, inks: readonly HandInk[], hexOf: (s: Owne
   const one = (c: FilamentCoat): FilamentCoat => { const s = to.get(spoolId(c)); return s ? { ...c, productId: s.productId, colour: s.colour, hex: hexOf(s) ?? c.hex } : c; };
   return { ...p, chosen: Object.fromEntries(Object.entries(p.chosen!).filter(([k]) => !isHandInk(k))), hand: Object.fromEntries(Object.entries(p.hand ?? {}).map(([k, h]) => [k, { ...h, coats: h.coats.map(one) }])) };
 }
-/** Everything chosen by hand goes: the filaments of colours, and what was put on parts. How filaments are found stays. */
-export const startAgain = ({ chosen: _, hand: __, left: ___, ...rest }: Paint): Paint => rest;
+/** Everything chosen by hand goes: the filaments of colours, and what was put on parts, with the painted print that some of it asked for. How filaments are found stays. */
+export const startAgain = ({ chosen: _, hand, left: __, painted, ...rest }: Paint): Paint => ({ ...rest, ...(painted !== undefined && !(painted && Object.values(hand ?? {}).some((h) => h.coats.some((c) => c.on !== undefined))) && { painted }) });
 export const hasHand = (p: Paint): boolean => !!p.chosen || !!p.left || Object.values(p.hand ?? {}).some((h) => h.coats.length > 0);

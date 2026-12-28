@@ -18,7 +18,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { BuyList } from './BuyList';
-import { canPaint, closePaint, openPaint, paintNow, setHand, useByHand, type HandTool } from './byHand';
+import { canPaint, closePaint, finishPaint, openPaint, paintNow, setHand, useByHand, type HandTool } from './byHand';
 import { hasHand, isHandInk, startAgain, type FilamentCoat } from './handPaint';
 import { joinInks, joinedNow, paintedNow, setInks, splitSubject, undoJoin, useFoundInks, useInkPlan, useInks, usePaintWay } from './inkChoice';
 import { partNamed, setPaint, useModel } from './model';
@@ -49,20 +49,20 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
   const [every, setEvery] = useState(false), left = useInks((i) => i.left), chosen = useInks((i) => i.chosen), way = usePaintWay(), owned = useOwned((o) => o.list), out = left.includes(p.hex), best = spoolFor(p), hex = p.hex.slice(0, 7), byHand = isHandInk(p.hex), mine = way?.from === 'mine';
   useEffect(() => { if (!open) setEvery(false); }, [open]);
   const give = (s: OwnedSpool): void => { setInks({ chosen: { ...chosen, [p.hex]: { productId: s.productId, colour: s.colour } }, left: left.filter((h) => h !== p.hex) }); onOpen(); };
-  const has = new Set(owned.map(idOf)), offers = new Map<string, { match: SpoolMatch; note?: string | undefined }>(), offer = (m: SpoolMatch | null | undefined, note?: string): void => { if (m && best && idOf(m.spool) !== idOf(best.spool) && !offers.has(idOf(m.spool))) offers.set(idOf(m.spool), { match: m, note: note ?? (has.has(idOf(m.spool)) ? (mine ? undefined : 'you have it') : mine ? 'to buy' : undefined) }); };
+  const has = new Set(owned.map(idOf)), offers = new Map<string, { match: SpoolMatch; note?: string | undefined }>(), offer = (m: SpoolMatch | null | undefined, note?: string): void => { if (m && (!best || idOf(m.spool) !== idOf(best.spool)) && !offers.has(idOf(m.spool))) offers.set(idOf(m.spool), { match: m, note: note ?? (has.has(idOf(m.spool)) ? (mine ? undefined : 'you have it') : mine ? 'to buy' : undefined) }); };
   offer(p.closer, 'another brand, much closer');
   if (!p.has) offer(p.own, 'nearest you have');
   (p.others ?? []).forEach((m) => offer(m));
   p.buy.forEach((m) => offer(m));
-  const says = out ? 'Left out, takes the nearest of the others' : !best ? 'No filament found' : p.open ? 'Not chosen yet, this is the nearest' : byHand && !chosen[p.hex] ? 'Painted by hand' : likeness(hex, best);
+  const says = out ? 'Left out, takes the nearest of the others' : p.gone ? `Not in the list any more: ${p.gone}` : p.open ? 'Not chosen yet' : !best ? 'No filament found' : byHand && !chosen[p.hex] ? 'Painted by hand' : likeness(hex, best);
   return (
     <li className={out ? 'left-out' : undefined} data-testid="paint-row">
       <button type="button" className="paint-row" aria-expanded={open} data-testid="paint-row-open" onClick={onOpen}>
         <span className="ink-pair" aria-hidden><i style={{ background: hex }} /><i style={{ background: best && !out ? best.spool.hex : 'transparent' }} /></span>
         <span className="paint-says">
-          <b>{best && !out ? shortSpool(best.spool.product, best.spool.colour) : `Colour ${index + 1}`}</b>
+          <b>{best && !out ? shortSpool(best.spool.product, best.spool.colour) : !out && (p.open || p.gone) ? `Choose a filament for Colour ${index + 1}` : `Colour ${index + 1}`}</b>
           <small>{says}, {percent(ink.share)}{where ? `, ${where}` : ''}</small>
-          {!out && mine && !p.has && <strong className="paint-not" data-testid="paint-not-mine"><span>Not in your filaments</span>{p.own && <>{' '}<small>Nearest: {p.own.spool.colour}</small></>}</strong>}
+          {!out && mine && best && !p.has && <strong className="paint-not" data-testid="paint-not-mine"><span>Not in your filaments</span>{p.own && <>{' '}<small>Nearest: {p.own.spool.colour}</small></>}</strong>}
           {!out && !mine && best?.spool && has.has(idOf(best.spool)) && <small className="paint-have">You have it</small>}
         </span>
         {p.chosen && !byHand && <small className="paint-chosen">Chosen</small>}
@@ -73,7 +73,6 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
         <div className="paint-more" data-testid="paint-more">
           {offers.size > 0 && <ul className="paint-offers" aria-label="Other filaments for it">{[...offers.values()].map((o) => <Offer key={idOf(o.match.spool)} hex={hex} {...o} onPick={give} />)}</ul>}
           <div className="paint-acts">
-            {p.open && best && <button type="button" className="btn" data-testid="paint-take" onClick={() => give(best.spool)}>Take this one</button>}
             <button type="button" className="btn" aria-expanded={every} data-testid="paint-other" onClick={() => setEvery(!every)}>Another filament</button>
             {chosen[p.hex] && <button type="button" className="btn" data-testid="paint-auto" onClick={() => { const { [p.hex]: _, ...rest } = chosen; setInks({ chosen: rest }); onOpen(); }}><RotateCcw aria-hidden /> {byHand ? 'As painted' : 'Match again'}</button>}
           </div>
@@ -136,7 +135,7 @@ export function PaintPanel() {
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
   const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colours could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length ? 'This file has no colours.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colours…')) : null;
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
-  const done = (): void => { back = true; closePaint(); };
+  const done = (): void => { back = true; if (waiting) closePaint(); else void finishPaint(); };
   return (
     <div className="paint-panel" ref={title} tabIndex={-1} role="region" aria-label="Paint with filaments" data-testid="paint-panel">
       <Section kind="colour" icon={SwatchBook} title="Paint with filaments" id="model-paint" force help={helpLines('Every colour of the model gets the filament that looks most like it. Click a row for others.', 'Colours on a screen differ a little from plastic, and a colour may be sold out.', 'Painting never changes the shape. It stays with your design, also when you split the model later.')}>
@@ -158,7 +157,7 @@ export function PaintPanel() {
             </NeedsOf>
             {same.length > 0 && <p className="hint" data-testid="paint-same">{same.join(', ')}. The difference between them is gone in print.</p>}
             <div className="place-line" data-testid="paint-count">
-              {h.making ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>}
+              {h.making || h.ending ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>}
               {join && <button type="button" className="btn" title={`Prints ${shortSpool(join.from.product, join.from.colour)} in ${shortSpool(join.into.product, join.into.colour)}`} data-testid="paint-join" onClick={() => joinInks(join.hexes, join.into, `${shortSpool(join.from.product, join.from.colour)} now prints in ${shortSpool(join.into.product, join.into.colour)}.`)}><i className="paint-dot" style={{ background: join.from.hex }} aria-hidden /><ArrowRight aria-hidden /><i className="paint-dot" style={{ background: join.into.hex }} aria-hidden /> Use one fewer</button>}
             </div>
             {joined && <p className="hint" role="status" data-testid="paint-joined">{joined.words} <button type="button" className="link-btn" onClick={undoJoin}>Undo</button></p>}
@@ -168,8 +167,8 @@ export function PaintPanel() {
             <ByHand spools={print!.spools} />
             <div className="paint-end">
               {hasHand(paint) && <button type="button" className="btn" title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(startAgain(paint))}><Undo2 aria-hidden /> Start again</button>}
-              <button type="button" className="btn" data-testid="paint-print" onClick={() => { closePaint(); goToTab('print'); }}><Printer aria-hidden /> Print it</button>
-              <button type="button" className="btn" data-testid="paint-done" onClick={done}>Done</button>
+              <button type="button" className="btn" disabled={h.ending} data-testid="paint-print" onClick={() => void finishPaint().then((closed) => { if (closed) goToTab('print'); })}><Printer aria-hidden /> Print it</button>
+              <button type="button" className="btn" disabled={h.ending} data-testid="paint-done" onClick={done}>Done</button>
             </div>
           </>
         )}

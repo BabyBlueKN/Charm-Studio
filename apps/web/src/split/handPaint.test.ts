@@ -46,6 +46,14 @@ describe('paint on parts', () => {
     expect(handInks({ '0.2': now['0.2']!, '0.1': now['0.1']! })).toEqual(inks);
     expect(chosenWith({ [inks[0]!.id]: rose }, inks)[inks[0]!.id]).toBe(rose);
   });
+  it('has names enough for any number of filaments that look the same, and keeps what is chosen for them', () => {
+    const coats = Array.from({ length: 254 }, (_, i) => ({ ...red, colour: `Red ${i}`, on: '' })), of = (key: string, from: number) => readPaint({ hand: { [key]: { triangles: 8, coats: coats.map((c) => ({ ...c, colour: `${c.colour} ${from}` })) } } }).hand![key]!;
+    const inks = handInks({ '0.1': [{ key: '0.1', paint: of('0.1', 1) }], '0.2': [{ key: '0.2', paint: of('0.2', 2) }] });
+    expect(new Set(inks.map((i) => i.id)).size).toBe(508);
+    expect(inks.every((i) => isHandInk(i.id) && i.id.startsWith('#cc0000'))).toBe(true);
+    const chosen = Object.fromEntries(inks.map((i) => [i.id, { productId: 'n', colour: 'Navy' }]));
+    expect(readPaint({ chosen }).chosen).toEqual(chosen);
+  });
   it('puts a filament that was changed in the list on the parts for good before more is painted', () => {
     const paint: Paint = { hand: { '0': coatWhole(4, red) } }, inks = handInks(handNow({ paint, parts: [{ key: '0' }], cuts: [] })), next = settledPaint({ ...paint, chosen: { [inks[0]!.id]: { productId: 'n', colour: 'Navy' }, '#222222': red } }, inks, () => '#000080');
     expect(next.hand!['0']!.coats).toEqual([{ productId: 'n', colour: 'Navy', hex: '#000080' }]);
