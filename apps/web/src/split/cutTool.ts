@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
-import { aim, askModel, choiceFor, clearWork, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
+import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
 import type { PickName, PickShape, PickShown } from './pickJob';
 import { loopStep, outlineSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
 import type { CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
@@ -109,7 +109,7 @@ function look(part: string): void {
 
 export function openTool(kind: ToolKind, keys = false): void {
   const s = model(), part = partToStart();
-  if (s.phase !== 'open' || !s.health?.ready || s.busy || !part) return;
+  if (s.phase !== 'open' || !s.health?.ready || s.busy || !part || correcting()) return;
   rounds = [];
   set({ keys });
   begin(kind, part);

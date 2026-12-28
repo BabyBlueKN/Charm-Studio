@@ -16,7 +16,7 @@ import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
   aim, flatCut, joinKnown, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, cutPlan, dropPlan, planWhy,
-  splitOff, startBase, startChoosing, startMend, startSpots, undoModel, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
+  splitOff, startBase, startChoosing, startMend, startSpots, undoModel, whileGoingOver, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
 import { gluedWords, hasMagnets, magnetLine } from './magnets';
@@ -195,6 +195,8 @@ async function step(a: Step): Promise<Answer> {
   if (!s.rest.length && s.problem) useModel.setState({ problem: null });
   const was = get().problem, missed = (): void => { const { problem } = get(); if (problem && problem !== was) stop(problem); };
   const changed = (): void => { missed(); if (get().now === before) stop('Nothing was changed.'); };
+  const waits = whileGoingOver(a.step);
+  if (waits) stop(waits);
   switch (a.step) {
     case 'choose': case 'let_go': {
       const rays = aimed(a.at), seen = seenIn(a.at![0]!.picture);

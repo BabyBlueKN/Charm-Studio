@@ -180,7 +180,7 @@ it('gives the same parts when it is asked for at once and when all was found bef
 }, 120_000);
 
 it('plans the parts of a model with its colours fixed and made lighter as it plans those of the same model before', async () => {
-  const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 }, planned = () => useModel.getState().plan!.items.map(({ object: _, ...i }) => i);
+  const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 }, planned = () => useModel.getState().plan!.items.map(({ object: _, id: _tag, ...i }) => i); // the tag only tells the parts of one page from one another
   await open(false);
   await found();
   // The crumb and the rough skin first: those change the shape, so they are the same for both.
@@ -193,6 +193,7 @@ it('plans the parts of a model with its colours fixed and made lighter as it pla
   expect(useModel.getState().now.cuts).toHaveLength(4);
   await planParts(8, plate);
   expect(planned()).toEqual(before);
+  expect(new Set(useModel.getState().plan!.items.map((i) => i.id)).size).toBe(before.length);
   await cutPlan();
   expect(useModel.getState()).toMatchObject({ problem: null });
   expect(useModel.getState().now.parts.length).toBeGreaterThan(1);
