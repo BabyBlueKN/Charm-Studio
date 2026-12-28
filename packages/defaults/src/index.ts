@@ -572,6 +572,13 @@ export const splitterDefaults = {
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,
+    /**
+     * Round the hidden edge of a flat face that a part is printed on (cleanup 23; 2026-12-28): within so far of the edge, mm, and the gap
+     * there, mm. A printed head stood 0.5 to 1 mm out of its hair though the model had 0.24 mm of hidden room. Most likely its first layer,
+     * on the flat back, came out wider: 0.3 mm of that is enough to jam it in the model. The same three sizes are used for cuts made by
+     * hand. Neither the cause nor the sizes are proven: NOT TESTED in print.
+     */
+    plateMm: [[1.2, 0.5], [3, 0.35], [6, 0.2]] as const,
   },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt

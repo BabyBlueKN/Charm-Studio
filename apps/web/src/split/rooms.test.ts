@@ -1,10 +1,10 @@
 /** Room behind the seam in the app: from which cleanup number on a joint gets it, which part gives it as the two really lie, and what is said when one stays as it was. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, CLEANUP, connect, cutAtPlane, layDown, loadEngine, measureJoint, ROOM_CLEANUP, volume, type Engine, type SourcedMesh, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, CLEANUP, connect, cutAtPlane, layDown, loadEngine, measureJoint, PLATE_CLEANUP, ROOM_CLEANUP, volume, type Engine, type SourcedMesh, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { faultWords, groupedFaults, verdictWords } from './beforePrint';
 import { CLEANUP as KEPT } from './recipe';
-import { addRooms, giveRoom, noRooms, pairsNow, roomWords, seatsOf, upperGoes, wayBetween, whoGives, type RoomPart, type Rooms, type Seat } from './rooms';
+import { addRooms, behindOf, giveRoom, noRooms, pairsNow, roomWords, seatsOf, upperGoes, wayBetween, whoGives, type RoomPart, type Rooms, type Seat } from './rooms';
 
 let engine: Engine, body: TriMesh, parts: { mesh: SourcedMesh; side: number; volumeMm3: number }[];
 const DOWN: Vec3 = [0, 0, -1], UP: Vec3 = [0, 0, 1];
@@ -109,10 +109,36 @@ describe('room behind the seam', () => {
   });
 });
 
+describe('round a face that is printed on the plate', () => {
+  /** A head with a flat back in hair, both as cut. */
+  const head = (): SourcedMesh[] => {
+    const { Manifold: M } = engine, ball = (r: number) => M.sphere(r, 96).trimByPlane([0, 0, 1], 12 - r), tag = (m: ReturnType<typeof M.sphere>, hidden: (c: Vec3) => boolean): SourcedMesh => {
+      const g = m.refineToLength(1.5).getMesh(), q = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) });
+      return { ...q, source: Int32Array.from({ length: q.indices.length / 3 }, (_, t) => (hidden([0, 1, 2].map((k) => [0, 1, 2].reduce((n, c) => n + q.positions[3 * q.indices[3 * t + c]! + k]! / 3, 0)) as Vec3) ? -1 : t)) };
+    };
+    return [tag(ball(20), ([, , z]) => z < 0), tag(M.sphere(25, 96).trimByPlane([0, 0, -1], 0).subtract(ball(20.15)), ([x, y, z]) => z < -1e-4 && z > -9 && Math.hypot(x, y, z) < 22)];
+  };
+  const run = (downs: [Vec3, Vec3], cleanup: number, withinMm?: number) => rooms(head().map((mesh, i): RoomPart => ({ key: `0.${i + 1}`, plain: mesh, mesh, down: downs[i]! })), seatsOf('0', [{ key: '0.1', goes: true }, { key: '0.2', goes: false }], cleanup, { way: UP, ...(withinMm && { withinMm }) }));
+  it('there is more room, from its own cleanup number on, and only when the part lies that way', () => {
+    const before = run([DOWN, DOWN], PLATE_CLEANUP - 1).rooms, now = run([DOWN, DOWN], PLATE_CLEANUP).rooms, turned = run([UP, DOWN], PLATE_CLEANUP).rooms;
+    expect([before.made, before.plate]).toEqual([1, 0]);
+    expect([now.made, now.plate]).toEqual([1, 1]);
+    expect(now.takenMm3).toBeGreaterThan(before.takenMm3 + 5);
+    expect(turned).toEqual(before);
+  });
+  it('a cut that has a gap of its own gets it as well', () => {
+    expect(run([DOWN, DOWN], PLATE_CLEANUP, 0.05).rooms).toMatchObject({ made: 0, plate: 1 });
+  });
+  it('a hollow part keeps that much more wall', () => {
+    const wall = (cleanup: number): number => behindOf('0.2', seats(cleanup));
+    expect([wall(ROOM_CLEANUP - 1), wall(ROOM_CLEANUP), wall(PLATE_CLEANUP)]).toEqual([0, 0.25, 0.5]);
+  });
+});
+
 describe('what is said about it', () => {
   it('names every reason a joint has no room, with how many, and nothing when all have', () => {
     expect(roomWords({ ...noRooms(), made: 4 })).toBe('');
-    expect(roomWords(addRooms({ made: 1, lies: 0, thin: 1, partly: 1, unsafe: 0, large: 1, takenMm3: 2 }, { made: 0, lies: 0, thin: 1, partly: 1, unsafe: 1, large: 0, takenMm3: 3 }))).toBe('2 joints stay snug all over: the wall there is too thin for room inside. 1 joint stays snug all over: there was no safe place for room inside. 1 joint stays snug all over: too large to make room inside. 2 joints are snug where the wall is thin.');
+    expect(roomWords(addRooms({ made: 1, lies: 0, thin: 1, partly: 1, unsafe: 0, large: 1, takenMm3: 2, plate: 1 }, { made: 0, lies: 0, thin: 1, partly: 1, unsafe: 1, large: 0, takenMm3: 3, plate: 0 }))).toBe('2 joints stay snug all over: the wall there is too thin for room inside. 1 joint stays snug all over: there was no safe place for room inside. 1 joint stays snug all over: too large to make room inside. 2 joints are snug where the wall is thin.');
   });
   it('names a joint that touches inside first in plain words, after what does not go together at all', () => {
     const w = faultWords({ kind: 'inside-first', part: '0.1', other: '0.2', mm: 0.21 }, (k) => (k === '0.1' ? 'Hair' : 'Head'), (mm, d = 1) => `${mm.toFixed(d)} mm`, 0.4);

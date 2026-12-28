@@ -9,7 +9,8 @@
  * `withRoom` takes it off the hidden face of the rest: all that is nearer to the other part than the gap wanted there. That gap goes by
  * how far a place lies under the skin of the rest that is seen, so it is nothing at the seam and stays nothing where the wall is thin.
  * Only where the face runs along the way the part goes on does the rim have its gap right through to the skin: there it would rub all
- * the way in. `measureJoint` says how wide a joint is at its rim and inside, and where the two touch first while one is pushed on.
+ * the way in. A part that is printed on a hidden flat face comes out wider at the edge of it, as a first layer does: `plate` gives the other
+ * more room just there. `measureJoint` says how wide a joint is at its rim and inside, and where the two touch first while one is pushed on.
  */
 import { closedParts, sealed } from './cleanSplit';
 import { prepare, read, concat, type Local, type Own } from './cut';
@@ -44,6 +45,8 @@ export interface JointRoomSizes {
   /** The steps of the tool that takes the room off: a share of the width of the joint, between these, mm. */
   stepShare: number;
   stepMm: readonly [number, number];
+  /** The gap round the edge of a flat face that the other part is printed on: within so far of that edge, mm, and how wide, mm; evenly in between, and nothing beyond the last. */
+  plateMm: readonly (readonly [within: number, gap: number])[];
 }
 
 export type SourcedMesh = TriMesh & { source: Int32Array };
@@ -61,6 +64,8 @@ export interface RoomAsk {
   before?: TriMesh;
   /** Pegs, pins and tapers that the rest got since: they are left alone, with what they stand on. */
   solids?: readonly TriMesh[];
+  /** The way down of the part, which is printed on a face of this joint: only the room round the edge of that face is made then (`plateMm`), beside what the joint has already. */
+  plate?: Vec3;
 }
 export interface JointFace { /** Of the hidden face where the two meet, mm2, and how wide that is, mm. */ areaMm2: number; acrossMm: number; /** How far its directions spread: 0 a plane, 0.5 half a ball. */ bent: number }
 export interface JointRoom { /** The gap in the band and behind it, mm. */ rimMm: number; roomMm: number }
@@ -121,6 +126,12 @@ export function gapAt(under: number, along: number, { rimMm, roomMm }: JointRoom
   const inner = Math.min(roomMm, Math.max(rimMm, under - s.wallMm));
   if (!rimMm) return Math.max(-0.1, Math.min(inner, s.slope * (under - s.bandMm)));
   return Math.max(-0.1, Math.min(rimMm + (inner - rimMm) * smooth((under - s.bandMm) / s.rampMm), s.slope * (under - s.ledgeMm) + along));
+}
+
+/** The gap wanted round the edge of the face that the other part is printed on, `off` mm from that edge and `under` mm from the seam that is seen: the band along the seam stays as it is. */
+export function plateGapAt(off: number, under: number, s: JointRoomSizes): number {
+  const list = s.plateMm, i = list.findIndex(([mm]) => off <= mm), [far, gap] = list[i] ?? [0, -0.1], [near, wide] = list[i - 1] ?? [0, gap];
+  return Math.max(-0.1, Math.min(i > 0 ? wide + ((gap - wide) * (off - near)) / (far - near) : gap, under - s.wallMm, s.slope * (under - s.bandMm)));
 }
 
 /** Only these triangles, with their own points. */
@@ -294,6 +305,12 @@ function contactOf(part: SourcedMesh, rest: SourcedMesh, reach: number, keep: re
   }
   return area > 0 ? { each, apart, areaMm2: area, acrossMm: Math.sqrt((4 * area) / Math.PI), bent: Math.max(0, 1 - Math.hypot(...sum) / area), samples, out, box } : null;
 }
+/** Only what of it is so near to a line; null when nothing is. */
+function nearOnly(c: Contact, line: TriTree, mm: number): Contact | null {
+  const yes = c.samples.flatMap((q, i) => (line.nearest(q[0], q[1], q[2], mm) < mm ? [i] : [])), box: Box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const i of yes) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k]!, c.samples[i]![k]! - c.apart); box[k + 3] = Math.max(box[k + 3]!, c.samples[i]![k]! + c.apart); }
+  return yes.length ? { ...c, box, samples: yes.map((i) => c.samples[i]!), out: yes.map((i) => c.out[i]!), each: yes.map((i) => c.each[i]!), areaMm2: yes.reduce((s, i) => s + c.each[i]!, 0) } : null;
+}
 /** How large and how bent the joint of two parts is; null when their hidden faces do not meet. */
 export function jointFace(part: SourcedMesh, rest: SourcedMesh, { withinMm = 0.5, keep = [] }: RoomAsk = {}): JointFace | null {
   const c = contactOf(part, rest, withinMm, keep);
@@ -316,14 +333,41 @@ export function liesOnJoint(part: SourcedMesh, other: SourcedMesh, down: Vec3, w
   return on > LIES_MM2;
 }
 
+/**
+ * The edge of the face a part is printed on, where that face and the one beside it are both hidden: the first layer comes out wider there, and
+ * what comes out wider jams. Null when it does not stand on such a face. A peg it stands on is no such face (`keep`).
+ */
+function plateEdge(part: SourcedMesh, down: Vec3, keep: readonly KeptBox[]): TriTree | null {
+  const { positions: p, indices: x, source } = part, d = unit(down), n = p.length / 3, on = new Set<number>(), sides = new Set<number>(), pos: number[] = [];
+  let low = -Infinity, area = 0;
+  for (const v of x) low = Math.max(low, p[3 * v]! * d[0] + p[3 * v + 1]! * d[1] + p[3 * v + 2]! * d[2]);
+  source.forEach((from, t) => {
+    if (from !== -1 || [0, 1, 2].some((k) => { const v = 3 * x[3 * t + k]!; return p[v]! * d[0] + p[v + 1]! * d[1] + p[v + 2]! * d[2] < low - LAYER_MM; })) return;
+    const mid = [0, 1, 2].map((c) => [0, 1, 2].reduce((s, k) => s + p[3 * x[3 * t + k]! + c]! / 3, 0)) as Vec3;
+    if (keep.some((b) => atPeg(b, mid))) return;
+    on.add(t);
+    if (dot(normalOf(p, x, t), d) > DOWN_COS) area += triangleArea(p, x, t);
+    for (let k = 0; k < 3; k++) sides.add(x[3 * t + k]! * n + x[3 * t + ((k + 1) % 3)]!);
+  });
+  if (area < LIES_MM2) return null;
+  source.forEach((from, t) => {
+    if (from !== -1 || on.has(t)) return;
+    for (let k = 0; k < 3; k++) { const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!; if (sides.has(b * n + a)) sliver(pos, p, a, b, x[3 * t + ((k + 2) % 3)]!); }
+  });
+  return treeOfSlivers(pos);
+}
+
 export type NoRoomWhy = /** The two do not meet. */ 'apart' | /** Too small a joint: it touches all over. */ 'small' | /** It would not have come out sound. */ 'unsafe' | /** All of it is band. */ 'narrow' | /** The wall behind it is as thin as it may be. */ 'thin' | /** Larger than there is memory for. */ 'large';
 export type RoomMade<M> = { mesh: M; why: null; face: JointFace; room: JointRoom; takenMm3: number; /** A good part of it stays snug, as the wall there is as thin as it may be. */ thin?: true } | { mesh: M; why: NoRoomWhy; face: JointFace | null };
 /** The rest with room behind the seam where a part lies against it. As it was, and why, where that cannot be had: nothing is ever half done. */
 export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: SourcedMesh, sizes: JointRoomSizes, ask: RoomAsk = {}): RoomMade<M> {
-  const { withinMm = 0.5, keep = [], plain = rest, before, solids = [] } = ask, way = ask.way ? unit(ask.way) : null, contact = contactOf(part, plain, withinMm, keep);
-  if (!contact) return { mesh: rest, why: 'apart', face: null };
-  const face: JointFace = { areaMm2: contact.areaMm2, acrossMm: contact.acrossMm, bent: contact.bent }, room = roomFor(face, sizes);
-  if (!room) return { mesh: rest, why: 'small', face };
+  const { withinMm = 0.5, keep = [], plain = rest, before, solids = [] } = ask, way = ask.way ? unit(ask.way) : null, whole = contactOf(part, plain, withinMm, keep);
+  if (!whole) return { mesh: rest, why: 'apart', face: null };
+  const foot = ask.plate ? plateEdge(part, ask.plate, keep) : null, footMm = ask.plate ? Math.max(...sizes.plateMm.map(([mm]) => mm)) : 0, contact = foot ? nearOnly(whole, foot, footMm) : whole;
+  const face: JointFace = { areaMm2: contact?.areaMm2 ?? whole.areaMm2, acrossMm: whole.acrossMm, bent: whole.bent }, usual = roomFor(face, sizes);
+  if (!usual) return { mesh: rest, why: 'small', face };
+  if (!contact || (ask.plate && !foot)) return { mesh: rest, why: 'narrow', face };
+  const room: JointRoom = foot ? { rimMm: 0, roomMm: Math.max(...sizes.plateMm.map(([, mm]) => mm)) } : usual;
   const stop = (why: NoRoomWhy): RoomMade<M> => ({ mesh: rest, why, face });
   if (face.areaMm2 > MOST_FACE_MM2) return stop('large');
   const most = Math.max(room.rimMm, room.roomMm), pad = INTO_MM + 2 * CELL_MM, box = contact.box.map((v, i) => (i < 3 ? v - pad : v + pad)) as Box, deep = sizes.bandMm + sizes.rampMm + sizes.wallMm;
@@ -404,11 +448,15 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     });
     return { at, atSeam, away };
   };
+  // Round the edge of a face on the plate it goes by how far the seam is, not the skin: the hair behind a head may be thin all over, and `thick` looks after what a wall can spare.
+  const line = foot && seamOf(plain, box.map((v, i) => (i < 3 ? v - deep : v + deep)) as Box);
+  /** The gap wanted at a place. */
+  const wantAt = (q: Vec3, along: number): number => (foot ? plateGapAt(foot.nearest(q[0], q[1], q[2], footMm + 0.01), line?.nearest(q[0], q[1], q[2], deep) ?? Infinity, sizes) : gapAt(under.nearest(q[0], q[1], q[2], deep), along, room, sizes));
   const solid = new Signed(near.positions, near.indices, way, sizes.alongCos);
   const seen = within(plain, box.map((v, i) => (i < 3 ? v - deep : v + deep)) as Box, (t) => plain.source[t] !== -1), skin = only(plain, seen), under = new TriTree(skin.positions, skin.indices);
   let inner = 0, wants = 0, snug = 0;
   const thicks = contact.samples.map((q, i) => {
-    const gap = gapAt(under.nearest(q[0], q[1], q[2], deep), 0, room, sizes), mm = thick(q, contact.out[i]!);
+    const gap = wantAt(q, 0), mm = thick(q, contact.out[i]!);
     if (gap > room.rimMm + 0.02) inner += contact.each[i]!;
     if (gap > 0.03) { wants += contact.each[i]!; if ((mm - sizes.wallMm) / 2 - 0.05 < gap / 2) snug += contact.each[i]!; }
     return mm;
@@ -422,7 +470,7 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
     const face = only(made, within(made, wide, (t) => { const from = made.source[t]!; return from < 0 || rest.source[from] === -1; })), tree = new TriTree(face.positions, face.indices);
     let all = 0, none = 0;
     contact.samples.forEach((q, i) => {
-      const gap = gapAt(under.nearest(q[0], q[1], q[2], deep), 0, room, sizes);
+      const gap = wantAt(q, 0);
       if (gap <= 0.03 || keep.some((b) => atPeg(b, q))) return;
       all += contact.each[i]!;
       if (tree.nearest(q[0], q[1], q[2], gap) < gap / 2) none += contact.each[i]!;
@@ -462,7 +510,7 @@ export function withRoom<M extends SourcedMesh>(engine: Engine, rest: M, part: S
       if (a && b && c && a < n[0] - 1 && b < n[1] - 1 && c < n[2] - 1) live.push(o);
       if (wished[o]! <= -INTO_MM) continue;
       const q: Vec3 = [box[0] + a * cell, box[1] + b * cell, box[2] + c * cell], found = solid.at(q, 2 * INTO_MM);
-      if (found) wished[o] = Math.min(wished[o]!, gapAt(under.nearest(q[0], q[1], q[2], deep), found[1], room, sizes));
+      if (found) wished[o] = Math.min(wished[o]!, wantAt(q, found[1]));
     }
     const before = [-1, 0, 1].flatMap((c) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => [a, b, c] as Vec3))).slice(0, 13).map((q) => ({ o: q[2] * slab + q[1] * line + q[0], mm: cell * Math.hypot(...q) }));
     /** Nowhere rising faster than `steep`. There and back over the corners that matter, each from the 13 beside it that were there before. */
@@ -636,10 +684,15 @@ function seamOf({ positions: p, indices: x, source }: SourcedMesh, box: Box): Tr
   for (const t of within({ positions: p, indices: x }, box, (q) => source[q] === -1)) for (let k = 0; k < 3; k++) made.add(x[3 * t + k]! * n + x[3 * t + ((k + 1) % 3)]!);
   for (const t of within({ positions: p, indices: x }, box, (q) => source[q] !== -1)) for (let k = 0; k < 3; k++) {
     const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, c = x[3 * t + ((k + 2) % 3)]!;
-    if (made.has(b * n + a)) for (const v of [0, 1, 2].map((i) => p[3 * a + i]!).concat([0, 1, 2].map((i) => p[3 * b + i]!), [0, 1, 2].map((i) => p[3 * a + i]! + 0.01 * (p[3 * c + i]! - p[3 * a + i]!)))) pos.push(v);
+    if (made.has(b * n + a)) sliver(pos, p, a, b, c);
   }
-  return pos.length ? new TriTree(Float32Array.from(pos), Uint32Array.from({ length: pos.length / 3 }, (_, i) => i)) : null;
+  return treeOfSlivers(pos);
 }
+/** The side of a triangle from `a` to `b`, as a sliver of it. */
+function sliver(pos: number[], p: Float32Array, a: number, b: number, c: number): void {
+  for (const v of [0, 1, 2].map((i) => p[3 * a + i]!).concat([0, 1, 2].map((i) => p[3 * b + i]!), [0, 1, 2].map((i) => p[3 * a + i]! + 0.01 * (p[3 * c + i]! - p[3 * a + i]!)))) pos.push(v);
+}
+const treeOfSlivers = (pos: number[]): TriTree | null => (pos.length ? new TriTree(Float32Array.from(pos), Uint32Array.from({ length: pos.length / 3 }, (_, i) => i)) : null);
 /** A piece of a joint that is worked on at once. `box`: its grid; `own`: what its tool covers; `deeper`: so much shallower than the first, mm. `list`: the triangles of the face there; missing: it is the whole joint. */
 interface Tile { box: Box; own: Box; deeper: number; list?: number[] }
 /** One for all where that fits into memory, else tiles where the joint is, and none where it is not. */

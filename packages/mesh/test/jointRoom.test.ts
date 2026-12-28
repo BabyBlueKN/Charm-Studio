@@ -2,7 +2,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { BAND_CUT_SIZES, checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutAtPlane, cutBand, cutLargeSeat, cutPull, gapAt, insideFirst, jointFace, loadEngine, measureJoint, pegBoxes, roomFor, sealed, TriTree, volume, withRoom, type Engine, type JointMeasure, type RoomAsk, type SourcedMesh, type TriMesh, type Vec3 } from '../src';
+import { BAND_CUT_SIZES, checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutAtPlane, cutBand, cutLargeSeat, cutPull, gapAt, insideFirst, jointFace, loadEngine, measureJoint, pegBoxes, plateGapAt, roomFor, sealed, TriTree, volume, withRoom, type Engine, type JointMeasure, type RoomAsk, type SourcedMesh, type TriMesh, type Vec3 } from '../src';
 import { skinGone, withoutSpecks } from '../src/jointRoom';
 
 const D = splitterDefaults, S = D.jointRoom;
@@ -389,5 +389,56 @@ describe('no room is lost without a word', () => {
     expect((got as Vec3[]).every((q) => low(q) && q[0] < 2 && q[1] < 2)).toBe(true);
     // Without any skin on it, it is a speck and goes.
     expect(withoutSpecks(local(M.union([M.cube([10, 10, 10]), flake]), (c) => c[2] > 10.1), before, skin)).toMatchObject({ source: { length: 12 } });
+  });
+});
+
+/** A head whose back is cut flat, `backMm` behind its middle, in hair of 5 mm: that flat face goes on the plate. */
+const flatBack = (backMm: number, gapMm: number): Joint & { down: Vec3 } => {
+  const { Manifold: M } = engine, ball = (r: number): Manifold => M.sphere(r, 128).trimByPlane([0, 0, 1], -backMm - (r - 20)), tag = (m: Manifold, hidden: (c: Vec3) => boolean): SourcedMesh => { const g = meshOf(m.refineToLength(1)), yes = pick(g, hidden); return { ...g, source: Int32Array.from(yes, (v, t) => (v ? -1 : t)) }; };
+  return { part: tag(ball(20), ([, , z]) => z < 0), rest: tag(M.sphere(25, 128).trimByPlane([0, 0, -1], 0).subtract(ball(20 + gapMm)), ([x, y, z]) => z < -1e-4 && Math.hypot(x, y, z) < 22 && z > -backMm - 1), way: [0, 0, 1], down: [0, 0, -1] };
+};
+const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+/** The part as it is printed on its back: the first `highMm` come out `wideMm` wider all round. */
+const printed = (part: TriMesh, backMm: number, wideMm = 0.3, highMm = 0.3): Manifold => { const m = solidOf(part); return m.add(m.slice(-backMm + highMm / 2).offset(wideMm, 'Round').extrude(highMm).translate([0, 0, -backMm])); };
+/** How far a part still stands out when it first runs into the other on its way in, mm: 0 when it goes home. */
+const standsOut = (part: Manifold, rest: TriMesh): number => { const to = solidOf(rest); for (let mm = 6; mm > 0; mm = Math.round(20 * mm - 1) / 20) if (part.translate([0, 0, mm - 0.05]).intersect(to).volume() > 0.01) return mm; return 0; };
+
+describe('round the edge of a face that is printed on the plate', () => {
+  it('the gap: widest at that edge, less further off, nothing beyond, and the band along the seam stays as it is', () => {
+    expect([0, 1.2, 3, 6].map((mm) => plateGapAt(mm, 20, S))).toEqual([0.5, 0.5, 0.35, 0.2]);
+    expect(plateGapAt(2.1, 20, S)).toBeCloseTo(0.425, 6);
+    expect(plateGapAt(6.1, 20, S)).toBeLessThan(0);
+    for (const under of [0, 0.5, S.bandMm]) expect(plateGapAt(0, under, S)).toBeLessThanOrEqual(0);
+    for (let mm = 0; mm < 7; mm += 0.1) expect(plateGapAt(mm + 0.1, 20, S)).toBeLessThanOrEqual(plateGapAt(mm, 20, S));
+  });
+  it.each([['a cut with a gap of its own', S.rimMm], ['a cut without a gap', 0]])('a first layer that comes out 0.3 mm wider jams without it, and goes home with it: %s', (_, gapMm) => {
+    const back = 8, { part, rest, way, down } = flatBack(back, gapMm), room = withRoom(engine, rest, part, S, { way });
+    expect(room.why).toBeNull();
+    const wide = printed(part, back), more = withRoom(engine, room.mesh, part, S, { way, plain: rest, plate: down });
+    expect(more.why).toBeNull();
+    expect('thin' in more).toBe(false);
+    expect(standsOut(solidOf(part), room.mesh)).toBe(0);
+    expect(standsOut(wide, room.mesh)).toBeGreaterThan(0);
+    expect(standsOut(wide, more.mesh)).toBe(0);
+    expect([checkMesh(engine, more.mesh).ready, sealed(more.mesh)]).toEqual([true, true]);
+    // The seam that is seen closes as before, and no skin went.
+    const was = measureJoint(part, room.mesh, S, { way })!, now = measureJoint(part, more.mesh, S, { way })!;
+    expect(now.rimMm!).toBeCloseTo(was.rimMm!, 3);
+    // Pushed on along its way nothing touches sooner than before, at the seam or inside.
+    expect(now.touchRimMm!).toBeGreaterThan(was.touchRimMm! - 0.001);
+    expect(now.touchInsideMm!).toBeGreaterThan(was.touchInsideMm! - 0.001);
+    expect(gone(rest, more.mesh)).toEqual([]);
+  });
+  it('is left alone where the part does not stand on the joint, or where the edge of that face is the seam itself', () => {
+    const { part, rest, way } = flatBack(8, S.rimMm), top = withRoom(engine, rest, part, S, { way, plate: [0, 0, 1] });
+    expect([top.why, top.mesh]).toEqual(['narrow', rest]);
+    const lid = flat(), r = withRoom(engine, lid.rest, lid.part, S, { way: lid.way, plate: [0, 0, -1] });
+    expect([r.why, r.mesh]).toEqual(['narrow', lid.rest]);
+  });
+  it('a wall that is thin there keeps what it has, and that is said', () => {
+    const { part, rest, way, down } = flatBack(8, S.rimMm), thin = solidOf(rest).intersect(engine.Manifold.sphere(20.95, 128)).getMesh(), g = connect({ positions: Float32Array.from(thin.vertProperties), indices: Uint32Array.from(thin.triVerts) }), hidden = pick(g, ([x, y, z]) => z < -1e-4 && Math.hypot(x, y, z) < 20.5), shell: SourcedMesh = { ...g, source: Int32Array.from(hidden, (v, t) => (v ? -1 : t)) };
+    const r = withRoom(engine, shell, part, S, { way, plate: down });
+    expect(checkMesh(engine, r.mesh).ready).toBe(true);
+    expect(r.why === 'thin' || ('thin' in r && r.thin)).toBe(true);
   });
 });
