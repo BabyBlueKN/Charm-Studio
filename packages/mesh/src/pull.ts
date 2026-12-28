@@ -90,7 +90,7 @@ export interface PullSizes {
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */
   stayMm2: number;
 }
-export interface PullPeg { /** Its middle, across the way, and how far it is turned. */ at: [number, number]; deg: number; widthMm: number; /** From where to where it goes, along the way: from inside the rest to its end in the part. */ from: number; to: number; /** How far of that is in the part. */ deepMm: number }
+export interface PullPeg { /** Its middle, across the way, and how far it is turned. */ at: [number, number]; deg: number; widthMm: number; /** From where to where it goes, along the way: from inside the rest to its end in the part. */ from: number; to: number; /** How far of that is in the part, and in the rest. */ deepMm: number; rootMm: number }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -298,7 +298,7 @@ export function pegsOn({ n, step, solid, skin }: Columns, sheet: Float32Array, s
         const deep = Math.min(sizes.mostDeepMm, Math.max(sizes.leastDeepMm, width), (ends - hi - 0.5) * step - sizes.endGapMm - sizes.behindMm), root = Math.min(sizes.rootMm, (lo - starts - 0.5) * step);
         if (deep < Math.max(sizes.leastDeepMm, sizes.leastShare * width) || root < sizes.rootMm / 2) continue;
         near = far;
-        best = { at: [h, j], deg, widthMm: width, from: lo - root / step, to: hi + deep / step, deepMm: deep };
+        best = { at: [h, j], deg, widthMm: width, from: lo - root / step, to: hi + deep / step, deepMm: deep, rootMm: root };
       }
     }
     return best;

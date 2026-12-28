@@ -173,6 +173,13 @@ export const splitterDefaults = {
      * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. `snug` (peg layout 8): the widths tried there
      * once more by the square outline of the peg, with `wallMm` round its hole and a shoulder of `footMm`, one and a half printed lines, round its foot, where there is no hole. NOT TESTED in print, nor how strong it is.
      */
+    /**
+     * Which pegs are part of a part by themselves from peg layout 10 on (owner, 2026-12-27, from real prints: "small integrated connectors tend to
+     * get messed up"): at least `leastMm` thick, and no more than `uprightDeg` from straight up on a part that lies on a flat face (`standsMm2` of it on
+     * the plate). Every other one is loose, printed lying down so that its layers run along it, in as few `sizes` (width and length) as will do, with
+     * one spare of each. `wallMm`: as round the pegs of the cuts (`pull.behindMm`). NOT TESTED in print: neither the limit of 5 mm nor the sizes.
+     */
+    loose: { leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[10, 16], [6, 12], [4, 8], [3, 6]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 0.8, skinMm: 0.25 },
     post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },
     /**
      * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
@@ -561,6 +568,8 @@ export const splitterDefaults = {
    * of 76 has a connector"). Tried on six real figures of 0.5 to 1.1 million triangles. NOT TESTED in print: the room between the
    * faces and round the pegs is that of the other connectors or less, and no part has been put together yet.
    */
+  /** From cleanup 21 the pegs along that way go as deep into the rest as into the part, as loose ones do: these take the place of the numbers in `pull`. */
+  pullPlaces: { widthsMm: [10, 8, 6, 5, 4, 3] as readonly number[], leastDeepMm: 2, leastShare: 0.5, rootMm: 4 },
   pull: {
     ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,

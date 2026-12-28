@@ -13,6 +13,7 @@ import type { HoldSizes } from './howHeld';
 import { heldIn } from './cleanSplit';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
+import type { PegPlace } from './pegs';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, unpinched, volume } from './topology';
@@ -122,13 +123,19 @@ export function cutFlatBack(engine: Engine, mesh: TriMesh, chosen: Uint8Array, s
   }
   throw last!;
 }
+/** Where a peg goes, as the joint is told of it. */
+function placeOf({ at: [a, b], deg, widthMm, from, to, deepMm, rootMm }: PullPeg, [u, v, w]: readonly [Vec3, Vec3, Vec3]): PegPlace {
+  const low = from + rootMm, high = to - deepMm, h = (low + high) / 2, c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180), mix = (x: number, y: number, z: number): Vec3 => [0, 1, 2].map((k) => x * u[k]! + y * v[k]! + z * w[k]!) as Vec3;
+  return { at: mix(a, b, h), way: w, side: mix(c, s, 0), widthMm, deepMm, riseMm: Math.max(0, high - low) };
+}
 /** The flat backs that were made. */
 const backsOf = (shapes: Shapes) => (): FlatBack[] => [...shapes.values()].flatMap((s) => (s.flat ? [s.flat.made] : []));
 
 export interface PullCut extends ObjectCut {
-  /** The way the part comes off, and the pegs it goes on: they stand on the rest. */
+  /** The way the part comes off, and the pegs it goes on: they stand on the rest. With `placesOnly` nothing is made of them: `placesOf`. */
   way: Vec3;
   pegs: PullPeg[];
+  places: PegPlace[];
   /** Skin that lies on the wrong side of the way, mm2. */
   wrongMm2: number;
 }
@@ -138,7 +145,7 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>): PullCut {
+export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, placesOnly = false): PullCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
@@ -162,10 +169,10 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
       return withSolids((own) => {
-        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow });
+        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow, ...(placesOnly && { pegs: [] }) });
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
         const r = cut(false), rest = cut(true).parts.filter((p) => !p.chosen);
-        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs };
+        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs, places: pull.pegs.map((q) => placeOf(q, pull.frame)) };
       });
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
