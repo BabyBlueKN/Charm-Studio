@@ -34,15 +34,21 @@ export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.re
 
 /**
  * All steps for a model `k` times as large. What was done to the whole model before the first cut (made ready, lighter, touched up) is done at the size it was
- * done at, as the cuts are kept by the triangles that came of it, and the size is changed after that. `from`: the first step that is another one.
+ * done at, as the cuts are kept by the triangles that came of it, and the size is changed after that. `from`: the first step that is another one. `tail`: how many come after what was done to the whole model.
  */
-export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number } {
+export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number; tail: number } {
   const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), pegs = r.pegs && { pegs: pegsAt(r.pegs, k) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
-  if (!whole.length) return { recipe: { ...r, ...pegs, tallMm: r.tallMm * k, cuts }, from: 0 };
+  if (!whole.length) return { recipe: { ...r, ...pegs, tallMm: r.tallMm * k, cuts }, from: 0, tail: cuts.length };
   const last = whole.at(-1)!, before = 'size' in last ? whole.slice(0, -1) : whole, factor = ('size' in last ? last.size.factor : 1) * k;
   // Back at the size it was made ready at: then there is nothing to say of the size.
   const same = Math.abs(factor - 1) < 1e-9, part = partAfter(last);
-  return { recipe: { ...r, ...pegs, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length };
+  return { recipe: { ...r, ...pegs, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length, tail: cuts.length };
+}
+/** How a step is tried at another size: as it was, then with the connector that the app picks, then without one, and at last only cut. */
+export function sizeTries(step: CutStep): CutStep[] {
+  if (!('object' in step) || !step.connector || step.connector.kind === 'none') return [step];
+  const { plug: _, stand: _s, ...rest } = step, as = (kind: 'auto' | 'none'): CutStep => ({ ...rest, connector: { ...step.connector!, kind } });
+  return [step, ...(step.connector.kind === 'auto' ? [] : [as('auto')]), as('none'), ...(step.end ? [] : [{ part: step.part, object: step.object } as CutStep])];
 }
 /** What the whole model is called after a step that changed all of it. */
 const partAfter = (c: CutStep): string => ('size' in c ? c.part : `${c.part}.${'touch' in c ? c.touch.marks.length : 1}`);

@@ -12,11 +12,11 @@ import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
-import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, uncutSteps, type JoinKind } from './recipe';
+import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
 import { FilamentSection } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -26,6 +26,9 @@ import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
 import { PlanSize } from './PlanSize';
 import { useSizesView } from './sizesView';
+import { sizeOf, sizeText } from './partSize';
+import { heightSpot, lineAt, pointNow, useHeightPoint } from './heightPoint';
+import { aboutTime } from '../print/costs';
 import { useWalkView } from './WalkPanel';
 import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
@@ -127,6 +130,9 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  // The height goes up to a point: a line round the part that is there.
+  const heightPick = useHeightPoint(), heightOn = useModel((s) => heightPick.on && !s.plan && !otherTool(s, 'size')), heightAt = useModel((s) => { const p = pointNow(s, heightPick); return p ? lineAt(s, p.share) : null; });
+  const lineZ = heightOn ? heightAt : null, linePart = lineZ === null ? null : (now.parts.find((p) => p.key === selected && p.min[2] < lineZ && p.max[2] > lineZ) ?? now.parts.find((p) => p.min[2] < lineZ && p.max[2] > lineZ))?.key ?? null;
   const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open);
 
   useLayoutEffect(() => {
@@ -142,7 +148,7 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!walkSpot(from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onSpot: (id, from, way) => { if (!walkSpot(from, way) && !heightSpot(id, from, way) && !touchSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
         onBrush: (_, eye, ways) => { if (!walkStroke(eye, ways)) touchStroke(eye, ways); },
         onHover: (id, from, way) => { if (!touchHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
@@ -225,7 +231,7 @@ function View() {
   // The cuts of Split it for me that are in the plan: flat ones by their plane, at the one place near its point; those along an edge by the line they follow.
   const planned = useMemo((): PlannedCut[] => (plan ? plan.items.filter((i) => i.on).flatMap((i): PlannedCut[] => (i.plane && i.seam !== 'edge' ? [{ part: plan.part, plane: { normal: i.plane.normal, offset: dot(i.plane.point, i.plane.normal), point: i.plane.point } }] : i.edge ? [{ part: plan.part, loop: seamLines(i)[0]!.loop }] : [])) : []), [plan?.part, plan?.items]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setPlanned(planned), [planned]);
-  useEffect(() => view.current?.setPlane(selected, plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base]);
+  useEffect(() => view.current?.setPlane(linePart ?? selected, linePart !== null && lineZ !== null ? { normal: WAYS.flat, offset: lineZ } : plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base, linePart, lineZ]);
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }), ...(marking === 'parts' && tried && { part: tried.faults[p.id]?.on }) }))), [places, kept, spots, marking]); // eslint-disable-line react-hooks/exhaustive-deps
   // The view goes to a finding of the check before printing when it is chosen.
   useEffect(() => {
@@ -233,7 +239,7 @@ function View() {
     if (fault) view.current?.showPlace(fault.place.id, fault.look);
   }, [tried]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
-  useEffect(() => view.current?.setChoosing(clicking), [clicking]);
+  useEffect(() => view.current?.setChoosing(clicking || heightOn), [clicking, heightOn]);
   useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing, LINE_MOST), [around, dividing]);
   useEffect(() => view.current?.setDotting(!!dots), [dots]);
   // The line of a planned cut may lie on the far side.
@@ -279,7 +285,7 @@ function View() {
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking || heightOn || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>
@@ -348,27 +354,47 @@ function Problem() {
 }
 
 function SizeSection() {
-  const L = useLengths();
-  const { info, tallMm, turns, now, busy } = useModel();
+  const L = useLengths(), s = useModel(), { info, tallMm, turns, now, busy, plan, selected, joined, names } = s;
+  const pick = useHeightPoint(), point = pointNow(s, pick), [want, setWant] = useState<number | null>(null);
+  // Another size or other parts: what was typed was for the ones before.
+  useEffect(() => setWant(null), [now]);
   if (!info) return null;
-  const high = info.size[turns % 2 ? 1 : 2], deep = info.size[turns % 2 ? 2 : 1], k = tallMm / high;
+  const tall = tallShown(s), high = info.size[turns % 2 ? 1 : 2], deep = info.size[turns % 2 ? 2 : 1] * (tall / high), wide = info.size[0] * (tall / high), share = pick.on ? point?.share ?? null : 1;
   const only = now.cuts.length && now.parts.length === 1 ? now.parts[0]! : null; // a base makes it lower
-  const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [info.size[0] * k, deep * k, tallMm], 1);
+  const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [wide, deep, tall], 1);
+  const cut = now.cuts.length > 0, off = !!busy || !!plan, [least, most] = splitterDefaults.heightRangeMm, one = now.parts.length > 1 ? now.parts.find((p) => p.key === selected) : undefined;
+  const resize = (mm: number): void => {
+    const to = Math.min(most, Math.max(least, mm));
+    if (cut) setWant(Math.abs(to / tall - 1) < 1e-9 ? null : to);
+    else void resizeModel(to, turns);
+  }, by = (label: string, value: number, testId: string) => <NumberField label={label} value={two(value)} min={two((least * value) / tall)} max={two((most * value) / tall)} step={5} disabled={off} testId={testId} onCommit={(v) => resize((tall * v) / value)} />;
   return (
     <Section kind="size" title="Size" id="model-size" hint={size}>
-      {now.cuts.length > 0 ? <p className="hint">It is {size}. {uncutSteps(now.cuts) ? 'Undo the changes' : 'Undo the cuts'} to change that.</p> : (
-        <>
-          <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
-          <div className="simple-line">
-          <p className="hint" data-testid="model-size-note">{size} <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></p>
-          <button type="button" className="btn" disabled={!!busy} data-testid="model-turn" onClick={() => {
-            // The same model on its side: its size stays, so its height is another one.
-            const next = (turns + 1) % 4;
-            void resizeModel(info.size[next % 2 ? 1 : 2] * k, next);
-          }}><RotateCw aria-hidden /> Turn it up</button>
-          </div>
-        </>
+      <div className="simple-line">
+        <div className="segmented" role="group" aria-label="What the height is measured to">
+          <button type="button" className={pick.on ? '' : 'on'} aria-pressed={!pick.on} disabled={off} data-testid="height-whole" onClick={() => useHeightPoint.setState({ on: false })}>Whole figure</button>
+          <button type="button" className={pick.on ? 'on' : ''} aria-pressed={pick.on} disabled={off} data-testid="height-point" onClick={() => useHeightPoint.setState({ on: true })}>Up to a point</button>
+        </div>
+        <HelpMark what="the size">Type one of the three, and the others follow. “Up to a point” is for a figure with a crown or a bow: click the place the height is measured to, and the whole figure changes evenly until that place is as high as you type.{cut ? ' The parts are then split again at the new size, with everything you changed. Gaps, pegs and the thinnest wall keep their size, so the parts still fit. One part alone cannot be made larger, as it would not fit the others any more.' : ''}</HelpMark>
+      </div>
+      {share === null ? <p className="hint" role="status" data-testid="height-click">Click the place on the model that the height goes up to.</p> : by('Height', (want ?? tall) * share, 'model-height')}
+      <div className="size-two">{by('Width', wide, 'model-width')}{by('Depth', deep, 'model-depth')}</div>
+      {want !== null && (
+        <div className="size-ask" role="status" data-testid="size-ask">
+          <p className="hint">Splits it again at {L.size([(wide * want) / tall, (deep * want) / tall, want], 1)}: {aboutTime(resizeTakes(s))}. Gaps and pegs keep their size.</p>
+          <button type="button" className="btn primary" disabled={off} data-testid="size-go" onClick={() => void resizeSplit(want)}>Make it</button>
+          <button type="button" className="btn" data-testid="size-no" onClick={() => setWant(null)}>Cancel</button>
+        </div>
       )}
+      {one && <p className="hint" data-testid="part-size">{partNamed({ names, now }, one)}: {sizeText(L, sizeOf(finishedBox(joined?.now === now ? joined : null, one)))}</p>}
+      <div className="simple-line">
+        <p className="hint" data-testid="model-size-note">{size}{!cut && <> <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></>}</p>
+        {!cut && <button type="button" className="btn" disabled={off} data-testid="model-turn" onClick={() => {
+          // The same model on its side: its size stays, so its height is another one.
+          const next = (turns + 1) % 4;
+          void resizeModel(info.size[next % 2 ? 1 : 2] * (tall / high), next);
+        }}><RotateCw aria-hidden /> Turn it up</button>}
+      </div>
     </Section>
   );
 }

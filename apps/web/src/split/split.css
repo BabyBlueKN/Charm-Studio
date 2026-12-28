@@ -347,3 +347,7 @@
 @media (pointer: coarse) { .walk .icon-btn { width: 44px; height: 44px; } }
 .too-large { color: var(--warn-text); font-weight: 600; }
 .walk-size { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A new size after a split: width and depth side by side, and the question before it is made again. */
+.size-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.size-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.size-ask .hint { flex: 1 0 100%; margin: 0; }

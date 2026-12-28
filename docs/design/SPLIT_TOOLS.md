@@ -113,3 +113,14 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 - A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
 - After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
 - The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
+
+## Another size after the split (2026-12-27)
+
+Height, Width and Depth stay where they are after a split. Typing one asks first and says roughly how long it takes; then every step of the split is made again on the model at that size, corrections included, in a worker of its own (`resizeSplit` in `model.ts`, `newSize.ts`).
+
+- With the figure go: lines, planes, places, areas, how far into the figure a cut goes. In mm stay: gaps, pegs, pins, tapers, seats, plugs, walls, the band of a smooth seam and the limits of smoothing.
+- What was done to the whole model before the first cut stays done at the size it was done at, and a step to another size follows it, as the cuts are kept by the triangles that came of it.
+- A connector that no longer fits is chosen again by the app, or left out, and the message names the part.
+- All or nothing: the old model waits with its worker until the last cut is made and every part is where it belongs. Only the old split is stored until then. One step of Undo puts it back whole. At most two sizes are held at a time.
+- "Up to a point": the clicked place gets the typed height and the figure changes evenly.
+- One part alone cannot be made larger: it would not fit the others.
