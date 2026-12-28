@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter. One button does what the model needs; under it one for each job. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Wind, type LucideIcon } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { MeshIssueKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { KeptLine } from './KeptLine';
-import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
+import { checkedNow, drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
 import { RebuildPanel, RebuildStart } from './RebuildPanel';
 import { useRebuilt } from './rebuilt';
@@ -17,6 +17,8 @@ import { useSculpt } from './sculpt';
 import { SculptPanel, SculptStart } from './SculptPanel';
 import { canTouch, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
+import { canFree, useFree } from './free';
+import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
 import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, type ReadyButton } from './readyWords';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
@@ -30,12 +32,12 @@ const HINTS: Record<ReadyButton, string> = {
 
 /** The shape of the model before it was made ready, while that is looked at. */
 export function useReadyShape(): PartShape | null {
-  const s = useModel(), was = useReady((r) => r.was), patch = useRebuilt((r) => (r.review?.was ? r.review.before.shape : null));
-  return patch ?? (was ? modelBefore(s)?.shape ?? null : null);
+  const s = useModel(), was = useReady((r) => r.was), patch = useRebuilt((r) => (r.review?.was ? r.review.before.shape : null)), free = useFreeShape();
+  return free ?? patch ?? (was ? modelBefore(s)?.shape ?? null : null);
 }
 
 export function ReadySection() {
-  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), brushing = useSculpt((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
+  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), brushing = useSculpt((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
   const [stood, setStood] = useState(false);
   useEffect(() => { if (s.base) setStood(true); }, [s.base]);
   if (!health) return null;
@@ -54,6 +56,7 @@ export function ReadySection() {
     </ul>
   );
   if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colours" id="model-ready"><TouchPanel /></Section>;
+  if (freeing) return <Section kind="shape" icon={Wind} title="Free what touches" id="model-ready"><FreePanel /></Section>;
   if (brushing) return <Section kind="shape" icon={Paintbrush} title="Brush the shape" id="model-ready"><SculptPanel /></Section>;
   if (s.around?.fresh || reviewing) return <Section kind="shape" icon={SquareDashedMousePointer} title="Rebuild a patch" id="model-ready"><RebuildPanel /></Section>;
   // Once started it stays where it is, so that the keyboard does not lose it.
@@ -85,6 +88,7 @@ export function ReadySection() {
       {todo.length > 0 && jobs}
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
       {canTouch(s) && <TouchStart />}
+      {canFree(s) && <FreeStart />}
       {whole && <SculptStart />}
       {whole && <RebuildStart />}
       {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. <HelpMark name="What can I do about that?">If it should stand, give it a flat bottom last, when the rest is done.</HelpMark></p>}<StandFlat /></div>}
@@ -113,7 +117,7 @@ function More({ open, children }: { open: boolean; children: ReactNode }) {
 
 /** What the check found as the model was opened, and where. */
 function Faults() {
-  const s = useModel(), { health, marking, busy, now } = s, stays = useReady((r) => lookNow(s, r)?.stays), issues = health!.issues.filter((i) => i.count > 0), first = now.parts.length === 1 && now.parts[0]!.key === '0';
+  const s = useModel(), { health, marking, busy } = s, stays = useReady((r) => lookNow(s, r)?.stays), issues = health!.issues.filter((i) => i.count > 0), first = checkedNow(s);
   if (!issues.length) return null;
   const show = (kind: MeshIssueKind) => (
     <button type="button" className={marking === kind ? 'btn on' : 'btn'} aria-pressed={marking === kind} aria-label={`${marking === kind ? 'Hide' : 'Show'} where: ${FAULT_WORDS[kind].what}`} disabled={!!busy} data-testid="check-show" onClick={() => showMarks(kind)}>
