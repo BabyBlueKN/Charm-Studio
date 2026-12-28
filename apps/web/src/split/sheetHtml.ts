@@ -5,7 +5,9 @@
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults } from '@charm-studio/defaults';
 import { MAGNET_MARKING, magnetName, type Magnet, type PegShape } from '@charm-studio/mesh';
+import { lengths } from '../state/units';
 import { places, type Hold, type Joining, type LoosePeg } from './assembly';
+import { sizeText } from './partSize';
 
 export interface SheetFilament { name: string; hex: string }
 export interface SheetPart {
@@ -164,7 +166,7 @@ export function sheetHtml(c: SheetContent): string {
     ...(held ? [`Press each part in dry first, without glue. When it closes all the way${onlyMagnets ? ', it is right: no glue goes on the faces.' : `, take it out, put on a little glue, and press it in again.${magnets ? ' No glue goes on faces that magnets hold: each step says where.' : ''}`}`, 'Is it too tight? Sand it a little, and do not force it. The app worked out how the parts fit, and this has not been tested in print yet.'] : ['Try each part in its place without glue first.']),
   ];
   const partItem = (p: SheetPart): string => `<li data-part="${p.number}"><div class="shots">${p.pictures.map((s) => `<img src="${escaped(s.src)}" width="224" height="224" alt="${escaped(s.about)}">`).join('')}</div><div class="says">${tick(`Part ${p.number} is here`)}<h3>${badge(p)} ${escaped(p.name)}</h3>
-<p>${p.size.map(mm).join(' × ')} mm</p><p>How many: 1${p.pieces > 1 ? `, in ${many(p.pieces)} loose pieces` : ''}</p>${p.filaments?.length ? `<div>${p.filaments.map(ink).join('')}</div>` : ''}</div></li>`;
+<p>${sizeText(lengths(), p.size)}</p><p>How many: 1${p.pieces > 1 ? `, in ${many(p.pieces)} loose pieces` : ''}</p>${p.filaments?.length ? `<div>${p.filaments.map(ink).join('')}</div>` : ''}</div></li>`;
   const pegItem = (p: SheetContent['pegs'][number]): string => `<li data-peg><div class="shots"><img src="${escaped(p.src)}" width="224" height="224" alt="A loose peg"></div><div class="says">${tick('These pegs are here')}<h3>Loose ${SHAPES[p.shape]} ${p.count > 1 ? 'pegs' : 'peg'}</h3>
 <p>${mm(p.widthMm)} mm wide, ${mm(p.lengthMm)} mm long</p><p>How many: ${p.count}${p.sized ? ', and one spare' : ''}</p><p>For ${p.steps.length > 1 ? 'steps' : 'step'} ${list(p.steps.map((n) => String(n + 1)))}</p>${c.pegFilament ? ink(c.pegFilament) : ''}</div></li>`;
   const magnetItem = ({ magnet, count, src }: SheetMagnets['buy'][number]): string => `<li data-magnet><div class="shots"><img src="${escaped(src)}" width="224" height="224" alt="A round magnet"></div><div class="says">${tick('These magnets are here')}<h3>Round magnets, ${magnetName(magnet)}</h3>

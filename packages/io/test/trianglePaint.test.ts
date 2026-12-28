@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAINT_LIMITS, paintStates, renumberPaint } from '../src/trianglePaint';
+import { PAINT_LIMITS, paintPieces, paintStates, paintWithin, renumberPaint } from '../src/trianglePaint';
 
 describe('painting inside one triangle', () => {
   it('reads whole triangles and pieces, the largest share first', () => {
@@ -19,5 +19,24 @@ describe('painting inside one triangle', () => {
     expect(renumberPaint('2C2C2C03', [0, 1, 2, 3, 4, 2])).toBe('88803');
     expect(() => renumberPaint('88803', [0, 1])).toThrow();
     expect(() => renumberPaint('zz', [0, 1])).toThrow();
+  });
+  const at = (text: string) => paintPieces(text, 16)!.map(({ corners, state }) => [state, ...corners.map((c) => c.join(' '))]);
+  it('knows where the pieces lie, the last one first', () => {
+    // In four: the middle piece is written first, then the corners from the last to the first.
+    expect(at('48803').map((q) => q[0])).toEqual([0, 2, 2, 1]);
+    expect(at('48803')[0]!.slice(1)).toEqual(['0.5 0.5 0', '0 0.5 0.5', '0.5 0 0.5']);
+    expect(at('48803')[3]!.slice(1)).toEqual(['1 0 0', '0.5 0.5 0', '0.5 0 0.5']);
+    // One cut from the second corner to the middle of the side across.
+    expect(at('485')).toEqual([[2, '0.5 0 0.5', '1 0 0', '0 1 0'], [1, '0 1 0', '0 0 1', '0.5 0 0.5']]);
+    // Whatever the cuts, the pieces fill the triangle once.
+    for (const text of ['48803', '485', '489', '4806', '480A', '4802', '4485034']) if (paintPieces(text, 16)) expect(paintPieces(text, 16)!.reduce((sum, { corners: [a, b, c] }) => sum + Math.abs((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])), 0)).toBeCloseTo(1, 9);
+    expect(paintPieces('883', 16)).toBeNull();
+  });
+  it('paints a smaller triangle as the large one was there', () => {
+    const whole = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const, corner = [[1, 0, 0], [0.6, 0.4, 0], [0.6, 0, 0.4]] as const;
+    expect(paintWithin('48803', 16, corner, 10, 0.1)).toBe('4');
+    expect(paintWithin('48803', 16, whole, 10, 0.1)).toBe('48803');
+    expect(paintWithin('0C8803', 16, whole, 10, 0.1)).toBe('0C8803');
+    expect(paintWithin('08803', 16, corner, 10, 0.1)).toBe('');
   });
 });

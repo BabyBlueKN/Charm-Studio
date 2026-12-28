@@ -2,14 +2,13 @@
  * What to see to before a print, and what matters about each filament (W-65, slice 5): the plate, the nozzle, dry filament, how well it holds across the
  * layers. Every figure comes from the list of filaments or from the profiles of Bambu Studio; none is a value of this program.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { filamentById, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { filamentFactsDefaults } from '@charm-studio/defaults';
 import { filamentFactsInWorker } from '../export/client';
 import type { FilamentFacts } from '../export/worker';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { filamentNote, type PrintsOn } from './filamentNote';
-import { Group } from './parts';
 
 const known = new Map<string, FilamentFacts | null>();
 /** Of these profiles, as soon as they are read. */
@@ -65,8 +64,31 @@ export function BeforePrint({ catalog, on, products }: { catalog: BambuCatalog |
     ['Filament is dry', dry.size ? [...dry].map(([k, names]) => (dry.size > 1 ? `${[...names].join(', ')}: ${k}` : k)) : ['As its box says'], 'Damp filament makes strings and weak, rough prints. The temperature and hours are those Bambu Studio lists for drying it in the AMS.'],
   ];
   return (
-    <Group title="Before you print" testId="print-first">
+    <ReadOnce title="Before you print" testId="print-first">
       {rows.map(([what, is, help]) => <div key={what} className="print-row"><span><span>{what}</span><HelpMark name={`${what}: why?`}>{help}</HelpMark></span><strong>{is.map((t) => <span key={t}>{t}</span>)}</strong></div>)}
-    </Group>
+    </ReadOnce>
+  );
+}
+
+const READ = 'charm-studio.print.before-read', READ_MS = 4000;
+const wasRead = (): boolean => { try { return localStorage.getItem(READ) === '1'; } catch { return false; } };
+const setRead = (): void => { try { localStorage.setItem(READ, '1'); } catch { /* It is open again next time. */ } };
+/** Open until it was read: closed by hand, or in sight for a while; then closed from the next visit on. */
+function ReadOnce({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => !wasRead()), box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!open || typeof IntersectionObserver === 'undefined') return;
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const seen = new IntersectionObserver(([e]) => { clearTimeout(soon); if (e?.isIntersecting) soon = setTimeout(setRead, READ_MS); }, { threshold: 0.95 });
+    seen.observe(box.current!);
+    return () => { clearTimeout(soon); seen.disconnect(); };
+  }, [open]);
+  return (
+    <section className="print-group" aria-label={title} data-testid={testId}>
+      <details className="print-more" ref={box} open={open} onToggle={(e) => { const to = e.currentTarget.open; if (!to) setRead(); setOpen(to); }}>
+        <summary><span>{title}</span></summary>
+        {children}
+      </details>
+    </section>
   );
 }

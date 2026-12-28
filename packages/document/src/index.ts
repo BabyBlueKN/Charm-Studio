@@ -1,5 +1,6 @@
 export * from './types';
 export * from './mesh';
+export * from './modelText';
 export * from './imported';
 export * from './primitives';
 export * from './transform';

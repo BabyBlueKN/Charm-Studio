@@ -10,7 +10,7 @@ import { later } from '@charm-studio/persistence';
 import { madeOutside, type MadeJob } from '../printing/madeFiles';
 import { usePrinting } from '../printing/printing';
 import { FILAMENTS, type Filament } from './filaments';
-import { jobOf, JOBS, type Job } from './jobs';
+import { jobOf, JOBS, NAME_MAX, type Job } from './jobs';
 import { spoolOfSlot, type Known } from './known';
 import { lessGrams, levelOf, moreGrams, takeFrom, type Level, type Use, type UsedSpool } from './needs';
 import { setRows, useStock, type Row } from './stock';
@@ -54,12 +54,15 @@ export function takeJobs(there: Entries<Job>): void {
   keep(all);
 }
 
+/** What a saved file is called here: each printer's file of a figure waits by itself, and only the next one for that printer takes its place. */
+export const jobId = (subject: string, part?: string): string => (part ? `${subject} ${part}` : subject);
+const short = (printer: string): string => printer.replace(/^Bambu Lab /, '');
 /** A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. */
-export function noteJob({ subject, name, about, uses }: MadeJob, side?: string): void {
-  const item = jobOf({ id: side ? `${subject} ${side}` : subject, name: side ? `${name}, ${side}` : name, about, uses: [...uses] });
+export function noteJob({ subject, printer, name, about, uses }: MadeJob, side?: string): void {
+  const more = printer ? short(printer.name) : side, item = jobOf({ id: jobId(subject, printer?.id ?? side), name: more ? `${name.slice(0, NAME_MAX - more.length - 2)}, ${more}` : name, about, uses: [...uses] });
   if (!item) return;
   change((all) => {
-    for (const e of [...all.values()]) if (e.item && e.key !== item.id && (side ? e.key === subject : e.key.startsWith(`${subject} `))) all.set(e.key, { key: e.key, at: later(e.at), item: null });
+    if (!printer) for (const e of [...all.values()]) if (e.item && e.key !== item.id && (side ? e.key === subject : e.key.startsWith(`${subject} `))) all.set(e.key, { key: e.key, at: later(e.at), item: null });
     all.set(item.id, { key: item.id, at: later(all.get(item.id)?.at), item });
   });
 }
@@ -77,17 +80,21 @@ export function rowsOf(known: Known | null): Row[] {
   return known ? rows.filter((r) => { const o = refs.get(r.key); return o?.productId === known.productId && o.colour === known.colour; }) : [];
 }
 export const keyOfSpool = (k: Known): string => `${k.productId}\n${k.colour}`;
-/** What each filament is planned for, g. `but`: jobs of what is in view, which a new file takes the place of. `most`: what estimates could really come to. */
-export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null = null, most = false): Map<string, number> {
+/** What is about to be saved: a design, whose files stand in for each other, or a figure for these printers. */
+export interface Saving { subject: string; printers?: readonly string[] | undefined }
+/** Whether a waiting print goes when that is saved: of a figure only the one for the same printer, never one that names none. */
+const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p)) : id === subject || id.startsWith(`${subject} `));
+/** What each filament is planned for, g. `but`: what a new file would be saved as, see `replaced`. `most`: what estimates could really come to. */
+export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null = null, most = false): Map<string, number> {
   const out = new Map<string, number>();
   for (const { item } of jobs) {
-    if (but && (item.id === but || item.id.startsWith(`${but} `))) continue;
+    if (but && replaced(item.id, but)) continue;
     for (const u of item.uses) { const k = spoolOfSlot(cat, u.of); if (k) out.set(keyOfSpool(k), (out.get(keyOfSpool(k)) ?? 0) + (most && item.about ? couldTake(u.grams, item.uses.length > 1 ? 'several' : 'one') : u.grams)); }
   }
   return out;
 }
 export interface Planned { sure: ReadonlyMap<string, number>; most: ReadonlyMap<string, number> }
-export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
+export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
 export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuCatalog | null, planned: Planned): Level | null => {
   const k = spoolOfSlot(cat, of), rows = rowsOf(k);
   if (!k || !rows.length) return null;
