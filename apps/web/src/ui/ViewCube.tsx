@@ -8,10 +8,8 @@
  * the flat view and the choice of corner.
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { House } from 'lucide-react';
-import { beginCubeDrag, CUBE_ZONES, cubeDirection, moveCubeDrag, yawNear, type CubeDrag, type CubeFace, type CubeStep } from '@charm-studio/render';
-import * as A from '../state/actions';
-import { viewportRef } from '../state/app';
+import { House, Maximize } from 'lucide-react';
+import { beginCubeDrag, CUBE_ZONES, cubeDirection, moveCubeDrag, yawNear, type CubeDrag, type CubeFace, type CubeStep, type TurnedView } from '@charm-studio/render';
 import { CUBE_CORNERS, setPrefs, useWorkspace, type CubeCorner } from '../state/workspace';
 import { showMenu } from './ContextMenu';
 import './viewCube.css';
@@ -24,7 +22,8 @@ const FACES: readonly { face: CubeFace; label: string }[] = [
 export const CORNER_NAMES: Record<CubeCorner, string> = { 'top-right': 'Top right', 'top-left': 'Top left', 'bottom-right': 'Bottom right', 'bottom-left': 'Bottom left' };
 const START = ['0%', '24%', '76%'], SIZE = ['24%', '52%', '24%'];
 
-export function ViewCube() {
+/** `view`: the 3D view it turns. `home` shows everything from the usual side, `fit` everything from where one looks now. */
+export function ViewCube({ view, home, fit, what = 'design' }: { view: () => TurnedView | null; home: () => void; fit: () => void; what?: string }) {
   const inner = useRef<HTMLDivElement>(null);
   const drag = useRef<CubeDrag | null>(null);
   const skipClick = useRef(false);
@@ -33,7 +32,7 @@ export function ViewCube() {
   const corner = useWorkspace((s) => s.cubeCorner);
 
   useEffect(() => {
-    const vp = viewportRef.current;
+    const vp = view();
     if (!vp) return;
     let shown: number | null = null;
     // Written straight to the element: this runs on every frame of a turn.
@@ -42,10 +41,10 @@ export function ViewCube() {
       if (inner.current) inner.current.style.transform = `rotateX(${-pitch}deg) rotateY(${-shown}deg)`;
     };
     return () => { vp.onTurned = null; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- one view for as long as the cube is there
 
   const look = (face: CubeFace, column: CubeStep = 0, row: CubeStep = 0) =>
-    viewportRef.current?.lookFrom(cubeDirection(face, column, row), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    view()?.lookTo(cubeDirection(face, column, row), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -57,7 +56,7 @@ export function ViewCube() {
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragging(true);
     }
-    viewportRef.current?.orbitBy(m.dx, m.dy);
+    view()?.orbitBy(m.dx, m.dy);
   };
   const onEnd = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -100,7 +99,8 @@ export function ViewCube() {
         </div>
       </div>
       <div className="cube-buttons">
-        <button type="button" className="cube-home" title="Show the whole design from the usual side" aria-label="Show the whole design" data-testid="cube-home" onClick={() => A.viewFrom([1, -1.4, 1])}><House size={16} /></button>
+        <button type="button" className="cube-home" title={`Show the whole ${what} from the usual side`} aria-label={`Show the whole ${what} from the usual side`} data-testid="cube-home" onClick={home}><House size={16} /></button>
+        <button type="button" className="cube-fit" title={`Show the whole ${what} from where you look now`} aria-label={`Show the whole ${what}`} data-testid="cube-fit" onClick={fit}><Maximize size={16} /></button>
         <button type="button" className="cube-flat" aria-pressed={flat} title={flat ? 'Show depth again: what is further away looks smaller' : 'Flat view, like a drawing: equal sizes look equal, near or far'} data-testid="cube-flat" onClick={() => setPrefs({ flatView: !flat })}>Flat</button>
       </div>
     </div>

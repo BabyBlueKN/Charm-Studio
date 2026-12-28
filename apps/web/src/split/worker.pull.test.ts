@@ -8,7 +8,7 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 /** Whether there is skin that nobody sees: then all of it, so that it can be told from what was chosen. */
@@ -20,7 +20,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -73,13 +73,14 @@ it('what is chosen by hand goes straight off only where it keeps nearly all of i
   await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, whole: true })!, false, undefined, 0);
   // Along both lines, and as kept before 2026-12-28 not again with the skin that nobody sees.
   expect(calls.map((c) => [c.along, c.mostWrong])).toEqual([[false, handWrong], [false, handWrong]]);
-  // Since then it is, as a part of a plan is, and just as strictly; what comes loose never becomes a part of its own.
+  // Since then it is, as a part of a plan is; what comes loose never becomes a part of its own. A little more skin may go wrong only where each cut is looked at for lumps of it.
   for (why of ['held', 'falls-apart'] as const) {
     calls.length = 0;
     unseenToo = true;
     await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, whole: 2 })!, false, undefined, 0);
     unseenToo = false;
-    expect(calls.map((c) => [c.along, c.own, c.mostWrong])).toEqual([[false, false, handWrong], [false, false, handWrong], [true, false, handWrong], [true, false, handWrong]]);
+    expect(calls.map((c) => [c.along, c.own, c.mostWrong])).toEqual([[false, false, handWrong], [false, false, handWrong], [true, false, why === 'held' ? splitterDefaults.byHand.mostWrong : handWrong], [true, false, handWrong]]);
+    expect(calls.every((c) => c.lumps)).toBe(true);
     // Held: first the same choice with what nobody sees counting less, then with all of that going along.
     expect(calls.map((c) => c.less)).toEqual([false, false, why === 'held', false]);
     if (why === 'held') expect([calls[2]!.on, calls[3]!.on.every((yes) => yes === 1)]).toEqual([calls.find((c) => !c.less)!.on, true]);

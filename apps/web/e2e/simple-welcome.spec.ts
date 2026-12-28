@@ -1,4 +1,5 @@
 /** W-16a: a first-time user, in simple mode: the welcome screen, a ready-made shape, a finished set; then the 3D Editor and back. */
+import { openInEditor } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 
@@ -58,7 +59,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   // 3D Editor: everything is there, and the design is the same.
   const before = await page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
   await expect(page.getByTestId('tab-cookie')).toHaveAttribute('aria-selected', 'true');
-  await page.getByTestId('tab-editor').click();
+  await openInEditor(page);
   await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
   for (const id of ['tool-rail', 'rb-fold-view', 'tab-sketch', 'rb-measure', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
   await page.getByTestId('rb-fold-view').click();

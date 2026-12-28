@@ -41,3 +41,21 @@ export function findSpool(products: readonly FilamentProduct[], productId: strin
 export function nearestSpools(hex: string, spools: readonly Spool[], most: number): SpoolMatch[] {
   return spools.map((spool) => ({ spool, distance: colourDistance(hex, spool.hex) })).sort((a, b) => a.distance - b.distance || a.spool.product.localeCompare(b.spool.product)).slice(0, most);
 }
+
+export type ColourTurn = 'darker' | 'lighter' | 'paler' | 'stronger' | 'redder' | 'more orange' | 'yellower' | 'greener' | 'bluer' | 'more purple' | 'pinker';
+/** Round the circle of colours, in degrees of CIELAB. */
+const HUES: readonly (readonly [number, ColourTurn])[] = [[5, 'pinker'], [32, 'redder'], [62, 'more orange'], [98, 'yellower'], [150, 'greener'], [270, 'bluer'], [318, 'more purple']];
+/** In which way `other` looks different from `hex`: the largest share of the difference. */
+export function colourTurn(hex: string, other: string): ColourTurn {
+  const [l1, a1, b1] = labOf(hex), [l2, a2, b2] = labOf(other), c1 = Math.hypot(a1, b1), c2 = Math.hypot(a2, b2), C = (c1 + c2) / 2, da = a2 - a1, db = b2 - b1;
+  // Weighed as CIEDE2000 does, without its small corrections.
+  const light = Math.abs(l2 - l1) / (1 + (0.015 * ((l1 + l2) / 2 - 50) ** 2) / Math.sqrt(20 + ((l1 + l2) / 2 - 50) ** 2)), strong = Math.abs(c2 - c1) / (1 + 0.045 * C), hue = Math.sqrt(Math.max(0, da * da + db * db - (c2 - c1) ** 2)) / (1 + 0.015 * C);
+  if (light >= strong && light >= hue) return l2 < l1 ? 'darker' : 'lighter';
+  // Out of grey every step is towards a colour; between two colours only less or more of it.
+  if (strong >= hue && Math.min(c1, c2) > 8) return c2 < c1 ? 'paler' : 'stronger';
+  const angle = (a: number, b: number): number => ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360, h2 = angle(a2, b2), off = (h: number): number => { const d = Math.abs(h - h2); return Math.min(d, 360 - d); }, near = [...HUES].sort((x, y) => off(x[0]) - off(y[0]));
+  if (c1 <= 8) return near[0]![1];
+  // Towards the colour it is nearest to, as long as that lies the way it turned: a red that is nearer to orange is "more orange", not "greener".
+  const h1 = angle(a1, b1), way = Math.sign(((h2 - h1 + 540) % 360) - 180) || 1, ahead = (h: number): number => (way * (h - h1) + 720) % 360;
+  return near.filter(([h]) => ahead(h) > 0 && ahead(h) < 180).sort((x, y) => Number(ahead(x[0]) > ahead(h2) + 60) - Number(ahead(y[0]) > ahead(h2) + 60) || off(x[0]) - off(y[0]))[0]![1];
+}

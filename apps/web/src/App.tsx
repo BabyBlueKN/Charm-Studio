@@ -1,10 +1,10 @@
 import { FloatingChat } from './ai/FloatingChat';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { commands } from '@charm-studio/document';
-import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
+import { docStore, kernel, storage, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs } from './state/tabs';
+import { leavePage, startUp, wouldLose } from './state/startUp';
 import { startSharing } from './state/sharedDesigns';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
@@ -37,6 +37,7 @@ import { TextEditorDialog } from './ui/TextEditor';
 import { HandlesStart } from './ui/HandlesStart';
 import { MoreSizesPage } from './ui/MoreSizes';
 import { OpenShapes } from './ui/OpenShapes';
+import { SharedModel } from './ui/SharedModel';
 import { MyDesignsPage } from './ui/MyDesigns';
 import { ShapeNameDialog } from './ui/MyShapes';
 import { PrintingDialog } from './ui/PrintingDialog';
@@ -103,58 +104,21 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        // beginSession is idempotent (React StrictMode runs effects twice in development).
-        const recovery = await storage.beginSession();
-        if (cancelled) return;
-        // This tab's own snapshot (a reload) always comes back, even when another tab's crashed
-        // snapshot is offered for recovery: otherwise declining the offer would leave this tab
-        // empty and its next autosave would drop its own design.
-        const last = await storage.loadAutosave();
-        // The other tabs: those of this window before a reload, or of the window whose design is reopened.
-        const mine = savedTabs(storage.sessionId), before = last ? savedTabs(last.sessionId) : null;
-        const more = !!mine && (mine.tabs.length > 1 || mine.tabs.some((t) => t.draw));
-        if (cancelled) return;
-        const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
-        if (own && docStore.revision === initialRevision) {
-          A.restoreSnapshot(own.project, own.kept);
-          void A.fitWhenReady();
-        }
-        if (recovery && recovery.project.rootIds.length > 0) {
-          // Read now: this window writes its own row over it.
-          savedTabs(recovery.sessionId);
-          useApp.setState({ recovery });
-        } else if (!own && !more) {
-          // Reopen the last autosaved project of a closed tab, like a desktop app.
-          // Never replace work the user started while storage was loading.
-          if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(await rowWithDrawing()));
-          // A closed tab's snapshot is copied into this tab before its original is removed.
-          if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
-            toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);
-          }
-          if (docStore.revision !== initialRevision) return void (await restoreTabs(null));
-          A.restoreSnapshot(last.project, last.kept);
-          await restoreTabs(before);
-          await A.fitWhenReady();
-          return;
-        }
-        await restoreTabs(mine);
-      } catch (e) {
-        void restoreTabs(null);
-        toast(`Local storage unavailable: ${e instanceof Error ? e.message : String(e)}. Autosave is disabled.`, 'warning', 8000);
-      } finally {
-        if (!cancelled) welcomeReady();
-      }
+      await startUp(() => cancelled);
+      if (!cancelled) welcomeReady();
     })();
-    const onHide = () => { leaveTabs(); storage.endSession(docStore.project); };
+    const onHide = leavePage;
+    const onLeave = (e: BeforeUnloadEvent) => { if (wouldLose()) e.preventDefault(); };
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) void storage.resume();
     };
     window.addEventListener('pagehide', onHide);
+    window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pageshow', onShow);
     return () => {
       cancelled = true;
       window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('beforeunload', onLeave);
       window.removeEventListener('pageshow', onShow);
     };
   }, []);
@@ -215,6 +179,7 @@ export function App() {
       <MoreSizesPage />
       <MyDesignsPage />
       {editor && <OpenShapes />}
+      <SharedModel />
       <PrintingDialog />
       <ExportDialog />
       <SketchDialog />

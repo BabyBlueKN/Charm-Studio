@@ -10,7 +10,7 @@ import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { openPage, usePage } from '../state/pages';
-import { dotSteps, hollowed, modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
+import { dotSteps, hollowed, modelInView, dropAt, redoModel, saveParts, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { isBeside, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
@@ -72,6 +72,7 @@ function SimpleToolbar() {
   const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   // While drawing dots the steps are those of the dots.
   const dots = useModel((s) => !!s.dots), back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
+  const dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
@@ -104,8 +105,8 @@ function SimpleToolbar() {
       </div>
       <div className="tb-group">
         {model ? <>
-          <Btn title={tip(back ? (dots ? 'Undo the last change to the dots' : 'Undo the last cut') : 'Nothing to undo', 'undo')} onClick={undoModel} disabled={!back || !idle} testId="undo"><Undo2 /></Btn>
-          <Btn title={tip(forth ? (dots ? 'Redo the change to the dots' : 'Make the cut again') : 'Nothing to redo', 'redo')} onClick={redoModel} disabled={!forth || !idle} testId="redo"><Redo2 /></Btn>
+          <Btn title={tip(back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : 'Undo the last cut') : 'Nothing to undo', 'undo')} onClick={undoModel} disabled={!back || !idle} testId="undo"><Undo2 /></Btn>
+          <Btn title={tip(forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : 'Make the cut again') : 'Nothing to redo', 'redo')} onClick={redoModel} disabled={!forth || !idle} testId="redo"><Redo2 /></Btn>
         </> : drawing ? <DrawingSteps /> : <>
           <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
           <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>

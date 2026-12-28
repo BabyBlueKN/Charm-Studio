@@ -9,7 +9,7 @@ import type { BrushHow, BrushKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import './cutTool';
 import { lookKept } from './kept';
-import { askModel, clearWork, correcting, endTouch, overModel, sculptModel, uncut, useModel } from './model';
+import { askModel, beforeGoing, clearWork, correcting, endTouch, overModel, sculptModel, uncut, useModel } from './model';
 import type { MovedPoints } from './sculptDesk';
 import { useSide } from './side';
 
@@ -43,7 +43,7 @@ export const sculptView: { move: ((p: MovedPoints) => void) | null } = { move: n
 
 export const canSculpt = (s = useModel.getState()): boolean => s.phase === 'open' && !!s.health?.ready && uncut(s);
 /** Grows when the tool is opened or closed: answers from before are not taken. */
-let turn = 0, leaving = false;
+let turn = 0, leaving = false, left: Promise<void> = Promise.resolve();
 export function openSculpt(): void {
   const s = useModel.getState();
   if (get().open || s.busy || !canSculpt(s) || correcting()) return;
@@ -69,7 +69,7 @@ export function leaveSculpt(): boolean {
   // A stroke that is still under way is given up: only whole ones are kept. First, as `leaving` takes no more.
   if (get().shape) ask({ how: null, eye: [0, 0, 0], ways: [], after: 'drop' });
   leaving = true;
-  void (async () => {
+  left = (async () => {
     const mine = turn;
     await line;
     if (mine !== turn) return;
@@ -137,6 +137,8 @@ Object.assign(overModel, { undo: () => step('back') || !!undo?.(), redo: () => s
 endTouch.now = () => leaveSculpt() || !!touch?.();
 // Another step of the work: what was brushed is kept first, so that it is not missing there.
 useSide.subscribe((s) => { if (s.step !== 'ready') leaveSculpt(); });
+// The same before the model goes to the 3D Editor.
+beforeGoing.push(async () => { if (leaveSculpt()) await left; return !get().open; });
 // Another model, or one that was changed by something else.
 let of: unknown = null;
 useModel.subscribe((s) => {

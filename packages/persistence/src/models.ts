@@ -18,9 +18,14 @@ export interface ModelCard {
 }
 interface ModelsDB extends DBSchema {
   cards: { key: string; value: ModelCard };
-  files: { key: string; value: { id: string; fileName: string; data: ArrayBuffer } };
-  recipes: { key: string; value: { id: string; recipe: unknown } };
+  /** `source`: which file it is, the same for each model made from it; missing: a file of its own. */
+  files: { key: string; value: { id: string; fileName: string; data: ArrayBuffer; source?: string } };
+  /** `rev`: how many times other steps were kept; missing (0) in those from before 2026-12-27. */
+  recipes: { key: string; value: { id: string; recipe: unknown; rev?: number } };
 }
+/** Which steps of a model a window has seen last; `keep` moves it on. */
+export interface Seen { rev: number }
+type Change = Partial<Pick<ModelCard, 'name' | 'about' | 'picture'>>;
 
 export class ModelLibrary {
   private dbp: Promise<IDBPDatabase<ModelsDB>> | null = null;
@@ -44,13 +49,13 @@ export class ModelLibrary {
     return (await (await this.db()).getAll('cards')).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   }
 
-  add(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
-    return withRoom(this.results, () => this.write(fileName, data, name, recipe));
+  add(fileName: string, data: ArrayBuffer, name: string, recipe: unknown, source?: string): Promise<string> {
+    return withRoom(this.results, () => this.write(fileName, data, name, recipe, source));
   }
-  private async write(fileName: string, data: ArrayBuffer, name: string, recipe: unknown): Promise<string> {
+  private async write(fileName: string, data: ArrayBuffer, name: string, recipe: unknown, source?: string): Promise<string> {
     const id = newId(), tx = (await this.db()).transaction(['cards', 'files', 'recipes'], 'readwrite');
     await Promise.all([
-      tx.objectStore('files').put({ id, fileName, data }),
+      tx.objectStore('files').put({ id, fileName, data, ...(source && { source }) }),
       tx.objectStore('recipes').put({ id, recipe }),
       tx.objectStore('cards').put({ id, name, bytes: data.byteLength, savedAt: new Date().toISOString(), about: '', picture: null }),
       tx.done,
@@ -58,23 +63,48 @@ export class ModelLibrary {
     return id;
   }
 
-  /** False when the model was deleted meanwhile, for example in another window. */
-  keep(id: string, recipe: unknown, change: Partial<Pick<ModelCard, 'name' | 'about' | 'picture'>>): Promise<boolean> {
-    return withRoom(this.results, () => this.change(id, recipe, change));
+  /**
+   * False when the model was deleted meanwhile, for example in another window. With `seen`, 'changed' when another window kept other steps
+   * since: then nothing is written, and `copy` keeps both.
+   */
+  keep(id: string, recipe: unknown, change: Change, seen?: Seen): Promise<boolean | 'changed'> {
+    return withRoom(this.results, () => this.change(id, recipe, change, seen));
   }
-  private async change(id: string, recipe: unknown, change: Partial<Pick<ModelCard, 'name' | 'about' | 'picture'>>): Promise<boolean> {
+  private async change(id: string, recipe: unknown, change: Change, seen?: Seen): Promise<boolean | 'changed'> {
     const tx = (await this.db()).transaction(['cards', 'recipes'], 'readwrite');
-    const card = await tx.objectStore('cards').get(id);
-    if (card) await Promise.all([tx.objectStore('cards').put({ ...card, ...change, savedAt: new Date().toISOString() }), tx.objectStore('recipes').put({ id, recipe })]);
+    const [card, was] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('recipes').get(id)]);
+    // The same steps again, such as with a new picture, are no change.
+    const rev = was?.rev ?? 0, same = JSON.stringify(was?.recipe) === JSON.stringify(recipe), other = !!card && !!seen && !same && seen.rev !== rev, next = same ? rev : rev + 1;
+    if (card && !other) await Promise.all([tx.objectStore('cards').put({ ...card, ...change, savedAt: new Date().toISOString() }), tx.objectStore('recipes').put({ id, recipe, rev: next })]);
     await tx.done;
-    return !!card;
+    if (card && !other && seen) seen.rev = next;
+    return other ? 'changed' : !!card;
   }
 
-  async open(id: string): Promise<{ card: ModelCard; fileName: string; data: ArrayBuffer; recipe: unknown } | null> {
+  /** The same file with other steps, as a model of its own with a name that is not taken yet. Null when the model was deleted meanwhile. */
+  copy(id: string, recipe: unknown, change: Change): Promise<{ id: string; name: string } | null> {
+    return withRoom(this.results, () => this.copied(id, recipe, change));
+  }
+  private async copied(id: string, recipe: unknown, change: Change): Promise<{ id: string; name: string } | null> {
+    const tx = (await this.db()).transaction(['cards', 'files', 'recipes'], 'readwrite'), own = newId();
+    const [cards, file] = await Promise.all([tx.objectStore('cards').getAll(), tx.objectStore('files').get(id)]), card = cards.find((c) => c.id === id);
+    const taken = new Set(cards.map((c) => c.name)), base = (change.name ?? card?.name ?? '').replace(/ \(\d+\)$/, '');
+    let name = base;
+    for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
+    if (card && file) await Promise.all([
+      tx.objectStore('files').put({ ...file, id: own, source: file.source ?? id }),
+      tx.objectStore('recipes').put({ id: own, recipe }),
+      tx.objectStore('cards').put({ ...card, ...change, id: own, name, savedAt: new Date().toISOString() }),
+    ]);
+    await tx.done;
+    return card && file ? { id: own, name } : null;
+  }
+
+  async open(id: string): Promise<{ card: ModelCard; fileName: string; data: ArrayBuffer; recipe: unknown; rev: number; source: string } | null> {
     const tx = (await this.db()).transaction(['cards', 'files', 'recipes']);
     const [card, file, recipe] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('files').get(id), tx.objectStore('recipes').get(id)]);
     await tx.done;
-    return card && file ? { card, fileName: file.fileName, data: file.data, recipe: recipe?.recipe } : null;
+    return card && file ? { card, fileName: file.fileName, data: file.data, recipe: recipe?.recipe, rev: recipe?.rev ?? 0, source: file.source ?? id } : null;
   }
 
   async remove(id: string): Promise<void> {

@@ -69,7 +69,7 @@ test('a figure of 1.9 m gets the usual height, or the one that is typed; its siz
   await pick(page, long, glb([1.2, 2, 1.6]));
   const height = page.getByTestId('shape-height');
   await expect(height).toHaveValue('150');
-  await expect(page.getByTestId('shape-in-file')).toHaveText('In the file: 2000 mm');
+  await expect(page.getByTestId('shape-in-file')).toHaveText('We chose this size. Change it here.');
   await expect(page.getByTestId('shape-size')).toHaveText('1 part · 90 × 120 × 150 mm');
   await expect(page.getByTestId('shape-too-large')).toHaveCount(0);
   await height.fill('300');

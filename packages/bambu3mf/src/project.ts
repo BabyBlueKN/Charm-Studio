@@ -16,6 +16,7 @@ import { brimOfSettings, fitsHeight, isPrinted } from './finalJob';
 import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
+import { purgeAmounts } from './purgeAmounts';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
 import { keepGap, touchedHere, touchNumber, mixes } from './touchFilament';
 
@@ -408,9 +409,11 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // Code of a file's own, which the user turned on. Listed as a change, so Bambu Studio says so too.
   const changed = projectSettings.different_settings_to_system as string[];
   if (file?.standard.length) changed[0] = changed[0]!.split(';').filter((k) => !file.standard.includes(k)).join(';');
-  if (file?.flush) {
-    projectSettings.flush_volumes_matrix = file.flush.matrix;
-    if (file.flush.multiplier) projectSettings.flush_multiplier = file.flush.multiplier;
+  // Always said, or Bambu Studio takes 0: as an opened file has it, else, and where that says 0, worked out from the colours and materials. One filament alone is never changed.
+  if (fil.length > 1) {
+    const own = purgeAmounts(fil.map((f) => ({ hex: f.colour, type: String([f.overrides.filament_type ?? f.preset.filament_type ?? ''].flat()[0]), support: String([f.overrides.filament_is_support ?? f.preset.filament_is_support ?? '0'].flat()[0]) === '1' })), model.extruders.length);
+    projectSettings.flush_volumes_matrix = file?.flush ? file.flush.matrix.map((v, k) => (Number(v) > 0 ? v : own[k] ?? v)) : own;
+    projectSettings.flush_multiplier = file?.flush?.multiplier ? file.flush.multiplier.map((v) => (Number(v) > 0 ? v : '1')) : model.extruders.map(() => '1');
   }
   for (const [k, v] of Object.entries(file?.code ?? {})) {
     projectSettings[k] = v;
@@ -460,7 +463,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
-    outside = outsideFilaments(plates, forEstimate.filaments, works!);
+    outside = outsideFilaments(plates, forEstimate.filaments, works!, projectSettings);
     // Where the parts leave the second nozzle free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
     plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && filamentsOf(on, joined).length === 1) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });

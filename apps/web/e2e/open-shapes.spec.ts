@@ -73,5 +73,6 @@ for (const theme of ['light','dark']) test('open shapes in '+theme, async ({page
   await pick('open.obj', Buffer.from('v 0 0 0\nv 12 0 0\nv 0 12 0\nf 1 2 3'));
   await expect(page.getByText(/may not print well/)).toBeVisible();
   await open.click();
-  await expect.poll(() => bounds(page)).toEqual([['mesh',-6,-6,0,6,6,0]]);
+  // An OBJ has its height along y, as in the 3D Splitter, so this one stands up.
+  await expect.poll(() => bounds(page)).toEqual([['mesh',-6,0,0,6,0,12]]);
 });

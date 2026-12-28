@@ -152,6 +152,26 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 - After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
 - The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
 
+## Paint with filaments (2026-12-27)
+
+What the model prints in, chosen and seen in one place (`PaintPanel.tsx`), before and after a split.
+
+- **Paint is no cut.** What is chosen and painted is kept beside the cuts (`handPaint.ts`, `recipe.paint`), so nothing is cut again for it. Each change is a step of Undo. A design without paint is written as before.
+- **By hand** is a layer over the colours of the file (`packages/mesh/src/coats.ts`): for each part the filament of each triangle, packed. A part that has none of its own takes it from what it was cut from, by the triangle of the file and the place. A face made by a cut gets the filament the part has most of.
+- **One function gives a part a filament**: `setPartColour` in `paintPart.ts`. Other tools use it instead of one of their own. "One color" is something else: it says which colour of the file a part shows (`partColour.ts`).
+- **Clean colors lie under the paint.** Everything that shows, counts or saves filaments starts from the clean colours of the parts (`partPaint.ts`), and what was put on by hand lies over them, triangle by triangle. So cleaning never changes paint, and a streak that is gone needs no filament.
+- **One plan** (`useInkPlan`, `planInks`): the panel, the Print tab, the sheet and the file read the same one. The view asks the worker with the same function as the file (`printsIn`), so what is seen is what is saved, triangle by triangle.
+- **Matching** is by CIEDE2000, in words for people (`likeness` in `spools.ts`). The limits are in `splitterDefaults.filaments.paint`. Without the choice "Prefer Bambu" the nearest wins; with it a Bambu filament does, unless another is nearer by `muchCloser`, which is then shown beside it. A silk filament comes before a plain one only when its colour is nearer by `silkCosts`, because skin came out as shiny pink. All plain PLA of Bambu Lab counts (`products` and `alsoOurs`), so light skin finds a skin colour.
+- **White stays white**: for paint, white is a colour of its own beside a pale one (`whites` in `paletteOf`). The palettes that find parts to split are as before.
+- **Small details stay**: a small colour in at most three solid patches, clearly unlike the others (`details` in `paletteOf`), is given up only after shade and specks, which lie about in hundreds of bits. It never costs a colour above half a percent of the surface.
+- **Special plastics** (`paint.special` in the defaults) and spools of several colours are never matched by themselves, only by hand.
+- **Without a filament**: a colour that nobody chose a filament for ("Match automatically" off), or whose filament is not in the catalogue any more, has none (`open` and `gone` in `planInks`). The filament a colour really gets, one that was left out too, comes from `spoolsToPrint` alone: for the check, the main colour of a part, the view and the file. `splitJob` makes no project then; `missingWords` says what is missing. With one filament for each part, only the colour the part gets counts.
+- **Paint and "Cut again"**: the paint of the pieces from before goes straight onto the new parts (`handOnto` in the worker), never by way of the joined part, where a triangle that was cut is one again and holds one filament only. What was there before stays for Undo.
+- **Strokes** that were accepted are always painted; only closing the model lets them go (`finishPaint` in `byHand.ts`). One that failed is remembered and said before the panel closes.
+- **How a part is held** is asked above "Save the project" when our support cannot only touch it (`HoldAsk` in `Filaments.tsx`); the answer goes on with saving.
+- **Grams** come from the same estimate as on the Print page, once the model is painted and a printer is chosen. Until then no grams are said.
+- Colours on a screen differ a little from plastic; the "?" says so. No match was compared with a printed piece yet.
+
 ## Quick preview (2026-12-27)
 
 The owner decided to have a rough split to look at and correct first, and the exact cut after it. As soon as the plan is there, the view shows its parts as pieces of their own, to be pulled apart with the slider and marked "Quick preview: edges, pegs and part count may still change".
