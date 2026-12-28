@@ -365,6 +365,33 @@ describe('The cut is tried before Cut is pressed', () => {
   }, 120_000);
 });
 
+it('leaves the steps of an earlier check of a straight cut behind, so that what is shown is where the plane stands', async () => {
+  await open();
+  openTool('straight');
+  aim(WAYS.flat, 0.6);
+  await still();
+  goOn();
+  await until(() => tool().step === 'check');
+  await still();
+  changeJoin({ kind: 'none' });
+  await still();
+  cancelModel();
+  aim(WAYS.flat, 0.3);
+  await still();
+  goOn();
+  // Still being worked out: there is nothing to take back but the check itself.
+  expect([tool().step, tool().line, tool().cut]).toEqual(['check', null, null]);
+  undoModel();
+  expect(tool().step).toBe('choose');
+  await still();
+  goOn();
+  await until(() => tool().step === 'check' && !!tool().cut);
+  await still();
+  const { min, max } = model().now.parts[0]!, at = min[2] + 0.3 * (max[2] - min[2]);
+  for (const [, , z] of tool().line!) expect(z).toBeCloseTo(at, 1);
+  closeTool();
+});
+
 describe('The cut along a whole edge', () => {
   const place = (x: number) => toolSpot('0', [x, -200, 11 + model().now.parts[0]!.min[2] + 28], [0, 1, 0]);
   /** Answers `cutTry` with a refusal as long as `no` says so. */
@@ -399,6 +426,12 @@ describe('The cut along a whole edge', () => {
     redoModel();
     await until(() => tool().step === 'done');
     expect([model().now.parts.length, names()]).toEqual([3, ['Left arm', 'Right arm']]);
+    // On to the next one and back: it still knows that two came off.
+    const { made } = tool();
+    goOn();
+    expect(tool().step).toBe('choose');
+    undoModel();
+    expect([tool().step, tool().made]).toEqual(['done', made]);
     undoModel();
     await until(() => tool().step === 'check' && !!tool().area);
     expect(toolSteps(tool(), model()).forth).toBe(true);
@@ -449,9 +482,12 @@ describe('The cut along a whole edge', () => {
   });
 });
 
-it('gives no area for a line that the triangles of the part cannot follow', async () => {
-  const { Manifold: M } = await loadEngine(), g = M.cube([40, 40, 40], true).getMesh(), belt: Vec3[] = [[20, -20], [20, 20], [-20, 20], [-20, -20]].flatMap(([x, y], i, all) => { const [u, v] = all[(i + 1) % 4]!; return Array.from({ length: 10 }, (_, k): Vec3 => [x! + (k / 10) * (u! - x!), y! + (k / 10) * (v! - y!), 20 + 2 * Math.sin((k * Math.PI) / 5)]); });
+it('gives no area for a line that the triangles of the part cannot follow, also where their long edges cross it', async () => {
+  const { Manifold: M } = await loadEngine(), g = M.cube([40, 40, 84], true).getMesh();
   await open(plain, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
-  const z = model().now.parts[0]!.min[2];
-  expect(await askModel((a) => a.areaInside('0', belt.map(([x, y, h]) => [x, y, h + z] as Vec3)))).toBeNull();
+  const { min, max } = model().now.parts[0]!, corners = [[max[0], min[1]], [max[0], max[1]], [min[0], max[1]], [min[0], min[1]]] as const;
+  for (const share of [0.2, 0.35, 0.5, 0.65, 0.8]) for (const wave of [0, 3]) {
+    const belt = corners.flatMap(([x, y], i) => { const [u, v] = corners[(i + 1) % 4]!; return Array.from({ length: 10 }, (_, k): Vec3 => [x + (k / 10) * (u - x), y + (k / 10) * (v - y), min[2] + share * (max[2] - min[2]) + wave * Math.sin((k * Math.PI) / 5)]); });
+    expect(await askModel((a) => a.areaInside('0', belt)), `${share} ${wave}`).toBeNull();
+  }
 });

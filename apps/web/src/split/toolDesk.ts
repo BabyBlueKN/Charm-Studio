@@ -29,19 +29,22 @@ function floorOf(line: readonly Vec3[], way: Vec3): { ring: Vec3[]; point: Vec3 
   const point = [0, 1, 2].map((k) => flat.reduce((s, { q }) => s + q[k]!, 0) / flat.length) as Vec3, lean = Math.tan((wallDeg * Math.PI) / 180);
   return { point, ring: flat.map(({ q, h }) => { const d = Math.hypot(...q.map((v, k) => v - point[k]!)), keep = Math.max(1 - mostIn, 1 - (h * lean) / Math.max(d, 1e-6)); return q.map((v, k) => point[k]! + keep * (v - point[k]!)) as Vec3; }) };
 }
-/** How far the farthest of these edges, given as pairs of points, lies from a closed line, mm: its middle, as single corners stand out like teeth. */
+/** How far these edges, given as pairs of points, go away from a closed line, mm: looked at from end to end, as a long one can cross the line. */
 function fromLine(edges: Float32Array, line: readonly Vec3[]): number {
   let most = 0;
   for (let i = 0; i < edges.length; i += 6) {
-    const at = [0, 1, 2].map((c) => (edges[i + c]! + edges[i + 3 + c]!) / 2);
-    let near = Infinity;
-    line.forEach((a, k) => {
-      const b = line[(k + 1) % line.length]!, u = b.map((v, c) => v - a[c]!), long = u.reduce((t, v) => t + v * v, 0) || 1, h = Math.max(0, Math.min(1, u.reduce((t, v, c) => t + v * (at[c]! - a[c]!), 0) / long));
-      near = Math.min(near, Math.hypot(...u.map((v, c) => a[c]! + h * v - at[c]!)));
-    });
-    most = Math.max(most, near);
+    const p = edges.subarray(i, i + 3), q = edges.subarray(i + 3, i + 6), steps = Math.max(1, Math.ceil(Math.hypot(q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!)));
+    for (let s = 0; s <= steps; s++) most = Math.max(most, away([0, 1, 2].map((c) => p[c]! + (s / steps) * (q[c]! - p[c]!)) as Vec3, line));
   }
   return most;
+}
+function away(at: Vec3, line: readonly Vec3[]): number {
+  let near = Infinity;
+  line.forEach((a, k) => {
+    const b = line[(k + 1) % line.length]!, u = b.map((v, c) => v - a[c]!), long = u.reduce((t, v) => t + v * v, 0) || 1, h = Math.max(0, Math.min(1, u.reduce((t, v, c) => t + v * (at[c]! - a[c]!), 0) / long));
+    near = Math.min(near, Math.hypot(...u.map((v, c) => a[c]! + h * v - at[c]!)));
+  });
+  return near;
 }
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
 export type CutAsked = { outline: OutlineStep['outline'] } | { loop: Vec3[]; way: Vec3 };
