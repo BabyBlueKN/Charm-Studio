@@ -6,7 +6,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, JoinMade, TriMesh, Vec3 } from '@charm-studio/mesh';
 import type { Focus, FocusShape } from '@charm-studio/render';
 import { askModel, ownPins, planJoin, setPegJoint, setPlanItem, useModel, type Joined, type ModelState } from './model';
-import { isMagnet, jointKey, type HandChoice, type JoinKind, type Tune } from './recipe';
+import { isMagnet, jointKey, type HandChoice, type JoinKind, type TunedKind, type Tune } from './recipe';
 import { seamLines } from './shellSeam';
 import type { FaceShown } from './worker';
 
@@ -151,7 +151,7 @@ useModel.subscribe((s, was) => {
 });
 
 /** What a connector of this kind gets there by itself, about: until it is made. */
-export async function joinStartOf(of: string | number, kind: JoinKind): Promise<JoinAsk | null> {
+export async function joinStartOf(of: string | number, kind: TunedKind): Promise<JoinAsk | null> {
   const cut = await cutOf(of).catch(() => null), on = cut?.shown;
   return on ? askModel((a) => a.joinStart(on.face, kind, get().pegs.gapMm) as Promise<JoinAsk>).catch(() => null) : null;
 }

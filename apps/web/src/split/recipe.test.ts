@@ -576,8 +576,13 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs }, read = (p: unknown) => readRecipe(structuredClone({ ...r, pegs: p }) as unknown);
   expect(recipeVersion(pegs as never)).toBe(2);
   expect(recipeVersion({ on: false, gapMm: 0.15, all: 'taper' })).toBe(2);
+  // Filament, for one joint and for all; a version that does not know it refuses the design instead of making other joints.
+  expect(recipeVersion({ on: true, gapMm: 0.15, all: 'filament' })).toBe(2);
   expect(read(pegs)).toEqual(r);
   const joint = (o: unknown) => read({ ...pegs, joints: { 'a|b': o } });
+  // What is read is what was kept: a joint with filament.
+  expect(read({ ...pegs, all: 'filament', joints: { 'a|b': { mode: 'filament' } } })!.pegs).toEqual({ ...pegs, all: 'filament', joints: { 'a|b': { mode: 'filament' } } });
+  expect(read({ ...pegs, all: 'wire' })).toBeNull();
   for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
   // The gap, turn, count, distance and place and the slant that the sliders set.
   const tuned = { mode: 'pin', widthMm: 5, gapMm: 0.2, turnDeg: -20, count: 2, betweenMm: 14, at: [3, -2.5], tiltDeg: 20, towardDeg: 270 };

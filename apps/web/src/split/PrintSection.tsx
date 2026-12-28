@@ -86,7 +86,7 @@ export const SlantChoice = ({ on, disabled, testId, onChange }: { on: boolean; d
 );
 function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoice['all']; blocked: boolean; onCut: () => Promise<void> }) {
   const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
-  const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
+  const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' || kind === 'filament' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
   const usual = useModel((m) => m.pegs.gapMm), boxes = usePlanSizes((p) => p.boxes);
   // What is not worth it on its own stands under one line, opened when one of it is taken (CX-68).
   const folded = items.flatMap((i, k) => (savesLittle(i) ? [k] : [])), fold = folded.length > 1, [rest, setRest] = useState(false), showAll = rest || folded.some((k) => items[k]!.on);

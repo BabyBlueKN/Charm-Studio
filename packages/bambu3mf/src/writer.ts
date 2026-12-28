@@ -92,6 +92,8 @@ export interface ProjectInput {
   /** Bambu Studio version the file claims compatibility with, e.g. "02.09.02.65". */
   bambuVersion: string;
   title?: string;
+  /** What to know about it, shown with the project. */
+  note?: string;
 }
 
 const NS =
@@ -209,6 +211,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
       meta('Application', app) +
       meta('BambuStudio:3mfVersion', '1') +
       meta('CreationDate', today) +
+      (p.note ? meta('Description', p.note) : '') +
       meta('Designer', 'Charm Studio') +
       meta('ModificationDate', today) +
       meta('Title', p.title ?? '') +

@@ -24,6 +24,8 @@ export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is
 export interface FigureWay { strategy?: StrategyKind; nozzleMm?: number; /** The plate; without: the usual one of the printer. */ bedType?: string | undefined; /** What was changed for all parts. */ own?: OwnValues }
 export interface FigureInput extends FigureWay {
   title: string;
+  /** What to know about it, such as pieces to cut: the description of the project. */
+  note?: string;
   catalog: BambuCatalog;
   presets: PresetData;
   vendorPresets?: VendorPresetData | null;
@@ -127,7 +129,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
   }
 }
 /** `even`: parts whose layers stay even. `crowded`: others that share a plate with the contact filament. */
-function figureWith({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, touch, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
+function figureWith({ title, note, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, touch, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
   const hexes = filaments.map((f) => f.hex), given = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
   const own = given.map((p) => cradled(standsAlone(inTurn || way.own?.follow_layers === '1' ? inside(p) : p))), parts = own.map((o) => o.part), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
@@ -222,7 +224,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
       },
-      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true,
+      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), ...(note && { note }), chooseOutside: true,
     });
     return result.ok ? { ...result, ...(crowded.length > 0 && { crowded }), given: used, ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), tiny: given.map(tinyOf), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (shapedOf(i) ? [] : [i])) }), holds: footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), { brimMm: brimOf(p), foot: !!p.foot }, holdDefaults, p.support !== false && !p.with)), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };

@@ -477,7 +477,7 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
 }
 
 /** What the cut itself makes for each connector chosen; with none chosen it picks one. Pins are made after it. */
-const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', none: 'none' } as const;
+const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', filament: 'none', none: 'none' } as const;
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const [clean, setClean] = useState<{ on: boolean; kind: JoinKind | null; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: null, seat: splitterDefaults.clean.seat });

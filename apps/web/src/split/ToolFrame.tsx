@@ -214,10 +214,10 @@ function PlugSliders({ shape, disabled }: { shape: PlugShape; disabled: boolean 
     </div>
   );
 }
-const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Taper' } as const;
+const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Taper', filament: 'Filament' } as const;
 function CheckCut() {
   const { kind, cut, join, plug, smaller, working } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
-  const stands = !cut || !join ? null : plug?.plug ? plug.needsMm3[join.on] : join.kind === 'none' || join.on === 'body' ? cut.standsMm3 : null;
+  const stands = !cut || !join ? null : plug?.plug ? plug.needsMm3[join.on] : join.kind === 'none' || join.kind === 'filament' || join.on === 'body' ? cut.standsMm3 : null;
   return (
     <>
       <Card of="check" help={helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
@@ -225,8 +225,8 @@ function CheckCut() {
       {cut && join && (
         <>
           <ConnectorPictures value={join.kind} disabled={busy} label="What holds the parts together" testId="tool-join" onChoose={(k) => changeJoin({ kind: k })} />
-          {join.kind !== 'none' && <Either label={`${HOLDER[join.kind]} on`} value={join.on} testId="tool-side" disabled={busy} onChoose={(on) => changeJoin({ on })} of={[{ value: 'body', name: `${HOLDER[join.kind]} on the body` }, { value: 'part', name: 'On the part' }]} />}
-          {join.kind !== 'none' && (ownPlug(cut, join) ? <PlugSliders shape={join.shape} disabled={busy} />
+          {join.kind !== 'none' && join.kind !== 'filament' && <Either label={`${HOLDER[join.kind]} on`} value={join.on} testId="tool-side" disabled={busy} onChoose={(on) => changeJoin({ on })} of={[{ value: 'body', name: `${HOLDER[join.kind]} on the body` }, { value: 'part', name: 'On the part' }]} />}
+          {join.kind !== 'none' && join.kind !== 'filament' && (ownPlug(cut, join) ? <PlugSliders shape={join.shape} disabled={busy} />
             : <JoinSliders of={toolCut.of ?? 'tool '} kind={join.kind} made={null} hand={join.tune} disabled={busy} testId="tool-sizes" fold={(rest) => <Fold title="Place and tilt" testId="tool-place">{rest}</Fold>} />)}
           {join.kind === 'none' && !join.by && !working && <p className="tool-line" role="status" data-testid="tool-too-small">Too small for a connector: glue it on.</p>}
           {smaller && <p className="tool-line" role="status" data-testid="tool-smaller">Made smaller, so that it fits here.</p>}

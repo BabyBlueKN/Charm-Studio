@@ -15,6 +15,11 @@ const make = (parts: FigurePart[], printerId = 'N2S') => buildFigureProject({ ti
 const top = [0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
 
 describe('a figure as a Bambu Studio project', () => {
+  it('carries what to know about it, such as filament to cut, as its description, and nothing when there is nothing', () => {
+    const text = (note?: string): string => { const r = buildFigureProject({ title: 'F', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [block('Body', 20, 1)], ...(note && { note }) }); if (!r.ok) throw new Error('not made'); return strFromU8(unzipSync(r.bytes)['3D/3dmodel.model']!); };
+    expect(text('Cut 2 pieces\nArm & Body: 2')).toContain('<metadata name="Description">Cut 2 pieces\nArm &amp; Body: 2</metadata>');
+    expect(text()).not.toContain('Description');
+  });
   it("writes Bambu Studio's marks for painted triangles", () => expect([1, 2, 3, 4, 5, 12, 13, 16].map(paintMark)).toEqual(['4', '8', '0C', '1C', '2C', '9C', 'AC', 'DC']));
   it('gives parts of one colour a plate per colour, and names only the filaments that are used', () => {
     const r = make([block('Hair', 20, 5), block('Apple', 10, 2), block('Band', 8, 5), block('Body', 30, 4, top)]);

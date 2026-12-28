@@ -2,7 +2,7 @@
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, builtMeshes, connectParts, holeMeshes, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { bestWayUp, builtMeshes, connectParts, holeMeshes, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import type { Goal } from './goals';
 import type { MagnetChoice } from './recipe';
@@ -11,7 +11,7 @@ const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice 
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][] }
+export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper' | 'filament'; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -81,6 +81,12 @@ const api = {
   /** How many magnets of each common size fit between the first two parts, measured. */
   fits(parts: [Mesh, Mesh], pegs: PegSizes, roomMm: number): { magnet: Magnet; fit: 0 | 1 | 2 }[] {
     return magnetChoices(parts, 0, 1, magnetSizesFor(pegs, roomMm));
+  },
+  /** Whether filament fits between these two, and where it does not, whether a taper does. Makes nothing that is kept. */
+  async filament(two: [Mesh, Mesh], pegs: PegSizes, hand: Pick<ByHand, 'places' | 'apart'>): Promise<{ why: NoPeg | null; taper: boolean }> {
+    const engine = await loadEngine(wasmUrl), given = { ...(hand.places && { places: hand.places }), ...(hand.apart && { apart: wayOff(hand.apart) }) };
+    const joint = (mode: 'filament' | 'taper'): PegJoint | undefined => pegParts(engine, two, pegs, [], { ...given, joints: () => ({ mode }) }).joints[0], got = joint('filament');
+    return got?.pegs.length ? { why: null, taper: false } : { why: got?.why ?? 'off', taper: !!joint('taper')?.taper };
   },
   /** What each of these joints would get, with the largest common size that fits where the one asked for does not. Makes nothing. */
   async tries(parts: Mesh[], pegs: PegSizes, roomMm: number, asks: [number, number, MagnetAsk][]): Promise<MagnetJoint[]> {

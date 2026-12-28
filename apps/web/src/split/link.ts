@@ -21,6 +21,7 @@ import {
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
 import { gluedWords, hasMagnets, magnetLine } from './magnets';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
+import { cutLine } from './filamentPins';
 import { hollowOf, jointKey } from './recipe';
 
 export interface LinkState {
@@ -166,16 +167,16 @@ async function join(a: Step): Promise<void> {
   const magnet = { diameterMm: within(a.acrossMm ?? size.diameterMm, across, 'acrossMm'), thickMm: within(a.thickMm ?? size.thickMm, thick, 'thickMm') };
   if (!s.pegs.on) stop('Nothing joins the parts now. Turn pegs on first: pins, tapers and magnets are made with them.');
   if (!s.joined?.joints.length) stop('There is no joint between parts here.');
-  if (connector !== 'magnet' && connector !== 'peg' && connector !== 'none' && connector !== 'auto' && connector !== 'pin' && connector !== 'taper') return stop('A joint takes a "connector": peg, pin, taper, magnet, none or auto.');
+  if (connector !== 'magnet' && connector !== 'peg' && connector !== 'none' && connector !== 'auto' && connector !== 'pin' && connector !== 'taper' && connector !== 'filament') return stop('A joint takes a "connector": peg, pin, taper, filament, magnet, none or auto.');
   if (a.part === undefined && a.to === undefined) {
     if (connector === 'magnet') await magnetsEverywhere(magnet, { smaller: true, seats: false });
     else if (connector === 'none') stop('For all joints choose magnet, or peg to take the magnets back. Give "part" and "to" for one joint, or turn pegs off for none anywhere.');
-    else if (connector === 'pin' || connector === 'taper') setAllJoints(connector);
+    else if (connector === 'pin' || connector === 'taper' || connector === 'filament') setAllJoints(connector);
     else pegsEverywhere();
     await quiet();
     const { problem } = get();
     if (problem) stop(problem);
-    say(connector === 'magnet' ? ['Chose magnets for all joints.', ...(saidNow(get(), useMagnets.getState().said) ?? [])].join(' ') : connector === 'pin' ? 'Chose round pins for all joints.' : connector === 'taper' ? 'Chose a taper for all joints.' : 'Took the magnets out of all joints.');
+    say(connector === 'magnet' ? ['Chose magnets for all joints.', ...(saidNow(get(), useMagnets.getState().said) ?? [])].join(' ') : connector === 'pin' ? 'Chose round pins for all joints.' : connector === 'taper' ? 'Chose a taper for all joints.' : connector === 'filament' ? ['Chose cut pieces of filament for all joints with room for them.', cutLine(get().joined?.joints.flatMap((j) => j.loose) ?? [])].filter(Boolean).join(' ') : 'Took the magnets out of all joints.');
     return;
   }
   if (a.part === undefined || a.to === undefined) stop('A joint has two parts: give "part" and "to", or neither for all joints.');
@@ -187,7 +188,7 @@ async function join(a: Step): Promise<void> {
   const named = (k: string): string => partNamed(get(), get().now.parts.find((p) => p.key === k)!);
   // What came of it, not what was asked: a magnet or a peg may have no room.
   const made = get().joined?.magnets.find((m) => jointKey(...m.between) === key), now = joint();
-  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs || (now?.built?.count ?? 0), now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.built ? (now.built.kind === 'taper' ? 'a taper' : `${now.built.count === 1 ? 'one' : now.built.count} ${now.built.kind === 'pin' ? 'round pin' : 'square peg'}${now.built.count === 1 ? '' : 's'} on ${named(now.built.on)}`) : now?.pegs ? 'a glued peg' : 'there is no room for one'}.`);
+  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs || (now?.built?.count ?? 0), now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.built ? (now.built.kind === 'taper' ? 'a taper' : `${now.built.count === 1 ? 'one' : now.built.count} ${now.built.kind === 'pin' ? 'round pin' : 'square peg'}${now.built.count === 1 ? '' : 's'} on ${named(now.built.on)}`) : now?.pegs ? cutLine(now.loose)?.replace(/^Cut /, '').replace(/\.$/, '') ?? 'a glued peg' : 'there is no room for one'}.`);
 }
 async function step(a: Step): Promise<Answer> {
   const s = get(), before = s.now, named = (key: string): string => partNamed(get(), get().now.parts.find((p) => p.key === key)!);

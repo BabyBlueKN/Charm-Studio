@@ -26,7 +26,7 @@ import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape'
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
-import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
+import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { furthestMoved, looseHold, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
@@ -130,7 +130,7 @@ export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[num
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; places?: PegPlace[]; /** The way each piece went as it was cut off, by its key and those it was cut from (`cutWays`). */ ways?: Record<string, Vec3> }
+export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' | 'filament'; places?: PegPlace[]; /** The way each piece went as it was cut off, by its key and those it was cut from (`cutWays`). */ ways?: Record<string, Vec3> }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
@@ -160,11 +160,11 @@ const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, plac
 });
 /** What a part has to pass along to go in, by its pegs, pins or taper, each as a peg as long as what goes in on both sides. */
 const heldAlong = (j: PegJoint): { way: Vec3; lengthMm: number; apartMm?: number }[] => [...j.pegs, ...[...(j.posts ?? []), ...(j.pins ?? [])].map((p) => ({ way: axisOf(p), lengthMm: p.apartMm + 2 * p.lengthMm, apartMm: p.apartMm })), ...(j.taper ? [{ way: axisOf(j.taper), lengthMm: j.taper.apartMm + 2 * j.taper.shape.heightMm, apartMm: j.taper.apartMm }] : [])];
-/** Work for a worker of its own beside this one, ended when it is done: measuring which magnets fit. */
+/** Work for a worker of its own beside this one, ended when it is done: measuring which magnets or whether filament fits. */
 async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>): Promise<T> {
   const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'magnets' });
   try {
-    return await Promise.race([work(Comlink.wrap<PegWorkerApi>(worker)), new Promise<never>((_, fail) => { worker.onerror = () => fail(new Error('The magnets could not be measured, perhaps because that needs more memory than this browser gives.')); })]);
+    return await Promise.race([work(Comlink.wrap<PegWorkerApi>(worker)), new Promise<never>((_, fail) => { worker.onerror = () => fail(new Error('That could not be measured, perhaps because that needs more memory than this browser gives.')); })]);
   } finally {
     worker.terminate();
   }
@@ -1650,6 +1650,8 @@ const api = {
   noPegs: dropPegs,
   /** How many magnets of each common size fit where two parts meet: 0, 1 or 2. */
   magnetFits: (a: string, b: string, gapMm: number, roomMm: number): Promise<{ magnet: Magnet; fit: 0 | 1 | 2 }[]> => aside((w) => w.fits([part(a), part(b)], { ...splitterDefaults.pegs, gapMm }, roomMm)),
+  /** Whether a piece of filament fits between two parts, and else whether a taper does. */
+  filamentFits: (a: string, b: string, gapMm: number, { places, ways }: { places?: PegPlace[]; ways?: Record<string, Vec3> }): Promise<{ why: NoPeg | null; taper: boolean }> => aside((w) => w.filament([part(a), part(b)], { ...splitterDefaults.pegs, gapMm }, { ...(places?.length && { places }), ...(ways && { apart: apartBy([a, b], ways) }) })),
   /** What these joints would get of the magnets asked for, by `jointKey`; nothing is made. */
   async magnetTries(keys: string[], asks: Record<string, MagnetAsk>, gapMm: number, roomMm: number): Promise<Record<string, MagnetJoint>> {
     const list = keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, MagnetAsk][] => { const o = asks[jointKey(a, b)]; return o ? [[i, i + 1 + k, o]] : []; }));
@@ -2225,7 +2227,7 @@ const api = {
     return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, p.hidden, ...(p.paint ? [p.paint] : []), ...(p.beside ? [p.beside.positions, p.beside.indices] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
-  async save(list: ToSave[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {
+  async save(list: ToSave[], title: string, finished: boolean, /** What to cut of filament, joint by joint. */ toCut: string | null = null): Promise<{ name: string; bytes: Uint8Array }> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const pegs = finished && list.length > 1 ? printedOf(pegged!.joints.flatMap((j) => j.pegs)) : [];
     const used = new Set<string>(), freeName = (base: string): string => {
@@ -2239,6 +2241,7 @@ const api = {
       return { name: freeName(safeFileName(one.support === false ? `${one.name} (own support)` : one.name, '')), bytes: writeBinaryStl([{ ...mesh, positions }]) };
     });
     if (pegs.length) files.push({ name: freeName(pegsName(pegs)), bytes: writeBinaryStl([pegsToPrint(await ready(), withSpares(pegs), splitterDefaults.pegs)]) });
+    if (toCut && files.length > 1) files.push({ name: 'Filament to cut.txt', bytes: new TextEncoder().encode(toCut) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };
     return Comlink.transfer(out, [out.bytes.buffer as ArrayBuffer]);
   },

@@ -49,6 +49,25 @@ describe('a split saved before there were magnets', () => {
   }, 60_000);
 });
 
+describe('filament as the connector', () => {
+  const pegs = splitterDefaults.pegs, fil = pegs.loose.filament;
+  it('goes into every joint with room when it is chosen for all, and none of it is printed as a peg', async () => {
+    const r = await api.make(parts, pegs, solid(), [], { joints: [], all: 'filament' }), made = r.joints.filter((j) => j.pegs.length);
+    expect(made).toHaveLength(4);
+    for (const j of made) { expect(j.posts ?? j.pins ?? j.taper).toBeUndefined(); for (const p of j.pegs) expect(p).toMatchObject({ widthMm: fil.widthMm, filament: { holeMm: fil.holeMm } }); }
+    // One joint of its own beside others that stay as they were.
+    const one = await api.make(parts, pegs, solid(), [], { joints: [[0, 1, { mode: 'filament' }]] }), with_ = one.joints.filter((j) => j.pegs.some((p) => p.filament));
+    expect(with_.map((j) => [...j.parts].sort())).toEqual([[0, 1]]);
+  }, 60_000);
+  it('is known to fit or not before it is chosen, with what fits instead', async () => {
+    expect(await api.filament([parts[0]!, parts[1]!], pegs, {})).toEqual({ why: null, taper: false });
+    const rod = engine.Manifold.cube([3.6, 3.6, 40], true).getMesh(), whole = connect({ positions: Float32Array.from(rod.vertProperties), indices: rod.triVerts }), thin = cutAtPlane(engine, whole, { normal: [0, 0, 1], point: [0, 0, 3] }).parts.map((p) => p.mesh as Mesh);
+    expect(await api.filament([thin[0]!, thin[1]!], pegs, {})).toMatchObject({ why: 'no-room' });
+    // Two that do not meet.
+    expect(await api.filament([parts[2]!, parts[3]!], pegs, {})).toEqual({ why: 'off', taper: false });
+  }, 60_000);
+});
+
 describe('magnets in the parts', () => {
   const pegs = splitterDefaults.pegs, room = magnetDefaults.roomMm, five: Magnet = { diameterMm: 5, thickMm: 2 }, wide: Magnet = { diameterMm: 30, thickMm: 3 };
   const by = (magnet: Magnet) => ({ mode: 'magnet' as const, magnet }), sorted = (n: readonly number[]): number[] => [...n].sort((a, b) => a - b);

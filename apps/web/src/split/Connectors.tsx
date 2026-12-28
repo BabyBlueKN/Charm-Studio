@@ -9,13 +9,17 @@ import { NumberField } from '../ui/NumberField';
 import { TestGap } from './TestGap';
 import { hideJoin, joinStartOf, keepTune, round2, showJoin, snap, withTune } from './joinView';
 import { useModel } from './model';
-import { TAPER_RANGE, type JoinKind, type Tune } from './recipe';
+import { TAPER_RANGE, type JoinKind, type Tune, type TunedKind } from './recipe';
 
-export const JOIN_NAMES: Record<JoinKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Taper', none: 'None' };
+export const JOIN_NAMES: Record<JoinKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Taper', filament: `Filament ${splitterDefaults.pegs.loose.filament.widthMm} mm`, none: 'None' };
+/** Under the pictures, each on one line. */
+const SHORT: Partial<Record<JoinKind, string>> = { pin: 'Pin', filament: 'Filament' };
+const F = splitterDefaults.pegs.loose.filament;
 const ABOUT: Record<JoinKind, string> = {
   peg: 'A square peg that is part of one piece, with a hole in the other.',
   pin: 'Round pins that are part of one piece, with holes in the other. Two, where there is room, so that the parts cannot turn.',
   taper: 'The shape of the cut itself, a little smaller and narrower toward its end, slides into the other part.',
+  filament: `Cut pieces of ${F.widthMm} mm filament in round holes of both parts. Nothing to print.`,
   none: 'Two flat faces, held by glue alone.',
 };
 /** Two parts, one above the other a little apart, cut through, with what goes between them. */
@@ -23,24 +27,36 @@ const PICTURES: Record<JoinKind, { above: string; below: string; peg?: string }>
   peg: { above: 'M4 2h40v10H4z', below: 'M4 25h14v8h12v-8h14v13H4z', peg: 'M19 12h10v10H19z' },
   pin: { above: 'M4 2h40v11h-7v6l-2 2h-3l-2-2v-6H18v6l-2 2h-3l-2-2v-6H4z', below: 'M4 25h6v7h9v-7h10v7h9v-7h6v13H4z' },
   taper: { above: 'M4 2h40v10h-5l-3 9H12l-3-9H4z', below: 'M4 25h4l3 8h26l3-8h4v13H4z' },
+  filament: { above: 'M4 2h40v13H34V8h-5v7H19V8h-5v7H4z', below: 'M4 25h10v7h5v-7h10v7h5v-7h10v13H4z', peg: 'M15 10h3v20h-3zM30 10h3v20h-3z' },
   none: { above: 'M4 4h40v13H4z', below: 'M4 23h40v13H4z' },
 };
-const KINDS: readonly JoinKind[] = ['peg', 'pin', 'taper', 'none'];
+const KINDS: readonly JoinKind[] = ['peg', 'pin', 'taper', 'filament', 'none'];
 
-/** `value`: null when there is not one for all of them. */
-export function ConnectorPictures({ value, disabled, label, testId, onChoose }: { value: JoinKind | null; disabled: boolean; label: string; testId: string; onChoose: (kind: JoinKind) => void }) {
+/** `value`: null when there is not one for all of them. `off`: those that do not fit, each with the reason, which is shown under them. */
+export function ConnectorPictures({ value, disabled, label, testId, off, onChoose }: { value: JoinKind | null; disabled: boolean; label: string; testId: string; off?: Partial<Record<JoinKind, string>> | undefined; onChoose: (kind: JoinKind) => void }) {
   return (
-    <div className="connector-pictures" role="radiogroup" aria-label={label} data-testid={testId}>
-      {KINDS.map((k) => {
-        const p = PICTURES[k];
-        return (
-          <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} aria-description={ABOUT[k]} disabled={disabled} data-testid={`${testId}-${k}`} onClick={() => { if (value !== k) onChoose(k); }}>
-            <svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><path className="above" d={p.above} /><path className="below" d={p.below} />{p.peg && <path className="peg" d={p.peg} />}</svg>
-            <span>{JOIN_NAMES[k]}</span>
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <div className="connector-pictures" role="radiogroup" aria-label={label} data-testid={testId}>
+        {KINDS.map((k) => {
+          const p = PICTURES[k];
+          return (
+            <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} aria-label={JOIN_NAMES[k]} aria-description={off?.[k] ?? ABOUT[k]} disabled={disabled || !!off?.[k]} data-testid={`${testId}-${k}`} onClick={() => { if (value !== k) onChoose(k); }}>
+              <svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><path className="above" d={p.above} /><path className="below" d={p.below} />{p.peg && <path className="peg" d={p.peg} />}</svg>
+              <span>{SHORT[k] ?? JOIN_NAMES[k]}</span>
+            </button>
+          );
+        })}
+      </div>
+      {off && Object.entries(off).map(([k, why]) => <p key={k} className="hint" role="status" data-testid={`${testId}-${k}-off`}>{why}</p>)}
+      {value === 'filament' && !off?.filament && <FilamentNote />}
+    </>
+  );
+}
+/** What a joint with filament is, in one line. */
+function FilamentNote() {
+  const L = useLengths();
+  return (
+    <p className="hint" data-testid="filament-note">Cut and glued in, nothing to print. <HelpMark what="filament as a connector">Short pieces of {F.widthMm} mm filament. Both parts get a round hole of {L.len(F.holeMm, 1)}, in line, so both lie flat to print. The app lists how many and how long. It fits where {L.len(splitterDefaults.pegs.loose.wallMm, 1)} of wall stays around the hole. Two pieces keep a part from turning; with one, line up the edges. It is good for small parts, and on large ones a printed peg holds more. Not print-tested yet.</HelpMark></p>
   );
 }
 
@@ -84,7 +100,7 @@ const less = ({ gapMm: _, ...rest }: NonNullable<Tune['taper']> = {}): Tune['tap
  * follow them; letting go keeps the number. `of`: the joint, or the number in the plan. `made`: as it was made, null while it is not.
  * `hand`: what was chosen. A number that did not fit shows the one that did.
  */
-export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, fold = (rest) => rest }: { of: string | number; kind: Exclude<JoinKind, 'none'>; made: JoinAsk | null; hand: Tune; smaller?: Smaller | undefined; disabled: boolean; testId: string; /** Where its place and tilt go, instead of below the rest. */ fold?: (rest: ReactNode) => ReactNode }) {
+export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, fold = (rest) => rest }: { of: string | number; kind: TunedKind; made: JoinAsk | null; hand: Tune; smaller?: Smaller | undefined; disabled: boolean; testId: string; /** Where its place and tilt go, instead of below the rest. */ fold?: (rest: ReactNode) => ReactNode }) {
   const [start, setStart] = useState<JoinAsk | null>(null), last = useRef<JoinAsk | null>(null), view = useModel((s) => (s.joinShown?.of === of && s.joinShown.live ? s.joinShown : null)), on = useModel((s) => (s.joinShown?.of === of ? s.joinShown.on : null)), plan = typeof of === 'number', gapMm = useModel((s) => s.pegs.gapMm);
   if (made?.kind === kind) last.current = made;
   const wants = !last.current || (last.current.kind === 'pin' && last.current.count === 1);

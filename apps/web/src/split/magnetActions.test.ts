@@ -159,6 +159,14 @@ describe('magnets chosen for the joints of a model', () => {
     expect(useModel.getState().pegs.all).toBeUndefined();
     redoModel();
     expect(useModel.getState().pegs).toMatchObject({ all: 'pin' });
+    // Filament for all, and back.
+    setAllJoints('filament');
+    expect(useModel.getState().pegs).toMatchObject({ on: true, all: 'filament' });
+    undoModel();
+    expect(useModel.getState().pegs.all).toBe('pin');
+    redoModel();
+    expect(useModel.getState().pegs.all).toBe('filament');
+    undoModel();
     setAllJoints('none');
     expect(useModel.getState().pegs).toMatchObject({ on: false, all: 'pin' });
     undoModel();
