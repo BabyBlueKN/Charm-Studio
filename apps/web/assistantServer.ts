@@ -6,6 +6,7 @@ import { codexCommand, redrawBridge } from './redrawServer.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 import { designInstructions, designSchema, designToolName, looksLikeDesignEdit } from './src/ai/designContract.ts';
+import { isStockTool } from './src/ai/stockContract.ts';
 
 type Provider = 'OpenAI' | 'Claude';
 type RequestData = { provider: Provider; model: string; prompt: string; kind: Kind | 'design'; summary: string; review?: boolean };
@@ -87,6 +88,7 @@ export function assistantServer(): Plugin {
         if (client === secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(client)) throw new Error('Use a separate random MCP token');
         server.middlewares.use('/__charm_mcp', mcpBridge(secret, client));
         server.middlewares.use('/__charm_splitter', splitterBridge(secret, client));
+        server.middlewares.use('/__charm_inventory', splitterBridge(secret, client, { known: isStockTool }));
       }
       server.middlewares.use('/__charm_redraw', redrawBridge(secret, '127.0.0.1:4173'));
       const host = '127.0.0.1:4173';

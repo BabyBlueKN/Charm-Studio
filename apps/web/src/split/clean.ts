@@ -11,6 +11,15 @@ const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (
  * strip where the body has room (cleanup 8). A loose one beside them, pointing another way, would keep it from going in.
  */
 export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
+/**
+ * The joints that a part's own taper or peg holds (peg layout 11): with the part it was cut out of, and with all that was cut from that later. What
+ * came off before it, a flower on hair that has a peg of its own, does not sit in that: it needs a connector like any other.
+ */
+export function ownSeats(parts: readonly { key: string; clean?: PartClean }[], cuts: readonly { part: string }[]): [string, string][] {
+  const from = (key: string): string => cuts.reduce((best, c) => (key.startsWith(`${c.part}.`) && c.part.length > best.length && 'object' in c ? c.part : best), '');
+  const seats = parts.filter((p) => holdsItself(p.clean)).map((p) => ({ key: p.key, from: from(p.key) }));
+  return parts.flatMap(({ key: a }, i) => parts.slice(i + 1).flatMap(({ key: b }): [string, string][] => (seats.some(({ key, from: f }) => (key === a || key === b) && (!f || (key === a ? b : a).startsWith(`${f}.`))) ? [[a, b]] : [])));
+}
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;

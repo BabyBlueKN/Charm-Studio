@@ -81,7 +81,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
 }
 
 /** `onAdd` puts the filament in the project and says whether that worked. */
-export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; /** It fills the own list, so it always shows every brand. */ own?: boolean; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
+export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; /** It fills the own list, so it always shows every brand. */ own?: boolean; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean | Promise<boolean> }) {
   const printer = useApp((s) => s.project.printing.printer);
   const vendors = usePrinting((s) => s.vendors);
   const [finish, setFinish] = useState('');
@@ -122,8 +122,9 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
     setLimit(LIST_STEP);
     setAdded('');
   };
-  const pick = (p: FilamentProduct, c: FilamentColour | null) => {
-    if (!onAdd(slotFor(p, c))) return;
+  const pick = async (p: FilamentProduct, c: FilamentColour | null) => {
+    const done = onAdd(slotFor(p, c));
+    if (!(typeof done === 'boolean' ? done : await done)) return;
     setAdded(`Added ${p.name}${c ? ` ${c.name}` : ''} to ${to}.`);
     if (!c) return;
     const next = withRecent(recent, { productId: p.id, colour: c.name });
@@ -155,7 +156,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
         <div className="filament-recent" data-testid="filament-recent">
           <span className="hint">Used recently</span>
           {recents.map(({ p, c }) => (
-            <button key={`${p.id} ${c.name}`} type="button" className="filament-colour" title={`${p.name} ${c.name}`} aria-label={`Add ${p.name} ${c.name} again`} onClick={() => pick(p, c)}>
+            <button key={`${p.id} ${c.name}`} type="button" className="filament-colour" title={`${p.name} ${c.name}`} aria-label={`Add ${p.name} ${c.name} again`} onClick={() => void pick(p, c)}>
               <Swatch p={p} c={c} />
               <span className="filament-colour-name">{p.name} · {c.name}</span>
             </button>

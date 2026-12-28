@@ -71,7 +71,7 @@ export const isSplitTool = (name: unknown): name is string => splitTools.some((t
 const bad = (say: string): never => { throw new Error(say); };
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 /** Checks what an assistant sent against the schema it was given, and says what is wrong. */
-export function checkArgs(name: string, args: unknown): Record<string, unknown> {
+export function checkArgs(name: string, args: unknown, tools: readonly { name: string; inputSchema: Schema }[] = splitTools): Record<string, unknown> {
   const look = (v: unknown, s: Schema, at: string): void => {
     if (s.type === 'object') {
       if (!isObject(v)) return bad(`${at} must be an object.`);
@@ -89,7 +89,7 @@ export function checkArgs(name: string, args: unknown): Record<string, unknown> 
     } else if (typeof v !== 'number' || !Number.isFinite(v) || (s.type === 'integer' && !Number.isInteger(v)) || v < (s.minimum ?? -Infinity) || v > (s.maximum ?? Infinity)) bad(`${at} must be a${s.type === 'integer' ? ' whole' : ''} number${s.minimum === undefined ? '' : ` from ${s.minimum}`}${s.maximum === undefined ? '' : ` to ${s.maximum}`}.`);
     if (s.enum && !s.enum.includes(v)) bad(`${at} must be one of: ${s.enum.join(', ')}.`);
   };
-  const tool = splitTools.find((t) => t.name === name) ?? bad('There is no such tool.'), given = args ?? {};
+  const tool = tools.find((t) => t.name === name) ?? bad('There is no such tool.'), given = args ?? {};
   look(given, tool.inputSchema, 'The request');
   return given as Record<string, unknown>;
 }

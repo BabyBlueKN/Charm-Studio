@@ -10,6 +10,8 @@ type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
 const made = {} as Record<DollLook, Made>;
 
+const ownOf = ({ rgb }: Doll) => (t: number): Rgb => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!];
+const fineOf = (doll: Doll) => { const pal = paletteOf(doll.mesh, doll.rgb, D.filaments.most, D.manyColours.paletteOne); return figureParts(doll.mesh, withoutSpecks(doll.mesh, pal.of, D.project.leastPatchMm2), pal.colours.map((c) => c.rgb), ownOf(doll), D.manyColours, Int32Array.from(neighboursOf(doll.mesh.indices, doll.mesh.positions.length / 3)))!; };
 function planOf(doll: Doll): ShapePlan {
   const { mesh, rgb } = doll, pal = paletteOf(mesh, rgb, D.filaments.most, D.manyColours.paletteOne), colours = pal.colours.map((c) => c.rgb), palette = withoutSpecks(mesh, pal.of, D.project.leastPatchMm2), own = (t: number): Rgb => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!];
   const near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), fine = figureParts(mesh, palette, colours, own, D.manyColours, near)!, figure = shapeFigure(mesh, near, fine, colours, own, [0, -1, 0], D.shapeParts, D.manyColours);
@@ -61,6 +63,15 @@ it('leaves a row of buttons on the skirt, and takes them off when more parts are
   expect(few.map((i) => i.name).sort()).toEqual(made.tall.names.slice().sort());
   expect(many.length).toBeGreaterThanOrEqual(few.length + 8);
 });
+
+it('takes off a gem in its setting, flat as it is, and divides the rest as without it', async () => {
+  const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 0.9, raggedMm: 0, patches: 0, gem: true }), plan = planOf(doll), behind = (i: ShapeItem): boolean => { const on = unpackChoice(doll.mesh, i.object); let far = -Infinity; on.forEach((v, t) => { if (v) far = Math.max(far, doll.mesh.positions[3 * doll.mesh.indices[3 * t]! + 1]!); }); return far > 20 && skin(doll, on) < 160; };
+  const { painted } = D.shapeParts, without = shapeFigure(plan.mesh, Int32Array.from(neighboursOf(doll.mesh.indices, doll.mesh.positions.length / 3)), fineOf(doll), plan.colours, ownOf(doll), [0, -1, 0], { ...D.shapeParts, painted: { ...painted, gem: [9, 9] } }, D.manyColours);
+  const names = (f: ShapePlan['figure']): string[] => planAt({ ...plan, figure: f, made: new Map(), pieces: new Map() }, f.natural).items.map((i) => i.name);
+  expect(planAt(plan, plan.figure.natural).items.filter(behind)).toHaveLength(1);
+  expect(names(plan.figure)).toHaveLength(names(without).length + 1);
+  expect(names(plan.figure)).toEqual(expect.arrayContaining(names(without)));
+}, 120_000);
 
 describe('changes by hand', () => {
   it('leaves kept parts exactly as they are at every number of parts', () => {

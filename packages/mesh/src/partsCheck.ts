@@ -145,7 +145,7 @@ function pieces({ positions: p, indices: x }: TriMesh, t: number, step: number, 
 }
 
 function pointsOf(mesh: TriMesh, step: number): Points {
-  let room = Math.max(1024, mesh.indices.length / 2), n = 0;
+  let room = Math.max(1024, Math.ceil(mesh.indices.length / 2)), n = 0; // whole also for a piece of a surface, with an odd number of triangles
   let at = new Float32Array(3 * room), face = new Float32Array(3 * room), area = new Float32Array(room), tri = new Int32Array(room), piece = new Int32Array(room);
   const more = <T extends Float32Array | Int32Array>(a: T, size: number): T => { const b = new (a.constructor as new (n: number) => T)(size); b.set(a); return b; };
   for (let t = 0; t < mesh.indices.length / 3; t++) {
