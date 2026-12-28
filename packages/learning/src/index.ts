@@ -1,3 +1,8 @@
-/** Learning from use (W-72): what the person decided, kept on their own device, and an estimate from it. */
+/** Learning from use (W-72): what the person decided and how prints came out, kept on their own device, and what follows from it. */
 export * from './record';
 export * from './estimate';
+export * from './evidence';
+export * from './ratio';
+export * from './hold';
+export * from './parts';
+export * from './colour';
