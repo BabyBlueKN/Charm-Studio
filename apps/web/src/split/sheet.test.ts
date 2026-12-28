@@ -37,7 +37,7 @@ describe('the assembly sheet as a page', () => {
   });
   it('lists every part with its size, how many, and its filaments, and the loose pegs', () => {
     expect(html.match(/data-part=/g)).toHaveLength(3);
-    expect(text).toContain('1 Body 40 × 25 × 7.3 mm How many: 1 Red');
+    expect(text).toContain('1 Body 40.0 × 25.0 × 7.3 mm How many: 1 Red');
     expect(text).toContain('How many: 1, in two loose pieces');
     expect(text).toContain('Loose six-sided pegs 8 mm wide, 14.4 mm long How many: 2 For step 2');
     expect(text).toContain('3 parts and 2 loose pegs');

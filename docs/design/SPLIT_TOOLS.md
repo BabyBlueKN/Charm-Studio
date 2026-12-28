@@ -136,3 +136,13 @@ Before it returns, `gapFault` (`gapCheck.ts`) judges the finished mesh against t
 It refuses in plain words, and `at` of the error names one place where it is too thin or runs into something. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.
 
 Open for review - raised folds end at the fill instead of running on under the thing. Worker integration, UI, undo, replay and physical validation remain open. Existing plans do not invoke this tool.
+
+## Go over the parts (2026-12-26)
+
+Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
+
+- Engine: `packages/mesh/src/planFix.ts` (who has which triangle, give, take, brush, edge by mm, line, stray bits, `settle`), `rejoin.ts` (the body as it was, less what the cuts that stay took). Worker side: `apps/web/src/split/planFixJob.ts`. Sizes: `splitterDefaults.planFix`.
+- Screen: `walk.ts` and `WalkPanel.tsx`. The plan keeps its own steps back and forth (`PlanState.back`, `forth`).
+- A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
+- After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
+- The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
