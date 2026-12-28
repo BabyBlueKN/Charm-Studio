@@ -37,7 +37,7 @@ async function open(page: Page, theme: 'light' | 'dark', letters = false, paint 
   await page.getByTestId('model-input').setInputFiles({ name: 'patched ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(paint) });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('touch-start')).toBeEnabled({ timeout: 60_000 });
-  for (const x of await page.locator('.toasts button').all()) await x.click();
+  for (const close = page.locator('.toasts').getByRole('button', { name: 'Close this message' }); await close.count();) await close.first().click();
   await page.getByTestId('view-front').click();
   await page.waitForTimeout(600);
 }

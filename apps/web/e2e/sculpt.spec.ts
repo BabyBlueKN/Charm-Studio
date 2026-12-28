@@ -25,7 +25,7 @@ async function open(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(halves) });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('sculpt-start')).toBeEnabled({ timeout: 60_000 });
-  for (const x of await page.locator('.toasts button').all()) await x.click();
+  for (const x of (await page.getByLabel('Close this message').all()).reverse()) await x.click();
   await page.getByTestId('view-front').click();
   await page.waitForTimeout(600);
 }
@@ -91,7 +91,7 @@ for (const theme of ['light', 'dark'] as const) test(`the shape changes while br
   await page.getByTestId('sculpt-done').click();
   await expect(page.locator('.toasts')).toContainText('The new shape is kept', { timeout: 60_000 });
   await expect(page.getByTestId('sculpt-start')).toBeFocused();
-  for (const x of await page.locator('.toasts button').all()) await x.click();
+  for (const x of (await page.getByLabel('Close this message').all()).reverse()) await x.click();
   const kept = await look(page);
   expect(await unlike(page, whole, kept)).toBeGreaterThan(400);
   // Opened again it is made again from its strokes, the same.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -40,13 +40,20 @@ describe('first size of a model', () => {
     expect(sizeSource(file([0.1, 0.12, 0.1])).from).toBe('file');
     expect(sizeGuessWords(file([0.1, 0.12, 0.1]), mm)).toBeNull();
     expect(sizeGuessWords(file([30, 40, 61], 'z'), mm)).toBeNull();
-    // 1.9 m tall: no figure for a printer. The usual height, and why.
+    // 1.9 units: what AI model sites write. The usual size, in one short line.
     expect(sizeSource(file([1.2, 1.9, 1.1]))).toMatchObject({ from: 'usual', saysMm: 1900 });
-    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('The size in this file cannot be right (1.9 m tall), so the model is set to 150 mm tall. Change the height under Size.');
-    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toMatch(/cannot be right \(1\.5 mm tall\).*150 mm/);
+    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('Opened at 150 mm tall.');
+    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toBe('Opened at 112.5 mm tall.');
     // A GLB whose numbers are millimetres, though its kind says metres.
     expect(sizeSource(file([40, 80, 30])).from).toBe('as-mm');
-    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('This file says the model is 80 m tall. Its numbers are taken as millimetres: 80 mm tall. Change the height under Size if that is wrong.');
+    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('Opened at 80 mm tall.');
+  });
+  it('does not believe a GLB that is 0.6 to 2 units long: its longest side gets the usual size', () => {
+    for (const long of [0.6, 1, 1.9, 2]) expect(defaultRecipe(file([long / 2, long, long / 3])).tallMm).toBe(150);
+    expect(defaultRecipe(file([2, 0.5, 1])).tallMm).toBe(37.5); // a car
+    expect(defaultRecipe(file([0.05, 0.1, 0.05])).tallMm).toBe(100);
+    // Files in millimetres may be as large as they say.
+    expect(defaultRecipe(file([300, 200, 800], 'z')).tallMm).toBe(800);
   });
 });
 
@@ -77,6 +84,11 @@ it('reads back a part made whole', () => {
   const loop = { eye: [0, -100, 5], ways: [[0, 1, 0], [0.1, 1, 0], [0.1, 1, 0.1]] }, drawn = { spots: [], area: loop, keepColours: false }, found = { spots: [], triangles: [0, 7, 9], keepColours: true };
   expect((smoothed(drawn) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: drawn });
   expect((smoothed(found) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: found });
+  // With the limit it was made with; the same step without one is from before there was any, and is made again so.
+  const even = { times: 3.5, overMm: 0.1, mostMm: 0.6 };
+  expect((smoothed({ ...found, even }) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: { ...found, even } });
+  for (const bad of [null, 1, {}, { ...even, times: -1 }, { ...even, mostMm: '1' }]) expect(smoothed({ ...found, even: bad })).toBeNull();
+  expect(smoothed({ ...drawn, even })).toBeNull();
   // A wide loop drawn close, one way of it far out to the side (looking forward only 0.038 of it): the geometry takes it, and so is it read back.
   const wide = { spots: [], area: { eye: [0, -10, 0], ways: [[-0.9993, 0.038, 0], [0, 1, 0.1], [0.9993, 0.038, 0], [0, 1, -0.1]] }, keepColours: true };
   expect(smoothed(wide)).not.toBeNull();
@@ -611,4 +623,23 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
   expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: CLEANUP });
+});
+
+it('keeps a model turned in the 3D Editor in a recipe of version 3, which a version from before refuses', () => {
+  const pose = [0, -1, 0, 1, 0, 0, 0, 0, 1] as const, r = { version: 3, tallMm: 100, turns: 0, pose, cuts: [], names: {} };
+  expect(recipeVersion(undefined, [...pose])).toBe(3);
+  expect(recipeVersion({ on: true, gapMm: 0.15, layout: PEG_LAYOUT }, null)).toBe(2);
+  expect(recipeVersion(undefined, null)).toBe(1);
+  expect(readRecipe(r)).toEqual(r);
+  // Never one of a newer version still, nor one that lost its turn.
+  expect(readRecipe({ ...r, version: 4 })).toBeNull();
+  expect(readRecipe({ ...r, pose: undefined })).toBeNull();
+});
+
+it('says in a few letters what a model looks like: the same after it was kept, other after another cut', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1] as [number, number, number], point: [0, 0, 5] as [number, number, number] }, at: null }, r = { tallMm: 100, turns: 0, cuts: [{ ...cut, made: [1, 2] as [number, number] }] };
+  const kept = readRecipe(JSON.parse(JSON.stringify({ version: 1, ...r, names: { '0.1': 'Head' } })))!;
+  expect(stampOf(kept)).toBe(stampOf(r));
+  expect(stampOf({ ...r, cuts: [{ at: null, plane: { point: [0, 0, 5], normal: [0, 0, 1] }, part: '0' }] })).toBe(stampOf(r));
+  for (const other of [{ ...r, tallMm: 90 }, { ...r, turns: 1 }, { ...r, cuts: [] }, { ...r, cuts: [...r.cuts, { ...cut, part: '0.1' }] }, { ...r, pose: [0, -1, 0, 1, 0, 0, 0, 0, 1] }]) expect(stampOf(other)).not.toBe(stampOf(r));
 });

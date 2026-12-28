@@ -80,10 +80,19 @@ function eachTriangle(p: ArrayLike<number>, x: Uint32Array, tell: (t: number, vo
     tell(t, (ax * nx + ay * ny + az * nz) / 6, Math.sqrt(nx * nx + ny * ny + nz * nz) / 2);
   }
 }
-/** How much there is of a part, and how much of its outside is skin of the model. */
-function amount(m: Local): { mm3: number; mm2: number; cutMm2: number } {
+/**
+ * How much there is of a part, and how much of its outside lies on that of the model (`mm2`). A cut can lay a face right on the skin and mark it as its own:
+ * the skin is there all the same, so it counts by where it lies and not by what it is called. `cutMm2`: all that is called a face of a cut.
+ */
+function amount(m: Local, body: () => Skin, edgeMm: number): { mm3: number; mm2: number; cutMm2: number } {
   let mm3 = 0, mm2 = 0, cutMm2 = 0;
-  eachTriangle(m.positions, m.indices, (t, volume, area) => { mm3 += volume; if (m.source[t]! >= 0) mm2 += area; else cutMm2 += area; });
+  eachTriangle(m.positions, m.indices, (t, volume, area) => {
+    mm3 += volume;
+    if (m.source[t]! >= 0) { mm2 += area; return; }
+    cutMm2 += area;
+    const [a, b, c] = [0, 1, 2].map((k) => cornerOf(m.positions, 3 * m.indices[3 * t + k]!)) as [Vec3, Vec3, Vec3], n = across(a, b, c);
+    if (dot(n, n) > 0 && SPOTS.every((s) => body().at([0, 1, 2].map((k) => s[0] * a[k]! + s[1] * b[k]! + s[2] * c[k]!) as Vec3, edgeMm, n))) mm2 += area;
+  });
   return { mm3, mm2, cutMm2 };
 }
 const cornersOf = (x: Uint32Array, kept: readonly number[]): Uint32Array => { const out = new Uint32Array(3 * kept.length); kept.forEach((t, i) => out.set(x.subarray(3 * t, 3 * t + 3), 3 * i)); return out; };
@@ -237,7 +246,7 @@ export function rejoin(engine: Engine, whole: Local, gaps: readonly Gap[], sizes
   let field: ((m: Local) => Local) | null = null;
   const out = (m: Local): Local => (field ??= outOf(whole, sizes))(m);
   return withSolids((own) => {
-    const all = prepare(engine, whole, own), due = amount(whole), made = (m: Local) => { const { bodies, originalId } = prepare(engine, m, own); return { solid: own(engine.Manifold.union(bodies.map((b) => b.solid()))), originalId }; };
+    const all = prepare(engine, whole, own), body = once(() => skinOf(whole)), due = amount(whole, body, sizes.edgeMm), made = (m: Local) => { const { bodies, originalId } = prepare(engine, m, own); return { solid: own(engine.Manifold.union(bodies.map((b) => b.solid()))), originalId }; };
     let faces = 0;
     // It keeps the numbers of the triangles it came with, so that colours and the parts of a plan are found on it again.
     let cut = own(engine.Manifold.union(all.bodies.map((b) => b.solid())));
@@ -254,15 +263,15 @@ export function rejoin(engine: Engine, whole: Local, gaps: readonly Gap[], sizes
         taken.push(room);
         cut = own(cut.subtract(own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: room.p, triVerts: room.x })))));
       }
-      for (const [m, sign] of [[before, -1], ...left.map((l) => [l, 1] as const)] as const) { const { mm3, mm2, cutMm2 } = amount(m); due.mm3 += sign * mm3; due.mm2 += sign * mm2; faces += cutMm2; }
+      for (const [m, sign] of [[before, -1], ...left.map((l) => [l, 1] as const)] as const) { const { mm3, mm2, cutMm2 } = amount(m, body, sizes.edgeMm); due.mm3 += sign * mm3; due.mm2 += sign * mm2; faces += cutMm2; }
     }
-    const raw = cut.getMesh64(), at = new Int32Array(raw.triVerts.length / 3).fill(-1), skins = once(() => taken.map((r) => new Skin(Float32Array.from(r.p), r.x))), body = once(() => skinOf(whole)), farMm = Math.max(thinMm, sizes.onMm);
+    const raw = cut.getMesh64(), at = new Int32Array(raw.triVerts.length / 3).fill(-1), skins = once(() => taken.map((r) => new Skin(Float32Array.from(r.p), r.x))), farMm = Math.max(thinMm, sizes.onMm);
     for (let r = 0; r < raw.runOriginalID.length; r++) if (raw.runOriginalID[r] === all.originalId) for (let t = raw.runIndex[r]! / 3; t < raw.runIndex[r + 1]! / 3; t++) at[t] = raw.faceID[t]!;
     const clean = (p: Float32Array | Float64Array, x: Uint32Array, from: Int32Array): Local => { const kept = withoutFilms(p, x, (t) => from[t]! < 0, body, skins, farMm, farMm); return connect({ positions: Float32Array.from(p), indices: kept ? cornersOf(x, kept) : x, source: kept ? Int32Array.from(kept, (t) => from[t]!) : from }); };
     // Once more when corners that rounding brings together were made one: that leaves films too.
     const first = clean(raw.vertProperties, raw.triVerts, at), piece = withoutNothing(clean(first.positions, first.indices, first.source));
     if (!piece.indices.length || !intact(whole, piece, merged, sizes)) return no;
-    const mesh: Local = { ...piece, source: piece.source.map((w) => (w < 0 ? -1 : whole.source[w]!)) }, got = amount(mesh);
+    const mesh: Local = { ...piece, source: piece.source.map((w) => (w < 0 ? -1 : whole.source[w]!)) }, got = amount(mesh, body, sizes.edgeMm);
     if (Math.abs(got.mm3 - due.mm3) > sizes.offMm3 + sizes.hairMm * faces || Math.abs(got.mm2 - due.mm2) > sizes.offMm2 || !checkMesh(engine, mesh).ready) return no;
     return findBodies(mesh, edges(mesh.indices)).bodies.length > all.bodies.length ? { mesh: null, why: 'loose' } : { mesh };
   });

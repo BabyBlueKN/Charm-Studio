@@ -5,9 +5,9 @@ import { spoolsToPrint } from '../printing/spools';
 
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
-const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null> }));
+const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
 vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
-const { joinedNow, joinInks, joinSupport, setInks, splitJob, undoJoin, useInks } = await import('./inkChoice');
+const { joinedNow, joinInks, joinSupport, setInks, splitJob, undoJoin, useInks, usedInks, inksNow } = await import('./inkChoice');
 const { useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
 
@@ -42,6 +42,28 @@ it('tells the file by itself that support only touches where a face shows, whate
   setInks({ touchSeen: false, touch: true });
   expect(job()!.touchSeen).toBeUndefined();
   expect(job()).toMatchObject({ touch: true });
+});
+it('makes no file with filaments for the colours of a moment ago, and does again once the new ones are there', () => {
+  const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], was = model.tidyColours, found = { of: model.now, tidy: { ...was, one: ['a'] }, most: 6, inks: [] };
+  useSplitPrinter.setState({ id: 'N2S' });
+  model.tidyColours = found.tidy;
+  setInks({ left: [], found });
+  expect([!!splitJob(bambuCatalog, plan), inksNow(found, model.tidyColours)]).toEqual([true, []]);
+  // Its own colours are back, and a second one with them: the list of filaments does not know it yet.
+  model.tidyColours = was;
+  expect([splitJob(bambuCatalog, plan), inksNow(found, model.tidyColours)]).toEqual([null, null]);
+  setInks({ found: { ...found, tidy: was } });
+  expect(splitJob(bambuCatalog, plan)).not.toBeNull();
+  setInks({ found: null });
+});
+it('still saves when a colour that was left out is no longer there', () => {
+  const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }];
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: ['#ff0000'] });
+  expect([usedInks(plan, ['#ff0000']), splitJob(bambuCatalog, plan)?.filaments.length]).toEqual([1, 1]);
+  setInks({ left: ['#ffffff'] });
+  expect([usedInks(plan, ['#ffffff']), splitJob(bambuCatalog, plan)]).toEqual([0, null]);
+  setInks({ left: [] });
 });
 it('joins support to a part only as long as it is the very support that was asked about', () => {
   const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], job = () => splitJob(bambuCatalog, plan);

@@ -71,7 +71,7 @@ test('plans hair, face, arms and sleeves by name, lights up the row pointed at, 
   // whole first, so that the face is where the doll has it.
   await expect(id(page, 'quick-note')).toBeVisible({ timeout: 60_000 });
   await id(page, 'apart').fill('0');
-  await id(page, 'model-fit').click();
+  await id(page, 'cube-fit').click();
   const box = (await id(page, 'parts-view').boundingBox())!;
   /** The mean colour of a spot on the cheek of the doll. */
   const cheek = async (): Promise<number[]> => page.evaluate(async (src) => {

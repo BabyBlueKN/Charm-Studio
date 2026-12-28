@@ -10,7 +10,10 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => made.desk }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
-const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, holdsBeforeCut, jointKey, lockPlanItem, modelLibrary, openKeptModel, openModelFile, partNamed, partsOf, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, shownObjects, stepPlan, stopSplitting, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, workerForTest } = await import('./model');
+// The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
+Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
+const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockPlanItem, modelLibrary, openModelFile, partsOf, pauseCorrecting, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, toRecut, workerForTest, holdsBeforeCut, openKeptModel, partNamed, shownObjects, stopSplitting } = await import('./model');
+const { inOneColour } = await import('./partColour');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Job = (...a: unknown[]) => unknown;
@@ -68,6 +71,21 @@ async function agrees(): Promise<void> {
 const wider = async (name: string, mm = 1): Promise<void> => { expect(await fixPlan({ kind: 'edge', part: at(name), mm })).toBeTruthy(); };
 
 describe('cutting again', () => {
+  it('when the model goes to another tab the cut parts are there, and the corrections wait', async () => {
+    const [first] = await cutBall(), was = looks();
+    reopenPlan();
+    await wider(first!);
+    expect(looks()).not.toEqual(was);
+    pauseCorrecting();
+    expect(s().plan).toBeNull();
+    expect(looks()).toEqual(was);
+    renamePart(s().now.parts[0]!.key, 'Named after');
+    await agrees();
+    reopenPlan();
+    expect(await toRecut()).toMatchObject({ again: 1 });
+    dropPlan();
+    expect(looks()).toEqual(was);
+  }, 120_000);
   it('stores nothing until all of it is cut, and Undo gives the parts back as they were, also after all was cut anew', async () => {
     const [one] = await cutBall(), was = looks();
     await agrees();
@@ -250,6 +268,29 @@ describe('a model that is put away or opened again', () => {
     expect(recipe.cuts.map((c) => JSON.stringify(c))).toEqual(had);
     expect(about.about).toBe(`${shown} parts`);
   }, 300_000);
+  it('that comes back because another file did not open knows how its keeping ended meanwhile', async () => {
+    vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
+    vi.spyOn(modelLibrary, 'add').mockResolvedValue('first');
+    made.desk = jobs();
+    await openModelFile(new File([ballObj()], 'ball.obj'));
+    await vi.waitFor(() => expect(s()).toMatchObject({ id: 'first', keeping: false }), { timeout: 20_000 });
+    for (const works of [true, false]) {
+      let end!: () => void;
+      vi.mocked(modelLibrary.keep).mockImplementationOnce(() => new Promise((yes, no) => { end = () => (works ? yes(true) : no(new Error('No room.'))); }));
+      renamePart(s().now.parts[0]!.key, `Name ${works}`);
+      expect(s().keeping).toBe(true);
+      await vi.waitFor(() => expect(end).toBeTypeOf('function'));
+      // The other file is refused only after the keeping has ended.
+      instead.open = async () => { end(); await new Promise((r) => setTimeout(r, 100)); throw new Error('Not a model.'); };
+      await openModelFile(new File(['nothing'], 'broken.obj'));
+      expect(s()).toMatchObject({ phase: 'open', id: 'first', keeping: false, unsaved: !works });
+    }
+    // The last name is in no store: closing asks.
+    const asked = vi.fn(() => true);
+    vi.stubGlobal('confirm', asked);
+    closeModel();
+    expect(asked).toHaveBeenCalledTimes(1);
+  }, 60_000);
   it('refuses a split whose parts were joined without all its sizes, which no released version ever made', async () => {
     const [one] = await cutBall();
     reopenPlan();
@@ -354,6 +395,42 @@ describe('names, connectors and locks', () => {
     const after = jointKey(key(one!), key('Body'));
     expect(after).not.toBe(before);
     expect(s().pegs.joints![after]).toMatchObject({ mode: 'pin', widthMm: 3.5 });
+  }, 300_000);
+  it('gives one colour chosen by hand on to the part that takes the place of the old one, and to no other; Undo and Stop bring back what was', async () => {
+    const [one, two] = await cutBall(), key = (name: string): string => s().now.parts.find((p) => s().names[p.key] === name)!.key, chosen = (): string[] => s().now.parts.filter((p) => inOneColour(s().tidyColours, p.key)).map((p) => s().names[p.key]!).sort(), places = [{ at: [1, 2, 3] as [number, number, number], hex: '#1e1d21', mm2: 41 }], was = { on: false, one: [key(one!), key('Body')], places };
+    useModel.setState({ tidyColours: was });
+    // It fails on the way: as it was.
+    reopenPlan();
+    await wider(one!);
+    instead.cutOut = () => { throw new Error('no'); };
+    await recutPlan();
+    expect(s().problem).toContain('as they were before');
+    expect(s().tidyColours).toBe(was);
+    instead = {};
+    // The body was chosen, a new part that comes off it was not.
+    reopenPlan();
+    setPlanItem(at('Fourth'), { on: true });
+    await recutPlan();
+    expect(s()).toMatchObject({ busy: null, problem: null });
+    expect(key('Fourth')).toBeTruthy();
+    expect(chosen()).toEqual(['Body', one].sort());
+    const after = s().tidyColours;
+    // A place cleaned by hand is kept by where it lies: it holds for the new parts as it is.
+    expect(after.places).toEqual(places);
+    undoModel();
+    expect(s().tidyColours).toBe(was);
+    redoModel();
+    expect(s().tidyColours).toBe(after);
+    expect(chosen()).toEqual(['Body', one].sort());
+    // Both are made anew: the chosen one still is, the other still is not.
+    const old = [key(one!), key(two!)];
+    reopenPlan();
+    await wider(one!);
+    await wider(two!);
+    await recutPlan();
+    expect(s()).toMatchObject({ busy: null, problem: null });
+    expect([key(one!), key(two!)].some((k) => old.includes(k))).toBe(false);
+    expect(chosen()).toEqual(['Body', one].sort());
   }, 300_000);
   it('measures a part with the pin that stands out of it', () => {
     const p = { key: '0.1', min: [0, 0, 0], max: [1, 1, 1] } as never, box = { min: [0, 0, -4], max: [1, 1, 1] };

@@ -63,8 +63,8 @@ export const workspaceDefaults = {
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
-  /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
-  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
+  /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
+  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   heightRangeMm: [5, 2000] as const,
   /** How long a cut has to stay still before its places are looked for. */
   lookAfterMs: 40,
@@ -638,6 +638,13 @@ export const splitterDefaults = {
    * curl and goes, pieces thinner than `splinterMm` beside the new line go to their neighbours. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
    * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
    */
+  /**
+   * Rough places are made smooth by laying new skin across them, which can cut a corner. The skin of a place may move by its own
+   * roughness, `times` over, and `overMm` more, real mm; a place that would move further keeps its old skin (2026-12-27: a knob of 5 mm was taken off that way).
+   * `times`: the roughness of a place is that of its skin on the whole; its highest points stand out some 3 times as far (measured on skin made rough by 0.2 and 0.4 mm).
+   * `mostMm`: never further than this, however rough it is, so that no real detail goes.
+   */
+  even: { times: 3.5, overMm: 0.1, mostMm: 0.6 },
   ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
@@ -647,6 +654,18 @@ export const splitterDefaults = {
    * figures and on made-up ones, NOT TESTED on prints.
    */
   seamBlur: { differs: 14, dark: 0.5, bright: 1.2, off: 25, others: 0.1, calmMm: 2, perMm: 8, edgeMm: 0.6 },
+  /**
+   * The colours of all parts made clean after the cuts (packages/mesh/src/cleanColours.ts says what each is; owner, 2026-12-27). Chosen on six
+   * figures by looking at every part before and after, NOT TESTED on prints. `on`: for new splits, until the person chooses otherwise.
+   */
+  cleanColours: {
+    on: true,
+    sizes: {
+      reachMm: 6, reachShare: 0.25, folded: 0.6, wantedMm: 1, wantedTimes: 3, mostly: 0.7, speckMm2: 2, stripMm: 0.5, besideMm: 1.2, looseMm2: 0.6, looseMm: 0.3, along: 0.35, open: 0.3, creaseDeg: 18, flatDeg: 8,
+      pure: 20, mix: 12, mixMm: 1.05, owns: 0.05, tone: 9, shine: 12, tintMm: 3, tint: 8, readMm: 2.5, readShare: 0.1, off: 25, offShare: 0.12, dark: 0.5, bright: 1.2,
+      differs: 14, hangs: 0.2, bothSides: 0.3, tintMost: 30, shineMm2: 0.3, hostTimes: 3, pale: 0.3, rimMm: 0.8, leastMm2: 1, leastMm: 0.42, dots: 4, dotMm2: 0.5, dotMm: 0.25, shade: 18, shadeLight: 40, shadeMm: 1, shadeShare: 0.1, step: 0.35, same: 10, calmMm: 2,
+    },
+  },
   /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
    * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
@@ -824,6 +843,10 @@ export const modelingDefaults = {
   duplicateOffsetMm: 5,
   historyDepth: 200,
   autosaveDebounceMs: 1000,
+  /** How long the start waits for the folder on the owner's computer to say whether another device has a newer design. */
+  otherDeviceWaitMs: 1500,
+  /** How long that folder may take to answer when a design is deleted there. */
+  folderAnswerMs: 10_000,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
    * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding

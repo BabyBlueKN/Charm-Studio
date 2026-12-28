@@ -26,3 +26,26 @@ it('lists the last used first, and forgets a deleted one for good', async () => 
   expect(await l.keep(a, { cuts: [] }, { about: 'x' })).toBe(false);
   expect((await l.list()).map((c) => c.id)).toEqual([b]);
 });
+
+it('keeps the steps of two windows apart: the one that comes second gets a copy', async () => {
+  const l = library(), id = await l.add('a.glb', bytes(1, 2), 'Toy', { cuts: [] }), one = { rev: 0 }, two = { rev: (await l.open(id))!.rev };
+  expect(await l.keep(id, { cuts: [1] }, { about: '2 parts' }, one)).toBe(true);
+  // The same steps with their picture: nothing another window has to know of.
+  expect(await l.keep(id, { cuts: [1] }, { picture: 'data:x' }, one)).toBe(true);
+  expect(one).toEqual({ rev: 1 });
+  expect(await l.keep(id, { cuts: [2] }, { about: 'other' }, two)).toBe('changed');
+  expect(await l.open(id)).toMatchObject({ recipe: { cuts: [1] }, rev: 1, card: { about: '2 parts' } });
+  const copy = (await l.copy(id, { cuts: [2] }, { about: 'other' }))!;
+  expect(copy.name).toBe('Toy (2)');
+  expect(await l.open(copy.id)).toMatchObject({ fileName: 'a.glb', recipe: { cuts: [2] }, rev: 0, source: id, card: { about: 'other', bytes: 2 } });
+  expect((await l.copy(copy.id, null, {}))!.name).toBe('Toy (3)');
+  // Both windows made the same: no copy is needed.
+  expect(await l.keep(id, { cuts: [1] }, {}, two)).toBe(true);
+  expect(two).toEqual({ rev: 1 });
+  expect(await l.copy('gone', null, {})).toBeNull();
+});
+
+it('two windows that write in the same moment: only one is let through', async () => {
+  const l = library(), id = await l.add('a.glb', bytes(1), 'Toy', { cuts: [] });
+  expect((await Promise.all([l.keep(id, { cuts: [1] }, {}, { rev: 0 }), l.keep(id, { cuts: [2] }, {}, { rev: 0 })])).sort()).toEqual(['changed', true]);
+});
