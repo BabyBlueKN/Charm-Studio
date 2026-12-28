@@ -46,9 +46,6 @@
 .tool-end { display: grid; gap: 8px; padding: var(--sp-3); border-top: 1px solid var(--border); }
 .tool-panel .tool-end .btn-main { width: 100%; height: auto; min-height: 44px; font-size: var(--fs-md); }
 .tool-end .tool-finish { min-height: 40px; justify-content: center; }
-.tool-asks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.tool-asks p { grid-column: 1 / -1; margin: 0; font-size: var(--fs-md); }
-.tool-asks .btn { min-height: 40px; justify-content: center; }
 .tool-card { padding: 4px 6px 8px 10px; border-radius: var(--radius); background: var(--panel-2); }
 .tool-card.folded { padding-bottom: 4px; }
 .tool-card-head { display: flex; align-items: center; }

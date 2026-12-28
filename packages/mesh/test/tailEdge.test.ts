@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, findLimbs, footAbove, limbAtColour, limbLoop, loadEngine, neighboursOf, pegMesh, pegParts, smoothOutline, triangleArea, wayOffLoop, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
+import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutObject, edgeLoop, findLimbs, footAbove, limbAtColour, limbLoop, loadEngine, neighboursOf, pegMesh, pegParts, smoothOutline, triangleArea, wayOffLoop, wholeTail, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
 import { oneLoose, onePost } from './onePost';
 
 /** Distance fields, more than 0 inside. */
@@ -524,5 +524,21 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     oneLoose(pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs), 0.4);
     expect(joints).toHaveLength(1);
     expect(joints[0]!.pegs).toHaveLength(1);
+  }, 60_000);
+
+  it('is lit up with its root under the rim by one click, and comes off whole along its edge', () => {
+    const { mesh, paint } = rooted(engine), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tail = findLimbs(mesh, { ...D.limbs, front: [0, -1, 0] }).find((l) => l.kind === 'tail')!;
+    const edge = limbAtColour(mesh, paint, tail, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm, leastColourShare: D.limbEdge.tailColourShare }, near)!, on = wholeTail(mesh, paint, tail, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, near)!;
+    const area = (yes: (t: number) => boolean): number => { let a = 0; for (let t = 0; t < paint.length; t++) if (yes(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
+    // The root was left on the shell before: skin of the tail's colour, joined to it.
+    expect(area((t) => !!on[t] && !edge.triangles[t])).toBeGreaterThan(20);
+    for (let t = 0; t < paint.length; t++) if (on[t]) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !on[o] && edge.triangles[t] === 0) expect(paint[o]).not.toBe(paint[t]); }
+    const { parts } = cutObject(engine, mesh, on), piece = parts.filter((p) => p.chosen);
+    expect(piece).toHaveLength(1);
+    for (const p of parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
+  }, 90_000);
+  it('is left as it was where its colour goes on over the body', () => {
+    const { mesh, paint } = figure(engine, 0), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tail = findLimbs(mesh, D.limbs).find((l) => l.kind === 'tail')!, sizes = { ...D.limbEdge, outlineMm: D.partPlan.outlineMm };
+    expect(wholeTail(mesh, paint, tail, sizes, near)).toEqual(limbAtColour(mesh, paint, tail, { ...sizes, leastColourShare: sizes.tailColourShare }, near)!.triangles);
   }, 60_000);
 });

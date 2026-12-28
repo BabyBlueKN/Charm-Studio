@@ -153,3 +153,18 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 - A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
 - After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
 - The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
+
+## Quick preview (2026-12-27)
+
+The owner decided to have a rough split to look at and correct first, and the exact cut after it. As soon as the plan is there, the view shows its parts as pieces of their own, to be pulled apart with the slider and marked "Quick preview: edges, pegs and part count may still change".
+
+- A piece is the triangles of the model that the plan gives to that part, in their own colors (`packages/mesh/src/planPieces.ts`). Nothing is cut. The line between two parts is evened out by moving its points along the surface, for both sides at once, so neighbors always meet. No point moves further than `planPieces.mostMm`.
+- What lies open behind the line is closed by the skin with the least area over the edge, then stretched even. One skin serves both sides of a joint. An edge that ends where the model itself is open stays open: shown as it is, not guessed.
+- A correction makes only the pieces new that it touches. The preview is made in the model's worker and dropped when the plan goes or the model is closed.
+- "Cut it" starts the exact cut, which knows nothing of the preview. Each piece gives way to its exact part, with a count. Stop takes effect once the part being cut is done: the cutting library cannot be interrupted in the middle. Then the plan and its preview are there as before, and nothing is cut.
+- The cut is one operation (`operation` in `model.ts`). Until its last step nothing is stored. The parts from before wait in the worker (`holdParts`), because a new cut can give the names of undone parts to others: so Stop and a failure go back, with everything that could be redone. "Cut again" goes back by itself (`recutPlan`): the parts are as before, and the corrections wait under "Go over the parts". `gone()` is asked after every wait.
+- A click or a stroke on a piece carries the name of that piece, and only its own skin is looked at (`skinOfPiece`). A ray that meets the skin from behind came through a closing face: that is no place on the model.
+- A part that hangs together in several places is shown as several pieces (`id~2`). What is smaller than `planPieces.crumb` of the largest stays with it. The exact cut can still give a part more or less, and the view says so.
+- The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
+- Saving, the assembly sheet and the Print page refuse a preview and say why.
+- While a part is changed by dots or clicks, or with "See inside", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.

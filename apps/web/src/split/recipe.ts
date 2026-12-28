@@ -36,6 +36,8 @@ export interface ObjectStep {
   stand?: { way: Vec3; at: number };
   /** Of an area whose colour goes on beyond it, a belly and the strip under the tail: it ends at this plane, whose normal points out of it. From cleanup 12. */
   end?: Plane;
+  /** Clicked or drawn by hand: all of it comes off. It goes straight off only where that keeps nearly all of its skin (`pull.handWrong`), else along its own edge. Missing: as a part of a plan. */
+  whole?: true;
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
@@ -77,9 +79,9 @@ const PULL_CLEANUP = 16;
 /** The cleanup that a back that leans came with. */
 const SLANT_CLEANUP = 20;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; slant?: true; stand?: ObjectStep['stand']; end?: Plane } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; slant?: true; stand?: ObjectStep['stand']; end?: Plane; whole?: true } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.slant && { slant: true as const }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.slant && { slant: true as const }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: true }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -295,7 +297,19 @@ export type CutStep = (FreeStep | TouchStep | SculptStep | RejoinStep | Straight
    * in recipes from before 2026-12-21.
    */
   made?: number[];
+  /** After the last step of a plan that was cut: the number and the colour of each part there is then. Missing in recipes from before 2026-12-27, whose parts are numbered in the order they were made. */
+  looks?: PartLooks;
 };
+/** The numbers and colours of parts, by their names. `version`: how they are written, 1 since 2026-12-27. */
+export interface PartLooks { version: 1; parts: Record<string, { number: number; tint?: string }> }
+/** Numbers and colours as they were kept, or undefined when any of it cannot be understood: then the parts are numbered as they are made, as in older recipes. */
+function readLooks(raw: unknown): PartLooks | undefined {
+  const l = raw as PartLooks | null, rgb = /^rgb\(\d{1,3},\d{1,3},\d{1,3}\)$/;
+  if (l?.version !== 1 || !l.parts || typeof l.parts !== 'object' || Array.isArray(l.parts)) return undefined;
+  const all = Object.entries(l.parts);
+  if (!all.length || all.length > 10000 || !all.every(([, p]) => Number.isInteger(p?.number) && p.number > 0 && (p.tint === undefined || (typeof p.tint === 'string' && rgb.test(p.tint)))) || new Set(all.map(([, p]) => p.number)).size !== all.length) return undefined;
+  return { version: 1, parts: Object.fromEntries(all.map(([k, p]) => [k, { number: p.number, ...(p.tint && { tint: p.tint }) }])) };
+}
 /** The volumes of the parts a step made, as they are kept with it. */
 export const madeOf = (volumesMm3: readonly number[]): number[] => volumesMm3.map((v) => Math.round(v * 1e4) / 1e4);
 /** Whether a step made again gave the parts it gave when it was kept: as many, each of the same volume but for rounding. */
@@ -429,6 +443,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     // A plug came with cleanup 6, for the automatic connector; from cleanup 16 for a taper asked for as well.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
     && (c.slant === undefined || (c.slant === true && typeof c.object === 'string' && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= SLANT_CLEANUP))
+    && (c.whole === undefined || (c.whole === true && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= PULL_CLEANUP))
     && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup)
       && ((Math.abs(c.stand.way[2]) < 1e-6 && (c.cleanup as number) >= 6) || (c.stand.way[2] === -1 && (c.cleanup as number) >= ROW_CLEANUP))))
@@ -515,7 +530,9 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.loop.foot === undefined ? c.cleanup === undefined : Array.isArray(c.loop.foot) && c.loop.foot.length >= 4 && c.loop.foot.length <= FOOT_MOST && c.loop.foot.every(vec) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= FOOT_CLEANUP && (c.cleanup as number) <= CLEANUP);
   const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean' && (c.cleanup === undefined || c.cleanup === DRAWN_CLEANUP);
   const outline = (c: OutlineStep): boolean => {
-    const o = c.outline, { tiltsDeg: tilts, ...like } = outlineSizes();
+    const o = c.outline, { tiltsDeg: tilts, ...now } = outlineSizes(), { tidyMm: _, tidyShare: _1, untangleDeg: _2, ...before } = now;
+    // What takes small rings out of a line came on 2026-12-28: a cut kept before that has none of its sizes, and is made as it was.
+    const like = o?.sizes && (['tidyMm', 'tidyShare', 'untangleDeg'] as const).every((k) => o.sizes[k] === undefined) ? before : now;
     if (!o || typeof o !== 'object' || !Array.isArray(o.line) || o.line.length < 3 || o.line.length > OUTLINE_MOST || !o.line.every(three) || (o.way !== undefined && !way(o.way)) || (o.on !== 'part' && o.on !== 'body')) return false;
     if (o.shape !== null && !(!!o.shape && num(o.shape.heightMm, 0.1, 100) && num(o.shape.taperDeg, 0, 60) && num(o.shape.coverShare, 0.01, 1) && num(o.shape.gapMm, 0, 5))) return false;
     return alike(o.sizes, like) && Array.isArray(o.sizes.tiltsDeg) && o.sizes.tiltsDeg.length <= 4 * tilts.length && o.sizes.tiltsDeg.every((t) => num(t, 0, 89));
@@ -553,7 +570,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (r.checked !== undefined && r.checked !== 1) return null;
   // What a step made is only there to compare with: one that cannot be read is left out, as if the step had none, and the cuts stay.
   const sound = (made: unknown): boolean => Array.isArray(made) && made.length > 0 && made.length <= 10000 && made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
-  const plain = r.cuts.map((c) => {
+  const plain = r.cuts.map((kept) => {
+    const { looks: raw, ...bare } = kept, looks = readLooks(raw), c = ('looks' in kept ? { ...bare, ...(looks && { looks }) } : kept) as CutStep;
     if (!('made' in c) || sound(c.made)) return c;
     const { made: _bad, ...rest } = c;
     return rest as CutStep;

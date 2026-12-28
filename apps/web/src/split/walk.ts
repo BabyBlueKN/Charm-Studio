@@ -144,11 +144,11 @@ const here = (): { plan: PlanState; part: number } | null => {
 const open = (): boolean => !!planNow()?.walk && !planNow()!.edit;
 
 /** A click on the model; false when the parts are not gone over. */
-export function walkSpot(from: Vec3, way: Vec3): boolean {
+export function walkSpot(from: Vec3, way: Vec3, on?: string): boolean {
   if (!open()) return false;
   const w = here();
   if (!w || get().way !== 'click') return true;
-  void run(fixPlan({ kind: 'click', part: w.part, add: get().add, at: { from, way } })).then((made) => { if (made) set({ edge: null, click: made.click ? { ...made.click, from: w.plan.items } : null }); });
+  void run(fixPlan({ kind: 'click', part: w.part, add: get().add, at: { from, way }, ...(on && { on }) })).then((made) => { if (made) set({ edge: null, click: made.click ? { ...made.click, from: w.plan.items } : null }); });
   return true;
 }
 /** Another size of what was clicked last. */
@@ -159,13 +159,13 @@ export function sizeClick(size: number): void {
   set({ click: { ...click, size } });
   void run(fixPlan({ kind: 'click', part: itemAt({ ...w.plan, items: click.from }, w.plan.walk), add, at: { triangle: click.triangle }, size }, click.from, () => mine === sizing));
 }
-export function walkStroke(eye: Vec3, ways: Vec3[]): boolean {
+export function walkStroke(eye: Vec3, ways: Vec3[], on?: string): boolean {
   if (!open()) return false;
   const w = here(), { add, brushMm, settle } = get();
   // `waiting` changes also when nothing was painted, so that the stroke is taken off the model.
   if (!w) { set((s) => ({ waiting: s.waiting + 1 })); set((s) => ({ waiting: s.waiting - 1 })); return true; }
   set({ click: null, edge: null });
-  void run(fixPlan({ kind: 'brush', part: w.part, add, eye, ways, radiusMm: brushMm / 2, ...(settle && { settle: splitterDefaults.planFix.settle }) }));
+  void run(fixPlan({ kind: 'brush', part: w.part, add, eye, ways, radiusMm: brushMm / 2, ...(on && { on }), ...(settle && { settle: splitterDefaults.planFix.settle }) }));
   return true;
 }
 /** The whole edge out or in, from where it was before the slider was touched. While the slider goes only the newest place is worked out. */
