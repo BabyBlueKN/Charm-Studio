@@ -29,8 +29,8 @@ function Brim({ h, part = null }: { h: SettingsHost; part?: string | null }) {
   );
 }
 
-/** Layers, walls, filling, tops and hold. `parts`: those that can have settings of their own, when there are several. `more`: what else can be chosen for one of them. `figure`: rows for the parts of a figure, with what even gloss takes. */
-export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: string | null }; h: SettingsHost; parts: readonly { id: string; name: string; /** Something of `more` is chosen for it. */ chosen?: boolean }[]; more?: (part: string) => ReactNode }) {
+/** Layers, walls, filling, tops and hold. `parts`: those that can have settings of their own, when there are several. `more`: what else can be chosen for one of them. `figure`: rows for the parts of a figure, with what even gloss and layers that follow the shape take. */
+export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: string | null; follow: string | null }; h: SettingsHost; parts: readonly { id: string; name: string; /** Something of `more` is chosen for it. */ chosen?: boolean }[]; more?: (part: string) => ReactNode }) {
   const [chosen, setChosen] = useState(''), part = parts.find((p) => p.id === chosen);
   if (!h.base || !h.plan) return <p className="print-hint" role="status">Getting the settings of the profile…</p>;
   const { plan } = h, mine = plan.objects.filter((o) => h.base!.parts[o.id]), zones = mine.some((o) => o.ranges.some((r) => 'layer_height' in r.settings)), file = !!plan.fromFile, gloss = !!figure && glossCounts(h.process);
@@ -41,6 +41,7 @@ export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: st
         {!(file && zones) && <NumberRow h={h} k="layer_height" {...(zones && { label: 'Walls and base' })} />}
         {!file && zones && <NumberRow h={h} k="fine_layer_height" />}
         {!(file && zones) && <NumberRow h={h} k="initial_layer_print_height" />}
+        {figure && <SwitchRow h={h} k="follow_layers" note={figure.follow} />}
         <NumberRow h={h} k="initial_layer_speed" />
       </Group>
       <Group title="Walls and filling" testId="set-filling"><NumberRow h={h} k="wall_loops" /><Inside h={h} /></Group>
@@ -62,14 +63,17 @@ export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: st
   );
 }
 /** Under the choice of support, while Bambu Studio makes some. */
-export const SupportRows = ({ h }: { h: SettingsHost }) => (h.base && h.plan ? (
-  <>
+const SUPPORT_KEYS = ['support_on_build_plate_only', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers', 'support_interface_spacing'] as const;
+/** Closed: few need them. What was changed there is said on the outside. */
+export const SupportRows = ({ h }: { h: SettingsHost }) => { const n = SUPPORT_KEYS.filter((k) => h.own.all[k] !== undefined).length; return h.base && h.plan ? (
+  <details className="print-more" data-testid="support-more"><summary><span>More about support</span>{n > 0 && <small>{n} changed</small>}</summary>
     <ChoiceRow h={h} k="support_on_build_plate_only" />
     <NumberRow h={h} k="support_threshold_angle" />
     <NumberRow h={h} k="support_top_z_distance" />
     <NumberRow h={h} k="support_interface_top_layers" />
-  </>
-) : null);
+    <ChoiceRow h={h} k="support_interface_spacing" />
+  </details>
+) : null; };
 /** Where a plate has several colours. `tower`: whether Bambu Studio would make one, which it never does part by part. */
 export const ChangeRows = ({ h, tower }: { h: SettingsHost; tower: boolean }) => (h.base && h.plan ? <>{tower && <SwitchRow h={h} k="enable_prime_tower" />}<SwitchRow h={h} k="flush_into_infill" /></> : null);
 

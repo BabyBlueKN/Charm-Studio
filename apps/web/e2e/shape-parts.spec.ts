@@ -66,6 +66,11 @@ test('more or fewer parts at once by keyboard, one part split further, and what 
   await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(Number(await slider.getAttribute('max')));
   expect(await names(page)).toContain('My top');
   await shot(page, 'most');
+  // The whole way of the slider is one step to take back, and to do again.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await names(page)).length, { timeout: 20_000 }).toBe(first.length);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(Number(await slider.getAttribute('max')));
   // Back to the first number: the same list as before, but for the new name.
   await slider.fill(String(first.length + 1));
   await expect.poll(async () => (await names(page)).slice().sort().join(), { timeout: 20_000 }).toBe(first.map((n) => (n === 'Bodice' ? 'My top' : n)).sort().join());

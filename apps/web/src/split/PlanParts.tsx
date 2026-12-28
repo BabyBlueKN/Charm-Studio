@@ -24,7 +24,7 @@ export function PlanParts({ plan, blocked }: { plan: PlanState; blocked: boolean
       <div className="plan-further">
         <select value={at >= 0 || chosen === 'body' ? chosen : ''} disabled={blocked} aria-label="Split this part further" data-testid="plan-further-part" onChange={(e) => setChosen(e.target.value)}>
           <option value="">Split a part further…</option>
-          {items.map((i, k) => (i.on && i.object ? <option key={k} value={i.object}>{i.name || `Part ${k + 1}`}</option> : null))}
+          {items.map((i, k) => (i.on && i.object && !i.locked ? <option key={k} value={i.object}>{i.name || `Part ${k + 1}`}</option> : null))}
           <option value="body">The body</option>
         </select>
         <button type="button" className="btn" disabled={blocked || finding || (at < 0 && chosen !== 'body')} data-testid="plan-further" onClick={() => void splitPlanItem(at)}><Split aria-hidden /> Split</button>
