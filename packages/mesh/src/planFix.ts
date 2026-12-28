@@ -225,15 +225,15 @@ export function patchAt(near: Int32Array, owner: Int32Array, paint: Uint8Array |
   return on;
 }
 
-/** Skin this near to a line is told apart by the side of the line it lies on, mm; what lies further goes with it. */
-const BAND_MM = 1;
+/** `bandMm`: skin this near to a line is told apart by the side of the line it lies on; what lies further goes with it. `stepMm`: how close the line is looked at. */
+export interface LineSizes { bandMm: number; stepMm: number }
 /**
  * The area on one side of a closed line on the skin. With `was`, the area as it is now, the line is where a stretch of its edge goes to:
  * other edges of the area, a hole for an ear, stay as they are. Without it, the smaller of the two sides. Null where the line does not part the skin.
  */
-export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: readonly Vec3[], was: Uint8Array | null): Uint8Array | null {
+export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: readonly Vec3[], was: Uint8Array | null, { bandMm, stepMm }: LineSizes): Uint8Array | null {
   const n = mesh.indices.length / 3, side = new Int8Array(n), best = new Float32Array(n).fill(Infinity), its = new Int32Array(n).fill(-1), points: Vec3[] = [];
-  line.forEach((a, i) => { const b = line[(i + 1) % line.length]!, k = Math.max(1, Math.ceil(far(a, b) / 0.25)); for (let j = 0; j < k; j++) points.push([0, 1, 2].map((c) => a[c]! + (j / k) * (b[c]! - a[c]!)) as Vec3); });
+  line.forEach((a, i) => { const b = line[(i + 1) % line.length]!, k = Math.max(1, Math.ceil(far(a, b) / stepMm)); for (let j = 0; j < k; j++) points.push([0, 1, 2].map((c) => a[c]! + (j / k) * (b[c]! - a[c]!)) as Vec3); });
   if (points.length < 3) return null;
   const todo: number[] = [];
   const put = (t: number, i: number): void => {
@@ -252,7 +252,7 @@ export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: re
     const o = near[3 * todo[i]! + k]!;
     if (o < 0) continue;
     const near3 = Math.min(...[0, 1, 2].map((c) => { const j = its[todo[i]!]!; return far(corner(mesh, o, c), onStretch(corner(mesh, o, c), points[j]!, points[(j + 1) % points.length]!)); }));
-    if (near3 <= BAND_MM) put(o, its[todo[i]!]!);
+    if (near3 <= bandMm) put(o, its[todo[i]!]!);
   }
   for (let t = 0; t < n; t++) if (its[t]! >= 0) {
     // A little before and after the nearest place, so that a small bend in the line does not turn the side round.

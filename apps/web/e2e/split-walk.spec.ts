@@ -16,6 +16,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/walk-${name}.png` }); };
 const id = (page: Page, i: string) => page.getByTestId(i);
+const SIZE = /^(Too large: )?about \d+\.\d × \d+\.\d × \d+\.\d mm$/, box = (page: Page) => page.locator('.parts-canvas').getAttribute('data-sizes');
 async function doll(): Promise<Buffer> {
   const { mesh: { positions: p, indices: x }, rgb } = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3 }), v: string[] = [], f: string[] = [];
   x.forEach((c, i) => {
@@ -69,10 +70,15 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   const of = async (name: string) => (await items(page)).find((i) => i.name === name)!, hair = async () => (await of('Long hair')).object, was = await hair();
 
   // The edge out by a slider, back to nothing, and by one step of Undo.
+  const size = await id(page, 'walk-size').innerText();
+  expect(size).toMatch(SIZE);
   await id(page, 'walk-edge').fill('1');
   await id(page, 'walk-edge').press('Enter');
   await settled(page);
   const wide = await hair();
+  // The size is that of the skin it has now, also where the edge is not at its far ends.
+  const measured = (): Promise<string> => page.evaluate(async () => { const { askModel, plannedParts, useModel } = await import('/src/split/model.ts' as string), { sizeOf } = await import('/src/split/partSize.ts' as string), plan = useModel.getState().plan!, box = (await askModel((a: never) => (a as { planSizes(k: string, p: unknown): unknown }).planSizes(plan.part, plannedParts(plan.items))))[plan.items.findIndex((i: { id: string }) => i.id === plan.walk)]; return `about ${sizeOf(box).map((v: number) => v.toFixed(1)).join(' × ')} mm`; });
+  await expect.poll(async () => (await id(page, 'walk-size').innerText()) === (await measured())).toBe(true);
   expect(wide).not.toBe(was);
   await id(page, 'walk-edge').fill('0');
   await id(page, 'walk-edge').press('Enter');
@@ -116,7 +122,7 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await settled(page);
   if ((await page.getByTestId('model-problem').count()) === 0) {
     expect(await face()).not.toBe(faceWas);
-    const size = id(page, 'walk-size');
+    const size = id(page, 'walk-area');
     if (await size.isEnabled()) { await size.press('Home'); await settled(page); }
     await shot(page, 'click');
     await id(page, 'walk-undo').click();
@@ -189,10 +195,28 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
     const name = await row.locator('.plan-name').inputValue(), box = row.getByRole('checkbox').first();
     if ((await box.isEnabled()) && (await box.isChecked()) !== /sleeve|Hair$/.test(name)) await box.click();
   }
+  // Every part says how large it is before anything is cut, and the one pointed at has a box with its measures.
+  for (const row of await id(page, 'plan-item').all()) if (await row.locator('.plan-name').evaluate((e) => e.tagName === 'INPUT')) await expect(row.getByTestId('plan-size')).toHaveText(SIZE);
+  await id(page, 'plan-item').first().hover();
+  await expect.poll(() => box(page)).toMatch(/\d mm × .*\d mm/);
+  await shot(page, 'plan-sizes');
   await id(page, 'plan-cut').click();
   await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
   const parts = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string), s = useModel.getState(); return s.now.parts.map((p: { key: string; volumeMm3: number }) => [s.names[p.key] ?? '', p.key, p.volumeMm3]) as [string, string, number][]; }), was = await parts();
+  await expect(id(page, 'part-size')).toHaveCount(was.length);
+  await expect(id(page, 'part-size').first()).toHaveText(/^\d+\.\d × \d+\.\d × \d+\.\d mm$/);
+  await id(page, 'model-part').nth(1).click();
+  await expect.poll(() => box(page)).toBe((await id(page, 'part-size').nth(1).innerText()).replace(' mm', '').split(' × ').map((v) => `${v} mm`).join(' × '));
+  await shot(page, 'part-sizes');
+  // In a small window too, and with large text, neither the name nor the size is cut.
+  await page.setViewportSize({ width: 768, height: 800 });
+  for (const size of ['', '125%']) {
+    await page.evaluate((v) => { document.documentElement.style.fontSize = v; }, size);
+    await expect.poll(() => id(page, 'model-part').evaluateAll((rows) => rows.flatMap((r) => [r, ...r.querySelectorAll('span, small, bdi')]).filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => `${e.tagName} ${e.textContent} ${e.scrollWidth} in ${e.clientWidth}`))).toEqual([]);
+    await shot(page, `part-sizes-small${size.replace('%', '')}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await side(page, 'cut', 'model-auto');
   await id(page, 'walk-cut').click();
   await expect(id(page, 'walk')).toBeVisible();
@@ -219,5 +243,20 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await shot(page, 'recut-done');
   await page.locator('.parts-canvas').focus();
   await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
+  // Joined until nothing is left to go over, it says so, and that can be taken back.
+  await side(page, 'cut', 'model-auto');
+  await id(page, 'walk-cut').click();
+  await settled(page);
+  for (let k = 0; k < 3; k++) {
+    await id(page, 'walk-join').selectOption('body');
+    await settled(page);
+  }
+  await expect(id(page, 'walk-empty')).toBeVisible();
+  await shot(page, 'all-joined');
+  await id(page, 'walk-undo').click();
+  await settled(page);
+  await expect(id(page, 'walk-name')).toBeVisible();
+  await id(page, 'walk-leave').click();
   await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
 });

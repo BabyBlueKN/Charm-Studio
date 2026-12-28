@@ -24,6 +24,10 @@ it('lets nothing change a locked part, and none disappear', () => {
   expect(objects[1]).toBe(front);
   expect(maskOf(ball, objects[0]!).some((v, t) => v && maskOf(ball, front)[t])).toBe(false);
   expect(() => planFix(ball, [top, front], { kind: 'join', part: 0, to: 1 }, null, none, [1])).toThrow(/locked/);
+  // Nor may it be joined to another, or get the skin that a part over it gives back.
+  expect(() => planFix(ball, [top, front], { kind: 'join', part: 1, to: 0 }, null, none, [1])).toThrow(/locked/);
+  expect(() => planFix(ball, [front, wide], { kind: 'edge', part: 0, mm: -1 }, null, none, [1])).toThrow(/locked/);
+  expect(() => planFix(ball, [front, wide], { kind: 'join', part: 0, to: -1 }, null, none, [1])).toThrow(/locked/);
   expect(() => planFix(ball, [front, wide], { kind: 'edge', part: 0, mm: -20 }, null, none)).toThrow(/Nothing would be left/);
 });
 it('keeps locked parts to the letter when the rest is planned anew', () => {

@@ -1,5 +1,6 @@
 /** Corrections to the plan of Split it for me, as the model's worker makes them. Plain functions, so that they can be tested and timed without it. */
 import { brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { maskOf, near } from './planShape';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -55,7 +56,11 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
   const free = (area: Uint8Array): Uint8Array => (locked.length ? Uint8Array.from(area, (v, t) => (v && !locked.includes(owner[t]!) ? 1 : 0)) : area);
   /** What a locked part would get goes nowhere: it stays as it is. */
   const unlocked = <T extends readonly (Uint8Array | null)[]>(now: T): T => {
-    if (locked.some((i) => { const a = masks[i], b = now[i]; return !!a && !!b && !same(a, b); })) throw new Error('This would change a part that is locked. Unlock it first.');
+    if (locked.length) {
+      // What it has of the skin, not only what is said of it: something before it in the list that gives way leaves skin to it.
+      const is = ownersOf(now, n), lost = locked.some((i) => { const a = masks[i], b = now[i]; return !!a && (!b || !same(a, b)); });
+      if (lost || owner.some((o, t) => o !== is[t] && (locked.includes(o) || locked.includes(is[t]!)))) throw new Error('This would change a part that is locked. Unlock it first.');
+    }
     return now;
   };
   const moved = (area: Uint8Array, part: number, add: boolean): string[] => {
@@ -86,7 +91,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       if (!area.includes(1) && only) throw new Error(INSIDE);
       if (!area.includes(1)) return { objects: list };
       const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settled(painted, area, fix.part, fix.settle, fix.radiusMm) : painted;
-      left(now, fix.part);
+      left(unlocked(now), fix.part);
       return { objects: kept(now) };
     }
     case 'edge': {
@@ -104,14 +109,14 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       return { objects: kept(unlocked(now)) };
     }
     case 'line': {
-      const was = masks[fix.part], on = was && insideLine(mesh, beside, treeFor(mesh), fix.line, was);
+      const was = masks[fix.part], on = was && insideLine(mesh, beside, treeFor(mesh), fix.line, was, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line does not go round the part. Move the dots so that it does.');
       const more = giveTo(beside, masks, free(Uint8Array.from(on, (v, t) => (v && !was[t] ? 1 : 0))), fix.part), less = takeFrom(mesh, beside, more, Uint8Array.from(was, (v, t) => (v && !on[t] ? 1 : 0)), fix.part);
       left(unlocked(less), fix.part);
       return { objects: kept(less) };
     }
     case 'own': {
-      const on = insideLine(mesh, beside, treeFor(mesh), fix.line, null);
+      const on = insideLine(mesh, beside, treeFor(mesh), fix.line, null, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line goes round nothing that can be a part. Move the dots further apart.');
       // Before the first part it takes from, so that what it lies on keeps the skin under it.
       const first = owner.reduce((a, o, t) => (on[t] && o >= 0 && o < a ? o : a), objects.length), now = [...masks.slice(0, first), new Uint8Array(n), ...masks.slice(first)];

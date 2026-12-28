@@ -8,13 +8,26 @@ import { NumberField } from '../ui/NumberField';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
 import { quickShown } from './quick';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
+import { PlanSize } from './PlanSize';
+import { usePlanSizes } from './sizesView';
 import { Either } from './ToolFrame';
 
 export function WalkPanel({ tints }: { tints: readonly string[] }) {
   const plan = useModel((s) => s.plan)!, blocked = useModel((s) => !!s.busy), w = useWalk(), { edgeRangeMm, brushRangeMm, stepMm } = splitterDefaults.planFix;
-  const at = itemAt(plan, plan.walk), item = plan.items[at], stop = w.stops[w.at], doubt = stop?.id === plan.walk ? stop?.doubt : undefined, doubts = w.stops.filter((s) => s.doubt).length, head = useRef<HTMLDivElement>(null);
+  const at = itemAt(plan, plan.walk), item = plan.items[at], stop = w.stops[w.at], doubt = stop?.id === plan.walk ? stop?.doubt : undefined, doubts = w.stops.filter((s) => s.doubt).length, head = useRef<HTMLDivElement>(null), box = usePlanSizes((p) => p.boxes[plan.walk ?? '']);
   useEffect(() => { head.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
-  if (!item) return null;
+  const undo = <button type="button" className="icon-btn" title="Undo" aria-label="Undo the last correction" disabled={blocked || !(plan.back?.length || w.waiting)} data-testid="walk-undo" onClick={() => stepPlan('back')}><Undo2 aria-hidden /></button>, redo = <button type="button" className="icon-btn" title="Redo" aria-label="Redo the correction" disabled={blocked || !plan.forth?.length} data-testid="walk-redo" onClick={() => stepPlan('forth')}><Redo2 aria-hidden /></button>;
+  const cancel = plan.cut ? <button type="button" className="btn" disabled={blocked} data-testid="walk-leave" title="Leaves the cut parts as they were" onClick={dropPlan}>Cancel</button> : null;
+  // The last part was joined with the body: nothing is left to go over, but that can be taken back, or made so.
+  if (!item) return !plan.cut ? null : (
+    <div className="walk" data-testid="walk">
+      <p role="status" data-testid="walk-empty">Everything is one part now.</p>
+      <div className="walk-foot">
+        {undo}{redo}{cancel}
+        <button type="button" className="btn btn-primary" disabled={blocked || w.waiting > 0} data-testid="walk-recut" onClick={() => void cutAgain()}><Check aria-hidden /> Make it one part</button>
+      </div>
+    </div>
+  );
   const off = blocked || !!item.locked, others = plan.items.filter((i) => i.on && i.object && i.id !== item.id && !i.locked), name = partName(item);
   return (
     <div className="walk" data-testid="walk">
@@ -28,6 +41,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
         <input className="plan-name" value={item.name} disabled={blocked} aria-label="Name of this part" data-testid="walk-name" onChange={(e) => setPlanItem(at, { name: e.target.value })} />
         <button type="button" className="icon-btn" aria-pressed={!!item.locked} disabled={blocked} title={item.locked ? 'Locked: it stays exactly as it is' : 'Lock this part, so that it stays exactly as it is'} aria-label="Lock this part" data-testid="walk-lock" onClick={() => lockPlanItem(item.id, !item.locked)}>{item.locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}</button>
       </div>
+      {box && <p className="walk-size"><PlanSize box={box} testId="walk-size" /></p>}
       {doubt && (
         <div className="walk-doubt" data-testid="walk-doubt">
           <p><TriangleAlert aria-hidden /> {doubt.words}</p>
@@ -49,7 +63,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
         </>
       ) : (
         <label className="touch-area"><span>Area</span><small aria-hidden>Smaller</small>
-          <input type="range" className="cut-slider" min={0} max={Math.max(1, (w.click?.of ?? 1) - 1)} step={1} value={w.click?.size ?? 0} disabled={off || !w.click || w.click.of < 2} aria-label="How large the clicked area is" aria-valuetext={w.click ? `${w.click.size + 1} of ${w.click.of}` : 'Click on the model first'} data-testid="walk-size" onChange={(e) => sizeClick(Number(e.target.value))} />
+          <input type="range" className="cut-slider" min={0} max={Math.max(1, (w.click?.of ?? 1) - 1)} step={1} value={w.click?.size ?? 0} disabled={off || !w.click || w.click.of < 2} aria-label="How large the clicked area is" aria-valuetext={w.click ? `${w.click.size + 1} of ${w.click.of}` : 'Click on the model first'} data-testid="walk-area" onChange={(e) => sizeClick(Number(e.target.value))} />
           <small aria-hidden>Larger</small></label>
       )}
       <NumberField label="Edge" description="Moves the whole edge of this part out, or in with a minus." value={w.edge?.mm ?? 0} min={edgeRangeMm[0]} max={edgeRangeMm[1]} step={stepMm} slider={edgeRangeMm} disabled={off} testId="walk-edge" onSlide={slideEdge} onCommit={slideEdge} />
@@ -66,26 +80,32 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
         </select>
       </label>
       <div className="walk-foot">
-        <button type="button" className="icon-btn" title="Undo" aria-label="Undo the last correction" disabled={blocked || !plan.back?.length} data-testid="walk-undo" onClick={() => stepPlan('back')}><Undo2 aria-hidden /></button>
-        <button type="button" className="icon-btn" title="Redo" aria-label="Redo the correction" disabled={blocked || !plan.forth?.length} data-testid="walk-redo" onClick={() => stepPlan('forth')}><Redo2 aria-hidden /></button>
+        {undo}{redo}
         <HelpMark name="How do I put a part right?">{`The lit part is ${name}. Give and Take work by brush or by click on the model; drag beside the model, or with the right mouse button, to turn it. ${plan.cut ? 'Cut again cuts only what you changed; all other parts stay exactly as they are.' : 'Nothing is cut yet, and every correction can be undone.'}`}</HelpMark>
-        {plan.cut ? <button type="button" className="btn" disabled={blocked} data-testid="walk-leave" title="Leaves the cut parts as they were" onClick={dropPlan}>Cancel</button> : null}
-        {plan.cut ? <button type="button" className="btn btn-primary" disabled={blocked || w.waiting > 0} data-testid="walk-recut" title="Only what you changed is cut again" onClick={() => void cutAgain()}>{w.recut?.again ? <><Scissors aria-hidden /> Cut {w.recut.again} again</> : <><Check aria-hidden /> Done</>}</button> :
+        {cancel}
+        {plan.cut ? <button type="button" className="btn btn-primary" disabled={blocked || w.waiting > 0} data-testid="walk-recut" title="Only what you changed is cut again" onClick={() => void cutAgain()}>{w.recut && w.of === plan.items ? (w.recut.again ? <><Scissors aria-hidden /> Cut {w.recut.again} again</> : <><Check aria-hidden /> Done</>) : plan.back?.length ? <><Scissors aria-hidden /> Cut again</> : <><Check aria-hidden /> Done</>}</button> :
         <button type="button" className="btn btn-primary" disabled={blocked} data-testid="walk-done" onClick={closeWalk}><Check aria-hidden /> Done</button>}
       </div>
     </div>
   );
 }
 
+/** Close to one part, to put it right or to draw on it: then nothing else moves the view. */
+export const lookingClose = (): boolean => { const s = useModel.getState(); return !!(s.plan?.walk || s.dots); };
 /** What the walk needs of the 3D view: it turns to each part, and takes clicks or the brush. */
 export function useWalkView(view: RefObject<PartsView | null>): void {
   const id = useModel((s) => (s.plan?.edit ? undefined : s.plan?.walk)), part = useModel((s) => s.plan?.part), locked = useModel((s) => !!s.plan?.items.find((i) => i.id === s.plan!.walk)?.locked), { stops, at, way, add, brushMm, waiting, look, of } = useWalk(), on = !!id && !locked;
-  const doubt = stops[at]?.id === id ? stops[at]?.doubt : undefined, place = doubt?.key ?? id, known = !!look;
+  const doubt = stops[at]?.id === id ? stops[at]?.doubt : undefined, place = doubt?.key ?? id, known = !!look, apart = useModel((s) => !!quickShown(s)), drawn = useModel((s) => (s.dots?.plan?.index === -1 ? s.dots.plan.state.walk : undefined));
   useEffect(() => {
     if (!id || !part || !look || !of) return;
     const p = doubt ?? look.parts[of.findIndex((i) => i.id === id)];
     if (p) view.current?.showSpot(quickShown(useModel.getState()) ? `quick ${id}` : part, p.at, p.way, p.radiusMm);
-  }, [place, part, known]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
+  }, [place, part, known, apart]); // eslint-disable-line react-hooks/exhaustive-deps -- a correction leaves the view where it is
+  // A new part is drawn on the whole model: the view goes along to where the part looked at sits in it.
+  useEffect(() => {
+    const at = drawn && look?.parts[of?.findIndex((i) => i.id === drawn) ?? -1], whole = useModel.getState().dots?.plan?.state.part;
+    if (at && whole) view.current?.showSpot(whole, at.at, at.way, at.radiusMm);
+  }, [drawn]); // eslint-disable-line react-hooks/exhaustive-deps -- once, as it begins
   const clicks = on && way === 'click', brushes = on && way === 'brush';
   useEffect(() => {
     if (!clicks) return;

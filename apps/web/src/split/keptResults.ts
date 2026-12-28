@@ -75,7 +75,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   bandCut: { from: ([k]) => [k as string] },
   outlineCut: { from: ([k]) => [k as string] },
   base: { from: ([k]) => [k as string] },
-  rejoin: { from: ([k, whole, gaps]) => [k as string, whole as string, ...(gaps as string[][]).flat()] },
+  rejoin: { from: ([k, whole, gaps]) => [k as string, whole as string, ...(gaps as string[][]).flat()], whole: (r) => !!r.part },
   repair: { from: ([k, , , others]) => [k as string, ...(others as string[])] },
 };
 /**

@@ -10,7 +10,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 import { useShownTheme } from '../ui/theme';
-import {
+import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, WAYS, waysApart, type ModelPart,
@@ -24,7 +24,9 @@ import { ReadySection, useReadyShape } from './ReadySection';
 import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
-import { useWalkView } from './WalkPanel';
+import { PlanSize } from './PlanSize';
+import { useSizesView } from './sizesView';
+import { lookingClose, useWalkView } from './WalkPanel';
 import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
@@ -221,10 +223,10 @@ function View() {
   useEffect(() => view.current?.setLaid(laid), [laid]);
   const plates = laid?.plates.length ?? 0, seen = plates ? printer : null;
   useEffect(() => { if (useModel.getState().phase === 'open') view.current?.fit(true); }, [plates, seen]);
-  useEffect(() => { view.current?.setApart(apart); view.current?.fitAll(); }, [apart]);
+  useEffect(() => { view.current?.setApart(apart); if (!lookingClose()) view.current?.fitAll(); }, [apart]);
   // What is pulled apart stays in sight.
   const pieces = quick?.pieces;
-  useEffect(() => { if (pieces) view.current?.fitAll(); }, [pieces]);
+  useEffect(() => { if (pieces && !lookingClose()) view.current?.fitAll(); }, [pieces]);
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(quick ? quick.colours : byPart), [byPart, quick]);
   // See inside: not on the plates, where the parts lie apart and there is nothing to plan.
@@ -283,6 +285,7 @@ function View() {
   useToolView(view);
   useTouchView(view);
   useWalkView(view);
+  useSizesView(view, !!dots || !!plane || !!tool || touching || !!dividing || drawing || !!plan?.edit);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
@@ -656,7 +659,7 @@ function HollowSection() {
 }
 /** The parts, small, above every step: a click chooses one. */
 function PartsList() {
-  const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
+  const s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
   const { parts } = s.now, tints = partTints(parts);
   const list = useRef<HTMLUListElement>(null);
   // What is chosen is always in sight in it.
@@ -680,7 +683,7 @@ function PartsList() {
                 <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
                   <i style={{ background: tints.get(p.key) }} aria-hidden="true" />
                   <span>{name}</span>
-                  <small>{L.size([p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]], 0)}</small>
+                  <small><PlanSize box={finishedBox(s.joined?.now === s.now ? s.joined : null, p)} about={false} testId="part-size" /></small>
                   {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}
                 </button>
               )}

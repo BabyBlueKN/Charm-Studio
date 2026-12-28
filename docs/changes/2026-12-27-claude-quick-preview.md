@@ -6,6 +6,8 @@
 - Corrections in "Go over the parts" renew only the pieces they touch.
 - "Cut it" makes the exact parts. Each takes the place of its preview as soon as it is ready, with a count such as "4 of 12 parts ready".
 - Cutting a plan is one operation. Stop, a failure or closing the page during it leaves the plan and the model as they were: nothing is stored on the way, and what could be redone before still can. Stop is asked after every step of the cut. Before, the parts cut so far stayed or were stored, and the plan was gone.
+- While one part is gone over or drawn on, the view stays close to it, also when its preview is renewed or put together.
+- What is cut again keeps the colours of its plan, so that no two parts get the same one.
 - Corrections on pieces that are pulled apart reach the surface that is seen, also where another part stood before it. On a closing face the app says that this is the inside of the part.
 - A part that comes as several pieces is shown as several. The note says that the number of parts is not final either.
 - The preview has the colours of the plan without touching the switch Colour by part, and the slider goes back to where it was when the plan is closed.

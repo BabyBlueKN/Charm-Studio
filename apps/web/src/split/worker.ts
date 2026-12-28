@@ -11,6 +11,7 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
+import { sumOf } from '@charm-studio/persistence/results';
 import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
 import { loopTried, toolDesk } from './toolDesk';
@@ -35,7 +36,8 @@ import { fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
-import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
 export interface Opened {
@@ -1505,10 +1507,11 @@ const api = {
   },
 
   /** The body as it was before the cuts that change, for them to be made again (`rejoin.ts`). It is called as a part made of `key`. */
-  async rejoin(key: string, whole: string, gaps: string[][]): Promise<{ part: PartData }> {
-    const engine = await ready();
+  async rejoin(key: string, whole: string, gaps: string[][], sizes: RejoinSizes): Promise<{ part: PartData | null; why?: 'loose' | 'unsound' }> {
+    const engine = await ready(), r = rejoin(engine, part(whole), gaps.map(([before, ...left]) => ({ before: part(before!), left: left.map(part) })), sizes);
+    if (!r.mesh) return { part: null, why: r.why };
     dropCutter();
-    parts.set(`${key}.1`, rejoin(engine, part(whole), gaps.map(([before, ...left]) => ({ before: part(before!), left: left.map(part) }))));
+    parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d }, buffersOf(d));
   },
@@ -1516,6 +1519,11 @@ const api = {
   /** How many bytes the cutting library holds now: it only gets less when a large one is let go after a step (`restEngine.ts`). */
   async memory(): Promise<number> {
     return engineBytes(await ready());
+  },
+
+  /** A print of each part as it is saved, with its holes and pegs: the same only for the very same shape. */
+  prints(keys: string[]): Record<string, string> {
+    return Object.fromEntries(keys.map((k) => { const { positions, indices } = pegged?.parts.get(k) ?? part(k); return [k, sumOf([positions, indices])]; }));
   },
 
   forget(keys: string[]): void {
@@ -1985,6 +1993,8 @@ const api = {
     const mesh = part(key), { bits, thinMm } = splitterDefaults.planFix;
     return planLook(mesh, objects, await paintOn(mesh), { ...bits, thinMm });
   },
+  /** How large each part of the plan is, by its skin. */
+  planSizes: (key: string, parts: { object: string; on: boolean }[]): (Box | null)[] => skinBoxes(part(key), parts),
   /** Gets ready what the first click needs, some seconds on a large model. */
   async planReady(key: string): Promise<void> { await objectsOf(key); await paintOn(part(key)); },
   /** The dots on an edge of a part of the plan that is an area, the longest edge first, and how many edges it has. */

@@ -1,5 +1,6 @@
 /** After a plan was cut: one part is put right on the plan, and only that is cut again. The app's own code and the model worker's, run here. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ballObj } from './testBall';
 import type { ModelWorkerApi, PartData } from './worker';
 
 const made = vi.hoisted(() => ({ api: null as unknown, said: [] as string[] }));
@@ -11,33 +12,9 @@ const { cutPlan, cutPlanOf, dropPlan, fixPlan, modelLibrary, planParts, recutPla
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
-type D3 = readonly [number, number, number];
 beforeEach(() => { vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined }); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-/** A blue ball of 30 mm with four knobs of other colours that stick out: a head, two arms and a tail. */
-const way = (x: number, y: number, z: number): D3 => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
-/** None on the middle, and no two that mirror one another: those would be taken for a left and a right half. */
-const KNOBS: readonly { at: D3; colour: string }[] = [{ at: way(0.5, 0.1, 1), colour: '0.9 0.1 0.1' }, { at: way(1, 0.5, -0.1), colour: '0.1 0.7 0.2' }, { at: way(-1, -0.2, 0.3), colour: '0.9 0.8 0.1' }, { at: way(0.4, -1, 0.1), colour: '0.9 0.4 0.9' }];
-function ballObj(): ArrayBuffer {
-  const rows = 60, cols = 120, at: { p: string; colour: string }[] = [], v: string[] = [], f: string[] = [];
-  const far = (d: D3): { l: number; colour: string } => KNOBS.reduce((r, k) => {
-    const to = d[0] * k.at[0] + d[1] * k.at[1] + d[2] * k.at[2], inside = 28 * 28 * (to * to - 1) + 100, l = inside > 0 && to > 0 ? 28 * to + Math.sqrt(inside) : 0;
-    return l > r.l ? { l, colour: k.colour } : r;
-  }, { l: 30, colour: '0.1 0.2 0.8' });
-  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) {
-    const a = (Math.PI * i) / rows, b = (2 * Math.PI * j) / cols, d = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)] as const, { l, colour } = far(d);
-    at.push({ p: d.map((c) => (l * c).toFixed(4)).join(' '), colour });
-  }
-  // One colour for each triangle.
-  const face = (a: number, b: number, c: number): void => { for (const k of [a, b, c]) v.push(`v ${at[k]!.p} ${at[a]!.colour}`); f.push(`f ${v.length - 2} ${v.length - 1} ${v.length}`); };
-  const id = (i: number, j: number): number => (i === 0 ? 0 : i === rows ? rows * cols : i * cols + (j % cols));
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    if (i > 0) face(id(i, j), id(i + 1, j), id(i, j + 1));
-    if (i < rows - 1) face(id(i, j + 1), id(i + 1, j), id(i + 1, j + 1));
-  }
-  return new TextEncoder().encode([...v, ...f].join('\n')).buffer as ArrayBuffer;
-}
 const seen = new Map<string, PartData>();
 const corners = (key: string): string => { const { positions, indices } = seen.get(key)!.picture; return Array.from(indices, (i) => positions.subarray(3 * i, 3 * i + 3).join()).join(' '); };
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key);
@@ -135,7 +112,7 @@ it('cuts only the changed part again, keeps the others to the last corner, and U
   for (const c of kept!.cuts) {
     if ('object' in c) (await api.cutOut(c.part, c.object, null, undefined, cleanAsk(c), false, undefined, seamsOf(c))).parts.forEach(there);
     else if ('smooth' in c) there((await api.smooth(c.part, c.smooth.spots, c.smooth.keepColours, c.smooth.area, c.smooth.triangles)).part);
-    else if ('rejoin' in c) there((await api.rejoin(c.part, c.rejoin.whole, c.rejoin.gaps)).part);
+    else if ('rejoin' in c) there((await api.rejoin(c.part, c.rejoin.whole, c.rejoin.gaps, c.rejoin.sizes)).part!);
     else throw new Error('another kind of step');
   }
   for (const k of last) expect(corners(k), k).toBe(looks.get(k));
@@ -163,14 +140,17 @@ it('Stop leaves the plan and its quick preview, and nothing cut; stopped while c
   let off = stopSoon();
   await recutPlan();
   off();
+  // The parts are there as before, and the corrections wait: they come when the parts are gone over again.
+  expect(s().plan).toBeNull();
+  expect(keys()).toEqual(was);
+  reopenPlan();
   expect(s().plan).toMatchObject({ cut: true, items: fixed });
   dropPlan();
   expect(keys()).toEqual(was);
 
-  // The same plan cut from the start.
-  reopenPlan();
-  const plan = { ...s().plan!, cut: undefined }, whole = [plan.part];
-  useModel.setState({ plan });
+  // The same plan cut from the start: as it was before it was cut at all.
+  const { before, plan: old } = cutPlanOf(s())!, plan = { ...old }, whole = [plan.part];
+  useModel.setState({ now: before, past: [], future: [], names: {}, joined: null, selected: plan.part, plan });
   await quickReady();
   const shown = pieces();
   expect(shown).toEqual([...plan.items.filter((i) => i.on && i.object).map((i) => i.id), 'body'].sort());
