@@ -134,9 +134,10 @@ export function keepState(at: KeptState, project: Project, /** It leaves the scr
   const next = queue.then(async () => {
     // A copied tab that did not change has no entry: nothing to do while the original's is still the same.
     if (!leaving || !at.link?.copy) return;
-    // Nor when the original's was deleted: that was meant for all of it that nobody changed.
+    // Nor when the original's was deleted: that was meant for all of it that nobody changed. Looked at last, so that a deletion between the two is seen.
+    const there = leaving === 'aside' ? null : await entryWith(project).catch(() => null);
     if ((leaving === 'aside' || at.safe === project) && await designs.originalGone(at.link).catch(() => false)) at.safe = project;
-    else if (leaving === 'aside' || !(await entryWith(project).catch(() => null))) at.safe = null;
+    else if (!there) at.safe = null;
   }).then(() => keepNow(at, project, { results, meshes }, quiet));
   queue = next;
   return next;

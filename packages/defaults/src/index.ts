@@ -834,8 +834,6 @@ export const modelingDefaults = {
   otherDeviceWaitMs: 1500,
   /** How long that folder may be silent before a question to it is given up. */
   folderAnswerMs: 10_000,
-  /** The slowest way there that is still waited for, characters for each ms: about 100 kB a second. NOT MEASURED on a phone here. */
-  folderSlowestPerMs: 100,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
    * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding

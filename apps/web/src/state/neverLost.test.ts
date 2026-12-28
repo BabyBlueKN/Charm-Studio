@@ -10,6 +10,7 @@ import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
 import { IDBDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseProject, type Project } from '@charm-studio/document';
+import { SentByFetch } from './sharedAsk.testing';
 
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() {} whenIdle() { return Promise.resolve(true); } } }));
 
@@ -48,7 +49,7 @@ class Locks {
     for (const [name, by] of [...this.held]) if (by === p) this.free(name);
   }
 }
-interface Device { phone: boolean; locks: Locks; idb: IDBFactory; box: Box; /** Nothing goes into the database; nor into the small store. */ full: boolean; boxFull: boolean; net: 'on' | 'slow' | 'stuck' | 'silent' | 'off' }
+interface Device { phone: boolean; locks: Locks; idb: IDBFactory; box: Box; /** Nothing goes into the database; nor into the small store. */ full: boolean; boxFull: boolean; net: 'on' | 'slow' | 'late' | 'stuck' | 'silent' | 'off' }
 interface Page { /** Ends just before this write to anything that is stored. */ writes?: number; busy?: Set<IDBTransaction>; device: Device; session: Box; /** The page is gone: its code can do nothing any more. */ dead: boolean }
 const here = new AsyncLocalStorage<Page>();
 /** What still fails in a page that is gone is nobody's. Everything else that nobody handles fails the test as ever. */
@@ -134,8 +135,11 @@ beforeEach(() => {
     if (net === 'silent' && init?.body) await new Promise(() => undefined);
     if (init?.body) writing();
     const { status, json } = folder.answer(path, init?.body);
+    // Answered, and long on its way.
+    if (net === 'late') await new Promise<void>((done) => { setTimeout(done, 4000); });
     return { ok: status === 200, status, json: () => Promise.resolve(structuredClone(json)) };
   });
+  vi.stubGlobal('XMLHttpRequest', SentByFetch);
   vi.stubGlobal('navigator', { get locks() { return page().device.locks; } });
   vi.stubGlobal('window', globalThis);
   for (const f of ['addEventListener', 'removeEventListener']) vi.stubGlobal(f, () => undefined);
@@ -680,6 +684,26 @@ describe('what the last review found', () => {
     expect(phone.said.join()).toContain('cannot be reached now');
     expect(on(phone)).toBe('');
   });
+  it('a design that another window deleted while it was on its way here does not come back', async () => {
+    const { pc, w, other, card } = await both();
+    await leave(w, false);
+    // This device has it only in the folder, and one window asks for it.
+    const late = await open(device(true)), beside = await open(late.device, new Box());
+    late.device.net = 'late';
+    const opening = as(late, () => late.code.actions.openDesign(card.id));
+    await pass(1000);
+    late.device.net = 'on';
+    await done(as(beside, () => beside.code.actions.openDesign(card.id)));
+    as(beside, () => { beside.code.tabs.roomForDesign(); beside.code.tabs.loadEmpty(); });
+    await done(as(beside, () => beside.code.sharing.deleteDesign(card)));
+    expect([folder.all.size, await inMyDesigns(late.device)]).toEqual([0, []]);
+    await done(opening);
+    await pass(6000);
+    expect([on(late), folder.all.size, await inMyDesigns(late.device)]).toEqual(['', 0, []]);
+    expect(late.said.join()).toContain('not here any more');
+    for (const x of [other, late, beside]) end(x);
+    expect(pc.phone).toBe(false);
+  });
   it('a folder that takes a design and never answers does not keep the other windows from copying theirs', async () => {
     const { pc, w } = await both();
     pc.net = 'silent';
@@ -860,6 +884,20 @@ describe('a copied browser tab', () => {
     await pass(6000);
     expect(await inMyDesigns(pc)).toEqual(changed ? [its] : []);
     expect(folder.all.size).toBe(changed ? 1 : 0);
+  });
+  it('does not bring it back either when it is deleted in the moment this tab closes', async () => {
+    const { pc, w, copy } = await two(), other = await open(pc, new Box()), [card] = await as(other, () => other.code.sharing.allDesigns()), lib = copy.code.designs.designs;
+    await leave(w, false);
+    // Each look into My designs is followed by the deletion.
+    let gone: Promise<void> | null = null;
+    for (const look of ['originalGone', 'list'] as const) {
+      const real = lib[look].bind(lib) as (...a: unknown[]) => Promise<unknown>;
+      (lib as unknown as Record<string, unknown>)[look] = async (...a: unknown[]) => { const r = await real(...a); if (look === 'originalGone' || a.length) await (gone ??= as(other, () => other.code.sharing.deleteDesign(card!))); return r; };
+    }
+    await done(as(copy, () => copy.code.tabs.closeTab(copy.code.tabs.useTabs.getState().active)));
+    await done(gone!);
+    await pass(6000);
+    expect(await inMyDesigns(pc)).toEqual([]);
   });
   it('does not keep the original from what another device did since', async () => {
     const { pc, w, copy } = await two();

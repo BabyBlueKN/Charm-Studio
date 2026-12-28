@@ -173,7 +173,13 @@ async function bring(id: string): Promise<void> {
   if (here && (here.version !== here.copied || (folder?.get(id)?.version ?? here.version) === here.version)) return;
   try {
     const got = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`);
-    if (got.card.id === id) await designs.take(got.card, got.design, here?.version ?? null);
+    if (got.card.id !== id) return;
+    await designs.take(got.card, got.design, here?.version ?? null);
+    // It was not here, so nothing here tells whether another window got it and deleted it meanwhile. First what is still to be told, then the folder:
+    // a deletion that comes after this look finds the design here and takes it away itself.
+    if (here) return;
+    const going = leaving()[id] !== undefined, there = await look().catch(() => null);
+    if (going || (there && !there.has(id))) await designs.removeCopied(id);
   } catch (e) {
     // The earlier copy that is here opens. Changes to it are kept beside the newer one.
     if (here) return;

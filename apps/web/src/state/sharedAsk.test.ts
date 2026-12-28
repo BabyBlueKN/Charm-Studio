@@ -1,6 +1,6 @@
 /** No question to the folder on the computer waits for ever, and one that is only slow is not given up. */
 import { modelingDefaults } from '@charm-studio/defaults';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ask } from './sharedAsk';
 
 const LONG = modelingDefaults.folderAnswerMs;
@@ -32,9 +32,47 @@ it('a large design that comes slowly is waited for as long as more of it comes',
   expect(await end).toEqual({ a: '\u00e9x' });
   expect(signal?.aborted).toBe(false);
 });
-it('a large design has the time to go there', async () => {
-  answers(() => new Promise((go) => { setTimeout(() => go(new Response('{"ok":1}')), 3 * LONG); }));
-  const end = ask('/save', { design: 'x'.repeat(4 * LONG * modelingDefaults.folderSlowestPerMs) });
-  await vi.advanceTimersByTimeAsync(4 * LONG);
-  expect(await end).toEqual({ ok: 1 });
+describe('sending a large design', () => {
+  /** A connection that takes the next piece every so often, `pieces` times, and then answers or not. */
+  const line = (pieces: number, everyMs: number, answer: { status: number; text: string; url?: string } | null): { aborted: boolean } => {
+    const seen = { aborted: false };
+    vi.stubGlobal('XMLHttpRequest', class {
+      status = 0; responseText = ''; responseURL = ''; upload: { onprogress?: () => void } = {}; onload?: () => void;
+      open(): void { /* nothing goes anywhere */ }
+      setRequestHeader(): void { /* not looked at */ }
+      abort(): void { seen.aborted = true; }
+      send(): void {
+        const next = (left: number): void => {
+          if (left) return void setTimeout(() => { this.upload.onprogress?.(); next(left - 1); }, everyMs);
+          if (answer) setTimeout(() => { Object.assign(this, { status: answer.status, responseText: answer.text, responseURL: answer.url ?? '' }); this.onload?.(); }, everyMs);
+        };
+        next(pieces);
+      }
+    });
+    return seen;
+  };
+  const design = { design: 'x'.repeat(4_000_000) };
+  it('goes on as long as more of it goes, however slowly', async () => {
+    const seen = line(40, 0.8 * LONG, { status: 200, text: '{"ok":1}' }), end = ask('/save', design);
+    end.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(40 * LONG);
+    expect([await end, seen.aborted]).toEqual([{ ok: 1 }, false]);
+  });
+  it.each([['at once', 0], ['half way', 3]])('ends after 10 seconds when it stops %s, whatever its size', async (_, pieces) => {
+    const seen = line(pieces, 100, null), end = ask('/save', design).then(() => 'answered', () => 'given up');
+    await vi.advanceTimersByTimeAsync(pieces * 100 + LONG - 50);
+    expect([await Promise.race([end, Promise.resolve('waits')]), seen.aborted]).toEqual(['waits', false]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect([await Promise.race([end, Promise.resolve('waits')]), seen.aborted]).toEqual(['given up', true]);
+  });
+  it('says what the folder refused, and takes no answer from another address', async () => {
+    line(0, 1, { status: 409, text: '{}' });
+    let end = ask('/save', design).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await end).toMatchObject({ code: 409 });
+    line(0, 1, { status: 200, text: '{}', url: 'http://localhost/sign-in' });
+    end = ask('/save', design).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await end).toBeInstanceOf(Error);
+  });
 });
