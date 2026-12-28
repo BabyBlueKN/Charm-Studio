@@ -82,7 +82,7 @@ it('has the same room both ways it can be held, also where support that was to t
   const key = LOW, joined = await print(false);
   expect(run.gave).toEqual([`${key} joined`]);
   // Every joint is either made or counted, and what is counted is said.
-  const all = { made: 1, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0, takenMm3: expect.any(Number) as number };
+  const all = { made: 1, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0, plate: 0, takenMm3: expect.any(Number) as number };
   expect(rooms).toEqual(all);
   const touching = await print(true);
   expect(run.gave).toEqual([key]);
