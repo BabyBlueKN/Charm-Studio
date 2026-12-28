@@ -231,6 +231,8 @@ let readPicture: { width: number; height: number; data: Uint8ClampedArray } | nu
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
+/** The parts as they were while they are made again at another size, until all of them are (`shelve`). */
+let shelf: { parts: Map<string, Mesh>; placed: TriMesh | null; found: typeof found } | null = null;
 /** The check before printing in mm, for the nozzle the projects are made for. */
 function checkSizes(): PartsCheckSizes {
   const { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
@@ -696,8 +698,8 @@ function plugSizes(cleanup: number, by?: { share: number; deepMm: number }): Plu
  * small, does not lie in the surface or has no room behind it: then it is cut along its own edge as before. `entire`: along all that is seen of
  * it from in front (`InlaySizes.whole`), an eye with its lashes, or not at all.
  */
-function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, end?: Plane, entire = false, grow = 1, deep: false | 'flat' | 'need' | 'front' = false): (InlayCut & { clean: PartClean }) | null {
-  const D = splitterDefaults, small = smallOn(mesh, on), sizes = { ...D.inlay, depthsMm: D.inlay.depthsMm.map((d) => d * grow), gapMm, ledgeMm: D.clean.sizes.ledgeMm, ...(entire && { whole: D.wholeMark.outline }), ...(deep && { deep: { ...D.deepInlay, ...(deep !== 'flat' && { lean: { ...D.leanBack, by: deep } }), ...(gapMm !== D.pegs.gapMm && { gapMm }) } }) }, mostAstray = D.inlayAstray;
+function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, end?: Plane, entire = false, grow = 1, deep: false | 'flat' | 'lean' = false): (InlayCut & { clean: PartClean }) | null {
+  const D = splitterDefaults, small = smallOn(mesh, on), sizes = { ...D.inlay, depthsMm: D.inlay.depthsMm.map((d) => d * grow), gapMm, ledgeMm: D.clean.sizes.ledgeMm, ...(entire && { whole: D.wholeMark.outline }), ...(deep && { deep: { ...D.deepInlay, ...(deep === 'lean' && { lean: D.leanBack }), ...(gapMm !== D.pegs.gapMm && { gapMm }) } }) }, mostAstray = D.inlayAstray;
   const seated = (cut: InlayCut): InlayCut & { clean: PartClean } => {
     const down = (cut.deep?.up ?? cut.way).map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share, ...(cut.deep && { holeMm: cut.depthMm + D.deepInlay.endGapMm, flat: 'deep' as const, ...(cut.deep.short && { short: true }), ...(cut.deep.leanDeg && { leanDeg: cut.deep.leanDeg }) }) };
     // The walls of a deep back go in by steps far finer than a layer: the way-up estimate counts them, a printer does not.
@@ -981,6 +983,23 @@ const api = {
     return Comlink.transfer(d, buffersOf(d));
   },
 
+  /** Sets the parts aside before they are made again at another size. */
+  shelve(): void {
+    shelf = { parts: new Map(parts), placed, found };
+  },
+  /** Ends that: `back` puts them in place of what was made since, exactly as they were. */
+  unshelve(back: boolean): void {
+    if (back && shelf) {
+      dropCutter();
+      objects = null;
+      touchPaint = null;
+      parts.clear();
+      for (const [k, m] of shelf.parts) parts.set(k, m);
+      ({ placed, found } = shelf);
+    }
+    shelf = null;
+  },
+
   async check(): Promise<Health> {
     const mesh = part('0'), h = checkMesh(await ready(), mesh);
     checked.set(mesh, h);
@@ -1127,9 +1146,9 @@ const api = {
     const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, mark ? { ...splitterDefaults.evenSeam, ...splitterDefaults.wholeMark.line } : undefined) : null;
     // The connectors of a large part grow with it.
     const grow = straight && flatsIn(clean.cleanup) ? growth(coverOf({ mesh, on: chosen() }, null).acrossMm, splitterDefaults.heldBy) : 1;
-    // From cleanup 20 that back leans when asked to, or where it would need support otherwise.
+    // From cleanup 20 that back leans when asked to, and only then.
     // From cleanup 19 with a deep flat back, on which it prints with nothing beginning in the air; not where its plug was set by hand.
-    const deep = !!clean && flatsIn(clean.cleanup) && !clean.plug && (!leansIn(clean.cleanup) ? 'flat' : clean.slant ? 'front' : 'need');
+    const deep = !!clean && flatsIn(clean.cleanup) && !clean.plug && (leansIn(clean.cleanup) && clean.slant ? 'lean' : 'flat');
     const cutIn = seats && inlaysIn(clean.cleanup) ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true, 1, deep)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end, false, grow, deep) : null;
     // An eye keeps its own seat. Anything else that is small gets a flat back, where that prints better: also a flower whose colour ends where
     // an eye's would, for which there is no such seat.

@@ -441,8 +441,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && !again && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
-      // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds.
-      if (layout >= SIZED_FROM && !over && !options.kind && !options.shape && size?.flat) {
+      // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds. Also where one was
+      // chosen by hand, perhaps when the part was larger; a taper asked for is the shape of the cut itself, and no peg.
+      if (layout >= SIZED_FROM && size?.flat && (over?.mode ?? options.kind) !== 'taper') {
         unite(tied, a, b);
         return { ...joint, why: 'small', ...(main.flat > SNUG_FLAT && { prints: 'flat' as const }) };
       }

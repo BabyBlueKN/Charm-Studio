@@ -25,15 +25,15 @@ export interface DeepSizes {
   edgeShare: number;
   /** More than this of its layers hanging out past 45 degrees needs support, mm2. */
   hangsMm2?: number;
-  /** Its back may lean (cleanup 20): by itself only where the flat one would need support, or as far as the seen face gains by it. */
-  lean?: LeanSizes & { by: 'need' | 'front' };
+  /** Its back leans (cleanup 20), as far as the seen face gains by it: only when that is asked for. */
+  lean?: LeanSizes;
 }
 export interface LeanSizes {
   /** Tried from the first to the last, towards so many ways round. */
   degs: readonly number[]; ways: number;
   /** A place of the seen face that lies less than this off flat shows its layers as steps. */
   flatDeg: number;
-  /** It stands on at least this share of what a flat back would give, and gains at least so much of the seen face when it is for that. */
+  /** It stands on at least this share of what a flat back would give, and gains at least so much of the seen face. */
   footShare: number; gainShare: number;
 }
 
@@ -126,9 +126,9 @@ export function* leansOf(long: Manifold, edge: readonly (readonly [number, numbe
     return { deg, up, at: Math.min(along.reduce((m, v) => Math.min(m, v), Infinity) + up[2] * high, along.reduce((m, v) => Math.max(m, v), -Infinity) + up[2] * floor), flatShare: flatOn(up), flatBefore };
   }));
   // For the face: the one that leaves least of it nearly flat; of two that are as good the smaller lean.
-  tries.sort((a, b) => (s.by === 'need' ? a.deg - b.deg || a.flatShare - b.flatShare : a.flatShare - b.flatShare || a.deg - b.deg));
+  tries.sort((a, b) => a.flatShare - b.flatShare || a.deg - b.deg);
   for (const lean of tries) {
-    if (s.by === 'front' && lean.flatShare > flatBefore - s.gainShare) return;
+    if (lean.flatShare > flatBefore - s.gainShare) return;
     const part = standing(own(long.trimByPlane(lean.up, lean.at)), lean.up, own), low = part.boundingBox().min[2];
     if (keep(part.slice(low + 0.1)).area() < s.footShare * footMm2 || startsInAir(part, keep).length) continue;
     const hangsMm2 = hangsOut(part, keep);
