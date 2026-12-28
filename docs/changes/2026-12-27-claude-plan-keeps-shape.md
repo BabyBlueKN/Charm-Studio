@@ -8,6 +8,7 @@
 - Splits and models made ready that were saved before are made again without the limit, as they were: the limit is kept with each new step.
 - Smoothing a spot by hand has no limit, as there the person marks a bump that should go.
 - Known: the search for rough places also takes real folds with large triangles for roughness. They now stay; the search itself is not changed.
+- Going over the parts: after a correction, a figure that keeps its own skin was cut again from the start, and a connector chosen by hand was lost. The check before the parts are joined counted 9.8 mm2 of skin too many, as a cut had marked skin of the model as a face of its own. Skin is now counted by where it lies (`rejoin.ts`); the limits are the same.
 
 ## Test results
 
@@ -15,6 +16,4 @@
 
 - New `apps/web/src/split/evenOut.test.ts`, 10 tests: five balls with knobs keep their width to 0.15 mm (without the limit the skin moves by more than 4 mm); plates that are rough by 0.12, 0.25 and 0.5 mm are still made smooth; the distance is measured both ways; the worker keeps the knobs, and a step without the limit still runs without it.
 - Private figures, the smoothing step only, 150 mm tall: the largest move was 3.48 mm before; every place that moved more than its limit now stays as it was. At 90 to 110 mm no place on them counts as rough.
-- OPEN, not to be merged yet: with main (going over the parts) merged in, 149 of 157 touched tests passed and 8 in `recutSafe.test.ts` failed, some by their time limit. Three were run alone and fail there too; the one of them that was also run on main passes there. After a correction the whole ball is cut again, not only the changed part, and a connector chosen by hand is lost.
-- What refuses it: the check of the skin area in `rejoin` (`offMm2`, 5 mm2). The joined body itself is sound: closed, its volume right to 0.0003 mm3, all of the outside there within 0.002 mm (`intact`). Its skin is 9.842 mm2 more than the cuts say, because 9.841 mm2 of the parts lies exactly on the skin of the model but is marked as a face of a cut. It shows now because the ball keeps its own skin and is not smoothed first.
-- Planned fix: in that sum (`amount`), a face of a cut that lies on the skin of the model within `edgeMm` and looks the same way counts as skin. The limits stay as they are. Needs a test of its own in `rejoin.test.ts`.
+- `rejoin.test.ts`, 16 tests: 100 mm2 of the outside marked as faces of a cut are counted as skin, which was refused before, and a cap that is there twice is still refused.

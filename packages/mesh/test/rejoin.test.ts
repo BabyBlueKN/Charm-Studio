@@ -72,6 +72,23 @@ describe('rejoin', () => {
     expect(rejoin(engine, copy(ball), [{ before: copy(top.left), left: [copy(side.left)] }])).toEqual(first);
     expect(volume(rejoin(engine, ball, [{ before: top.left, left: [other.left] }]))).toBeLessThan(volume(first) - 10);
   });
+  it('counts skin by where it lies, also where a cut calls it its own, and still finds what is there twice', () => {
+    const top = cut(ball, 2, 12), side = cut(top.left, 0, 11), usual = rejoin(engine, ball, [{ before: top.left, left: [side.left] }]), { positions: p, indices: x, source } = side.left;
+    // Some 100 mm² of the outside marked as faces of the cut, as a cut leaves it that lays its face on the skin.
+    let mm2 = 0;
+    const marked: Local = { ...side.left, source: source.map((s, t) => {
+      const [a, b, c] = [0, 1, 2].map((k) => { const v = 3 * x[3 * t + k]!; return [p[v]!, p[v + 1]!, p[v + 2]!]; }) as [number[], number[], number[]], u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!);
+      if (s < 0 || mm2 > 100) return s;
+      mm2 += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+      return -1;
+    }) };
+    expect(mm2).toBeGreaterThan(20 * SIZES.offMm2);
+    const again = rejoin(engine, ball, [{ before: top.left, left: [marked] }]);
+    expect(volume(again)).toBeCloseTo(volume(usual), 2);
+    expect(share(again)).toBeCloseTo(share(usual), 2);
+    // The piece that came off and all that was left of the part before: the cap is there twice, and that is no body.
+    expect(join(engine, ball, [{ before: side.left, left: [top.left] }], SIZES).mesh).toBeNull();
+  });
   it('says no when what is left would fall apart', () => {
     const mid = cut(ball, 2, 6), slab = cut(mid.left, 2, -6);
     // The slab in the middle stays: top and bottom do not hang together.
