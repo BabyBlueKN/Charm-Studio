@@ -655,15 +655,20 @@ export async function resizeSplit(tallMm: number): Promise<void> {
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making the split at the new size, step ${i + 1} of ${r.cuts.length}…`, stoppable: true });
       let to = step;
-      // Places of a cut part are named by its triangles, and those are others now: found again by where they are.
       if ('smooth' in step && i >= r.cuts.length - tail) {
-        const { triangles, spots } = step.smooth, list = [...(triangles ?? []), ...spots.map((q) => q.triangle)];
-        if (list.length) {
-          const at = await Promise.race([old.desk.api.middles(step.part, list), old.desk.lost]), box = get().now.parts.find((p) => p.key === step.part);
+        const { triangles, spots } = step.smooth;
+        if (triangles) {
+          // What was rough along a cut then is not what is rough now: looked for again, within the limit, which is in mm.
+          const limit = step.smooth.even ?? { ...splitterDefaults.even }, rough = await ask((a) => a.even(step.part, limit, true));
           if (me !== session) return;
-          const far = splitterDefaults.newSize.farShare * (box ? Math.hypot(...box.max.map((v, c) => v - box.min[c]!)) : 0), is = await ask((a) => a.trianglesAt(step.part, at.map((q) => q.map((v) => v * k) as Vec3), far)), n = triangles?.length ?? 0;
+          to = { ...step, smooth: { ...step.smooth, triangles: rough.triangles, even: limit } };
+        } else if (spots.length) {
+          // Spots of a cut part chosen by hand are named by its triangles, and those are others now: found again by where they are.
+          const at = await Promise.race([old.desk.api.middles(step.part, spots.map((q) => q.triangle)), old.desk.lost]), box = get().now.parts.find((p) => p.key === step.part);
           if (me !== session) return;
-          to = { ...step, smooth: { ...step.smooth, ...(triangles && { triangles: [...new Set(is.slice(0, n).filter((t) => t >= 0))] }), spots: spots.map((q, j) => ({ ...q, triangle: is[n + j]! })).filter((q) => q.triangle >= 0) } };
+          const far = splitterDefaults.newSize.farShare * (box ? Math.hypot(...box.max.map((v, c) => v - box.min[c]!)) : 0), is = await ask((a) => a.trianglesAt(step.part, at.map((q) => q.map((v) => v * k) as Vec3), far));
+          if (me !== session) return;
+          to = { ...step, smooth: { ...step.smooth, spots: spots.map((q, j) => ({ ...q, triangle: is[j]! })).filter((q) => q.triangle >= 0) } };
         }
       }
       let failed: unknown = new Error('A cut of this split could not be made at this size.'), there = false;

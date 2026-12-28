@@ -1506,7 +1506,8 @@ const api = {
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
     const had = keepColours && lastEven?.mesh === mesh && lastEven.triangles.length === triangles?.length && lastEven.triangles.every((t, i) => t === triangles[i]) ? lastEven.made : null;
     lastEven = null;
-    const r = had ?? (chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours));
+    // Nothing was rough at this size: the part is as it was, under the name that the steps after it know (`resizeSplit`).
+    const r = had ?? (triangles && !triangles.length ? { mesh: { ...mesh }, addedMm3: 0 } : chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours));
     if (fixed.has(mesh)) fixed.add(r.mesh);
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;
