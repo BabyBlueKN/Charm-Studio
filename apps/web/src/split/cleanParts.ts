@@ -4,6 +4,7 @@ import type { PartPicture } from '@charm-studio/mesh';
 import { colourAsk, type TidyColours } from './colourAsk';
 import { ask, chooseTidy, cleanShape, useModel, type ModelState } from './model';
 import { inOneColour, withOneColour } from './partColour';
+import { deletedOf } from './recipe';
 import type { PartColours } from './partPaint';
 
 interface Clean { now: ModelState['now']; joined: ModelState['joined']; tidy: TidyColours; shapes: Record<string, PartPicture> }
@@ -29,11 +30,11 @@ function drop(): void {
   void ask((a) => a.noClean()).catch(() => undefined);
 }
 function look(): void {
-  const s = useModel.getState(), { now, joined, tidyColours: tidy } = s, keys = now.parts.map((p) => p.key), mine = ++turn;
-  if (!coloured(s) || keys.length < 2) return;
+  const s = useModel.getState(), { now, joined, tidyColours: tidy } = s, keys = now.parts.map((p) => p.key), gone = deletedOf(now.cuts), mine = ++turn;
+  if (!coloured(s) || keys.length + gone.length < 2) return;
   // While steps follow each other, only the last one is looked at.
   if (s.busy || s.splitting) return;
-  const wanted = colourAsk(tidy, keys);
+  const wanted = colourAsk(tidy, keys, gone);
   // Off, and no part of one colour: everything shows as it was cut, at once and without any work.
   if (!wanted) return useClean.setState({ made: { now, joined, tidy, shapes: {} }, about: null, of: null, failed: false });
   const still = (): boolean => mine === turn && useModel.getState().now === now;
@@ -50,8 +51,8 @@ useModel.subscribe((s, was) => {
   if (s.phase !== 'open') { turn++; ended(); if (useClean.getState().of || useClean.getState().made) useClean.setState({ made: null, about: null, of: null, failed: false }); return; }
   const { made } = useClean.getState();
   // A cut has the worker to itself; what was under way is asked for again once it is through, or was stopped.
-  if (s.now !== was.now || (s.splitting && !was.splitting) || !colourAsk(s.tidyColours, s.now.parts.map((p) => p.key))) drop();
-  if (s.busy || s.splitting || s.now.parts.length < 2 || (made && made.now === s.now && made.joined === s.joined && made.tidy === s.tidyColours)) return;
+  if (s.now !== was.now || (s.splitting && !was.splitting) || !colourAsk(s.tidyColours, s.now.parts.map((p) => p.key), deletedOf(s.now.cuts))) drop();
+  if (s.busy || s.splitting || s.now.parts.length + deletedOf(s.now.cuts).length < 2 || (made && made.now === s.now && made.joined === s.joined && made.tidy === s.tidyColours)) return;
   // A choice shows at once; after a cut the picture of the cut itself comes first.
   soon = window.setTimeout(look, s.tidyColours !== was.tidyColours ? 0 : 150);
 });

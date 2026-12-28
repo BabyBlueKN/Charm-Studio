@@ -288,11 +288,15 @@ test('a part that is not wanted is deleted: gone from the list, the 3D Editor an
   await still();
   expect(await sizes()).toEqual([was[0], was[2]]);
   // The last but one goes, and what is left is the only part again.
+  // It was hidden: with no list to show it again it comes back by itself.
+  await page.getByRole('button', { name: /^Hide / }).nth(1).click();
   await id(page, 'part-delete').first().click();
   await expect(id(page, 'part-delete')).toHaveCount(0);
   await still();
   // It can be cut on, and it is what the 3D Editor has.
   await expect(id(page, 'tool-click')).toBeEnabled({ timeout: 60_000 });
+  await expect(id(page, 'part-delete')).toHaveCount(0);
+  await page.waitForTimeout(1500); // the six small pictures follow
   await shot(page, 'one-part-left');
   await toEditor(page, 1);
 });
