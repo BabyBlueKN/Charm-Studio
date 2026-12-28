@@ -160,6 +160,11 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   await shot(page, 'hand-lit');
   await fits(page);
   await page.mouse.click(...(await middle(page)));
+  await expect(rows(page).filter({ hasText: 'Painted by hand' })).toHaveCount(1);
+  // The pointer still rests on it, even when the browser says so again: the new colour is seen, no light over it.
+  await page.mouse.move(...(await middle(page)));
+  await page.waitForTimeout(1500);
+  await shot(page, 'hand-area');
   await expect.poll(() => dots(page, GREEN), { timeout: 30_000 }).toBeGreaterThan(none + 20_000);
   await expect(rows(page).filter({ hasText: 'Painted by hand' })).toHaveCount(1);
   const area = await dots(page, GREEN);

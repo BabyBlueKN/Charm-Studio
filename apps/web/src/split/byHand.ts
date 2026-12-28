@@ -42,6 +42,10 @@ export const useByHand = create<HandState>(() => CLOSED);
 const { getState: get, setState: set } = useByHand;
 
 let turn = 0, under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;
+/** Where it was painted last. As long as the pointer rests there nothing lights up, so that the new colour is seen. */
+let just: { from: Vec3; way: Vec3 } | null = null;
+const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l) as Vec3; };
+const rests = (from: Vec3, way: Vec3): boolean => { if (!just) return false; const a = unit(just.way), b = unit(way); return Math.hypot(...from.map((v, k) => v - just!.from[k]!)) < 1e-3 && Math.hypot(...a.map((v, k) => v - b[k]!)) < splitterDefaults.filaments.paint.restTurn; };
 export const canPaint = (s = useModel.getState()): boolean => s.phase === 'open' && !!s.info?.coloured && !!s.health?.ready;
 export function openPaint(): void {
   const s = useModel.getState();
@@ -61,7 +65,7 @@ export function closePaint(): boolean {
 endPaint.now = () => { if (get().tool) { setHand({ tool: null }); return true; } return closePaint(); };
 
 export function setHand(change: Partial<Pick<HandState, 'tool' | 'spool' | 'own' | 'brushMm' | 'stays' | 'size' | 'turns'>>): void {
-  under = null;
+  under = just = null;
   if (change.tool === null) turn++;
   set({ ...change, ...(change.spool && { own: false }), hover: null, problem: null, ...(change.tool === null && { waiting: 0 }) });
 }
@@ -103,7 +107,7 @@ export function paintNow(keys: readonly string[], ask: PaintAsk): void {
 export function paintSpot(part: string, from: Vec3, way: Vec3): boolean {
   const ask = asked(from, [way]);
   if (!ask) return false;
-  if (part) paintNow([part], ask);
+  if (part) { paintNow([part], ask); just = { from, way }; }
   return true;
 }
 export function paintStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
@@ -115,7 +119,9 @@ export function paintStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
 export function paintHover(part: string, from: Vec3, way: Vec3): boolean {
   const { tool } = get();
   if (!tool) return false;
-  under = part && tool !== 'brush' ? { part, from, way } : null;
+  const still = rests(from, way);
+  if (!still) just = null;
+  under = part && tool !== 'brush' && !still ? { part, from, way } : null;
   if (!under) { if (get().hover) set({ hover: null }); } else if (!lighting) void light();
   return true;
 }
