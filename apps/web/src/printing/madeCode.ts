@@ -1,6 +1,6 @@
 /** For tests: G-code of simple bodies, written the way Bambu Studio 02.09 writes, to try the checks of the layers on (W-65). */
 export interface Made { /** What lies in a layer, z its top; between two rectangles, mm. */ at: (z: number, k: number) => Body[]; layers: number; /** mm/s: slow enough takes longer. */ speed?: number; coolS?: number; /** At each change, mm of filament. */ flush?: number }
-export interface Body { x0: number; y0: number; x1: number; y1: number; kind?: 'part' | 'support' | 'brim'; id?: number; /** Its lines run this way. */ along?: 'x' | 'y'; /** Only lines, no walls round them. */ open?: true; /** Its filament. */ tool?: number }
+export interface Body { x0: number; y0: number; x1: number; y1: number; kind?: 'part' | 'support' | 'brim'; id?: number; /** Its lines run this way. */ along?: 'x' | 'y'; /** Only lines, no walls round them. */ open?: true; /** Its filament. */ tool?: number; /** How thick its lines are, mm. */ high?: number }
 export const HIGH = 0.2, WIDE = 0.42;
 
 /** A solid body in each layer: two walls, then lines beside each other. */
@@ -16,6 +16,7 @@ export function madeCode({ at, layers, speed = 50, coolS = 6, flush = 30 }: Made
     for (const b of at(z, k)) {
       if ((b.tool ?? tool) !== tool) { tool = b.tool!; put(`T${tool}`, '; FLUSH_START', `G1 E${flush} F500`, '; FLUSH_END'); }
       put(`; start printing object, unique label id: ${b.id ?? 10}`);
+      put(`; LAYER_HEIGHT: ${b.high ?? HIGH}`);
       const what = b.kind ?? 'part';
       let { x0, y0, x1, y1 } = b;
       for (let w = 0; w < (b.open ? 0 : 2) && x1 - x0 > WIDE && y1 - y0 > WIDE; w++) {

@@ -1859,6 +1859,16 @@ export const lookDefaults = {
   airLines: 18,
   /** More than this in one place makes a mess rather than a blemish, mm. */
   airBadMm: 40,
+  /**
+   * A piece of a layer is new when less than `islandOn` of it lies on the layer below. It counts when it grows to `islandMm2` and stands alone for
+   * `islandLayers`; on support alone only when it begins smaller than `perchMm2`. From one real plate on which a small part failed (its pieces began at
+   * 0.2 to 1.4 mm2 and grew for 2 to 11 layers), against three others that show none or, on support, one of 3.1 mm2. The limits between are careful guesses.
+   */
+  islandOn: 0.15, islandMm2: 0.5, islandLayers: 2, perchMm2: 2,
+  /** A part no wider and deeper than this is a small one: a piece that comes loose there spoils all of it, mm. */
+  smallMm: 20,
+  /** On a larger one a piece has to stand alone for more than this height, mm: a careful guess, from looking at each place on the plates of six figures. */
+  aloneMm: 0.4,
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,

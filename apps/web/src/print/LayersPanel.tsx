@@ -31,11 +31,12 @@ export function LayersStage({ old, children, ...of }: Omit<LayersOf, 'twoFingers
 }
 
 /** What plates take, in one line. `all`: of how many plates, when it is not one. */
-export function LayersSum({ plates, printer }: { plates: readonly ShownPlate[]; printer: string | null }) {
+/** `sides`: two printers at the same time, so their times are not one sum. */
+export function LayersSum({ plates, printer, sides }: { plates: readonly ShownPlate[]; printer: string | null; sides?: readonly { name: string; plates: readonly ShownPlate[] }[] | undefined }) {
   const sum = (of: (p: ShownPlate) => number): number => plates.reduce((n, p) => n + of(p), 0), changes = sum((p) => p.changes), bin = sum((p) => thrownList(p.thrown).reduce((n, l) => n + l.grams, 0));
   return (
     <dl className="layers-facts" data-testid="layers-facts">
-      <div><dt>{plates.length > 1 ? `for ${plates.length} plates` : printer ? `on the ${printer.replace(/^Bambu Lab /, '')}` : 'to print'}</dt><dd data-testid="layers-time">{timeWords(sum((p) => p.seconds))}</dd></div>
+      {sides ? sides.map((s) => <div key={s.name}><dt>on the {s.name}</dt><dd data-testid="layers-time">{timeWords(s.plates.reduce((n, p) => n + p.seconds, 0))}</dd></div>) : <div><dt>{plates.length > 1 ? `for ${plates.length} plates` : printer ? `on the ${printer.replace(/^Bambu Lab /, '')}` : 'to print'}</dt><dd data-testid="layers-time">{timeWords(sum((p) => p.seconds))}</dd></div>}
       <div><dt>filament</dt><dd data-testid="layers-grams">{gramWords(sum((p) => p.grams))}</dd></div>
       <div><dt><span className="layers-long">colour </span>{changes === 1 ? 'change' : 'changes'}</dt><dd data-testid="layers-changes">{changes}</dd></div>
       <div><dt>thrown away</dt><dd data-testid="layers-thrown">{gramWords(bin)}</dd></div>
