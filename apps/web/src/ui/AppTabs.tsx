@@ -2,8 +2,14 @@
 import { useLayoutEffect, useRef } from 'react';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
-import { enterWorkspace, goToPlace } from '../state/tabs';
+import { viewportRef } from '../state/app';
+import { isModel, toEditor, toSplitter } from '../state/sharedModel';
+import { enterWorkspace, goToPlace, ownWorkspace, useTabs } from '../state/tabs';
+import { modelInView, viewOfModel } from '../split/model';
 import { APP_TABS, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+
+/** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
+const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
 
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {
@@ -18,9 +24,15 @@ export function goToTab(tab: AppTab): void {
   // To another workspace the drawing page goes along with its tab; to another place it is closed.
   if (workspaceOf(from) === workspaceOf(tab)) leaveDrawing();
   closePages();
-  const other = workspaceOf(from) !== workspaceOf(tab);
+  const was = workspaceOf(from), space = workspaceOf(tab);
+  // A 3D model goes along between the 3D Editor and the 3D Splitter, with where one looks from.
+  const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
+  const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
   goToPlace(tab);
-  if (other) enterWorkspace(workspaceOf(tab));
+  if (along) void toEditor(seen);
+  else if (bring) void toSplitter(seen);
+  // A design of exact shapes is in the 3D Editor and the 3D Splitter alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
+  else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
 }
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */

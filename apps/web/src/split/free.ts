@@ -4,12 +4,13 @@
  */
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
+import { toast } from '../state/app';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { LitShape, PartShape } from '@charm-studio/render';
 import './cutTool';
 import './touch';
 import type { Touching } from './freeJob';
-import { askModel, clearWork, correcting, endTouch, freeModel, overModel, stopStep, tryAside, uncut, useModel } from './model';
+import { askModel, beforeGoing, clearWork, correcting, endTouch, freeModel, overModel, stopStep, tryAside, uncut, useModel } from './model';
 import { showBefore } from './ready';
 import { freeSizes, type FreeStep } from './recipe';
 
@@ -221,6 +222,14 @@ endTouch.now = () => {
 overModel.undo = () => { if (get().tried && !keeping) { putBack(); return true; } return undoWas?.() ?? false; };
 // What would be saved is the model as it is kept, not the one in view.
 overModel.wait = () => (get().tried ? NOT_KEPT : null);
+// The 3D Editor gets the model as it is kept too.
+beforeGoing.push(() => {
+  if (get().tried && !keeping) {
+    putBack();
+    toast('The gap was not kept, so the model is as it was before.', 'info');
+  }
+  return Promise.resolve(true);
+});
 // Another tool, another model, or the model as it was before: this one is over.
 useModel.subscribe((s, p) => {
   if (get().open && !keeping && (s.now !== p.now || !canFree(s) || s.plane || s.places || s.choosing || s.plan || s.dots || s.base || s.mend || s.spots || s.dividing || s.marking || s.drawing || s.onPlate)) closeFree();

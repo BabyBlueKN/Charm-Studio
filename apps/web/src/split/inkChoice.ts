@@ -84,6 +84,9 @@ useModel.subscribe((s, was) => {
   } else if (!was.id && s.id && !isUnchanged(ownOf(nameless))) {
     setOwn(splitSubject(s.id), ownOf(nameless));
     setOwn(nameless, NO_CHANGES);
+  } else if (was.id && s.id && was.id !== s.id && s.phase === 'open') {
+    // It goes on as a copy, because another window changed the one it was (`keep`).
+    setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
   }
 });
 

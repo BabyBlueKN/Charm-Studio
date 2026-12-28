@@ -48,6 +48,15 @@ export function DocTabs() {
     ]);
   };
 
+  const modelMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    showMenu(e.clientX, e.clientY, modelName, [
+      { label: 'Open in the 3D Editor', hint: 'The same model, to change its shape', testId: 'model-menu-editor', run: () => { closePages(); showModel(); goToTab('editor'); } },
+      'separator',
+      { label: 'Close', hint: 'It stays in Your 3D models', icon: X, testId: 'model-menu-close', run: closeModel },
+    ]);
+  };
+
   return (
     <nav className="doc-tabs" aria-label="Open designs" data-testid="doc-tabs">
       <ul ref={host}>
@@ -77,7 +86,7 @@ export function DocTabs() {
           );
         })}
         {model && (
-          <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModel(); } }}>
+          <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModel(); } }}>
             <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { closePages(); showModel(); }}>{modelName}</button>
             <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModel}><X aria-hidden /></button>
           </li>

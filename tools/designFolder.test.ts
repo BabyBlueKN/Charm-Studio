@@ -11,6 +11,12 @@ import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventor
 import { jobOf, JOBS, type Job } from '../apps/web/src/inventory/jobs';
 import { readSent, toSend } from '../apps/web/src/inventory/table';
 import { readShapesFile } from '../apps/web/src/state/shapesFile';
+/** Before a file gets its name: may do something, and refuse as Windows does while another program holds the file. */
+const naming = vi.hoisted(() => ({ before: null as null | ((to: string) => void) }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return { ...real, rename: async (from: string, to: string) => { naming.before?.(to); return real.rename(from, to); } };
+});
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
 
@@ -31,6 +37,7 @@ beforeEach(() => {
   folder = join(root, 'Charm Studio');
 });
 afterEach(async () => {
+  naming.before = null;
   for (const s of servers) { s.closeAllConnections(); await new Promise((done) => { s.close(done); }); }
   servers = [];
   rmSync(root, { recursive: true, force: true });
@@ -39,6 +46,17 @@ const files = () => readdirSync(folder).filter((f) => f !== 'deleted').sort();
 const gone = () => readdirSync(join(folder, 'deleted'));
 
 describe('the folder', () => {
+  it('a design that is deleted while a save of it waits for its file is a conflict: the save does not decide that it comes back', async () => {
+    const f = await DesignFolder.open(folder), file = join(folder, `${A}.wcad`);
+    await f.save(card(), null, design());
+    let once = true;
+    naming.before = (to) => { if (!once || to !== file) return; once = false; rmSync(file); throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+    await expect(f.save(card({ version: V2 }), V1, design(20))).rejects.toEqual(word('changed'));
+    expect(files()).toEqual([]);
+    // The app asks once more, now knowing that it is gone: what was made since is kept.
+    await f.save(card({ version: V2 }), V1, design(20));
+    expect(files()).toEqual([`${A}.wcad`]);
+  });
   it('saves a design as a file the app opens, lists it, gives it back and replaces the version that is named', async () => {
     const f = await DesignFolder.open(folder), picture = { kind: 'cookie', box: '0 0 10 10', size: 10, outline: 'M0 0L1 1Z', detail: '' };
     await f.save(card({ picture }), null, design());
@@ -527,6 +545,49 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
     expect(csv()).toContain('\r\nOther;x\r\n');
     // The same after a restart.
     expect(await inside(await DesignFolder.open(folder))).toEqual(['Plum 5', 'Sand 7', 'Sky 1']);
+  });
+
+  it.each(['filaments', 'times'] as const)('a change by hand while the app still writes is seen, and nothing goes over it (right after %s)', async (after) => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000), own = f as unknown as { write: (id: string, name: string, ...a: unknown[]) => Promise<string> }, write = own.write.bind(f);
+    const written = at(after).slice(folder.length + 1);
+    let once = true;
+    own.write = async (id, name, ...a) => { const mark = await write(id, name, ...a); if (name === written && once) { once = false; byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000); } return mark; };
+    const { mark } = await f.joinFilaments(rolls([roll('Plum', 2)]));
+    expect(once).toBe(false);
+    expect(await f.joinFilaments({ ...rolls([]), mark })).not.toHaveProperty('same');
+    await f.joinFilaments(rolls([roll('Mint', 1, T + 60_000)]));
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    expect(csv()).toContain('Plum,,,5');
+  });
+
+  /** The first try for this file is refused, and a person saves it before the next. */
+  const heldOnce = (file: string, change: () => void): (() => boolean) => {
+    let once = true;
+    naming.before = (to) => { if (!once || to !== file) return; once = false; change(); throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+    return () => !once;
+  };
+  it('a change by hand while the file was held is read first, not written over', async () => {
+    const f = await DesignFolder.open(folder, LIMITS, () => T + 100_000);
+    await f.joinFilaments(rolls([roll('Plum', 2)]));
+    const was = heldOnce(at('filaments'), () => byHand(csv().replace('Plum,,,2', 'Plum,,,5'), T + 50_000));
+    await f.joinFilaments(rolls([roll('Mint', 1, T + 60_000)]));
+    expect(was()).toBe(true);
+    expect(await inside(f)).toEqual(['Mint 1', 'Plum 5']);
+    expect(csv()).toContain('Plum,,,5');
+  });
+  it('nor is a design, or another list', async () => {
+    const f = await DesignFolder.open(folder), file = join(folder, `${A}.wcad`);
+    await f.save(card(), null, design());
+    const other = design(33), text = `{"card":${JSON.stringify(card({ version: V3 }))},\n${other.slice(1)}`, was = heldOnce(file, () => writeFileSync(file, text));
+    await expect(f.save(card({ version: V2 }), V1, design(20))).rejects.toEqual(word('changed'));
+    expect(was()).toBe(true);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    await f.joinPrints(toSend(JOBS, []) as unknown as Record<string, unknown>);
+    await f.joinFits(fits([fit()]));
+    const before = readFileSync(at('fits'), 'utf8'), again = heldOnce(at('fits'), () => { writeFileSync(at('fits'), `${before}\n\n`); });
+    await f.joinFits(fits([fit({ at: T + 1000 })]));
+    expect(again()).toBe(true);
+    expect(readFileSync(at('fits'), 'utf8')).not.toBe(before);
   });
 
   it('a change made by hand in the moment the folder has just written or read the file is seen, and not written over', async () => {

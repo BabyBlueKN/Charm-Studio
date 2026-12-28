@@ -23,7 +23,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { keep, modelLibrary, openKeptModel, quiet, renamePart, saveParts, useModel } = await import('./model');
+const { keep, modelLibrary, openKeptModel, quiet, renamePart, reshape, saveParts, stepsNow, useModel } = await import('./model');
 
 let data: ArrayBuffer;
 /** A block with a head on top, an arm on each side and a foot below. */
@@ -90,5 +90,38 @@ describe('changes that come faster than they can be written', () => {
     // The one that was being written, then at once the newest.
     expect(written).toEqual(['One', 'Four']);
     expect(store).toHaveBeenCalledTimes(2);
+  }, 60_000);
+});
+
+describe('a model that was changed in another window meanwhile', () => {
+  it('goes on as a copy with a name of its own, and what it was is not written over', async () => {
+    await files(kept(1, {}));
+    const to: string[] = [], store = vi.spyOn(modelLibrary, 'keep').mockImplementation(async (id) => { to.push(id); return id === 'kept' ? 'changed' : true; });
+    const copy = vi.spyOn(modelLibrary, 'copy').mockResolvedValue({ id: 'copy', name: 'Figure (2)' });
+    run.said.length = 0;
+    renamePart(body, 'Trunk');
+    await vi.waitFor(() => expect(useModel.getState()).toMatchObject({ id: 'copy', name: 'Figure (2)', keeping: false, unsaved: false }));
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(copy.mock.calls[0]![1]).toMatchObject({ names: { [body]: 'Trunk' }, cuts: { length: 5 } });
+    expect(run.said).toEqual(['“Figure” was also changed in another window. What you did here is kept as “Figure (2)”.']);
+    renamePart(body, 'Body');
+    await vi.waitFor(() => expect(to.at(-1)).toBe('copy'));
+    expect(to.filter((id) => id === 'kept')).toHaveLength(1);
+    store.mockRestore();
+    copy.mockRestore();
+  }, 60_000);
+});
+
+describe('a kept cut that cannot be made again', () => {
+  it('stays stored when the 3D Editor would turn the model', async () => {
+    const lost = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 9999] }, at: null }, writes = vi.spyOn(modelLibrary, 'keep').mockResolvedValue(true);
+    vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data, recipe: { version: 1, tallMm: 81, turns: 0, cuts: [lost], names: {} } } as never);
+    await openKeptModel('kept');
+    await quiet();
+    expect(stepsNow()).toMatchObject({ waiting: 1, steps: { cuts: [] } });
+    writes.mockClear();
+    expect(await reshape([0, -1, 0, 1, 0, 0, 0, 0, 1])).toBe(false);
+    expect(useModel.getState()).toMatchObject({ rest: [{ part: '0' }], pose: null });
+    expect(writes).not.toHaveBeenCalled();
   }, 60_000);
 });
