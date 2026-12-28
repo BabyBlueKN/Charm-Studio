@@ -283,7 +283,7 @@ export function shapeSplit(mesh: TriMesh, near: Int32Array, groove: Float32Array
     for (const q of [id, to]) {
       const seen = new Set<number>(), bits: number[][] = [];
       for (let s = 0; s < m; s++) if (piece[s] === q && !seen.has(s)) { const list = [s]; seen.add(s); for (const a of list) for (const b of sides[a]!.keys()) if (piece[b] === q && !seen.has(b)) { seen.add(b); list.push(b); } bits.push(list); }
-      const size = bits.map((l) => l.reduce((v, o) => v + mm2[o]!, 0)), main = size.indexOf(Math.max(...size));
+      const size = bits.map((l) => l.reduce((v, o) => v + mm2[o]!, 0)), main = size.reduce((b, v, i) => (v > size[b]! ? i : b), 0);
       bits.forEach((l, i) => {
         if (i === main || size[i]! < sizes.leastMm2 * mm * mm || cuts.length >= sizes.most) return;
         const fresh = count + cuts.length;

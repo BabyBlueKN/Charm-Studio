@@ -61,8 +61,8 @@ export function faceParts({ positions: p, indices: x }: TriMesh, near: Int32Arra
     const ts = list.map((i) => on[i]!), f = facts(ts), dark = skin[0]! - list.reduce((s, i) => s + lab[3 * i]!, 0) / list.length, dx = across(f.mid) - centre;
     if (f.mm2 < 0.2 * mm * mm) continue;
     if (dark > sizes.darker) {
-      const e = xs[0]! - centre > 0 === dx > 0 ? 0 : 1, to = edges[e]!, close = Math.min(...ts.map((t) => { const m = mid(t); let d = Infinity; for (const q of to) d = Math.min(d, (m[0] - q[0]) ** 2 + (m[1] - q[1]) ** 2 + (m[2] - q[2]) ** 2); return d; }));
-      if (dark > sizes.lash && close < (sizes.lashMm * mm) ** 2 && f.mm2 < 0.5 * eye[e]!.mm2) { out.lashes[e]!.push(...ts); continue; }
+      const e = xs[0]! - centre > 0 === dx > 0 ? 0 : 1, to = edges[e]!, close = ts.reduce((d, t) => { const m = mid(t); for (const q of to) d = Math.min(d, (m[0] - q[0]) ** 2 + (m[1] - q[1]) ** 2 + (m[2] - q[2]) ** 2); return d; }, Infinity);
+      if (dark > sizes.lash && close < (sizes.lashMm * mm) ** 2 && f.mm2 < 0.5 * eye[e]!.mm2) { for (const t of ts) out.lashes[e]!.push(t); continue; }
       const side = dx > 0 ? 0 : 1;
       if (f.low > eye[e]!.mid[2] && Math.abs(dx) > 0.3 * half && Math.abs(dx) < 1.7 * half && f.mm2 >= sizes.browMm2[0] * mm * mm && f.mm2 <= sizes.browMm2[1] * mm * mm && f.mm2 > brow[side]!) { brow[side] = f.mm2; out.brows[side] = ts; continue; }
     }
