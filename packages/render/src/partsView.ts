@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { beforeMoving, depthToTurn, turnRoundDepth } from './steadyView';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeVec, type TurnedView } from './viewCube';
 import { createBuildPlate } from './plate';
@@ -109,7 +110,7 @@ export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, V
 export interface ChosenShape { tint?: Float32Array; positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
 /** A picture of the parts from one side: `way` points from them to the eye. `box`: only this square of it, as shares from its top left. */
-export interface Sight { way: Vec3; apart: number; only?: string; box?: readonly [number, number, number, number] | undefined }
+export interface Sight { way: Vec3; apart: number; only?: string; /** Parts that are hidden, and are on it all the same. */ also?: readonly string[]; box?: readonly [number, number, number, number] | undefined }
 
 const FRONT: Vec3 = [0.28, -1, 0.22];
 /** A marked place is shown with at least this share of the model around it. */
@@ -149,6 +150,7 @@ export class PartsView implements TurnedView {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(ANGLE, 1, 0.5, 5000);
   private readonly controls: OrbitControls;
+  private readonly stopLaying: () => void;
   private readonly shown = new Map<string, Shown>();
   private readonly places = new THREE.Group();
   private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: CUT, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
@@ -250,6 +252,7 @@ export class PartsView implements TurnedView {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.draw());
+    this.stopLaying = beforeMoving(host, canvas, [1, 2], (at) => this.layTurn(at));
     // Before the turning of the view hears of it: a press on a dot drags the dot, not the view.
     host.addEventListener('pointerdown', this.onDotDown, { capture: true });
     for (const what of ['pointerup', 'pointercancel'] as const) window.addEventListener(what, this.onFinger, { capture: true });
@@ -486,6 +489,8 @@ export class PartsView implements TurnedView {
     this.see.setPlanned(list);
     this.draw();
   }
+  /** Where the eye is, how wide it sees (degrees) and how far the skin under a point of the view is from it, mm: for tests. */
+  standing(x: number, y: number): { eye: Vec3; fov: number; far: number } { return { eye: this.camera.position.toArray() as Vec3, fov: this.camera.fov, far: this.depthAt(x, y) }; }
 
   /** Where the model is looked at from, for tests: which way the eye is from the middle of the view, and how far, mm. */
   lookingFrom(): { way: Vec3; mm: number } {
@@ -924,9 +929,9 @@ export class PartsView implements TurnedView {
     this.ground = null;
   }
 
-  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
-  picture(size = 240): string {
-    return this.look({ way: FRONT, apart: this.apart }, size);
+  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. `also`: parts that are only out of the way for now. */
+  picture(size = 240, also: readonly string[] = []): string {
+    return this.look({ way: FRONT, apart: this.apart, also }, size);
   }
   /** A square picture from one side. `marks`: with what is chosen. */
   look(sight: Sight, size: number, marks = false): string {
@@ -973,6 +978,7 @@ export class PartsView implements TurnedView {
     this.tintPlaces(false); // and the places red, as they are without it
     for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
+    for (const id of sight.also ?? []) { const s = this.shown.get(id); if (s) s.group.visible = true; }
     try {
       this.fit(sight.way);
       return job();
@@ -1038,6 +1044,7 @@ export class PartsView implements TurnedView {
     this.sheet.geometry.dispose();
     this.sheet.material.dispose();
     this.surface?.dispose();
+    this.stopLaying();
     this.controls.dispose();
     this.pickTarget.dispose();
     this.renderer.dispose();
@@ -1409,6 +1416,14 @@ export class PartsView implements TurnedView {
     meshes.forEach((m, i) => { m.material = own[i]!; });
     return px[3] ? ((px[0]! + 256 * px[1]! + 65536 * px[2]!) / 16777215) * this.camera.far : Infinity;
   }
+  /** The view turns round a point as deep as what is under the pointer, so that zooming and moving stay as quick from close by. */
+  private layTurn(at: Px): void {
+    if (this.flat) return; // from so far away its steps are even by themselves
+    turnRoundDepth(this.camera, this.controls, depthToTurn(this.camera, this.box(), () => {
+      const far = this.depthAt(at[0], at[1]);
+      return far === Infinity ? far : far * this.ray(at).dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    }));
+  }
   /** A press on a dot while putting dots: it is dragged (or chosen, if it is not moved), and the view does not turn. */
   private readonly onDotDown = (e: PointerEvent): void => {
     if (e.target !== this.renderer.domElement) return;
@@ -1490,6 +1505,7 @@ export class PartsView implements TurnedView {
     e.preventDefault();
     e.stopPropagation();
     cancelAnimationFrame(this.tipping);
+    if (zoom) this.layTurn([this.host.clientWidth / 2, this.host.clientHeight / 2]);
     const away = this.camera.position.clone().sub(this.controls.target);
     if (zoom) away.multiplyScalar(zoom);
     if (turn) {

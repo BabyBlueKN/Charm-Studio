@@ -47,7 +47,7 @@ export function SixViews({ of, pictures: make, look, within }: { of: readonly un
     const key = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null, side = SIDES.find((s) => s.key === resolveKey(keyOverrides(), e, ['model'])?.id);
       // Not for a number that is typed, a window over the view, or what is outside it.
-      if (!side || t?.matches('input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"], dialog[open]') || (t && t !== document.body && !t.closest(within))) return;
+      if (!side || t?.matches('input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') || (t && t !== document.body && !t.closest(within))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       look(side.way);

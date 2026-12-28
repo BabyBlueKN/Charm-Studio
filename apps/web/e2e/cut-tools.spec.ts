@@ -219,6 +219,11 @@ test('around an arm by dots: the first dot closes it, Escape goes back step by s
   await expect(id(page, 'tool-dots')).toHaveText('4 dots');
   await page.keyboard.press('Escape');
   await expect(id(page, 'tool-asks')).toBeVisible();
+  // In the middle of the window, over everything (owner, 2026-12-28), and staying is what Enter does.
+  const asks = (await id(page, 'tool-asks').boundingBox())!, size = page.viewportSize()!;
+  expect(Math.abs(asks.x + asks.width / 2 - size.width / 2)).toBeLessThan(20);
+  expect(Math.abs(asks.y + asks.height / 2 - size.height / 2)).toBeLessThan(60);
+  await expect(id(page, 'tool-stay')).toBeFocused();
   await shot(page, 'L-asks');
   await page.keyboard.press('Escape');
   await expect(id(page, 'tool-asks')).toHaveCount(0);
@@ -306,6 +311,48 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await expect(id(page, 'model-part')).toHaveCount(2);
   await page.keyboard.press('Control+z');
   await expect.poll(() => parts(page)).toBe(1);
+});
+
+test('only the part that is cut is shown; the others come back, and one hidden by hand stays hidden (W-76)', async ({ page }) => {
+  const shown = (n: number) => expect(id(page, 'parts-view')).toHaveAttribute('data-shown', String(n));
+  await openToy(page);
+  await id(page, 'tool-click').click();
+  await look(page, 'front');
+  await click(page, ARM);
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.', { timeout: 60_000 });
+  // One part only: there is nothing to show or hide.
+  await expect(id(page, 'tool-others')).toHaveCount(0);
+  await id(page, 'tool-go').click();
+  await checked(page);
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  await shown(2);
+  // On with the next one: the arm that is off is out of the way.
+  await id(page, 'tool-go').click();
+  await shown(1);
+  await shot(page, 'S-only-the-body');
+  await sound(page);
+  await id(page, 'tool-others').check();
+  await shown(2);
+  await id(page, 'tool-others').uncheck();
+  await click(page, [0.3, 0.45]);
+  await expect(id(page, 'tool-chosen')).toHaveText('Right arm is chosen.', { timeout: 60_000 });
+  await id(page, 'tool-go').click();
+  await checked(page);
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  // Both pieces of this cut, without the first arm.
+  await shown(2);
+  await id(page, 'tool-finish').click();
+  await expect(id(page, 'model-part')).toHaveCount(3);
+  await shown(3);
+  await page.getByRole('button', { name: /^Hide / }).first().click();
+  await shown(2);
+  await id(page, 'tool-straight').click();
+  await shown(1);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-panel')).toHaveCount(0);
+  await shown(2);
 });
 
 test('what cannot be is said, with what helps: the body itself, and a line that cannot be cut', async ({ page }) => {

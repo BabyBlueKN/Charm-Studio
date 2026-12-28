@@ -420,7 +420,7 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     equal(there(w), plain);
   }, 60_000);
   it('the browser asks before the page closes while strokes or steps are in no store', async () => {
-    const w = await block(), asks = (): boolean => w.app.outstanding.some((f) => f()), { put } = IDBObjectStore.prototype;
+    const w = await block(), asks = (): boolean => w.outstanding.some((f) => f()), { put } = IDBObjectStore.prototype;
     expect(asks()).toBe(false);
     await brush(w, 'puff');
     expect(asks()).toBe(true);

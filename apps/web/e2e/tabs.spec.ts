@@ -192,3 +192,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project).includes('"fillet"'))).toBe(true);
   });
 }
+
+test('light or dark in one click in every tab, and it stays (W-78)', async ({ page }) => {
+  const html = page.locator('html'), was = (await html.getAttribute('data-theme'))!;
+  let now = was;
+  for (const id of ['cookie', 'splitter', 'editor', 'print', 'inventory'] as const) {
+    await tab(page, id).click();
+    now = now === 'dark' ? 'light' : 'dark';
+    await page.getByTestId('theme-toggle').click();
+    await expect(html).toHaveAttribute('data-theme', now);
+    expect(await misfits(page)).toEqual([]);
+  }
+  expect(now).not.toBe(was);
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', now);
+});

@@ -1,8 +1,9 @@
 /** The start of the app: what was open comes back. Until that is done, nothing that is stored is deleted or replaced (`ProjectStorage.startRestoring`). */
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
-import { docStore, initialRevision, outstanding, storage, toast, useApp } from './app';
+import { docStore, initialRevision, storage, toast, useApp } from './app';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
+import { outstanding } from './outstanding';
 import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, unkept } from './tabs';
 
 /** `stopped`: the page that asked is not there any more. */

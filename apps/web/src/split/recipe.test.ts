@@ -599,6 +599,10 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
   for (const o of [good, free, { ...good, shape: null }, { ...good, on: 'part' }]) expect(readRecipe(structuredClone(r(o)))).toEqual(r(o));
   for (const bad of [null, {}, { ...good, line: line.slice(0, 2) }, { ...good, line: [...line, [1, 2]] }, { ...good, way: [0, 0, 0] }, { ...good, on: 'both' }, { ...good, shape: undefined }, { ...good, shape: { ...shape, heightMm: -1 } }, { ...good, shape: { ...shape, coverShare: 2 } },
     { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, wallMm: 'x' } }, { ...good, sizes: { ...sizes, tiltsDeg: 5 } }, { ...good, sizes: { ...sizes, tiltsDeg: ['a'] } }]) expect(readRecipe(r(bad))).toBeNull();
+  // One kept before small rings were taken out of a line has none of those sizes: read, and made as it was. With only some of them: damaged.
+  const { tidyMm: _1, tidyShare: _2, untangleDeg: _3, ...before } = sizes;
+  expect(readRecipe(structuredClone(r({ ...good, sizes: before })))).toEqual(r({ ...good, sizes: before }));
+  expect(readRecipe(r({ ...good, sizes: { ...before, tidyMm: 3 } }))).toBeNull();
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
   expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 18 });

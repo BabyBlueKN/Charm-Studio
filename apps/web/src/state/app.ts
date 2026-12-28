@@ -21,9 +21,6 @@ export interface ImportPreset {
   autoAdd?: boolean;
 }
 
-/** Work of a tab with a store of its own (the 3D Splitter) that would be lost if the page closed now. Asked by `wouldLose`. */
-export const outstanding: (() => boolean)[] = [];
-
 export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
 
 /** Which advanced object the sketch dialog creates or edits (null id = a new one). */
