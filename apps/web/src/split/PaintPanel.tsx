@@ -126,7 +126,7 @@ export function PaintPanel() {
   const s = useModel(), { now, busy, paint } = s, found = useFoundInks(), fresh = useInkPlan(), way = usePaintWay()!, { left, painted: chosenLook } = useInks(), owned = useOwned((o) => o.list), { catalog, catalogError, vendors } = usePrinting(), printer = useSplitPrinter((p) => p.id), h = useByHand(), joined = useInks(joinedNow), title = useRef<HTMLDivElement>(null);
   // The last list stays in sight while another one is made.
   const [kept, setKept] = useState<{ plan: InkPlan[]; inks: readonly Ink[] } | null>(null), [open, setOpen] = useState<string | null>(null), many = now.parts.length, painted = paintedNow(chosenLook, many);
-  useEffect(() => { if (fresh && found?.inks && fresh.length === found.inks.length) setKept({ plan: fresh, inks: found.inks }); }, [fresh, found]);
+  useEffect(() => { if (fresh && found?.inks?.length && fresh.length === found.inks.length) setKept({ plan: fresh, inks: found.inks }); }, [fresh, found]);
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) title.current?.focus(); }, []);
   const cost = usePaintCost(catalog, fresh, !!paint.on && !!printer && !h.tool && !h.waiting), needs = useNeeds(cost, splitSubject(s.id));
   const plan = kept?.plan ?? null, inks = kept?.inks ?? [], print = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]), on = plan?.filter((p) => !left.includes(p.hex)) ?? [], buy = toBuy(on), count = h.used ?? print?.spools.length ?? 0, slots = splitterDefaults.project.amsSlots;
@@ -134,7 +134,7 @@ export function PaintPanel() {
   const join = plan && print && print.spools.length > 1 ? nextToJoin(plan, left, inks.map((i) => i.share)) : null;
   const grams = (b: Spool): number | null => { const all = needs?.uses.filter((u) => { const k = spoolOfSlot(catalog, u.of); return k && idOf(k) === idOf(b); }) ?? []; return all.length ? all.reduce((n, u) => n + u.grams, 0) : null; };
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
-  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, waiting = !plan ? (catalogError ?? found?.failed ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colours…')) : null;
+  const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colours could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length ? 'This file has no colours.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colours…')) : null;
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
   const done = (): void => { back = true; closePaint(); };
   return (
@@ -147,7 +147,7 @@ export function PaintPanel() {
         </div>
         {way.from === 'mine' && !owned.length && <div className="simple-line"><p className="hint" data-testid="paint-none">No filaments on your list yet.</p><button type="button" className="btn" onClick={openInventory}>Add filaments</button></div>}
         {vendors === 'failed' && <p className="hint">The other brands did not load, so only Bambu is shown. Reload the page to try again.</p>}
-        {waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting}</p> : (
+        {waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting} {failed && <button type="button" className="link-btn" data-testid="paint-try" onClick={() => useInks.setState({ found: null })}>Try again</button>}</p> : (
           <>
             {!paint.on && <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !on.length} data-testid="paint-go" onClick={() => setPaint({ ...paint, way, on: true })}><PaintBucket aria-hidden /> Paint with these filaments</button>}
             {many > 1 && <Either label="Colours on each part" value={painted ? 'painted' : 'plain'} testId="paint-parts" onChoose={(v) => setInks({ painted: v === 'painted' })} of={[{ value: 'plain', name: 'One for each part' }, { value: 'painted', name: 'Like the model' }]} />}
