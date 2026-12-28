@@ -14,3 +14,4 @@
 - Eight test blocks sliced in Bambu Studio with these amounts (A1 and X2D, 0.2 and 0.4 mm, 2 and 3 colors): a change takes 0.39 to 6.63 min, our estimate is at most 20 % off. On the A1 a change takes 5 to 39 % longer than with the amounts Bambu Studio works out itself, on the X2D up to 13 %.
 - `purgeAmounts.test.ts` (4 tests) and a regression test in `project.test.ts`; without the fix the file has no amounts at all.
 - Not tested: opened in the window of Bambu Studio, and printed.
+- The plain shapes in three colours sliced again with Bambu Studio 02.09.02.65, now with amounts in the file: 116, 154, 290 and 310 g, where it was 113, 138, 268 and 275 g without. The estimate is within 12 % of each. `estimate.test.ts` holds the new weights; `roundTrip.test.ts` now asks for amounts worked out from the colours where it asked for none. Nothing printed.

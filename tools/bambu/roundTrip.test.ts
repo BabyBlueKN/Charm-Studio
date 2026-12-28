@@ -208,7 +208,11 @@ describe('what belongs to heights and plates', () => {
     const store = new DocumentStore(project);
     commands.updateFilament(store, project.printing.filaments[1]!.id, { hex: '#00FF00' });
     const other = await save(store.project);
-    expect(other.cfg.flush_volumes_matrix).toBeUndefined();
+    // Worked out from the new colours, not those of the file and never none: Bambu Studio would take 0.
+    const amounts = (other.cfg.flush_volumes_matrix as string[]).map(Number);
+    expect(amounts).not.toEqual([0, 150, 600, 0]);
+    expect([amounts[0], amounts[3]]).toEqual([0, 0]);
+    expect(Math.min(amounts[1]!, amounts[2]!)).toBeGreaterThan(0);
     expect(other.said).toContain('how much is flushed between two filaments');
     const bad = openFile(changed('flushing', PROJECT, '"600"', '"6e99"')).found;
     expect(bad.view.left.map((l) => l.label)).toContain('How much is flushed between two colours');
@@ -251,10 +255,13 @@ describe('what is easy to miss', () => {
     node(project, 'Asked').filePrint!.marksLost = true;
     expect((await save(project)).said).toContain('some of the painting on “Asked”, which was repaired when it was opened');
   });
-  it('flush amounts are numbers, or they are not written', async () => {
+  it('flush amounts are numbers, or they are worked out from the colours', async () => {
     const { project } = open('flushing');
     project.printing.fromFile!.flush!.matrix[1] = '1;evil';
-    expect((await save(project)).cfg.flush_volumes_matrix).toBeUndefined();
+    const amounts = (await save(project)).cfg.flush_volumes_matrix as string[];
+    expect(amounts).toHaveLength(4);
+    expect(amounts.every((v) => /^\d+$/.test(v))).toBe(true);
+    expect(Number(amounts[1])).toBeGreaterThan(0);
   });
   it('an order that names a filament that is gone is left out and named', async () => {
     const { project } = open('first-layer-order'), store = new DocumentStore(project);
