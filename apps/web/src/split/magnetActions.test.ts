@@ -175,6 +175,7 @@ describe('magnets chosen for the joints of a model', () => {
   it('stay in the joint when one of its parts is made smooth or cut again, there and back', async () => {
     const { now } = figure(), part = (key: string) => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [9, 9, 9], picture: {} });
     workerForTest({
+      keptOn: async () => null,
       smooth: async (key: string) => ({ part: part(`${key}.1`), addedMm3: 1 }), cut: async (key: string) => ({ parts: [part(`${key}.1`), part(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1 })), places: [], at: null, movedMm: 0 }),
       forget: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined, noLighten: async () => undefined, noCheck: async () => undefined,
     } as never);

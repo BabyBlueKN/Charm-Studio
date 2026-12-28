@@ -80,8 +80,8 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 /** The same to the last bit. By their sums, which is quick; where they differ, by what is in them, which tells where. */
 const alike = (now: unknown, was: unknown): void => { if (sumOf(now) !== sumOf(was)) { expect(now).toEqual(was); expect(sumOf(now)).toBe(sumOf(was)); } };
-/** Everything of the parts the worker has: with their way under a plan, whether their colours were fixed, and what the check found. */
-const inside = (): unknown => [...desk.parts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, m]) => { const u = desk.planned.get(m), all = (q: Mesh) => ({ positions: q.positions, indices: q.indices, source: q.source, fixed: desk.fixed.has(q) }); return [k, all(m), u && all(u), desk.checked.get(m)]; });
+/** Everything of the parts the worker has: with their way under a plan, whether their colours were fixed, what the check found, and where their skin was before it was brushed. */
+const inside = (): unknown => [...desk.parts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, m]) => { const u = desk.planned.get(m), all = (q: Mesh) => ({ positions: q.positions, indices: q.indices, source: q.source, fixed: desk.fixed.has(q) }); return [k, all(m), u && all(u), desk.checked.get(m), desk.brushed.was(m)]; });
 const ring = (count: number, z = 29.4): Vec3[] => Array.from({ length: count }, (_, i): Vec3 => [12 * Math.cos((2 * Math.PI * i) / count), 12 * Math.sin((2 * Math.PI * i) / count), z]);
 const flat = (z: number) => ({ normal: [0, 0, 1] as Vec3, point: [0, 0, z] as Vec3 });
 const taper = () => ({ line: ring(48), shape: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15 }, on: 'part' as const, sizes: outlineSizes() });
@@ -112,6 +112,7 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'colours touched up on a model made ready', does: 'touch', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: async (api) => api.touch('0.1', [await onBlue(api, '0.1')], wideTouch()) },
   { what: 'smooth spots', does: 'smooth', made: (api) => api.smooth('0', [{ triangle: 40, radiusMm: 4 }], true) },
   { what: 'smooth triangles of a model made ready', does: 'smooth', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: (api) => api.smooth('0.1', [], true, undefined, [3, 4, 5, 6]) },
+  { what: 'brushed by hand', does: 'sculpt', made: async (api) => { await api.sculptOpen('0'); api.sculptGo({ kind: 'move', radiusMm: 5, strength: 1, free: true, mirror: false }, [60, 0, 20], [[-1, 0, 0]], null); api.sculptGo(null, [60, 0, 20], [[-1, 0.03, 0.02]], 'end'); const step = api.sculptSteps()!; expect(step.strokes).toHaveLength(1); const made = await api.sculpt('0', step); api.sculptClose(); return made; } },
   { what: 'a flat base', does: 'base', made: (api) => api.base('0', { at: 3, upTo: 6 } as never) },
   { what: 'a part made whole again, with room in the other', does: 'repair', first: (api) => api.cut('0', flat(29.4), null, CLEANUP), made: (api) => { const { places } = api.scars('0.1'); return api.repair('0.1', places.map((p) => p.id), 2.5, ['0.2']); } },
 ];
