@@ -1,7 +1,8 @@
 /** The Print page for the model in the 3D Splitter. Saves with `saveSplit`, like "Colours and filaments" there. */
 import { useEffect, useMemo, useState } from 'react';
-import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
+import { filamentById, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { planFigure, type PieceShape } from '@charm-studio/bambu3mf';
+import { holdBy } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, printEstimateDefaults, secondNozzleDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
 import { fitting, glossCounts } from '@charm-studio/printopt';
@@ -24,6 +25,8 @@ import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { figureCostInWorker } from '../export/client';
 import { putPiece } from '../printing/purgePlaces';
 import { useNeeds } from '../inventory/NeedLine';
+import { backToUsual, holdLimitFor, wordCode } from '../state/learnedUse';
+import { useLearning } from '../state/learning';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
 import type { PrintCost } from '../export/shownPart';
@@ -83,6 +86,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, touch, touchSeen, contact: wanted, most } = useInks(), joinOk = joinOkNow(useInks(), s), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), owned = useOwned((o) => o.list);
   const found = useFoundInks(), plan = useInkPlan(), said = useSaid(plan), plates = useSplitPlates(catalog, plan), [open, setOpen] = useState<string | null>(null), [saving, setSaving] = useState(false);
   useOwnedData();
+  useLearning((l) => l.rev);
   const subject = splitSubject(s.id), changes = useOwnOf(subject), chosenWay = useSplitWay(), partsToo = useSecondNozzle((n) => n.partsToo), way = useMemo(() => splitWayFor(catalog, printer, chosenWay), [catalog, printer, chosenWay]);
   const known = useBase(useMemo(() => (catalog && printer ? planFigure(catalog, printer, way) : null), [catalog, printer, way])), own = useMemo(() => (known.plan ? fitting(changes, known.plan.machinePreset, known.process) : changes), [changes, known]);
   // Coming here is asking for the colours.
@@ -173,7 +177,12 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     </ColourRow>
   );
   /** Each part's first layer against its height, as it lies in the file. */
-  const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, part: String(i), name: p ? partNamed(s, p) : 'A part', hold, feet: true }; });
+  // How prints on this printer came out can make the warning stricter, never looser.
+  const kinds = [...new Set(to?.spools.map((q) => wordCode(filamentById(catalog!, q.productId)?.name ?? q.product)))], printed = catalog && printer ? printerById(catalog, printer)?.name : undefined, here = { ...(printed && { printer: wordCode(printed) }), ...(kinds.length === 1 && { material: kinds[0]! }) };
+  const bare = holdLimitFor({ ...here, brim: 'no' }, holdDefaults.lever.brimFrom), brimmed = holdLimitFor({ ...here, brim: 'yes' }, holdDefaults.lever.footFrom), strict = { brimFrom: bare.limit, footFrom: brimmed.limit };
+  const goBack = (): void => { if (bare.looser !== null) backToUsual({ ...here, brim: 'no' }); if (brimmed.looser !== null) backToUsual({ ...here, brim: 'yes' }); };
+  const stricter = bare.learned || brimmed.learned ? { loose: (bare.learned ? bare.loose : 0) + (brimmed.learned ? brimmed.loose : 0), back: bare.looser !== null || brimmed.looser !== null ? goBack : null } : null;
+  const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, part: String(i), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine }; });
   const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   /** The filaments by their numbers in the file, with what is known of each at home. */
   const loadedOf = (given: readonly number[]): Loaded[] => given.flatMap((g): Loaded[] => { const extra = !!to && g === to.spools.length + 1 ? contact : null; if (extra) return [{ name: extra.product, colour: extra.colour, hex: extra.hex, have: true, near: null }]; const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null }] : []; }), loaded = loadedOf(plates.given);
@@ -214,7 +223,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
   return (
     <PrintPage subject={subject} needs={needs} name={s.name} on={name ? `${name}, ${way.nozzleMm} mm` : null} sliced={sharing.on ? { subject: `model ${s.id}`, of: [...of, ...sharing.of], make: sharing.make, printer: null, sides: sharing.sides, names, own: support === 'own' && !!plates.own, note: contactSaid, keyOf: (part) => plates.keys[Number(part)] } : { subject: `model ${s.id}`, of, make: () => makeSplit(catalog!, plan!), printer: name ?? null, names, own: support === 'own' && !!plates.own, note: (...a) => <>{note(...a)}{contactSaid(...a)}{postRows}</>, post, keyOf: (part) => plates.keys[Number(part)] }} purge={{ disabled: fixed, move: (part, at) => putPiece(subject, part, at), off: () => chooseOrder('bare') }} shown={sharing.shown ?? plates.shown} stage={sharing.on && !sharing.shown && !sharing.problem && !plates.problem ? sharing.fine ? 'Making both files ready…' : 'Sharing the parts over two printers…' : plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
-      saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: said && `Saved. ${said}`, label: sharing.on ? (sharing.files === 1 ? 'Save the file' : 'Save both files') : undefined, warn: (stuck.length > 0 || (!!printer && !plates.problem && !plates.working)) && <><StuckSupport names={stuck.map(nameOf)} disabled={off} onJoin={() => joinSupport(stuck)} onStudio={() => setSupport('studio')} />{!!printer && !plates.problem && !plates.working && <HoldCheck parts={holding} disabled={off} onFix={helpHold} onRemove={(keys) => { for (const key of keys) for (const k of ['brim_type', 'brim_width', 'joined_foot'] as const) changeOwn(subject, key, k, null); }} />}</> }}>
+      saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: said && `Saved. ${said}`, label: sharing.on ? (sharing.files === 1 ? 'Save the file' : 'Save both files') : undefined, warn: (stuck.length > 0 || (!!printer && !plates.problem && !plates.working)) && <><StuckSupport names={stuck.map(nameOf)} disabled={off} onJoin={() => joinSupport(stuck)} onStudio={() => setSupport('studio')} />{!!printer && !plates.problem && !plates.working && <HoldCheck parts={holding} stricter={stricter} disabled={off} onFix={helpHold} onRemove={(keys) => { for (const key of keys) for (const k of ['brim_type', 'brim_width', 'joined_foot'] as const) changeOwn(subject, key, k, null); }} />}</> }}>
       {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}{plates.problem && several && <button type="button" className="btn" data-testid="print-plain" onClick={() => setInks({ painted: false })}>One colour for each part</button>}</Problem></div>}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
       <Group title="How should it print?">

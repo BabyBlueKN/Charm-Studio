@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { holdDefaults as R } from '@charm-studio/defaults';
-import { brimRound, holdOf, joinedFoot, notOnPlate, weakestOf, type Hold } from '../src';
+import { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold } from '../src';
 
 type M = { positions: number[]; indices: number[]; filament: number };
 /** Boxes: from, to. */
@@ -109,9 +109,21 @@ describe('the brim in the sliced file', () => {
   });
 });
 
-it('keeps of a file the part with the least first layer for its height, and whether any was warned of', () => {
-  const of = (areaMm2: number, heightMm: number, brimMm: number, fine: boolean): Hold => ({ areaMm2, heightMm, fine, has: { brimMm, foot: false } }) as unknown as Hold;
-  expect(weakestOf([])).toBeNull();
-  expect(weakestOf([of(400, 20, 0, true), of(100, 20, 6, true)])).toEqual({ grip: 5, heightMm: 20, brim: true, warned: false });
-  expect(weakestOf([of(400, 20, 0, false), of(100, 20, 6, true)])!.warned).toBe(true);
+describe('for learning how prints hold', () => {
+  const of = (lever: number, brimMm: number, over: Partial<Hold> = {}): Hold => holdBy({ areaMm2: 100, heightMm: 20, places: 1, lever, need: 'ok', has: { brimMm, foot: false }, fine: true, ...over }, R.lever, R.lowMm), weakest = (...h: Hold[]) => weakestOf(h, R.lever, R.lowMm);
+  it('judges a part by stricter limits, and says the same as before by the usual ones', () => {
+    expect([of(2.4, 0).need, of(2.6, 0).need, of(3, 0).need, of(3, 0, { heightMm: 8 }).need]).toEqual(['ok', 'brim', 'foot', 'brim']);
+    const strict = { brimFrom: 2.2, footFrom: 2.9 };
+    expect(holdBy(of(2.4, 0), strict, R.lowMm)).toMatchObject({ need: 'brim', fine: false });
+    expect(holdBy(of(2.4, 6), strict, R.lowMm)).toMatchObject({ need: 'brim', fine: true });
+    expect(holdBy(of(2.6, 6), { brimFrom: 2.5, footFrom: 2.4 }, R.lowMm)).toMatchObject({ need: 'foot', fine: false });
+  });
+  it('keeps the part nearest to its own limit, with or without a brim, and none that a foot holds', () => {
+    expect(weakest()).toBeNull();
+    // 2.4 of 2.5 is nearer than 2.6 of 2.9.
+    expect(weakest(of(2.4, 0), of(2.6, 6))).toEqual({ lever: 2.4, heightMm: 20, brim: false, warned: false });
+    expect(weakest(of(1, 0), of(2.6, 6), of(5, 6, { has: { brimMm: 6, foot: true } }))).toEqual({ lever: 2.6, heightMm: 20, brim: true, warned: false });
+    expect(weakest(of(3, 0), of(1, 0))).toMatchObject({ lever: 3, warned: true });
+    expect(weakest(of(4, 6, { heightMm: 6 }))).toEqual({ warned: false });
+  });
 });
