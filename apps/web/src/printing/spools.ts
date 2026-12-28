@@ -1,5 +1,5 @@
 /** Which of the filaments someone owns (`ownedFilaments.ts`) fit the colours of a model, and what to buy. */
-import { colourDistance, colourTurn, findSpool, nearestSpools, plainSpools, type BambuCatalog, type Spool, type SpoolMatch } from '@charm-studio/catalog';
+import { colourDistance, colourTurn, findSpool, hueTurn, nearestSpools, plainSpools, type BambuCatalog, type Spool, type SpoolMatch } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { OwnedFilament } from './ownedFilaments';
 
@@ -37,14 +37,14 @@ function shopOf(cat: BambuCatalog, finish: Finish | null, every: boolean): Spool
     || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0)))).filter((s) => !isOdd(s) && !isSpecial(s)));
   return list;
 }
-/** The nearest first; one that shines only before a plain one when its colour is nearer by `silkCosts`. */
-function bestLooking(hex: string, spools: readonly Spool[], most: number): SpoolMatch[] {
-  const by = (m: SpoolMatch): number => m.distance + (m.spool.finish === 'Silk' ? PAINT.silkCosts : 0);
-  return nearestSpools(hex, spools, spools.length).sort((a, b) => by(a) - by(b)).slice(0, most);
+/** The nearest first; one that shines, or of another hue, only before others when its colour is nearer by what that costs. `toBuy`: so for one of a less usual kind, which does not matter for one that is there already. */
+function bestLooking(hex: string, spools: readonly Spool[], most: number, toBuy = false): SpoolMatch[] {
+  const costs = new Map(nearestSpools(hex, spools, spools.length).map((m) => [m, m.distance + (m.spool.finish === 'Silk' ? PAINT.silkCosts : 0) + PAINT.hueCosts * hueTurn(hex, m.spool.hex) + (toBuy && PAINT.alsoOurs.includes(m.spool.product) ? PAINT.lineCosts : 0)]));
+  return [...costs.keys()].sort((a, b) => costs.get(a)! - costs.get(b)!).slice(0, most);
 }
 /** The best filament for a colour, `more` others, and one of another brand that is much nearer. `bambu`: Bambu Lab first as long as its colour is close enough. */
 export function matchColour(hex: string, spools: readonly Spool[], bambu: boolean, more: number = PAINT.more): { list: SpoolMatch[]; closer?: SpoolMatch } {
-  const list = bestLooking(hex, spools, spools.length), first = list[0], liked = bambu ? list.find((m) => m.spool.vendor === BRAND) : undefined;
+  const list = bestLooking(hex, spools, spools.length, true), first = list[0], liked = bambu ? list.find((m) => m.spool.vendor === BRAND) : undefined;
   if (!first || !liked || liked === first || liked.distance > CLOSE) return { list: list.slice(0, more + 1) };
   const closer = liked.distance - first.distance >= PAINT.muchCloser ? first : undefined, ours = list.filter((m) => m.spool.vendor === BRAND && m !== liked && m.distance <= CLOSE), rest = list.filter((m) => m !== liked && m !== closer && !ours.includes(m));
   return { list: [liked, ...(closer ? [closer] : []), ...ours, ...rest].slice(0, more + 1), ...(closer && { closer }) };
