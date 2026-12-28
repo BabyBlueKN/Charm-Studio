@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
+import { ACCENT, themeName } from './themeColours';
 
 function gridLines(width: number, depth: number, step: number, skipEvery = 0): Float32Array {
   const pts: number[] = [];
@@ -25,7 +26,7 @@ function lines(points: Float32Array, color: string, opacity: number): THREE.Line
 /** Plate colours for the light and dark interface themes (display only). */
 const PLATE = {
   light: { surface: '#f7f9fc', minor: '#d3dae5', major: '#a9b4c4', outline: '#56657d', label: '#56657d' },
-  dark: { surface: '#232831', minor: '#3b4453', major: '#566175', outline: '#8793a6', label: '#9aa5b5' },
+  dark: { surface: '#1a1c1d', minor: '#34383a', major: '#515658', outline: '#8a9093', label: '#a0a5a8' },
 } as const;
 
 /** Build plate: surface, 1 mm minor grid, 10 mm major grid, outline and axis lines, centred at origin. */
@@ -87,7 +88,7 @@ function label(text: string, active: boolean, width: number, dark = false): THRE
   c.height = 64;
   const g = c.getContext('2d')!;
   g.font = `${active ? 'bold ' : ''}40px system-ui, sans-serif`;
-  g.fillStyle = active ? (dark ? '#7c9aff' : '#2f6fed') : PLATE[dark ? 'dark' : 'light'].label;
+  g.fillStyle = active ? ACCENT[themeName(dark)] : PLATE[dark ? 'dark' : 'light'].label;
   g.textBaseline = 'middle';
   g.fillText(text, 4, 32, 504);
   const tex = new THREE.CanvasTexture(c);
@@ -107,7 +108,7 @@ export function createPlates(layout: PlateLayout): THREE.Group {
     plate.position.x = k * layout.pitch;
     const active = k === layout.active;
     if (active && layout.names.length > 1) {
-      const ring = lines(rectOutline({ x0: -layout.width / 2 - 1.5, y0: -layout.depth / 2 - 1.5, x1: layout.width / 2 + 1.5, y1: layout.depth / 2 + 1.5 }, 0.02), '#2f6fed', 1);
+      const ring = lines(rectOutline({ x0: -layout.width / 2 - 1.5, y0: -layout.depth / 2 - 1.5, x1: layout.width / 2 + 1.5, y1: layout.depth / 2 + 1.5 }, 0.02), ACCENT[themeName(!!layout.dark)], 1);
       plate.add(ring);
     }
     for (const e of layout.excluded) {
@@ -131,13 +132,13 @@ export function createPlates(layout: PlateLayout): THREE.Group {
 }
 
 /** Translucent grid showing an active user workplane. */
-export function createWorkplaneGrid(wp: { origin: Vec3; normal: Vec3; xDir: Vec3 }): THREE.Group {
+export function createWorkplaneGrid(wp: { origin: Vec3; normal: Vec3; xDir: Vec3 }, dark = false): THREE.Group {
   const g = new THREE.Group();
   const size = 80;
-  const grid = lines(gridLines(size, size, 5), '#2f6fed', 0.6);
+  const grid = lines(gridLines(size, size, 5), ACCENT[themeName(dark)], 0.6);
   const sheet = new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
-    new THREE.MeshBasicMaterial({ color: '#2f6fed', transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: ACCENT[themeName(dark)], transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }),
   );
   grid.userData.detail = 'grid';
   g.add(sheet, grid);

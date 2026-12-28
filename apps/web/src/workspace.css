@@ -29,15 +29,18 @@
   --radius-sm: 8px;
   --shadow-float: 0 4px 16px rgba(40, 30, 16, 0.1), 0 0 0 1px rgba(40, 30, 16, 0.04);
   --shadow-pop: 0 16px 40px rgba(40, 30, 16, 0.2);
+  /* News, and a bridge that holds: the accent in the light theme, blue in the dark one, where the green accent would read as "good". */
+  --info: #3157e0;
   --info-bg: #eef4ff;
   --info-text: #2b4a7d;
+  --chosen-bg: #eef4ff;
   --warn-bg: #fff6e5;
   --warn-text: #8a5a00;
   --error-bg: #fdecec;
   --error-text: #9b2c2c;
   --ok-bg: #eaf7ec;
   --ok-text: #1d6831;
-  /* Print check map on a part (W-62b): what prints well. Overhangs use --warn, bridges that hold --accent, what needs support --error. */
+  /* Print check map on a part (W-62b): what prints well. Overhangs use --warn, bridges that hold --info, what needs support --error. */
   --check-fine: #b9c0cb;
   /* 2D artwork view */
   --canvas: #fafbfc;
@@ -119,54 +122,56 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #13161a;
-  --panel: #1b1f26;
-  --panel-2: #232831;
-  --field: #15181d;
-  --border: #2c333d;
-  --border-strong: #3b4350;
-  --text: #e7eaef;
-  --text-2: #a8b1be;
-  --text-3: #8f99a8;
-  --accent: #7c9aff;
-  --accent-hover: #93acff;
-  --accent-2: #25325a;
-  --accent-ring: rgba(124, 154, 255, 0.3);
-  --on-accent: #0e1320;
+  --bg: #0d0e0f;
+  --panel: #17191a;
+  --panel-2: #222526;
+  --field: #0f1112;
+  --border: #2b2e30;
+  --border-strong: #3a3e41;
+  --text: #f3f4f4;
+  --text-2: #b4b9bc;
+  --text-3: #969b9e;
+  --accent: #45e685;
+  --accent-hover: #6eeda0;
+  --accent-2: #123524;
+  --accent-ring: rgba(69, 230, 133, 0.3);
+  --on-accent: #08130c;
   --warn: #e0a84a;
   --error: #f07171;
   --ok: #5ec98b;
-  --hover: #2a303a;
-  --overlay: rgba(27, 31, 38, 0.96);
+  --hover: #222526;
+  --overlay: rgba(23, 25, 26, 0.96);
   --scrim: rgba(0, 0, 0, 0.55);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.04);
   --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.55);
+  --info: #7c9aff;
   --info-bg: #1e2a47;
   --info-text: #c3d2ff;
+  --chosen-bg: #123524;
   --warn-bg: #3a2e14;
   --warn-text: #f0cf8a;
   --error-bg: #40201f;
   --error-text: #ffb8b8;
   --ok-bg: #1b3021;
   --ok-text: #93dca4;
-  --check-fine: #7d8796;
-  --canvas: #171a20;
-  --grid: rgba(200, 210, 230, 0.07);
-  --grid-major: rgba(200, 210, 230, 0.16);
-  --art: #b3bcc9;
+  --check-fine: #85898c;
+  --canvas: #0d0e0f;
+  --grid: rgba(255, 255, 255, 0.07);
+  --grid-major: rgba(255, 255, 255, 0.16);
+  --art: #bbbfc1;
   --row-0: #5ec98b;
   --row-1: #f0a04b;
   --row-2: #7ca6ff;
   --row-3: #c792f0;
-  --art-off: #49515e;
-  --art-outline: #6b7585;
+  --art-off: #4d5153;
+  --art-outline: #75797c;
   --guide: #ff7aa8;
-  --ink: #d5dbe4;
+  --ink: #dadddf;
   --ink-added: #4fcf88;
   --ink-thin: #ff7b7b;
   --ink-gap: #ffb066;
-  --checker-a: #d3d8df;
-  --checker-b: #e6e9ee;
+  --checker-a: #d6d6d6;
+  --checker-b: #e8e8e8;
   --axis-x: #ff8a8d;
   --axis-y: #5fd19a;
   --axis-z: #8fb4ff;
@@ -193,10 +198,10 @@
   --sec-turn-bg: #1b3021;
   --sec-turn: #93dca4;
   --sec-turn-line: #3b6b47;
-  --sec-more-bg: #262c35;
-  --sec-more: #c2cad6;
-  --sec-more-line: #465060;
-  --on-mark: #10141a;
+  --sec-more-bg: #222526;
+  --sec-more: #c6cacc;
+  --sec-more-line: #484c4f;
+  --on-mark: #111314;
 }
 
 /* ---------------------------------------------------------------- shell */
