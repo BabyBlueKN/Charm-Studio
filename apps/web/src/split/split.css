@@ -179,7 +179,8 @@
 .parts-check > .btn:not(.btn-main) { justify-self: start; }
 .parts-check .hint { margin: 0; }
 .peg-joints { margin: 0 0 10px; }
-.connector-pictures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 4px 0 8px; }
+/* Side by side as long as the longest name fits; with large letters they go on in a second row. */
+.connector-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(3.9em + 6px), 1fr)); gap: 4px; margin: 4px 0 8px; font-size: var(--fs-md); }
 .connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
 .connector-pictures button:disabled { opacity: 0.6; cursor: default; }
