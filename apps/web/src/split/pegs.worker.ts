@@ -4,6 +4,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { bestWayUp, builtMeshes, connectParts, holeMeshes, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
+import { sidesOf } from './cutWays';
 import type { Goal } from './goals';
 import type { MagnetChoice } from './recipe';
 
@@ -11,7 +12,7 @@ const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice 
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper' | 'filament'; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][] }
+export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper' | 'filament'; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][]; /** The keys of the parts, which say what hung together in each cut. */ keys?: string[] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -34,7 +35,7 @@ const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
   async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
     const ways = new Map<number, WayUp>(), wayOf = (i: number): WayUp => { let w = ways.get(i); if (!w) ways.set(i, (w = bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best)); return w; };
-    const byHand = chosenIn(hand.joints), options = { down: (i: number) => wayOf(i).down, flat: (i: number) => wayOf(i).contactMm2 >= splitterDefaults.pegs.loose.standsMm2, ...(hand.places && { places: hand.places }), ...(hand.apart && { apart: wayOff(hand.apart) }), ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+    const byHand = chosenIn(hand.joints), options = { down: (i: number) => wayOf(i).down, flat: (i: number) => wayOf(i).contactMm2 >= splitterDefaults.pegs.loose.standsMm2, ...(hand.places && { places: hand.places }), ...(hand.apart && { apart: wayOff(hand.apart) }), ...(hand.keys && { sides: sidesOf(hand.keys) }), ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
     const engine = await loadEngine(wasmUrl);
     // Without magnets just as before there were any.

@@ -20,3 +20,9 @@ export function apartBy(keys: readonly string[], ways: Record<string, Vec3>): [n
     return l > 1e-6 ? [[i, i + 1 + n, d!.map((v) => v / l) as Vec3]] : [];
   }));
 }
+/** What hung on each of two parts in the cut that parted them, itself too. */
+export const sidesOf = (keys: readonly string[]) => (a: number, b: number): [number[], number[]] => {
+  const p = keys[a]!.split('.'), q = keys[b]!.split('.'), same = p.findIndex((v, k) => v !== q[k]);
+  const hung = (path: string[]): number[] => { const from = path.slice(0, same + 1).join('.'); return keys.flatMap((k, i) => (k === from || k.startsWith(`${from}.`) ? [i] : [])); };
+  return same < 0 ? [[a], [b]] : [hung(p), hung(q)];
+};

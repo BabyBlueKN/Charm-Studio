@@ -231,6 +231,15 @@ describe('parts that go together in the order they were cut', () => {
     // Without the ways of the cuts the clamp lies around the others, as far as anyone can tell from the faces.
     expect(of(lying, 0, 2).pegs).toEqual([]);
   });
+  it('never turn a peg to a way in which the part runs into something further on, that hung on the other one in the cut', () => {
+    // A thin plate that went off to the side and a little up, from under a roof. Only a peg straight up has room in it, and that way the roof is.
+    const { Manifold: M } = engine, plate = cutOn(M.cube([20, 20, 7], true).translate([0, 0, 3.5]), level), roof = cutOn(M.cube([30, 30, 5], true).translate([0, 0, 25]), () => false);
+    const parts = [cutOn(M.cube([40, 40, 40], true).translate([0, 0, -20]), level), plate, roof], off: Vec3 = [0.95, 0, Math.sqrt(1 - 0.95 ** 2)];
+    const asked = { ...lying, apart: (a: number, b: number): Vec3 | undefined => (a === 0 && b === 1 ? off : a === 1 && b === 0 ? (off.map((v) => -v) as Vec3) : undefined) };
+    const pegs = (o: PegOptions) => pegParts(engine, parts, sizes, [], o).joints.find((j) => j.parts.includes(0) && j.parts.includes(1))!.pegs;
+    expect(Math.abs(pegs(asked)[0]!.way[2])).toBeCloseTo(1, 3);
+    expect(pegs({ ...asked, sides: (a, b) => [a === 1 ? [1] : [0, 2], b === 1 ? [1] : [0, 2]] })).toEqual([]);
+  });
 });
 
 describe('a joint that is not level', () => {

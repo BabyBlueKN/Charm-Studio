@@ -152,7 +152,7 @@ const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because th
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
 const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, places, ways }: ChosenJoints): ByHand => ({
   ...(places && { places }),
-  ...(ways && { apart: apartBy(keys, ways) }),
+  ...(ways && { apart: apartBy(keys, ways), keys }),
   ...(shape && { shape }),
   ...(all && { all }),
   ...(layout !== undefined && { layout }),

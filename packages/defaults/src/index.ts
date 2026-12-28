@@ -201,7 +201,7 @@ export const splitterDefaults = {
      * a figure of 100 mm (4.4 mm there): two round holes for a cut piece of 1.75 mm filament. NOT TESTED in print.
      */
     loose: {
-      leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[5, 10], [3, 6], [3, 9]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 1.2, skinMm: 0.25, leastFaceMm2: 8,
+      leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[5, 10], [3, 6], [3, 9]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 1.2, skinMm: 0.25, leastFaceMm2: 8, clearMm3: 0.5,
       filament: { widthMm: 1.75, holeMm: 2, deepMm: [4, 3, 2] as readonly number[], shorterMm: 0.5, leastApartMm: 4, mostApartMm: 10 },
     },
     post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },
