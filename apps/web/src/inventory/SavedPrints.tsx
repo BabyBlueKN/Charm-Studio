@@ -1,9 +1,11 @@
 /** Saved prints that wait (W-71): "Printed" takes their grams off the filaments, "Did not finish" a share of them. On Print for what is in view, in the Inventory for all. */
 import { useId, useState } from 'react';
 import { Check, X } from 'lucide-react';
+import { printerById } from '@charm-studio/catalog';
 import { aboutGrams } from '../print/costs';
 import { gramWords } from '../print/layers';
 import { shortSpool } from '../print/words';
+import { usePrinting } from '../printing/printing';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { jobGrams } from './jobs';
 import { tell, useInventory } from './open';
@@ -16,7 +18,7 @@ export function Done() {
   return <span role="status" className="stock-done" data-testid="stock-done">{done && <>{done.text} <button type="button" className="link-btn" data-testid="stock-undo" onClick={() => { done.undo(); tell(null); }}>Undo</button></>}</span>;
 }
 
-const Help = () => <HelpMark name="What does Printed do?">{helpLines('The app cannot see what your printer does. So a saved print waits here, and its filament counts as planned.', 'Printed takes its grams off your filaments. The same design saved again takes the place of the first.', 'If you will not print it, remove it: nothing is taken off.')}</HelpMark>;
+const Help = () => <HelpMark name="What does Printed do?">{helpLines('The app cannot see what your printer does. So a saved print waits here, and its filament counts as planned.', 'Printed takes its grams off your filaments. The same design saved again takes the place of the first; a figure saved for another printer waits beside it.', 'If you will not print it, remove it: nothing is taken off.')}</HelpMark>;
 
 function One({ job: { item }, here }: { job: Waiting; /** On the page of the design itself, with little room: what it is, is known there. */ here?: string }) {
   const [open, setOpen] = useState(false), [part, setPart] = useState(50), id = useId(), all = jobGrams(item), says = (g: number): string => (item.about ? aboutGrams(g) : gramWords(g));
@@ -46,11 +48,13 @@ function One({ job: { item }, here }: { job: Waiting; /** On the page of the des
 
 /** Of the design or model in view, over its save button. */
 export function WaitingHere({ subject }: { subject: string }) {
-  const all = useWaiting((s) => s.jobs), jobs = all.filter((j) => j.key === subject || j.key.startsWith(`${subject} `));
+  const all = useWaiting((s) => s.jobs), cat = usePrinting((s) => s.catalog), jobs = all.filter((j) => j.key === subject || j.key.startsWith(`${subject} `));
+  /** The side of a design, or the printer. */
+  const which = (part: string): string => (cat && printerById(cat, part)?.name.replace(/^Bambu Lab /, '')) || part;
   return (
     <div className="waiting here" data-testid="waiting-here">
       <Done />
-      {jobs.length > 0 && <ul aria-label="Saved, not printed yet">{jobs.map((j) => <One key={`${j.key} ${j.at}`} job={j} here={`Saved, not printed yet${j.key === subject ? '' : `: ${j.key.slice(subject.length + 1)}`}`} />)}</ul>}
+      {jobs.length > 0 && <ul aria-label="Saved, not printed yet">{jobs.map((j) => <One key={`${j.key} ${j.at}`} job={j} here={`Saved, not printed yet${j.key === subject ? '' : `: ${which(j.key.slice(subject.length + 1))}`}`} />)}</ul>}
     </div>
   );
 }
