@@ -5,7 +5,7 @@ import { docStore, initialRevision, storage, toast, useApp } from './app';
 import { keptState } from './designs';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
 import { outstanding } from './outstanding';
-import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, unkept } from './tabs';
+import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, turnedSince, unkept } from './tabs';
 
 /** `stopped`: the page that asked is not there any more. */
 export async function startUp(stopped: () => boolean = () => false): Promise<void> {
@@ -57,8 +57,8 @@ async function bringBack(stopped: () => boolean): Promise<void> {
     if (stopped()) return;
     // Deleted in another window since that one closed.
     if (newer?.gone) return restoreTabs(await rowWithDrawing());
-    // A closed tab's snapshot is copied into this tab before its original is removed.
-    if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
+    // A closed tab's snapshot is copied into this tab before its original is removed. When another tab was on screen there, it is not seen yet.
+    if (last.sessionId !== storage.sessionId && !(await storage.adopt(last, undefined, !turnedSince(before, last)))) {
       toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);
     }
     if (!untouched()) return keepAdopted(last);

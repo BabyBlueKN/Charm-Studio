@@ -728,6 +728,27 @@ describe('what the last review found', () => {
     await settle(pc);
     expect((await inMyDesigns(pc)).sort()).toEqual([first, next].sort());
   });
+  it.each([false, true])('a change that the full storage did not take is offered by a new window that shows an empty tab, and opening its design again does not cost it (two of them: %s)', async (two) => {
+    const pc = device(false), w = await open(pc), changed: State[] = [], cards: string[] = [];
+    const empty = (): void => as(w, () => { w.code.tabs.roomForDesign(); w.code.tabs.loadEmpty(); });
+    for (let k = 0; k < (two ? 2 : 1); k++) { if (k) empty(); change(w); await pass(6000); cards.push(as(w, () => w.code.designs.openDesignId())!); }
+    pc.full = true;
+    for (const id of cards) { await done(as(w, () => w.code.actions.openDesign(id))); resize(w); changed.push(on(w)); await pass(1500); }
+    empty();
+    await pass(1500);
+    await leave(w, false);
+    const x = await open(pc);
+    expect(on(x)).toBe('');
+    const offered = as(x, () => x.code.app.useApp.getState().recovery);
+    expect(changed).toContain(offered && state(offered.project));
+    // Each of them is opened from My designs, as it was before, and changed there.
+    for (const id of cards) { await done(as(x, () => x.code.actions.openDesign(id))); expect(changed).not.toContain(on(x)); resize(x); changed.push(on(x)); await pass(1500); }
+    expect(await stored(pc)).toEqual(expect.arrayContaining(changed));
+    await leave(x, false);
+    pc.full = false;
+    await settle(pc);
+    expect(await inMyDesigns(pc)).toEqual(expect.arrayContaining(changed));
+  });
   it('the browser does not ask before closing when My designs has what is shown', async () => {
     const pc = device(false), w = await open(pc);
     change(w);
@@ -1072,12 +1093,11 @@ describe('any order of steps', () => {
       const broken = async (d: Device, session: Box): Promise<void> => {
         for (let k = roll(3); k > 0; k--) { const cut = roll(2) ? { moments: roll(150) } : { writes: roll(8) }, crash = roll(2) === 0; log.push(`start broken off ${JSON.stringify(cut)}${crash ? ' by a crash' : ''}`); await partly(d, session, cut, crash); }
       };
-      const start = async (d: Device, session = new Box()): Promise<Win> => { await broken(d, session); const w = await open(d, session); wins.push(w); look(w); const theirs = ofTheOther(w); if (theirs) add(copied, theirs, w); return w; };
+      const start = async (d: Device, session = new Box()): Promise<Win> => { await broken(d, session); const w = await open(d, session); wins.push(w); look(w); const theirs = ofTheOther(w); if (theirs) add(copied, theirs, w); if (w.said.some((t) => t.includes('An earlier copy of it was kept too'))) spared(on(w)); return w; };
       const again = async (w: Win, how: 'closed' | 'dropped' | 'crash'): Promise<void> => {
         const was = on(w);
         const warned = await gone(w, how);
         const x = await start(w.device, w.session);
-        if (x.said.some((t) => t.includes('An earlier copy of it was kept too'))) spared(on(x));
         if (on(x) !== was && needed.has(was) && !warned && !x.said.length && !as(x, () => x.code.app.useApp.getState().recovery)) fail(`after a reload ${was} is not on screen but ${on(x)}, and nothing was said`);
       };
       for (let i = 0; i < STEPS; i++) {
