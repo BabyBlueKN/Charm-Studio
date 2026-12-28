@@ -36,7 +36,7 @@
 - A design that was deleted before the shared folder answered does not come back from that folder. One that was deleted and brought back is there once.
 - A window that comes back empty because there was no room to keep what was open says so and points to My designs.
 - Brush strokes in the 3D Splitter that were not finished with Done are kept as one step when one goes to the 3D Editor, and go along. A rebuilt
-  place without an answer goes. Protected places stay, and are let go with a sentence when the model is turned or resized in the 3D Editor.
+  place without an answer goes, and so does a gap from Free what touches that was not kept. Protected places stay, and are let go with a sentence when the model is turned or resized in the 3D Editor.
 - A change by hand in `Filaments.csv` is also seen when it is saved in the moment the app writes that file. Before, it could be missed, and the
   next change in the app went over it. The same holds while another program keeps the file busy, and for the designs and lists beside it.
 - GitHub runs the app's browser tests in 7 groups instead of 6, for at most 75 minutes instead of 45: its machines are sometimes slow.
