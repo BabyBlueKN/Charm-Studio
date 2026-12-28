@@ -454,12 +454,17 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const rooms = jointRooms(tree(a), faces.flatMap((f) => f.spots.map((q) => q.at)), way, { right, up }, (at, n) => across(tree(b), at, n, touchMm), L.leastFaceMm2).slice(0, 3), middle = rooms[0]?.middle;
       const flat = (q: Vec3): Flat => [dot(q, right), dot(q, up)], own_ = places.map((q) => flat(q.at));
       type Kinds = readonly { r: number; make: (at: Vec3, riseMm: number) => Peg | null }[];
-      /** The first of these that fits, by size and then by place. A face that is steeper than 45 degrees there is no place for one. */
-      const first = (room: JointRoom, kinds: Kinds, spots: (r: number) => readonly Flat[]): Peg | null => {
-        for (const { r, make } of kinds) for (const p of spots(r)) {
-          const face = room.face(p, r), wide = room.face(p, r + L.wallMm), peg = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0), one = peg && pointedFirst(peg).find((q) => fitsAcross(q, [a, b], sizes, wide ? Math.abs(dot(wide.at, way) - dot(q.at, way)) + wide.riseMm / 2 : undefined));
-          if (one) return one;
-        }
+      /** This one there, if it fits. A face that is steeper than 45 degrees is no place for one. */
+      const tried = (room: JointRoom, { r, make }: Kinds[number], p: Flat): Peg | null => {
+        const face = room.face(p, r), wide = room.face(p, r + L.wallMm), peg = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0);
+        return (peg && pointedFirst(peg).find((q) => fitsAcross(q, [a, b], sizes, wide ? Math.abs(dot(wide.at, way) - dot(q.at, way)) + wide.riseMm / 2 : undefined))) || null;
+      };
+      /** In the middle, the first size that fits; else as near to it as any of them does. */
+      const first = (room: JointRoom, kinds: Kinds, own: readonly Flat[]): Peg | null => {
+        for (const k of kinds) for (const p of room.spots(k.r, L.wallMm)) { const made = tried(room, k, p); if (made) return made; }
+        const off = (p: Flat): number => Math.hypot(p[0] - room.middle[0], p[1] - room.middle[1]);
+        const beside = kinds.flatMap((k, n) => [...own, ...room.beside(k.r, L.wallMm)].map((p) => ({ k, n, p, off: off(p) }))).sort((x, y) => x.off - y.off || x.n - y.n);
+        for (const { k, p } of beside) { const made = tried(room, k, p); if (made) return made; }
         return null;
       };
       const base = (at: Vec3, riseMm: number, widthMm: number, lengthMm: number): Peg => ({ at, way, side, widthMm, lengthMm, ...(riseMm && { apartMm: riseMm }) }), radius = (w: number): number => w / 2 + sizes.gapMm;
@@ -468,9 +473,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const thick = (room: JointRoom, least: number): number[] => { const most = want.widthMm ?? Math.floor((2 * room.circleMm) / 3) / 2; return most >= least ? down(Math.min(most, want.widthMm ?? sizes.plain!.mostMm * k), least) : []; };
       const standard = [...(k > 1 ? L.sizes.map(([w, l]): [number, number] => [w * k, l * k]) : []), ...L.sizes].map(([w, l]) => ({ r: radius(w), make: (at: Vec3, rise: number): Peg | null => ((l - rise) / 2 < L.leastDeepMm - 1e-6 ? null : { ...base(at, rise, w, l), roofMm: bevelOf(w), sized: true }) }));
       const thin = F.deepMm.map((d) => ({ r: F.holeMm / 2, make: (at: Vec3, rise: number): Peg => ({ ...base(at, rise, F.widthMm, Math.floor(2 * (2 * d + rise - F.shorterMm)) / 2), shape: 'round', filament: { holeMm: F.holeMm } }) }));
-      // In the middle first, whatever the size of these, then beside it; and only then the thinner ones.
+      // The thinner ones only where none of the others fits anywhere.
       const each = (...kinds: ((room: JointRoom) => Kinds)[]): Peg[] => rooms.flatMap((room, i) => {
-        for (const of of kinds) { const made = first(room, of(room), (r) => room.spots(r, L.wallMm)) ?? first(room, of(room), (r) => [...(i ? [] : own_), ...room.beside(r, L.wallMm)]); if (made) return made; }
+        for (const of of kinds) { const made = first(room, of(room), i ? [] : own_); if (made) return made; }
         return [];
       });
       const drop = (list: readonly Peg[]): void => { for (const i of [a, b]) holes[i] = holes[i]!.filter((h) => !list.includes(h.peg)); };
@@ -488,7 +493,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (pair) {
         drop(pegs);
         for (const kind of thin) {
-          const two = pair.map((p) => first(rooms[0]!, [kind], () => [p])).flatMap((p) => p ?? []);
+          const two = pair.map((p) => tried(rooms[0]!, kind, p)).flatMap((p) => p ?? []);
           if (two.length === 2) return { pegs: two, built: false, turns: false, middle };
           drop(two);
         }
