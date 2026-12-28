@@ -54,6 +54,14 @@ describe('the filament for the second nozzle', () => {
     expect(costs[chosen! - 1]).toBeCloseTo(Math.min(...costs), 6);
     expect(new Set(costs.map(Math.round)).size).toBeGreaterThan(1);
   });
+  it('keeps the other material off the nozzle that is shared, when the file says that change takes most', () => {
+    // Three whites, PLA, PLA and PETG: by their colours alone every pair costs the same.
+    const filaments = inks('#FFFFFF', '#FFFFFF', '#FFFFFF'), works = worksOf([Array.from({ length: 20 }, () => bitsOf(1, 2, 3))], 3), plates = [{ name: '', objects: [0] }] as never;
+    const one = ['0', '165', '650', '165', '0', '650', '650', '650', '0'], said = { ...settings, flush_volumes_matrix: [...one, ...one], flush_multiplier: ['1', '1'] };
+    expect(outsideFilaments(plates, filaments, works, said)).toEqual([3]);
+    const bin = (matrix: object): number => estimatePlates({ objects: [], settings: { ...settings, ...matrix }, filaments, plates: [{ name: '', objects: [0], filamentMapMode: 'Manual', filamentMaps: [1, 1, 2] }] as never }, works)[0]!.binGrams;
+    expect(bin({ flush_volumes_matrix: said.flush_volumes_matrix, flush_multiplier: ['2', '2'] })).toBeCloseTo(2 * bin(said), 6);
+  });
   it('is never worse than the best by more than what lets a roll stay, on any of many small plates', () => {
     let seed = 7;
     const rnd = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); }, COLOURS = ['#000000', '#FFFFFF', '#C12E1F', '#0A2989', '#FEC600', '#00AE42'];
