@@ -1030,9 +1030,10 @@ export class PartsView {
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
+      // In its filaments it keeps their true colours; the list tells which part is chosen.
       const chosen = (several || this.markLone) && id === this.selected;
-      m.emissive.set(chosen ? '#2f6fed' : '#000000');
-      m.emissiveIntensity = chosen ? this.glow : 0;
+      m.emissive.set(chosen && !printed ? '#2f6fed' : '#000000');
+      m.emissiveIntensity = chosen && !printed ? this.glow : 0;
       if (chosen) marked = id;
       s.cut.material.color.set((printed && s.item.printed!.filaments[s.item.printed!.main - 1]?.hex) || s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
