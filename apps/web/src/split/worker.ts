@@ -41,7 +41,7 @@ import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
-import { colourCandidates, figureParts, findLimbs, frontAndBack, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
@@ -841,12 +841,12 @@ function coverOf({ mesh: { positions: p, indices: x }, on }: { mesh: Mesh; on: U
  * along its triangles where that cannot be cut or leaves a part open. Null when it has no such way: then it is cut along its own edge as before.
  * `mayWait`: throws `WAITS` instead where only something that hangs on it is in the way, and `HELD` where something lies in front of it. When
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
- * something tiny that has no such way. `cleanup`: made as that one does.
+ * something tiny that has no such way, and for a part whose only way leaves too much of what is seen on the wrong part (`tooRagged`). `cleanup`: made as that one does.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, grow = 1, asked = false, byHand = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
   const { unseen } = splitterDefaults, apart = looseIn(cleanup), crumbs = { ...splitterDefaults.cutCrumbs, ...(apart && splitterDefaults.hiddenCrumb) }, newest = lastTriesIn(cleanup), usual = splitterDefaults.pull, pull = { ...usual, ...(apart && splitterDefaults.loosePull), ...(!newest && { givesMm3: 0 }), ...(byHand && { mostWrong: usual.handWrong }), ...(grow > 1 && { widthsMm: usual.widthsMm.map((w) => w * grow), mostDeepMm: usual.mostDeepMm * grow, goodPegMm: usual.goodPegMm * grow }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
-  let waits = false, held = false;
+  let waits = false, held = false, ragged: ReturnType<typeof pullOf> = null;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
   // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
@@ -861,7 +861,13 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       if (!closed) continue;
       const crumb = cutCrumbs(closed, crumbs), parts = closed.filter((_, i) => !crumb[i]), [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, ...(apart ? { places: cut.places.map((q) => ({ ...q, ...(asked && { asked: true as const }) })) } : { placed: cut.pegs.length }) }] : [];
-      return { from, parts, way: cut.way, clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null } };
+      const made = { from, parts, way: cut.way, clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null } } satisfies ReturnType<typeof pullOf>;
+      // Too much of what is seen would end on the wrong part: only when it is asked for by hand, and nothing is better.
+      if (apart && !byHand && tooRagged(line, parts)) {
+        ragged ??= made;
+        continue;
+      }
+      return made;
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
       if (e.code === 'falls-apart') waits = loose[i] = true;
@@ -869,9 +875,14 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     }
   }
   if (mayWait === 'last') {
-    if (tiny && !waits) throw new Error(STAYS);
-  } else if ((waits || held || tiny) && mayWait) throw new Error(waits ? WAITS : HELD);
-  return null;
+    if (ragged || (tiny && !waits)) throw new Error(STAYS);
+  } else if ((waits || held || tiny || ragged) && mayWait) throw new Error(waits ? WAITS : HELD);
+  return ragged;
+}
+/** Whether a cut leaves more of what is seen on the wrong part than `splitterDefaults.ragged` allows. */
+function tooRagged({ mesh, on }: { mesh: Mesh; on: Uint8Array }, made: PullCut['parts']): boolean {
+  const { nearMm, mostMm2, mostShare } = splitterDefaults.ragged, enough = Math.max(mostMm2, mostShare * on.reduce((s, yes, t) => s + (yes ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0));
+  return leftOver(mesh, on, made, { nearMm, enough }, () => inSight(mesh, splitterDefaults.pull.sight)) > enough;
 }
 /** The line of a planned cut: the edge it follows, or round the place its plane goes through. */
 function lineOf(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): Vec3[] | undefined {

@@ -57,15 +57,15 @@ export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'sea
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
 /**
  * Whether a cut may be left for later (`WAITS`, `HELD`): 'along' too, but tried with small pieces that hang on it going along. 'last': no
- * longer, and it is only to save changes of filament: something tiny that is held from all around then stays on (`STAYS`).
+ * longer, and it is only to save changes of filament: what is tiny and held from all around, or has no clean way off, then stays on (`STAYS`).
  */
 export type MayWait = boolean | 'along' | 'last';
 /** What the worker says of a part that comes straight off only once something else is off: the rest would fall apart. The plan then cuts it later. */
 export const WAITS = 'It waits until more is off.';
 /** And the same for a part that has something in front of it, whichever way it would go. */
 export const HELD = 'It waits until what lies in front of it is off.';
-/** And of a tiny one that nothing can free: cut off, it could not be put in again. */
-export const STAYS = 'It is held from all around, and too small to be a part of its own.';
+/** And of one that nothing can free: tiny, so that it could not be put in again, or cut so that a patch of what is seen would end on the wrong part. */
+export const STAYS = 'It cannot come off cleanly, so it stays on.';
 export const CLEANUP = 21;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';

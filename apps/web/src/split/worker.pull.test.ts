@@ -1,21 +1,29 @@
 /** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { loadEngine, MeshError } from '@charm-studio/mesh';
+import { cutObject, loadEngine, MeshError, neighboursOf, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import { cleanAsk, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
+type Mesh = TriMesh & { source: Int32Array };
 const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; worth: number; mostWrong: number }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
+/** Set, the cut is made: it takes so many rounds of triangles round what was chosen along. */
+let wider: number | null = null;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; pegWorth: number; mostWrong: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, worth: sizes.pegWorth, mostWrong: sizes.mostWrong }); throw new MeshError(why, 'not here'); },
+  cutPull: (e: Engine, m: Mesh, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; pegWorth: number; mostWrong: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, worth: sizes.pegWorth, mostWrong: sizes.mostWrong });
+    if (wider === null) throw new MeshError(why, 'not here');
+    const near = neighboursOf(m.indices, m.positions.length / 3), wide = on.slice();
+    for (let i = 0; i < wider; i++) { const was = wide.slice(); near.forEach((o, k) => { if (o >= 0 && was[Math.floor(k / 3)]) wide[o] = 1; }); }
+    return { ...cutObject(e, m, wide), way: [0, 0, 1], wrongMm2: 0, pegs: [], places: [] };
+  },
 }));
 await import('./worker');
 
@@ -130,4 +138,22 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
   const made = await api.cutOut(ask.part, step.object, null, undefined, cleanAsk(step), false);
   expect(made.parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.kind)).toEqual(['seat']);
   expect(calls).toHaveLength(0);
+}, 120_000);
+
+it('a cut that leaves a patch of what is seen on the wrong part is not made by a plan: it waits, and stays on when nothing helps', async () => {
+  const made = (mayWait: MayWait, cleanup = 21) => { calls.length = 0; return api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, mayWait); };
+  try {
+    wider = 0;
+    expect((await made('last')).parts.length).toBe(2);
+    expect(calls).toHaveLength(1); // the first line is good
+    wider = 12;
+    await expect(made(true)).rejects.toThrow(HELD);
+    await expect(made('last')).rejects.toThrow(STAYS);
+    // Asked for by hand, or made again from its steps, the first of them is taken; and splits kept before never looked.
+    expect((await made(false)).parts).toHaveLength(2);
+    expect(calls.length).toBeGreaterThan(1);
+    expect((await made('last', 20)).parts).toHaveLength(2);
+  } finally {
+    wider = null;
+  }
 }, 120_000);

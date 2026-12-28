@@ -5,6 +5,7 @@
  * further from its line than an eye forgives (`skinAstray`). Only the plan asks: a split that was kept has its order in its steps.
  */
 import { frameOf, pullWays, type PullSizes } from './pull';
+import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 
@@ -25,6 +26,46 @@ export interface PullOrderSizes {
   halfWrong: number;
 }
 export interface Astray { /** Skin on the wrong part, and what of it lies further from the line than `nearMm` and is seen, mm2. */ mm2: number; farMm2: number }
+
+/** Whether a place lies no further than `nearMm` from the line round `on`, where it meets what is not gone. */
+function besideLine({ positions: p, indices: x }: TriMesh, near: Int32Array, on: Uint8Array, gone: Uint8Array | null, nearMm: number): (q: Vec3) => boolean {
+  const n = on.length;
+  // The line between the two, as points in boxes as wide as what counts as near.
+  const boxes = new Map<string, Vec3[]>(), box = (q: Vec3): Vec3 => q.map((c) => Math.floor(c / nearMm)) as Vec3;
+  for (let t = 0; t < n; t++) if (on[t] && !gone?.[t]) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o < 0 || on[o] || gone?.[o]) continue;
+    const mine = [0, 1, 2].map((e) => x[3 * t + e]!), ends = mine.filter((i) => [0, 1, 2].some((e) => { const j = x[3 * o + e]!; return i === j || [0, 1, 2].every((c) => p[3 * i + c] === p[3 * j + c]); }));
+    if (ends.length < 2) continue;
+    const [a, b] = [ends[0]!, ends[1]!].map((i) => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!] as Vec3) as [Vec3, Vec3], steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (nearMm / 2)));
+    for (let s = 0; s <= steps; s++) { const q = a.map((c, e) => c + (s / steps) * (b[e]! - c)) as Vec3, key = box(q).join(); (boxes.get(key) ?? boxes.set(key, []).get(key)!).push(q); }
+  }
+  return (q) => { const [i, j, k] = box(q); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const o of boxes.get(`${i + a},${j + b},${k + c}`) ?? []) if (Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]) <= nearMm) return true; return false; };
+}
+
+/** One part of a cut that was made: `source` are the triangles of the file, as in the mesh it was cut from, and -1 on the faces of the cut. */
+interface CutPart { mesh: TriMesh & { source: Int32Array }; chosen: boolean }
+/**
+ * Skin that a cut left on the wrong part, further than `nearMm` from the line round `on`, mm2: what is seen of it. `seen` is asked for only where
+ * all of it, seen or not, comes to more than `enough`; less than that counts as nothing. A triangle of the file that the line itself divides does not count.
+ */
+export function leftOver(mesh: TriMesh & { source: Int32Array }, on: Uint8Array, parts: readonly CutPart[], { nearMm, enough }: { nearMm: number; enough: number }, seen: () => Uint8Array): number {
+  const side = new Map<number, number>();
+  mesh.source.forEach((s, t) => { if (s >= 0) side.set(s, (side.get(s) ?? 0) | (on[t] ? 1 : 2)); });
+  const wrong: { from: number; mid: Vec3; mm2: number }[] = [];
+  for (const { mesh: m, chosen } of parts) m.source.forEach((s, t) => {
+    if (s < 0 || side.get(s) !== (chosen ? 2 : 1)) return;
+    const v = [0, 1, 2].map((k) => 3 * m.indices[3 * t + k]!);
+    wrong.push({ from: s, mid: [0, 1, 2].map((c) => (m.positions[v[0]! + c]! + m.positions[v[1]! + c]! + m.positions[v[2]! + c]!) / 3) as Vec3, mm2: triangleArea(m.positions, m.indices, t) });
+  });
+  const sum = (list: typeof wrong): number => list.reduce((n, q) => n + q.mm2, 0);
+  if (sum(wrong) <= enough) return 0;
+  const beside = besideLine(mesh, neighboursOf(mesh.indices, mesh.positions.length / 3), on, null, nearMm), far = wrong.filter((q) => !beside(q.mid));
+  if (sum(far) <= enough) return 0;
+  const shows = new Set<number>();
+  seen().forEach((yes, t) => { if (yes) shows.add(mesh.source[t]!); });
+  return sum(far.filter((q) => shows.has(q.from)));
+}
 
 /** Skin that a straight cut leaves on the wrong part when `on` comes off along `way`. `gone`: triangles that are off already. `near`: the triangle over each edge. `seen`: what shows on the whole figure (`seenFrom`); all when it is not given. */
 export function skinAstray(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone: Uint8Array, way: Vec3, { cellMm, nearMm }: Pick<PullOrderSizes, 'cellMm' | 'nearMm'>, seen: Uint8Array | null = null): Astray {
@@ -49,19 +90,9 @@ export function skinAstray(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone
     list.forEach((t, i) => { if (i < at ? on[t] : !on[t]) wrong.push(t); });
   }
   if (!wrong.length) return { mm2: 0, farMm2: 0 };
-  // The line between the two, as points in boxes as wide as what counts as near.
-  const boxes = new Map<string, Vec3[]>(), box = (q: Vec3): Vec3 => q.map((c) => Math.floor(c / nearMm)) as Vec3;
-  for (let t = 0; t < n; t++) if (on[t] && !gone[t]) for (let k = 0; k < 3; k++) {
-    const o = near[3 * t + k]!;
-    if (o < 0 || on[o] || gone[o]) continue;
-    const mine = [0, 1, 2].map((e) => x[3 * t + e]!), ends = mine.filter((i) => [0, 1, 2].some((e) => { const j = x[3 * o + e]!; return i === j || [0, 1, 2].every((c) => p[3 * i + c] === p[3 * j + c]); }));
-    if (ends.length < 2) continue;
-    const [a, b] = [ends[0]!, ends[1]!].map((i) => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!] as Vec3) as [Vec3, Vec3], steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (nearMm / 2)));
-    for (let s = 0; s <= steps; s++) { const q = a.map((c, e) => c + (s / steps) * (b[e]! - c)) as Vec3, key = box(q).join(); (boxes.get(key) ?? boxes.set(key, []).get(key)!).push(q); }
-  }
-  const beside = (t: number): boolean => { const q = mid(t), [i, j, k] = box(q); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const o of boxes.get(`${i + a},${j + b},${k + c}`) ?? []) if (Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]) <= nearMm) return true; return false; };
+  const beside = besideLine(mesh, near, on, gone, nearMm);
   let mm2 = 0, farMm2 = 0;
-  for (const t of wrong) { const a = triangleArea(p, x, t); mm2 += a; if ((!seen || seen[t]) && !beside(t)) farMm2 += a; }
+  for (const t of wrong) { const a = triangleArea(p, x, t); mm2 += a; if ((!seen || seen[t]) && !beside(mid(t))) farMm2 += a; }
   return { mm2, farMm2 };
 }
 

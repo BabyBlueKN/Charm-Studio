@@ -344,7 +344,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       return asked;
     };
     expect(await run({ why: 'colours' })).toEqual(['last']);
-    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as it is tiny and held in from all around: Dot.');
+    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as it cannot come off cleanly: Dot.');
     // What is a part of its own in its own right, or has its connector chosen, is cut as before.
     expect((await run({ why: 'natural' }))[0]).toBeUndefined();
     expect((await run({ why: 'colours', connector: 'peg' }))[0]).toBeUndefined();

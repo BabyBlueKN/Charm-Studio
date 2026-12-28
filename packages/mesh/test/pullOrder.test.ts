@@ -1,7 +1,8 @@
 /** Which order parts come off in, thought through without cutting: a lock before a face, and a top between two arms. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { cleanerOrder, connect, frontAndBack, loadEngine, neighboursOf, pullOrders, skinAstray, triangleArea, type Engine, type TriMesh, type Vec3 } from '../src';
+import { cleanerOrder, connect, frontAndBack, leftOver, loadEngine, neighboursOf, pullOrders, skinAstray, triangleArea, type Engine, type TriMesh, type Vec3 } from '../src';
+import { sphere } from './shapes';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -42,6 +43,19 @@ it('the order that leaves less is found, and taken only when it is clearly bette
   expect(cleanerOrder([3, 0.5], sizes)).toBe(0);
 });
 
+it('skin that a cut left on the wrong part is found by where it lies on the file, seen, and off the line', () => {
+  const ball = connect(sphere(10, 40)), n = ball.indices.length / 3, mesh = { ...ball, source: Int32Array.from({ length: n }, (_, t) => t) }, all = new Uint8Array(n).fill(1);
+  const above = (z: number): Uint8Array => pick(ball, (c) => c[2]! > z), on = above(0), least = { nearMm: 0.2, enough: 10 };
+  // Cut lower than it was chosen: a band of the rest came off with it.
+  const cutAt = (z: number) => [1, 0].map((side) => { const ts = [...above(z)].flatMap((v, t) => (v === side ? [t] : [])); return { chosen: side === 1, mesh: { positions: ball.positions, indices: Uint32Array.from(ts.flatMap((t) => [0, 1, 2].map((k) => ball.indices[3 * t + k]!))), source: Int32Array.from(ts) } }; });
+  const band = area(ball, on.map((v, t) => Number(above(-4)[t] !== v)));
+  expect(leftOver(mesh, on, cutAt(-4), least, () => all)).toBeCloseTo(band, 3);
+  expect(leftOver(mesh, on, cutAt(4), least, () => all)).toBeGreaterThan(200); // the same the other way round
+  expect(leftOver(mesh, on, cutAt(0), least, () => all)).toBe(0);
+  // What nobody sees does not count, and is not looked for where it is too little anyway.
+  expect(leftOver(mesh, on, cutAt(-4), least, () => new Uint8Array(n))).toBe(0);
+  expect(leftOver(mesh, on, cutAt(-4), { ...least, nearMm: 6 }, () => { throw new Error('not needed'); })).toBe(0);
+});
 it('a top between two arms is divided by an upright plane, where both halves come off', () => {
   // A trunk, and an arm at each side of its front half.
   const m = boxes([[[-12, -12, -6], [12, 12, 0]], [[-6, -5, 0], [6, 5, 14]], [[-9, -5, 0], [-6, 1, 14]], [[6, -5, 0], [9, 1, 14]]]), top = pick(m, (c) => c[2] > 0.01 && c[2] < 13.99 && Math.abs(c[0]) < 6.01), near = neighboursOf(m.indices, m.positions.length / 3), two = frontAndBack(m, near, top, none(m), [0, -1, 0], sizes)!;

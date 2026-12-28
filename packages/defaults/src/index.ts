@@ -345,6 +345,13 @@ export const splitterDefaults = {
    */
   loosePull: { pegWorth: 0.01 },
   /**
+   * From cleanup 21: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
+   * made while a plan is cut. The part waits until more is off, and stays on when that does not help (packages/mesh/src/pullOrder.ts, `leftOver`).
+   * On six real figures the cuts that looked right left up to 9 mm2, or up to 0.9 % of the part; one that tore a brooch left 13 mm2 (1.4 %),
+   * one with a patch of skirt at the front 67 mm2 (2.6 %). NOT TESTED in print.
+   */
+  ragged: { nearMm: 0.2, mostMm2: 10, mostShare: 0.01 },
+  /**
    * In which order hair and a face come off, and when a top that arms go round is planned in a front and a back (packages/mesh/src/pullOrder.ts,
    * where each number is explained; owner, 2026-12-27: no seam across bare shoulders). `pull`: looked at more coarsely than for a cut. Chosen
    * on six real figures. NOT TESTED in print.
