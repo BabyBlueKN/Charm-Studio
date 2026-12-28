@@ -1,6 +1,6 @@
 /** Protected places, on the page: whether there are any, and letting go of them. They are kept in the worker (`keptDesk.ts`). */
 import { create } from 'zustand';
-import { askModel, placesOf, setSpared, useModel } from './model';
+import { askModel, correcting, placesOf, setSpared, useModel } from './model';
 
 /** `turn` grows each time something may have changed, so that the view looks again. */
 export const useKept = create<{ some: boolean; turn: number }>(() => ({ some: false, turn: 0 }));
@@ -16,6 +16,7 @@ export async function lookKept(): Promise<void> {
   if (key) setSpared(kept && placesOf(kept));
 }
 export async function letGo(): Promise<void> {
+  if (correcting()) return;
   await askModel((a) => a.keptClear()).catch(() => undefined);
   await lookKept();
 }

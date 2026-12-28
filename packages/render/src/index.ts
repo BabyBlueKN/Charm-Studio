@@ -9,6 +9,7 @@ export { flatShape, setTextGhost, type TextGhost } from './textGhost';
 export { dimensionLines, dimensionGap, slideLabel, type ScreenBox, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
 export * from './viewCube';
+export type { SizeShown } from './sizeBox';
 export { PartsView, type ChosenShape, type LaidOut, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem, type SeamShown, type Sight, type SkinMoved } from './partsView';
 export { LayersView, type LineColours, type LinesShown, type PlateLines } from './layersView';
 export { DOT_REACH, LINE_REACH, dotsNear, dotsOnLine, gapOf, piecesNear, type PieceNear, type Px } from './dotsHit';

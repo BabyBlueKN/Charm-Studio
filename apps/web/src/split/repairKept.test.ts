@@ -139,3 +139,20 @@ it('what is protected is saved as it was while a rebuilt place is only looked at
   await open(stored());
   expect([useKept.getState().some, run.said]).toEqual([true, []]);
 }, 60_000);
+it('while the parts of a plan are gone over no brush opens and what is protected stays', async () => {
+  await brushed('protect', [-1, 0, 1]);
+  const before = stored().kept, plan = { cut: true, part: '0', items: [] } as unknown as NonNullable<ReturnType<typeof useModel.getState>['plan']>;
+  expect(before).toMatchObject({ cuts: 0 });
+  useModel.setState({ plan });
+  openSculpt();
+  await letGo();
+  await settle();
+  expect(useSculpt.getState().open).toBe(false);
+  expect(useModel.getState().plan).toBe(plan);
+  expect(useModel.getState().problem).toContain('gone over');
+  expect(useKept.getState().some).toBe(true);
+  expect(stored().kept).toEqual(before);
+  useModel.setState({ plan: null });
+  openSculpt();
+  expect(useSculpt.getState().open).toBe(true);
+}, 60_000);

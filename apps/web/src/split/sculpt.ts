@@ -9,7 +9,7 @@ import type { BrushHow, BrushKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import './cutTool';
 import { lookKept } from './kept';
-import { askModel, clearWork, endTouch, overModel, sculptModel, uncut, useModel } from './model';
+import { askModel, clearWork, correcting, endTouch, overModel, sculptModel, uncut, useModel } from './model';
 import type { MovedPoints } from './sculptDesk';
 import { useSide } from './side';
 
@@ -46,7 +46,7 @@ export const canSculpt = (s = useModel.getState()): boolean => s.phase === 'open
 let turn = 0, leaving = false;
 export function openSculpt(): void {
   const s = useModel.getState();
-  if (get().open || s.busy || !canSculpt(s)) return;
+  if (get().open || s.busy || !canSculpt(s) || correcting()) return;
   clearWork({ onPlate: false });
   const mine = ++turn, { kind, wideMm, strength, stops, mirror } = get();
   jobs = [];

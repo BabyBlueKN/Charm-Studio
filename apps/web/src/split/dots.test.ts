@@ -4,7 +4,7 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, openDots, snapToEdges, startDots, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
+import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
@@ -428,7 +428,8 @@ describe('The line of a planned cut, changed by dots (CX-45b)', () => {
   });
 
   it('keeps a changed line flat while it is flat, the part coming off to the same side, and its dots for the next time', async () => {
-    await open(plan());
+    const p = plan(), was = p.items[1]!;
+    await open(p);
     dragTo(0, 9, true);
     await keepPlanLine();
     const [head, arm] = now().plan!.items;
@@ -438,6 +439,12 @@ describe('The line of a planned cut, changed by dots (CX-45b)', () => {
     expect([arm!.edge, arm!.standsMm3, arm!.line]).toEqual([undefined, undefined, undefined]);
     await editPlanLine(1);
     expect(xs()).toEqual([9, 2, 3, 4]);
+    stopDots();
+    // It is one of the corrections: Undo takes it back, Redo does it again.
+    expect(stepPlan('back')).toBe(true);
+    expect(now().plan!.items[1]!.plane).toEqual(was.plane);
+    expect(stepPlan('forth')).toBe(true);
+    expect(now().plan!.items[1]!.plane).toEqual(arm!.plane);
   });
 
   it('follows a changed line that is not flat, and keeps the groove and the root of a cut along an edge', async () => {

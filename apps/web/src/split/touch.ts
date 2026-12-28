@@ -7,7 +7,7 @@ import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { HealMark, HealWhy } from '@charm-studio/mesh';
 import type { LitShape } from '@charm-studio/render';
-import { askModel, clearWork, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
+import { askModel, clearWork, correcting, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
 import { touchSizes } from './recipe';
 
 /** `fill`: a click fills the area between grooves (CX-67). */
@@ -62,7 +62,7 @@ let turn = 0;
 export const canTouch = (s = useModel.getState()): boolean => s.phase === 'open' && !!s.info?.coloured && !!s.health && uncut(s);
 export function openTouch(): void {
   const s = useModel.getState();
-  if (get().open || s.busy || !canTouch(s)) return;
+  if (get().open || s.busy || !canTouch(s) || correcting()) return;
   clearWork({ onPlate: false });
   const mine = ++turn;
   set({ ...CLOSED, way: get().way, brushMm: get().brushMm, stays: get().stays, size: get().size, open: true });

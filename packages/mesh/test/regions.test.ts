@@ -54,6 +54,17 @@ describe('regionTree', () => {
   });
 });
 
+it('tidyChoice leaves a face that looks out of the hair to itself', () => {
+  // Hair over half of a ball, with a face in it, a sixth of the hair in size.
+  const m = connect(sphere(50, 80)), tree = regionTree(m), n = m.indices.length / 3, out = (t: number): number[] => { const c = centreOf(m, t), l = Math.hypot(...c); return c.map((v) => v / l); };
+  const face = Uint8Array.from({ length: n }, (_, t) => { const d = out(t); return Number(d[0]! * Math.SQRT1_2 + d[2]! * Math.SQRT1_2 > 0.86); });
+  const hair = Uint8Array.from({ length: n }, (_, t) => Number(out(t)[2]! > 0 && !face[t])), share = areaOf(tree, face) / areaOf(tree, hair);
+  expect(share).toBeGreaterThan(0.14);
+  expect(share).toBeLessThan(0.25);
+  const tidy = tidyChoice(tree, hair), swallowed = Uint8Array.from(face, (v, t) => v & tidy[t]!);
+  expect(areaOf(tree, swallowed) / areaOf(tree, face)).toBeLessThan(0.05);
+});
+
 it('tidyChoice leaves two separate pieces alone and drops specks', () => {
   const m = connect(sphere(50, 60)), tree = regionTree(m), n = m.indices.length / 3, chosen = new Uint8Array(n);
   for (let t = 0; t < n; t++) if (Math.abs(centreOf(m, t)[2]!) > 35) chosen[t] = 1;
