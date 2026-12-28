@@ -205,6 +205,27 @@ describe('why a loop cannot be cut', () => {
     sound(model, cutOf(plan, null));
   });
 
+  it('takes out no more rings than are small together, and none for a cut kept from before', () => {
+    const model = meshOf(engine.Manifold.cube([200, 200, 20], true).refineToLength(6)), ring = (lobes: number): Vec3[] => Array.from({ length: 240 }, (_, i): Vec3[] => {
+      const a = (2 * Math.PI * i) / 240, at = (r: number): Vec3 => [r * Math.cos(a), r * Math.sin(a), 10];
+      // Out of the way and back over it: a ring of about 8 mm in a line of 300.
+      if (i % 60 || i / 60 >= lobes) return [at(48)];
+      return Array.from({ length: 12 }, (_, k): Vec3 => { const b = a + Math.PI + (2 * Math.PI * k) / 12, m = 49.3; return [m * Math.cos(a) + 1.3 * Math.cos(b), m * Math.sin(a) + 1.3 * Math.sin(b), 10]; }).concat([at(48)]);
+    }).flat();
+    expect(planOf(model, ring(1)).ok).toBe(true);
+    expect(whyOf(loopPlan(model, ring(4), SIZES)).code).toBe('crosses-itself');
+    const { tidyMm: _, tidyShare: _1, untangleDeg: _2, ...before } = SIZES;
+    expect(whyOf(loopPlan(model, ring(1), before)).code).toBe('crosses-itself');
+  });
+
+  it('marks where it crosses whichever way round the line runs', () => {
+    const model = meshOf(engine.Manifold.cube([60, 60, 20], true).refineToLength(3)), eight = Array.from({ length: 80 }, (_, i): Vec3 => { const a = (2 * Math.PI * (i + 0.5)) / 80, x = 20 * Math.cos(a); return [x < 0 ? 0.6 * x + 6 : x + 6, 10 * Math.sin(2 * a), 10]; });
+    for (const line of [eight, [...eight].reverse()]) {
+      const { from, to } = whyOf(loopPlan(model, line, SIZES)).stretch!;
+      for (const k of [from, to]) expect(Math.hypot(line[k % 80]![0] - 6, line[k % 80]![1])).toBeLessThan(4);
+    }
+  });
+
   it('finds a slanted way off for a line that winds round an edge and crosses itself seen straight on', () => {
     const model = post(12, 90), R = 12, path: [number, number][] = [];
     // Round the post, up while it runs back 3 mm of its way: straight on, that lies over what is already drawn.

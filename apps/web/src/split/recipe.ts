@@ -490,7 +490,9 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.loop.foot === undefined ? c.cleanup === undefined : Array.isArray(c.loop.foot) && c.loop.foot.length >= 4 && c.loop.foot.length <= FOOT_MOST && c.loop.foot.every(vec) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= FOOT_CLEANUP && (c.cleanup as number) <= CLEANUP);
   const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean' && (c.cleanup === undefined || c.cleanup === DRAWN_CLEANUP);
   const outline = (c: OutlineStep): boolean => {
-    const o = c.outline, { tiltsDeg: tilts, ...like } = outlineSizes();
+    const o = c.outline, { tiltsDeg: tilts, ...now } = outlineSizes(), { tidyMm: _, tidyShare: _1, untangleDeg: _2, ...before } = now;
+    // What takes small rings out of a line came on 2026-12-28: a cut kept before that has none of its sizes, and is made as it was.
+    const like = o?.sizes && (['tidyMm', 'tidyShare', 'untangleDeg'] as const).every((k) => o.sizes[k] === undefined) ? before : now;
     if (!o || typeof o !== 'object' || !Array.isArray(o.line) || o.line.length < 3 || o.line.length > OUTLINE_MOST || !o.line.every(three) || (o.way !== undefined && !way(o.way)) || (o.on !== 'part' && o.on !== 'body')) return false;
     if (o.shape !== null && !(!!o.shape && num(o.shape.heightMm, 0.1, 100) && num(o.shape.taperDeg, 0, 60) && num(o.shape.coverShare, 0.01, 1) && num(o.shape.gapMm, 0, 5))) return false;
     return alike(o.sizes, like) && Array.isArray(o.sizes.tiltsDeg) && o.sizes.tiltsDeg.length <= 4 * tilts.length && o.sizes.tiltsDeg.every((t) => num(t, 0, 89));

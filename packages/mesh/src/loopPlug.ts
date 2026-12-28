@@ -75,11 +75,11 @@ export interface LoopPlugSizes extends PlugShape {
   clearMostMm: number;
   /** As much of the part as this share of the cut face may catch on the way. */
   clearShare: number;
-  /** A ring in a line that crosses itself is taken out when it is no longer than this, mm, or this share of the line, whichever is more. */
-  tidyMm: number;
-  tidyShare: number;
+  /** Rings in a line that crosses itself are taken out as long as all of them together are no longer than this, mm, or this share of the line, whichever is more. Missing in cuts kept from before 2026-12-28: none is, and no way is tried below. */
+  tidyMm?: number;
+  tidyShare?: number;
   /** Else ways leaning from the one straight off the face by these angles are tried, along which the line does not cross itself. */
-  untangleDeg: readonly number[];
+  untangleDeg?: readonly number[];
   /** Where the way straight off the face is not clear, ways leaning from it by these angles are tried, to `ways` sides. */
   tiltsDeg: readonly number[];
   ways: number;
@@ -307,13 +307,15 @@ function crossing(p: readonly P2[]): [number, number] | null {
 /**
  * Takes the small rings out of an outline: where dots lie almost on each other, or the line runs back a little, it goes round a hair's breadth
  * twice, and that is no fault of the loop. `c`: how high each point lies, `origin`: which point of the loop it was. A ring is only taken out
- * where it is short and its two strands lie close together in height too. What still crosses is handed back, null when nothing does.
+ * where it is short, with those before it, and its two strands lie close together in height too. What still crosses is handed back, null when nothing does.
  */
 function untangle(P: P2[], c: number[], origin: number[], sizes: Pick<LoopPlugSizes, 'tidyMm' | 'tidyShare'>): [number, number] | null {
   const step = (i: number): number => { const a = P[i % P.length]!, b = P[(i + 1) % P.length]!; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
-  for (let all = 0;;) {
+  const { tidyMm = 0, tidyShare = 0 } = sizes;
+  for (let all = 0, out = 0;;) {
     const hit = crossing(P);
     if (!hit) return null;
+    if (!tidyMm) return hit;
     const n = P.length, [i, j] = hit, whole = P.reduce((s, _, k) => s + step(k), 0), a = P[i]!, b = P[i + 1]!, q = P[j]!, e = P[(j + 1) % n]!;
     all ||= whole;
     const det = (b[0] - a[0]) * (e[1] - q[1]) - (b[1] - a[1]) * (e[0] - q[0]), held = (t: number): number => Math.max(0, Math.min(1, t));
@@ -323,7 +325,8 @@ function untangle(P: P2[], c: number[], origin: number[], sizes: Pick<LoopPlugSi
     let ring = (1 - s) * step(i) + t * step(j);
     for (let k = i + 1; k < j; k++) ring += step(k);
     const inner = ring <= whole - ring, short = Math.min(ring, whole - ring);
-    if (short > Math.max(sizes.tidyMm, sizes.tidyShare * all) || Math.abs(one - two) > sizes.tidyMm) return hit;
+    if (out + short > Math.max(tidyMm, tidyShare * all) || Math.abs(one - two) > tidyMm) return hit;
+    out += short;
     const at: P2 = [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])], high = (one + two) / 2, from = origin[inner ? i : j]!;
     // The ring lies between the two sides, or it is everything but that.
     const put = <T,>(list: T[], here: T): void => { if (inner) list.splice(i + 1, j - i, here); else { list.splice(j + 1); list.splice(0, i + 1, here); } };
@@ -651,8 +654,8 @@ function workFor(skin: Skin, sizes: LoopPlugSizes, count: number, seam: readonly
   }
   if (P.length < 3) throw stop('nothing-inside', 'Seen the way the part comes off, this loop goes round nothing.');
   const all = P.length, crossed = untangle(P, c, origin, sizes);
-  if (areaOf(P) < 0) { P = P.reverse(); c = c.reverse(); origin = origin.reverse(); }
   if (crossed) throw stop('crosses-itself', 'This loop crosses itself. Draw it once round the part, without loops in it.', stretchOf([crossed[0], crossed[0] + 1, crossed[1], (crossed[1] + 1) % P.length].map((i) => origin[i]!), count));
+  if (areaOf(P) < 0) { P = P.reverse(); c = c.reverse(); origin = origin.reverse(); }
   const areaMm2 = areaOf(P), tidied = P.length < all;
   if (!(areaMm2 >= sizes.leastMm2)) throw stop('nothing-inside', 'This loop goes round too little to cut off.');
 
@@ -910,7 +913,7 @@ export function loopPlan(mesh: TriMesh, loop: readonly Vec3[], sizes: LoopPlugSi
         if (!(e instanceof Stop) || e.why.code !== 'crosses-itself' || face) throw e;
         const reach = Math.min(sizes.clearMostMm, sizes.heightMm + sizes.clearMm);
         let best: Work | null = null, least = Infinity;
-        for (const tilt of sizes.untangleDeg) {
+        for (const tilt of sizes.untangleDeg ?? []) {
           for (let k = 0; k < sizes.ways; k++) {
             try {
               const other = attempt(leaning(way, tilt, k)), mm2 = other.joined ? Infinity : caught(other, reach).mm2 / other.areaMm2;

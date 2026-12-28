@@ -41,5 +41,8 @@ describe('zooming and moving stay as quick from close by', () => {
     expect(depthToTurn(camera([0, -90, 0]), box, () => Infinity)).toBeCloseTo(40, 6);
     expect(depthToTurn(camera([0, -10, 0]), box, () => Infinity)).toBeCloseTo(size / 20, 6);
     expect(depthToTurn(camera([0, -10, 0]), new THREE.Box3(), () => Infinity)).toBe(Infinity);
+    // Far off and looking away from it, or past it: still steps one can see.
+    expect(depthToTurn(camera([0, 400, 0], [0, 900, 0]), box, () => Infinity)).toBeCloseTo(200, 6);
+    expect(depthToTurn(camera([0, -400, 0], [900, -400, 0]), box, () => Infinity)).toBeCloseTo(200, 6);
   });
 });

@@ -107,7 +107,7 @@ export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, V
 export interface ChosenShape { tint?: Float32Array; positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
 /** A picture of the parts from one side: `way` points from them to the eye. `box`: only this square of it, as shares from its top left. */
-export interface Sight { way: Vec3; apart: number; only?: string; box?: readonly [number, number, number, number] | undefined }
+export interface Sight { way: Vec3; apart: number; only?: string; /** Parts that are hidden, and are on it all the same. */ also?: readonly string[]; box?: readonly [number, number, number, number] | undefined }
 
 const FRONT: Vec3 = [0.28, -1, 0.22];
 /** A marked place is shown with at least this share of the model around it. */
@@ -912,9 +912,9 @@ export class PartsView {
     this.draw();
   }
 
-  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
-  picture(size = 240): string {
-    return this.look({ way: FRONT, apart: this.apart }, size);
+  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. `also`: parts that are only out of the way for now. */
+  picture(size = 240, also: readonly string[] = []): string {
+    return this.look({ way: FRONT, apart: this.apart, also }, size);
   }
   /** A square picture from one side. `marks`: with what is chosen. */
   look(sight: Sight, size: number, marks = false): string {
@@ -960,6 +960,7 @@ export class PartsView {
     this.tintPlaces(false); // and the places red, as they are without it
     for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
+    for (const id of sight.also ?? []) { const s = this.shown.get(id); if (s) s.group.visible = true; }
     try {
       this.fit(sight.way);
       return job();
