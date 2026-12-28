@@ -75,6 +75,15 @@ describe('support whose contact is of another material', () => {
     // A printer with one nozzle does not know the setting.
     expect((make(parts, { contactOnly: true }).r as { outside?: unknown }).outside).toBeUndefined();
   });
+  it('prints no small part and no thin colour from the roll outside, also when that may print parts', () => {
+    const outside = (...parts: FigurePart[]) => (make(parts, { printerId: 'N6' }).r as { outside: (number | null)[] }).outside;
+    expect(outside(block('Large', 40, 1, { paint: two }))[0]).not.toBeNull();
+    // As it is printed: 15 mm long is small, a little more is not.
+    expect(outside(block('Small', 15, 1, { paint: two }))).toEqual([null]);
+    expect(outside(block('Not small', 15.5, 1, { paint: two }))[0]).not.toBeNull();
+    // The small one lies on the plate of the large one and has both of its colours.
+    expect(outside(block('Large', 40, 1, { paint: two }), block('Small', 12, 1, { paint: two }))).toEqual([null]);
+  });
   it('keeps room for the prime tower, on a plate for each part where they fill one', () => {
     const { r } = make([block('A', 110), block('B', 110), block('C', 110), block('D', 110)], { touch: 3 });
     expect(r).toMatchObject({ given: [1, 3], plates: [[1, 2], [1, 2], [1, 2], [1, 2]] });

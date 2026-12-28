@@ -201,15 +201,16 @@ function layersHere(here: Works, turns: boolean): number[] {
 }
 /**
  * For each plate the filament that goes to the second nozzle, where a roll outside feeds it: the one with which least is flushed. Null: nothing would be saved. A roll
- * that hangs there for the plate before stays, as long as another one saves hardly more.
+ * that hangs there for the plate before stays, as long as another one saves hardly more. `never`: for each plate, filaments that nozzle may not print.
  */
-export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works): (number | null)[] {
+export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works, never: readonly ReadonlySet<number>[] = []): (number | null)[] {
   let before: number | null = null;
-  return plates.map((plate) => {
+  return plates.map((plate, k) => {
     const layers = layersHere(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object'), used = bits(layers.reduce((a, b) => a | b, 0));
-    if (used.length < 2) return null;
+    const may = used.filter((f) => !never[k]?.has(f));
+    if (used.length < 2 || !may.length) return null;
     const cost = (f: number): number => flushSum(layers, filaments.map((_, i) => (i + 1 === f ? 1 : 0)), (a, b) => flushed(filaments[a - 1], filaments[b - 1]));
-    const all = used.map((f) => ({ f, mm3: cost(f) })), best = all.reduce((a, b) => (b.mm3 < a.mm3 - 1e-6 ? b : a)), same = all.find((c) => c.f === before);
+    const all = may.map((f) => ({ f, mm3: cost(f) })), best = all.reduce((a, b) => (b.mm3 < a.mm3 - 1e-6 ? b : a)), same = all.find((c) => c.f === before);
     return (before = same && same.mm3 <= best.mm3 + E.flush.lighter ? same.f : best.f);
   });
 }

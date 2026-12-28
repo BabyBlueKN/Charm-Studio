@@ -78,6 +78,8 @@ export interface BambuExportInput {
   chooseOutside?: boolean;
   /** With `chooseOutside`: the second nozzle prints no part, only the layers of the support that the parts lie on. */
   outsideContactOnly?: boolean;
+  /** Of an object, by its id, the filaments the second nozzle may not print. */
+  mainOnly?: ReadonlyMap<string, readonly number[]>;
 }
 
 export interface FilamentUse {
@@ -462,7 +464,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
-    outside = inp.outsideContactOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!);
+    outside = inp.outsideContactOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))));
     // Where the parts leave the second nozzle free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
     plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on, joined).includes(touch) && (inp.outsideContactOnly || filamentsOf(on, joined).length === 1)) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
