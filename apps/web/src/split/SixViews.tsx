@@ -1,13 +1,14 @@
 /** The view cube and the six sides (ui/ViewCube.tsx, ui/SixViews.tsx) for a model in the 3D Splitter. Always all of the model, but while a cut is checked: there the cut stays in the middle, as near as it was. */
 import { ViewCube } from '../ui/ViewCube';
 import { SixViews } from '../ui/SixViews';
+import { useClean } from './cleanParts';
 import { useCutTool } from './cutTool';
 import { useModel, viewOfModel } from './model';
 
 export function ModelSixViews() {
-  const now = useModel((s) => s.now), done = useCutTool((s) => s.step === 'done');
+  const now = useModel((s) => s.now), colours = useClean((c) => c.made), done = useCutTool((s) => s.step === 'done');
   return (
-    <SixViews of={[now, done]} within=".model-split"
+    <SixViews of={[now, done, colours]} within=".model-split"
       pictures={(ways, px) => { const v = viewOfModel.view, { apart } = useModel.getState(); return v ? ways.map((way) => v.look({ way, apart, box: v.around({ way, apart }) }, px)) : []; }}
       look={(way) => viewOfModel.view?.lookFrom(way, useCutTool.getState().step === 'check' && useCutTool.getState().kind !== null)} />
   );

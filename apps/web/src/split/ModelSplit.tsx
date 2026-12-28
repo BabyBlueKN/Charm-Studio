@@ -45,6 +45,8 @@ import { useFreeView } from './FreePanel';
 import { ModelCube, ModelSixViews } from './SixViews';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
+import { CleanColoursBox, cleanShapes, CleanWorking, OneColour, PartDots } from './PartColours';
+import { useClean } from './cleanParts';
 import { JointsSection } from './JointsSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
@@ -88,7 +90,7 @@ export function ModelSplit() {
             <div className="side-scroll">
               <Problem />
               <Step of="ready"><ReadySection /><SizeSection /></Step>
-              <Step of="cut"><AutoSection most={most} setMost={setMost} /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="cut"><CleanColoursBox /><AutoSection most={most} setMost={setMost} /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="join"><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
             </div>
@@ -198,16 +200,17 @@ function View() {
   // On the picture for the list they are there.
   useEffect(() => { aside.current = away.filter((k) => !byHand.includes(k)); }, [away, byHand]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
+  const made = useClean((c) => c.made), clean = useModel((s) => cleanShapes(s, made));
   const quick = useModel(quickShown), lit = useModel((s) => (s.plan?.walk ?? '') + (s.plan?.litAt ?? '')), soFar = useModel((s) => s.cutSoFar);
   const items = useMemo((): PartItem[] => {
     // The quick preview of a plan stands in the place of its part; the other parts of the model stay.
     if (quick) {
       const s = useModel.getState(), tints = partTints(now.parts);
-      return [...quickItems(s, quick).map((p): PartItem => ({ ...p, visible: true })), ...now.parts.filter((p) => p.key !== quick.part && !p.key.startsWith(`${quick.part}.`)).map((p): PartItem => ({ id: p.key, shape: p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! }))];
+      return [...quickItems(s, quick).map((p): PartItem => ({ ...p, visible: true })), ...now.parts.filter((p) => p.key !== quick.part && !p.key.startsWith(`${quick.part}.`)).map((p): PartItem => ({ id: p.key, shape: clean?.[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! }))];
     }
     const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
     return [
-      ...parts.map((p) => ({ id: p.key, shape: brushed ?? before ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
+      ...parts.map((p) => ({ id: p.key, shape: brushed ?? before ?? clean?.[p.key] ?? mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
       // A peg stays halfway between its two parts.
       // The pegs of the joint being chosen by hand stand out.
       ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
@@ -220,7 +223,7 @@ function View() {
       // Support that is made with a part, only as it lies on the plate.
       ...(shown ? now.parts.flatMap((p) => { const added = supportNow(useModel.getState(), p.key); return added ? [{ id: supportId(p.key), shape: added, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.plates.supportColour, loose: true }] : []; }) : []),
     ];
-  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before, brushed, quick, lit, soFar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds, before, brushed, clean, quick, lit, soFar]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -318,12 +321,12 @@ function View() {
 }
 
 function Busy() {
-  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding), stoppable = useModel((s) => s.stoppable);
+  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding), stoppable = useModel((s) => s.stoppable), cleaning = useClean((c) => c.working);
   return (
     <div className="model-note" role="status">
       {busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={closeModel}>Cancel</button>}{stoppable && <button type="button" className="btn" data-testid="step-stop" onClick={stopStep}>Cancel</button>}</span>
         : finding ? <span className="model-busy" data-testid="model-finding"><span className="spinner" aria-hidden="true" /> {finding}</span>
-        : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : null}
+        : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : cleaning ? <CleanWorking /> : null}
       <QuickNote />
     </div>
   );
@@ -703,10 +706,12 @@ function PartsList() {
                 <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
                   <i style={{ background: tints.get(p.key) }} aria-hidden="true" />
                   <span>{name}</span>
+                  <PartDots of={p.key} />
                   <small><PlanSize box={finishedBox(s.joined?.now === s.now ? s.joined : null, p)} about={false} testId="part-size" /></small>
                   {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}
                 </button>
               )}
+              <OneColour of={p.key} name={name} />
               <button type="button" className="icon-btn" title="Change the name" aria-label={`Change the name of ${name}`} ref={renaming === p.key ? back : undefined} onClick={() => setRenaming(p.key)}><Pencil size={16} /></button>
               <button type="button" className="icon-btn" title="Save only this part" aria-label={`Save only ${name}`} disabled={!!s.busy} onClick={() => void saveParts(p.key)}><Download size={16} /></button>
               <button type="button" className="icon-btn" title={hidden ? 'Show' : 'Hide'} aria-label={hidden ? `Show ${name}` : `Hide ${name}`} onClick={() => hidePart(p.key)}>{hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>

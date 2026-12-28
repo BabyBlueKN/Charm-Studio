@@ -9,7 +9,7 @@ import { contactOf } from '../printing/contact';
 import { useOwned } from '../printing/ownedFilaments';
 import { spoolsToPrint, type InkPlan } from '../printing/spools';
 import { usePiecesOf, type PiecePlaces } from '../printing/purgePlaces';
-import { splitJob, splitSubject, useInks } from '../split/inkChoice';
+import { splitJob, splitSubject, usedInks, useInks } from '../split/inkChoice';
 import { orderOf, partsToPrint, useModel, type PrintJob } from '../split/model';
 import { plateOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay } from '../split/plates';
 import { useOwnOf } from '../printing/ownPrint';
@@ -27,7 +27,7 @@ const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean
 
 export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces; /** The roll for the contact of the support, as it is at home now. */ roll: string | null; /** The parts by their keys, in the order of the plates. */ keys: readonly string[]; /** Those with a thin post beside them. */ posts: readonly string[]; /** How each part holds on the plate, in the order of the keys. */ holds: readonly Hold[]; /** Support of our own for each. */ cradles: readonly CradleSaid[]; tiny: readonly TinyColour[][]; /** Of each filament of the file, its number among those of the job, from 1; and whether a roll outside feeds the second nozzle. */ given: readonly number[]; outside: boolean; /** Parts whose support should only touch them, but would be joined: to be asked about. */ stuck: readonly string[] } {
   const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, touch, touchSeen, contact, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), piece = usePieceShape((s) => s.shape), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), places = usePiecesOf(splitSubject(id)), { last, working } = useLook();
-  const owned = useOwned((o) => o.list), home = useMemo(() => (catalog && plan && plan.length > left.length ? contactOf(contact, owned, spoolsToPrint(plan, left).spools, catalog) : null), [catalog, plan, left, contact, owned]), roll = home && `${home.productId} ${home.colour}`;
+  const owned = useOwned((o) => o.list), home = useMemo(() => (catalog && plan && usedInks(plan, left) > 0 ? contactOf(contact, owned, spoolsToPrint(plan, left).spools, catalog) : null), [catalog, plan, left, contact, owned]), roll = home && `${home.productId} ${home.colour}`;
   const basis = [now, pegs, hollow, lay, names, plan, left, noSupport, touch, touchSeen, most, printer, way.nozzleMm, way.bedType, changes], of = [...basis, roll, painted, order, piece, way, places], fresh = same(of, last?.of);
   useEffect(() => {
     if (fresh || !catalog || !plan || !printer || phase !== 'open' || !health?.ready) return;
