@@ -728,7 +728,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       // walls and can leave no other way: all the way out. Any other, as before: twice as far as it and its connector are long.
       if (heldIn(engine, made, after, [u, v, w], o.seat ? null : 2 * span)) {
         // On placed pegs, and held by a splinter only, as along an edge beside an earlier cut: that much the object gives up.
-        const free = posts ? freedFrom(engine, own, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
+        const free = posts ? freedFrom(engine, scope, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
         if (!free) return { connector: null, why: 'held', supportMm3: null };
         made = free;
       }
@@ -1007,11 +1007,19 @@ const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1;
  * An object that is held in the rest (`heldIn`) without what holds it: the splinters of it that lie behind something of the rest on the
  * way out. Null when that is more than a little of it, when it is held still, or when it would no longer be one sound solid.
  */
-function freedFrom(engine: Engine, own: Own, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
-  const least = (1 - FREED_SHARE) * object.volume();
+function freedFrom(engine: Engine, scope: Scope, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
+  const least = (1 - FREED_SHARE) * object.volume(), own = scope.own;
   let less = object;
+  // Only the last one is kept: each is as large as the object, and there can be hundreds (2026-12-28: a whole head of hair filled 4 GB).
+  const give = (space: Manifold): boolean => {
+    const was = less;
+    less = own(was.subtract(space));
+    const enough = less.volume() >= least; // worked out here, so that the one before is no longer needed
+    if (was !== object) scope.drop(was);
+    return enough;
+  };
   // Once it has lost too much there is no need to look for the rest of what holds it.
-  if (!heldIn(engine, object, rest, frame, reach, (space) => { less = own(less.subtract(space)); return less.volume() >= least; })) return object;
+  if (!heldIn(engine, object, rest, frame, reach, give)) return object;
   if (less.volume() < least) return null;
   // The crumbs that come loose with them go too. One with a hollow inside, which counts as a piece of its own, is left alone.
   const pieces = less.decompose().map(own).sort((a, b) => b.volume() - a.volume()), free = pieces[0];
