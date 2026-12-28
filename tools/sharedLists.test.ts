@@ -17,7 +17,8 @@ import { OWNED_KEY } from '../apps/web/src/printing/ownedFilaments';
 import { fitOf, FITS_KEY, keepFit, type FitGaps } from '../apps/web/src/printing/fitResults';
 import { fitsFile, readFits } from '../apps/web/src/state/joinLists';
 import { deleteShape, refreshShapes, renameShape, saveCookieShape, saveShape, setShelf, shapeMarks, shapeText, useShapeLibrary } from '../apps/web/src/state/shapeLibrary';
-import { matchFilaments, matchFits, matchShapes } from '../apps/web/src/state/sharedLists';
+import { decisionsKept, forget, keepDecisions, LEARNING_KEY, setLearning } from '../apps/web/src/state/learning';
+import { matchFilaments, matchFits, matchLearned, matchShapes } from '../apps/web/src/state/sharedLists';
 import { DesignFolder, LIMITS, Refused } from './designFolder';
 
 vi.mock('../apps/web/src/state/app', () => ({ toast: () => undefined }));
@@ -62,7 +63,7 @@ beforeEach(async () => {
     asked.push(`${body ? 'POST' : 'GET'} ${path}`);
     let code = 200, said: object;
     try {
-      said = await (path === '/fits' ? (body ? folder.joinFits(body) : folder.fits()) : path === '/filaments' ? (body ? folder.joinFilaments(body) : folder.filaments()) : path === '/shapes/read' ? folder.readShapes(body!.ids) : body ? folder.joinShapes(body) : folder.shapes());
+      said = await (path === '/learned' ? (body ? folder.joinLearned(body) : folder.learned()) : path === '/fits' ? (body ? folder.joinFits(body) : folder.fits()) : path === '/filaments' ? (body ? folder.joinFilaments(body) : folder.filaments()) : path === '/shapes/read' ? folder.readShapes(body!.ids) : body ? folder.joinShapes(body) : folder.shapes());
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       [code, said] = [e.code, { error: e.word }];
@@ -363,5 +364,59 @@ describe('the fit tests', () => {
     writeFileSync(join(root, 'Charm Studio', 'my-fit-tests.json'), '{"format":"something else"}');
     await expect(folder.joinFits(file(good))).rejects.toMatchObject({ code: 409 });
     expect(JSON.stringify(fitsFile(readFits(file(good))!.values()))).toContain('0.18');
+  });
+});
+
+describe('what was learned', () => {
+  const learn = (of: string, kept: number) => { clock += 1000; return keepDecisions([{ about: 'print-grams', of, situation: { case: of }, usual: 1, proposed: 1, kept, from: 'slice' }]); };
+  const has = (d: Device) => { use(d); return Object.fromEntries(decisionsKept().map((e) => [e.of, e.kept]).sort()) as Record<string, number>; };
+  const meet = async (d: Device) => { use(d); await matchLearned(); };
+
+  it('nothing is sent while this browser cannot note that it shares, so what is removed then is on no other device', async () => {
+    const pc = device('pc'), phone = device('phone');
+    use(pc); learn('e-1', 1);
+    const store = pc.box.set.bind(pc.box);
+    pc.box.set = () => { throw new Error('full'); };
+    await expect(matchLearned()).rejects.toThrow();
+    expect(asked).toEqual(['GET /learned']);
+    pc.box.set = store;
+    forget('print-grams', 'e-1');
+    for (const d of [phone, pc, phone]) await meet(d);
+    expect([has(pc), has(phone)]).toEqual([{}, {}]);
+  });
+  it('three devices, everything in a random order, with lost questions and answers and wrong clocks: nothing lost, doubled or brought back', async () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const d = dice(seed), all = ['pc', 'phone', 'old'].map((n) => device(`${n}-${seed}`, Math.floor((d.next() - 0.5) * 4e10))), dead = new Set<number>(), made = new Set<number>();
+      let value = 0;
+      for (const x of all) { use(x); setLearning(true); }
+      for (let step = 0; step < 40; step++) {
+        const x = d.one(all), had = has(x), roll = d.next();
+        if (roll < 0.4) { const of = `${x.name}-${d.upTo(4)}`; if (learn(of, ++value)) { made.add(value); if (had[of]) dead.add(had[of]); } }
+        else if (roll < 0.55) { const of = d.one(Object.keys(had)); if (of && forget('print-grams', of)) dead.add(had[of]!); }
+        else if (roll < 0.58) { if (forget()) Object.values(had).forEach((v) => dead.add(v)); }
+        else if (roll < 0.62) setLearning(d.next() < 0.5);
+        else { lost = d.one(['no', 'no', 'ask', 'answer'] as const); await meet(x).catch(() => undefined); lost = 'no'; }
+      }
+      for (const x of all) { use(x); setLearning(true); }
+      for (const x of [...all, ...all]) await meet(x);
+      const right = [...made].filter((v) => !dead.has(v)).sort((a, b) => a - b);
+      for (const x of all) expect(Object.values(has(x)).sort((a, b) => a - b), `seed ${seed}`).toEqual(right);
+      asked = [];
+      for (const x of all) await meet(x);
+      expect(asked, `seed ${seed}: at rest`).toEqual(all.map(() => 'GET /learned'));
+      // The next one begins with nothing.
+      use(all[0]!); forget();
+      for (const x of all) await meet(x);
+    }
+  });
+  it('a file on the computer that was lost is made again, without what was removed', async () => {
+    const pc = device('pc'), phone = device('phone');
+    use(pc); learn('e-1', 1); learn('e-2', 2);
+    for (const d of [pc, phone]) await meet(d);
+    use(pc); forget('print-grams', 'e-1'); await meet(pc);
+    rmSync(join(root, 'Charm Studio', 'what-i-learned.json'));
+    for (const d of [pc, phone, pc]) await meet(d);
+    expect([has(pc), has(phone)]).toEqual([{ 'e-2': 2 }, { 'e-2': 2 }]);
+    expect(pc.box.get(LEARNING_KEY)).toContain('"shared":true');
   });
 });
