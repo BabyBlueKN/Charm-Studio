@@ -85,6 +85,8 @@ export interface PullSizes {
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
   ownTakeShare: number; ownSeenMm2: number;
+  /** From cleanup 22 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
+  join?: { share: number; seenShare: number };
   /** Whether that is allowed. */
   own?: boolean;
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */
@@ -442,7 +444,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     }
     pieces.push(piece);
   }
-  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? Math.max(sizes.ownTakeShare, sizes.join?.share ?? 0) : sizes.takeShare) * part);
   const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
   if (!bad.length) return false;
   // Which piece a triangle that shows lies on: the one just under it.

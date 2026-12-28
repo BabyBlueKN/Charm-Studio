@@ -207,7 +207,7 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
         if (!all.length) return [];
         const most1 = all.reduce((a, b) => (b.volume() > a.volume() ? b : a));
         return all.filter((q) => (q !== most1 && q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
-      }).filter((q) => !(sizes.own && q.volume() >= sizes.ownMm3 && !goesAlong(sizes, q.volume(), part.volume(), () => skinOf(q).seenMm2)));
+      }).filter((q) => !(sizes.own && q.volume() >= sizes.ownMm3 && !goesAlong(sizes, q.volume(), part.volume(), () => skinOf(q).seenMm2, () => q.surfaceArea())));
       const left1 = new Set<Manifold>(), necks = found.filter((q) => !off.includes(q));
       // What stays on the part as well goes along, and is in nobody's way.
       // The tips of the rest that lie on the part's side of the cut are, with what the gap takes of them: they go back to the rest.
@@ -352,8 +352,12 @@ const SCRAPED_MM = 0.15;
 const SCRAPED_HALVINGS = 3;
 /** So much may be cut off the rest beside what gives way, mm3: no more than crumbs. */
 const SEVERED_MM3 = 0.3;
-/** Whether a loose piece of the rest goes along with the part: a small one, and in the last try a larger one that nobody sees. */
-const goesAlong = ({ takeShare, own, ownTakeShare, ownSeenMm2 }: PullSizes, volume: number, partMm3: number, seenMm2: () => number): boolean => volume <= takeShare * partMm3 || (!!own && volume <= ownTakeShare * partMm3 && seenMm2() <= ownSeenMm2);
+/**
+ * Whether a loose piece of the rest goes along with the part: a small one, and in the last try a larger one that nobody sees, or of which
+ * little shows (`join`). It comes off with it for certain: it hung on the part, and what was cut off before came off the two together.
+ */
+const goesAlong = ({ takeShare, own, ownTakeShare, ownSeenMm2, join }: PullSizes, volume: number, partMm3: number, seenMm2: () => number, areaMm2: () => number): boolean => volume <= takeShare * partMm3
+  || (!!own && volume <= ownTakeShare * partMm3 && seenMm2() <= ownSeenMm2) || (!!own && !!join && volume <= join.share * partMm3 && seenMm2() <= join.seenShare * areaMm2());
 interface Gives { path: Manifold; from: number[] }
 /** So far the front of what is taken off lies inside what stands in the way, mm. */
 const FRONT_MM = 0.05;
@@ -368,7 +372,7 @@ function simple(own: Own, q: Manifold, halvings: number): Manifold[] {
 /** Pieces of the rest that would hang on nothing more, small beside the part: they are cut off with it. */
 function looseOf(own: Own, whole: Manifold, { cutter, rest }: { cutter: Manifold; rest: Manifold }, sizes: PullSizes, seenMm2: (m: Manifold) => number): Manifold[] {
   const part = own(whole.intersect(cutter)).volume(), pieces = own(whole.subtract(rest)).decompose().map(own).sort((a, b) => b.volume() - a.volume());
-  return pieces.slice(1).filter((q) => q.volume() >= sizes.looseMm3 && goesAlong(sizes, q.volume(), part, () => seenMm2(q)));
+  return pieces.slice(1).filter((q) => q.volume() >= sizes.looseMm3 && goesAlong(sizes, q.volume(), part, () => seenMm2(q), () => q.surfaceArea()));
 }
 /** A simple shape round a piece, a little larger than it, so that no face of it lies on the skin of the model. One that is bent or branched is halved until each half fills its shape. */
 function blocksRound(own: Own, q: Manifold, halvings = 5): Manifold[] {
@@ -508,7 +512,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
     const fits = pull && q.side === 'below' && q !== base ? q.volume >= pull.sizes.looseMm3 && shows(q.mesh, (s) => !source || source[model.source[s]!] !== -1) > pull.sizes.looseSkin * areaOf(q.mesh) : holds(skin, mine, q.mesh, q.side === 'above');
     const showsMm2 = (): number => ((seen) => q.mesh.source.reduce((s, from, t) => s + (from >= 0 && seen[from] ? triangleArea(q.mesh.positions, q.mesh.indices, t) : 0), 0))(pull!.seen());
     if (pull && fits && q.side === 'below' && q !== base && q.body === base.body) {
-      if (pull.takes && goesAlong(pull.sizes, q.volume, shapes.get(q.body)?.partMm3 ?? object.volume, showsMm2)) {
+      if (pull.takes && goesAlong(pull.sizes, q.volume, shapes.get(q.body)?.partMm3 ?? object.volume, showsMm2, () => areaOf(q.mesh))) {
         // Its skin is on another part than its colour says, which is what was asked for.
         for (const s of q.mesh.source) if (s >= 0) skin.sure[s] = 0;
         crumbs.push(q);

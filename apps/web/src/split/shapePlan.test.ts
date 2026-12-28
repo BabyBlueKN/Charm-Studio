@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure } from './shapePlan';
+import { partsOf, rootsAt, shapeFigure, skinHome } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -23,6 +23,17 @@ beforeAll(async () => {
 const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean = () => true): number => { let a = 0; for (let t = 0; t < on.length; t++) if (on[t] && may(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));
 
+it('a strip of skin at the end of a sleeve goes to the arm, so that the seam runs where the colours meet; a crumb and a patch of its own stay', async () => {
+  // A rod along x: arm (skin) up to 20, the sleeve from there on, whose first 3 mm are skin too.
+  const { Manifold: Solid } = await loadEngine(), q = Solid.cylinder(50, 5, 5, 48).rotate([0, 90, 0]).refineToLength(0.8).getMesh(), mesh = { positions: Float32Array.from(q.vertProperties), indices: q.triVerts }, near = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3)), n = near.length / 3;
+  const at = (t: number): number => [0, 1, 2].reduce((s, k) => s + mesh.positions[3 * mesh.indices[3 * t + k]!]! / 3, 0), run = (paint: (x: number) => number): Int32Array => { const of = Int32Array.from({ length: n }, (_, t) => (at(t) < 20 ? 1 : 2)); skinHome(mesh, near, of, Uint8Array.from({ length: n }, (_, t) => paint(at(t))), 7, [3, 7, 4], [], D.shapeParts.skin, 1); return of; };
+  const wrong = (of: Int32Array, edge: number): number => of.reduce((s, v, t) => s + Number(v !== (at(t) < edge ? 1 : 2)), 0);
+  expect(wrong(run((x) => (x < 23 ? 7 : 4)), 23)).toBe(0);
+  expect(wrong(run((x) => (x < 20.1 ? 7 : 4)), 20)).toBe(0);
+  expect(wrong(run((x) => (x < 20 || (x > 30 && x < 33) ? 7 : 4)), 20)).toBe(0);
+  // Most of it is skin: then it is no strip.
+  expect(wrong(run((x) => (x < 40 ? 7 : 4)), 20)).toBe(0);
+});
 describe.each(['round', 'tall'] as const)('the %s doll', (look) => {
   it('has a short list with real names, each once', () => {
     const { names } = made[look];

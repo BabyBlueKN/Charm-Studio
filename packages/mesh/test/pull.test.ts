@@ -83,6 +83,16 @@ describe('a part that comes straight off', () => {
     sound(cut);
     expect(astray(m, on, cut)).toBeLessThan(0.05);
   });
+  it('a large loose piece of which little shows stays on the part it hung on, and that comes off with it', () => {
+    // A lump in a box, held by the lid alone; a slot in the front wall lets a little of it be seen.
+    const m = joinedBoxes([[[-20, -20, -22], [20, 20, -20]], [[-20, 18, -20], [20, 20, 0]], [[-20, -20, -20], [-18, 18, 0]], [[18, -20, -20], [20, 18, 0]], [[-18, -20, -20], [18, -18, -3]], [[-20, -20, 0], [20, 20, 8]], [[-8, -8, -16], [8, 8, 0]]], 1.5);
+    const on = pick(m, ([x, y, z]) => z > 0.01 || (z > -0.01 && Math.abs(x) < 17.9 && Math.abs(y) < 17.9)), [cut, before] = [sizes, { ...sizes, join: undefined! }].map((s) => cutPull(engine, m, on, { ...s, own: true }, undefined, true, new Set())) as [PullCut, PullCut];
+    expect(before.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    sound(cut);
+    expect(cut.parts[0]!.volumeMm3).toBeGreaterThan(before.parts[0]!.volumeMm3 + 3500);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
   it('what was taken off just now and hangs on nothing is left out as well', () => {
     const m = joinedBoxes([[[-30, -10, -30], [-10, 10, 0]], [[10, -12, -30], [30, 12, 0]], [[-30, -8, 0], [30, 8, 6]], [[14, 8, 1], [22, 11, 3]], [[12, 11.5, 0], [26, 12, 6]], [[14, 9.5, 4.5], [22, 12, 6]]]);
     const on = pick(m, ([x, y, z]) => (z > 0.01 || (z > -0.01 && Math.abs(x) < 9.99)) && y < 11.2 && !(y > 8.05 && z > 3.2 && x > 11));

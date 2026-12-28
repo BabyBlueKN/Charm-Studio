@@ -6,7 +6,9 @@
 - **Fewer parts / More parts**: a slider over the plan that shows the true number and changes the coloured preview at once. Parts that were renamed, unticked or changed by hand stay as they are, and so do parts that are locked or were put right under "Go over the parts". So do a connector, its gap or a seam chosen for one part; the gaps of a fit test go to every new part. Each press of a button or a key, and each whole drag of the slider, is one step of Undo.
 - **What the list shows is what is cut**: Cut waits until the list of the number asked for is there, and every part in the list is cut, also with more parts than "Parts, at most" or beside parts that were cut off before.
 - **Split a part further**: one part, or the body, is split along its next best line. It can be undone by itself, without losing what was done to other parts since (a locked part has to be unlocked first), and it says so when there is no natural line.
-- Figures of one body colour, figures too large for the plate and all kept splits come out as before. `splitterDefaults.shapeParts.on` switches the new plan off. The cutting itself is unchanged.
+- **No large piece comes loose without a word**: the inside of a head that hung on the body by the neck alone now stays on the part it hung on, and comes off with it. This is so for new cuts (cleanup 22); kept ones are made again as they were. Where such a piece shows too much of itself to go along, it is named "Loose piece" and said after the cut.
+- **Fewer seams in bare skin**: a strip of skin that lay on the end of a sleeve goes to the arm, so that the seam runs where the colours meet; arms whose hands touch are one part, until more parts are asked for.
+- Figures of one body colour, figures too large for the plate and all kept splits come out as before. `splitterDefaults.shapeParts.on` switches the new plan off. 
 
 ## Test results
 
