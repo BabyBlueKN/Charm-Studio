@@ -1683,7 +1683,7 @@ const api = {
   }),
 
   /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
-  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = [], hand: ChosenJoints = {}): Promise<PegData | null> {
+  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number; behindMm?: number } | null)[], seated: string[] = [], hand: ChosenJoints = {}): Promise<PegData | null> {
     dropPegs();
     const list = keys.map(part), worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'pegs' });
     let end!: () => void, fails!: (e: Error) => void;

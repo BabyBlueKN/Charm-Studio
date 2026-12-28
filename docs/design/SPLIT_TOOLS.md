@@ -120,6 +120,8 @@ A cut only cuts: snug, with nothing taken off for room. The room is made last, o
 
 What this step then makes of a rim with gap 0: a flat joint goes on touching over the band (`bandMm`); a bent one touches at the seam itself (`ledgeMm`) and has `rimMm` behind it, also right through to the skin where the face runs along the way in, as there it would rub all the way. So `splitterDefaults.jointRoom.rimMm` decides the rim where the wall there is thick enough. Beside a seam that ends in a pointed edge the wall of `wallMm` leaves nothing to take within the first 1 to 1.3 mm, and the rim stays as the cut made it: 0.15 mm for a part pulled straight off (`cutPull` takes `rimMm` for a joint of 6 mm across or more, and `pull.gapMm`, 0.10, for a smaller one), and none at all after a cut with gap 0.
 
+A part is made hollow before it gets this room, so its wall is made thicker behind every hidden face by the most that may be taken (`behindOf` in rooms.ts, `behindMm` of `hollowPart`): the wall that was asked for is what stays.
+
 `rimMm` (0.15) and `bowlMm` (0.25, the room hidden in a large bowl) were chosen by the owner after one test print on an A1, one joint, three values (0.15, 0.25 and 0.38 mm inside), on 2026-12-27. That does not prove them for every joint, printer or filament. Walls that touch all round over the first 0.3 mm may bind.
 
 ## Prepare · Small gaps (engine only, 2026-12-26)

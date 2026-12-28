@@ -5,7 +5,9 @@
 import { unzipSync } from 'fflate';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { readModel, writeBinaryStl } from '@charm-studio/io';
-import { loadEngine, volume, type TriMesh } from '@charm-studio/mesh';
+import { connect, loadEngine, volume, type TriMesh } from '@charm-studio/mesh';
+import { edges } from '../../../../packages/mesh/src/topology';
+import { TriTree } from '../../../../packages/mesh/src/tree';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model';
@@ -25,7 +27,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { modelLibrary, openKeptModel, quiet, saveParts, setLay, setStay, stopStep, useModel } = await import('./model');
+const { modelLibrary, openKeptModel, quiet, saveParts, setHollow, setLay, setStay, stopStep, useModel } = await import('./model');
 
 let data: ArrayBuffer;
 beforeAll(async () => {
@@ -34,8 +36,8 @@ beforeAll(async () => {
   data = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
   vi.spyOn(modelLibrary, 'keep').mockResolvedValue(true);
 }, 60_000);
-async function open(seams: number): Promise<void> {
-  const recipe = { version: 1, checked: 1, tallMm: 40, turns: 0, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 20] }, at: null, seams }], names: {}, pegs: { on: false, gapMm: 0.15 } };
+async function open(seams: number, normal = [0, 0, 1]): Promise<void> {
+  const recipe = { version: 1, checked: 1, tallMm: 40, turns: 0, cuts: [{ part: '0', plane: { normal, point: [0, 0, 20] }, at: null, seams }], names: {}, pegs: { on: false, gapMm: 0.15 } };
   vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data, recipe } as never);
   await openKeptModel('kept');
   await quiet();
@@ -83,6 +85,39 @@ it('is taken from the part that does not lie on the joint, as the parts lie when
   const [e, f] = await files();
   expect([Math.abs(e!.mm3 - up.mm3) < 0.5, f!.mm3 < low.mm3 - 50, e!.plateMm2 > 750]).toEqual([true, true, true]);
   expect(run.said.join()).not.toContain('snug');
+}, 180_000);
+
+it('the parts are the whole less what is told, and exactly the whole without room', async () => {
+  const whole = volume(readModel('figure.stl', new Uint8Array(data)) as TriMesh), told = (): number => (window as unknown as { __charmStudio: { roomTakenMm3: number } }).__charmStudio.roomTakenMm3, sum = async (): Promise<number> => (await files()).reduce((s, f) => s + f.mm3, 0);
+  await open(18);
+  expect(Math.abs((await sum()) / whole - 1)).toBeLessThan(1e-6);
+  expect(told()).toBe(0);
+  await open(19);
+  const parts = await sum();
+  expect(told()).toBeGreaterThan(50);
+  expect(Math.abs((parts + told()) / whole - 1)).toBeLessThan(1e-5);
+}, 180_000);
+
+it('a hollow part keeps the wall that was asked for behind the room too', async () => {
+  // Cut upright: under a level face the roof of the hollow leans away from it, beside an upright one the wall is just as thick as asked.
+  await open(19, [1, 0, 0]);
+  for (const { key } of useModel.getState().now.parts) setHollow(key, { on: true, wallMm: 2, solidMm: 0 });
+  await quiet();
+  await saveParts();
+  const walls = Object.entries(unzipSync(run.saved.at(-1)!)).map(([name, bytes]) => {
+    const { positions: p, indices: x } = connect({ ...(readModel(name, bytes) as TriMesh), source: new Int32Array(0) }), { shell, shells } = edges(x), of = (i: number): TriMesh => ({ positions: p, indices: x.filter((_, k) => shell[Math.floor(k / 3)] === i) });
+    // The largest shell is the outside, the others are the room in it.
+    const all = Array.from({ length: shells }, (_, i) => of(i)).sort((a, b) => Math.abs(volume(b)) - Math.abs(volume(a))), skin = new TriTree(p, all[0]!.indices);
+    expect(shells).toBeGreaterThan(1);
+    let least = Infinity;
+    for (const { indices } of all.slice(1)) for (const v of new Set(indices)) least = Math.min(least, skin.nearest(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!, 30));
+    return least;
+  });
+  expect((window as unknown as { __charmStudio: { roomTakenMm3: number } }).__charmStudio.roomTakenMm3).toBeGreaterThan(50);
+  expect(walls).toHaveLength(2);
+  // 1.96 mm when nothing is added for the room.
+  expect(Math.min(...walls)).toBeGreaterThan(2);
+  expect(Math.max(...walls)).toBeLessThan(2.4);
 }, 180_000);
 
 it('can be stopped, and then nothing is saved', async () => {

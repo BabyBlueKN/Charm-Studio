@@ -53,9 +53,10 @@ describe('room behind the seam', () => {
   });
   it('takes it off the part that stays, never off the one that goes on', () => {
     const list = two(DOWN, DOWN), { meshes: [up, low], rooms: n } = rooms(list);
-    expect(n).toEqual({ ...noRooms(), made: 1 });
+    expect(n).toEqual({ ...noRooms(), made: 1, takenMm3: expect.any(Number) });
     expect(up).toBe(list[0]!.mesh);
     expect(volume(low!)).toBeLessThan(volume(list[1]!.mesh) - 50);
+    expect(volume(list[1]!.mesh) - volume(low!)).toBeCloseTo(n.takenMm3, 1);
     expect(checkMesh(engine, low!).ready).toBe(true);
     expect(closes(up!, low!)).toEqual([true, true]);
   });
@@ -64,7 +65,7 @@ describe('room behind the seam', () => {
     const asCut = rooms(two(DOWN, DOWN)), turned = two(UP, UP), { meshes: [up, low], rooms: n } = rooms(turned), foot = onPlate(turned[1]!.mesh, UP);
     // Laid that way with the room it had, it would stand on a thin rim.
     expect(onPlate(asCut.meshes[1]!, UP)).toBeLessThan(0.5 * foot);
-    expect(n).toEqual({ ...noRooms(), made: 1 });
+    expect(n).toEqual({ ...noRooms(), made: 1, takenMm3: expect.any(Number) });
     expect(low).toBe(turned[1]!.mesh);
     expect(onPlate(low!, UP)).toBeCloseTo(foot, 3);
     expect(volume(up!)).toBeLessThan(volume(turned[0]!.mesh) - 50);
@@ -111,7 +112,7 @@ describe('room behind the seam', () => {
 describe('what is said about it', () => {
   it('names every reason a joint has no room, with how many, and nothing when all have', () => {
     expect(roomWords({ ...noRooms(), made: 4 })).toBe('');
-    expect(roomWords(addRooms({ made: 1, lies: 0, thin: 1, partly: 1, unsafe: 0, large: 1 }, { made: 0, lies: 0, thin: 1, partly: 1, unsafe: 1, large: 0 }))).toBe('2 joints stay snug all over: the wall there is too thin for room inside. 1 joint stays snug all over: there was no safe place for room inside. 1 joint stays snug all over: too large to make room inside. 2 joints are snug where the wall is thin.');
+    expect(roomWords(addRooms({ made: 1, lies: 0, thin: 1, partly: 1, unsafe: 0, large: 1, takenMm3: 2 }, { made: 0, lies: 0, thin: 1, partly: 1, unsafe: 1, large: 0, takenMm3: 3 }))).toBe('2 joints stay snug all over: the wall there is too thin for room inside. 1 joint stays snug all over: there was no safe place for room inside. 1 joint stays snug all over: too large to make room inside. 2 joints are snug where the wall is thin.');
   });
   it('names a joint that touches inside first in plain words, after what does not go together at all', () => {
     const w = faultWords({ kind: 'inside-first', part: '0.1', other: '0.2', mm: 0.21 }, (k) => (k === '0.1' ? 'Hair' : 'Head'), (mm, d = 1) => `${mm.toFixed(d)} mm`, 0.4);

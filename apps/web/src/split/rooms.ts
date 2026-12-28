@@ -30,6 +30,11 @@ const isOf = (key: string, from: string): boolean => key === from || key.startsW
 /** A joint of two parts that are there now. `goes` and `stays` are places in the list of parts. */
 export interface Pair { seat: Seat; goes: number; stays: number }
 export const pairsNow = (keys: readonly string[], seats: readonly Seat[]): Pair[] => seats.flatMap((seat) => keys.flatMap((a, goes) => (isOf(a, seat.goes) ? keys.flatMap((b, stays) => (isOf(b, seat.stays) ? [{ seat, goes, stays }] : [])) : [])));
+/** How much more wall a hollow part keeps behind the faces of its cuts, mm: the most that room behind a seam may take off them. 0 for a part without. */
+export const behindOf = (key: string, seats: readonly Seat[] = []): number => {
+  const { rimMm, flatMm, bowlMm } = splitterDefaults.jointRoom;
+  return seats.some((s) => s.room && (isOf(key, s.goes) || isOf(key, s.stays))) ? Math.max(rimMm, flatMm, bowlMm) : 0;
+};
 /** The way part `i` comes off part `k`: of their own joint, whatever was cut after it. */
 export function wayBetween(pairs: readonly Pair[]): (i: number, k: number) => Vec3 | null {
   const known = new Map(pairs.map((p) => [`${p.goes} ${p.stays}`, p.seat.out]));
@@ -37,9 +42,9 @@ export function wayBetween(pairs: readonly Pair[]): (i: number, k: number) => Ve
 }
 
 /** How many joints have room behind their seam, and how many stayed snug, by why: both parts lie on the joint, the wall is too thin (`partly`: in places only), no safe place was found, or it is larger than there is memory for. */
-export interface Rooms { made: number; lies: number; thin: number; partly: number; unsafe: number; large: number }
-export const noRooms = (): Rooms => ({ made: 0, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0 });
-export const addRooms = (a: Rooms, b: Rooms): Rooms => ({ made: a.made + b.made, lies: a.lies + b.lies, thin: a.thin + b.thin, partly: a.partly + b.partly, unsafe: a.unsafe + b.unsafe, large: a.large + b.large });
+export interface Rooms { made: number; lies: number; thin: number; partly: number; unsafe: number; large: number; /** What was taken for it in all, mm3. */ takenMm3: number }
+export const noRooms = (): Rooms => ({ made: 0, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0, takenMm3: 0 });
+export const addRooms = (a: Rooms, b: Rooms): Rooms => ({ made: a.made + b.made, lies: a.lies + b.lies, thin: a.thin + b.thin, partly: a.partly + b.partly, unsafe: a.unsafe + b.unsafe, large: a.large + b.large, takenMm3: a.takenMm3 + b.takenMm3 });
 /** One line about the joints that stayed snug; nothing when all have room, or want none. */
 export function roomWords({ lies, thin, partly, unsafe, large }: Rooms): string {
   const some = (n: number, why: string): string[] => (n ? [`${n === 1 ? '1 joint stays' : `${n} joints stay`} snug all over: ${why}.`] : []);
@@ -101,6 +106,7 @@ export function giveRoom(engine: Engine, own: RoomPart, to: Gives['to'], part: (
     // Whatever was worked out before: a part whose lowest place went with the room does not lie on the plate any more.
     if (lowest(r.mesh, down) < lowest(mesh, down) - SUNK_MM) { rooms.lies++; continue; }
     rooms.made++;
+    rooms.takenMm3 += r.takenMm3;
     if ('thin' in r && r.thin) rooms.partly++;
     mesh = r.mesh;
   }

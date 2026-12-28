@@ -14,6 +14,8 @@ export interface HollowSizes {
   leastMm3: number;
   /** Under a wide flat lid the roof is made of ridges this far apart, with ribs between them. */
   ridgeMm: number;
+  /** So much more behind the faces of a cut (source -1), for what is taken off them afterwards: the room behind a seam (jointRoom.ts). */
+  behindMm?: number;
 }
 export interface HollowResult { mesh: Local; hollowMm3: number; rooms: number }
 
@@ -27,9 +29,11 @@ const OFF_MM = 0.02;
  * has a roof that leans 45 degrees and rests on the walls, so that it prints without supports inside when the part stands as it does here.
  * Null when there is no room worth it.
  */
-export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, leastMm3, ridgeMm }: HollowSizes): HollowResult | null {
+export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, leastMm3, ridgeMm, behindMm = 0 }: HollowSizes): HollowResult | null {
   if (!(wallMm > 0) || !(solidMm >= 0)) throw new MeshError('level', 'The wall of a hollow part needs a thickness.');
   const grid = gridOf(part, wallMm), inside = insideOf(part, grid), tree = new TriTree(part.positions, part.indices), far = distances(part, grid, tree, wallMm, inside), floor = grid.low[2] + solidMm;
+  const cut = behindMm > 0 ? hiddenOf(part) : null, cutTree = cut && new TriTree(cut.positions, cut.indices);
+  if (cut) distances(cut, grid, cutTree!, wallMm + behindMm, inside).forEach((d, i) => { far[i] = Math.min(far[i]!, d - behindMm); });
   let more = 0.25 * grid.h;
   const shells = firstOf(part);
   for (let round = 0; round < 6; round++) {
@@ -47,7 +51,7 @@ export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, least
       });
     });
     if (!made?.length) return null;
-    const room = concat(made), other = new TriTree(room.positions, room.indices), short = wallMm - thinnest(part, tree, room, other, wallMm, grid.h);
+    const room = concat(made), other = new TriTree(room.positions, room.indices), short = Math.max(wallMm - thinnest(part, tree, room, other, wallMm, grid.h), cut ? wallMm + behindMm - thinnest(cut, cutTree!, room, other, wallMm + behindMm, grid.h) : 0);
     // Nothing of the skin may be in the room either: a hollow much thinner than a cell can be missed by all of them.
     const lost = shells.some((v) => within(other, part.positions, v));
     if (short > OFF_MM || lost) {
@@ -61,6 +65,13 @@ export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, least
     return { mesh: concat([part, room]), hollowMm3, rooms: made.length };
   }
   throw new MeshError('cut-failed', 'The part could not be made hollow: the result did not pass its checks. The part is unchanged.');
+}
+
+/** The faces of the cuts alone; null when there are none. */
+function hiddenOf({ positions, indices, source }: Local): Local | null {
+  const x: number[] = [];
+  source.forEach((s, t) => { if (s < 0) x.push(indices[3 * t]!, indices[3 * t + 1]!, indices[3 * t + 2]!); });
+  return x.length ? { positions, indices: Uint32Array.from(x), source: new Int32Array(x.length / 3).fill(-1) } : null;
 }
 
 interface Grid { h: number; low: [number, number, number]; from: [number, number, number]; n: [number, number, number] }
