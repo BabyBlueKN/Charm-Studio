@@ -599,6 +599,13 @@ export const splitterDefaults = {
    * curl and goes, pieces thinner than `splinterMm` beside the new line go to their neighbours. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
    * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
    */
+  /**
+   * Rough places are made smooth by laying new skin across them, which can cut a corner. The skin of a place may move by its own
+   * roughness, `times` over, and `overMm` more, real mm; a place that would move further keeps its old skin (2026-12-27: a knob of 5 mm was taken off that way).
+   * `times`: the roughness of a place is that of its skin on the whole; its highest points stand out some 3 times as far (measured on skin made rough by 0.2 and 0.4 mm).
+   * `mostMm`: never further than this, however rough it is, so that no real detail goes.
+   */
+  even: { times: 3.5, overMm: 0.1, mostMm: 0.6 },
   ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
@@ -1574,6 +1581,27 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
 
 /**
+ * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
+ * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
+ * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.
+ * - `sameLeastMm`: with the same material no gap may be smaller, else the support is welded on: the least that the slider offers, with a 0.2 mm nozzle; `sameUsualMm` is taken where the profile has none.
+ */
+export const touchFilamentDefaults = {
+  pairs: [['PLA', 'PETG']],
+  settings: {
+    support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
+    support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',
+  },
+  sameLeastMm: 0.04, sameUsualMm: '0.2',
+} as const;
+
+/**
+ * Hidden faces of a figure's parts in a colour that shows at their own height (packages/bambu3mf/src/hiddenColour.ts). `keepMm`: so much of its own colour
+ * is left under a lighter skin, three walls of a 0.4 mm nozzle: a careful guess (owner's project, 2026-12-27). NOT TESTED in print; what it saves was sliced.
+ */
+export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, stepMm: 0.6, mostCells: 16_000_000, flatNz: 0.5 } as const;
+
+/**
  * Cradles of our own under the hidden faces of a part that leans or hangs (W-65, packages/bambu3mf/src/cradle.ts): solid from the plate up to just below them, with thin
  * necks that hold the part. Sizes of the file that answers a real print whose thin parts came loose from cradles without a wide foot; that file has not been printed.
  * NOT YET PROVEN BY A PRINT.
@@ -1874,4 +1902,10 @@ export const lookDefaults = {
   saveGrams: 10,
   /** Rows in sight; the rest behind one button. */
   shown: 6,
+} as const;
+
+/** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */
+export const learnedLineDefaults = {
+  width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
+  smooth: { min: 0, max: 100, step: 5 },
 } as const;

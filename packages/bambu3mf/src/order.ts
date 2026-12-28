@@ -163,6 +163,8 @@ export interface LayOutInput {
   rulesOf?: (i: number) => Partial<PurgeRules>;
   inTurn: boolean;
   alone: boolean;
+  /** Parts whose plate gets a prime tower although they are of one filament: their support has another. */
+  towered?: readonly boolean[];
   noPiece?: boolean;
 }
 export type LaidOut =
@@ -208,7 +210,7 @@ export function layOut(inp: LayOutInput): LaidOut {
   return best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, noPiece }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
@@ -225,7 +227,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   });
   const groups = new Map<string, number[]>();
   parts.forEach((_, i) => {
-    const key = usedBy[i]!.length === 1 ? String(usedBy[i]![0]) : alone ? `part ${i}` : 'several';
+    const one = usedBy[i]!.length === 1, key = alone && (!one || towered?.[i]) ? `part ${i}` : one ? String(usedBy[i]![0]) : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
   const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], feet: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
@@ -298,7 +300,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
       for (const s of large) inCorner(s.i, plates.length, area);
       continue;
     }
-    if (alone && usedBy[list[0]!]!.length > 1) {
+    if (alone && (usedBy[list[0]!]!.length > 1 || towered?.[list[0]!])) {
       const i = list[0]!, a = areaOf(i), { min, max } = boxes[i]!, side = (k: 0 | 1): number => ((k ? a.y1 - a.y0 : a.x1 - a.x0) - (max[k] - min[k])) / 2;
       // In the middle it leaves no room for its tower on any side.
       if (Math.max(side(0), side(1)) < tower && besideTower(i, a)) {
