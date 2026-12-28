@@ -55,6 +55,22 @@ it.each([0.12, 0.25, 0.5])('still makes a flat place smooth that is rough by %s 
   expect(none.places[0]!.made).toBe(false);
 }, 120_000);
 
+it('leaves what is protected as it is, and makes the rest of the same place smooth', () => {
+  const was = plate(0.25), places = findRough(was), p = was.positions, corner = (t: number, k: number): number => 3 * was.indices[3 * t + k]!;
+  const stay = Uint8Array.from(was.source, (_, t) => ([0, 1, 2].every((k) => p[corner(t, k)]! >= 0 && p[corner(t, k) + 2]! > 3) ? 1 : 0));
+  const r = evenOut(engine, was, places, limit, null, stay), now = r.made!.mesh, has = new Set<string>();
+  expect(r.places[0]!.made).toBe(true);
+  expect(checkMesh(engine, now).ready).toBe(true);
+  const key = (m: typeof was, t: number): string => [0, 1, 2].map((k) => { const v = 3 * m.indices[3 * t + k]!; return m.positions.slice(v, v + 3).join(); }).sort().join('|');
+  for (let t = 0; t < now.indices.length / 3; t++) has.add(key(now as typeof was, t));
+  expect(was.source.filter((_, t) => stay[t] && !has.has(key(was, t))), 'every protected triangle is still there').toHaveLength(0);
+  expect(places[0]!.triangles.filter((t) => !stay[t] && has.has(key(was, t))).length).toBeLessThan(0.1 * places[0]!.triangles.length);
+  // All of it protected: nothing to do, and no error.
+  const none = evenOut(engine, was, places, limit, null, new Uint8Array(was.source.length).fill(1));
+  expect(none.made).toBeNull();
+  expect(none.places[0]!.made).toBe(false);
+}, 120_000);
+
 it('measures both ways: a knob that went, and one that came', () => {
   const box = (h: number) => part([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, h, 10, 0, h, 10, 10, h, 0, 10, h, 5, 5, h + 0], [0, 2, 1, 0, 3, 2, 4, 5, 8, 5, 6, 8, 6, 7, 8, 7, 4, 8, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
   const flat = box(5), knob = { ...flat, positions: Float32Array.from(flat.positions) };
