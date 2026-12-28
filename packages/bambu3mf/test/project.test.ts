@@ -150,6 +150,10 @@ describe('Bambu Studio project export', () => {
     // PLA and PETG do not mix: at least so much in both directions.
     expect(Math.min(amounts[1]!, amounts[2]!)).toBeGreaterThanOrEqual(650);
     expect(cfg.flush_multiplier).toEqual(['1']);
+    // One filament is never changed: its file stays as it was.
+    const alone = setup().run();
+    if (!alone.ok) throw new Error('not made');
+    expect(unzip(alone.bytes).cfg.flush_volumes_matrix).toBeUndefined();
   });
   it('refuses a part that is on no plate', () => {
     const r = setup({ place: { stamp: [0, 0, -60], cutter: [-1, 0, 0], handle: [0, 0, 60] } }).run();

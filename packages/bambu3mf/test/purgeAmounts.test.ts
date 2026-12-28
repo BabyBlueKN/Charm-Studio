@@ -24,6 +24,7 @@ describe('the purge amounts in a print file', () => {
     for (const [nozzles, hex, real] of REAL) {
       const mine = purgeAmounts(pla(...hex), nozzles).map(Number);
       real.forEach((r, i) => {
+        for (let nozzle = 1; nozzle < nozzles; nozzle++) expect(mine[nozzle * real.length + i]).toBe(mine[i]);
         if (!r) return expect(mine[i]).toBe(0);
         expect(mine[i]!, `${hex[Math.floor(i / hex.length)]} to ${hex[i % hex.length]}`).toBeGreaterThanOrEqual(0.9 * r);
         // Black to a colour close to it takes little; there the room to spare counts most.

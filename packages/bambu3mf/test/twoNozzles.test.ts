@@ -62,6 +62,18 @@ describe('the filament for the second nozzle', () => {
     const bin = (matrix: object): number => estimatePlates({ objects: [], settings: { ...settings, ...matrix }, filaments, plates: [{ name: '', objects: [0], filamentMapMode: 'Manual', filamentMaps: [1, 1, 2] }] as never }, works)[0]!.binGrams;
     expect(bin({ flush_volumes_matrix: said.flush_volumes_matrix, flush_multiplier: ['2', '2'] })).toBeCloseTo(2 * bin(said), 6);
   });
+  it('counts with the amounts and the multiplier of the nozzle that changes, and never with none', () => {
+    const filaments = inks('#FFFFFF', '#000000'), works = worksOf([Array.from({ length: 20 }, () => bitsOf(1, 2))], 2);
+    const bin = (nozzle: number, matrix: string[], times: string[]): number => estimatePlates({ objects: [], settings: { ...settings, flush_volumes_matrix: matrix, flush_multiplier: times }, filaments, plates: [{ name: '', objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle, nozzle] }] as never }, works)[0]!.binGrams;
+    const said = ['0', '100', '100', '0', '0', '700', '700', '0'];
+    expect(bin(2, said, ['1', '2'])).toBeCloseTo(14 * bin(1, said, ['1', '2']), 6);
+    expect(bin(1, ['0', '0', '0', '0', '0', '0', '0', '0'], ['0', '0'])).toBeCloseTo(bin(1, [], ['1']), 6);
+  });
+  it('knows the last of 32 filaments', () => {
+    const filaments = inks(...Array.from({ length: 32 }, (_, i) => (i % 2 ? '#000000' : '#FFFFFF'))), works = worksOf([Array.from({ length: 20 }, () => bitsOf(1, 32))], 32);
+    const [plate] = estimatePlates({ objects: [], settings: { nozzle_diameter: ['0.4'], enable_prime_tower: '0' }, filaments, plates: [{ name: '', objects: [0] }] as never }, works);
+    expect(plate!.binGrams).toBeGreaterThan(0);
+  });
   it('is never worse than the best by more than what lets a roll stay, on any of many small plates', () => {
     let seed = 7;
     const rnd = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); }, COLOURS = ['#000000', '#FFFFFF', '#C12E1F', '#0A2989', '#FEC600', '#00AE42'];
