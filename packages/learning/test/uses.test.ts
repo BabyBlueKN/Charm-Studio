@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { codeOf, COLOUR, HELD, habitOf, habits, holdLimit, learnColour, learnFactor, PARTS, readEvidence, type Decision, type Value } from '../src';
+
+let n = 0;
+const fact = (about: string, situation: Record<string, Value>, usual: Value, kept: Value, over: Partial<Decision> = {}): Decision => ({ about, of: `e-${++n}`, when: n, app: '1.0.0', situation, usual, proposed: usual, kept, from: 'slice', ...over });
+
+describe('the evidence file', () => {
+  const line = (over: object = {}) => JSON.stringify({ about: 'held-on-plate', situation: { case: 'fig-a', printer: 'n2s', brim: true }, usual: 'held', turnedOut: 'came-loose', from: 'print', source: 'plates/one.json', ...over });
+  it('reads one fact from each line, and the same line twice is one entry', () => {
+    const r = readEvidence(`${line()}\n\n${line()}\r\n${line({ situation: { case: 'fig-b' } })}\n`, 7, '1.0.0');
+    expect(r.refused).toEqual([]);
+    expect(r.facts.map((d) => [d.usual, d.kept, d.from, d.situation.brim, d.when])).toEqual([['held', 'came-loose', 'print', 'yes', 7], ['held', 'came-loose', 'print', undefined, 7]]);
+    // Where it was read is not kept: it can hold names.
+    expect(JSON.stringify(r.facts)).not.toContain('one.json');
+    expect(readEvidence(line(), 99, '1.0.0').facts[0]!.of).toBe(r.facts[0]!.of);
+  });
+  it('leaves out guesses, what is not known, names and what has no source, and says which line', () => {
+    const rows = ['{{', line({ from: 'guess' }), line({ from: 'used in the app' }), line({ source: '' }), line({ turnedOut: 'not known' }), line({ usual: null }), line({ situation: { model: 'My Figure' } }), line({ turnedOut: 5 })];
+    expect(readEvidence(rows.join('\n'), 1, '1.0.0')).toEqual({ facts: [], refused: ['not-a-line', 'not-measured', 'not-measured', 'no-source', 'not-known', 'not-known', 'not-a-code', 'not-a-code'].map((why, i) => ({ line: i + 1, why })) });
+  });
+  it('leaves an unknown of the situation out, and keeps the fact', () => {
+    expect(readEvidence(line({ situation: { case: 'a', material: 'not known' } }), 1, '1.0.0').facts[0]!.situation).toEqual({ case: 'a' });
+  });
+  it('gives different texts different codes', () => {
+    expect(new Set(Array.from({ length: 5000 }, (_, i) => codeOf(`text ${i}`))).size).toBe(5000);
+  });
+});
+
+describe('minutes and grams', () => {
+  const at = { printer: 'n2s', colours: 'one' }, sliced = (figure: string, ratios: number[], over: Partial<Decision> = {}, where: Record<string, Value> = at) => ratios.map((r, i) => fact('print-minutes', { ...where, case: figure }, 40 + 10 * i, (40 + 10 * i) * r, over));
+  it('learns that estimates are too low, from three figures on and only for that printer and number of colours', () => {
+    const two = [...sliced('a', [1.3, 1.3]), ...sliced('b', [1.3])], three = [...two, ...sliced('c', [1.3, 1.3, 1.3])];
+    expect(learnFactor(two, 'print-minutes', at)).toMatchObject({ factor: 1, learned: false, cases: 2 });
+    const l = learnFactor(three, 'print-minutes', at);
+    expect(l).toMatchObject({ learned: true, cases: 3, from: 6 });
+    expect(l.factor).toBeGreaterThan(1.1);
+    expect(l.factor).toBeLessThan(1.3);
+    expect(l.test!.learned).toBeLessThan(l.test!.rule);
+    expect(learnFactor(three, 'print-minutes', { ...at, colours: 'two' }).cases).toBe(0);
+    expect(learnFactor([...three].reverse(), 'print-minutes', at)).toEqual(l);
+  });
+  it('stays with the estimate when figures disagree', () => {
+    const l = learnFactor([...sliced('a', [1.4]), ...sliced('b', [0.7]), ...sliced('c', [1.35]), ...sliced('d', [0.75])], 'print-minutes', at);
+    expect(l).toMatchObject({ factor: 1, learned: false });
+    expect(l.test).not.toBeNull();
+  });
+  it('a figure with many plates counts no more than one with few, and a real print replaces its slice', () => {
+    const base = [...sliced('b', [1]), ...sliced('c', [1]), ...sliced('d', [1])];
+    expect(learnFactor([...base, ...sliced('a', Array(50).fill(1.5) as number[])], 'print-minutes', at).learned).toBe(false);
+    const all = [...sliced('a', [1.2]), ...sliced('b', [1.2]), ...sliced('c', [1.2])], low = learnFactor(all, 'print-minutes', at).factor;
+    expect(learnFactor([...all, ...sliced('a', [1.5], { from: 'print' })], 'print-minutes', at).factor).toBeGreaterThan(low);
+  });
+});
+
+describe('will it hold on the plate', () => {
+  const at = { printer: 'n2s', material: 'pla', brim: 'no' }, print = (grip: Record<string, number>, came: string, over: Partial<Decision> = {}) => fact(HELD, { ...at, ...grip }, 'said-nothing', came, { from: 'print', ...over });
+  it('one part that came loose without a warning raises the limit at once; one that was warned of does not', () => {
+    expect(holdLimit([], at, 10)).toEqual({ limit: 10, learned: false, loose: 0, held: 0, odd: 0 });
+    expect(holdLimit([print({ grip: 14 }, 'came-loose')], at, 10)).toMatchObject({ limit: 17.5, learned: true, loose: 1 });
+    expect(holdLimit([print({ grip: 5 }, 'came-loose')], at, 10)).toMatchObject({ limit: 10, learned: false, loose: 1 });
+  });
+  it('comes down only by several good prints it warned of, and never below the fixed limit', () => {
+    const bad = print({ grip: 14 }, 'came-loose'), good = (k: number, grip = 12) => Array.from({ length: k }, () => print({ grip }, 'held'));
+    expect(holdLimit([bad, ...good(2)], at, 10).limit).toBe(17.5);
+    expect(holdLimit([bad, ...good(3)], at, 10).limit).toBe(13.75);
+    // Wide feet say nothing about it.
+    expect(holdLimit([bad, ...good(20, 40)], at, 10).limit).toBe(17.5);
+    expect(holdLimit([bad, ...good(60, 10)], at, 10).limit).toBe(10);
+    expect(holdLimit(good(50, 2), at, 10)).toMatchObject({ limit: 10, learned: false, held: 50 });
+  });
+  it('goes by what is sure when the file is not known, and not by what no foot explains', () => {
+    expect(holdLimit([print({ gripLeast: 1, gripMost: 14 }, 'came-loose')], at, 10)).toMatchObject({ limit: 10, loose: 1 });
+    expect(holdLimit([print({ grip: 80 }, 'came-loose')], at, 10)).toMatchObject({ limit: 10, odd: 1 });
+    expect(holdLimit([print({}, 'came-loose')], at, 10)).toMatchObject({ limit: 10, loose: 1 });
+  });
+  it('is for the same printer, filament and brim, and only by prints', () => {
+    const bad = print({ grip: 14 }, 'came-loose');
+    for (const other of [{ printer: 'x2d' }, { material: 'petg' }, { brim: 'yes' }]) expect(holdLimit([bad], { ...at, ...other }, 10).limit).toBe(10);
+    expect(holdLimit([{ ...bad, from: 'slice' }], at, 10).limit).toBe(10);
+  });
+});
+
+describe('which parts belong together', () => {
+  const pair = (figure: string, usual: string, kept: string, over: Partial<Decision> = {}) => fact(PARTS, { a: 'body', b: 'sleeve', case: figure }, usual, kept, { from: 'hand-made', ...over });
+  it('is used when it guesses figures it has not seen better than the plan', () => {
+    const all = ['a', 'b', 'c', 'd'].map((f) => pair(f, 'apart', 'one-piece'));
+    expect(habitOf(all, 'sleeve', 'body')).toEqual({ a: 'body', b: 'sleeve', choice: 'one-piece', learned: true, figures: 4, agree: 4, test: { learned: 4, rule: 0 } });
+    expect(habitOf(all.slice(0, 2), 'body', 'sleeve').learned).toBe(false);
+    expect(habits(all)).toHaveLength(1);
+  });
+  it('is not used where the plan is right already, or people choose now this, now that', () => {
+    expect(habitOf(['a', 'b', 'c'].map((f) => pair(f, 'one-piece', 'one-piece')), 'body', 'sleeve').learned).toBe(false);
+    expect(habitOf([pair('a', 'apart', 'one-piece'), pair('b', 'one-piece', 'apart'), pair('c', 'apart', 'one-piece'), pair('d', 'one-piece', 'apart')], 'body', 'sleeve')).toMatchObject({ choice: null, learned: false });
+  });
+  it('counts a figure once, by its newest choice', () => {
+    expect(habitOf([pair('a', 'apart', 'one-piece'), pair('a', 'apart', 'one-piece'), pair('a', 'apart', 'apart')], 'body', 'sleeve')).toMatchObject({ figures: 1, choice: 'apart', learned: false });
+  });
+});
+
+describe('which filament for which colour', () => {
+  const chose = (model: string, [r, g, b]: number[], usual: string, kept: string) => fact(COLOUR, { r: r!, g: g!, b: b!, case: model }, usual, kept, { from: undefined });
+  it('offers what was taken for the nearest colour of other models, from three models on', () => {
+    const all = [chose('a', [250, 205, 180], 'beige-1', 'skin-2'), chose('b', [252, 208, 185], 'beige-1', 'skin-2'), chose('c', [248, 203, 182], 'beige-1', 'skin-2')];
+    expect(learnColour(all, [251, 206, 183])).toEqual({ filament: 'skin-2', models: 3, test: { learned: 3, rule: 0, tried: 3 } });
+    expect(learnColour(all, [20, 90, 200]).filament).toBeNull();
+    expect(learnColour(all.slice(0, 2), [251, 206, 183]).filament).toBeNull();
+  });
+  it('leaves the rule alone where it was taken as it came', () => {
+    expect(learnColour(['a', 'b', 'c'].map((m) => chose(m, [250, 205, 180], 'beige-1', 'beige-1')), [250, 205, 180]).filament).toBeNull();
+  });
+});

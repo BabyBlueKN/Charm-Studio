@@ -77,13 +77,30 @@ describe('text kept on a part', () => {
     expect(JSON.parse(serializeProject(t.s.project)).schemaVersion).toBe(28);
     put(t, [wanted({ colour: RED })]);
     const file = serializeProject(t.s.project);
-    expect(JSON.parse(file).schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(JSON.parse(file).schemaVersion).toBe(30);
     const back = parseProject(file);
     expect(back.nodes[t.id]).toEqual(t.node());
     expect(plainMesh(back.nodes[t.id] as MeshNode)!.of).toHaveLength(768);
     const broken = JSON.parse(file);
     broken.project.nodes[t.id].texts.plain.drop = 'AAAA';
     expect(() => parseProject(JSON.stringify(broken))).toThrow('text on a model');
+  });
+
+  it('of a design of schema 30 opens as it was, is written as 30 again, and as 31 once an opened file has said its materials', () => {
+    const t = store(true);
+    put(t, [wanted({ colour: RED })]);
+    const file = serializeProject(t.s.project), raw = JSON.parse(file) as { schemaVersion: number; project: { schemaVersion: number } };
+    expect([raw.schemaVersion, raw.project.schemaVersion]).toEqual([30, 30]);
+    const back = parseProject(file);
+    expect(back).toEqual(t.s.project);
+    expect(back.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(textsOf(back.nodes[t.id])).toEqual(textsOf(t.node()));
+    expect(serializeProject(back)).toBe(file);
+    const both = structuredClone(back);
+    both.nodes[t.id]!.filePrint = { object: 'o1', part: 0, tallMm: 30, aboveMm: 0, settings: {}, ranges: [], types: ['PLA', '0'] };
+    const said = serializeProject(both);
+    expect(JSON.parse(said).schemaVersion).toBe(31);
+    expect(parseProject(said)).toEqual(both);
   });
 
   it('goes along with a copy and a new size', () => {
