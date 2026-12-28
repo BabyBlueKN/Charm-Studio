@@ -72,6 +72,8 @@ back. A size that comes from the Editor is like a size typed in the Splitter: it
 - **One write.** The contents of a snapshot, its number and its link to My designs are written together. A design that was only opened, perhaps
   from another device, never gets the link into a snapshot of an earlier state. An entry that moved apart remembers which one it was, for a
   snapshot that could not be told any more.
+- **A copied browser tab** starts with the state of the original and a link marked `copy`, under an id that no entry has yet. Unchanged, it
+  shows its own state, whatever the original did since. Its first change, or being set aside, makes a design of its own.
 - **Nothing twice.** Before something is kept beside another design, an entry with the very same contents is used instead.
 - **Not stored is said.** A change counts as stored only after a write that succeeded. When the storage is full, a copy goes to the small store of
   the browser, My designs is still tried, and a message with "Save a file" stays until a write succeeds. If even the small store is full, the

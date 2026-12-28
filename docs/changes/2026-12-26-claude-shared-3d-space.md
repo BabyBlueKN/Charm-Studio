@@ -29,6 +29,10 @@
 - When the page ends in the middle of its start, a newer version from another device is not written over at the next start, the design that was
   open is on screen again, and nothing is in My designs twice.
 - A folder on the computer that stops answering does not hold up the start.
+- A copied browser tab becomes a design of its own with its first change. It never takes the place of the design in the original tab.
+- When a window closed with two designs that only the browser's small store had, both are back at the next start, not one now and one later.
+- A change by hand in `Filaments.csv` is also seen when it is saved in the moment the app writes that file. Before, it could be missed, and the
+  next change in the app went over it.
 - GitHub runs the app's browser tests in 7 groups instead of 6, for at most 75 minutes instead of 45: its machines are sometimes slow.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
@@ -72,12 +76,17 @@ After a fifth and sixth review `neverLost.test.ts` runs whole windows of the app
 changes, a full storage, a clock that jumps both ways, a slow or missing connection, tabs, reloading, crashes, closing, deleting, and starts that
 are broken off. Every state is compared as a whole, sizes too; a warning only excuses the change it was about; and at the end nothing may be in My
 designs twice, or that somebody went on from. 1,020 orders were run here (60 in the normal run, as each needs memory): nothing was lost. In one an
-earlier state was left, rightly, after a warning; the test was corrected for that. The start was also broken off at every moment and before every
+earlier state was left, rightly, after a warning; the test was corrected for that. With a copied browser tab as one more step, the orders are new ones. The start was also broken off at every moment and before every
 write, in six situations. The kernel and the folder on the computer are stand-ins there. A state that was undone by hand counts as given up.
 What it found is repaired: a new design written over the one of the tab before, a copy not offered after a crash because an empty one was newer,
 a newer copy in the small store that a new window did not look at, and a design that moved apart just before the page ended.
 
 Memory was measured (before the second review) with a made-up figure of 697,356 triangles, four times there and back with a new size each time: at most 2.5 GB before
 and after, so no less. The page grows by about 17 MB each time, probably for the steps of Undo.
+
+GitHub then showed that a copied browser tab wrote over the design of the original. Six of the eight new direct tests for it fail on the code before.
+The orders found the small fault with two designs of one closed window. The missed change by hand is older than this work: the two new tests of
+`designFolder.test.ts` fail on the code before. The test that clicks on a text opened its file in Cookie Cutter and looked for it in the 3D Editor;
+it opens it in the 3D Editor now, as each has its own designs.
 
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.
