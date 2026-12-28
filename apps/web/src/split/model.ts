@@ -268,6 +268,8 @@ export interface PlanState {
   smoothed: number;
   /** How far that moved the surface at most, mm. */
   smoothedMm?: number;
+  /** So many rough places kept their skin, as smoothing would have changed the shape there. */
+  stayed?: number;
   /** The model as that left it: taken back when the plan is dropped and nothing else changed. */
   after: Shown | null;
   /** The gaps of a fit test (W-70b) that were asked for its connectors; missing: the usual one. */
@@ -2143,7 +2145,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = [partOf(r.part, old.way, old.number)];
     said = `The new shape is kept${movedWords(r.movedMm)}.`;
   } else if ('smooth' in step) {
-    const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh, protect } = step.smooth; return protect ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect) : fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
+    const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh, protect, even } = step.smooth; return even ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect, even) : protect ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect) : fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
     if (me !== session) return null;
     stored = step;
     const p = partOf(r.part, old.way, old.number);
@@ -3210,7 +3212,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
   set({ ...IDLE, busy: 'Looking at the model…' });
   let after: Shown | null = null;
   try {
-    let smoothed = 0, smoothedMm = 0;
+    let smoothed = 0, smoothedMm = 0, stayed = 0;
     // Before: what the check found rough on the model as it was opened is made smooth, keeping its colours.
     // Not when there is something to redo, or steps of the recipe still to make: taking the smoothing back must leave them as they were.
     const first = get().now.parts.length === 1 && !get().future.length && !get().rest.length;
@@ -3225,19 +3227,21 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     const again = first && key !== '0' && uncut(s) && s.now.cuts.some((c) => 'ready' in c) && !readyDone(s.now.cuts).includes('smooth');
     const rough = key === '0' ? get().rough : again ? await ask((a) => a.rough(key)) : null;
     if (me !== session) return;
-    const triangles = [...new Set(rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
     let part = key;
-    if (triangles.length && first) {
+    if (rough?.triangles.length && first) {
       set({ busy: 'Making rough places smooth first…' });
+      const limit = { ...splitterDefaults.even }, even = await ask((a) => a.even(key, limit)), { triangles } = even;
+      if (me !== session) return;
+      stayed = even.stayed;
       // A place that cannot be made smooth stays as it is: the parts are planned all the same.
       const kept = await ask((a) => a.keptOn(key));
       if (me !== session) return;
-      const made = await make({ part: key, smooth: { ...protectOf(kept), spots: [], triangles, keepColours: true } }, 0).then(() => true, (e: unknown) => { if (me !== session || stops(e)) throw e; return false; });
+      const made = triangles.length > 0 && await make({ part: key, smooth: { ...protectOf(kept), spots: [], triangles, keepColours: true, even: limit } }, 0).then(() => true, (e: unknown) => { if (me !== session || stops(e)) throw e; return false; });
       if (me !== session) return;
       if (made) {
         done(key, true);
         after = get().now;
-        smoothed = rough!.triangles.length;
+        smoothed = even.places - even.stayed;
         smoothedMm = smoothMovedMm;
         part = get().now.parts[0]!.key;
       }
@@ -3253,7 +3257,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto', id: planId() })), shown, edit: null, straight, smoothed, smoothedMm, after } });
+    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto', id: planId() })), shown, edit: null, straight, smoothed, smoothedMm, stayed, after } });
   } catch (e) {
     if (me !== session) return;
     if (after && get().now === after) unsmooth();
@@ -3830,21 +3834,21 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
       }
     }
     // After: rough places along the new seams are made smooth, keeping colours. Only on the planned part and what was cut from it.
-    let smoothed = 0;
+    let smoothed = 0, uneven = 0;
     // Only the parts the cuts made, and only when something was cut.
     for (const key of cuts ? get().now.parts.map((p) => p.key).filter((k) => ours(k) && !before.has(k)) : []) {
-      const r = await ask((a) => a.rough(key, true));
+      const limit = { ...splitterDefaults.even }, r = await ask((a) => a.even(key, limit, true)), { triangles } = r;
       if (gone()) return null;
-      const triangles = [...new Set(r.triangles.flat())].sort((a, b) => a - b);
+      uneven += r.stayed;
       if (!triangles.length) continue;
       set({ busy: 'Making the seams smooth…' });
       try {
         const kept = await ask((a) => a.keptOn(key));
         if (gone()) return null;
-        await make({ part: key, smooth: { ...protectOf(kept), spots: [], triangles, keepColours: true } }, 0);
+        await make({ part: key, smooth: { ...protectOf(kept), spots: [], triangles, keepColours: true, even: limit } }, 0);
         if (gone()) return null;
         done(key, true);
-        smoothed += r.triangles.length;
+        smoothed += r.places - r.stayed;
       } catch (e) {
         if (gone()) return null;
         if (stops(e)) throw e;
@@ -3869,7 +3873,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     set((n) => ({ cutPlans: n.cutPlans + 1 }));
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => tooLarge(sizeOf(p), plan.plate));
-    if (!quiet || skipped.length || over.length || stayed.length) toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it is' : 'they are'} tiny and held in from all around: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    if (!quiet || skipped.length || over.length || stayed.length) toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it is' : 'they are'} tiny and held in from all around: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
     checkAfterPlan(cutOff);
     return cut;
   } catch (e) {
