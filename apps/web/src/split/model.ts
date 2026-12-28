@@ -2588,10 +2588,10 @@ export function liesOtherwise(s: ModelState, key: string, goal: Goal): boolean {
 /** The few colours of the model in view. */
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most, colourAskNow()));
 const colourAskNow = (): ColourAsk | null => { const { tidyColours, now } = get(); return colourAsk(tidyColours, now.parts.map((p) => p.key)); };
-/** Another choice for the colours of the parts: a step to undo, though no cut. The switch is remembered for the next model. */
-export function chooseTidy(to: TidyColours): void {
+/** Another choice for the colours of the parts: a step to undo, though no cut. The switch is remembered for the next model, unless it is not `lasting`. */
+export function chooseTidy(to: TidyColours, lasting = true): void {
   const s = get();
-  if (to.on !== s.tidyColours.on) rememberTidy(to.on);
+  if (lasting && to.on !== s.tidyColours.on) rememberTidy(to.on);
   // Before the first cut there is nothing to see of it, so nothing to undo.
   if (s.now.parts.length < 2) set({ tidyColours: to });
   else {

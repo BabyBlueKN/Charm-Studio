@@ -228,7 +228,7 @@ function evenWays(s: Skin, now: ArrayLike<number>): Float32Array {
 /** For tests and for looking into a figure: hears what was found of each larger patch. */
 export interface PatchFacts { rgb: Vec3; host: Vec3; area: number; wide: number; near: number; furthest: number; crease: number; along: number; open: number; pure: boolean; mix: boolean; gone: boolean }
 
-function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (f: PatchFacts) => void): CleanedPart {
+function* cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, i: number) => Beside[], mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (f: PatchFacts) => void): Generator<void, CleanedPart> {
   const n = s.area.length, D = sizes, { colours, lab } = s, now = Uint8Array.from(s.label), all = s.area.reduce((a, b) => a + b, 0), raised: CleanedPart['raised'] = [], own = new Set<number>();
   const shares = new Float64Array(colours.length);
   for (let i = 0; i < n; i++) shares[now[i]!]! += s.area[i]!;
@@ -306,6 +306,7 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
   const light = (c: Vec3): number => (c[0] + c[1] + c[2]) / 3;
   // More than once: what lies behind a rim, or between two remains, is only seen once those are gone.
   for (let round = 0; round < 4; round++) {
+    yield;
     let way: Float32Array | null = null, changed = false;
     raised.length = 0;
     own.clear();
@@ -395,6 +396,7 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     // What stands out in the colour of the part itself is no piece of another one.
     return { shown, raised: [], colours: [{ rgb: [0, 1, 2].map((k) => rgb[3 * likeOf(best) + k]!) as Vec3, share: 1 }], one, main: best, recolouredMm2 };
   }
+  yield;
   const lend = lender(s, now, colours, mixed, D), shownAs = (i: number): void => { shown[s.of[i]!] = lend(i); recolouredMm2 += s.area[i]!; };
   /** A faint tint of what lay beside the cut, too little to be a colour of its own. */
   const tinted = (i: number): boolean => {
@@ -473,6 +475,16 @@ export function carryColours(from: Local, shown: Int32Array, to: Local, moved = 
 
 /** The parts of a finished split with their colours clean (see the top of this file). `rgb`: three values for each triangle of the model, as `source` names them; `mixed`: 1 where several colours lie on one. */
 export function cleanColours(parts: readonly Local[], rgb: Uint8Array, mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (part: number, f: PatchFacts) => void): CleanedPart[] {
-  const skins = parts.map((m) => skinOf(m, rgb, sizes)), beside = besideCuts(skins, sizes);
-  return skins.map((s, i) => (s.area.length ? cleaned(s, i, rgb, beside, mixed, sizes, hear && ((f) => hear(i, f))) : { shown: null, raised: [], colours: [], one: false, main: -1, recolouredMm2: 0 }));
+  const steps = cleaningColours(parts, rgb, mixed, sizes, hear);
+  for (;;) { const step = steps.next(); if (step.done) return step.value; }
+}
+
+/** The same in short steps, so that whoever runs it can look in between whether it is still wanted. */
+export function* cleaningColours(parts: readonly Local[], rgb: Uint8Array, mixed: Uint8Array | null, sizes: CleanColourSizes, hear?: (part: number, f: PatchFacts) => void): Generator<void, CleanedPart[]> {
+  const skins: Skin[] = [], out: CleanedPart[] = [];
+  for (const m of parts) { yield; skins.push(skinOf(m, rgb, sizes)); }
+  yield;
+  const beside = besideCuts(skins, sizes);
+  for (const [i, s] of skins.entries()) out.push(s.area.length ? yield* cleaned(s, i, rgb, beside, mixed, sizes, hear && ((f) => hear(i, f))) : { shown: null, raised: [], colours: [], one: false, main: -1, recolouredMm2: 0 });
+  return out;
 }

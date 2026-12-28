@@ -6,23 +6,24 @@ vi.mock('comlink', async (original) => ({ ...(await original<typeof import('coml
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
 import { redoModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
-import { cleanShapes, setCleanColours, setOneColour, useClean } from './cleanParts';
+import { cleanShapes, setCleanColours, setOneColour, stopClean, useClean } from './cleanParts';
 import { colourAsk, readTidy, usualTidy, type ColourAsk } from './colourAsk';
 import { inOneColour, shownPart, withOneColour } from './partColour';
 import { readRecipe } from './recipe';
 
 const part = (key: string): ModelPart => ({ key, shape: { raw: key } as never, volumeMm3: 1, min: [0, 0, 0], max: [1, 1, 1], way: [0, 0, 0], number: 1 });
 const now = () => useModel.getState(), shapes = () => cleanShapes(now(), useClean.getState().made), later = () => vi.advanceTimersByTimeAsync(300);
-let asked: ColourAsk[] = [], store: Record<string, string> = {}, fail = false;
+let asked: ColourAsk[] = [], store: Record<string, string> = {}, fail = false, stops = 0, answer: (() => void) | null = null, slow = false;
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   store = {};
   vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
   vi.useFakeTimers();
   asked = [];
-  fail = false;
+  [fail, slow, stops, answer] = [false, false, 0, null];
   workerForTest({
-    cleanParts: async (a: ColourAsk) => { asked.push(a); if (fail) throw new Error('no'); return { shapes: { '0.1': { clean: a } }, about: Object.fromEntries(a.keys.map((k) => [k, { colours: [], one: false, recolouredMm2: 0, left: [] }])) }; },
+    noClean: async () => { stops++; answer?.(); },
+    cleanParts: async (a: ColourAsk) => { asked.push(a); if (fail) throw new Error('no'); if (slow) { await new Promise<void>((go) => { answer = go; }); if (stops) return null; } return { shapes: { '0.1': { clean: a } }, about: Object.fromEntries(a.keys.map((k) => [k, { colours: [], one: false, recolouredMm2: 0, left: [] }])) }; },
     links: async () => [],
   } as never);
   useModel.setState({ phase: 'open', inView: true, busy: null, splitting: null, info: { coloured: true, pictureMissing: false } as never, name: 'Pebble', now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], joined: null, tidyColours: { on: true, one: [] } });
@@ -57,6 +58,47 @@ it('says when it failed, and shows the parts as they were cut', async () => {
   useModel.setState({ now: { ...now().now } });
   await later();
   expect([useClean.getState().failed, shapes()]).toEqual([true, null]);
+});
+it('says that it is working when it takes long, and Stop shows the parts as they were cut without changing the choice for the next model', async () => {
+  slow = true;
+  useModel.setState({ now: { ...now().now } });
+  await later();
+  expect(useClean.getState().working).toBe(false);
+  await later();
+  await later();
+  expect([useClean.getState().working, stops]).toEqual([true, 0]);
+  stopClean();
+  await later();
+  expect([useClean.getState().working, useClean.getState().failed, stops, now().tidyColours.on, shapes(), usualTidy().on, now().past.length]).toEqual([false, false, 1, false, {}, true, 1]);
+  // Undo starts it again, and it is not left hanging.
+  [stops, slow] = [0, false];
+  undoModel();
+  await later();
+  expect([now().tidyColours.on, shapes()]).toMatchObject([true, { '0.1': {} }]);
+});
+it('stays stopped when a part was put in one colour, and Undo brings that back', async () => {
+  setOneColour('0.1', true);
+  await later();
+  slow = true;
+  useModel.setState({ now: { ...now().now } });
+  await later();
+  stopClean();
+  const before = asked.length;
+  await later();
+  await later();
+  expect([asked.length, useClean.getState().working, now().tidyColours.one, shapes()]).toEqual([before, false, [], {}]);
+  undoModel();
+  expect(now().tidyColours.one).toEqual(['0.1']);
+});
+it('lets go of parts that are no longer in view, and cleans the new ones', async () => {
+  slow = true;
+  useModel.setState({ now: { ...now().now } });
+  await later();
+  await later();
+  slow = false;
+  useModel.setState({ now: { ...now().now, parts: [part('0.1'), part('0.2.1'), part('0.2.2')] } });
+  await later();
+  expect([stops, useClean.getState().working, asked.at(-1)!.keys, shapes()]).toMatchObject([1, false, ['0.1', '0.2.1', '0.2.2'], { '0.1': {} }]);
 });
 it('gives the choice on to the pieces of a part, and takes it back from one of them alone', () => {
   const t = { on: true, one: ['0.1'] }, keys = ['0.1.1', '0.1.2', '0.10'];

@@ -59,3 +59,15 @@ it('a project gets the clean colours, in the same shape, also with pegs', async 
   expect(kinds(clean[keys.indexOf(low)]!)).toBeLessThan(kinds(raw[keys.indexOf(low)]!));
   expect(high).not.toBe('');
 });
+
+it('stops when it is told to, and what is saved meanwhile is clean all the same', async () => {
+  // Another order of the parts is another question: nothing is known of it yet.
+  const other = [...keys].reverse(), ask = { on: true, one: [], keys: other }, shown = api.cleanParts(ask, []);
+  await new Promise((r) => setTimeout(r));
+  const saved = share(ask);
+  await new Promise((r) => setTimeout(r));
+  api.noClean();
+  expect(await shown).toBeNull();
+  expect(await saved).toHaveLength(1);
+  expect((await api.cleanParts(ask, []))!.about[low]).toMatchObject({ one: true });
+});

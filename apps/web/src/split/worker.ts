@@ -1322,11 +1322,15 @@ const api = {
 
   /** The parts with their colours clean: what is known of each, and pictures of those that then look otherwise. `holed`: parts to be shown with their holes. Null without colours. */
   async cleanParts(ask: ColourAsk, holed: string[]): Promise<{ shapes: Record<string, PartData['picture']>; about: Record<string, PartColours> } | null> {
-    const about = await partPaint.about(ask), shown = await partPaint.over(ask);
+    const about = await partPaint.about(ask);
     if (!about || !placed) return null;
+    const shown = await partPaint.over(ask);
     const order = pegged ? [...pegged.parts.keys()] : [], made = ask.keys.flatMap((k) => { const i = holed.includes(k) ? order.indexOf(k) : -1, m = i < 0 ? part(k) : pegged!.holed[i]!, as = shown(k, m); return as === m ? [] : [dataOf(k, as)]; });
     return Comlink.transfer({ shapes: Object.fromEntries(made.map((d) => [d.key, d.picture])), about }, made.flatMap(buffersOf));
   },
+
+  /** The colours that are being cleaned are not wanted any more. */
+  noClean(): void { partPaint.stop(); },
 
   /** Which parts were joined, and where: also one that sits in a seat or on a plug with room cut all round it (up to the end gap). */
   links(keys: string[]): { between: [string, string]; at: Vec3 }[] {

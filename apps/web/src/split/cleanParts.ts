@@ -7,7 +7,7 @@ import { inOneColour, withOneColour } from './partColour';
 import type { PartColours } from './partPaint';
 
 interface Clean { now: ModelState['now']; joined: ModelState['joined']; tidy: TidyColours; shapes: Record<string, PartPicture> }
-export const useClean = create<{ made: Clean | null; /** What is known of the parts `of`. */ about: Record<string, PartColours> | null; of: ModelState['now'] | null; failed: boolean }>(() => ({ made: null, about: null, of: null, failed: false }));
+export const useClean = create<{ made: Clean | null; /** What is known of the parts `of`. */ about: Record<string, PartColours> | null; of: ModelState['now'] | null; failed: boolean; /** It has been at it long enough to say so. */ working: boolean }>(() => ({ made: null, about: null, of: null, failed: false, working: false }));
 
 const coloured = (s: ModelState): boolean => s.phase === 'open' && !!s.info?.coloured && !s.info.pictureMissing;
 /** The clean pictures, as long as they are of what is in view. */
@@ -17,7 +17,17 @@ export function cleanShapes(s: ModelState, made: Clean | null): Record<string, P
 
 cleanShape.of = (key) => cleanShapes(useModel.getState(), useClean.getState().made)?.[key];
 
-let soon = 0, turn = 0;
+let soon = 0, turn = 0, saying = 0, under = 0;
+/** A short one is not worth a word. */
+const SAY_AFTER_MS = 400;
+const ended = (): void => { under = 0; clearTimeout(saying); if (useClean.getState().working) useClean.setState({ working: false }); };
+/** What is under way is of parts that are no longer in view, or not wanted: the worker is free for what comes next. */
+function drop(): void {
+  if (!under) return;
+  turn++;
+  ended();
+  void ask((a) => a.noClean()).catch(() => undefined);
+}
 function look(): void {
   const s = useModel.getState(), { now, joined, tidyColours: tidy } = s, keys = now.parts.map((p) => p.key), mine = ++turn;
   if (!coloured(s) || keys.length < 2) return;
@@ -27,21 +37,33 @@ function look(): void {
   // Off, and no part of one colour: everything shows as it was cut, at once and without any work.
   if (!wanted) return useClean.setState({ made: { now, joined, tidy, shapes: {} }, about: null, of: null, failed: false });
   const still = (): boolean => mine === turn && useModel.getState().now === now;
+  under = mine;
+  clearTimeout(saying);
+  saying = window.setTimeout(() => { if (under === mine) useClean.setState({ working: true }); }, SAY_AFTER_MS);
   void ask((a) => a.cleanParts(wanted, joined ? Object.keys(joined.shapes) : [])).then((r) => {
     if (still() && r) useClean.setState({ made: { now, joined, tidy, shapes: r.shapes }, about: r.about, of: now, failed: false });
-  }, () => { if (still()) useClean.setState({ made: null, failed: true }); });
+  }, () => { if (still()) useClean.setState({ made: null, failed: true }); }).finally(() => { if (under === mine) ended(); });
 }
 useModel.subscribe((s, was) => {
   if (s.now === was.now && s.joined === was.joined && s.tidyColours === was.tidyColours && s.phase === was.phase && !s.busy === !was.busy && !s.splitting === !was.splitting) return;
   clearTimeout(soon);
-  if (s.phase !== 'open') { turn++; if (useClean.getState().of || useClean.getState().made) useClean.setState({ made: null, about: null, of: null, failed: false }); return; }
+  if (s.phase !== 'open') { turn++; ended(); if (useClean.getState().of || useClean.getState().made) useClean.setState({ made: null, about: null, of: null, failed: false }); return; }
   const { made } = useClean.getState();
+  if (s.now !== was.now || !colourAsk(s.tidyColours, s.now.parts.map((p) => p.key))) drop();
   if (s.busy || s.splitting || s.now.parts.length < 2 || (made && made.now === s.now && made.joined === s.joined && made.tidy === s.tidyColours)) return;
   // A choice shows at once; after a cut the picture of the cut itself comes first.
   soon = window.setTimeout(look, s.tidyColours !== was.tidyColours ? 0 : 150);
 });
 
 export const setCleanColours = (on: boolean): void => { const { tidyColours: t } = useModel.getState(); if (t.on !== on) chooseTidy({ ...t, on }); };
+/** Stops it for this model: the parts show as they were cut, and the box is off. The next model is cleaned as before. Undo starts it again. */
+export function stopClean(): void {
+  if (!under) return;
+  drop();
+  const { tidyColours: t } = useModel.getState();
+  // Without the parts in one colour too: they would start it all over again.
+  if (t.on || t.one.length) chooseTidy({ ...t, on: false, one: [] }, false);
+}
 export function setOneColour(key: string, on: boolean): void {
   const { tidyColours: t, now } = useModel.getState();
   if (inOneColour(t, key) !== on) chooseTidy(withOneColour(t, key, on, now.parts.map((p) => p.key)));

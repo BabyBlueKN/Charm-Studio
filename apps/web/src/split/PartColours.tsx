@@ -1,7 +1,7 @@
 /** The colours of the parts after a cut, on the screen: the check box beside the cuts, and in the list what each part shows. */
 import { Droplet } from 'lucide-react';
 import { helpLines, HelpMark } from '../ui/HelpMark';
-import { cleanShapes, setCleanColours, setOneColour, useClean } from './cleanParts';
+import { cleanShapes, setCleanColours, setOneColour, stopClean, useClean } from './cleanParts';
 import { inOneColour } from './partColour';
 import { partNamed, selectPart, useModel } from './model';
 
@@ -18,6 +18,11 @@ export function CleanColoursBox() {
       {failed && several && <p className="hint" role="alert">The colors could not be cleaned up. The parts show as they were cut.</p>}
     </>
   );
+}
+
+/** Over the model while the colours are being cleaned: it takes some seconds on a large figure. */
+export function CleanWorking() {
+  return <span className="model-busy" data-testid="clean-working"><span className="spinner" aria-hidden="true" /> Cleaning colors… <button type="button" className="btn" data-testid="clean-stop" title="Show the parts as they were cut" onClick={stopClean}>Stop</button></span>;
 }
 
 /** What stands out of a part in the colour of the one beside it: an earring, or a lash the cut left. No paint, so it stays, and is named here for the cut to be corrected. */

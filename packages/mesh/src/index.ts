@@ -24,7 +24,7 @@ export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
 export { findScars, loopArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
-export { carryColours, cleanColours, type CleanColourSizes, type CleanedPart, type PatchFacts } from './cleanColours';
+export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type PatchFacts } from './cleanColours';
 export { rejoin, type RejoinSizes } from './rejoin';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
