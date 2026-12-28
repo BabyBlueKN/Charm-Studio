@@ -125,11 +125,8 @@ export function footAbove(points: readonly Vec3[], normal: Vec3, atMm: number): 
   return kept.length >= 4 ? kept : null;
 }
 
-/**
- * The root of a limb beyond its edge: what its colour goes on for there, when that is little, and points round it: the root lies
- * inside what they span. Null when the colour goes on over the body.
- */
-function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, sizes: Pick<LimbLoopSizes, 'rootMost' | 'rootPoints' | 'rootOutMm' | 'rootLift' | 'rootPlanes' | 'rootOtherMm2' | 'rootSpare'>, near: Int32Array): { triangles: Uint8Array; areaMm2: number; points: Vec3[] } | null {
+/** The skin of a limb's root beyond its edge: what its colour goes on for there, when that is little. Null when there is none, or the colour goes on over the body. */
+function rootSkin(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, rootMost: number, near: Int32Array): { triangles: Uint8Array; areaMm2: number; list: number[] } | null {
   const { positions: p, indices: x } = mesh, n = x.length / 3, by = new Map<number, number>();
   let limbMm2 = 0;
   for (let t = 0; t < n; t++) if (limb[t]) { const a = triangleArea(p, x, t); limbMm2 += a; if (paint[t] !== 255) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + a); }
@@ -147,10 +144,26 @@ function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8
   };
   for (let t = 0; t < n; t++) if (taken[t] && paint[t] === colour) for (let k = 0; k < 3; k++) take(near[3 * t + k]!);
   for (let i = 0; i < todo.length; i++) {
-    if (areaMm2 > sizes.rootMost * limbMm2) return null;
+    if (areaMm2 > rootMost * limbMm2) return null;
     for (let k = 0; k < 3; k++) take(near[3 * todo[i]! + k]!);
   }
-  if (todo.length < 4 || areaMm2 > sizes.rootMost * limbMm2) return null;
+  return todo.length < 4 || areaMm2 > rootMost * limbMm2 ? null : { triangles, areaMm2, list: todo };
+}
+/**
+ * All of a tail that is to be seen, for a click on it: out to where another colour begins, and with its root beyond the shortest line
+ * across, where its colour soon ends (under the rim of a shell, against a belly). Null where `limbAtColour` gives nothing.
+ */
+export function wholeTail(mesh: TriMesh, paint: Uint8Array, limb: Pick<Limb, 'triangles' | 'plane' | 'neckMm2'>, sizes: LimbEdgeSizes & Pick<LimbLoopSizes, 'tailColourShare' | 'rootMost'>, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array | null {
+  const edge = limbAtColour(mesh, paint, limb, { ...sizes, leastColourShare: Math.min(sizes.leastColourShare, sizes.tailColourShare) }, near), root = edge && edge.openMm > 0 ? rootSkin(mesh, paint, limb.triangles, edge.triangles, sizes.rootMost, near) : null;
+  if (!edge || !root) return edge?.triangles ?? null;
+  return edge.triangles.map((v, t) => v || root.triangles[t]!);
+}
+
+/** The root of a limb beyond its edge, and points round it: the root lies inside what they span. Null when it has none. */
+function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, sizes: Pick<LimbLoopSizes, 'rootMost' | 'rootPoints' | 'rootOutMm' | 'rootLift' | 'rootPlanes' | 'rootOtherMm2' | 'rootSpare'>, near: Int32Array): { triangles: Uint8Array; areaMm2: number; points: Vec3[] } | null {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, skin = rootSkin(mesh, paint, limb, taken, sizes.rootMost, near);
+  if (!skin) return null;
+  const { triangles, areaMm2, list: todo } = skin;
   // The root's farthest point each way, ways spread evenly over the ball, and a little beyond it: no skin of the root is left outside.
   const count = Math.max(8, Math.round(sizes.rootPoints)), golden = Math.PI * (3 - Math.sqrt(5)), points: Vec3[] = [], seen = new Set<number>();
   for (let i = 0; i < count; i++) {

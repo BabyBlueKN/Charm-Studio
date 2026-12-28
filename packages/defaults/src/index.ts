@@ -423,8 +423,12 @@ export const splitterDefaults = {
    * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
    * hair under the end of something cut a wafer of 0.005 mm off without a word. An inlay on a flat face is 0.6 mm (`loopPlug.slabMm`)
    * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
+   * `besideLineMm`: how wide a strip of skin beside a drawn line tells which side is inside, tried one after the other, mm: a wide one
+   * bears a line that is not exactly on an edge, a narrow one keeps to its own side of a thin rim.
+   * `edgeFromLineMm`: how far the edge of that skin may lie from the line, mm. It goes along whole triangles, so on a plain box it can be a
+   * whole side away. A line drawn by hand on a figure of 394,000 triangles lay 0.75 mm from it at most.
    */
-  cutTools: { leastThickMm: 0.4 },
+  cutTools: { leastThickMm: 0.4, besideLineMm: [1, 0.3], edgeFromLineMm: 3 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -553,7 +557,7 @@ export const splitterDefaults = {
    * faces and round the pegs is that of the other connectors or less, and no part has been put together yet.
    */
   pull: {
-    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
+    ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, handWrong: 0.02, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
   /**

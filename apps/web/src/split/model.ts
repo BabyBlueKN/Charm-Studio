@@ -1293,13 +1293,14 @@ export const stepModel = (from: 'past' | 'future'): void => step(from);
  * Makes a cut and holds its parts, in one step to undo. `hold`: what is chosen for the joint of a piece and the body it came off; null: nothing.
  * Gives the names of both, or the exact places when the cut goes through others than those chosen from; null when it was not made.
  */
-export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, body: string) => HandChoice) | null): Promise<{ piece: string; body: string } | { places: PlaceData[] } | null> {
+/** `onStage`: what is being done, of a cut that takes long. */
+export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, body: string) => HandChoice) | null, onStage?: Parameters<typeof makeStep>[2]): Promise<{ piece: string; body: string } | { places: PlaceData[] } | null> {
   const s = get(), me = session, was = new Set(s.now.parts.map((p) => p.key)), old = s.now.parts.find((p) => p.key === cut.part);
   if (!old || s.busy || !s.health?.ready) return null;
   cutting = me;
   set({ busy: 'Cutting…', problem: null });
   try {
-    const places = await make(cut, of);
+    const places = await make(cut, of, onStage);
     if (me !== session) return null;
     if (places) { set({ busy: null }); return { places }; }
     const made = get().now.parts.filter((p) => !was.has(p.key)), size = (p: ModelPart): number => p.volumeMm3, largest = made.reduce((a, b) => (size(b) > size(a) ? b : a));
