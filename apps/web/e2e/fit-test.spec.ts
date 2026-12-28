@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { side } from './side';
+import { planCut, side } from './side';
 import { openToy } from './toy';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
@@ -166,8 +166,7 @@ test('a plan takes the gaps of the test for all its connectors, and gives them b
   await expect.poll(() => id(page, 'plan-pin-gapMm').inputValue().then(Number)).toBe(0.2);
   await shot(page, 'plan');
   await id(page, 'plan-cut').click();
-  await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 200_000 });
-  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  await planCut(page);
   const made = () => page.evaluate(async () => {
     const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { joined: { joints: { why: string | null; made?: { ask: { kind: string; gapMm?: number; shape?: { gapMm: number } } } }[] } | null; now: { cuts: { connector?: { kind: string; gapMm: number } }[] } } } }, s = useModel.getState();
     return { ready: !!s.joined, joints: (s.joined?.joints ?? []).filter((j) => j.made && j.why !== 'seated').map((j) => `${j.made!.ask.kind} ${j.made!.ask.gapMm ?? j.made!.ask.shape?.gapMm ?? ''}`.trim()), seats: s.now.cuts.flatMap((c) => (c.connector && c.connector.kind !== 'none' ? [c.connector.gapMm] : [])) };

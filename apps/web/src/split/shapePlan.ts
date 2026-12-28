@@ -18,8 +18,8 @@ export interface ShapePlanSizes {
   heldMm: number;
   /** Something of one colour counts from the first on, and fully with so much skin, mm2. */
   worth: readonly [number, number];
-  /** What lies flat on one thing, with this much of its border against it and closing round itself less than that, is painted on it: a drop on a sleeve. */
-  painted: { border: number; closes: number; strip: number };
+  /** What lies flat on one thing, with this much of its border against it and closing round itself less than that, is painted on it: a drop on a sleeve. But not a `gem`: as round as the first, 1 for a circle, and with as much of a groove round it as the second. */
+  painted: { border: number; closes: number; strip: number; gem: readonly [number, number] };
   /** What touches only something not more than so many times as large belongs to it: a leaf to its apple. */
   onSmall: number;
   /** Thin bits of a part that reach over another one: up to this half width, mm, and this skin, mm2, with this much of their border there. */
@@ -133,10 +133,15 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   strayBits(mesh, near, of, { ...sizes.stray, whole: eyes, mm });
   const into = (from: number, to: number): void => { for (let t = 0; t < n; t++) if (of[t] === from) of[t] = to; };
   // What is painted flat on something, and what sits on something hardly larger, is no thing of its own.
+  // But a gem in its setting is one, as flat as it is: it is round, and a groove goes all round it. It is put back once the shapes are told apart, so
+  // that so small a thing changes nothing in how the rest is divided.
+  const sunk = new Float64Array(names.length), sides = new Float64Array(names.length), gems = new Map<number, number[]>();
+  for (let t = 0; t < n; t++) if (of[t]! >= 0) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o] !== of[t]) { sunk[of[t]!]! += Math.max(groove[3 * t]!, groove[3 * t + 1]!, groove[3 * t + 2]!); sides[of[t]!]!++; } }
   for (let i = 0, now = measure(mesh, near, of, paint, names.length, front); i < names.length; i++) {
     const q = now[i]!, [on, l] = longest(q), all = round(q);
     if (fine.parts[i]!.kind !== 'small' || eyes.includes(i) || on < 0 || !q.mm2 || on === face) continue;
-    const flat = closes(q) < sizes.painted.closes, strip = (4 * Math.PI * q.mm2) / all ** 2 < sizes.painted.strip;
+    const flat = closes(q) < sizes.painted.closes, compact = (4 * Math.PI * q.mm2) / all ** 2, strip = compact < sizes.painted.strip;
+    if (flat && q.mm2 >= many.leastMm2 * mm * mm && compact >= sizes.painted.gem[0] && sunk[i]! >= sizes.painted.gem[1] * sides[i]!) { const its: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) its.push(t); gems.set(i, its); }
     if ((flat && (strip || l > sizes.painted.border * all)) || (l > sizes.painted.border * all && !/^Hair/.test(names[on]!) && now[on]!.mm2 < sizes.onSmall * q.mm2)) { into(i, on); now = measure(mesh, near, of, paint, names.length, front); }
   }
   const extra: { name: string; id: number }[] = [];
@@ -174,6 +179,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   const lying = measure(mesh, near, of, paint, names.length, front).map((q) => q.mid[0] * front[0] + q.mid[1] * front[1]), held = (i: number): boolean => i > 0 && !/arms?$|gloves?$/i.test(base[i]!) && lying[i]! - lying[0]! > sizes.heldMm * mm;
   const weigh = base.map((v, i) => (/ eye$| eyebrow$|^Mouth$/.test(v) ? 0 : /^Hair( \d+)?$/.test(v) ? sizes.weigh.hair : /skirt|band/i.test(v) ? sizes.weigh.layer : small(i) || held(i) ? sizes.weigh.small : 1));
   const split = shapeSplit(mesh, near, groove, of, weigh, sizes.shape, { left, centre: [0, 1, 2].map((k) => { let a = 0; for (let i = k; i < p.length; i += 3) a += p[i]!; return a / (p.length / 3); }) as Vec3 });
+  gems.forEach((ts, i) => { for (const t of ts) split.of[t] = i; });
   const pieces = measure(mesh, near, split.of, paint, base.length + split.cuts.length, front), all = pieces.reduce((s, q) => s + q.mm2, 0), [first, full] = sizes.worth;
   const eyeLow = eyes.every((i) => i >= 0) ? Math.min(...eyes.map((i) => 1.5 * pieces[i]!.low - 0.5 * pieces[i]!.top)) : null;
   const source = (i: number): number => { while (i >= base.length) i = split.cuts[i - base.length]!.from; return i; };
@@ -186,6 +192,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     const ear = !!cut && source(i) === face && eyeLow !== null && q.mid[2] > eyeLow;
     q.worth = cut ? (ear ? 0.5 : 1.1) * cut.apart : / eye$|^Mouth$/.test(q.name) ? 1 : / eyebrow$/.test(q.name) ? 0.01 : mm2 < many.leastMm2 ? 0.02 : first + (1 - first) * Math.min(1, mm2 / full);
     if (q.name === 'Mouth' && mm2 < many.leastMm2) q.worth = 0.02;
+    if (gems.has(i)) q.worth = Math.max(q.worth, sizes.natural);
   });
   // Bits seen from nowhere, skin under hair, are no parts of their own.
   const tree = new TriTree(p, mesh.indices);

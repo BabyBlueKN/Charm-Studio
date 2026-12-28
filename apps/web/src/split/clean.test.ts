@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, colourName, connectorLine, cutUnits, groupWords, holdsItself, skippedWords, unitsOf } from './clean';
+import { cleanWords, colourName, connectorLine, cutUnits, ownSeats, groupWords, holdsItself, skippedWords, unitsOf } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -99,4 +99,15 @@ describe('the review of a split by colour', () => {
     expect(say(1, { leave: [], joins: [[2, 4]] })).toBe('The joined part (green and the small things of several colours) could not be cut out, so it stays with the rest: It is too thin.');
     expect(cutUnits(groups, { leave: [2], joins: [[1, 3]] }).map((u) => u.members)).toEqual([[1, 3], [4]]);
   });
+});
+
+it('holds a part by its own connector on what it was cut out of, and on nothing that came off before', () => {
+  const by = (placed?: number) => ({ filled: false, connectors: placed ? [{ kind: 'peg' as const, areaMm2: 9, depthMm: 3, holeMm: 3, share: 0, placed }] : [], why: placed ? null : 'no-room' as const, supportMm3: null, down: null });
+  // A flower off first, then the hair with a peg, then a ribbon out of the hair; one of the pieces was made smooth since.
+  const cuts = [{ part: '0', object: 'a' }, { part: '0.2', object: 'b' }, { part: '0.2.1', object: 'c' }, { part: '0.2.2', smooth: {} }];
+  const parts = [{ key: '0.1', clean: by() }, { key: '0.2.1.1', clean: by(1) }, { key: '0.2.1.2' }, { key: '0.2.2.1' }], hair = { key: '0.2.1', clean: by(1) };
+  expect(ownSeats([parts[0]!, hair, parts[3]!], cuts)).toEqual([['0.2.1', '0.2.2.1']]);
+  expect(ownSeats(parts, cuts)).toEqual([['0.2.1.1', '0.2.1.2']]);
+  // Without the cut that made it, all its joints count as held, as before.
+  expect(ownSeats([parts[0]!, hair], [])).toEqual([['0.1', '0.2.1']]);
 });

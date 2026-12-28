@@ -18,6 +18,11 @@ describe('an area cut off for its colour', () => {
   it('is a part when it lifts straight off', () => {
     expect(fault(box([30, 30, 12], [0, 0, 0]), box([8, 8, 3], [0, 0, 5]))).toBeNull();
   });
+  it('is looked at also where the skin around it has an odd number of triangles', () => {
+    // Finer than the points of the check on every triangle, so that as many are kept as there is room for.
+    const whole = mesh(box([30, 30, 12], [0, 0, 0]).refine(12)), cut = mesh(box([30, 30, 12], [0, 0, 0]).subtract(box([8, 8, 3], [0, 0, 5])).refine(12)), piece = mesh(box([8, 8, 3], [0, 0, 5]));
+    for (const less of [0, 3]) expect(colourFault(whole, { mesh: piece, way: [0, 0, 1] }, { ...cut, indices: cut.indices.slice(less) }, sizes)).toBeNull();
+  });
   it('is left on when it lies round what it came off', () => {
     // A cuff in a groove round an arm with a hand at both ends.
     const arm = e.Manifold.cylinder(30, 5, 5, 48, true), cuff = e.Manifold.cylinder(6, 5, 5, 48, true).subtract(e.Manifold.cylinder(6, 3, 3, 48, true));

@@ -1,7 +1,7 @@
 /** Go over the parts: a plan of Split it for me looked at part by part and put right before it is cut. The doll is made here. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { planCut, side } from './side';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
 
@@ -201,8 +201,7 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await expect.poll(() => box(page)).toMatch(/\d mm × .*\d mm/);
   await shot(page, 'plan-sizes');
   await id(page, 'plan-cut').click();
-  await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
-  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  await planCut(page);
   const parts = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string), s = useModel.getState(); return s.now.parts.map((p: { key: string; volumeMm3: number }) => [s.names[p.key] ?? '', p.key, p.volumeMm3]) as [string, string, number][]; }), was = await parts();
   await expect(id(page, 'part-size')).toHaveCount(was.length);
   await expect(id(page, 'part-size').first()).toHaveText(/^\d+\.\d × \d+\.\d × \d+\.\d mm$/);
