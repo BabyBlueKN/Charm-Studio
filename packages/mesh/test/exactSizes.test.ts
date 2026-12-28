@@ -45,8 +45,9 @@ function measure(name: string, parts: Local[], joint: PegJoint, gapMm: number): 
   const endMm = Math.max(sizes.endGapMm, gapMm);
   if (peg) {
     // Loose: the peg against the part it goes into along its way; the other end is the same shape.
-    const solid = pegMesh(engine, peg, sizes), into = parts[joint.parts[1]]!;
-    return { name, gapMm, endMm, from: roomsBetween(solid, into, kind(sizes.mouthMm + 0.05)), back: roomsBetween(holeOf(into), solid, back), overlapMm3: overlap(solid, into) };
+    // One that leans turns as a whole, and the mouth of its hole with it: that is square to the peg, so on one side it ends deeper under the face.
+    const solid = pegMesh(engine, peg, sizes), into = parts[joint.parts[1]]!, deg = joint.tilt?.deg ?? 0, past = sizes.mouthMm + 0.05 + (deg && 0.1 + 0.75 * peg.widthMm * Math.tan((deg * Math.PI) / 180));
+    return { name, gapMm, endMm, from: roomsBetween(solid, into, kind(past)), back: roomsBetween(holeOf(into), solid, (q, n) => kind(past)(q, [-n[0], -n[1], -n[2]])), overlapMm3: overlap(solid, into) };
   }
   const on = parts[(c as { on: number }).on]!, into = parts[(c as { into: number }).into]!;
   return { name, gapMm, endMm, from: roomsBetween(on, into, kind(sizes.mouthMm + 0.05)), back: roomsBetween(holeOf(into), on, back), overlapMm3: overlap(on, into) };
@@ -95,7 +96,7 @@ function made(parts: Local[], o: PegOverride, down: Vec3, loose = false): { part
   const r = pegParts(engine, parts, loose ? { ...sizes, post: undefined } : sizes, [], { down: () => down, joints: () => o });
   return { parts: r.parts, joint: r.joints[0]! };
 }
-const kinds: [string, PegOverride][] = [['square peg', { mode: 'on' }], ['round pin', { mode: 'pin' }], ['taper', { mode: 'taper' }]];
+const kinds: [string, PegOverride][] = [['square peg', { mode: 'on', loose: false }], ['loose square peg', { mode: 'on', loose: true }], ['round pin', { mode: 'pin' }], ['taper', { mode: 'taper' }]];
 
 describe('the room round a connector, measured all round', () => {
   for (const [kindName, o] of kinds) for (const [wayName, make] of ways) for (const gapMm of [0.15, 0.05, 0.3]) {

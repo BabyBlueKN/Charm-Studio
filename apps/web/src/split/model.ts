@@ -547,25 +547,40 @@ let openedHealth: Health | null = null;
 let roughLooked: Promise<void> = Promise.resolve();
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
-/** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
+/** Another size or another way up. Only before the first cut, or with all cuts to be made `again` for it: they belong to the size they were made at. */
 export async function resizeModel(tallMm: number, turns: number, again: readonly CutStep[] = []): Promise<void> {
   if (correcting()) return;
   if (get().busy || (get().now.cuts.length && !again.length) || !desk) return;
-  const me = session;
+  const me = session, was = get(), checkedWas = openedHealth;
   lastGood = goodNow();
   settling = false;
   try {
+    // Until every cut is made again, the split as it was is kept here, in the worker and in the store.
+    if (again.length) await ask((a) => a.shelve());
+    if (me !== session) return;
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
     if (await settle(tallMm, turns)) {
-      lastGood = null;
+      if (!again.length) lastGood = null;
       set((s) => ({ rest: [], heightSure: true, heightAsked: false, otherTall: null, ...(again.length && { pegs: { ...s.pegs, layout: PEG_LAYOUT } }) }));
-      // Only what is made again belongs to the new size: what cannot be stays stored after it, and that is said.
       for (const [i, step] of again.entries()) {
         set({ busy: `Making cut ${i + 1} of ${again.length} at the new size…` });
-        const why = await make(step, 0).then(() => null, (e: unknown) => { if (fatal(e)) throw e; return words(e); });
+        // Places instead of parts: at this size the cut goes through others than those it was made for.
+        const why = await make(step, 0).then((places) => (places ? 'It would go through other places of the model.' : null), (e: unknown) => { if (fatal(e)) throw e; return words(e); });
         if (me !== session) return;
-        if (why !== null) { set({ rest: [...again.slice(i)], problem: `At this height cut ${i + 1} of ${again.length} could not be made again: ${why} It and the ones after it are missing. Change the height back, or cut on from here.` }); break; }
+        if (why === null) continue;
+        // All or nothing: the parts, their undo steps and their connectors come back as they were.
+        await ask((a) => a.unshelve(true));
+        if (me !== session) return;
+        openedHealth = checkedWas;
+        lastGood = null;
+        asked++;
+        set({ ...was, busy: null, problem: `At this height cut ${i + 1} of ${again.length} could not be made again: ${why} Nothing was changed.` });
+        if (!was.joined) placeSoon();
+        return;
       }
+      if (again.length) await ask((a) => a.unshelve(false));
+      if (me !== session) return;
+      lastGood = null;
       set({ busy: null });
       keep();
       if (again.length) { placeSoon(); layLater(); }

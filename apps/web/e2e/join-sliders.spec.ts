@@ -49,12 +49,12 @@ for (const theme of ['light', 'dark'] as const) {
   test(`each connector has its sliders at once, seen through the model while they move (${theme}, 1024 x 640)`, async ({ page, baseURL }) => {
     const dev = baseURL!.startsWith('http://localhost:');
     await two(page, theme);
-    // A peg: four numbers and its place, without More options.
+    // A peg: four numbers and its place, without More options. It is a loose one, so both parts have a hole.
     await side(page, 'join', 'model-pegs');
     for (const k of ['widthMm', 'depthMm', 'gapMm', 'turnDeg', 'right', 'up']) await expect(page.getByTestId(`joint-peg-${k}-slider`)).toHaveCount(1);
     await expect(page.getByTestId('joint-more')).toBeVisible();
     if (dev) {
-      await expect.poll(async () => (await seeing(page))?.focus?.shapes.map((s) => s.split(' ')[0]).sort()).toEqual(['face', 'face', 'hole', 'plug']);
+      await expect.poll(async () => (await seeing(page))?.focus?.shapes.map((s) => s.split(' ')[0]).sort()).toEqual(['face', 'face', 'hole', 'hole', 'plug']);
       await expect.poll(async () => (await seeing(page))?.model).toBe(0.25);
     }
     await side(page, 'join', 'model-pegs');

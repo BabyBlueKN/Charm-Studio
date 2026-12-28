@@ -65,6 +65,25 @@ describe('a peg that is part of a part, or a loose one', () => {
     }
     expect(jointOf(bar(4, 4), standing).joint).toMatchObject({ pegs: [], why: 'no-room' });
   });
+  it('leaves the wall round the hole also right at the face, where a thin neck joins two wide parts', () => {
+    // 0.2 mm of neck on either side of the cut: thinner than what is looked at further in (the independent review of 2026-12-27).
+    const { Manifold: M } = engine, neck = (wide: number, high = 0.2): Local[] => [1, -1].map((s) => M.cube([10, 10, 30], true).translate([0, 0, s * (15 + high)]).add(M.cube([wide, wide, high + 0.1], true).translate([0, 0, (s * (high + 0.1)) / 2]))).map((s) => cutOn(s, level));
+    const skin = (wide: number, high = 0.2): void => {
+      const given = neck(wide, high), { joint, parts } = jointOf(given, standing), [p] = joint.pegs;
+      if (!p) return;
+      // Seen just beside the cut, the neck still goes all the way round the hole, 0.8 mm wide at the least.
+      const around = engine.CrossSection.square([wide, wide], true);
+      for (const part of parts) {
+        const cut = solidOf(part).slice(solidOf(part).boundingBox().min[2] < -1 ? -0.02 : 0.02), [hole, ...more] = around.subtract(cut).decompose().filter((q) => q.area() > 0.01);
+        expect([cut.numContour(), more.length], `${wide} wide, ${high} high`).toEqual([2, 0]);
+        expect(hole!.offset(0.8, 'Miter').subtract(around).area(), `${wide} wide, ${high} high`).toBeLessThan(1e-3);
+      }
+      if (!p.filament) fits(p, given, parts);
+    };
+    for (const wide of [4.6, 5.4, 6, 7.4, 8]) for (const high of [0.1, 0.2, 0.3, 1]) skin(wide, high);
+    expect(jointOf(neck(5.4), standing).joint.pegs[0]).toMatchObject({ widthMm: 1.75 });
+    expect(jointOf(neck(4), standing).joint).toMatchObject({ pegs: [], why: 'no-room' });
+  });
   it('stands in the middle wherever the joint is, also seen from the other side, and is measured from there', () => {
     const given = bar(8, 8).map((p) => ({ ...p, positions: p.positions.map((v, i) => v + [7, 11, 0][i % 3]!) }));
     for (const parts of [given, [given[1]!, given[0]!]]) {
@@ -176,10 +195,10 @@ describe('a joint that is not level', () => {
     const off: PegPlace = { ...place(6, 0.8), at: [0, 0, -15] };
     expect(jointOf(block(), { ...lying, places: [off] }).joint.pegs[0]!.at[2]).toBeCloseTo(2, 3);
   });
-  it('gives a small part nothing by itself, and a peg when one was asked for', () => {
+  it('gives a small part nothing by itself, and a cut piece of filament, no peg, when one was asked for', () => {
     const lower = engine.Manifold.cube([40, 40, 30], true).translate([0, 0, -15]), upper = engine.Manifold.cube([12, 12, 7], true).translate([0, 0, 3.5]), parts = [lower, upper].map((s) => cutOn(s, level)), at: PegPlace = { at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm: 4, deepMm: 4, riseMm: 0 };
     expect(jointOf(parts, { ...lying, places: [at] }).joint).toMatchObject({ pegs: [], why: 'small' });
-    expect(jointOf(parts, { ...lying, places: [{ ...at, asked: true }] }).joint.pegs).toMatchObject([{ widthMm: 5 }]);
+    expect(jointOf(parts, { ...lying, places: [{ ...at, asked: true }] }).joint.pegs[0]).toMatchObject({ widthMm: 1.75, filament: { holeMm: 2 } });
   });
 });
 

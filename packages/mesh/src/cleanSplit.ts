@@ -128,7 +128,7 @@ export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 /** Cleanup 19 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
 const FLATS_FROM = 19;
 export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
-/** Cleanup 20 (2026-12-27): the deep back of an eye may lean (`LeanSizes`): when asked for, and by itself only where the flat one would need support. Nothing in this file changes with it. */
+/** Cleanup 20 (2026-12-27): the deep back of an eye may lean (`LeanSizes`), only when that is asked for. Nothing in this file changes with it. */
 export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 20;
 /** Cleanup 21 (2026-12-27): the square pegs that a cut finds room for are not made with it: it says where they fit (`PegPlace`), and the joint gets a loose one or one that is part of a part, whichever prints well. */
 export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 21;

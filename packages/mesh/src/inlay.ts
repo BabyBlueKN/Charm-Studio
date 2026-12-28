@@ -463,7 +463,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           const open = openUnder(engine, taken, under, deep, own, keep), long = open ? own(taken.add(open)) : taken, half = slabs.filter((q) => q.to <= (floor + closes) / 2 + 1e-6);
           const wide = stacked(engine, slabs, deep.gapMm, own, keep), foot = stacked(engine, slabs, deep.gapMm + deep.spreadMm, own, keep), round = stacked(engine, half.length ? half : slabs.slice(-1), deep.gapMm + deep.wallMm, own, keep), above = own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01]));
           let left = LEANS_CUT;
-          for (const q of leansOf(long, lined, high, floor, seenFace, flatOne?.footMm2 ?? 0, lean.by === 'need' ? hangsMm2 : Math.max(hangsMm2, flatOne?.hangsMm2 ?? 0), lean, own, keep)) {
+          for (const q of leansOf(long, lined, high, floor, seenFace, flatOne?.footMm2 ?? 0, Math.max(hangsMm2, flatOne?.hangsMm2 ?? 0), lean, own, keep)) {
             // Enough of the body behind its floor and round its deeper half.
             const wall = own(round.trimByPlane(q.up, q.at - room - deep.wallMm));
             if (!(own(here.intersect(wall)).volume() >= 0.985 * wall.volume())) continue;
@@ -509,8 +509,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
             made.hangsMm2 = hangsOut(all, keep);
             return open ? own(piece.add(own(open.transform(turned)))) : piece;
           });
-          // A flat back is the rule. It leans where the flat one would need support, or when asked to for the sake of its face.
-          const leaning = deep.lean && (cut ? deep.lean.by === 'front' || made.hangsMm2 >= hangsMm2 : inAir) ? leaned(share, floor, closes, cut ? { footMm2: cut.areaMm2, hangsMm2: made.hangsMm2 } : null) : null;
+          // A flat back is the rule. It leans only when asked to, for the sake of its face.
+          const leaning = deep.lean && (cut || inAir) ? leaned(share, floor, closes, cut ? { footMm2: cut.areaMm2, hangsMm2: made.hangsMm2 } : null) : null;
           if (leaning ?? cut) return leaning ?? cut!;
         }
       }

@@ -13,8 +13,8 @@ const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ 
 const zs = (m: TriMesh): number[] => Array.from(m.positions).filter((_, i) => i % 3 === 2);
 const box = (x: number, y: number, z = 40): Local[] => cutAtPlane(engine, meshOf(engine.Manifold.cube([x, y, z], true)), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local).sort((a, b) => Math.min(...zs(a)) - Math.min(...zs(b)));
 /** Made, closed, no nearer to each other than the gap, and nothing through the skin nearer than the wall. */
-function made(x: number, y: number, o: PegOverride): PegJoint {
-  const raw = box(x, y), { joints: [joint], parts } = pegParts(engine, raw, sizes, [], { joints: () => ({ on: 0, ...o }), down: () => [0, 0, -1] }), [low, high] = parts as [TriMesh, TriMesh], gap = o.gapMm ?? o.taper?.gapMm ?? sizes.gapMm;
+function made(x: number, y: number, o: PegOverride, layout?: number): PegJoint {
+  const raw = box(x, y), { joints: [joint], parts } = pegParts(engine, raw, sizes, [], { joints: () => ({ on: 0, ...o }), down: () => [0, 0, -1], ...(layout && { layout }) }), [low, high] = parts as [TriMesh, TriMesh], gap = o.gapMm ?? o.taper?.gapMm ?? sizes.gapMm;
   // Round the corners of a taper, made of short straight lines, it is a little less.
   const least = o.mode === 'taper' ? 0.92 * gap : gap;
   parts.forEach((q) => expect(checkMesh(engine, q)).toMatchObject({ ready: true, shells: 1 }));
@@ -44,9 +44,16 @@ describe('the numbers of a connector', () => {
       expect(j.smaller).toBeUndefined();
     }
     // Where it has room one way only it gets narrower.
-    const tight = made(60, 14, { mode: 'on', widthMm: 9, turnDeg: 45 });
+    const tight = made(60, 14, { mode: 'on', widthMm: 9, turnDeg: 45 }, 9);
     expect(tight.posts![0]!.widthMm).toBeLessThan(9);
     expect(tight.smaller).toMatchObject({ widthMm: 9 });
+    // From peg layout 10 on too, with the wall of 1.2 mm that it has then; a loose one likewise.
+    const now = made(60, 14, { mode: 'on', loose: false, widthMm: 10, turnDeg: 45 });
+    expect(now.posts![0]!.widthMm).toBeLessThan(10);
+    expect(now.smaller).toMatchObject({ widthMm: 10 });
+    const { joints: [loose] } = pegParts(engine, box(60, 14), sizes, [], { joints: () => ({ mode: 'on', loose: true, widthMm: 10, turnDeg: 45 }), down: () => [0, 0, -1] });
+    expect(loose!.pegs[0]!.widthMm).toBe(now.posts![0]!.widthMm);
+    expect(loose!.smaller).toMatchObject({ widthMm: 10 });
   });
   it('make one pin or two, as far apart as asked and no nearer than a wall allows', () => {
     expect(made(60, 30, { mode: 'pin', count: 1 }).pins).toHaveLength(1);

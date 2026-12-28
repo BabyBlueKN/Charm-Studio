@@ -17,8 +17,8 @@ export interface JointRoom {
   beside: (r: number, wallMm: number) => Flat[];
   /** Two places on one line through the middle, as far apart as `mostMm`, where both have that room; null where there are none `leastMm` apart. */
   pair: (r: number, wallMm: number, leastMm: number, mostMm: number) => [Flat, Flat] | null;
-  /** The face within `r` of a point: the middle of its height along the way, and how far it rises, with the room between the two parts; null off the joint. */
-  face: (at: Flat, r: number) => { at: Vec3; riseMm: number } | null;
+  /** The face within `r` of a point: the middle of its height along the way, and how far it rises, with the room between the two parts, `openMm` of it; null off the joint. */
+  face: (at: Flat, r: number) => { at: Vec3; riseMm: number; openMm: number } | null;
 }
 export type Flat = readonly [number, number];
 
@@ -109,7 +109,7 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, { righ
       face: (p, r) => {
         let low = Infinity, top = -Infinity, wide = 0;
         for (const c of cells) { const q = at(c); if (Math.hypot(q[0] - p[0], q[1] - p[1]) > r + step / 2) continue; low = Math.min(low, high[c]!); top = Math.max(top, high[c]!); wide = Math.max(wide, gap[c]!); }
-        return low <= top ? { at: point(p[0], p[1], (low + top) / 2), riseMm: top - low + wide } : null;
+        return low <= top ? { at: point(p[0], p[1], (low + top) / 2), riseMm: top - low + wide, openMm: wide } : null;
       },
     };
   }).filter((r) => r.areaMm2 >= leastMm2).sort((a, b) => b.areaMm2 - a.areaMm2);

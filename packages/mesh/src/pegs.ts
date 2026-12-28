@@ -79,6 +79,8 @@ export interface Peg {
    * that part's own face, as one between parts that touch: (lengthMm - apartMm) / 2. Missing: they touch.
    */
   apartMm?: number;
+  /** Of that, how far the two parts lie apart there; the rest is how far the face rises under the peg (layout 10). */
+  openMm?: number;
   /** One of the few sizes of loose pegs (layout 10): printed with one spare of each. */
   sized?: true;
   /** A piece of filament to cut to this length, not printed: how wide its holes are. */
@@ -302,6 +304,25 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     /** All of a solid lies in a part, clear of what was made in it before. */
     const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6)
       && bodies(i).bodies.reduce((s, q) => s + (near(q.part, solid) ? both(q.solid(), solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
+    /** Whether two parts together fill all of `room`. Where they lie `apartMm` apart along `floor`, what lies between them counts as filled. */
+    const filled = ([a, b]: readonly [number, number], room: Manifold, floor: Vec3, apartMm: number): boolean => {
+      if (apartMm) {
+        // The room between the two is empty and stays so: where the first part moved on by what they lie apart and the second moved back by it
+        // lie over each other. That is the room under a floor and beside a slanted wall, not that beside an upright one, and nothing outside the skin of either.
+        const by = apartMm + TOUCH_MM, on = floor.map((n) => n * by) as Vec3, back = floor.map((n) => -n * by) as Vec3;
+        const [there, here] = [on, back].map((t) => room.translate(t)), reach = engine.Manifold.hull([there!, here!]);
+        const [first, second] = [a, b].map((i) => {
+          const pieces = bodies(i).bodies.filter((q) => near(q.part, reach)).map((q) => q.solid().intersect(reach)), all = engine.Manifold.union(pieces);
+          pieces.forEach((q) => q.delete());
+          return all;
+        });
+        const moved = [first!.translate(on), second!.translate(back)], between = moved[0]!.intersect(moved[1]!), all = engine.Manifold.union([first!, second!, between]), filled = both(all, room);
+        for (const m of [there!, here!, reach, first!, second!, ...moved, between, all]) m.delete();
+        return filled >= room.volume() * (1 - 1e-4);
+      }
+      const inside = [a, b].reduce((sum, i) => bodies(i).bodies.reduce((s, q) => s + (near(q.part, room) ? both(q.solid(), room) : 0), sum), 0);
+      return inside >= room.volume() * (1 - 1e-4);
+    };
     const sizesFor = (gapMm: number | undefined): PegSizes => (gapMm === undefined ? sizes : { ...sizes, gapMm, endGapMm: Math.max(given.endGapMm, gapMm) });
     /** Round pins or a taper on part `on`, with their holes in the other; null where there is no room. */
     const builtIn = ({ parts: pair, faces }: Contact, main: Face, kind: 'pin' | 'taper', on: number, hand: PegOverride, sizes: PegSizes, middle: Vec3): { way: Vec3; pins?: Pin[]; taper?: Taper } | null => {
@@ -401,6 +422,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         const one = list[0]!, w = axisOf({ way: one.way, tilt }), out = 'on' in one && one.on !== a ? back(w) : w;
         if (against(faces, out, steep) || !comesApart(members, placed.map((p) => (p === mine ? { ...p, way: out } : p)), contacts, sliding, steep)) return null;
         const made = wallMm === undefined ? [null] : solids(tilt, wallMm);
+        // A loose one goes through both rims of the joint, which its wall there takes in too.
+        if (free(made) && layout >= LOOSE_FROM && sizes.loose && joint.pegs.map((p) => swung(p, tilt)).some((p) => !rimHolds(p, [a, b], sizes, rimOf(p, roomOf(p, sizes).gapMm, sizes.loose!.wallMm, sizes.edge, tilt) + TOUCH_MM, upright))) return null;
         return free(made) ? made.map(({ add, holes }) => ({ ...(add && { add }), holes })) : null;
       };
       let deg = tiltDeg, made = at({ deg, toward: towardDeg });
@@ -439,27 +462,32 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
      * Whether a peg with its wall has room in both parts, whatever the shape of the face between them; its holes are kept then (layout 10). `faceMm`: so far
      * from its middle the face may still lie. Nearer than that the wall is made by both parts together.
      */
+    /** The hole of a loose peg with its wall, where it goes from one part into the other: all of it lies in the two parts together. Its mouth is wider by less than the wall. */
+    const rimHolds = (p: Peg, pair: readonly [number, number], sizes: PegSizes, highMm: number, way = p.way): boolean => {
+      const L = sizes.loose!, { gapMm: g, endGapMm: e } = roomOf(p, sizes), { roofMm: _, pointed: __, ...bare } = p, at = dot(p.at, way);
+      return filled(pair, own(own(own(prism(engine, bare, g + L.wallMm, e + L.wallMm, 0, sizes.edge)).trimByPlane(way, at - highMm)).trimByPlane(back(way), -at - highMm)), way, p.openMm ?? p.apartMm ?? 0);
+    };
     const fitsAcross = (p: Peg, [a, b]: readonly [number, number], sizes: PegSizes, faceMm = (p.apartMm ?? 0) / 2): boolean => {
       const L = sizes.loose!, { gapMm: g, endGapMm: e, mouthMm: m } = roomOf(p, sizes), from = Math.max(faceMm, (p.apartMm ?? 0) / 2) + L.skinMm, { roofMm: _, ...bare } = p;
       if (p.lengthMm / 2 + e < from + LEAST_IN_MM) return false;
       const room = own(prism(engine, bare, g + L.wallMm, e + L.wallMm, 0, sizes.edge)), over = (way: Vec3): Manifold => own(room.trimByPlane(way, dot(p.at, way) + from));
-      if (!inside(b, over(p.way)) || !inside(a, over(back(p.way)))) return false;
+      if (!inside(b, over(p.way)) || !inside(a, over(back(p.way))) || !rimHolds(p, [a, b], sizes, from + TOUCH_MM)) return false;
       const solid = own(prism(engine, p, g, e, m, sizes.edge));
       for (const i of [a, b]) holes[i]!.push({ peg: p, solid });
       return true;
     };
     /**
      * The peg of a joint, one for each piece of it (layout 10): in the middle, else as near to it as there is room, else where the cut found
-     * some. `on`: the part it may be part of, `byHand` when that was asked for. A loose one is of the few sizes, or a piece of filament.
+     * some. `on`: the part it may be part of, `byHand` when that was asked for. A loose one is of the few sizes, or a piece of filament; `thinOnly`: only that.
      */
-    const inMiddle = (contact: Contact, way: Vec3, places: readonly PegPlace[], want: Want, on: number | null, byHand: boolean, k: number, sizes: PegSizes): { pegs: Peg[]; built: boolean; turns: boolean; middle?: Flat } => {
+    const inMiddle = (contact: Contact, way: Vec3, places: readonly PegPlace[], want: Want, on: number | null, byHand: boolean, k: number, sizes: PegSizes, thinOnly = false): { pegs: Peg[]; built: boolean; turns: boolean; middle?: Flat } => {
       const { parts: [a, b], faces } = contact, L = sizes.loose!, F = L.filament, { right, up } = acrossOf(way), side = places[0]?.side ?? right, hand = want.widthMm !== undefined || want.depthMm !== undefined;
       const rooms = jointRooms(tree(a), faces.flatMap((f) => f.spots.map((q) => q.at)), way, { right, up }, (at, n) => across(tree(b), at, n, touchMm), L.leastFaceMm2).slice(0, 3), middle = rooms[0]?.middle;
       const flat = (q: Vec3): Flat => [dot(q, right), dot(q, up)], own_ = places.map((q) => flat(q.at));
       type Kinds = readonly { r: number; make: (at: Vec3, riseMm: number) => Peg | null }[];
       /** This one there, if it fits. A face that is steeper than 45 degrees is no place for one. */
       const tried = (room: JointRoom, { r, make }: Kinds[number], p: Flat): Peg | null => {
-        const face = room.face(p, r), wide = room.face(p, r + L.wallMm), peg = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0);
+        const face = room.face(p, r), wide = room.face(p, r + L.wallMm), plain = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0), peg = plain && { ...plain, ...(plain.apartMm && { openMm: face!.openMm }) };
         return (peg && pointedFirst(peg).find((q) => fitsAcross(q, [a, b], sizes, wide ? Math.abs(dot(wide.at, way) - dot(q.at, way)) + wide.riseMm / 2 : undefined))) || null;
       };
       /** In the middle, the first size that fits; else as near to it as any of them does. */
@@ -489,7 +517,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         if (byHand) return { pegs: [], built: true, turns: false, middle };
       }
       if (hand) return { pegs: each(() => free(want.widthMm !== undefined ? down(want.widthMm, Math.min(want.widthMm, LEAST_DEEP_MM)) : L.sizes.map(([w]) => w))), built: false, turns: false, middle };
-      const pegs = each(() => standard, () => thin), only = pegs.length === 1 ? pegs[0]! : null;
+      const pegs = each(...(thinOnly ? [] : [() => standard]), () => thin), only = pegs.length === 1 ? pegs[0]! : null;
       // One round piece on a level face lets the part turn: two, where there is room for them.
       if (!only?.filament || (only.apartMm ?? 0) > LEVEL_MM) return { pegs, built: false, turns: false, middle };
       const pair = rooms[0]!.pair(F.holeMm / 2, L.wallMm, F.leastApartMm, F.mostApartMm);
@@ -556,12 +584,15 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!forced && !again && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       // The cut made sure that the part comes off this way.
       if (!found.length && (Math.hypot(...main.way) < 0.5 || (main.way !== cutWay && against(faces, main.way)))) return { ...joint, why: 'around' };
-      // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds.
-      if (layout >= SIZED_FROM && !over && !options.kind && !options.shape && size?.flat && !found.some((q) => q.asked)) {
+      // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds. Also where one was
+      // chosen by hand, perhaps when the part was larger; a taper asked for is the shape of the cut itself, and no peg.
+      const small = layout >= SIZED_FROM && !!size?.flat && (over?.mode ?? options.kind) !== 'taper', glued = (): PegJoint => {
         unite(tied, a, b);
         return { ...joint, why: 'small', ...(main.flat > SNUG_FLAT && { prints: 'flat' as const }) };
-      }
-      const kind = layout < 5 ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? 'peg';
+      };
+      // From layout 10 a loose one asked for is a piece of filament: both parts still lie flat (owner, 2026-12-27).
+      if (small && !(layout >= LOOSE_FROM && sizes.loose && over?.loose !== false && (over?.mode || over?.loose || found.some((q) => q.asked)))) return glued();
+      const kind = layout < 5 || small ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? 'peg';
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
       // One made again is looked at once all are back in (`makeWay`): with a joint out, what it held together would count as locked.
       if (!again && !found.length && !comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, sliding)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
@@ -577,29 +608,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         }
         return { ...joint, why: 'no-room' };
       }
-      const want: Want = { shape: over?.shape ?? options.shape ?? 'square', ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }) };
+      const want: Want = small ? { shape: 'square' } : { shape: over?.shape ?? options.shape ?? 'square', ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }) };
       const fits = (peg: Peg, floor?: Vec3): boolean => {
         const { gapMm: g, endGapMm: e, wallMm: w, mouthMm: m } = sizes, room = own(prism(engine, peg, g + w, e + w, m, sizes.edge, w));
         for (const i of [a, b]) for (const h of holes[i]!) if (meet(room, h.solid) && both(room, h.solid) > 1e-6) return false;
         // The two parts together have to fill the hole and the wall around it.
-        if (peg.apartMm && floor) {
-          // Where they lie apart, the room between the two is empty and stays so. What lies between them counts as filled: where
-          // the first part moved on by what they lie apart and the second moved back by it lie over each other. That is the room
-          // under a floor and beside a slanted wall, not that beside an upright one, and nothing outside the skin of either.
-          const by = peg.apartMm + TOUCH_MM, on = floor.map((n) => n * by) as Vec3, back = floor.map((n) => -n * by) as Vec3;
-          const [there, here] = [on, back].map((t) => room.translate(t)), reach = engine.Manifold.hull([there!, here!]);
-          const [first, second] = [a, b].map((i) => {
-            const pieces = bodies(i).bodies.filter((q) => near(q.part, reach)).map((q) => q.solid().intersect(reach)), all = engine.Manifold.union(pieces);
-            pieces.forEach((q) => q.delete());
-            return all;
-          });
-          const moved = [first!.translate(on), second!.translate(back)], between = moved[0]!.intersect(moved[1]!), all = engine.Manifold.union([first!, second!, between]), filled = both(all, room);
-          for (const m of [there!, here!, reach, first!, second!, ...moved, between, all]) m.delete();
-          if (!(filled >= room.volume() * (1 - 1e-4))) return false;
-        } else {
-          const inside = [a, b].reduce((sum, i) => bodies(i).bodies.reduce((s, q) => s + (near(q.part, room) ? both(q.solid(), room) : 0), sum), 0);
-          if (!(inside >= room.volume() * (1 - 1e-4))) return false;
-        }
+        if (!filled([a, b], room, floor ?? peg.way, floor ? peg.apartMm ?? 0 : 0)) return false;
         const solid = own(prism(engine, peg, g, e, m, sizes.edge));
         for (const i of [a, b]) holes[i]!.push({ peg, solid });
         return true;
@@ -616,12 +630,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         // Two parts that meet in several places go together one way: that between their faces, where none is in the way of it.
         const all = unit(faces.reduce((s, f) => along(s, f.way, f.area), [0, 0, 0] as Vec3));
         if (!found.length && main.way !== cutWay && faces.length > 1 && !(main.way === top.floor) && !against(faces, all)) main = { ...main, way: all };
-        const byHand = over?.loose === false || (over?.loose === undefined && over?.on !== undefined), onto = magnets || over?.loose ? null : byHand ? over?.on ?? carrier(a, b, main.way) ?? large : stands(a, b, main.way);
-        let made = inMiddle(contact, main.way, found, want, onto, byHand, k, sizes);
+        const byHand = over?.loose === false || (over?.loose === undefined && over?.on !== undefined), onto = magnets || small || over?.loose ? null : byHand ? over?.on ?? carrier(a, b, main.way) ?? large : stands(a, b, main.way);
+        let made = inMiddle(contact, main.way, found, want, onto, byHand, k, sizes, small);
         // Another way out of the two that the faces leave open may have the room that the one of the cut has not.
         if (!made.pegs.length && main.way === cutWay) for (const way of [byFaces.way, ...found.map((q) => q.way), all]) {
           if (Math.hypot(...way) < 0.5 || dot(way, cutWay) > ALIKE || against(faces, way) || !comesApart(mine, [...placed, { contact, way, pegs: [] }], contacts, sliding)) continue;
-          const other = inMiddle(contact, way, found, want, onto === null || byHand || magnets ? onto : stands(a, b, way), byHand, k, sizes);
+          const other = inMiddle(contact, way, found, want, onto === null || byHand || magnets ? onto : stands(a, b, way), byHand, k, sizes, small);
           if (!other.pegs.length) continue;
           made = other;
           main = { ...main, way };
@@ -686,7 +700,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         if (found && peg) { joint.pegs = [peg]; tight = snug = true; }
         else for (const [i, list] of was) holes[i]!.push(...list);
       }
-      if (!joint.pegs.length) return { ...joint, why: 'no-room' };
+      if (!joint.pegs.length) return small ? glued() : { ...joint, why: 'no-room' };
       placed.push({ contact, way: main.way, pegs: joint.pegs });
       join(a, b);
       /** Of a small one, as `pinsIn` found it: a wall round it on every side, whichever way it is turned. */
@@ -781,10 +795,12 @@ function swung(p: Peg, tilt: Tilt): Peg {
 function roomOf(p: Peg, { gapMm, endGapMm, mouthMm }: Pick<PegSizes, 'gapMm' | 'endGapMm' | 'mouthMm'>): Pick<PegSizes, 'gapMm' | 'endGapMm' | 'mouthMm'> {
   return p.filament ? { gapMm: (p.filament.holeMm - p.widthMm) / 2, endGapMm: 0.25, mouthMm: 0 } : { gapMm, endGapMm, mouthMm };
 }
+/** So far from its middle a loose peg that leans, with its wall, is not in one part alone. */
+const rimOf = (p: Peg, gapMm: number, wall: number, edge: number, tilt: Tilt | undefined): number => (p.apartMm ?? 0) / 2 + SKIN_MM + (cornerOf(p.widthMm, gapMm + wall, edge) + wall) * Math.tan(((tilt?.deg ?? 0) * Math.PI) / 180);
 function looseSolids(engine: Engine, own: Own, p: Peg, sizes: PegSizes, [a, b]: readonly [number, number], wall: number, tilt: Tilt | undefined): Leaning {
   const { edge } = sizes, { gapMm, endGapMm, mouthMm } = roomOf(p, sizes), solid = own(prism(engine, p, gapMm, endGapMm, mouthMm, edge)), { pointed: _, ...flat } = p, room = own(prism(engine, flat, gapMm + wall, endGapMm + wall, 0, edge));
   // Beside the slanted face there is less than all of it on either side.
-  const from = (p.apartMm ?? 0) / 2 + SKIN_MM + (cornerOf(p.widthMm, gapMm + wall, edge) + wall) * Math.tan(((tilt?.deg ?? 0) * Math.PI) / 180), over = (part: number, way: Vec3) => ({ part, solid: own(room.trimByPlane(way, dot(p.at, way) + from)) });
+  const from = rimOf(p, gapMm, wall, edge, tilt), over = (part: number, way: Vec3) => ({ part, solid: own(room.trimByPlane(way, dot(p.at, way) + from)) });
   return { holes: [a, b].map((into) => ({ into, solid })), free: [over(b, p.way), over(a, back(p.way))].filter((f) => f.solid.volume() > 1e-6) };
 }
 /** How a connector that leans is made: what is put on its own part, its holes, and what has to be free for them with the wall round it. */

@@ -81,7 +81,7 @@ describe('the deep flat back of an eye', () => {
 
 describe('a back that leans', () => {
   it('leaves less of the face nearly flat when it is asked for: the way out stays, and the socket leans with it', () => {
-    const model = partOf(engine.Manifold.sphere(20, 96).refineToLength(0.5)), chosen = eyeOn(model, 4), flat = cut(model, chosen), made = cut(model, chosen, { deep: { ...S, lean: { ...D.leanBack, by: 'front' } } }), { up, leanDeg, flatShares, hangsMm2 } = made.deep!, [eye, head] = made.parts, solid = solidOf(eye!.mesh), rest = solidOf(head!.mesh);
+    const model = partOf(engine.Manifold.sphere(20, 96).refineToLength(0.5)), chosen = eyeOn(model, 4), flat = cut(model, chosen), made = cut(model, chosen, { deep: { ...S, lean: D.leanBack } }), { up, leanDeg, flatShares, hangsMm2 } = made.deep!, [eye, head] = made.parts, solid = solidOf(eye!.mesh), rest = solidOf(head!.mesh);
     expect(flat.deep!.up).toBeUndefined();
     expect(leanDeg).toBeGreaterThanOrEqual(25);
     expect(flatShares![1]).toBeLessThan(flatShares![0] - 0.3);
@@ -98,17 +98,17 @@ describe('a back that leans', () => {
     for (const by of [0, 0.3, 1, 3, 6]) expect(solid.translate(made.way.map((v) => v * by) as Vec3).intersect(rest).volume()).toBeLessThan(0.02);
   });
 
-  it('stays flat by itself where the flat back needs no support', () => {
-    const { model, chosen } = lashed(), made = cut(model, chosen, { deep: { ...S, lean: { ...D.leanBack, by: 'need' } } });
-    expect(made.deep!.leanDeg).toBeUndefined();
+  it('is flat unless a leaning one is asked for, also where a flat one hangs out', () => {
+    const { model, chosen } = lashed();
+    expect(cut(model, chosen).deep!.leanDeg).toBeUndefined();
   });
 
-  it('takes the smallest lean that leaves nothing hanging, when it leans for that', () => {
+  it('takes only a lean that leaves nothing hanging', () => {
     // A post that leans over by 55 degrees: upright on its own way at 10 it does not hang out by more than 45.
     const tan = Math.tan((55 * Math.PI) / 180), post = engine.Manifold.cube([6, 6, 12], true).transform([1, 0, 0, 0, 0, 1, 0, 0, tan, 0, 1, 0, 0, 0, 0, 1]), edge = [[-12, -3], [-6, -3], [-6, 3], [-12, 3]] as const, own = <T>(v: T): T => v;
     expect(hangsOut(post, keep)).toBeGreaterThan(5);
-    const [first] = leansOf(post, edge, -2, -3, [{ n: [0, 0, 1], mm2: 1 }], 20, S.hangsMm2, { ...D.leanBack, by: 'need' }, own, keep);
-    expect(first!.deg).toBe(15);
+    const [first] = leansOf(post, edge, -2, -3, [{ n: [0, 0, 1], mm2: 1 }], 20, S.hangsMm2, D.leanBack, own, keep);
+    expect(first!.hangsMm2).toBeLessThanOrEqual(S.hangsMm2);
     expect(first!.up[0]).toBeGreaterThan(0.2);
   });
 });
