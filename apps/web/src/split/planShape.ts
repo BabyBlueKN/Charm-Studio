@@ -9,19 +9,19 @@ export const PLAN_TINTS: [number, number, number][] = [[230, 75, 60], [60, 140, 
 
 /** The triangle beside each side of each triangle, per part: worked out once, as every click of an edit shows the plan again. */
 const nearOf = new WeakMap<Mesh, Int32Array>();
-function near(mesh: Mesh): Int32Array {
+export function near(mesh: Mesh): Int32Array {
   let n = nearOf.get(mesh);
   if (!n) nearOf.set(mesh, (n = Int32Array.from(neighboursOf(mesh.indices, mesh.positions.length / 3))));
   return n;
 }
-/** The choices of a part as triangles, by their text: only the part being changed differs from one click to the next. A few are kept. */
+/** The choices of a part as triangles, by their text: only the part being changed differs from one click to the next. Those of all parts of a plan and of the last few changes are kept. */
 const masksOf = new WeakMap<Mesh, Map<string, Uint8Array>>();
-function maskOf(mesh: Mesh, object: string): Uint8Array {
+export function maskOf(mesh: Mesh, object: string): Uint8Array {
   let known = masksOf.get(mesh);
   if (!known) masksOf.set(mesh, (known = new Map()));
   let on = known.get(object);
   if (!on) {
-    if (known.size >= 24) known.delete(known.keys().next().value!);
+    if (known.size >= 64) known.delete(known.keys().next().value!);
     known.set(object, (on = unpackChoice(mesh, object)));
   }
   return on;
