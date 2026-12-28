@@ -113,8 +113,9 @@ function park(): void {
   if (doc.project.rootIds.length) {
     // A design that came from a file is not in My designs yet, and a reload brings tabs back from there.
     // Nor is a copied browser tab.
+    const copied = !!kept.link?.copy && kept.safe === doc.project;
     if (!kept.link || kept.link.copy) kept.safe = null;
-    void keepState(kept, doc.project).then(saveTabs);
+    void keepState(kept, doc.project, copied && 'aside').then(saveTabs);
   }
   parked.set(active, { doc, kept, selection, side, fileName, file: linkedFile(), dirty, camera: viewportRef.current?.cameraView() ?? null, placing: placingNow() });
 }

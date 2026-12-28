@@ -129,11 +129,14 @@ export function keepDesign(quiet = false): Promise<boolean> {
 }
 
 /** Keep one document as it is now, also when another one is on screen by the time it is written. */
-export function keepState(at: KeptState, project: Project, /** It leaves the screen or its tab closes. */ leaving = false, quiet = false): Promise<boolean> {
+export function keepState(at: KeptState, project: Project, /** It leaves the screen or its tab closes. `aside`: it stays in its tab, and did not change since it was copied. */ leaving: boolean | 'aside' = false, quiet = false): Promise<boolean> {
   const { results, meshes } = useApp.getState();
   const next = queue.then(async () => {
     // A copied tab that did not change has no entry: nothing to do while the original's is still the same.
-    if (leaving && at.link?.copy && !(await entryWith(project).catch(() => null))) at.safe = null;
+    if (!leaving || !at.link?.copy) return;
+    // Nor when the original's was deleted: that was meant for all of it that nobody changed.
+    if ((leaving === 'aside' || at.safe === project) && await designs.originalGone(at.link).catch(() => false)) at.safe = project;
+    else if (leaving === 'aside' || !(await entryWith(project).catch(() => null))) at.safe = null;
   }).then(() => keepNow(at, project, { results, meshes }, quiet));
   queue = next;
   return next;

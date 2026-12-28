@@ -673,6 +673,27 @@ describe('what the last review found', () => {
     await expect(done(as(other, () => other.code.sharing.deleteDesign(card)))).rejects.toThrow('cannot be reached now');
     expect(await as(other, () => other.code.designs.designs.has(card.id))).toBe(true);
   });
+  it('a design that the folder never sends does not hold up opening it: that is said', async () => {
+    const { card } = await both(), phone = await open(device(true));
+    phone.device.net = 'stuck';
+    await done(as(phone, () => phone.code.actions.openDesign(card.id)));
+    expect(phone.said.join()).toContain('cannot be reached now');
+    expect(on(phone)).toBe('');
+  });
+  it('a folder that takes a design and never answers does not keep the other windows from copying theirs', async () => {
+    const { pc, w } = await both();
+    pc.net = 'silent';
+    resize(w);
+    await pass(6000);
+    // Only this one gets no answer. The window beside it waits for its turn.
+    pc.net = 'on';
+    const next = await open(pc, new Box());
+    change(next);
+    const theirs = on(next);
+    await pass(90_000);
+    expect([...folder.all.values()].map((d) => state(parseProject(d.design)))).toContain(theirs);
+    expect([...folder.all.values()].map((d) => state(parseProject(d.design)))).toContain(on(w));
+  });
   it.each([false, true])('closing the tab of a design that was deleted elsewhere brings it back only when it was changed (%s)', async (changed) => {
     const { pc, w, other, card } = await both();
     await done(as(other, () => other.code.sharing.deleteDesign(card)));
@@ -804,6 +825,20 @@ describe('a copied browser tab', () => {
     const next = await open(pc, copy.session), { tabs, active } = as(next, () => next.code.tabs.useTabs.getState());
     await done(as(next, () => next.code.tabs.showTab(tabs.find((t) => t.key !== active)!.key)));
     expect(on(next)).toBe(a);
+  });
+  it.each([['closed', false], ['set aside', false], ['closed after a reload', false], ['closed', true]] as const)('does not bring back a design that was deleted since (%s, changed: %s)', async (how, changed) => {
+    const { pc, w, copy } = await two(), other = await open(pc, new Box()), [card] = await as(other, () => other.code.sharing.allDesigns());
+    await leave(w, false);
+    await done(as(other, () => other.code.sharing.deleteDesign(card!)));
+    if (changed) resize(copy);
+    const its = on(copy);
+    let x = copy;
+    if (how === 'closed after a reload') { await leave(copy, false); x = await open(pc, copy.session); }
+    if (how === 'set aside') as(x, () => { x.code.tabs.roomForDesign(); x.code.tabs.loadEmpty(); });
+    else await done(as(x, () => x.code.tabs.closeTab(x.code.tabs.useTabs.getState().active)));
+    await pass(6000);
+    expect(await inMyDesigns(pc)).toEqual(changed ? [its] : []);
+    expect(folder.all.size).toBe(changed ? 1 : 0);
   });
   it('does not keep the original from what another device did since', async () => {
     const { pc, w, copy } = await two();

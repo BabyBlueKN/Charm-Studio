@@ -4,7 +4,6 @@
  * the folder is fetched when it is opened. Without the folder, or while it cannot be reached, everything else works as before.
  */
 import { create } from 'zustand';
-import { modelingDefaults } from '@charm-studio/defaults';
 import { parseProject } from '@charm-studio/document';
 import type { DesignCard } from '@charm-studio/persistence';
 import { toast } from './app';
@@ -174,7 +173,7 @@ async function bring(id: string): Promise<void> {
   if (here && (here.version !== here.copied || (folder?.get(id)?.version ?? here.version) === here.version)) return;
   try {
     const got = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`);
-    if (got.card.id === id) await designs.take(got.card, got.design);
+    if (got.card.id === id) await designs.take(got.card, got.design, here?.version ?? null);
   } catch (e) {
     // The earlier copy that is here opens. Changes to it are kept beside the newer one.
     if (here) return;
@@ -187,7 +186,7 @@ const stays = (name: string | undefined, where: string): void => toast(`${name ?
 /** Deletes this version. One that was changed on the other device since stays there, and is in the list again. */
 async function tellDeleted(id: string, version: string): Promise<void> {
   try {
-    await ask('/delete', { id, version }, modelingDefaults.folderAnswerMs);
+    await ask('/delete', { id, version });
     inFolder(null, id);
   } catch (e) {
     if (!(e instanceof Told && (e.code === 409 || e.code === 422))) throw e;

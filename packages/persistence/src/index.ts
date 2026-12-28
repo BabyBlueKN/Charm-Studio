@@ -275,8 +275,9 @@ export class ProjectStorage {
           const db = await this.dbp;
           const src = await db.get('autosave', original);
           // The original has all of it. What is changed here becomes a design of its own, never the next state of the original's.
-          const step = src?.step ?? 0;
-          if (src) await db.put('autosave', { ...src, key: this.sid, clean: false, savedAt: new Date().toISOString(), step, kept: { id: newId(), version: '', step, copy: true } });
+          // Which entry that is stays known: when it is deleted, a copy that did not change does not bring it back.
+          const step = src?.step ?? 0, of = src?.kept && hasMore(src) === 'no' ? (src.kept.copy ? src.kept.of : src.kept.version ? src.kept.id : undefined) : undefined;
+          if (src) await db.put('autosave', { ...src, key: this.sid, clean: false, savedAt: new Date().toISOString(), step, kept: { id: newId(), version: '', step, copy: true, ...(of !== undefined && { of }) } });
         } catch (e) {
           this.lastError = e instanceof Error ? e.message : String(e);
         }
