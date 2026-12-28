@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, SwatchBook, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PlugShape } from '@charm-studio/mesh';
@@ -26,6 +26,8 @@ import { goToStep } from './side';
 import { showOthers, useOnlyPart } from './onlyPart';
 import { useSculpt } from './sculpt';
 import { canTouch, closeTouch, openTouch, useTouch } from './touch';
+import { canPaint, closePaint, openPaint } from './byHand';
+import { useInks } from './inkChoice';
 import { ToolPicture, type PictureOf } from './ToolPictures';
 import './tools.css';
 
@@ -39,7 +41,7 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
 
 /** The four tools beside the model. `most`: how many parts Split it for me may make. */
 export function SplitToolRail({ most }: { most: number }) {
-  const brushing = useSculpt((t) => t.open), ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open);
+  const brushing = useSculpt((t) => t.open), ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open), paints = useModel(canPaint), painting = useInks((i) => i.panel);
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
@@ -61,6 +63,10 @@ export function SplitToolRail({ most }: { most: number }) {
       {colours && <div className="tool-choice">
         <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colours</span></button>
         <div className="tool-about" role="tooltip" id={`${id}-touch`}><p>Click a wrong colour, and it takes the colour around it.</p></div>
+      </div>}
+      {paints && <div className="tool-choice">
+        <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
+        <div className="tool-about" role="tooltip" id={`${id}-paint`}><p>See the model in real filaments, and choose which.</p></div>
       </div>}
     </div>
   );

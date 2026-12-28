@@ -1097,6 +1097,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByRole('button', { name: /balls/ }).first().click();
     await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
+    // The kind of filament is kept with the design; any kind again.
+    await expect(page.getByTestId('inks-finish')).toHaveValue(product.includes('Matte') ? 'Silk' : 'Matte');
+    await page.getByTestId('inks-finish').selectOption('');
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
     await expect(verdict).toContainText('2 of 3 colours are missing');

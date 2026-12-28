@@ -24,10 +24,11 @@ export class PartPaint {
   constructor(private readonly part: (key: string) => Mesh, private readonly colours: () => Promise<{ rgb: Uint8Array; mixed: Uint8Array | null } | null>) {}
 
   /** Of the parts as they are cut, before pegs and rooms. The same parts are worked out only once, whether one of them is in one colour or not. */
-  private async found({ keys, places = [] }: ColourAsk): Promise<Found | null> {
+  private async found({ keys, gone = [], places = [] }: ColourAsk): Promise<Found | null> {
     const own = await this.colours();
     if (!own) return null;
-    const meshes = keys.map(this.part), as = JSON.stringify(places), same = (of: Of | null): boolean => !!of && of.rgb === own.rgb && of.places === as && of.meshes.length === meshes.length && meshes.every((m, i) => m === of.meshes[i]);
+    // The deleted ones come last, so that a part is found by its place among the keys.
+    const meshes = [...keys.map(this.part), ...gone.flatMap((k) => { try { return [this.part(k)]; } catch { return []; } })], as = JSON.stringify(places), same = (of: Of | null): boolean => !!of && of.rgb === own.rgb && of.places === as && of.meshes.length === meshes.length && meshes.every((m, i) => m === of.meshes[i]);
     if (same(this.last)) return this.last;
     if (same(this.making) && !this.making!.stopped) return this.making!.done;
     const mine: NonNullable<typeof this.making> = { meshes, rgb: own.rgb, places: as, stopped: false, done: Promise.resolve(null) };

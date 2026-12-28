@@ -373,7 +373,7 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
 }
 
 describe('a plan of parts', () => {
-  const planned = async (): Promise<Win> => {
+  const planned = async (many = 2): Promise<Win> => {
     const w = await openWindow();
     w.bar.goToTab('splitter');
     await w.model.openModelFile(new File([ballObj().slice()], 'Ball.obj'));
@@ -381,7 +381,7 @@ describe('a plan of parts', () => {
     await vi.waitFor(() => expect(model(w).rough).not.toBeNull(), { timeout: 20_000, interval: 5 });
     await w.model.planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
     let on = 0;
-    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < 2 }));
+    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < many }));
     return w;
   };
   const asks = (w: Win): boolean => w.outstanding.some((f) => f()), looks = (w: Win): string[] => model(w).now.parts.map((p) => `${p.key} ${p.number} ${p.tint}`);
@@ -393,6 +393,52 @@ describe('a plan of parts', () => {
     alike(inEditor(doc(w)), whole);
     expect(model(w).now.cuts).toEqual(cuts);
   }, 120_000);
+  it('a plan that can be made again only in part is still one step, and Redo keeps the cuts that wait', async () => {
+    const w = await planned(3);
+    await w.model.cutPlan();
+    await rest(w);
+    const { id } = model(w), all = JSON.stringify(model(w).now.cuts), next = await openWindow(), jobs = next.inside.jobs.model, cutOut = jobs['cutOut']!;
+    let n = 0;
+    jobs['cutOut'] = (...a) => { if (++n > 2) throw new Error('not this time'); return cutOut(...a); };
+    await show(next, null, id);
+    const made = model(next).now.cuts.length, kept = async (): Promise<string> => JSON.stringify(((await next.model.modelLibrary.open(id!))!.recipe as { cuts: unknown[] }).cuts);
+    expect(made).toBe(2);
+    expect([model(next).past.length, model(next).rest.length > 0, await kept()]).toEqual([1, true, all]);
+    next.model.undoModel();
+    await rest(next);
+    expect([model(next).now.parts.length, model(next).rest.length, await kept()]).toEqual([1, 0, '[]']);
+    next.model.redoModel();
+    await rest(next);
+    expect([model(next).now.cuts.length, model(next).rest.length > 0, await kept()]).toEqual([made, true, all]);
+  }, 240_000);
+  it('filaments chosen before and after it are steps of their own, and the plan stays one between them', async () => {
+    const w = await planned(), { items } = model(w).plan!, most = (): number | undefined => model(w).paint.most;
+    // The model was made smooth for the plan, and filaments were chosen after that.
+    w.model.changePaint({ on: true, most: 5 });
+    w.model.useModel.setState((n) => ({ plan: { ...n.plan!, items, after: n.now } }));
+    const before = model(w).past.length;
+    await w.model.cutPlan();
+    await rest(w);
+    const parts = model(w).now.parts.length;
+    expect(parts).toBeGreaterThan(2);
+    expect(model(w).past).toHaveLength(before + 1);
+    w.model.changePaint({ most: 3 });
+    await rest(w);
+    const is = (): unknown[] => [model(w).now.parts.length, !!model(w).paint.on, most()], seen = [is()];
+    for (let i = 0; i < 3; i++) { w.model.undoModel(); await rest(w); seen.push(is()); }
+    const steps = [[parts, true, 3], [parts, true, 5], [1, true, 5], [1, false, undefined]];
+    expect(seen).toEqual(steps);
+    const again = [is()];
+    for (let i = 0; i < 3; i++) { w.model.redoModel(); await rest(w); again.push(is()); }
+    expect(again).toEqual([...steps].reverse());
+    // Opened again: the plan is one step, with the filaments chosen last.
+    const next = await openWindow();
+    await show(next, null, model(w).id);
+    expect([model(next).now.parts.length, model(next).past.length, model(next).paint.most]).toEqual([parts, 1, 3]);
+    next.model.undoModel();
+    await rest(next);
+    expect([model(next).now.parts.length, model(next).paint.most]).toEqual([1, 3]);
+  }, 240_000);
   it('while it is cut the browser asks, and the 3D Editor waits for all of it; numbers and colours come back with Undo, the other tab and opening again', async () => {
     const w = await planned(), cutting = w.model.cutPlan(), counts: number[] = [], questions: boolean[] = [];
     const stop = w.model.useModel.subscribe((s) => { counts.push(s.now.parts.length); if (w.model.cuttingPlan()) questions.push(asks(w)); });
@@ -409,17 +455,29 @@ describe('a plan of parts', () => {
     expect(model(w).now.parts.some((p) => p.tint)).toBe(true);
     await go(w, 'splitter');
     expect(looks(w)).toEqual(were);
-    // Undo takes back one cut of the plan at a time.
-    let back = 0;
-    for (; model(w).now.parts.length > 1 && back < 10; back++) { w.model.undoModel(); await rest(w); }
-    expect(model(w).now.parts).toHaveLength(1);
-    for (; back > 0; back--) { w.model.redoModel(); await rest(w); }
-    expect(looks(w)).toEqual(were);
+    // The plan is one step: no half of it is ever there, stored or in the other tab.
+    const cuts = async (of: Win): Promise<number> => ((await of.model.modelLibrary.open(id!))!.recipe as { cuts: unknown[] }).cuts.length, all = model(w).now.cuts.length;
+    expect(all).toBeGreaterThan(1);
+    const once = async (of: Win): Promise<void> => {
+      of.model.undoModel();
+      await rest(of);
+      expect([model(of).now.parts.length, model(of).past.length, model(of).future.length, await cuts(of)]).toEqual([1, 0, 1, 0]);
+      of.model.redoModel();
+      await rest(of);
+      expect([model(of).past.length, model(of).future.length, await cuts(of)]).toEqual([1, 0, all]);
+      expect(looks(of)).toEqual(were);
+    };
+    await once(w);
+    // What the parts were cut from on the way is still known, to say how they go together.
+    const way = (of: Win): string[] => [...new Map(of.model.partsThen(model(of)).map((p) => [p.key, p])).keys()].sort(), from = way(w);
+    for (const c of model(w).now.cuts) expect(from).toContain(c.part);
     await go(w, 'editor');
     expect(doc(w).rootIds).toHaveLength(parts);
     const next = await openWindow();
     await show(next, null, id);
     expect(looks(next)).toEqual(were);
+    expect(way(next)).toEqual(from);
+    await once(next);
   }, 240_000);
 });
 
@@ -461,6 +519,263 @@ it('how the colours of the parts are cleaned goes along to the 3D Editor and bac
   await show(next, null, model(w).id!);
   expect(model(next).tidyColours).toEqual({ on: false, one: [key] });
 }, 120_000);
+
+describe('a model painted with filaments', () => {
+  const RED = { productId: 'GFA00', colour: 'Red', hex: '#c12e1f' }, BLUE = { productId: 'GFA00', colour: 'Blue', hex: '#0a2989' };
+  const ball = async (): Promise<Win> => {
+    const w = await openWindow();
+    w.bar.goToTab('splitter');
+    await w.model.openModelFile(new File([ballObj(1, 24).slice()], 'Ball.obj'));
+    await rest(w);
+    return w;
+  };
+  const put = async (w: Win, keys: string[], spool: typeof RED | null): Promise<void> => { expect(await w.paint.setPartColour(keys, spool)).toBe('done'); await rest(w); };
+  /** The filaments of each part in the 3D Editor, by name. */
+  const names = (w: Win): string[][] => doc(w).rootIds.map((id) => {
+    const n = doc(w).nodes[id] as Mesh, of = (f: string | null | undefined): string => { const s = doc(w).printing.filaments.find((x) => x.id === f)!; return `${s.productId} ${s.colourName}`; };
+    return [...new Set([of(n.filamentId), ...(n.paint?.colours.map((c) => of(c.filamentId)) ?? [])])].sort();
+  });
+  const hand = (w: Win): string => JSON.stringify(model(w).paint);
+
+  it('has the same filaments in the 3D Editor, before and after a split, and nothing is lost on the way back', async () => {
+    const w = await ball();
+    await go(w, 'editor');
+    const plain = names(w), { id } = doc(w);
+    expect(plain[0]!.length).toBeGreaterThan(1);
+    await go(w, 'splitter');
+    await put(w, ['0'], RED);
+    const whole = hand(w);
+    await go(w, 'editor');
+    expect([doc(w).id, names(w)]).toEqual([id, [['GFA00 Red']]]);
+    await go(w, 'splitter');
+    expect(hand(w)).toBe(whole);
+    await cut(w, 0.5);
+    const { parts } = model(w).now;
+    await put(w, [parts[1]!.key], BLUE);
+    const split = hand(w);
+    await go(w, 'editor');
+    expect([doc(w).id, names(w)]).toEqual([id, parts.map((_, i) => [i === 1 ? 'GFA00 Blue' : 'GFA00 Red'])]);
+    const before = asked;
+    await go(w, 'splitter');
+    expect([hand(w), model(w).now.parts.length, asked]).toEqual([split, parts.length, before]);
+    // Undo there is seen in the 3D Editor too, and after a reload the two still know each other.
+    w.model.undoModel();
+    await rest(w);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(parts.map(() => ['GFA00 Red']));
+    const [design] = await w.designs.keepDesign().then(() => w.designs.allKept()).then(() => w.designs.designs.list()), next = await openWindow();
+    await show(next, design!.id, null);
+    await go(next, 'splitter');
+    expect([hand(next), model(next).now.parts.length]).toEqual([hand(w), parts.length]);
+    await go(next, 'editor');
+    expect(names(next)).toEqual(parts.map(() => ['GFA00 Red']));
+  }, 240_000);
+
+  it('Undo in the 3D Editor takes the filaments back in the 3D Splitter too', async () => {
+    const w = await ball();
+    await go(w, 'editor');
+    const plain = names(w);
+    await go(w, 'splitter');
+    await put(w, ['0'], RED);
+    await go(w, 'editor');
+    w.app.docStore.undo();
+    expect(names(w)).toEqual(plain);
+    await go(w, 'splitter');
+    expect(hand(w)).toBe('{}');
+    await go(w, 'editor');
+    expect(names(w)).toEqual(plain);
+  }, 120_000);
+
+  it('keeps them when it is resized in the 3D Editor, whole or as the changed shape of a split', async () => {
+    const w = await ball(), half = (): void => {
+      for (const id of doc(w).rootIds) w.doc.commands.resize(w.app.docStore, id, [0.5, 0.5, 0.5]);
+      w.app.docStore.transact('Closer', (d) => { for (const id of d.rootIds) { const { position } = d.nodes[id]!.transform; for (let k = 0; k < 3; k++) position[k] = position[k]! / 2; } });
+    };
+    await put(w, ['0'], RED);
+    const { tallMm } = model(w), was = hand(w);
+    await go(w, 'editor');
+    half();
+    await go(w, 'splitter');
+    expect([model(w).tallMm, hand(w)]).toEqual([expect.closeTo(tallMm / 2, 1), was]);
+    await cut(w, 0.5);
+    await go(w, 'editor');
+    half();
+    await go(w, 'splitter', true);
+    expect([model(w).now.parts.length, model(w).tallMm, hand(w)]).toEqual([1, expect.closeTo(tallMm / 4, 1), was]);
+    // Painted on a part, it can only be kept by taking the shape with its colours.
+    await cut(w, 0.5);
+    await put(w, [model(w).now.parts[1]!.key], BLUE);
+    await go(w, 'editor');
+    expect(names(w)).toContainEqual(['GFA00 Blue']);
+    half();
+    await go(w, 'splitter', true);
+    const rgb = (await w.model.bodiesNow())!.map((x) => x.rgb!), seen = new Set(rgb.flatMap((c) => Array.from({ length: c.length / 3 }, (_, t) => c.slice(3 * t, 3 * t + 3).join())));
+    expect([model(w).now.parts.length, seen]).toEqual([1, new Set([RED, BLUE].map(({ hex }) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join()))]);
+  }, 240_000);
+
+  it('a filament of the very same colour but another name is the other one in the 3D Editor too, and a filament chosen there is not replaced without a word', async () => {
+    const w = await ball(), cat = (await import('@charm-studio/catalog/bambu')).bambuCatalog;
+    const all = cat.filaments.flatMap((p) => p.colours.map((c) => ({ productId: p.id, colour: c.name, hex: c.hex[0]!.toLowerCase() }))), a = all.find((x) => all.some((y) => y.productId !== x.productId && y.hex === x.hex))!, b = all.find((y) => y.productId !== a.productId && y.hex === a.hex)!;
+    await cut(w, 0.5);
+    const keys = model(w).now.parts.map((p) => p.key), nameOf = (s: typeof a): string => `${s.productId} ${s.colour}`;
+    await put(w, keys, a);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(keys.map(() => [nameOf(a)]));
+    await go(w, 'splitter');
+    await put(w, [keys[1]!], b);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(keys.map((_, i) => [nameOf(i === 1 ? b : a)]));
+    // The next change still comes into the same design.
+    const { id } = doc(w);
+    await go(w, 'splitter');
+    await put(w, [keys[0]!], RED);
+    await go(w, 'editor');
+    expect([doc(w).id, names(w)[0]]).toEqual([id, ['GFA00 Red']]);
+    // Another filament chosen in the 3D Editor, and then the model painted anew: both stay.
+    const mine = { ...doc(w).printing.filaments[0]!, id: 'mine', colourName: 'Mine' };
+    w.app.docStore.transact('Filament', (d) => { d.printing.filaments.push(mine); const n = d.nodes[d.rootIds[0]!] as Mesh; n.filamentId = 'mine'; if (n.paint) n.paint.colours[0]!.filamentId = 'mine'; });
+    await go(w, 'splitter');
+    await put(w, [keys[0]!], BLUE);
+    await go(w, 'editor');
+    expect([doc(w).id === id, names(w)[0]]).toEqual([false, ['GFA00 Blue']]);
+    expect((await kept(w)).some((p) => p.printing.filaments.some((f) => f.colourName === 'Mine'))).toBe(true);
+  }, 240_000);
+
+  type Roll = typeof RED;
+  const rolls = async (): Promise<Roll[]> => (await import('@charm-studio/catalog/bambu')).bambuCatalog.filaments.flatMap((p) => p.colours.map((c) => ({ productId: p.id, colour: c.name, hex: c.hex[0]!.toLowerCase() })));
+  /** Two products of the very same colour. */
+  const twins = async (): Promise<[Roll, Roll]> => { const all = await rolls(), a = all.find((x) => all.some((y) => y.productId !== x.productId && y.hex === x.hex))!; return [a, all.find((y) => y.productId !== a.productId && y.hex === a.hex)!]; };
+  const nameOf = (s: Roll): string => `${s.productId} ${s.colour}`;
+
+  it('painted again and again, the design keeps no filament that nothing uses, but all that the person added or uses elsewhere', async () => {
+    const w = await ball(), all = await rolls(), many = [...new Map(all.map((x) => [x.hex, x])).values()].slice(0, 40);
+    await go(w, 'editor');
+    const slots = () => doc(w).printing.filaments, mine = { ...slots()[0]!, id: 'mine', colourName: 'Mine' };
+    let used = '';
+    w.app.docStore.transact('Filament', (d) => { d.printing.filaments.push(mine); });
+    for (const [i, x] of many.entries()) {
+      await go(w, 'splitter');
+      await put(w, ['0'], x);
+      await go(w, 'editor');
+      expect(names(w).at(-1)).toEqual([nameOf(x)]);
+      if (i === 3) {
+        // A part of one's own takes a filament that a hand-over brought. Hidden, so it does not go along.
+        const id = box(w, [200, 0, 0]);
+        used = (doc(w).nodes[doc(w).rootIds[0]!] as Mesh).filamentId!;
+        w.app.docStore.transact('Own part', (d) => { d.nodes[id]!.filamentId = used; d.nodes[id]!.visible = false; });
+      }
+    }
+    expect(slots().length).toBeLessThan(20);
+    expect(slots().filter((f) => f.id === 'mine' || f.id === used)).toHaveLength(2);
+    expect(slots().filter((f) => many.some((x) => nameOf(x) === `${f.productId} ${f.colourName}`)).length).toBeLessThanOrEqual(3 + 5);
+    // One step back: the filament of then is there again.
+    w.app.docStore.undo();
+    validateProject(structuredClone(doc(w)));
+    expect(names(w).at(-1)).toEqual([nameOf(many.at(-2)!)]);
+  }, 240_000);
+
+  it('a design that is full of filaments of its own stays, and the painted model comes beside it', async () => {
+    const w = await ball(), some = [...new Map((await rolls()).map((x) => [x.hex, x])).values()];
+    await go(w, 'editor');
+    const { id } = doc(w), one = doc(w).printing.filaments[0]!;
+    w.app.docStore.transact('Filaments', (d) => { d.printing.filaments.forEach((f, i) => { f.colourName = `Mine ${i}`; }); while (d.printing.filaments.length < 32) d.printing.filaments.push({ ...one, id: `own ${d.printing.filaments.length}`, colourName: `Own ${d.printing.filaments.length}` }); });
+    await go(w, 'splitter');
+    await put(w, ['0'], some.find((x) => !doc(w).printing.filaments.some((f) => `${f.productId} ${f.colourName}` === nameOf(x)))!);
+    await go(w, 'editor');
+    expect([doc(w).id === id, doc(w).printing.filaments.length]).toEqual([false, 1]);
+    expect((await kept(w)).find((p) => p.id === id)!.printing.filaments).toHaveLength(32);
+  }, 120_000);
+
+  it('another filament of the same colour is the new one after a reload too', async () => {
+    const w = await ball(), [a, b] = await twins();
+    await put(w, ['0'], a);
+    await go(w, 'editor');
+    await w.designs.keepDesign();
+    await w.designs.allKept();
+    const [design] = await w.designs.designs.list(), next = await openWindow();
+    await show(next, design!.id, null);
+    await go(next, 'splitter');
+    await put(next, ['0'], b);
+    await go(next, 'editor');
+    expect([doc(next).id, names(next)]).toEqual([doc(w).id, [[nameOf(b)]]]);
+  }, 120_000);
+
+  it('one colour without a filament: those that were chosen stay just these, and only the missing one is matched', async () => {
+    const w = await ball(), [a, b] = await twins(), inks = (await w.model.inksOfModel(12))!, [bare, ...rest_] = inks.map((i) => i.hex), of = [a, b, RED, BLUE];
+    expect(rest_.length).toBeGreaterThanOrEqual(2);
+    w.model.setPaint({ on: true, painted: true, way: { from: 'mine', bambu: true, auto: false }, chosen: Object.fromEntries(rest_.map((h, i) => [h, of[i % 4]!])) });
+    await rest(w);
+    await go(w, 'editor');
+    const [there] = names(w);
+    for (const x of rest_.map((_, i) => of[i % 4]!)) expect(there).toContain(nameOf(x));
+    expect((doc(w).nodes[doc(w).rootIds[0]!] as Mesh).paint!.colours.map((c) => c.hex)).toContain(bare);
+  }, 60_000);
+
+  it('parts painted by hand still have just their filaments when their changed shape is taken over', async () => {
+    const w = await ball(), [a, b] = await twins();
+    await cut(w, 0.5);
+    const keys = model(w).now.parts.map((p) => p.key);
+    await put(w, [keys[0]!], a);
+    await put(w, [keys[1]!], b);
+    await go(w, 'editor');
+    for (const id of doc(w).rootIds) w.doc.commands.resize(w.app.docStore, id, [0.5, 0.5, 0.5]);
+    w.app.docStore.transact('Closer', (d) => { for (const id of d.rootIds) { const { position } = d.nodes[id]!.transform; for (let k = 0; k < 3; k++) position[k] = position[k]! / 2; } });
+    await go(w, 'splitter', true);
+    expect([model(w).now.parts.length, model(w).paint.on]).toEqual([1, true]);
+    const put_ = await w.paint.filamentsNow();
+    expect(put_!.slots.map((s) => s && `${s.productId} ${s.colourName}`)).toEqual(expect.arrayContaining([nameOf(a), nameOf(b)]));
+    // Smaller again as one piece: in the 3D Editor both are there.
+    await w.model.resizeModel(model(w).tallMm / 2, model(w).turns);
+    await rest(w);
+    await go(w, 'editor');
+    expect(names(w)).toEqual([[nameOf(a), nameOf(b)].sort()]);
+  }, 240_000);
+
+  it('a deleted part takes its filament along, and brings it back with Undo, in the 3D Editor and after a reload too', async () => {
+    const w = await ball();
+    await cut(w, 0.5);
+    const parts = model(w).now.parts.map((p) => p.key), last = parts.at(-1)!;
+    await put(w, parts, RED);
+    await put(w, [last], BLUE);
+    const all = hand(w), slots = async (of: Win): Promise<string[]> => (await of.paint.filamentsNow())!.slots.map((s) => s!.colourName).sort();
+    await go(w, 'editor');
+    const both = names(w);
+    expect([both.length, both.flat().sort().at(0), await slots(w)]).toEqual([parts.length, 'GFA00 Blue', ['Blue', 'Red']]);
+    await go(w, 'splitter');
+    await w.model.deletePart(last, 'Top');
+    await rest(w);
+    // It is not printed any more, so its filament is not needed, and nothing else changed.
+    expect([model(w).now.parts.map((p) => p.key), await slots(w), hand(w)]).toEqual([parts.slice(0, -1), ['Red'], all]);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(parts.slice(1).map(() => ['GFA00 Red']));
+    expect(doc(w).printing.filaments.map((f) => f.colourName)).toEqual(['Red']);
+    await go(w, 'splitter');
+    // Painted after that: a step of its own.
+    await put(w, [parts[0]!], BLUE);
+    w.model.undoModel();
+    await rest(w);
+    expect([model(w).now.parts.length, hand(w)]).toEqual([parts.length - 1, all]);
+    const { id } = model(w), next = await openWindow(), back = async (of: Win): Promise<void> => {
+      of.model.undoModel();
+      await rest(of);
+      expect([model(of).now.parts.map((p) => p.key), hand(of), await slots(of)]).toEqual([parts, all, ['Blue', 'Red']]);
+    };
+    await show(next, null, id);
+    expect([model(next).now.parts.length, await slots(next)]).toEqual([parts.length - 1, ['Red']]);
+    await back(next);
+    await back(w);
+    await go(w, 'editor');
+    expect(names(w)).toEqual(both);
+  }, 240_000);
+
+  it('a stroke that is still being painted goes along', async () => {
+    const w = await ball();
+    w.paint.setHand({ tool: 'part', spool: RED });
+    w.paint.paintNow(['0'], { tool: 'part' });
+    await go(w, 'editor');
+    expect(names(w)).toEqual([['GFA00 Red']]);
+  }, 60_000);
+});
 
 describe('what is repaired by hand in the 3D Splitter', () => {
   const eye: Vec = [0, 0, 60], down = (x: number, y = 0): Vec => { const l = Math.hypot(x, y, 50); return [x / l, y / l, -50 / l]; };
@@ -555,6 +870,35 @@ describe('what is repaired by hand in the 3D Splitter', () => {
     await brush(w, 'protect');
     await failing(async () => { w.hand.leaveSculpt(); await vi.waitFor(() => expect(model(w).spared).not.toBeNull(), { timeout: 20_000, interval: 5 }); });
     expect(asks()).toBe(true);
+  }, 60_000);
+  it('the browser asks when a cut is undone while it is still being kept', async () => {
+    const w = await block(), asks = (): boolean => w.outstanding.some((f) => f()), lib = w.model.modelLibrary, keep = lib.keep.bind(lib);
+    let go = (): void => undefined, written = 0;
+    const held = new Promise<void>((r) => { go = r; });
+    w.model.selectPart(model(w).now.parts[0]!.key);
+    w.model.aim([0, 0, 1], 0.5);
+    await vi.waitFor(() => expect(model(w).places?.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 });
+    // The cut is in the store, and that is not known here yet.
+    lib.keep = async (...a) => { const k = await keep(...a); written++; await held; return k; };
+    await w.model.cutModel();
+    await vi.waitFor(() => expect(written).toBe(1), { timeout: 5_000, interval: 5 });
+    w.model.undoModel();
+    expect([model(w).now.cuts.length, asks()]).toEqual([0, true]);
+    go();
+    await rest(w);
+    expect(asks()).toBe(false);
+  }, 60_000);
+  it('Clean colours that is off stays off for a model without a cut, whatever was chosen for another one since', async () => {
+    const w = await block(), { id } = model(w);
+    w.model.chooseTidy({ on: false, one: [] });
+    await rest(w);
+    const other = await block();
+    expect(model(other).id).not.toBe(id);
+    other.model.chooseTidy({ on: true, one: [] });
+    await rest(other);
+    const next = await openWindow();
+    await show(next, null, id);
+    expect(model(next).tidyColours.on).toBe(false);
   }, 60_000);
   it('a rebuilt place without an answer does not go along', async () => {
     const w = await block(), plain = await inSplitter(w);

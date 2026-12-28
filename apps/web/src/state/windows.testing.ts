@@ -62,6 +62,7 @@ const load = async () => ({
   doc: await import('@charm-studio/document'), bar: await import('../ui/AppTabs'),
   outstanding: (await import('./outstanding')).outstanding,
   hand: { ...(await import('../split/sculpt')), ...(await import('../split/rebuilt')), ...(await import('../split/kept')) },
+  paint: { ...(await import('../split/paintPart')), ...(await import('../split/byHand')), ...(await import('../split/inkChoice')) },
 });
 export type Win = Awaited<ReturnType<typeof load>> & { inside: Inside; session: Storage };
 /** Opens a window of the app. `session`: of the window that is reloaded. */

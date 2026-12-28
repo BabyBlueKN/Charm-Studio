@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
-import { makeProject, partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
+import { holdAsked, makeProject, partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
 const part = (key: string): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], way: [0, 0, 0], number: Number(key.slice(2)) });
@@ -133,10 +133,12 @@ it('never joins support that should only touch without asking: it names the part
     return now().problem;
   };
   expect(await make({})).toMatch(/^The support of 0\.1 cannot only touch it\. Choose/);
+  expect(holdAsked(now())).toEqual(['0.1']);
   // Another part was asked about: this one still is not.
   expect(await make({ joinOk: ['0.2'] })).toMatch(/cannot only touch/);
   // Then it goes on to the file, which this test has no worker for.
   expect(await make({ joinOk: ['0.1'] })).not.toMatch(/cannot only touch/);
+  expect(holdAsked(now())).toBeNull();
 });
 
 it('takes only the parts for one of two printers, and the loose pegs with one of them', async () => {

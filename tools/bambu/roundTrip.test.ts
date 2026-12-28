@@ -202,13 +202,24 @@ describe('what belongs to heights and plates', () => {
   it('keeps what is flushed between colours and the place of the tower while filaments and parts are the same', async () => {
     const { project } = open('flushing'), saved = await save(project);
     expect(saved.cfg).toMatchObject({ flush_volumes_matrix: ['0', '150', '600', '0'], flush_multiplier: ['1.4'], wipe_tower_x: ['20'], wipe_tower_y: ['180'], prime_tower_brim_width: '7' });
+    // Where the file says 0, Bambu Studio warns: there it is worked out, and the other amount stays.
+    const none = structuredClone(project);
+    Object.assign(none.printing.fromFile!.flush!, { matrix: ['0', '0', '600', '0'], multiplier: ['0'] });
+    const mended = (await save(none)).cfg, [, there, back] = (mended.flush_volumes_matrix as string[]).map(Number);
+    expect(there).toBeGreaterThan(50);
+    expect(back).toBe(600);
+    expect(mended.flush_multiplier).toEqual(['1']);
     const moved = structuredClone(project);
     Object.values(moved.nodes)[0]!.transform.position[0] += 5;
     expect((await save(moved)).cfg.wipe_tower_x).not.toEqual(['20']);
     const store = new DocumentStore(project);
     commands.updateFilament(store, project.printing.filaments[1]!.id, { hex: '#00FF00' });
     const other = await save(store.project);
-    expect(other.cfg.flush_volumes_matrix).toBeUndefined();
+    // Worked out from the new colours, not those of the file and never none: Bambu Studio would take 0.
+    const amounts = (other.cfg.flush_volumes_matrix as string[]).map(Number);
+    expect(amounts).not.toEqual([0, 150, 600, 0]);
+    expect([amounts[0], amounts[3]]).toEqual([0, 0]);
+    expect(Math.min(amounts[1]!, amounts[2]!)).toBeGreaterThan(0);
     expect(other.said).toContain('how much is flushed between two filaments');
     const bad = openFile(changed('flushing', PROJECT, '"600"', '"6e99"')).found;
     expect(bad.view.left.map((l) => l.label)).toContain('How much is flushed between two colours');
@@ -251,10 +262,13 @@ describe('what is easy to miss', () => {
     node(project, 'Asked').filePrint!.marksLost = true;
     expect((await save(project)).said).toContain('some of the painting on “Asked”, which was repaired when it was opened');
   });
-  it('flush amounts are numbers, or they are not written', async () => {
+  it('flush amounts are numbers, or they are worked out from the colours', async () => {
     const { project } = open('flushing');
     project.printing.fromFile!.flush!.matrix[1] = '1;evil';
-    expect((await save(project)).cfg.flush_volumes_matrix).toBeUndefined();
+    const amounts = (await save(project)).cfg.flush_volumes_matrix as string[];
+    expect(amounts).toHaveLength(4);
+    expect(amounts.every((v) => /^\d+$/.test(v))).toBe(true);
+    expect(Number(amounts[1])).toBeGreaterThan(0);
   });
   it('an order that names a filament that is gone is left out and named', async () => {
     const { project } = open('first-layer-order'), store = new DocumentStore(project);
