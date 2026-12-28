@@ -2227,15 +2227,26 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   const also = new Map<string, ModelPart>();
   if ('object' in step || 'divide' in step) {
     const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm, cleanup: 1 } : cleanAsk(step);
-    const r = await ask((a) => ('divide' in step
-      ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes, fix)
-      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(forColour ? [mayWait, true] as const : mayWait ? [mayWait] as const : []))));
+    const asked = step, cutIt = (how: typeof clean) => ask((a) => ('divide' in asked
+      ? a.divide(asked.part, asked.divide.line, asked.divide.along, asked.divide.connector.kind, asked.divide.connector.gapMm, asked.divide.sizes, fix)
+      : a.cutOut(asked.part, asked.object, asked.deeper ?? null, limit, how, asked.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(forColour ? [mayWait, true] as const : mayWait ? [mayWait] as const : []))));
+    let r = await cutIt(clean), apart = false;
+    // What came loose with it was left on it. Where it then hooks behind a part that is off already, that is a part of its own after all.
+    if ('joined' in r && r.joined && clean && remaking !== me && me === session) {
+      const first = r.parts, off = first.find((p) => p.chosen)!, ways = [off, ...first.filter((p) => p !== off)].map((p) => ({ key: p.key, ways: p.out ? [p.out] : [] })), others = from.parts.filter((p) => p !== old).map((p) => ({ key: p.key, ways: Math.hypot(...p.way) ? [p.way] : [] }));
+      if (await ask((a) => a.locked([...ways, ...others]))) {
+        apart = true;
+        r = await cutIt({ ...clean, apart: true } as typeof clean);
+        const gone = first.map((p) => p.key).filter((k) => !r.parts.some((p) => p.key === k));
+        if (gone.length) await ask((a) => a.forget(gone));
+      }
+    }
     seams = r.seams;
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
     safer = 'safer' in r && r.safer === true;
     // A divide is kept with the sizes its connector was made with, so it is made again the same.
-    stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : step;
+    stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : apart ? { ...step, apart } as CutStep : step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
     if (clean && 'divide' in step && clean.kind === 'none') said = 'The part is in two pieces.';
     else if (clean) {

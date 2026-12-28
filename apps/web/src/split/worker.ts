@@ -50,7 +50,7 @@ import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type Co
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { undersideWith, withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, joinsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { undersideWith, withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, joinsIn, lastTriesIn, lockedIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -110,7 +110,7 @@ export interface ChoiceData {
 export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
   | { grow: number; by: number } | { drop: number };
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
-export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane; /** Chosen by hand: all of it comes off (`ObjectStep.whole`). */ whole?: true }
+export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand; /** A plane it ends at, where its colour goes on beyond it (`evened`). */ end?: Plane; /** Chosen by hand: all of it comes off (`ObjectStep.whole`). */ whole?: true; /** What comes loose with it stays a part of its own (`ObjectStep.apart`). */ apart?: boolean }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
 /** A part on its way to the 3D Editor. */
 export interface Body { key: string; positions: Float32Array; indices: Uint32Array; rgb?: Uint8Array }
@@ -118,6 +118,8 @@ export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
+  /** What came loose with it was left on it. */
+  joined?: true;
   seams?: Seams;
   /** Something of the rest lies in front of what was chosen. Only known of a deeper cut. */
   blocked: boolean;
@@ -1218,7 +1220,7 @@ const api = {
       throw new Error(mayWait && mayWait !== 'last' ? HELD : fault === 'round' ? ROUND : THIN);
     }
     const first = await api.cutOnce(key, object, deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait);
-    if (!clean || !joinsIn(clean.cleanup) || clean.whole || clean.stand || clean.end || deeper || Array.isArray(object)) return first;
+    if (!clean || !joinsIn(clean.cleanup) || clean.whole || clean.apart || clean.stand || clean.end || deeper || Array.isArray(object)) return first;
     const stray = strayOf(first.parts), its = first.parts.reduce((s, p) => s + (p.chosen ? p.volumeMm3 : 0), 0);
     if (!stray.length || stray.reduce((s, i) => s + first.parts[i]!.volumeMm3, 0) > splitterDefaults.pull.join.share * its) return first;
     const mesh = part(key), more = withLoose(mesh, unpackChoice(mesh, object), neighboursOf(mesh.indices, mesh.positions.length / 3), stray.map((i) => part(first.parts[i]!.key))), kept = first.parts.map((p) => [p.key, part(p.key)] as const);
@@ -1226,7 +1228,7 @@ const api = {
     const second = await api.cutOnce(key, packChoice(mesh, more), deeper, limit, clean, smoothSeam, onStage, seamsToo, mayWait).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
     if (second?.parts.some((p) => p.chosen) && strayOf(second.parts).length < stray.length) {
       for (const [k] of kept) if (!second.parts.some((p) => p.key === k)) parts.delete(k);
-      return second;
+      return { ...second, joined: true };
     }
     for (const p of second?.parts ?? []) parts.delete(p.key);
     for (const [k, m] of kept) parts.set(k, m);
@@ -1478,6 +1480,8 @@ const api = {
       since = performance.now();
     }
   },
+  /** Whether the first of these parts cannot be taken off the others. */
+  locked(list: { key: string; ways: Vec3[] }[]): boolean { return lockedIn(list.map(({ key, ways }) => ({ mesh: part(key), ways })), 0, checkSizes()); },
   /** Stops `checkParts`. */
   noCheck(): void {
     checking = null;

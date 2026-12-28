@@ -341,6 +341,22 @@ describe('where the seam of a shell lies (CX-42)', () => {
     await cutPlan();
     expect(now().now.parts.map((p) => [p.key, p.sits])).toEqual([['0.1.1', undefined], ['0.1.2', { as: '0.1', from: '0' }], ['0.2', undefined]]);
   });
+  it('leaves what came loose on the part it hung on, but as a part of its own where the two would hook behind the others', async () => {
+    const run = async (locks: boolean): Promise<unknown> => {
+      open();
+      const asked: unknown[] = [], looked: string[][] = [], forgotten: string[][] = [];
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async (keys: string[]) => { if (keys.length) forgotten.push(keys); }, prepare: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined,
+        cutOut: async (key: string, ...rest: unknown[]) => { const { apart } = rest[3] as { apart?: true }; asked.push(apart); return { parts: [{ ...data(`${key}.1`), chosen: true, out: [0, 0, 1] }, { ...data(`${key}.2`), volumeMm3: 3000, chosen: false }, ...(apart ? [{ ...data(`${key}.3`), chosen: false }] : [])], blocked: false, ...(!apart && { joined: true }) }; },
+        noPegs: async () => undefined, locked: async (list: { key: string }[]) => { looked.push(list.map((p) => p.key)); return locks; },
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Neck', object: 'Neck', connector: 'auto', plane: undefined, edge: undefined } as PlanItem] } });
+      await cutPlan();
+      return { asked, looked, forgotten, parts: now().now.parts.length, kept: (now().now.cuts.at(-1) as { apart?: true }).apart };
+    };
+    expect(await run(false)).toEqual({ asked: [undefined], looked: [['0.1', '0.2']], forgotten: [], parts: 2, kept: undefined });
+    expect(await run(true)).toEqual({ asked: [undefined, true], looked: [['0.1', '0.2']], forgotten: [], parts: 3, kept: true });
+  });
   it('leaves a tiny part on that nothing can free, and does not cut it another way', async () => {
     const run = async (more: Partial<PlanItem>): Promise<unknown[]> => {
       open();

@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkParts, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { checkParts, lockedIn, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { box, invert, join, sphere } from './shapes';
 
 const D = splitterDefaults, sizes: PartsCheckSizes = { ...D.partsCheck, thinMm: D.project.nozzleMm, thinReachMm: D.partsCheck.thinReachNozzles * D.project.nozzleMm };
@@ -169,6 +169,12 @@ describe('check before printing: parts that cannot be pushed into place', () => 
   it('finds a part shut in on all sides', () => {
     const shell = join(sphere(20, 48), invert(sphere(8.2, 32)));
     expect(find([shell, sphere(8, 32)])).toMatchObject([{ kind: 'stuck', part: 1, other: 0 }]);
+  });
+  it('tells whether one part can be taken off the others: not when it is shut in, and also where others go first', () => {
+    const shell = join(sphere(20, 48), invert(sphere(8.2, 32))), free = (list: TriMesh[], one: number): boolean => !lockedIn(list.map((mesh) => ({ mesh, ways: [] })), one, sizes);
+    expect(free([shell, sphere(8, 32)], 1)).toBe(false);
+    // The lid goes first.
+    expect(free([meshOf(holed()), meshOf(plug()), meshOf(block([-15, -15, 0], [15, 15, 5]))], 1)).toBe(true);
   });
   it('is content when the parts go together in some order: the plug first, then the lid on it', () => {
     const lid = block([-15, -15, 0], [15, 15, 5]);

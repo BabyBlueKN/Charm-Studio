@@ -593,6 +593,13 @@ function wholePlace({ points, box }: Part, q: Points, size: number, list: readon
   return out;
 }
 
+/** Whether one part cannot be taken off the others, in whatever order they go: only that of all `checkParts` looks for. Pegs that are not made yet are not known. */
+export function lockedIn(given: readonly CheckedPart[], one: number, sizes: PartsCheckSizes): boolean {
+  const stage: PartsCheckStage = { what: 'stuck', done: 0, of: 1 }, parts = given.map(({ mesh }) => { const g = prepare(mesh, sizes.stepMm, stage); for (let r = g.next(); ; r = g.next()) if (r.done) return r.value; });
+  const g = stuckIn(new Assembly(parts, given.map((q) => q.ways), [], sizes), parts.map((_, i) => i), () => stage);
+  for (let r = g.next(); ; r = g.next()) if (r.done) return r.value.some((set) => set.includes(one));
+}
+
 /**
  * Looks for all three. Gives up its turn often, with how far it is, so that whoever runs it can show that and stop it. Findings come
  * worst first: parts that do not go together, then those that run into each other, then thin places, the largest first.

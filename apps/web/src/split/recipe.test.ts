@@ -186,6 +186,12 @@ it('reads back pegs chosen by hand, by joint, and refuses what it does not under
   for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });
 
+it('keeps with a part that what came loose with it is a part of its own', () => {
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, apart: true }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  expect(cleanAsk(step as ObjectStep)).toMatchObject({ apart: true });
+  expect(readRecipe({ ...r, cuts: [{ ...step, apart: 1 }] })).toBeNull();
+});
 it('reads back a split with a flat seat as thick as it was made, and one from before without a seat', () => {
   const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, seat: { thickMm: 1.2 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);

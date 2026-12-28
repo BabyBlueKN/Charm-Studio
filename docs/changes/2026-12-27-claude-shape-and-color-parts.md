@@ -14,6 +14,7 @@
 - A crumb of what was chosen, up to 4 mm long and under a hundredth of the part, is no part of its own any more (new cuts). The claws of a foot stay.
 - The list says **Takes the underside along** where a hem cannot come off without skin that shows only from below.
 - Figures of one body colour, figures too large for the plate and all kept splits come out as before. `splitterDefaults.shapeParts.on` switches the new plan off. 
+- **What comes loose with a part stays on it only when the part still comes off.** Where the two together would hook behind a part that is off already, the piece is a part of its own, and that is kept with the split.
 
 ## Test results
 
