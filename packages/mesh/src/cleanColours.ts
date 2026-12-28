@@ -35,12 +35,22 @@ export interface CleanColourSizes {
   off: number; offShare: number; dark: number; bright: number;
   /** A colour that differs by less than this from the one around it is no remain. */
   differs: number;
+  /**
+   * What keeps real details. A mix goes only when it hangs on the cut, or on a remain that does, with this share of its border; an area that stands free of it
+   * goes only when it shows the plain colour of the other part and begins beside the cut or is a speck, or when it is too small to print. A blurred edge has at least `bothSides` of its border on each of the two
+   * colours. A tint that differs by more than `tintMost` is a colour. A shine from `shineMm2` on stays.
+   */
+  hangs: number; bothSides: number; tintMost: number; shineMm2: number;
+  /** A larger area takes the colour round it only when the part has at least so many times as much of that: else nothing says whose it is. */
+  hostTimes: number;
+  /** A tone lighter than another part's colour is still its paint beside the cut, when it lies at least this far on the way from white to that colour. */
+  pale: number;
   /** A rim between two colours of the part is no wider than this, mm. */
   rimMm: number;
   /** Colours of the part apart from the main one: patches of at least `leastMm2` and `leastMm` wide, or `dots` of them from `dotMm2` and `dotMm` on: a pattern. */
   leastMm2: number; leastMm: number; dots: number; dotMm2: number; dotMm: number;
-  /** Light and shade of a colour: the same tint to within `shade` (of Lab), no further than `shadeLight` lighter or darker, and in creases no wider than `shadeMm`. */
-  shade: number; shadeLight: number; shadeMm: number;
+  /** Light and shade of a colour: the same tint to within `shade` (of Lab), no further than `shadeLight` lighter or darker, and in creases no wider than `shadeMm` that cover less than `shadeShare` of the part. */
+  shade: number; shadeLight: number; shadeMm: number; shadeShare: number;
   /** Wider ones are shade only when the colour changes at their border by less than this share of the whole difference. */
   step: number;
   /** Colours of a part nearer than this are one from the start (of Lab, lightness counts half). */
@@ -195,6 +205,8 @@ function patchesOf(s: Skin, label: ArrayLike<number>, besideMm: number): Patch[]
   return out;
 }
 const wide = (p: Patch): number => (p.border ? (2 * p.area) / p.border : Infinity);
+/** Wide enough to be printed. `wide` is the width of a stripe, but only half of that of a spot. */
+const prints = (p: Patch, leastMm: number): boolean => wide(p) >= leastMm || (wide(p) >= 0.5 * leastMm && p.area <= 10 * wide(p) ** 2);
 const mostOf = (m: ReadonlyMap<number, number>): number => { let best = -1, most = 0; for (const [k, v] of m) if (v > most) [best, most] = [k, v]; return best; };
 
 /** The way the skin looks at each triangle, evened out within its own colour: what it is like a little away from a border, on either side. */
@@ -250,6 +262,25 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label) { const side = s.side[3 * i + k]!; long += side; step += side * far([s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], [s.rgb[3 * o]!, s.rgb[3 * o + 1]!, s.rgb[3 * o + 2]!]); } }
     return long ? step / long : 0;
   };
+  /** The skin that goes as a remain of another part, and hangs on the cut. */
+  const gone = new Uint8Array(n);
+  /** The share of a patch's border that lies on a cut, or on a remain that goes and hangs on one. */
+  const hanging = (p: Patch): number => {
+    let on = p.cut;
+    for (const i of p.list) for (let k = 0; k < 3; k++) { const o = s.near[3 * i + k]!; if (o >= 0 && now[o] !== p.label && gone[o]) on += s.side[3 * i + k]!; }
+    return p.border ? on / p.border : 0;
+  };
+  /** A pale tone of another part's colour right beside the cut: skin in bright light, where white has no tint of it. */
+  const pale = (p: Patch, o: Vec3): boolean => {
+    const w = o.map((v) => v - 255), long = w[0]! ** 2 + w[1]! ** 2 + w[2]! ** 2;
+    return p.near <= D.besideMm && long >= (2 * D.differs) ** 2 && besideWay(p.rgb, [255, 255, 255], o) <= D.pure && p.rgb.reduce((q, v, k) => q + (v - 255) * w[k]!, 0) >= D.pale * long;
+  };
+  /** The plain colour of another part, in light or shade. */
+  const plainly = (p: Patch, h: number, from: readonly Vec3[]): boolean => from.some((o) => far(p.rgb, o) <= D.pure || pale(p, o) || (far(p.rgb, colours[h]!) >= 2 * D.differs && mixOf(p.rgb, colours[h]!, o, { ...D, off: D.pure, offShare: 0 }) >= 0.9));
+  /** Where nothing says whose an area is, it stays so, also once the colours round it are gone. */
+  const held = new Uint8Array(n);
+  const unsure = (p: Patch): boolean => p.list.reduce((q, i) => q + (held[i] ? s.area[i]! : 0), 0) > 0.5 * p.area;
+  const keep = (p: Patch): void => { own.add(p.label); raised.push({ rgb: p.rgb, areaMm2: p.area, at: [0, 1, 2].map((k) => s.middle[3 * p.first + k]!) as Vec3 }); };
   /** What lies behind the blurred rim of a patch, and that rim: a mark that goes takes its own rim along, and never its colour. */
   const behind = (patches: readonly Patch[], which: Int32Array) => {
     const by = new Map<Patch, Set<Patch>>(patches.map((p) => [p, new Set()]));
@@ -273,38 +304,51 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     return rim.some((q) => q.label === plain) ? { h, rim } : { h: plain, rim: [] };
   };
   const light = (c: Vec3): number => (c[0] + c[1] + c[2]) / 3;
-  // Twice: what lies behind a rim is only seen once the rim is gone.
-  for (let round = 0; round < 2; round++) {
+  // More than once: what lies behind a rim, or between two remains, is only seen once those are gone.
+  for (let round = 0; round < 4; round++) {
     let way: Float32Array | null = null, changed = false;
     raised.length = 0;
     own.clear();
     const to: [Patch, number[]][] = [];
+    const much = new Float64Array(colours.length);
+    for (let i = 0; i < n; i++) much[now[i]!]! += s.area[i]!;
     const patches = patchesOf(s, now, D.besideMm), which = new Int32Array(n);
     patches.forEach((p, q) => { for (const i of p.list) which[i] = q; });
     const beyond = behind(patches, which);
-    for (const p of patches) {
+    // From the cut outwards, so that what hangs on a remain is looked at after it.
+    for (const p of [...patches].sort((a, b) => a.near - b.near)) {
       if (p.area >= 0.5 * all) continue;
-      const w = wide(p), { h, rim } = beyond(p), small = p.area <= D.speckMm2 || w <= D.stripMm, from = p.near <= D.reachMm && h !== p.label ? others(p, h).filter((o) => light(p.rgb) <= Math.max(light(o), light(colours[h]!)) + D.shine) : [], around = colours[h]!;
+      const w = wide(p), apartOf = p.area >= D.leastMm2 && p.near > D.besideMm, { h, rim } = beyond(p), small = p.area <= D.speckMm2 || w <= D.stripMm, from = p.near <= D.reachMm && h !== p.label ? others(p, h).filter((o) => light(p.rgb) <= Math.max(light(o), light(colours[h]!)) + D.shine || pale(p, o)) : [], around = colours[h]!;
       if (from.length) {
+        // An area that stands free of the cut is a detail. Only paint in the plain colour of the other part goes, beside the cut or as a speck, and what is too small to be printed.
+        const plain = plainly(p, h, from), free = (prints(p, D.leastMm) || apartOf) && hanging(p) < D.hangs && (plain ? p.near > D.besideMm && p.area >= D.looseMm2 : p.area >= D.shineMm2);
         const along = p.along / p.border, open = 1 - p.cut / p.border;
         let goes: boolean, turn = 0;
-        if (small) goes = from.some((o) => far(p.rgb, o) <= 2 * D.off || mixOf(p.rgb, around, o, D) > 0.1) && (p.area <= D.looseMm2 || w <= D.looseMm || (p.near <= D.besideMm && (p.area <= D.speckMm2 || along >= D.along)));
+        if (small) goes = from.some((o) => far(p.rgb, o) <= 2 * D.off || pale(p, o) || mixOf(p.rgb, around, o, D) > 0.1) && (p.area <= D.looseMm2 || w <= D.looseMm || (p.near <= D.besideMm && (p.area <= D.speckMm2 || along >= D.along)));
         else {
           const pure = from.some((o) => far(p.rgb, o) <= D.pure), mix = w <= D.mixMm && from.some((o) => besideWay(p.rgb, around, o) <= D.mix);
           goes = false;
           if (p.near <= D.besideMm && (pure || mix) && !itsOwn(p, h)) {
             turn = crease(p, (way ??= evenWays(s, now)));
             goes = open >= D.open && ((p.furthest <= D.reachMm && along >= D.along && turn <= D.creaseDeg) || (pure && turn <= D.flatDeg));
-            if (!goes && pure) { own.add(p.label); raised.push({ rgb: p.rgb, areaMm2: p.area, at: [0, 1, 2].map((k) => s.middle[3 * p.first + k]!) as Vec3 }); }
+            if (goes && much[h]! < D.hostTimes * p.area) {
+              goes = false;
+              // When a darker tone of its own colour lies round it, that goes first, and then it is looked at again.
+              if (besideWay(around, [0, 0, 0], p.rgb) > D.pure) for (const i of p.list) held[i] = 1;
+            }
+            if (!goes && pure) keep(p);
           }
           hear?.({ rgb: p.rgb, host: around, area: p.area, wide: w, near: p.near, furthest: p.furthest, crease: turn, along, open, pure, mix, gone: goes });
         }
+        // Whose it is cannot be told: it stays, and is named.
+        if (goes && (free || unsure(p))) { goes = false; if (plain) keep(p); }
+        if (goes) for (const q of [p, ...rim]) if (hanging(q) >= D.hangs || q !== p) for (const i of q.list) gone[i] = 1;
         if (goes) { to.push([p, [h]], ...rim.map((q): [Patch, number[]] => [q, [h]])); continue; }
       }
       if (w > D.rimMm) continue;
       // A band in the middle of a soft run of colours is no blurred edge: moved to one side it would make a hard, ragged line of it.
       const soft = w >= D.leastMm;
-      const meets = [...p.round].filter(([, v]) => v >= 0.12 * p.border).map(([k]) => k);
+      const meets = [...p.round].filter(([, v]) => v >= (w >= D.leastMm || apartOf ? D.bothSides : 0.12) * p.border).map(([k]) => k);
       const two = meets.flatMap((a, i) => meets.slice(i + 1).map((b) => [a, b])).find(([a, b]) => far(colours[a!]!, colours[b!]!) >= 2 * D.differs && mixOf(p.rgb, colours[a!]!, colours[b!]!, D) >= 0 && (!soft || stepOf(p) > D.step * Math.min(far(p.rgb, colours[a!]!), far(p.rgb, colours[b!]!))));
       if (two) to.push([p, two as number[]]);
     }
@@ -318,7 +362,7 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
   /** Light and shade of a colour go over into each other; another colour starts with a step. */
   const shaded = (p: Patch): boolean => {
     if (apart(p.label, main) > D.shade || Math.abs(lab[3 * p.label]! - lab[3 * main]!) > D.shadeLight) return false;
-    return wide(p) <= D.shadeMm || stepOf(p) <= D.step * far(p.rgb, colours[main]!);
+    return (wide(p) <= D.shadeMm && p.area < D.shadeShare * all) || stepOf(p) <= D.step * far(p.rgb, colours[main]!);
   };
   // What is left apart from the main colour.
   const left = patchesOf(s, now, D.besideMm), kept = new Set<number>([main, ...own]), dots = new Map<number, number>();
@@ -326,10 +370,23 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
     if (p.label === main) continue;
     const w = wide(p);
     if (shaded(p)) continue;
-    if ((p.area >= D.leastMm2 && w >= D.leastMm) || (p.area >= D.dotMm2 && w >= D.leastMm && p.area >= 0.01 * all && light(p.rgb) > light(colours[main]!) + D.shine)) kept.add(p.label);
+    if (p.area >= D.leastMm2 && w >= D.leastMm) kept.add(p.label);
     else if (p.area >= D.dotMm2 && w >= D.dotMm) dots.set(p.label, (dots.get(p.label) ?? 0) + 1);
   }
   for (const [k, many] of dots) if (many >= D.dots) kept.add(k);
+  if (kept.size === 1) {
+    // A shine on a part of one colour: all its light tones together. It stays, and only it.
+    const bright = Uint8Array.from(now, (k) => (light(colours[k]!) > light(colours[main]!) + D.shine && far(colours[k]!, colours[main]!) >= 2 * D.differs ? 1 : 0));
+    const shines = patchesOf(s, bright, D.besideMm).filter((p) => p.label === 1 && p.area >= D.shineMm2 && prints(p, D.leastMm) && p.cut === 0);
+    if (shines.length) {
+      const sum = new Map<number, number>(), of = new Uint8Array(n);
+      for (const p of shines) for (const i of p.list) { of[i] = 1; sum.set(now[i]!, (sum.get(now[i]!) ?? 0) + s.area[i]!); }
+      // Its lightest tone of some size is the shine; what is nearer to the main colour is its blurred edge.
+      const all = [...sum.values()].reduce((a, b) => a + b, 0), top = [...sum].filter(([, v]) => v >= 0.15 * all).reduce((a, [k]) => (a < 0 || light(colours[k]!) > light(colours[a]!) ? k : a), -1);
+      kept.add(top);
+      for (let i = 0; i < n; i++) now[i] = of[i] && far(colours[now[i]!]!, colours[top]!) < far(colours[now[i]!]!, colours[main]!) ? top : main;
+    }
+  }
   const calm = (k: number): number[] => { const list: number[] = []; for (let i = 0; i < n; i++) if (now[i] === k && s.label[i] === k) list.push(i); return list; }, best = calmest(s, calm(main), colours[main]!, mixed);
   const one = kept.size === 1, shown = Int32Array.from(s.mesh.source);
   let recolouredMm2 = 0;
@@ -343,7 +400,7 @@ function cleaned(s: Skin, part: number, rgb: Uint8Array, beside: (part: number, 
   const tinted = (i: number): boolean => {
     if (s.off[i]! > D.tintMm) return false;
     const at = 3 * likeOf(lend(i)), own = [rgb[at]!, rgb[at + 1]!, rgb[at + 2]!], is = [s.rgb[3 * i]!, s.rgb[3 * i + 1]!, s.rgb[3 * i + 2]!], d = far(is, own);
-    return d >= D.tint && beside(part, s.seam[i]!).some(({ rgb: o }) => far(o, own) >= 2 * D.differs && besideWay(is, own, o) <= 0.5 * d);
+    return d >= D.tint && d <= D.tintMost && beside(part, s.seam[i]!).some(({ rgb: o }) => far(o, own) >= 2 * D.differs && besideWay(is, own, o) <= 0.5 * d);
   };
   for (let i = 0; i < n; i++) if (now[i] !== s.label[i] || tinted(i)) shownAs(i);
   shares.fill(0);

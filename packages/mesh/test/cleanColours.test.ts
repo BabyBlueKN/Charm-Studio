@@ -92,6 +92,44 @@ describe('the colours of the parts after a cut', () => {
     near(m.at(eye, b!, -1.5, 1.5), WHITE);
     near(m.at(eye, b!, -2, -1), DARK);
   });
+  // Real details stay: what stands free of the cut, or is plainly more than a streak. Colours measured on painted figures.
+  it('keeps the dark brown of the iris in both eyes of a pair alike, and still takes the brown streak at the cut', () => {
+    const BROWN: Rgb = [47, 32, 30], streak = mix(DARK, SKIN, 0.25);
+    for (const way of [1, -1]) {
+      const m = new Model(), [face, eye] = faceWith(m, () => null, (x, y) => (r(x, y) > 3.7 ? streak : r(x, y) < 3 && y < -1.4 - 0.2 * way * x ? BROWN : DARK)), [, b] = m.clean(face, eye);
+      for (const x of [-1, 0, 1]) near(m.at(eye, b!, x, -2.3), BROWN, 6);
+      near(m.at(eye, b!, 0, 1), DARK, 6);
+      near(m.at(eye, b!, 0, 3.9), DARK, 6);
+      near(m.at(eye, b!, 3.9, 0), DARK, 6);
+    }
+  });
+  it('keeps a thin grey sheen inside an eye', () => {
+    const GREY: Rgb = [112, 111, 108], m = new Model(), [face, eye] = faceWith(m, () => null, (x, y) => (r(x, y) > 1.8 && r(x, y) < 2.25 && y > 0.4 ? GREY : r(x, y) < 0.9 ? WHITE : DARK)), [, b] = m.clean(face, eye);
+    for (const [x, y] of [[0, 2], [1.4, 1.4], [-1.4, 1.4]]) near(m.at(eye, b!, x!, y!), GREY, 6);
+  });
+  it('keeps the small shine of a gem of one colour, and takes the rim of its setting', () => {
+    const PINK: Rgb = [249, 100, 156], SETTING: Rgb = [170, 110, 30], m = new Model(), [ring, gem] = [m.sheet(8, (x, y) => r(x, y) > EYE, () => SETTING), m.sheet(8, (x, y) => r(x, y) <= EYE, (x, y) => (r(x, y) > 3.5 ? SETTING : r(x + 1, y - 1) < 0.4 ? WHITE : PINK))], [, b] = m.clean(ring, gem);
+    near(m.at(gem, b!, -1, 1), WHITE);
+    near(m.at(gem, b!, 3.8, 0), PINK);
+    near(m.at(gem, b!, 1, 0), PINK);
+    expect(b!.colours).toHaveLength(2);
+  });
+  it('leaves a piece of the other part as it is, and names it, when no colour of the part is plainly the one below', () => {
+    const LEAF: Rgb = [102, 153, 60], m = new Model(), scrap = m.sheet(5, (x, y) => r(x + 5, y) > 2, (x, y) => (r(x + 5, y) < 3.4 ? GOLD : y > 1.6 ? RED : y < -1.6 ? LEAF : BLUE)), dress = m.sheet(5, (x, y) => r(x + 5, y) <= 2, () => GOLD), [a] = m.clean(scrap, dress);
+    near(m.at(scrap, a!, -2.3, 0), GOLD);
+    near(m.at(scrap, a!, -4.5, 2.7), GOLD);
+    expect(a!.raised.some((q) => Math.hypot(...q.rgb.map((v, k) => v - GOLD[k]!)) < 12)).toBe(true);
+  });
+  it('takes specks of brightly lit skin off the tips of the lashes', () => {
+    const LIT: Rgb = [255, 241, 227], m = new Model(), [face, eye] = faceWith(m, () => null, (x, y) => (x > 3.3 && y > -0.8 && y < 1 ? LIT : r(x, y) < 1.5 ? WHITE : DARK)), [, b] = m.clean(face, eye);
+    near(m.at(eye, b!, 3.7, 0.2), DARK);
+    near(m.at(eye, b!, 0, 0), WHITE);
+  });
+  it('takes a streak of the other part also when a darker tone of it lies round it', () => {
+    const PETAL: Rgb = [252, 240, 247], DEEP: Rgb = [170, 17, 28], m = new Model(), streak = (x: number, y: number, more: number): boolean => x > 0 && x < 6.6 + more && Math.abs(y) < 0.55 + more;
+    const [flower, hair] = [m.sheet(12, (x, y) => r(x, y) > EYE, (x, y) => (streak(x, y, 0) ? [240, 32, 44] : streak(x, y, 0.2) ? DEEP : PETAL)), m.sheet(12, (x, y) => r(x, y) <= EYE, () => [240, 32, 44])], [a] = m.clean(flower, hair);
+    for (const x of [4.3, 5.2, 6.3, 6.7]) near(m.at(flower, a!, x, 0), PETAL);
+  });
   it('keeps both colours of a flower, with no mixes between them', () => {
     const m = new Model(), flower = m.sheet(6, (x, y) => r(x, y) < 5 && r(x, y + 4) > 1, (x, y) => (r(x, y) < 1.6 ? GOLD : r(x, y) < 1.9 ? mix(GOLD, RED, 0.5) : RED)), stem = m.sheet(6, (x, y) => r(x, y + 4) <= 1, () => BLUE), [a] = m.clean(flower, stem);
     expect(a!.colours).toHaveLength(2);
