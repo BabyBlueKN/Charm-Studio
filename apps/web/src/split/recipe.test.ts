@@ -642,7 +642,7 @@ it('says in a few letters what a model looks like: the same after it was kept, o
   expect(stampOf(kept)).toBe(stampOf(r));
   expect(stampOf({ ...r, cuts: [{ at: null, plane: { point: [0, 0, 5], normal: [0, 0, 1] }, part: '0' }] })).toBe(stampOf(r));
   // How its cuts are undone is nothing one sees.
-  const one = { ...r, cuts: [...r.cuts, { ...cut, part: '0.1', withLast: true as const }] }, { withLast: _, ...alone } = one.cuts.at(-1) as CutStep;
+  const one = { version: 1, names: {}, ...r, cuts: [...r.cuts, { ...cut, part: '0.1', withLast: true as const }] }, { withLast: _, ...alone } = one.cuts.at(-1) as CutStep;
   expect(stampOf(one)).toBe(stampOf({ ...r, cuts: [...r.cuts, alone as CutStep] }));
   expect(readRecipe(structuredClone(one))!.cuts.map((c) => c.withLast)).toEqual([...r.cuts.map(() => undefined), true]);
   expect(readRecipe({ ...one, cuts: one.cuts.map((c) => ({ ...c, withLast: 'yes' })) })!.cuts.some((c) => 'withLast' in c)).toBe(false);
