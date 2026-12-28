@@ -179,6 +179,56 @@ it('keeps the border between two paints when a part is cut again and again, thou
   await redoModel();
   expect(await share() / was).toBeCloseTo(seenAt[1]!, 6);
 }, 300_000);
+it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of one that is cut again', async () => {
+  const { names, chosen } = await cutBall(24), api = made.api as ModelWorkerApi, plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 } as const;
+  while (s().past.length) await undoModel();
+  // Two paints on the whole model, with borders through the body and the knobs.
+  const root = keys()[0]!, { triangles } = (await api.paintPut(root, { tool: 'part' }, { productId: 'p', colour: 'Red', hex: '#cc0000' }, {})) as { triangles: number };
+  setPaint({ hand: { [root]: packCoats<FilamentCoat>(Uint8Array.from({ length: triangles }, (_, t) => (t % 40 < 20 ? 1 : 2)), [{ productId: 'p', colour: 'Red', hex: '#cc0000' }, { productId: 'p', colour: 'Blue', hex: '#0000cc' }]) } });
+  /** The parts, and how much of which paint is on each. */
+  const now = async () => ({ keys: keys(), inks: await api.inks(keys(), 12, handOf()) });
+  const stopSoon = (): (() => void) => useModel.subscribe((n) => { if (n.splitting === 'on' && Object.keys(n.cutSoFar?.ready ?? {}).length) stopSplitting(); });
+  await planParts(8, plate);
+  // A plan smooths the seams first, further than 0.3 mm here: no colour of the file shows between the paint.
+  const whole = await now(), paint = s().paint, only = (n: typeof whole): void => { expect(n.inks!.map((i) => i.hex.slice(0, 7)).sort()).toEqual(['#0000cc', '#cc0000']); };
+  expect(whole.keys).not.toEqual([root]);
+  only(whole);
+  s().plan!.items.forEach((_, k) => setPlanItem(k, { name: `Knob ${k + 1}`, on: chosen.includes(k) }));
+  let off = stopSoon();
+  expect(await cutPlan()).toBeNull();
+  off();
+  expect(s().paint).toEqual(paint);
+  expect(await now()).toEqual(whole);
+  await cutPlan();
+  expect(s()).toMatchObject({ busy: null, problem: null, plan: null });
+  const cut = await now(), cutPaint = s().paint, steps = s().past.length;
+  expect(cut.keys.length).toBeGreaterThan(3);
+  only(cut);
+  while (keys().length > 1) await undoModel();
+  expect(await now()).toEqual(whole);
+  while (s().future.length) await redoModel();
+  expect(s().past.length).toBe(steps);
+  expect(await now()).toEqual(cut);
+
+  // Cut again: stopped, then to the end.
+  reopenPlan();
+  for (const n of names.slice(0, 2)) expect(await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === n), mm: 0.7 })).toBeTruthy();
+  off = stopSoon();
+  await recutPlan();
+  off();
+  expect(s().paint).toEqual(cutPaint);
+  expect(await now()).toEqual(cut);
+  reopenPlan();
+  await recutPlan();
+  expect(s()).toMatchObject({ busy: null, problem: null, plan: null });
+  const again = await now();
+  expect(again).not.toEqual(cut);
+  only(again);
+  await undoModel();
+  expect(await now()).toEqual(cut);
+  await redoModel();
+  expect(await now()).toEqual(again);
+}, 300_000);
 it('refuses to cut again what has more filaments painted on it than one part can hold, and changes nothing', async () => {
   const { names, calls } = await cutBall(), api = made.api as ModelWorkerApi, one = named(names[0]!), body = keys().find((k) => !names.some((n) => named(n) === k))!, was = keys();
   const many = async (key: string, from: number, n: number) => { const { triangles } = (await api.paintPut(key, { tool: 'part' }, { productId: 'p', colour: 'x', hex: '#000000' }, {})) as { triangles: number }; return packCoats<FilamentCoat>(Uint8Array.from({ length: triangles }, (_, t) => (t % n) + 1), Array.from({ length: n }, (_, i) => ({ productId: 'p', colour: `Colour ${from + i}`, hex: '#808080' }))); };

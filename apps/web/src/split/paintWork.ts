@@ -17,10 +17,11 @@ export function coatsOfPart(mesh: Mesh, from: HandNow[string] | undefined, meshO
   const by = JSON.stringify(from), had = known.get(mesh);
   if (had?.by === by) return had.got;
   let got: Coated | null = null, lost = false;
+  // However far a seam was smoothed: what is no face of a cut comes from there.
   for (const { key, paint } of from) {
     const src = meshOf(key), of = src && coatsOn(paint, src.source.length);
     if (!src || !of) { lost = true; continue; }
-    got = { of: src === mesh ? of : carryCoats([{ mesh: src, of }], mesh, splitterDefaults.filaments.paint.carryMm), coats: paint.coats, lost };
+    got = { of: src === mesh ? of : carryCoats([{ mesh: src, of }], mesh, Infinity), coats: paint.coats, lost };
     break;
   }
   got ??= { of: new Uint8Array(mesh.source.length), coats: [], lost };

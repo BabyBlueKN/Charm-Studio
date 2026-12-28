@@ -39,12 +39,16 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  // Painted before: "As printed" makes way for the preview, and is there again after the cut.
+  await page.evaluate(async () => { const m = await import('/src/split/model.ts' as string); m.changePaint({ on: true }); });
+  await expect(id(page, 'look-printed')).toBeVisible();
   await side(page, 'cut', 'model-auto');
   await id(page, 'auto-plan').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   await expect(id(page, 'quick-note')).toContainText('edges, pegs and part count may still change', { timeout: 60_000 });
   const first = await quick(page);
   expect(first.shown).toBe(true);
+  await expect(id(page, 'look-printed')).toHaveCount(0);
   expect(first.parts).toBe(1);
   expect(first.pieces.map((p) => p[0]).sort()).toEqual([...first.items.map((i) => i.id), 'body'].sort());
   // Pulled apart and together.
@@ -121,5 +125,6 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   const after = await quick(page);
   expect(after).toMatchObject({ shown: false, pieces: [] });
   expect(after.parts).toBeGreaterThanOrEqual(4);
+  await expect(id(page, 'look-printed')).toBeVisible();
   await shot(page, 'cut');
 });
