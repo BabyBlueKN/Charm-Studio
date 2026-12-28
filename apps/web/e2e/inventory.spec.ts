@@ -208,6 +208,8 @@ for (const theme of ['light', 'dark'] as const) test(`every width, large text an
       // 1152 px is a screen of 1440 at 125 %, 768 one of 960.
       for (const width of [768, 1024, 1152, 1280, 1440]) {
         await page.setViewportSize({ width, height: 768 });
+        // The bar over the page measures itself in the frame after the window changed.
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         expect(await misfits(page), `${name} ${letters} ${width}`).toEqual([]);
         if (width === 768 || width === 1440) await shot(page, `inventory-${name}-${letters}-${width}-${theme}`);
       }

@@ -2,7 +2,8 @@
  * The splitting tools on the screen (CX-56): their four buttons beside the model, and for the one that is open the whole window: three steps on
  * top, the model, and one small panel with what is needed now. What they do is in `cutTool.ts`.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, SwatchBook, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -11,6 +12,7 @@ import type { PartsView } from '@charm-studio/render';
 import { loadCatalog } from '../printing/printing';
 import { useKeyLabels } from '../state/keyBindings';
 import { useLengths } from '../state/units';
+import { dialogFocus, trapTab } from '../ui/dialogFocus';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
@@ -21,6 +23,7 @@ import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planPar
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
+import { showOthers, useOnlyPart } from './onlyPart';
 import { useSculpt } from './sculpt';
 import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { canPaint, closePaint, openPaint } from './byHand';
@@ -262,6 +265,11 @@ function DoneCut() {
   );
 }
 
+/** Only the part that is cut is shown; this brings the others back, to see where it belongs. */
+function OtherParts() {
+  const mine = useCutTool((s) => (s.step === 'done' ? 2 : 1)), several = useModel((m) => m.now.parts.length > mine), others = useOnlyPart((o) => o.others);
+  return several ? <label className="check"><input type="checkbox" checked={others} data-testid="tool-others" onChange={(e) => showOthers(e.target.checked)} /> Show the other parts</label> : null;
+}
 /** The small panel beside the model. */
 export function ToolPanel() {
   const s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
@@ -271,7 +279,7 @@ export function ToolPanel() {
       if (e.key === 'Shift') return useCutTool.setState({ shift: e.type === 'keydown' });
       if (e.type === 'keydown' && (e.key === 'Tab' || e.key.startsWith('Arrow'))) useCutTool.setState({ keys: true });
       const t = e.target as HTMLElement | null;
-      if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || t?.matches('input:not([type="checkbox"], [type="range"]), textarea, select, button, summary, a') || document.querySelector('[role="dialog"], dialog[open]')) return;
+      if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || t?.matches('input:not([type="checkbox"], [type="range"]), textarea, select, button, summary, a') || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       const now = useCutTool.getState(), clicking = now.kind === 'click' && now.step === 'choose';
       if (e.key === 'Enter' ? now.keys && t?.matches('.parts-canvas') && clicking : !(clicking && now.points.length && (e.key === 'Backspace' || e.key === 'Delete'))) return;
       e.preventDefault();
@@ -290,6 +298,7 @@ export function ToolPanel() {
     <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
       <div className="tool-body">
         {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
+        <OtherParts />
       </div>
       <div className="tool-end">
         {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}
@@ -300,19 +309,28 @@ export function ToolPanel() {
             {(s.problem?.fix === 'draw' || s.problem?.fix === 'both') && kind === 'click' && <button type="button" className="btn" data-testid="tool-fix-draw" onClick={() => changeTool('draw')}><Spline aria-hidden /> Draw around it</button>}
           </div>
         )}
-        {s.asking ? (
-          <div role="alertdialog" aria-label="Leave this tool?" className="tool-asks" data-testid="tool-asks">
-            <p>Leave? What you put on the model here is lost.</p>
-            <button type="button" className="btn" autoFocus data-testid="tool-stay" onClick={() => void cancelTool()}>Stay</button>
-            <button type="button" className="btn" data-testid="tool-leave" onClick={closeTool}>Leave</button>
-          </div>
-        ) : (
-          <button type="button" className="btn btn-primary btn-main" disabled={!can} data-testid="tool-go" data-tried={s.step === 'check' && s.tried ? 'yes' : undefined} onClick={goOn}><Icon aria-hidden /> {word}</button>
-        )}
+        <button type="button" className="btn btn-primary btn-main" disabled={!can} data-testid="tool-go" data-tried={s.step === 'check' && s.tried ? 'yes' : undefined} onClick={goOn}><Icon aria-hidden /> {word}</button>
+        {s.asking && <AskLeave />}
         {s.step === 'done' && <button type="button" className="btn tool-finish" data-testid="tool-finish" onClick={closeTool}>Finish</button>}
       </div>
     </aside>
   );
+}
+/** Before what was put on the model is lost: in the middle of the screen, where it is seen. */
+function AskLeave() {
+  const set = useCallback((el: HTMLDivElement | null) => { dialogFocus(el); el?.querySelector<HTMLButtonElement>('[data-testid="tool-stay"]')?.focus(); }, []), stay = (): void => void cancelTool();
+  return createPortal(
+    <div className="modal-backdrop" onClick={stay}>
+      <div ref={set} tabIndex={-1} className="modal shape-dialog" role="alertdialog" aria-modal="true" aria-labelledby="tool-asks-title" aria-describedby="tool-asks-text" data-testid="tool-asks" onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') stay(); else trapTab(e, e.currentTarget); }}>
+        <div className="modal-head"><h2 id="tool-asks-title">Leave this tool?</h2></div>
+        <p id="tool-asks-text">What you put on the model here is lost.</p>
+        <div className="modal-actions">
+          <button type="button" className="btn" data-testid="tool-leave" onClick={closeTool}>Leave</button>
+          <button type="button" className="btn btn-primary" data-testid="tool-stay" onClick={stay}>Stay</button>
+        </div>
+      </div>
+    </div>, document.body);
 }
 /** Over the model while a tool is open: from where to look, and what is being worked out. */
 export function ToolOver() {

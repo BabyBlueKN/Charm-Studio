@@ -63,6 +63,12 @@ describe('painting with filaments', () => {
       expect(new Set([best, ...p!.others!].map((m) => `${m.spool.productId} ${m.spool.colour}`)).size).toBe(4);
     }
   });
+  it('never offers a spool of several colours, or a speckled one, for one colour', () => {
+    // The codes the catalogue gives for two of them: a teal that is green and blue in turns, and a marbled light one.
+    const hexes = ['#145b6d', '#c4e1d3', ...brands.filaments.filter((f) => f.vendor !== D.brand && f.type === 'PLA').flatMap((f) => f.colours.filter((c) => /[+&]|rainbow|marble/i.test(c.name)).map((c) => c.hex[0]!.slice(0, 7)))];
+    expect(hexes.length).toBeGreaterThan(20);
+    for (const p of planInks(hexes, [], brands, null, {}, all(false))) for (const m of [spoolFor(p)!, ...p.others!]) expect(`${m.spool.product} ${m.spool.colour}`).not.toMatch(/ [^ ]*\w[+]\w| & |rainbow|marble|magic/i);
+  });
   it('puts Bambu first as long as it is close enough, and shows another brand that is much closer', () => {
     const bambu = made(D.brand, '#c02020'), near = made('Other', '#ff0000'), like = made('Other', '#c82424');
     expect(matchColour('#ff0000', [bambu, near], false).list[0]!.spool).toBe(near);

@@ -29,7 +29,7 @@ function shopOf(cat: BambuCatalog, finish: Finish | null, every: boolean): Spool
   shops.set(cat, known);
   let list = known.get(key);
   if (!list) known.set(key, list = plainSpools(cat.filaments.filter((f) => (!finish || f.finish === finish) && (products.includes(f.name) || (every && PAINT.alsoOurs.includes(f.name))
-    || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0 && !PAINT.odd.some((w) => f.name.toLowerCase().includes(w)))))));
+    || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0 && !PAINT.odd.some((w) => f.name.toLowerCase().includes(w)))))).filter((s) => s.vendor === BRAND || !PAINT.oddColours.some((w) => s.colour.toLowerCase().includes(w))));
   return list;
 }
 /** The nearest first; one that shines only before a plain one when its colour is nearer by `silkCosts`. */

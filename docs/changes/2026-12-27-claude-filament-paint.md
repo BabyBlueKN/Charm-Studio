@@ -11,6 +11,7 @@
 - On a phone in the computer layout the 3D Splitter has the model above and the panel below, instead of one over the other.
 - Matching knows all plain PLA of Bambu Lab, prefers a plain filament to a silk one of nearly the same colour, and says "more orange", "pinker" or "more purple" where that is what one sees. White stays white: small white areas such as the white of the eyes are not lost to a pale colour beside them.
 - In "As printed" the chosen part is no longer tinted blue. A large model says "Painting…" until its colours are there.
+- Spools of several colours, rainbow and marbled ones are no longer suggested for one plain colour.
 - Small details keep their colour: a small solid spot that looks clearly different, such as the yellow middle of a flower or the colour of an eye, outlasts shade and specks when a model has more colours than are wanted. It never costs a large colour. Only for painting; cuts are as before.
 - When our support cannot only touch a part, how it is held is now asked right above "Save the project", with both answers as buttons, and the answer goes on with saving. It stood at the top of the panel, out of sight.
 
@@ -24,4 +25,4 @@
 - Browser, neighbours (run before the last two small changes to the view): print-tab, six-views, my-filaments, panel-heights, touch, many-colours, own-support, split-walk and the colour tests of model-split pass. Four failed at first: panel-heights for a button too many (removed), one of model-split whose expectation changed on purpose (the kind of filament is now kept with the design), and two of split-walk, which pass on a fresh server.
 - Six private figures, whole and split: the panel opens in 0.9 to 2.6 seconds on the whole ones, and faces, eyes and flowers stay recognisable. They need 9 to 12 filaments. With 12 colours at most, shade goes before small details since the change of 2026-12-28: the yellow middle of a flower and the colour of the eyes are back on the figure that had lost them.
 - Bambu Studio command line: a whole painted figure (11 filaments) and a split one (3 plates) were sliced for a Bambu Lab A1 with the result Success, each in the chosen filaments. The whole one was saved before the last matching rules. Nothing was printed.
-- After merging main (2b89c586), 2026-12-28: typecheck and lint clean, 149 of 149 tests in the files touched, `paint-filaments.spec.ts` 9 of 9, one of them new (its setup missed a click in the first run). Whole suites run on GitHub.
+- After merging main (f35d2a37), 2026-12-28: typecheck and lint clean, 150 of 150 tests in the files touched, `paint-filaments.spec.ts` 9 of 9, one of them new (its setup missed a click in the first run). Whole suites run on GitHub.

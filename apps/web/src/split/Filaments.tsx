@@ -28,7 +28,7 @@ const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.rou
 function HoldAsk({ onSave }: { onSave: () => void }) {
   const s = useModel(), keys = holdAsked(s), box = useRef<HTMLDivElement>(null);
   useEffect(() => { useHoldAsk.setState({ beside: true }); return () => useHoldAsk.setState({ beside: false }); }, []);
-  useEffect(() => { if (keys) box.current?.scrollIntoView({ block: 'nearest' }); }, [keys]);
+  useEffect(() => { if (keys) box.current?.scrollIntoView({ block: 'center' }); }, [keys]);
   if (!keys) return null;
   const names = keys.map((k) => { const p = s.now.parts.find((q) => q.key === k); return p ? partNamed(s, p) : 'a part'; });
   return <div ref={box} role="alert"><StuckSupport names={names} disabled={!!s.busy} onJoin={() => { joinSupport(keys); onSave(); }} onStudio={() => { withoutOurs(false); onSave(); }} /></div>;
