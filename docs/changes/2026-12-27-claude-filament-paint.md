@@ -9,9 +9,16 @@
 - "Use one fewer" joins the two filaments that are hardest to tell apart, and shows which.
 - One choice for the whole app: the Print tab, the assembly sheet, the assistant and the saved project use what is chosen here, and the other way round. Paint goes along through later cuts, with the support that is joined to a part, and is kept with the design. Older splits open as before.
 - On a phone in the computer layout the 3D Splitter has the model above and the panel below, instead of one over the other.
+- Matching knows all plain PLA of Bambu Lab, prefers a plain filament to a silk one of nearly the same colour, and says "more orange", "pinker" or "more purple" where that is what one sees. White stays white: small white areas such as the white of the eyes are not lost to a pale colour beside them.
+- In "As printed" the chosen part is no longer tinted blue. A large model says "Painting…" until its colours are there.
 
 ## Test results
 
 ### 2026-12-27 - Paint with filaments
 
-- Unit tests of the Splitter, the filaments and the Print tab after merging `claude/filaments-next` (dfe1c1b6): 661 passed. Four tests and one file failed: `worker.body`, `worker.claws`, `worker.shell`, `worker.sizes` and `worker` (`api.ways` and `api.links` answer later than the tests expect). `worker.claws` and `worker` were run on dfe1c1b6 without this change too and fail there in the same way; the other three stop at the same call and were not run there.
+- Whole unit suite in four parts, from the project root: 4452 passed, 13 skipped, 1 failed. The one is `packages/mesh/test/pull.test.ts` (a hook under an ear): it ran out of its 60 seconds while the computer was busy, does the same on dfe1c1b6 without this change, and passes here in 65 seconds with a longer limit.
+- `worker.body`, `worker.claws`, `worker.shell`, `worker.sizes` and `worker` failed in earlier runs that were started inside `apps/web`, where the project settings (60 seconds for each test) are not read. From the project root all 14 worker files pass: 89 passed, 3 skipped.
+- Browser, `paint-filaments.spec.ts`: 8 of 8 passed (both lists, both check boxes, before and after a cut, by hand, Undo, light and dark, 390 to 1440 px, axe). Painting by hand once failed because the light of the pointer hid the new colour; after the fix it passed 4 times in a row.
+- Browser, neighbours (run before the last two small changes to the view): print-tab, six-views, my-filaments, panel-heights, touch, many-colours, own-support, split-walk and the colour tests of model-split pass. Four failed at first: panel-heights for a button too many (removed), one of model-split whose expectation changed on purpose (the kind of filament is now kept with the design), and two of split-walk, which pass on a fresh server.
+- Six private figures, whole and split: the panel opens in 0.9 to 2.6 seconds on the whole ones, and faces, eyes and flowers stay recognisable. They need 9 to 12 filaments. Known limit: with 12 colours at most, the smallest details of a figure with more colours are joined with their neighbour.
+- Bambu Studio command line: a whole painted figure (11 filaments) and a split one (3 plates) were sliced for a Bambu Lab A1 with the result Success, each in the chosen filaments. The whole one was saved before the last matching rules. Nothing was printed.
