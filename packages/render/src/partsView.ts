@@ -7,6 +7,7 @@ import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { LightUp, LIT, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { SizeBox, type SizeShown } from './sizeBox';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
 export interface PartShape {
@@ -141,6 +142,9 @@ export class PartsView {
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
   private selected: string | null = null;
+  private glow = 0.07;
+  /** Marked also when it is the only one. */
+  private markLone = false;
   private cutting: { id: string; plane: CutPlane } | null = null;
   private single = false;
   private surface: THREE.Texture | null = null;
@@ -156,6 +160,8 @@ export class PartsView {
   private dotting = false;
   private readonly seam = new THREE.Group();
   private seamOf: string | null = null;
+  private readonly sizes = new SizeBox();
+  private sizesOf: string | null = null;
   private seamNow: SeamShown | null = null;
   /** Which point of the line belongs to each dot, once asked for. */
   private seamPlaces: number[] | null = null;
@@ -208,7 +214,7 @@ export class PartsView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group);
     this.plates.visible = this.bed.visible = false;
     this.plates.add(this.bed);
     this.bed.renderOrder = -1;
@@ -239,6 +245,7 @@ export class PartsView {
     this.bed.material.color.set(theme === 'dark' ? '#22272f' : '#f6f8fb');
     this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
     this.see.setTheme(theme);
+    this.sizes.setTheme(theme);
     this.draw();
   }
 
@@ -299,8 +306,11 @@ export class PartsView {
     this.restyle();
   }
 
-  select(id: string | null): void {
+  /** `glow`: how strongly it is marked among the others. `lone`: also when there are no others. */
+  select(id: string | null, glow = 0.07, lone = false): void {
     this.selected = id;
+    this.glow = glow;
+    this.markLone = lone;
     this.restyle();
   }
 
@@ -700,6 +710,14 @@ export class PartsView {
     this.restyle();
   }
 
+  /** A box round a part, or round some of it, with its three measures. Not while the parts lie on the plates. */
+  setSizes(id: string | null, sizes: SizeShown | null): void {
+    this.sizesOf = id;
+    this.sizes.set(id ? sizes : null);
+    this.renderer.domElement.dataset['sizes'] = id && sizes ? sizes.labels.join(' × ') : '';
+    this.restyle();
+  }
+
   private dropSeam(): void {
     for (const c of [...this.seam.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
       c.geometry.dispose();
@@ -759,12 +777,12 @@ export class PartsView {
     this.draw();
   }
 
-  /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. */
-  fitPlate(least = 0.4): void {
+  /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. `only`: to this one part. */
+  fitPlate(least = 0.4, only?: string): void {
     const on = this.laid?.plates[0];
     if (!on) return this.fit(true);
     const box = new THREE.Box3(), half = new THREE.Vector2(on.widthMm, on.depthMm).multiplyScalar(least / 2);
-    for (const s of this.shown.values()) if (s.group.visible) {
+    for (const [id, s] of this.shown) if (s.group.visible && (only === undefined || id === only)) {
       s.group.updateMatrixWorld();
       box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
     }
@@ -837,7 +855,7 @@ export class PartsView {
     const { laid, apart } = this, eye = this.camera.position.clone(), target = this.controls.target.clone(), { near, far } = this.camera;
     this.setLaid(null);
     this.setApart(sight.apart);
-    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, ...(marks ? [] : [this.places, this.choice, this.seam, this.lit.group])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, this.sizes.group, ...(marks ? [] : [this.places, this.choice, this.seam, this.lit.group])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     for (const o of helpers) o.visible = false;
     // Pictures show the model as it is, not faded.
     const level = this.see.level;
@@ -877,6 +895,7 @@ export class PartsView {
 
   dispose(): void {
     this.gone = true;
+    this.sizes.drop();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.tipping);
     cancelAnimationFrame(this.fading);
@@ -957,6 +976,7 @@ export class PartsView {
   private restyle(): void {
     const several = this.shown.size > 1;
     this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
+    let marked = '';
     for (const [id, s] of this.shown) {
       const lies = this.laid?.parts[id];
       s.group.position.set(...(lies?.at ?? this.offsetOf(id)));
@@ -971,13 +991,15 @@ export class PartsView {
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
-      const chosen = several && id === this.selected;
+      const chosen = (several || this.markLone) && id === this.selected;
       m.emissive.set(chosen ? '#2f6fed' : '#000000');
-      m.emissiveIntensity = chosen ? 0.07 : 0;
+      m.emissiveIntensity = chosen ? this.glow : 0;
+      if (chosen) marked = id;
       s.cut.material.color.set(s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
+    this.renderer.domElement.dataset['marked'] = marked;
     if (this.ground) this.ground.visible = !this.laid;
     this.plates.visible = !!this.laid;
     const ends = this.apart && !this.laid ? this.links.filter(({ between }) => between.every((id) => this.shown.get(id)?.item.visible)).flatMap(({ between, at }) => between.flatMap((id) => this.offsetOf(id).map((v, k) => v + at[k]!))) : [];
@@ -994,6 +1016,9 @@ export class PartsView {
     const seamOn = this.seamOf ? this.shown.get(this.seamOf) : undefined;
     this.seam.visible = !!seamOn?.item.visible;
     if (seamOn) this.seam.position.copy(seamOn.group.position);
+    const sizesOn = this.sizesOf ? this.shown.get(this.sizesOf) : undefined;
+    this.sizes.group.visible = !!sizesOn?.item.visible && !this.laid;
+    if (sizesOn) this.sizes.group.position.copy(sizesOn.group.position);
     const litOn = this.litOf ? this.shown.get(this.litOf) : undefined;
     this.lit.group.visible = !!litOn?.item.visible;
     if (litOn) this.lit.group.position.copy(litOn.group.position);
@@ -1066,6 +1091,7 @@ export class PartsView {
   private render(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.sizes.fit(this.camera, this.host.clientHeight);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1074,7 +1100,7 @@ export class PartsView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
     for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const m = (this.numbers[i] ??= new THREE.ShaderMaterial({
         uniforms: { number: { value: new THREE.Vector2(((i + 1) & 255) / 255, (((i + 1) >> 8) & 255) / 255) } },
@@ -1176,7 +1202,7 @@ export class PartsView {
   /** How far from the eye the skin of a part is at a point of the view, mm; Infinity where there is none. Read from a picture of one pixel, as `pick`. */
   private depthAt(x: number, y: number): number {
     const counted = [...this.shown.values()].filter((s) => s.group.visible && !s.item.loose), meshes = counted.flatMap((s) => [s.skin, s.cut] as THREE.Mesh[]), own = meshes.map((m) => m.material);
-    const background = this.scene.background, hidden = [this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const background = this.scene.background, hidden = [this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     this.depth.uniforms['most']!.value = this.camera.far;
     for (const m of meshes) m.material = this.depth;
     for (const o of hidden) o.visible = false;

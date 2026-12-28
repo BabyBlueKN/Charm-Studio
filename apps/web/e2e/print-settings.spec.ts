@@ -61,6 +61,7 @@ test('a design: changed with mouse and keyboard, in the file, for one part alone
   await type(page, 'brim_width', '8');
   await value(page, 'speed').getByRole('radio', { name: 'Slower' }).click();
   await id(page, 'print-support').selectOption('normal');
+  await id(page, 'support-more').locator('summary').click();
   await value(page, 'support_on_build_plate_only').selectOption('1');
   await type(page, 'support_threshold_angle', '45');
   await type(page, 'support_top_z_distance', '0.3');

@@ -8,7 +8,7 @@
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, ChevronRight, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Move, PenTool, Plus, Rotate3d, Ruler, Scaling, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Trash, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
-  ArrowUpFromDot, ChevronsLeft, ChevronsRight, FolderOpen,
+  ArrowUpFromDot, TextCursorInput, ChevronsLeft, ChevronsRight, FolderOpen,
 } from 'lucide-react';
 import { WayUpPanel, openWayUp } from './WayUpPanel';
 import { hasFixedPrintPart, isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
@@ -16,6 +16,7 @@ import type { RenderMode } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { clickToCarry, solidItem } from '../state/carry';
+import { startPlacing, useModelText } from '../state/modelText';
 import { useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
 import { RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
@@ -61,6 +62,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
     return roots.length === 1 && !isEffectivelyLocked(s.project, roots[0]!);
   });
   const tool = useApp((s) => s.tool);
+  const placing = useModelText((s) => s.placing);
   const renderMode = useApp((s) => s.renderMode);
   const detailOpen = useApp((s) => s.detailOpen);
   const any = editable < 1 && 'Select an object first';
@@ -78,6 +80,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
         <>
           {BASICS.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Pick up a ${s.word.toLowerCase()}, then click where it should go`} testId={`rb-${s.kind}`} onClick={(e) => { clickToCarry(e, solidItem(s.kind), () => void A.addPrimitive(s.kind)); done(); }} />)}
           <Tool icon={<Type />} word="Text" title="Add text: 3D letters or a text stamp" testId="rb-text" onClick={run(() => openPage('text'))} />
+          <Tool icon={<TextCursorInput />} word="Text on model" title="Text on model: raised or sunken letters on the surface of a part. Press this, then click the place" on={placing} testId="rb-text-on" onClick={run(startPlacing)} />
           <Tool icon={<PenTool />} word="Sketch" title="Draw a flat shape with exact sizes, then turn it into 3D" testId="tab-sketch" onClick={run(() => goToTab('sketch'))} />
         </>
       );
