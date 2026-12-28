@@ -43,7 +43,7 @@ import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, joinsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { undersideWith, withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, joinsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -638,6 +638,8 @@ export interface PlanItemData {
   name: string; kind: 'limb' | 'colour' | 'plane';
   /** Worth it: in the plan to begin with. */
   chosen: boolean;
+  /** It takes the underside along, mm2 (`undersideWith`). */
+  under?: number;
   /** Worth it, but left out so as not to make more parts than allowed. */
   limited?: boolean;
   /** What it takes, as kept with the model (`packChoice`). */
@@ -769,12 +771,12 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
  * along its triangles where that cannot be cut or leaves a part open. Null when it has no such way: then it is cut along its own edge as before.
  * `mayWait`: throws `WAITS` instead where only something that hangs on it is in the way, and `HELD` where something lies in front of it. When
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
- * something tiny that has no such way. `cleanup`: made as that one does.
+ * something tiny that has no such way. From cleanup 22 `HELD` is also for a cut that fails, while it may wait for all others. `cleanup`: made as that one does.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
   const { unseen, cutCrumbs: crumbs } = splitterDefaults, newest = lastTriesIn(cleanup), { join, ...asBefore } = splitterDefaults.pull, pull = joinsIn(cleanup) ? { ...asBefore, join } : newest ? asBefore : { ...asBefore, givesMm3: 0 };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
-  let waits = false, held = false;
+  let waits = false, held = false, fails = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
   // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
@@ -794,11 +796,13 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
       if (e.code === 'falls-apart') waits = loose[i] = true;
       if (e.code === 'held') held = true;
+      if (e.code === 'cut-failed') fails = true;
     }
   }
   if (mayWait === 'last') {
     if (tiny && !waits) throw new Error(STAYS);
-  } else if ((waits || held || tiny) && mayWait) throw new Error(waits ? WAITS : HELD);
+  // From cleanup 22 also where the straight cut fails: a glove under the hair comes off well once the hair is off, and cut before that it locks both.
+  } else if ((waits || held || tiny || (fails && mayWait === true && joinsIn(cleanup))) && mayWait) throw new Error(waits ? WAITS : HELD);
   return null;
 }
 /** The pieces of the rest that hang on nothing: large enough to count, and not the largest, which is the body. */
@@ -1724,7 +1728,7 @@ const api = {
       // By shape and colour together (owner, 2026-12-27), where the figure fits the printer as it stands.
       if (fine && D.shapeParts.on && fitsStanding(mesh.positions, plate)) {
         const rgbs = c.map((q) => q.rgb), figure = shapeFigure(mesh, Int32Array.from(beside), fine, rgbs, own, frontFromEyes(mesh, fine.parts.slice(1), total) ?? [0, -1, 0], D.shapeParts, D.manyColours);
-        shaped = { key, plan: { figure, mesh, shown, shownOf: () => (mesh === shown ? figure.of : Int32Array.from((on ??= liesOn(shown, mesh)), (t) => (t < 0 ? -1 : figure.of[t]!))), colours: rgbs, pack, connector: (q) => (smallOn(mesh, q) ? 'seat' : connectorFor(mesh, q)), sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() } };
+        shaped = { key, plan: { figure, mesh, shown, shownOf: () => (mesh === shown ? figure.of : Int32Array.from((on ??= liesOn(shown, mesh)), (t) => (t < 0 ? -1 : figure.of[t]!))), colours: rgbs, pack, connector: (q) => (smallOn(mesh, q) ? 'seat' : connectorFor(mesh, q)), under: (q) => undersideWith(mesh, q, { ...D.pull, pegGapMm: D.pegs.gapMm }, D.unseen, D.shapeParts.under), sizes: D.shapeParts, groove: D.manyColours.groove, many: D.manyColours, made: new Map(), pieces: new Map() } };
         const { items, levels } = planAt(shaped.plan, Math.min(figure.natural, most));
         return { ...planShape(shown, items.map((i) => i.object), PLAN_TINTS), items, levels, fits: true, straight: false };
       }

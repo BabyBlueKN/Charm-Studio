@@ -4,7 +4,7 @@
  * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
  * without the worker around them.
  */
-import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
 import { nameParts, type PartFacts } from './figure';
 
 const NONE = new Uint8Array();
@@ -35,6 +35,8 @@ export interface ShapePlanSizes {
   /** No seam in bare skin (owner, 2026-12-27): a patch of skin at the end of a sleeve, from `leastMm2` on, goes to the arm it lies beside when it is up to
    * `share` of its part and this much of its border, `border`, is skin that goes on there. What the line between two hands that touch is worth, `hands`: less than `natural`. */
   skin: { leastMm2: number; share: number; border: number; hands: number };
+  /** When the list says that a part takes the underside along (`undersideWith`). */
+  under: UndersideSizes;
   /** The line round a mouth may move so far, mm. */
   mouthMm: number;
   /** When one part is split further by hand, a line this sure is enough, 0 to 1, and each side needs only so much skin, mm2. */

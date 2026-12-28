@@ -17,18 +17,22 @@ export interface ShapePlan {
   colours: readonly Rgb[];
   pack: (on: Uint8Array) => string;
   connector: (on: Uint8Array) => 'plug' | 'bars' | 'peg' | 'seat';
+  /** How much skin that nobody sees it takes along, mm2 (`undersideWith`). */
+  under?: (on: Uint8Array) => number;
   sizes: ShapePlanSizes;
   groove: readonly [number, number];
   /** Of a plan by colour (`splitterDefaults.manyColours`). */
   many: Pick<ManyColourSizes, 'smallShare' | 'onShare'>;
   /** What was made of these pieces before, and of which pieces what was handed out is. */
-  made: Map<string, { object: string; suggested: 'plug' | 'bars' | 'peg' | 'seat' }>;
+  made: Map<string, { object: string; suggested: 'plug' | 'bars' | 'peg' | 'seat'; under?: number }>;
   pieces: Map<string, number[]>;
 }
 /** A part of the list as the app has it. `keep`: changed by hand, so it stays; `off`: not ticked. */
 export interface HadPart { object: string; keep: boolean; off: boolean }
 export interface ShapeItem {
   name: string; kind: 'colour'; chosen: true; why: 'natural'; object: string; rgb: Rgb; suggested: 'plug' | 'bars' | 'peg' | 'seat'; supportSavedMm3: 0; changesSaved: 0; gainMm3: 0;
+  /** It takes the underside along, mm2: that shows only from below. */
+  under?: number;
   /** It is this one of the list that was handed in, unchanged. */
   had?: number;
 }
@@ -48,7 +52,8 @@ function itemOf(plan: ShapePlan, part: ShapePart): ShapeItem {
   let made = plan.made.get(key);
   if (!made) {
     const on = skinOf(plan.figure, [...part.pieces, ...part.on]);
-    plan.made.set(key, (made = { object: plan.pack(on), suggested: part.small ? 'seat' : plan.connector(on) }));
+    const under = part.small ? 0 : plan.under?.(on) ?? 0;
+    plan.made.set(key, (made = { object: plan.pack(on), suggested: part.small ? 'seat' : plan.connector(on), ...(under && { under }) }));
     plan.pieces.set(made.object, part.pieces);
   }
   return { name: part.name, kind: 'colour', chosen: true, why: 'natural', ...made, rgb: [...(plan.colours[part.colour] ?? [200, 200, 200])] as Rgb, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 };

@@ -3075,6 +3075,7 @@ export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn' | 'fixed' | '
   if (i.limited) return 'Over the most parts';
   if (i.band) return 'Its own colour';
   if (!i.chosen) return 'Saves little';
+  if (i.under) return 'Takes the underside along';
   return i.changesSaved >= 1 ? `${Math.round(i.changesSaved)} fewer changes` : i.supportSavedMm3 >= 50 ? `${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support` : '';
 }
 export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam' | 'own'>): string {
@@ -3087,7 +3088,7 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam' |
   if (i.stand && i.stand.way[2] < 0 && i.chosen) return `One piece: the claws of this foot come off together, joined by a thin strip under the foot. It goes in from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
-  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
+  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}${i.under ? '. It takes the underside along, which shows only from below' : ''}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
   const flat = edgeWords(i) ?? flatWords(i);

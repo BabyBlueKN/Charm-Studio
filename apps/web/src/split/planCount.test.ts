@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
 import { toast } from '../state/app';
-import { canUnsplit, cutPlan, lockPlanItem, setPlanCount, setPlanGaps, setPlanItem, splitPlanItem, stepPlan, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { canUnsplit, cutPlan, lockPlanItem, planShort, planWhy, setPlanCount, setPlanGaps, setPlanItem, splitPlanItem, stepPlan, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
 import type { HadPart } from './shapeLevels';
 import type { PartData } from './worker';
 
@@ -79,6 +79,12 @@ it('a large piece that came loose and was not planned has a name and is told', a
   await cutPlan();
   expect(s().now.parts.map((p) => s().names[p.key]).sort()).toEqual(['Body', 'Loose piece', 'Part 0', 'Part 1', 'Part 2']);
   expect(vi.mocked(toast).mock.calls.at(-1)).toEqual([expect.stringContaining('A large piece that was not planned came loose: it is named “Loose piece”.'), 'warning', 10000]);
+});
+it('says of a hem that it takes the underside along, and of no other part', () => {
+  const [item] = plan().items as [PlanItem], hem = { ...item, under: 7400 };
+  expect(planShort(hem)).toBe('Takes the underside along');
+  expect(planWhy(hem)).toContain('It takes the underside along, which shows only from below');
+  expect(planShort(item) + planWhy(item)).not.toContain('underside');
 });
 it('says nothing of a crumb', async () => {
   alsoLoose = { 'Part 2': 20 };

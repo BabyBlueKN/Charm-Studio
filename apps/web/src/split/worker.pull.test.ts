@@ -61,6 +61,16 @@ it('a split kept with cleanup 16 is made again with the tries of then', async ()
   expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
 }, 120_000);
 
+it('waits for the others where its straight cut fails, as a glove under the hair, and only from cleanup 22', async () => {
+  calls.length = 0;
+  why = 'cut-failed';
+  await expect(cut(true)).rejects.toThrow(HELD);
+  expect(calls).toHaveLength(2);
+  // With nothing left to wait for it is cut as before, and so is a step kept from an older version.
+  expect((await cut(false)).parts.length).toBeGreaterThan(1);
+  expect((await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup: 18 }, false, undefined, 0, true)).parts.length).toBeGreaterThan(1);
+}, 120_000);
+
 it('has no such try where nothing came loose, nor while it may still wait', async () => {
   calls.length = 0;
   why = 'cut-failed';
