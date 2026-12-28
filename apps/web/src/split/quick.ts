@@ -4,7 +4,7 @@
  */
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
-import { askModel, shownObjects, useModel, type ModelPart, type ModelState, type PlanState, type Quick, type QuickPiece } from './model';
+import { askModel, shownOf, useModel, type ModelPart, type ModelState, type PlanMark, type PlanState, type Quick, type QuickPiece } from './model';
 import { BODY, partOfPiece } from './quickPieces';
 import { BODY_TINT, goFor, planTints, rgbOf } from './apart';
 import type { QuickData } from './worker';
@@ -52,29 +52,33 @@ function drop(): void {
   if (was) set((n) => ({ quick: null, ...(was.apart && n.apart === was.apart.now && { apart: was.apart.before }) }));
   if (get().phase === 'open') askModel((a) => a.planPiecesDone()).catch(() => undefined);
 }
-/** Whether pieces made for these areas are those of the plan as it is. */
-const fits = (masks: readonly string[], plan: PlanState): boolean => { const now = shownObjects(plan); return now.length === masks.length && now.every((o, i) => o === masks[i]); };
+const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+/** Whether pieces made for one plan are those of another: the same areas of the same parts. */
+const fits = (a: PlanMark, b: PlanMark): boolean => a.part === b.part && same(a.masks, b.masks) && same(a.order, b.order);
+/** What there is to show: the plan as it is, or what is being cut. */
+const wanted = (s: ModelState): PlanMark | null => { const plan = planOf(s); return plan ? shownOf(plan) : (s.splitting && s.cutSoFar?.shown) || null; };
 async function renew(): Promise<void> {
   const mine = turn;
   for (;;) {
     const s = get(), plan = s.plan;
     if (mine !== turn || !plan || plan.edit) return;
-    const objects = shownObjects(plan), ids = plan.items.map((i) => i.id), now = JSON.stringify([plan.part, objects.flatMap((o, i) => (o ? [ids[i], o] : []))]);
+    const mark = shownOf(plan), objects = mark.masks, ids = plan.items.map((i) => i.id), now = JSON.stringify([plan.part, objects.flatMap((o, i) => (o ? [ids[i], o] : []))]);
     if (now === sent || !objects.some(Boolean)) { if (!objects.some(Boolean) && s.quick) drop(); return; }
     const fresh = from !== plan.part || !sent, start = performance.now(), r = await askModel((a) => a.planPieces(plan.part, objects, ids, fresh));
-    if (mine !== turn || !planOf(get()) && !get().splitting) return;
+    if (mine !== turn || !wanted(get())) return;
     if (fresh) made = new Map();
     for (const p of r.pieces) made.set(p.key, p);
     for (const id of made.keys()) if (!r.ids.includes(id)) made.delete(id);
     from = plan.part;
-    sent = now;
     seconds = (performance.now() - start) / 1000;
     // The plan was changed while this was made: these pieces are not shown, the next round makes those of the plan as it is.
-    const then = get().plan;
-    if (then && !fits(objects, then)) continue;
+    // While it is cut there is no such round: then nothing is shown of it but what is cut.
+    const then = wanted(get());
+    if (!then || !fits(mark, then)) continue;
+    sent = now;
     set((n) => {
       const apart = n.quick ? n.quick.apart : n.apart ? undefined : { before: n.apart, now: splitterDefaults.planPieces.apart };
-      return { quick: { part: plan.part, pieces: placed([...made.values()]), masks: objects, colours: n.quick?.colours ?? true, order: ids.filter((_, i) => objects[i]), ...(apart && { apart }) }, ...(!n.quick && apart && { apart: apart.now }) };
+      return { quick: { ...mark, pieces: placed([...made.values()]), colours: n.quick?.colours ?? true, ...(apart && { apart }) }, ...(!n.quick && apart && { apart: apart.now }) };
     });
   }
 }
@@ -104,8 +108,8 @@ useModel.subscribe((s, was) => {
 
 /** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole,
  * nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. Nor
- * from the moment that the plan is changed until its new pieces are there: old ones are never shown for a new plan. */
-export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? s.plan.part === s.quick.part && fits(s.quick.masks, s.plan) : !!s.cutSoFar) ? s.quick : null);
+ * from the moment that the plan is changed until its new pieces are there: old ones are never shown for a new plan, nor while that is cut. */
+export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? fits(s.quick, shownOf(s.plan)) : !!s.cutSoFar && fits(s.quick, s.cutSoFar.shown)) ? s.quick : null);
 
 const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`), css = (c: readonly number[], faint: boolean): string => rgbOf(c.map((v) => Math.round(faint ? 0.3 * v + 0.7 * 215 : v)));
 /** The piece of the preview that something in the view is; undefined for anything else. */

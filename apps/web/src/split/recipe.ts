@@ -274,7 +274,19 @@ export type CutStep = (TouchStep | RejoinStep | StraightStep | ObjectStep | Base
    * in recipes from before 2026-12-21.
    */
   made?: number[];
+  /** After the last step of a plan that was cut: the number and the colour of each part there is then. Missing in recipes from before 2026-12-27, whose parts are numbered in the order they were made. */
+  looks?: PartLooks;
 };
+/** The numbers and colours of parts, by their names. `version`: how they are written, 1 since 2026-12-27. */
+export interface PartLooks { version: 1; parts: Record<string, { number: number; tint?: string }> }
+/** Numbers and colours as they were kept, or undefined when any of it cannot be understood: then the parts are numbered as they are made, as in older recipes. */
+function readLooks(raw: unknown): PartLooks | undefined {
+  const l = raw as PartLooks | null, rgb = /^rgb\(\d{1,3},\d{1,3},\d{1,3}\)$/;
+  if (l?.version !== 1 || !l.parts || typeof l.parts !== 'object' || Array.isArray(l.parts)) return undefined;
+  const all = Object.entries(l.parts);
+  if (!all.length || all.length > 10000 || !all.every(([, p]) => Number.isInteger(p?.number) && p.number > 0 && (p.tint === undefined || (typeof p.tint === 'string' && rgb.test(p.tint)))) || new Set(all.map(([, p]) => p.number)).size !== all.length) return undefined;
+  return { version: 1, parts: Object.fromEntries(all.map(([k, p]) => [k, { number: p.number, ...(p.tint && { tint: p.tint }) }])) };
+}
 /** The volumes of the parts a step made, as they are kept with it. */
 export const madeOf = (volumesMm3: readonly number[]): number[] => volumesMm3.map((v) => Math.round(v * 1e4) / 1e4);
 /** Whether a step made again gave the parts it gave when it was kept: as many, each of the same volume but for rounding. */
@@ -493,7 +505,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (r.checked !== undefined && r.checked !== 1) return null;
   // What a step made is only there to compare with: one that cannot be read is left out, as if the step had none, and the cuts stay.
   const sound = (made: unknown): boolean => Array.isArray(made) && made.length > 0 && made.length <= 10000 && made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
-  const plain = r.cuts.map((c) => {
+  const plain = r.cuts.map((kept) => {
+    const { looks: raw, ...bare } = kept, looks = readLooks(raw), c = ('looks' in kept ? { ...bare, ...(looks && { looks }) } : kept) as CutStep;
     if (!('made' in c) || sound(c.made)) return c;
     const { made: _bad, ...rest } = c;
     return rest as CutStep;

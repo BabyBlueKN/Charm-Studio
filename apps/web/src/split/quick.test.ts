@@ -9,7 +9,7 @@ import { planFix } from './planFixJob';
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.stubGlobal('window', { setTimeout, clearTimeout });
 const { placed, quickItems, quickShown } = await import('./quick');
-const { makeProject, partsToPrint, sheetInput, useModel } = await import('./model');
+const { makeProject, partsToPrint, sheetInput, shownOf, useModel } = await import('./model');
 
 const ball = connect(sphere(20, 40)), n = ball.indices.length / 3, mesh = { ...ball, source: Int32Array.from({ length: n }, (_, t) => t) };
 const high = (t: number): number => [0, 1, 2].reduce((s, k) => s + ball.positions[3 * ball.indices[3 * t + k]! + 2]! / 3, 0);
@@ -82,6 +82,19 @@ it('is not shown from the moment that the plan is another one', () => {
   expect(quickShown(useModel.getState())).toBeNull();
   useModel.setState(s, true);
 });
+it('while a plan is cut, only a preview of what is cut is shown', () => {
+  const s = useModel.getState(), item = (id: string, on: boolean) => ({ id, on, object: id }), plan = { part: '0', items: [item('a', true), item('b', false)], shown: null } as never;
+  const old = { part: '0', pieces: [], masks: ['a', 'b'], colours: true, order: ['a', 'b'] }, right = { ...old, masks: ['a', ''], order: ['a'] };
+  // “b” was unticked and “Cut it” pressed before the pieces without it were there.
+  useModel.setState({ quick: old, plan: null, splitting: 'on', cutSoFar: { ready: {}, of: 1, shown: shownOf(plan) } });
+  expect(quickShown(useModel.getState())).toBeNull();
+  useModel.setState({ quick: right });
+  expect(quickShown(useModel.getState())).toBe(right);
+  // The same areas under other parts are another plan.
+  useModel.setState({ quick: { ...right, order: ['b'] } });
+  expect(quickShown(useModel.getState())).toBeNull();
+  useModel.setState(s, true);
+});
 it('lays the pieces free of each other, also as seen from the front', () => {
   // Two eyes and a sleeve that come off the same way, one before the other.
   const box = (key: string, at: Vec3, half: number, out: Vec3 | null) => { const positions = new Float32Array([0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [0, 1, 2, 3, 4, 5, 6, 7, 8].map((j) => [i, j])).flatMap(([i, j]) => [-1, 1].flatMap((k) => [at[0] + half * (i! / 4 - 1), at[1] + half * k, at[2] + half * (j! / 4 - 1)]))); return { ...data(key, at.map((v) => v - half) as Vec3, at.map((v) => v + half) as Vec3, out), picture: { ...shape, positions } }; };
@@ -92,7 +105,7 @@ it('lays the pieces free of each other, also as seen from the front', () => {
   for (const [i, a] of seen.entries()) for (const b of seen.slice(i + 1)) expect(a.every((q) => b.every((o) => Math.hypot(q[0]! - o[0]!, q[1]! - o[1]!) > 0.5))).toBe(true);
 });
 it('gives way to the areas of the plan while a connector is chosen, as the model is faded then', () => {
-  const s = useModel.getState(), quick = { part: '0', pieces: [], masks: [] as string[], colours: true, order: ['a'] };
+  const s = useModel.getState(), quick = { part: '0', pieces: [], masks: [] as string[], colours: true, order: [] as string[] };
   useModel.setState({ quick, plan: { part: '0', items: [], shown: null } as never });
   expect(quickShown(useModel.getState())).toBe(quick);
   useModel.setState({ joinShown: { of: 0 } as never });
@@ -104,7 +117,7 @@ it('gives way to the areas of the plan while a connector is chosen, as the model
 it('puts the exact parts in the place of a piece once they are ready, and gives nothing of it away', async () => {
   const s = useModel.getState(), piece = (id: string) => ({ id, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [0, 0, id === 'a' ? 5 : 0] as Vec3 }), part = (key: string) => ({ key, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [9, 9, 9] as Vec3, number: 1 });
   const quick = { part: '0', pieces: [piece(BODY), piece('a'), piece('b')], masks: ['x', 'y'], colours: true, order: ['a', 'b'] };
-  useModel.setState({ quick, splitting: 'on', cutSoFar: { ready: { a: ['0.1'] }, of: 2 }, now: { parts: [part('0.1.2'), part('0.3')], cuts: [] } });
+  useModel.setState({ quick, splitting: 'on', cutSoFar: { ready: { a: ['0.1'] }, of: 2, shown: { part: '0', masks: ['x', 'y'], order: ['a', 'b'] } }, now: { parts: [part('0.1.2'), part('0.3')], cuts: [] } });
   const shown = quickShown(useModel.getState()), items = quickItems(useModel.getState(), shown!);
   expect(items.map((i) => i.id)).toEqual([`quick ${BODY}`, '0.1.2', 'quick b']);
   expect(items[1]!.way).toEqual([0, 0, 5]);
