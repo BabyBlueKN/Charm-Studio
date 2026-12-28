@@ -8,7 +8,7 @@ vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null> }));
 vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
 const { joinedNow, joinInks, joinSupport, setInks, splitJob, undoJoin, useInks } = await import('./inkChoice');
-const { useSplitPrinter } = await import('./plates');
+const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
@@ -90,5 +90,12 @@ it('takes a roll of another material for the contact of the support, and none th
   expect(splitJob(bambuCatalog, plan, { order: 'bare' })!.contact).toBeUndefined();
   setInks({ contact: roll(pla) });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })).toMatchObject({ filaments: [{ type: 'PLA' }, { type: 'PLA' }] });
+  // The second nozzle prints no part unless that was chosen for this printer, and never one of the tiny parts.
+  const only = (other: Parameters<typeof splitJob>[2] = {}) => splitJob(bambuCatalog, plan, { printerId: 'N6', ...other })!.contactOnly;
+  expect(only()).toBe(true);
+  chooseSecondNozzle('N6', true);
+  expect([only(), only({ nozzleMm: 0.2, contactOnly: true }), only({ printerId: 'N2S' })]).toEqual([undefined, true, true]);
+  chooseSecondNozzle('N6', false);
+  expect(only()).toBe(true);
   setInks({ contact: null, painted: null });
 });

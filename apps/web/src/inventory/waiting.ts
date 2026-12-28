@@ -54,7 +54,7 @@ export function takeJobs(there: Entries<Job>): void {
   keep(all);
 }
 
-/** What a saved file is called here: each printer's file of a figure waits by itself, and only the next one for that printer takes its place. */
+/** What a saved file is called here: each printer's file of a figure waits by itself, and only the next one for that printer takes its place. A second file for the same printer has more words after its id, and goes with the first. */
 export const jobId = (subject: string, part?: string): string => (part ? `${subject} ${part}` : subject);
 const short = (printer: string): string => printer.replace(/^Bambu Lab /, '');
 /** A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. */
@@ -62,6 +62,7 @@ export function noteJob({ subject, printer, name, about, uses }: MadeJob, side?:
   const more = printer ? short(printer.name) : side, item = jobOf({ id: jobId(subject, printer?.id ?? side), name: more ? `${name.slice(0, NAME_MAX - more.length - 2)}, ${more}` : name, about, uses: [...uses] });
   if (!item) return;
   change((all) => {
+    if (printer) for (const e of [...all.values()]) if (e.item && e.key.startsWith(`${item.id} `)) all.set(e.key, { key: e.key, at: later(e.at), item: null });
     if (!printer) for (const e of [...all.values()]) if (e.item && e.key !== item.id && (side ? e.key === subject : e.key.startsWith(`${subject} `))) all.set(e.key, { key: e.key, at: later(e.at), item: null });
     all.set(item.id, { key: item.id, at: later(all.get(item.id)?.at), item });
   });
@@ -83,7 +84,7 @@ export const keyOfSpool = (k: Known): string => `${k.productId}\n${k.colour}`;
 /** What is about to be saved: a design, whose files stand in for each other, or a figure for these printers. */
 export interface Saving { subject: string; printers?: readonly string[] | undefined }
 /** Whether a waiting print goes when that is saved: of a figure only the one for the same printer, never one that names none. */
-const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p)) : id === subject || id.startsWith(`${subject} `));
+const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p) || id.startsWith(`${jobId(subject, p)} `)) : id === subject || id.startsWith(`${subject} `));
 /** What each filament is planned for, g. `but`: what a new file would be saved as, see `replaced`. `most`: what estimates could really come to. */
 export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null = null, most = false): Map<string, number> {
   const out = new Map<string, number>();

@@ -27,6 +27,12 @@ export function fileRinse(rinse: FileRules['rinse'], plates: readonly number[]):
   return kept.length ? { all: false, kept: true, why: `On, as in the file. ${both(kept.flatMap((r) => r.types))}, and a mix of them makes a part weak.${off ? ` ${off.why}.` : ''}` } : off;
 }
 
+/** The number of the contact filament in the file a plate belongs to, and whether the second nozzle prints it there; null: not on this plate. `given`: of each filament of that file its number in the job; `extra`: that of the contact. */
+export function contactOn(plate: { uses?: readonly number[] | undefined; outside?: number | null | undefined } | undefined, given: readonly number[], extra: number): { n: number; outside: boolean } | null {
+  const n = given.indexOf(extra) + 1;
+  return n && plate?.uses?.includes(n) ? { n, outside: plate.outside === n } : null;
+}
+
 /** `changes`: to it and away from it. `grams`: thrown away for it; on a plate of one other filament the prime tower is there for it alone. `minutes`: null where nothing is loaded for it. */
 export interface ContactCost { changes: number; grams: number; minutes: number | null }
 /** What it took on a plate, from the sliced layers. `n`: its number in the file; `outside`: the second nozzle prints it. Null: there is none on this plate. */

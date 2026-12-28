@@ -268,6 +268,65 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await expect(id(page, 'goes-where')).toHaveCount(1);
 });
 
+test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to the second nozzle', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('60');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  // 10 mm and 50 mm long.
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-cut-flat').click();
+  await id(page, 'model-cut-at').fill('10');
+  await id(page, 'model-cut-at').press('Enter');
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N6');
+  await laid(page);
+  // Also where the second nozzle may print parts.
+  await id(page, 'second-nozzle').selectOption('parts');
+  await laid(page);
+  const files = async (count: number) => {
+    const all: Download[] = [], on = (d: Download) => void all.push(d);
+    page.on('download', on);
+    await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+    await id(page, 'print-save').click();
+    await expect.poll(() => all.length, { timeout: 120_000 }).toBe(count);
+    page.off('download', on);
+    return Promise.all(all.map(async (d) => { const z = unzipSync(readFileSync((await d.path())!)), cfg = strFromU8(z['Metadata/model_settings.config']!), project = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }; return { name: d.suggestedFilename(), printer: project.printer_settings_id, parts: cfg.split('<object ').length - 1, maps: [...cfg.matchAll(/filament_maps" value="([^"]+)"/g)].map((m) => m[1]!) }; }));
+  };
+  const whole = await files(1);
+  await id(page, 'tiny-on').check();
+  await expect(id(page, 'tiny-side')).toHaveCount(2, { timeout: 120_000 });
+  await laid(page);
+  await expect(id(page, 'print-save')).toHaveText('Save both files');
+  await expect(id(page, 'print-plate').last()).toContainText('0.2 mm nozzle');
+  await shot(id(page, 'tiny-file'), 'tiny-file');
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  const both = await files(2);
+  expect(both.map((f) => f.printer)).toEqual(['Bambu Lab X2D 0.4 nozzle', 'Bambu Lab X2D 0.2 nozzle']);
+  expect(both.map((f) => f.parts)).toEqual([1, 1]);
+  expect(whole[0]!.parts).toBe(2);
+  expect(both[0]!.name).not.toBe(both[1]!.name);
+  for (const m of both[1]!.maps) expect(m).not.toContain('2');
+  // Both wait, each by its own name.
+  await expect(id(page, 'wait-one')).toHaveCount(2);
+  await expect(id(page, 'wait-one').filter({ hasText: 'X2D, 0.2 mm nozzle' })).toHaveCount(1);
+  // One or the other: over two printers they are not split by size.
+  await id(page, 'two-on').check();
+  await expect(id(page, 'tiny-on')).not.toBeChecked();
+  await id(page, 'two-on').uncheck();
+  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
+});
+
 for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-dark', 1440, 900, true], ['768', 768, 1024, false], ['768-dark', 768, 1024, true]] as const) test(`the whole panel, ${name}`, async ({ page }) => {
   test.setTimeout(400_000);
   await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), dark ? 'dark' : 'light');

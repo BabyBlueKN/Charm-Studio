@@ -83,6 +83,15 @@ describe('saved prints that wait', () => {
     expect(printed('model a')).toMatchObject({ grams: 7 });
     expect(waits()).toEqual({ 'Bunny, A1': 35 });
   });
+  it('the tiny parts wait beside the rest for the same printer, and a file of all parts takes the place of both', () => {
+    const N6 = { id: 'N6', name: 'Bambu Lab X2D' }, tiny = { id: 'N6 0.2 mm nozzle', name: 'Bambu Lab X2D, 0.2 mm nozzle' }, saveFor = (printer: { id: string; name: string }, grams: number) => noteJob({ subject: 'model a', printer, name: 'Bunny', about: true, uses: [{ of: of(one), grams }] });
+    const waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.item.name, j.item.uses[0]!.grams])), planned = (printers: string[]) => [...plannedFor(useWaiting.getState().jobs, bambuCatalog, { subject: 'model a', printers }).values()];
+    for (const _ of [1, 2]) { saveFor(N6, 50); saveFor(tiny, 3); }
+    expect(waits()).toEqual({ 'Bunny, X2D': 50, 'Bunny, X2D, 0.2 mm nozzle': 3 });
+    expect([planned(['N6']), planned(['N2S'])]).toEqual([[], [53]]);
+    saveFor(N6, 54);
+    expect(waits()).toEqual({ 'Bunny, X2D': 54 });
+  });
   it('says what is not on the list, and takes nothing off for it', () => {
     const other = { ...of(one), productId: null, name: 'PLA Elsewhere' };
     save('design a', [{ of: other, grams: 12 }]);

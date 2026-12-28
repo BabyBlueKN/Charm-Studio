@@ -50,7 +50,7 @@ function One({ job: { item }, here }: { job: Waiting; /** On the page of the des
 export function WaitingHere({ subject }: { subject: string }) {
   const all = useWaiting((s) => s.jobs), cat = usePrinting((s) => s.catalog), jobs = all.filter((j) => j.key === subject || j.key.startsWith(`${subject} `));
   /** The side of a design, or the printer. */
-  const which = (part: string): string => (cat && printerById(cat, part)?.name.replace(/^Bambu Lab /, '')) || part;
+  const which = (part: string): string => { const [id = '', ...more] = part.split(' '), name = cat && printerById(cat, id)?.name.replace(/^Bambu Lab /, ''); return name ? [name, ...(more.length ? [more.join(' ')] : [])].join(', ') : part; };
   return (
     <div className="waiting here" data-testid="waiting-here">
       <Done />

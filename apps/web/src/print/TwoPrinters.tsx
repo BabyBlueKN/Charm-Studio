@@ -62,7 +62,7 @@ export interface Sharing {
 /** `lookKey`: the parts as the export worker holds them, in the order of `parts`; `stamp`: what tells one state of all choices from another. */
 export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, places, printers, nozzleMm }: { /** The nozzle that is chosen. */ nozzleMm: number; catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
   const s = useShare(), usual = PAIR.find((p) => p !== printer)!, other = s.other && s.other !== printer ? s.other : usual, mine = s.subject === subject, moved = mine ? s.moved : NONE, fine = s.fine && mine && !!catalog && canFine(catalog, printer, parts, nozzleMm), on = ((s.on && mine && parts.length > 1) || fine) && !!catalog && !!plan && !!printer, pair = [printer ?? '', fine ? printer ?? '' : other] as const;
-  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const }) });
+  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, contactOnly: true as const }) });
   const [known, setKnown] = useState<Known | null>(null), [side, setSide] = useState<Side | null>(null), [problem, setProblem] = useState<{ of: string; says: string } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const state = useMemo(() => String(++states), [...stamp, printer, other, fine, lookKey, catalog]), label = (k: number): string => fine ? `${k ? tinyFileDefaults.nozzleMm : nozzleMm} mm nozzle` : (printers.find((p) => p.id === pair[k])?.name ?? 'Printer').replace(/^Bambu Lab /, ''), keys = parts.map((p) => p.key);
@@ -118,7 +118,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
     choose: ({ on: to, fine: small, other: next, moved: m }) => { if (to || small) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {} }), ...(to !== undefined && { on: to, fine: false }), ...(small !== undefined && { fine: small, on: false }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
     of: [shareOf, now], sides: wanted.map((k) => ({ name: label(k), plates: shown?.plates.flatMap((p) => (p.key.startsWith(`${k} `) ? [p.key] : [])) ?? [] })),
-    make: () => makeShares(catalog!, plan!, wanted.map((k) => ({ ...onSide(k), only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k) } }))),
+    make: () => makeShares(catalog!, plan!, wanted.map((k) => ({ ...onSide(k), only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k), ...(fine && k === 1 && { beside: true as const }) } }))),
   };
 }
 
