@@ -11,8 +11,11 @@ const ONE = 16;
 /** Less of the surface than this is a speck, not a colour. */
 const SPECK = 0.0005;
 
+/** What is white: at least this light, with at most `grey` colour in it (CIELAB). It never becomes one with what has more than `coloured`: white gloves are not pale blue. */
+export interface Whites { light: number; grey: number; coloured: number }
+
 /** `rgb`: three values per triangle. The colour that covers most comes first. `most`: the smallest ones join the one that looks nearest. */
-export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE): Palette {
+export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE, whites: Whites | null = null): Palette {
   const lab = labOf(rgb), n = rgb.length / 3, bin = new Map<number, number>(), binOf = new Uint32Array(n), w: number[] = [], sum: number[][] = [];
   let all = 0;
   for (let t = 0; t < n; t++) {
@@ -34,13 +37,15 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
   // The largest first: each joins the nearest there is, or starts a colour of its own.
   const groups: { w: number; sum: number[] }[] = [], home = new Uint16Array(w.length);
   const far = (a: { w: number; sum: number[] }, b: { w: number; sum: number[] }): number => Math.hypot(0.5 * (a.sum[0]! / a.w - b.sum[0]! / b.w), a.sum[1]! / a.w - b.sum[1]! / b.w, a.sum[2]! / a.w - b.sum[2]! / b.w);
+  const strong = (g: { w: number; sum: number[] }): number => Math.hypot(g.sum[1]!, g.sum[2]!) / g.w, white = (g: { w: number; sum: number[] }): boolean => !!whites && g.sum[0]! / g.w >= whites.light && strong(g) <= whites.grey;
+  const apart = (a: { w: number; sum: number[] }, b: { w: number; sum: number[] }): boolean => !!whites && ((white(a) && strong(b) > whites.coloured) || (white(b) && strong(a) > whites.coloured));
   const nearest = (a: { w: number; sum: number[] }, list: readonly number[]): number => list.reduce((m, g) => (m < 0 || far(a, groups[g]!) < far(a, groups[m]!) ? g : m), -1);
   const join = (g: number, b: { w: number; sum: number[] }): void => {
     groups[g]!.w += b.w;
     b.sum.forEach((v, k) => { groups[g]!.sum[k]! += v; });
   };
   for (const b of w.map((_, i) => i).filter((i) => w[i]! > 0).sort((i, j) => w[j]! - w[i]! || i - j)) {
-    const me = { w: w[b]!, sum: sum[b]! }, g = nearest(me, groups.map((_, i) => i));
+    const me = { w: w[b]!, sum: sum[b]! }, g = nearest(me, groups.flatMap((o, i) => (apart(me, o) ? [] : [i])));
     if (g >= 0 && far(me, groups[g]!) < one) join(home[b] = g, me);
     else {
       home[b] = groups.length;

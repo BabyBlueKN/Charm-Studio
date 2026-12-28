@@ -358,7 +358,7 @@ async function paletteNow(most: number): Promise<Palette | null> {
   if (!rgb || !placed) return null;
   if (palettes?.of !== placed) palettes = { of: placed as Mesh, by: new Map() };
   let p = palettes.by.get(most);
-  if (!p) palettes.by.set(most, (p = paletteOf(placed, rgb, most)));
+  if (!p) palettes.by.set(most, (p = paletteOf(placed, rgb, most, undefined, splitterDefaults.filaments.paint.whites)));
   return p;
 }
 /** What was put on a part by hand (`paintWork.ts`). */
@@ -1372,7 +1372,7 @@ const api = {
     }
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) return null;
-    const p = paletteOf(placed, rgb, most), of = keys.map((k) => { const m = part(k); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
+    const p = (await paletteNow(most))!, of = keys.map((k) => { const m = part(k); return coloursOfPart(m, (t) => Math.max(m.source[t]!, likeOf(m.source[t]!)), p); });
     return p.colours.map((c, i) => ({ hex: hexOf(c.rgb), share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
       // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
       .filter((ink) => Object.values(ink.parts).some((v) => v > splitterDefaults.heal.goneShare));
