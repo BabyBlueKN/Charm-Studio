@@ -173,8 +173,8 @@ describe('a step that is meant to change the shape', () => {
     const { positions: p, indices: x } = postMesh, far = (t: number): number => Math.hypot(...[0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3 - [12, 0, 60][k]!));
     let triangle = 0;
     for (let t = 1; t < x.length / 3; t++) if (far(t) < far(triangle)) triangle = t;
-    const r = await api.smooth('0', [{ triangle, radiusMm: 3 }], false), measured = furthestFrom(skinOf(r.part), postMesh, undefined, 0.15);
-    told.push(`smooth the rim over 3 mm: said ${r.movedMm.toFixed(3)} mm, measured all over the new skin ${measured.toFixed(3)} mm; ${r.addedMm3.toFixed(2)} mm3 added`);
+    const r = await api.smooth('0', [{ triangle, radiusMm: 3 }], false), skin = skinOf(r.part), measured = Math.max(furthestFrom(skin, postMesh, undefined, 0.15), furthestFrom(postMesh, skin, undefined, 0.15)); // what came and what went
+    told.push(`smooth the rim over 3 mm: said ${r.movedMm.toFixed(3)} mm, measured all over the old and the new skin ${measured.toFixed(3)} mm; ${r.addedMm3.toFixed(2)} mm3 added`);
     expect(r.movedMm).toBeGreaterThan(0.05);
     expect(Math.abs(r.movedMm - measured)).toBeLessThan(0.05);
     // Away from the place nothing moved.

@@ -11,7 +11,7 @@ import { openInventory } from '../inventory/open';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
-import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
+import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid, usedInks } from './inkChoice';
 import { noSupportNow, partNamed, useModel } from './model';
 import { ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
@@ -126,7 +126,7 @@ export function FilamentSection() {
               <ul className="buy-list" data-testid="buy-list">{buy.map((b) => <li key={spoolName(b)}>{spoolName(b)}</li>)}</ul>
             </>
           )}
-          {catalog && all && all.length > left.length && <ProjectSave catalog={catalog} plan={all} left={left} inks={inks!} of={found!.of} />}
+          {catalog && all && usedInks(all, left) > 0 && <ProjectSave catalog={catalog} plan={all} left={left} inks={inks!} of={found!.of} />}
         </>
       )}
     </Section>

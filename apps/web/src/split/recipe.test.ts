@@ -77,6 +77,11 @@ it('reads back a part made whole', () => {
   const loop = { eye: [0, -100, 5], ways: [[0, 1, 0], [0.1, 1, 0], [0.1, 1, 0.1]] }, drawn = { spots: [], area: loop, keepColours: false }, found = { spots: [], triangles: [0, 7, 9], keepColours: true };
   expect((smoothed(drawn) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: drawn });
   expect((smoothed(found) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: found });
+  // With the limit it was made with; the same step without one is from before there was any, and is made again so.
+  const even = { times: 3.5, overMm: 0.1, mostMm: 0.6 };
+  expect((smoothed({ ...found, even }) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: { ...found, even } });
+  for (const bad of [null, 1, {}, { ...even, times: -1 }, { ...even, mostMm: '1' }]) expect(smoothed({ ...found, even: bad })).toBeNull();
+  expect(smoothed({ ...drawn, even })).toBeNull();
   // A wide loop drawn close, one way of it far out to the side (looking forward only 0.038 of it): the geometry takes it, and so is it read back.
   const wide = { spots: [], area: { eye: [0, -10, 0], ways: [[-0.9993, 0.038, 0], [0, 1, 0.1], [0.9993, 0.038, 0], [0, 1, -0.1]] }, keepColours: true };
   expect(smoothed(wide)).not.toBeNull();
