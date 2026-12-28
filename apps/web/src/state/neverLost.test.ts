@@ -699,7 +699,12 @@ describe('any order of steps', () => {
         if (a === b) return;
         // The original still has it: what a copy of its tab does gives nothing up.
         if (theirs) add(copied, a, w);
-        else if (a) { remade.get(a)?.delete(w.session); if (!remade.get(a)?.size) { needed.delete(a); given.add(a); } }
+        else if (a) {
+          const by = remade.get(a);
+          by?.delete(w.session);
+          // Still wanted where it was made again and is open.
+          if (!wins.some((x) => x !== w && by?.has(x.session) && inTabs(x).includes(a))) { needed.delete(a); given.add(a); }
+        }
         // Back at a state from before by Undo: it counts again until this window goes on from it.
         if (b) { if (given.delete(b)) add(remade, b, w); if (a) from.set(b, (from.get(b) ?? new Set()).add(a)); } else if (a) spared(a); // an emptied design stays in My designs
         look(w);
