@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coatWhole, packCoats, type Palette, type TriMesh } from '@charm-studio/mesh';
 import type { FilamentCoat } from './handPaint';
-import { areaAt, coatsOfPart, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
+import { areaAt, coatsOfPart, coatsOnto, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
 
 const red: FilamentCoat = { productId: 'p', colour: 'Red', hex: '#cc0000' }, blue: FilamentCoat = { productId: 'p', colour: 'Blue', hex: '#0000cc' };
 /** A strip of 40 squares of 2 mm, two triangles each: the left half has the first colour, the right half the second. */
@@ -52,5 +52,26 @@ describe('painting by hand', () => {
   it('counts how much of a part each colour and each filament has', () => {
     const { shares } = sharesOf(strip(), palette, { of: some((t) => t < 20), to: placesOf([blue], [{ id: 'x', spool: red }, { id: 'y', spool: blue }]) }, 2);
     expect(shares.map((v) => Math.round(100 * v))).toEqual([25, 50, 0, 25]);
+  });
+});
+describe('paint on parts that were cut again', () => {
+  /** One triangle of 12 mm, cut across `at` mm from its left corner: the left tip and the rest, which is two triangles. */
+  const halves = (at: number): (TriMesh & { source: Int32Array })[] => { const y = (12 - at) / 2; return [
+    { positions: Float32Array.from([0, 0, 0, at, 0, 0, at, at / 2, 0]), indices: Uint32Array.from([0, 1, 2]), source: Int32Array.of(0) },
+    { positions: Float32Array.from([at, 0, 0, 12, 0, 0, 12, 6, 0, at, 6 - y, 0]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), source: Int32Array.of(0, 0) },
+  ]; };
+  const names = (p: ReturnType<typeof coatsOnto>): string[][] => p.map((h) => h.coats.map((c) => c.colour));
+  it('has on each side of the cut what was there, though it was one triangle in between', () => {
+    let parts = halves(4), paint = [coatWhole(1, red), coatWhole(2, blue)] as ReturnType<typeof coatsOnto>;
+    for (const at of [4.5, 5, 4]) {
+      const next = halves(at), was = parts, on = paint;
+      paint = coatsOnto(next, was.map((mesh, i) => ({ mesh, coated: coatsOfPart(mesh, [{ key: 'a', paint: on[i]! }], () => mesh) })));
+      parts = next;
+      expect(names(paint)).toEqual([['Red'], ['Blue']]);
+    }
+  });
+  it('leaves what had no paint without, also beside the face of a cut', () => {
+    const [tip, rest] = halves(4) as [TriMesh & { source: Int32Array }, TriMesh & { source: Int32Array }];
+    expect(names(coatsOnto([tip, rest], [{ mesh: tip, coated: coatsOfPart(tip, [{ key: 'a', paint: coatWhole(1, red) }], () => tip) }, { mesh: rest, coated: null }]))).toEqual([['Red'], []]);
   });
 });

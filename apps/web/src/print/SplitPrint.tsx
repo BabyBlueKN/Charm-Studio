@@ -105,7 +105,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const whereOf = (is: readonly number[], parts = now.parts.filter((q) => is.some((i) => (found!.inks![i]!.parts[q.key] ?? 0) >= 0.005)).sort((a, b) => is.reduce((n, i) => n + (found!.inks![i]!.parts[b.key] ?? 0) - (found!.inks![i]!.parts[a.key] ?? 0), 0))): string =>
     many < 2 ? (is.length > 1 ? `${is.length} colours` : isHandInk(plan![is[0]!]!.hex) ? 'Painted by hand' : `Colour ${is[0]! + 1}`) : !parts.length ? 'Small spots' : parts.length > 2 ? `${partNamed(s, parts[0]!)} and ${parts.length - 1} more` : parts.map((q) => partNamed(s, q)).join(' and ');
   const lines = useMemo((): (ColourLine & { at: number })[] => (plan && found?.inks ? plan.flatMap((p, i): (ColourLine & { at: number })[] => {
-    const main = many > 1 && !painted ? mainInks(found.inks!, plan, now.parts) : null, best = spoolFor(p), out = left.includes(p.hex);
+    const main = many > 1 && !painted ? mainInks(found.inks!, plan, now.parts, left) : null, best = spoolFor(p), out = left.includes(p.hex);
     // With one colour for each part the others are not printed: only what counts is asked.
     const on = main ? now.parts.filter((q) => main.get(q.key) === i) : undefined;
     if (on && !on.length && !out) return [];
@@ -192,7 +192,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name, model = catalog && printer ? printerById(catalog, printer) : undefined;
   const products = rows.flatMap(([c]) => (c?.now?.productId && !left.includes(c.key) ? [c.now.productId] : []));
   // Pegs and pins that stand up while they are printed, by the filament that their part has most of.
-  const mains = plan && found?.inks ? mainInks(found.inks, plan, now.parts) : null, standing = jointWays(s).flatMap((j) => { const p = j.stands && j.kind !== 'taper' ? plan?.[mains?.get(j.on) ?? -1] : undefined, id = (p?.has ? p.own : p?.buy[0])?.spool.productId; return id ? [id] : []; });
+  const mains = plan && found?.inks ? mainInks(found.inks, plan, now.parts, left) : null, standing = jointWays(s).flatMap((j) => { const p = j.stands && j.kind !== 'taper' ? plan?.[mains?.get(j.on) ?? -1] : undefined, id = (p?.has ? p.own : p?.buy[0])?.spool.productId; return id ? [id] : []; });
   const on: PrintsOn | null = model ? { modelId: model.id, nozzleMm: way.nozzleMm, bedType: way.bedType ?? model.bedTypes.default } : null;
   const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
   return (
@@ -211,7 +211,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <ul className="print-colour-list">
           {rows.map((all) => {
             if (all.length < 2) return colourRow(all[0]!, false);
-            const main = all.find((c) => c.now) ?? all[0]!, key = `all ${to?.to[main.at]}`, own = painted || many < 2 ? undefined : now.parts.filter((q) => all.some((c) => mainInks(found!.inks!, plan!, now.parts).get(q.key) === c.at));
+            const main = all.find((c) => c.now) ?? all[0]!, key = `all ${to?.to[main.at]}`, own = painted || many < 2 ? undefined : now.parts.filter((q) => all.some((c) => mainInks(found!.inks!, plan!, now.parts, left).get(q.key) === c.at));
             return (
               <ColourGroup key={key} line={{ ...main, where: whereOf(all.map((c) => c.at), own), dots: all.map((c) => c.key.slice(0, 7)) }} says={`${all.length} colours`} open={open === key} disabled={fixed} onOpen={() => setOpen(open === key ? null : key)} onPick={(spool) => give(all.map((c) => c.key), spool)}>
                 {all.map((c) => colourRow(c, true))}

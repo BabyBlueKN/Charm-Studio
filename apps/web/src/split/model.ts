@@ -20,7 +20,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { touchSizes, type FreeStep, type TouchStep } from './recipe';
-import { handNow, isBare, NO_PAINT, tidyPaint, type HandNow, type Paint } from './handPaint';
+import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
@@ -3945,7 +3945,7 @@ export async function recutPlan(): Promise<void> {
   /** A part that is locked and would be cut again, whatever the reason. */
   const lockedIn = (l: (i: PlanItem) => boolean): string | null => { const i = fixed.items.find((q) => q.on && q.locked && cut.steps.some((c) => c.id === q.id) && l(q)); return i ? i.name || 'A part' : null; }, says = (name: string): string => `“${name}” is locked, and this cannot be cut without cutting it again. Unlock it, or take the correction beside it back.`;
   /** The whole plan anew, when the parts that stay cannot be kept apart from the others. */
-  let all = false, from = part, stays: PlanCutStep[] = [], first: PlanCutStep | undefined, made: PlanCut | null = null;
+  let all = false, again: readonly string[] = [], from = part, stays: PlanCutStep[] = [], first: PlanCutStep | undefined, made: PlanCut | null = null;
   recutting = me;
   try {
     const held = fixed.items.filter((i) => i.locked && cut.steps.some((c) => c.id === i.id)), sealed = held.length ? await finishedNow(now) : null;
@@ -3959,6 +3959,9 @@ export async function recutPlan(): Promise<void> {
       const start = first, root = all || cut.again ? part : start.at, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
       const parts = now.parts.filter((p) => under(p.key, root) && !stays.some((s) => off(s, p.key))), mine = parts.map((p) => p.key), leaf = largest(parts.filter((p) => !cut.steps.some((s) => off(s, p.key)))) ?? largest(parts);
       if (!leaf) return back('There is nothing left to cut this from.');
+      const coats = new Set(mine.flatMap((k) => (hand[k] ?? []).slice(0, 1).flatMap((h) => h.paint.coats.map(spoolId))));
+      if (coats.size > MOST_COATS) return back(`More than ${MOST_COATS} filaments are painted on what would be cut again, and one part cannot hold so many. Use fewer there first.`);
+      again = mine;
       const gaps = stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(start) && under(s.at, root))).map((s) => [s.at, ...s.left]);
       cutting = me;
       set({ busy: 'Joining what is cut again…' });
@@ -3967,12 +3970,6 @@ export async function recutPlan(): Promise<void> {
         if (me !== session) return;
         done(leaf);
         from = `${leaf}.1`;
-        // What was painted on each of them goes on with what is made of them again. What was there before stays for Undo.
-        if (mine.some((k) => hand[k])) {
-          const joined = from, paint = await ask((a) => a.handJoined(joined, mine, hand));
-          if (me !== session) return;
-          if (paint) set((n) => ({ paint: { ...n.paint, hand: { ...n.paint.hand, [joined]: paint } } }));
-        }
         break;
       } catch (e) {
         if (me !== session) return;
@@ -4000,6 +3997,14 @@ export async function recutPlan(): Promise<void> {
       if (me !== session) return;
       const lost = made ? wanted.filter((i) => !made!.steps.some((s) => s.id === i.id)).map((i) => i.name || 'a part') : [];
       if (!made || made.stopped || lost.length) return back(made?.stopped ? 'Stopped.' : lost.length ? `Changed like that, this could not be cut off: ${lost.join(', ')}.` : (get().problem ?? 'It could not be cut again.'));
+    }
+    // What was painted on them goes straight onto the parts that were made of them, also where that is nothing. What was there before stays for Undo.
+    if (again.some((k) => hand[k])) {
+      const old = new Set(now.parts.map((p) => p.key)), fresh = get().now.parts.map((p) => p.key).filter((k) => !old.has(k));
+      set({ busy: 'Putting the paint back on…' });
+      const paint = await ask((a) => a.handOnto(fresh, [...again], hand));
+      if (me !== session) return;
+      set((n) => ({ busy: null, paint: tidyPaint({ ...n.paint, hand: { ...n.paint.hand, ...Object.fromEntries(fresh.map((k, i) => [k, paint[i]!])) } }) }));
     }
     rename();
     const steps = [...stays, ...(made?.steps ?? [])];

@@ -135,19 +135,24 @@ export function PaintPanel() {
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });
   const missing = way.from === 'mine' ? on.filter((p) => !p.has).length : 0, failed = found?.failed !== undefined, waiting = failed ? `The colours could not be read. ${found!.failed}`.trim() : !plan ? (catalogError ?? (found && !found.inks?.length ? 'This file has no colours.' : null) ?? (vendors === 'loading' ? 'Loading the filaments…' : 'Looking at the colours…')) : null;
   const where = (ink: Ink): string | null => { if (many < 2) return null; const at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005); return at.length === 1 ? partNamed(s, at[0]!) : at.length ? `${at.length} parts` : null; };
+  // Strokes go onto the model with the filaments as they were when they were made: what is chosen here waits for them.
+  const waits = h.waiting > 0 || h.ending;
   const done = (): void => { back = true; if (waiting) closePaint(); else void finishPaint(); };
   return (
     <div className="paint-panel" ref={title} tabIndex={-1} role="region" aria-label="Paint with filaments" data-testid="paint-panel">
       <Section kind="colour" icon={SwatchBook} title="Paint with filaments" id="model-paint" force help={helpLines('Every colour of the model gets the filament that looks most like it. Click a row for others.', 'Colours on a screen differ a little from plastic, and a colour may be sold out.', 'Painting never changes the shape. It stays with your design, also when you split the model later.')}>
+        <fieldset className="paint-waits" disabled={waits}>
         <Either label="Which filaments" value={way.from} testId="paint-from" onChoose={(from) => change({ from })} of={[{ value: 'all', name: 'All filaments' }, { value: 'mine', name: 'My filaments' }]} />
         <div className="paint-ways">
           <label className="check"><input type="checkbox" checked={way.bambu} data-testid="paint-bambu" onChange={(e) => change({ bambu: e.target.checked })} /> Prefer Bambu</label>
           {way.from === 'mine' && <label className="check"><input type="checkbox" checked={way.auto} data-testid="paint-match" onChange={(e) => change({ auto: e.target.checked })} /> Match automatically</label>}
         </div>
+        </fieldset>
         {way.from === 'mine' && !owned.length && <div className="simple-line"><p className="hint" data-testid="paint-none">No filaments on your list yet.</p><button type="button" className="btn" onClick={openInventory}>Add filaments</button></div>}
         {vendors === 'failed' && <p className="hint">The other brands did not load, so only Bambu is shown. Reload the page to try again.</p>}
         {waiting ? <p className="hint" role="status" data-testid="paint-waiting">{waiting} {failed && <button type="button" className="link-btn" data-testid="paint-try" onClick={() => useInks.setState({ found: null })}>Try again</button>}</p> : (
           <>
+            <fieldset className="paint-waits" disabled={waits}>
             {!paint.on && <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !on.length} data-testid="paint-go" onClick={() => setPaint({ ...paint, way, on: true })}><PaintBucket aria-hidden /> Paint with these filaments</button>}
             {many > 1 && <Either label="Colours on each part" value={painted ? 'painted' : 'plain'} testId="paint-parts" onChoose={(v) => setInks({ painted: v === 'painted' })} of={[{ value: 'plain', name: 'One for each part' }, { value: 'painted', name: 'Like the model' }]} />}
             <NeedsOf of={needs}>
@@ -157,16 +162,18 @@ export function PaintPanel() {
             </NeedsOf>
             {same.length > 0 && <p className="hint" data-testid="paint-same">{same.join(', ')}. The difference between them is gone in print.</p>}
             <div className="place-line" data-testid="paint-count">
-              {h.making || h.ending ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>}
+              {h.making || waits ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>}
               {join && <button type="button" className="btn" title={`Prints ${shortSpool(join.from.product, join.from.colour)} in ${shortSpool(join.into.product, join.into.colour)}`} data-testid="paint-join" onClick={() => joinInks(join.hexes, join.into, `${shortSpool(join.from.product, join.from.colour)} now prints in ${shortSpool(join.into.product, join.into.colour)}.`)}><i className="paint-dot" style={{ background: join.from.hex }} aria-hidden /><ArrowRight aria-hidden /><i className="paint-dot" style={{ background: join.into.hex }} aria-hidden /> Use one fewer</button>}
             </div>
             {joined && <p className="hint" role="status" data-testid="paint-joined">{joined.words} <button type="button" className="link-btn" onClick={undoJoin}>Undo</button></p>}
+            </fieldset>
             {h.lost.length > 0 && <p className="hint" role="status" data-testid="paint-lost">Something you painted by hand could not be found again on {h.lost.length === 1 ? '1 part' : `${h.lost.length} parts`}. Paint it once more.</p>}
             {way.from === 'mine' && missing === 0 && on.length > 0 && <p className="hint" data-testid="paint-all-mine">You have a filament for {on.length === 1 ? 'its one colour' : `all ${on.length} colours`}.</p>}
             {way.from === 'mine' && <BuyList buy={buy} grams={grams} />}
             <ByHand spools={print!.spools} />
+            {h.missing > 0 && <p className="paint-missing" role="alert" data-testid="paint-missing"><TriangleAlert aria-hidden /> {h.missing === 1 ? 'A stroke is missing: it' : `${h.missing} strokes are missing: they`} could not be painted. Paint {h.missing === 1 ? 'it' : 'them'} again, or go on without {h.missing === 1 ? 'it' : 'them'}.</p>}
             <div className="paint-end">
-              {hasHand(paint) && <button type="button" className="btn" title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(startAgain(paint))}><Undo2 aria-hidden /> Start again</button>}
+              {hasHand(paint) && <button type="button" className="btn" disabled={waits} title="Lets go of everything you chose or painted by hand" data-testid="paint-again" onClick={() => setPaint(startAgain(paint))}><Undo2 aria-hidden /> Start again</button>}
               <button type="button" className="btn" disabled={h.ending} data-testid="paint-print" onClick={() => void finishPaint().then((closed) => { if (closed) goToTab('print'); })}><Printer aria-hidden /> Print it</button>
               <button type="button" className="btn" disabled={h.ending} data-testid="paint-done" onClick={done}>Done</button>
             </div>

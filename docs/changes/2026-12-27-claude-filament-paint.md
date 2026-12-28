@@ -18,7 +18,9 @@
 - An area, a stroke or a stripe painted on the whole model is also printed after a split, without choosing "Like the model".
 - A chosen filament that is not in the list any more is named, and another one has to be chosen before the model is saved. Nothing takes its place in silence. With "Match automatically" off, colours without a filament ask for one in the same way.
 - Colours that were left out and later painted over no longer keep a model from being saved.
-- "Done" and "Print it" wait until all strokes are painted.
+- "Done" and "Print it" wait until all strokes are painted. When one could not be painted they say so and stay open. The filament settings wait too while strokes are being painted.
+- A colour that was left out counts everywhere for the filament it really takes: in the check for missing filaments, in the view "As printed" and in the file.
+- "Cut again" is refused, with nothing changed, when more than 254 filaments are painted on what would be cut again.
 - "My filaments" matches by itself with spools of one plain colour only; others can still be chosen by hand.
 - No special plastic is matched by itself (high temperature, with fibres or wood, foaming, glowing): it wants other settings than the plain ones beside it. It can still be chosen by hand.
 - "Colour by part" and "As printed" switch each other off.
@@ -35,3 +37,4 @@
 - Bambu Studio command line: a whole painted figure (11 filaments) and a split one (3 plates) were sliced for a Bambu Lab A1 with the result Success, each in the chosen filaments. The whole one was saved before the last matching rules. Nothing was printed.
 - After merging main (f35d2a37), 2026-12-28: typecheck and lint clean, 150 of 150 tests in the files touched, `paint-filaments.spec.ts` 9 of 9, one of them new (its setup missed a click in the first run). Whole suites run on GitHub.
 - After an independent review, 2026-12-28: a failing test first for each point, then the change; tests in `spools`, `inkChoice`, `handPaint`, `partColour`, `byHand` and `recut`. `paint-filaments.spec.ts` 9 of 9, now without the extra choice after a cut.
+- After a second review, 2026-12-28: paint goes straight from the old parts onto the new ones after "Cut again", not by way of the joined part. On a coarse test ball 10 % of the red was lost after cutting twice, now under 4 %, and nothing is left without paint. Tests in `inkChoice`, `recut`, `paintWork` and `byHand`.

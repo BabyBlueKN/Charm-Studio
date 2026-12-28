@@ -5,7 +5,7 @@ const at = vi.hoisted(() => ({ model: { phase: 'open', busy: null, info: { colou
 vi.mock('../printing/printing', () => ({ loadVendorCatalog: () => undefined }));
 vi.mock('./inkChoice', () => ({ useInks: { getState: () => ({ panel: at.panel, most: 12 }), setState: (s: { panel?: boolean }) => { if (s.panel !== undefined) at.panel = s.panel; } } }));
 vi.mock('./model', () => ({ askModel: () => undefined, clearWork: () => undefined, endPaint: { now: null }, handOf: () => ({}), useModel: { getState: () => at.model, setState: (s: object) => { at.model = { ...at.model, ...s }; }, subscribe: (f: (s: object, was: object) => void) => { at.heard.push(f); } } }));
-vi.mock('./partColour', () => ({ paintParts: () => new Promise((go) => { at.wait.push(go); }) }));
+vi.mock('./partColour', () => ({ paintParts: () => new Promise((go, no) => { at.wait.push((said) => (said === 'broken' ? no(new Error('no')) : go(said))); }) }));
 vi.mock('./recipe', () => ({ touchSizes: () => ({}) }));
 vi.mock('./free', () => ({ closeFree: () => undefined }));
 vi.mock('./touch', () => ({ closeTouch: () => undefined, useTouch: { subscribe: () => undefined } }));
@@ -48,12 +48,29 @@ it('lets go of strokes for a model that was closed', async () => {
   expect(at.wait).toHaveLength(1);
   expect(h().waiting).toBe(0);
 });
-it('shows the filaments or the parts in colours of their own, never both', () => {
+it('shows the filaments or the parts in colours of their own, never both', async () => {
   at.model.byPart = true;
   showOriginal(false);
   expect(at.model.byPart).toBe(false);
   at.model.byPart = true;
   stroke();
   expect(at.model.byPart).toBe(false);
-  at.wait[0]?.('done');
+  await soon();
+  at.wait[0]!('done');
+  await soon();
+});
+it.each(['gone', 'broken'])('stays on the page when a stroke was %s, also when the next one worked, and says so', async (how) => {
+  stroke(); stroke();
+  const end = finishPaint();
+  await soon();
+  expect(at.wait).toHaveLength(1);
+  at.wait[0]!(how);
+  await soon();
+  at.wait[1]!('done');
+  expect(await end).toBe(false);
+  expect(at.panel).toBe(true);
+  expect(h()).toMatchObject({ ending: false, waiting: 0, missing: 1 });
+  // It was said: whoever goes on now does so knowingly.
+  expect(await finishPaint()).toBe(true);
+  expect(h().missing).toBe(0);
 });

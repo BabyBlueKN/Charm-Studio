@@ -12,6 +12,8 @@ import type { CutStep } from './recipe';
 /** `hex`: its colour, so that it shows before the list of filaments is there. */
 export interface FilamentCoat extends Coat, OwnedSpool { hex: string }
 export type HandPaint = CoatPaint<FilamentCoat>;
+/** No more filaments can be told apart on one part (`coatsOn`). */
+export const MOST_COATS = 254;
 /** Everything that was chosen about filaments. Only what differs from the start is there. */
 export interface Paint {
   /** How filaments are found, once somebody chose. */
@@ -46,7 +48,7 @@ const spoolIn = (v: unknown): OwnedSpool | null => { const s = v as Partial<Owne
 const record = (v: unknown): [string, unknown][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).slice(0, 5000) : []);
 function handIn(v: unknown): HandPaint | null {
   const p = v as Partial<HandPaint> | null;
-  if (!p || typeof p !== 'object' || !Number.isInteger(p.triangles) || p.triangles! <= 0 || !Array.isArray(p.coats) || p.coats.length > 254) return null;
+  if (!p || typeof p !== 'object' || !Number.isInteger(p.triangles) || p.triangles! <= 0 || !Array.isArray(p.coats) || p.coats.length > MOST_COATS) return null;
   const coats = p.coats.map((c): FilamentCoat | null => { const s = spoolIn(c), hex = (c as Partial<FilamentCoat> | null)?.hex, on = (c as Partial<FilamentCoat> | null)?.on; return s && typeof hex === 'string' && HEX.test(hex) && (on === undefined || typeof on === 'string') ? { ...s, hex, ...(on !== undefined && { on }) } : null; });
   return coats.every((c) => c !== null) ? { triangles: p.triangles!, coats: coats as FilamentCoat[] } : null;
 }

@@ -20,7 +20,7 @@ export function useAsPrinted(): AsPrinted | null {
   // The assembly sheet tells them too.
   useEffect(() => { if (print) noteFilaments({ of: now, inks: print.inks, spools: print.spools, to: print.to, painted }); }, [print, now, painted]);
   // What has no filament yet is shown in its own colour, after the real ones.
-  const bare = useMemo(() => (print && plan ? unchosen(plan, left) : []), [print, plan, left]), to = useMemo(() => print?.to.map((f, i) => (bare.includes(i) ? print.spools.length + 1 + bare.indexOf(i) : f)) ?? [], [print, bare]);
+  const bare = useMemo(() => (print && plan ? unchosen(plan, left) : []), [print, plan, left]), to = print?.all ?? [];
   const [look, setLook] = useState<{ parts: PaintLook[]; pegs: number; what: string; filaments: PrintedFilament[] } | null>(null), what = print ? `${to.join()} ${print.colours.join()}` : null, spools = print?.spools, filaments = useMemo(() => (spools && plan ? [...spools.map(lookOfSpool), ...bare.map((i): PrintedFilament => ({ hex: plan[i]!.hex.slice(0, 7), finish: 'plain' }))] : null), [spools, plan, bare]);
   useEffect(() => {
     if (!on || !print || !filaments?.length) { if (!on) { setLook(null); useByHand.setState({ making: false }); } return; }

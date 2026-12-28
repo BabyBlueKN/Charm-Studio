@@ -4,7 +4,7 @@
  */
 import { alongOrder, carryCoats, coatsOn, likeOf, neighboursOf, packCoats, sameColourArea, triangleArea, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { spoolId, type FilamentCoat, type HandInk, type HandNow, type HandPaint } from './handPaint';
+import { MOST_COATS, spoolId, type FilamentCoat, type HandInk, type HandNow, type HandPaint } from './handPaint';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** `of`: the coat of each triangle, from 1. `lost`: something that was put on could not be found again. */
@@ -27,15 +27,39 @@ export function coatsOfPart(mesh: Mesh, from: HandNow[string] | undefined, meshO
   known.set(mesh, { by, got });
   return got;
 }
-/** What was put on several parts, on the one they were joined to: each bit of its skin has what was on the part it lies on. Null when nothing was. */
-export function coatsJoined(mesh: Mesh, from: readonly { mesh: Mesh; coated: Coated | null }[]): HandPaint | null {
+/**
+ * What was put on parts, on the ones that were made of the same skin since, one for each: every bit has what was on the part it lies on. Never by way of
+ * a part they were joined to in between: a triangle that a cut had divided is one again there, and has room for one filament only.
+ */
+export function coatsOnto(to: readonly Mesh[], from: readonly { mesh: Mesh; coated: Coated | null }[]): HandPaint[] {
   const coats: FilamentCoat[] = [], places = new Map<string, number>();
   const old = from.map(({ mesh: m, coated }) => {
-    // No more than a layer can tell apart (`coatsOn`).
-    const to = coated?.coats.map((c) => { const id = spoolId(c); if (!places.has(id) && coats.length < 254) places.set(id, coats.push(c)); return places.get(id) ?? 0; }) ?? [];
-    return { mesh: m, of: coated ? coated.of.map((v) => (v ? to[v - 1]! : 0)) : new Uint8Array(m.source.length) };
+    const at = coated?.coats.map((c) => { const id = spoolId(c); if (!places.has(id)) places.set(id, coats.push(c)); return places.get(id)!; }) ?? [];
+    if (coats.length > MOST_COATS) throw new Error('There are too many filaments on these parts.');
+    // Without the faces of cuts: they have no paint, and beside a seam one of them may be the nearest.
+    const n = m.source.reduce((sum, s) => sum + Number(s !== -1), 0), indices = new Uint32Array(3 * n), source = new Int32Array(n), of = new Uint8Array(n);
+    let i = 0;
+    m.source.forEach((s, t) => {
+      if (s === -1) return;
+      for (let k = 0; k < 3; k++) indices[3 * i + k] = m.indices[3 * t + k]!;
+      const c = coated?.of[t];
+      source[i] = s;
+      of[i++] = c ? at[c - 1]! : 0;
+    });
+    return { mesh: { positions: m.positions, indices, source }, of };
   });
-  return coats.length ? packCoats<FilamentCoat>(carryCoats(old, mesh, splitterDefaults.filaments.paint.carryMm), coats) : null;
+  // All of them at once, so that what was there is searched through only once.
+  const positions = new Float32Array(to.reduce((n, m) => n + m.positions.length, 0)), indices = new Uint32Array(to.reduce((n, m) => n + m.indices.length, 0)), source = new Int32Array(indices.length / 3);
+  let v = 0, i = 0;
+  const starts = to.map((m) => { const start = i / 3; positions.set(m.positions, v); m.indices.forEach((k, n) => { indices[i + n] = k + v / 3; }); source.set(m.source, start); v += m.positions.length; i += m.indices.length; return start; });
+  // However far the seam was smoothed: all of this skin comes from there.
+  const of = carryCoats(old, { positions, indices, source }, Infinity);
+  return to.map((m, k) => {
+    // 255: a face of a cut, for `withoutSpecks`.
+    const kinds = of.slice(starts[k]!, starts[k]! + m.source.length).map((c, t) => (m.source[t] === -1 ? 255 : c));
+    withoutSpecks(m, kinds, splitterDefaults.filaments.paint.sliverMm2);
+    return packCoats<FilamentCoat>(kinds.map((c) => (c === 255 ? 0 : c)), coats);
+  });
 }
 /** The same on the part with its holes for pegs and its room inside. */
 export function coatsOnFinished(mesh: Mesh, coated: Coated | null, finished: Mesh): Uint8Array | null {

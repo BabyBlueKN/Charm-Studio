@@ -195,6 +195,17 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   const stroke = await dots(page, GREEN);
   expect(stroke).toBeLessThan(area / 2);
   await shot(page, 'hand-brush');
+  // While strokes are being painted the filament settings wait; a stroke that is missing keeps the panel open, and is said.
+  const work = (state: object) => page.evaluate(async (to) => { const { useByHand } = (await import('/src/split/byHand.ts' as string)) as { useByHand: { setState(s: object): void } }; useByHand.setState(to); }, state);
+  await work({ waiting: 1 });
+  for (const name of ['paint-from-mine', 'paint-row-open', 'paint-again']) await expect(id(page, name).first()).toBeDisabled();
+  await expect(id(page, 'hand-chip').first()).toBeEnabled();
+  await work({ waiting: 0, failed: 1 });
+  await id(page, 'paint-print').click();
+  await expect(id(page, 'paint-missing')).toContainText('A stroke is missing');
+  await expect(id(page, 'paint-panel')).toBeVisible();
+  await shot(page, 'stroke-missing');
+  await fits(page);
   // Matching otherwise does not touch it, nor does the other list.
   await id(page, 'paint-from-mine').click();
   await expect(rows(page).filter({ hasText: 'Painted by hand' })).toHaveCount(1);

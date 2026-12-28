@@ -30,6 +30,10 @@ interface HandState {
   waiting: number;
   /** Done or Print it was pressed: what was painted is finished first, and nothing more is taken. */
   ending: boolean;
+  /** Strokes that could not be painted, since that was last said. */
+  failed: number;
+  /** So many were missing when Done or Print it was pressed: it stayed open to say so. */
+  missing: number;
   problem: string | null;
   /** The view: in the filaments, or in the colours of the file to compare. */
   original: boolean;
@@ -42,7 +46,7 @@ interface HandState {
   /** What the view shows in filaments now; another object after every change. */
   shown: object | null;
 }
-const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, ending: false, problem: null, original: false, lost: [], used: null, making: false, shown: null };
+const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, ending: false, failed: 0, missing: 0, problem: null, original: false, lost: [], used: null, making: false, shown: null };
 export const useByHand = create<HandState>(() => CLOSED);
 const { getState: get, setState: set } = useByHand;
 
@@ -68,15 +72,16 @@ export function closePaint(): boolean {
   useInks.setState({ panel: false });
   return true;
 }
-/** Closes it once all that was painted is on the model. False when it stays open: something could not be painted, or it was closed meanwhile. */
+/** Closes it once all that was painted is on the model. False when it stays open: a stroke is missing, which is said once, or it was closed meanwhile. */
 export async function finishPaint(): Promise<boolean> {
   if (get().ending) return false;
   const mine = life;
   set({ ending: true, hover: null });
   await line;
   if (mine !== life) return false;
-  set({ ending: false });
-  return get().problem !== FAILED && closePaint();
+  const missing = get().failed;
+  set({ ending: false, failed: 0, missing });
+  return !missing && closePaint();
 }
 // Escape ends painting by hand first, then closes the panel.
 endPaint.now = () => { if (get().tool) { setHand({ tool: null }); return true; } return closePaint(); };
@@ -111,14 +116,14 @@ export function paintNow(keys: readonly string[], ask: PaintAsk): void {
   if (!spool && !own) return set({ problem: 'Choose a filament first.' });
   under = null;
   showOriginal(false);
-  set((t) => ({ hover: null, problem: null, waiting: t.waiting + 1 }));
+  set((t) => ({ hover: null, problem: null, missing: 0, waiting: t.waiting + 1 }));
   line = line.then(async () => {
     if (mine !== life) return;
     try {
       const said = await paintParts(keys, ask, own ? null : spool);
-      if (mine === life) set({ problem: said === 'same' && own ? 'It has its own colour already.' : SAYS[said] });
+      if (mine === life) set((t) => ({ problem: said === 'same' && own ? 'It has its own colour already.' : SAYS[said], failed: t.failed + Number(said === 'gone') }));
     } catch {
-      if (mine === life) set({ problem: FAILED });
+      if (mine === life) set((t) => ({ problem: FAILED, failed: t.failed + 1 }));
     } finally {
       if (mine === life) set((t) => ({ waiting: Math.max(0, t.waiting - 1) }));
     }

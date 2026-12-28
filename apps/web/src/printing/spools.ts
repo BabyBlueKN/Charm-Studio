@@ -103,14 +103,19 @@ export function nextToJoin(plan: readonly InkPlan[], left: readonly string[], sh
   const [from, into] = area[best.a]! < area[best.b]! ? [best.a, best.b] : [best.b, best.a];
   return { from: spools[from]!, into: spools[into]!, hexes: plan.flatMap((p, i) => (to[i] === from + 1 && !left.includes(p.hex) ? [p.hex] : [])), distance: best.distance };
 }
-/** What to print a model with, each spool once, and which of them (from 1) each colour gets. A colour in `left` takes the spool that looks nearest to it. */
-export function spoolsToPrint(plan: readonly InkPlan[], left: readonly string[] = []): { spools: Spool[]; to: number[] } {
+/**
+ * What to print a model with, each spool once, and which of them (from 1) each colour really gets: the one place that says so. A colour in `left`
+ * takes the spool that looks nearest to it. `to` is 0 where a filament still has to be chosen; in `all` each of those has a number of its own, after the spools.
+ */
+export function spoolsToPrint(plan: readonly InkPlan[], left: readonly string[] = []): { spools: Spool[]; to: number[]; all: number[] } {
   const key = (s: Spool): string => `${s.productId} ${s.colour}`, best = (p: InkPlan): Spool | undefined => (p.has ? p.own!.spool : p.buy[0]?.spool);
   const spools = [...new Map(plan.filter((p) => !left.includes(p.hex)).flatMap((p) => { const s = best(p); return s ? [[key(s), s] as const] : []; })).values()];
-  return { spools, to: plan.map((p) => {
+  const to = plan.map((p) => {
     const s = left.includes(p.hex) ? nearestSpools(p.hex, spools, 1)[0]?.spool : best(p);
     return s ? spools.findIndex((o) => key(o) === key(s)) + 1 : 0;
-  }) };
+  });
+  let more = spools.length;
+  return { spools, to, all: to.map((f, i) => (f || left.includes(plan[i]!.hex) ? f : ++more)) };
 }
 /** What to buy, each spool once. */
 export function toBuy(plan: readonly InkPlan[]): Spool[] {

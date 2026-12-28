@@ -358,6 +358,10 @@
 :is(.paint-acts, .paint-chips) .btn { width: auto; min-height: 32px; padding: 2px 10px; }
 :is(.paint-acts, .paint-chips) .btn.on { border-color: var(--accent); color: var(--accent); }
 .paint-count { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }
+/* Only there to switch what is in it off while strokes are painted: it takes no part in the layout. */
+.paint-waits { display: contents; }
+.paint-missing { display: flex; gap: 6px; margin: 0; font-size: var(--fs-sm); }
+.paint-missing svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .paint-count svg { width: 16px; height: 16px; }
 .paint-dot { width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .paint-hand { display: grid; gap: 6px; }

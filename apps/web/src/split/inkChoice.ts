@@ -11,7 +11,7 @@ import type { FilamentSlot, StrategyKind } from '@charm-studio/document';
 import { isUnchanged, NO_CHANGES } from '@charm-studio/printopt';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
-import { planInks, spoolFor, spoolsToPrint, unchosen, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
+import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import { chosenWith, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
@@ -150,21 +150,21 @@ export const paintedNow = (chosen: boolean | null, parts: number): boolean => ch
 
 /** The colours that are needed, of those the model has now: one that was left out may be painted over since. */
 export const neededOf = (plan: readonly InkPlan[], left: readonly string[]): InkPlan[] => plan.filter((p) => !left.includes(p.hex));
-/** The colour that a part is printed in when it gets only one: the largest of the filament that covers most of it. */
-export function mainInks(inks: readonly Ink[], plan: readonly InkPlan[], parts: readonly { key: string }[]): Map<string, number> {
-  const spool = plan.map((p) => { const s = spoolFor(p)?.spool; return s ? `${s.productId} ${s.colour}` : p.hex; });
+/** The colour that a part is printed in when it gets only one: the largest of the filament that covers most of it (as `filamentsOn`), one that was not left out. */
+export function mainInks(inks: readonly Ink[], plan: readonly InkPlan[], parts: readonly { key: string }[], left: readonly string[]): Map<string, number> {
+  const { all: to } = spoolsToPrint(plan, left);
   return new Map(parts.map(({ key }) => {
-    const share = (i: number): number => inks[i]!.parts[key] ?? 0, all = new Map<string, number>();
-    inks.forEach((_, i) => all.set(spool[i]!, (all.get(spool[i]!) ?? 0) + share(i)));
-    const most = [...all].sort((a, b) => b[1] - a[1])[0]?.[0];
-    return [key, inks.map((_, i) => i).filter((i) => spool[i] === most).sort((a, b) => share(b) - share(a))[0] ?? 0];
+    const share = (i: number): number => inks[i]!.parts[key] ?? 0, all = new Map<number, number>();
+    inks.forEach((_, i) => { if (to[i]) all.set(to[i]!, (all.get(to[i]!) ?? 0) + share(i)); });
+    const most = [...all].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
+    return [key, inks.map((_, i) => i).filter((i) => to[i] === most && !left.includes(plan[i]!.hex)).sort((a, b) => share(b) - share(a))[0] ?? 0];
   }));
 }
 /** Where a filament still has to be chosen before the model can be printed (places in the plan). With one filament for each part, only the colour that the part gets counts. */
 export function missingNow(plan: readonly InkPlan[], painted?: boolean): number[] {
   const { left, painted: chosen, found } = useInks.getState(), { now } = useModel.getState(), all = unchosen(plan, left);
   if (!all.length || (painted ?? paintedNow(chosen, now.parts.length)) || found?.of !== now || found.inks?.length !== plan.length) return all;
-  const main = new Set(mainInks(found.inks, plan, now.parts).values());
+  const main = new Set(mainInks(found.inks, plan, now.parts, left).values());
   return all.filter((i) => main.has(i));
 }
 /** The same, for what is on the screen. */
