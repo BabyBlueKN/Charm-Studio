@@ -21,6 +21,8 @@ describe('why a part is held as it is', () => {
     expect(heldOtherwise([joint(flower)], 10)).toEqual([{ part: '0.1', flat: false }]);
     expect(heldOtherwise([joint(large)], 0.1)).toEqual([{ part: '0.1', flat: true }]);
     expect(heldOtherwise([joint(flower)], 10, () => true)).toEqual([]);
+    // A peg chosen by hand stays while its part is large, and is said to go where the part is small then.
+    expect(heldOtherwise([joint(large)], 0.1, (_, flat) => !flat)).toEqual([{ part: '0.1', flat: true }]);
   });
 });
 describe('the height comes first', () => {
