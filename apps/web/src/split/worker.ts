@@ -9,6 +9,7 @@ import { contactTestDefaults, looseHoldDefaults, magnetDefaults, propDefaults, s
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import { printedOf } from './filamentPins';
+import { apartBy } from './cutWays';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
@@ -129,7 +130,7 @@ export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[num
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; places?: PegPlace[] }
+export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; places?: PegPlace[]; /** The way each piece went as it was cut off, by its key and those it was cut from (`cutWays`). */ ways?: Record<string, Vec3> }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
@@ -143,8 +144,9 @@ let checking: object | null = null;
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, places }: ChosenJoints): ByHand => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, places, ways }: ChosenJoints): ByHand => ({
   ...(places && { places }),
+  ...(ways && { apart: apartBy(keys, ways) }),
   ...(shape && { shape }),
   ...(all && { all }),
   ...(layout !== undefined && { layout }),

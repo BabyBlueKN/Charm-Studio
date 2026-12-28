@@ -11,7 +11,7 @@ const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice 
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; /** Where the cuts found room for a peg. */ places?: PegPlace[] }
+export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; /** Where the cuts found room for a peg. */ places?: PegPlace[]; /** The way the second went off the first in the cut that parted them. */ apart?: [number, number, Vec3][] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -25,13 +25,16 @@ const NEARER_MM = 0.05;
 export const magnetSizesFor = ({ gapMm, endGapMm }: PegSizes, roomMm: number = magnetDefaults.roomMm): MagnetSizes => ({ ...magnetDefaults, roomMm, nearMm: Math.max(magnetDefaults.nearMm, gapMm + NEARER_MM, endGapMm + NEARER_MM) });
 const chosenIn = <T>(list: readonly (readonly [number, number, T])[]) => (a: number, b: number): T | undefined => list.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2];
 
+/** The same way seen from either part. */
+const wayOff = (list: readonly (readonly [number, number, Vec3])[]) => (a: number, b: number): Vec3 | undefined => { const w = chosenIn(list)(a, b); return w && list.some(([x, y]) => x === a && y === b) ? w : w && [-w[0], -w[1], -w[2]]; };
+
 /** The way down of a part as it is laid to print, so that no peg stands on the face it lies on: as `ways` in worker.ts finds it. */
 const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
   async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
     const ways = new Map<number, WayUp>(), wayOf = (i: number): WayUp => { let w = ways.get(i); if (!w) ways.set(i, (w = bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best)); return w; };
-    const byHand = chosenIn(hand.joints), options = { down: (i: number) => wayOf(i).down, flat: (i: number) => wayOf(i).contactMm2 >= splitterDefaults.pegs.loose.standsMm2, ...(hand.places && { places: hand.places }), ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+    const byHand = chosenIn(hand.joints), options = { down: (i: number) => wayOf(i).down, flat: (i: number) => wayOf(i).contactMm2 >= splitterDefaults.pegs.loose.standsMm2, ...(hand.places && { places: hand.places }), ...(hand.apart && { apart: wayOff(hand.apart) }), ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
     const engine = await loadEngine(wasmUrl);
     // Without magnets just as before there were any.

@@ -129,6 +129,24 @@ describe('a piece of filament in a thin joint', () => {
   });
 });
 
+describe('parts that go together in the order they were cut', () => {
+  it('get their pegs along the ways of the cuts, also when one has to come off sideways before another lifts', () => {
+    // A clamp round the block and its lid, under the one and over the other: the lid only lifts once the sheet went off to the side.
+    const { Manifold: M } = engine, box = (from: Vec3, to: Vec3): Manifold => M.cube([to[0] - from[0], to[1] - from[1], to[2] - from[2]]).translate(from);
+    const body = box([-20, -20, -40], [20, 20, 0]), lid = box([-20, -20, 0], [20, 20, 12]), sheet = box([20, -20, -42], [40, 20, 14]).add(box([-20, -20, 12], [20, 20, 14])).add(box([-20, -20, -42], [20, 20, -40])), flat = (p: Vec3, z: number): boolean => Math.abs(p[2] - z) < 1e-4, beside = (p: Vec3): boolean => Math.abs(p[0] - 20) < 1e-4;
+    const parts = [cutOn(body, (p) => flat(p, 0) || flat(p, -40) || beside(p)), cutOn(lid, (p) => flat(p, 0) || flat(p, 12) || beside(p)), cutOn(sheet, (p) => p[0] < 20.01 && p[2] > -40.01 && p[2] < 12.01 && (flat(p, 12) || flat(p, -40) || beside(p)))];
+    const of = (o: PegOptions, a: number, b: number) => pegParts(engine, parts, sizes, [], o).joints.find((j) => j.parts.includes(a) && j.parts.includes(b))!;
+    const x: Vec3 = [1, 0, 0], ways: Record<string, Vec3> = { '01': [0, 0, 1], '02': x, '12': x }, apart = (a: number, b: number): Vec3 => (a < b ? ways[`${a}${b}`]! : (ways[`${b}${a}`]!.map((v) => -v) as Vec3));
+    const lidOn = of({ ...lying, apart }, 0, 1), clamp = of({ ...lying, apart }, 0, 2);
+    expect(lidOn).toMatchObject({ why: null, pegs: [{ widthMm: 5 }] });
+    expect(Math.abs(lidOn.pegs[0]!.way[2])).toBeCloseTo(1, 6);
+    expect(clamp.why).toBeNull();
+    expect(Math.abs(clamp.pegs[0]!.way[0])).toBeCloseTo(1, 6);
+    // Without the ways of the cuts the clamp lies around the others, as far as anyone can tell from the faces.
+    expect(of(lying, 0, 2).pegs).toEqual([]);
+  });
+});
+
 describe('a joint that is not level', () => {
   /** An upper part that sits in a wide hollow of the lower one, with a little room between: no flat face anywhere. */
   const bowl = (): Local[] => { const whole = engine.Manifold.cube([40, 40, 60], true), ball = (r: number): Manifold => engine.Manifold.sphere(r, 128).translate([0, 0, 30]); return [whole.subtract(ball(26)), whole.intersect(ball(25.9))].map((s) => cutOn(s, (p) => Math.abs(Math.hypot(p[0], p[1], p[2] - 30) - 26) < 0.15)); };
