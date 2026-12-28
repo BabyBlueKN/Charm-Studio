@@ -2,6 +2,7 @@
 import { flatBackWords } from './clean';
 import { Download, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { cutLine, printedOf } from './filamentPins';
 import type { PegShape } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
@@ -18,7 +19,7 @@ import { whyHeld } from './heldWords';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
-const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on' } as const;
+const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on' } as const;
 /** Why this connector, by what it does to the printing of the two parts. */
 const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'so both parts lie flat', lifts: 'needs support' } as const;
 /** Shapes a peg had in splits from before; they are kept, and not offered any more. */
@@ -51,6 +52,8 @@ function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: st
 }
 function baseLine(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string): string {
   if (j.built) return `On ${name(j.built.on)}: ` + (j.built.kind === 'taper' ? `taper, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'one' : j.built.count} ${j.built.kind === 'pin' ? 'round pin' : 'square peg'}${j.built.count === 1 ? '' : 's'}, ${len(j.built.widthMm, 1)} wide`);
+  const pin = j.loose.find((p) => p.filament);
+  if (pin) return `${j.pegs === 1 ? 'One piece' : `${j.pegs} pieces`} of ${pin.widthMm} mm filament, ${len(pin.lengthMm, 1)} long${pin.turns ? ', line up the edges, it can turn' : ''}`;
   if (j.peg) return `${j.pegs === 1 ? 'One' : j.pegs} loose ${SHAPES[j.peg.shape]}${j.pegs === 1 ? '' : 's'}, ${len(j.peg.widthMm, 1)} wide`;
   return j.why === 'seated' ? 'Its own taper, made with the cut' : `None: ${NONE_HERE[j.why ?? 'no-room']}`;
 }
@@ -58,10 +61,10 @@ function baseLine(j: Joint, len: (v: number, d?: number) => string, name: (key: 
 export function JointsSection() {
   const s = useModel(), { now, pegs, joined, pegProblem, busy } = s, last = useMagnets((m) => m.last);
   if (now.parts.length < 2) return null;
-  const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0;
+  const mine = joined?.now === now ? joined : null, pieces = mine?.joints.flatMap((j) => j.loose) ?? [], count = printedOf(pieces).length;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.
   const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0;
-  const found = [count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? ', with a spare of each size' : ''}.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
+  const found = [cutLine(pieces), count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? ', with a spare of each size' : ''}.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
   return (
     <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square, a round pin comes in twos where there is room, so that the parts cannot turn. A taper is the shape of the cut itself, a little smaller toward its end. None: two flat faces, held by glue alone.')}>
       <span className="field-label">For all joints</span>
@@ -119,7 +122,7 @@ function PegWay({ jointKey: key, loose, disabled }: { jointKey: string; loose: b
         <button type="button" role="radio" aria-checked={loose} className={loose ? 'on' : ''} disabled={disabled} data-testid="peg-way-loose" onClick={() => pick(true)}>Loose peg</button>
         <button type="button" role="radio" aria-checked={!loose} className={loose ? '' : 'on'} disabled={disabled} data-testid="peg-way-built" onClick={() => pick(false)}>Built in</button>
       </div>
-      <HelpMark name="Loose or built in?">A loose peg is printed by itself, lying down, and glued into a hole in both parts. So both parts can lie flat, and the peg is strong. A built-in peg is part of one of the two. The app only builds one in when it stands straight up on a part that lies flat, and is at least {D.loose.leastMm} mm thick.</HelpMark>
+      <HelpMark name="Loose or built in?">A loose peg is printed by itself, lying down, and glued into a hole in both parts. So both parts can lie flat, and the peg is strong. A built-in peg is part of one of the two. The app only builds one in on the largest part, where it stands straight up and is at least {D.loose.leastMm} mm thick. A thin joint gets round holes for a cut piece of filament.</HelpMark>
     </div>
   );
 }

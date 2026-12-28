@@ -16,6 +16,8 @@ const cutOn = (s: Manifold, on: (p: Vec3) => boolean): Local => { const m = mesh
 const level = (p: Vec3): boolean => Math.abs(p[2]) < 1e-4;
 const halves = (s: Manifold, z = 2): Local[] => cutAtPlane(engine, meshOf(s), { normal: [0, 0, 1], point: [0, 0, z] }).parts.map((p) => p.mesh as Local);
 const block = (x = 40, y = 30): Local[] => halves(engine.Manifold.cube([x, y, 80], true));
+/** A bar cut across, too long to be a small part. */
+const bar = (x: number, y: number): Local[] => [engine.Manifold.cube([x, y, 60], true).translate([0, 0, -30]), engine.Manifold.cube([x, y, 40], true).translate([0, 0, 20])].map((s) => cutOn(s, level));
 /** Each part stands as it was: the lower one with its cut face up. */
 const standing: PegOptions = { down: () => [0, 0, -1] as Vec3, flat: () => true };
 /** The face of the cut looks to the side on both. */
@@ -30,36 +32,51 @@ function fits(peg: Peg, given: Local[], made: Local[]): void {
 }
 
 describe('a peg that is part of a part, or a loose one', () => {
-  it('is built in where it stands straight up on a part that lies flat, and is thick enough', () => {
+  it('is built in on the largest part, where it stands straight up as that lies flat, and is thick enough', () => {
     const { joint } = jointOf(block(), standing);
     expect(joint).toMatchObject({ pegs: [], prints: 'up' });
     expect(joint.posts).toHaveLength(1);
     expect(joint.posts![0]).toMatchObject({ on: 0 });
     expect(joint.posts![0]!.widthMm).toBeGreaterThanOrEqual(L.leastMm);
   });
+  it('is never built in on a part that is not the largest, however well it stands there: an arm, hair or a flower gets a hole', () => {
+    // Only the smaller, upper part would carry it upright.
+    const { joint } = jointOf(block(), { down: (i) => (i === 0 ? [1, 0, 0] : [0, 0, 1]) as Vec3, flat: () => true });
+    expect(joint.posts).toBeUndefined();
+    expect(joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 5, lengthMm: 10 }] });
+  });
   it('is loose where it would stick out to the side, lean, or stand on a part that does not lie flat, or where that is not known', () => {
     const tilt = (deg: number): PegOptions => ({ ...standing, down: () => [Math.sin((deg * Math.PI) / 180), 0, -Math.cos((deg * Math.PI) / 180)] as Vec3 });
     for (const o of [lying, tilt(L.uprightDeg + 2), { ...standing, flat: () => false }, {}]) {
       const given = block(), { joint, parts } = jointOf(given, o);
       expect(joint.posts).toBeUndefined();
-      expect(joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 10, lengthMm: 16, sized: true }] });
+      expect(joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 5, lengthMm: 10, sized: true }] });
       fits(joint.pegs[0]!, given, parts);
     }
     expect(jointOf(block(), tilt(L.uprightDeg - 2)).joint.posts).toHaveLength(1);
   });
-  it('is loose where it would be thinner than 5 mm, however well it stands', () => {
-    const { joint } = jointOf(block(13, 13), standing);
-    expect(joint.posts).toBeUndefined();
-    expect(joint.pegs).toHaveLength(1);
-    expect(joint.pegs[0]).toMatchObject({ widthMm: 4, lengthMm: 8, sized: true });
+  it('is as large as the joint has room for: 5 mm, 3 mm, or a piece of filament', () => {
+    // Its hole with 1.2 mm round it: 7.7 mm for the large one, 5.7 mm for the small one, 4.4 mm for filament.
+    for (const [wide, widthMm] of [[8, 5], [7.4, 3], [6, 3], [5.4, 1.75], [4.6, 1.75]] as const) {
+      const given = bar(wide, wide), { joint, parts } = jointOf(given, standing), [p] = joint.pegs;
+      expect(p, `${wide} mm`).toMatchObject({ widthMm });
+      expect(Math.hypot(p!.at[0], p!.at[1])).toBeLessThan(0.1);
+      if (widthMm > 2) fits(p!, given, parts);
+    }
+    expect(jointOf(bar(4, 4), standing).joint).toMatchObject({ pegs: [], why: 'no-room' });
+  });
+  it('grows with a part wider than 100 mm', () => {
+    expect(jointOf(block(200, 60), lying).joint.pegs[0]!.widthMm).toBeGreaterThan(8);
   });
   it('is what a person chose, whatever prints better, with the size they chose', () => {
     expect(jointOf(block(), { ...lying, joints: () => ({ mode: 'on', loose: false }) }).joint.posts).toHaveLength(1);
     const { joint } = jointOf(block(), { ...standing, joints: () => ({ mode: 'on', loose: true }) });
-    expect(joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 10, lengthMm: 16 }] });
+    expect(joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 5, lengthMm: 10 }] });
     const hand = jointOf(block(), { ...standing, joints: () => ({ mode: 'on', loose: true, widthMm: 7, depthMm: 5 }) }).joint.pegs[0]!;
     expect(hand).toMatchObject({ widthMm: 7, lengthMm: 10 });
     expect(hand.sized).toBeUndefined();
+    const moved = jointOf(block(), { ...standing, joints: () => ({ mode: 'on', loose: true, at: [6, 0] }) }).joint;
+    expect(moved.place!.at[0]).toBeCloseTo(6, 0);
   });
   it('comes out as before in a split kept with layout 9', () => {
     const { joint } = jointOf(block(), { ...lying, layout: 9 });
@@ -68,41 +85,65 @@ describe('a peg that is part of a part, or a loose one', () => {
   });
 });
 
-describe('a place that the cut found', () => {
+describe('a piece of filament in a thin joint', () => {
+  it('has two round holes of 2 mm, 4 mm deep, and is not printed', () => {
+    const given = bar(4.6, 4.6), { joint, parts } = jointOf(given, standing), p = joint.pegs[0]!;
+    expect(p).toMatchObject({ widthMm: 1.75, lengthMm: 7.5, shape: 'round', filament: { holeMm: 2 } });
+    given.forEach((g, i) => expect(solidOf(g).volume() - solidOf(parts[i]!).volume()).toBeCloseTo(Math.PI * 4, 0));
+    expect(withSpares([p])).toEqual([]);
+    expect(pegKinds([p])).toEqual([]);
+  });
+  it('says that one alone lets the part turn, takes two where there is room, and one where another joint or the shape holds it', () => {
+    expect(jointOf(bar(4.6, 4.6), standing).joint.turns).toBe(true);
+    const { joint } = jointOf(bar(16, 4.6), standing), [p, q] = joint.pegs;
+    expect(joint.turns).toBeUndefined();
+    expect(joint.pegs).toHaveLength(2);
+    expect(Math.abs(p!.at[0] - q!.at[0])).toBeGreaterThan(8);
+    // Both as far from the middle.
+    expect(p!.at[0] + q!.at[0]).toBeLessThan(0.2);
+    expect(p!.way).toEqual(q!.way);
+  });
+  it('goes into both shoulders of a pair of arms the same way, each in the middle of its own', () => {
+    const { Manifold: M } = engine, body = M.cube([30, 20, 40], true).translate([0, 0, -20]), arm = (x: number): Manifold => M.cube([4.6, 4.6, 12]).translate([x - 2.3, -2.3, 0]), arms = arm(-9).add(arm(9)).add(M.cube([22.6, 4.6, 4]).translate([-11.3, -2.3, 12]));
+    const { joint } = jointOf([body, arms].map((s) => cutOn(s, level)), lying);
+    expect(joint.pegs).toHaveLength(2);
+    expect(joint.turns).toBeUndefined();
+    expect(joint.pegs.map((p) => Math.sign(p.at[0])).sort((a, b) => a - b)).toEqual([-1, 1]);
+    for (const p of joint.pegs) { expect(Math.abs(Math.abs(p.at[0]) - 9)).toBeLessThan(0.15); expect(p.way[2]).toBeCloseTo(1, 6); expect(p.filament).toBeDefined(); expect(Math.abs(p.at[1])).toBeLessThan(0.1); }
+  });
+});
+
+describe('a joint that is not level', () => {
   /** An upper part that sits in a wide hollow of the lower one, with a little room between: no flat face anywhere. */
   const bowl = (): Local[] => { const whole = engine.Manifold.cube([40, 40, 60], true), ball = (r: number): Manifold => engine.Manifold.sphere(r, 128).translate([0, 0, 30]); return [whole.subtract(ball(26)), whole.intersect(ball(25.9))].map((s) => cutOn(s, (p) => Math.abs(Math.hypot(p[0], p[1], p[2] - 30) - 26) < 0.15)); };
-  const place = (widthMm: number, riseMm: number): PegPlace => ({ at: [0, 0, 4.05 + riseMm / 2], way: [0, 0, 1], side: [1, 0, 0], widthMm, deepMm: 6, riseMm });
-  it('is found by the cut of a cap on a ball, which makes no peg there itself, and holds the cap from both sides', () => {
+  const place = (widthMm: number, riseMm: number): PegPlace => ({ at: [3, 0, 4.05 + riseMm / 2], way: [0, 0, 1], side: [1, 0, 0], widthMm, deepMm: 6, riseMm });
+  it('is found by the cut of a cap on a ball, which makes no peg there itself, and gets one loose peg that holds the cap from both sides', () => {
     const m = sphere(20, 60), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number([0, 1, 2].reduce((n, k) => n + m.positions[3 * m.indices[3 * t + k]! + 2]! / 3, 0) > 8)), cut = cutPull(engine, m, on, { ...splitterDefaults.pull, ...splitterDefaults.pullPlaces, pegGapMm: sizes.gapMm }, undefined, undefined, undefined, true);
     expect(cut.places).toHaveLength(cut.pegs.length);
     expect(cut.places.length).toBeGreaterThan(0);
     const given = cut.parts.map((p) => p.mesh as Local), r = jointOf(given, { ...lying, places: cut.places });
-    expect(r.joint.pegs).toHaveLength(cut.places.length);
-    for (const q of r.joint.pegs) { expect(q.sized).toBe(true); fits(q, given, r.parts); }
+    expect(r.joint.pegs).toMatchObject([{ widthMm: 5, sized: true }]);
+    expect(Math.hypot(r.joint.pegs[0]!.at[0], r.joint.pegs[0]!.at[1])).toBeLessThan(0.5);
+    fits(r.joint.pegs[0]!, given, r.parts);
   }, 120_000);
-  it('gets a loose peg across a curved face, whichever way round the parts are given', () => {
+  it('gets it in the middle, not where the cut found room beside it, whichever way round the parts are given', () => {
     const given = bowl();
     for (const parts of [given, [given[1]!, given[0]!]]) {
-      const r = jointOf(parts, { ...lying, places: [place(6, 0.8)] });
-      expect(r.joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 6, lengthMm: 12, sized: true }] });
-      fits(r.joint.pegs[0]!, parts, r.parts);
+      const r = jointOf(parts, { ...lying, places: [place(6, 0.8)] }), [p] = r.joint.pegs;
+      expect(r.joint).toMatchObject({ prints: 'loose', pegs: [{ widthMm: 5, lengthMm: 10, sized: true }] });
+      expect(Math.hypot(p!.at[0], p!.at[1])).toBeLessThan(0.1);
+      fits(p!, parts, r.parts);
     }
   });
-  it('gets it built in where that stands up, and nothing of a place that lies in no joint', () => {
-    const { joint } = jointOf(bowl(), { ...standing, places: [place(6, 0.8)] });
-    expect(joint).toMatchObject({ pegs: [], prints: 'up', posts: [{ on: 0, widthMm: 6 }] });
+  it('gets it built in where that stands up on the largest part, and nothing of a place that lies in no joint', () => {
+    expect(jointOf(bowl(), { ...standing, places: [place(6, 0.8)] }).joint).toMatchObject({ pegs: [], prints: 'up', posts: [{ on: 0 }] });
     const off: PegPlace = { ...place(6, 0.8), at: [0, 0, -15] };
     expect(jointOf(block(), { ...lying, places: [off] }).joint.pegs[0]!.at[2]).toBeCloseTo(2, 3);
-  });
-  it('takes a smaller size where the larger one has no wall round it', () => {
-    const lower = engine.Manifold.cube([9, 9, 30], true).translate([0, 0, -15]), upper = engine.Manifold.cube([40, 40, 30], true).translate([0, 0, 15]);
-    const { joint } = jointOf([lower, upper].map((s) => cutOn(s, level)), { ...lying, places: [{ at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm: 10, deepMm: 8, riseMm: 0 }] });
-    expect(joint.pegs[0]).toMatchObject({ widthMm: 6, sized: true });
   });
   it('gives a small part nothing by itself, and a peg when one was asked for', () => {
     const lower = engine.Manifold.cube([40, 40, 30], true).translate([0, 0, -15]), upper = engine.Manifold.cube([12, 12, 7], true).translate([0, 0, 3.5]), parts = [lower, upper].map((s) => cutOn(s, level)), at: PegPlace = { at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm: 4, deepMm: 4, riseMm: 0 };
     expect(jointOf(parts, { ...lying, places: [at] }).joint).toMatchObject({ pegs: [], why: 'small' });
-    expect(jointOf(parts, { ...lying, places: [{ ...at, asked: true }] }).joint.pegs).toMatchObject([{ widthMm: 4 }]);
+    expect(jointOf(parts, { ...lying, places: [{ ...at, asked: true }] }).joint.pegs).toMatchObject([{ widthMm: 5 }]);
   });
 });
 
@@ -119,7 +160,7 @@ describe('loose pegs to print', () => {
   });
   it('are bevelled at both ends', () => {
     const { pegs: [p] } = jointOf(block(), lying).joint, end = solidOf(pegMesh(engine, { ...p!, side: [1, 0, 0] }, sizes)).slice(p!.at[2] + p!.lengthMm / 2 - 0.01).bounds();
-    expect(end.max[0] - end.min[0]).toBeCloseTo(6, 1);
+    expect(end.max[0] - end.min[0]).toBeCloseTo(3, 1);
   });
   it('have no spares in a split from before', () => {
     const old = [peg(5, 10, false), peg(5, 10, false)];

@@ -81,7 +81,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part that lies flat gets
   // By itself, without a click under Connectors.
   await side(page, 'join', 'model-pegs');
   await expect(found).toHaveText(/^\d loose pegs?, saved with the parts as one file, with a spare of each size\.$/, { timeout: 60_000 });
-  await expect(joint).toHaveText(/loose square pegs?, (10|6|4|3)(\.0)? mm wide, so both parts lie flat/);
+  await expect(joint).toHaveText(/loose square pegs?, (5|3)(\.0)? mm wide, so both parts lie flat/);
   await joint.click();
   await expect(loose).toHaveAttribute('aria-checked', 'true');
   await loose.scrollIntoViewIfNeeded();

@@ -181,12 +181,17 @@ export const splitterDefaults = {
      * once more by the square outline of the peg, with `wallMm` round its hole and a shoulder of `footMm`, one and a half printed lines, round its foot, where there is no hole. NOT TESTED in print, nor how strong it is.
      */
     /**
-     * Which pegs are part of a part by themselves from peg layout 10 on (owner, 2026-12-27, from real prints: "small integrated connectors tend to
-     * get messed up"): at least `leastMm` thick, and no more than `uprightDeg` from straight up on a part that lies on a flat face (`standsMm2` of it on
-     * the plate). Every other one is loose, printed lying down so that its layers run along it, in as few `sizes` (width and length) as will do, with
-     * one spare of each. `wallMm`: as round the pegs of the cuts (`pull.behindMm`). NOT TESTED in print: neither the limit of 5 mm nor the sizes.
+     * Pegs from layout 10 on (owner, 2026-12-27, from real prints: "small integrated connectors tend to get messed up", "if parts can be lay flat, print the
+     * connectors separately", "should not have pegs on the arms, should be separated pegs"). Built in by itself only on the largest part, at least `leastMm`
+     * thick, no more than `uprightDeg` from straight up as that part lies on a flat face (`standsMm2` of it on the plate). All others are loose: the
+     * largest of `sizes` (width and length) with `wallMm` round its hole in both parts, in the middle of the joint, larger on parts over `heldBy.growMm`.
+     * They are printed lying down, with one spare of each size. Where the joint is too thin for them, about 5.7 mm for the small one, as the arms of
+     * a figure of 100 mm (4.4 mm there): two round holes for a cut piece of 1.75 mm filament. NOT TESTED in print.
      */
-    loose: { leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[10, 16], [6, 12], [4, 8], [3, 6]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 0.8, skinMm: 0.25 },
+    loose: {
+      leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[5, 10], [3, 6]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 1.2, skinMm: 0.25, leastFaceMm2: 8,
+      filament: { widthMm: 1.75, holeMm: 2, deepMm: [4, 3, 2] as readonly number[], shorterMm: 0.5, leastApartMm: 4, mostApartMm: 10 },
+    },
     post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },
     /**
      * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
