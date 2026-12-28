@@ -26,7 +26,7 @@ describe('paletteOf', () => {
   });
   it('keeps white apart from a pale colour when asked, and its shade with it', () => {
     // A pale blue dress, white gloves with a little shade, as in a picture on a model.
-    const pale = new Uint8Array(3 * n), whites = { light: 90, grey: 6, coloured: 9 };
+    const pale = new Uint8Array(3 * n), whites = { light: 90, grey: 6, coloured: 9, stays: 4 };
     kind.forEach((k, t) => pale.set(k === 1 ? [238 + (t % 14), 240 + (t % 14), 244 + (t % 10)] : [199, 230, 252], 3 * t));
     expect(paletteOf(m, pale, 12).colours).toHaveLength(1);
     const p = paletteOf(m, pale, 12, undefined, whites);
@@ -34,6 +34,12 @@ describe('paletteOf', () => {
     expect([...p.of]).toEqual(kind.map((k) => (k === 1 ? 1 : 0)));
     expect(p.colours[0]!.rgb).toEqual([199, 230, 252]);
     expect(paletteOf(m, rgb, 12, undefined, whites)).toEqual(paletteOf(m, rgb, 12));
+    // Five colours in rings and a little white: with four wanted, a larger colour goes and white stays; with two it goes.
+    const rings = [[220, 30, 40], [40, 140, 60], [30, 60, 200], [240, 200, 40]], many = new Uint8Array(3 * n), ring = (t: number): number => (height(t) < -9 ? 4 : Math.min(3, Math.floor((height(t) + 9) / 4.8)));
+    for (let t = 0; t < n; t++) many.set(ring(t) === 4 ? [250, 250, 250] : rings[ring(t)]!, 3 * t);
+    const has = (most: number): boolean => paletteOf(m, many, most, undefined, whites).colours.some((c) => Math.min(...c.rgb) > 240);
+    expect(paletteOf(m, many, 4).colours.some((c) => Math.min(...c.rgb) > 240)).toBe(false);
+    expect([has(5), has(4), has(2)]).toEqual([true, true, false]);
   });
   it('tells what a part of it has, without its cut faces', () => {
     const p = paletteOf(m, rgb, 12), share = coloursOfPart(m, (t) => (kind[t] === 0 ? -1 : t), p);

@@ -12,7 +12,7 @@ const ONE = 16;
 const SPECK = 0.0005;
 
 /** What is white: at least this light, with at most `grey` colour in it (CIELAB). It never becomes one with what has more than `coloured`: white gloves are not pale blue. */
-export interface Whites { light: number; grey: number; coloured: number }
+export interface Whites { light: number; grey: number; coloured: number; /** From this many colours on, white is not one of those given up for fewer: the white of the eyes is small but counts. */ stays: number }
 
 /** `rgb`: three values per triangle. The colour that covers most comes first. `most`: the smallest ones join the one that looks nearest. */
 export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE, whites: Whites | null = null): Palette {
@@ -55,7 +55,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
   const to = groups.map((_, i) => i);
   let left = to.slice();
   for (;;) {
-    const least = left.reduce((m, g) => (groups[g]!.w < groups[m]!.w ? g : m), left[0] ?? 0);
+    const gives = whites && most >= whites.stays ? left.filter((g) => !white(groups[g]!) || groups[g]!.w < SPECK * all) : left, least = (gives.length ? gives : left).reduce((m, g) => (groups[g]!.w < groups[m]!.w ? g : m), gives[0] ?? left[0] ?? 0);
     if (left.length < 2 || (left.length <= most && groups[least]!.w >= SPECK * all)) break;
     left = left.filter((g) => g !== least);
     // It goes along without changing the colour it goes to.
