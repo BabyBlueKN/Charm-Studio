@@ -1,5 +1,7 @@
 export * from './types';
 export { checkMesh, soundAs } from './check';
+export { crossings } from './crossings';
+export { roundingOf } from './bodies';
 export { engineBytes, loadEngine, type Engine } from './engine';
 export { findPlaces, cutAtPlane, Cutter, type Plane, type CutPlace, type CutPart, type CutResult } from './cut';
 export { checkCut, GATE_LIMITS, THROUGH_ITSELF, type Gate, type GateReport } from './gates';

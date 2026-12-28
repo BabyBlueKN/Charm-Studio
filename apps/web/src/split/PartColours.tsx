@@ -62,7 +62,7 @@ export function PartDots({ of }: { of: string }) {
   if (!known || !here || !(clean || one) || !known.colours.length) return null;
   const list = one ? known.colours.slice(0, 1) : known.colours.slice(0, MOST), more = one ? 0 : known.colours.length - list.length, left = one ? 0 : known.left.length;
   const words = `${one || known.colours.length === 1 ? 'One color' : `${known.colours.length} colors`}${left ? `. ${left === 1 ? 'A place' : `${left} places`} in the color of another part` : ''}`;
-  return <em className="part-dots" title={words} data-testid="part-dots">{list.map((c, i) => <b key={i} style={{ background: c.hex }} />)}{more > 0 && <>+{more}</>}<span className="sr-only">{words}</span></em>;
+  return <em className="part-dots" role="img" aria-label={words} title={words} data-more={more > 0 ? `+${more}` : undefined} data-testid="part-dots">{list.map((c, i) => <b key={i} style={{ background: c.hex }} />)}</em>;
 }
 
 /** One click: the part in its main colour all over, and back. Only where there is a choice. */

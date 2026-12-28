@@ -54,7 +54,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024],
 
     // Both parts are clean by themselves: one dot each, nothing to choose.
     await expect(dots).toHaveCount(2);
-    for (const i of [0, 1]) await expect(dots.nth(i)).toContainText('One color');
+    for (const i of [0, 1]) await expect(dots.nth(i)).toHaveAttribute('aria-label', /One color/);
     await expect(one).toHaveCount(0);
     await side(page, 'cut', 'model-cut');
     await shot('on');
@@ -137,8 +137,8 @@ test('a named place: shown by its name, cleaned by its own button, undone, and k
   await clean.focus();
   await page.keyboard.press('Enter');
   await expect(row).toHaveCount(0);
-  await expect(page.getByTestId('part-dots').nth(1)).toContainText('One color');
-  await expect(page.getByTestId('part-dots').nth(0)).toContainText('One color');
+  await expect(page.getByTestId('part-dots').nth(1)).toHaveAttribute('aria-label', /One color/);
+  await expect(page.getByTestId('part-dots').nth(0)).toHaveAttribute('aria-label', /One color/);
   await shot('cleaned');
   await undo(page);
   await expect(row).toHaveCount(1);
@@ -151,6 +151,6 @@ test('a named place: shown by its name, cleaned by its own button, undone, and k
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });
   await side(page, 'cut', 'model-cut');
   await expect(page.getByTestId('part-dots')).toHaveCount(2);
-  for (const i of [0, 1]) await expect(page.getByTestId('part-dots').nth(i)).toContainText('One color');
+  for (const i of [0, 1]) await expect(page.getByTestId('part-dots').nth(i)).toHaveAttribute('aria-label', /One color/);
   await expect(row).toHaveCount(0);
 });

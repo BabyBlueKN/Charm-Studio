@@ -333,10 +333,12 @@
 /* The colours of a part, as small dots in its row, and the box that keeps them clean. */
 .part-dots { display: inline-flex; align-items: center; gap: 2px; color: var(--text-2); font-style: normal; font-size: var(--fs-xs); }
 .part-dots b { width: 9px; height: 9px; border: 1px solid var(--text-2); border-radius: 50%; }
+.part-dots[data-more]::after { content: attr(data-more); }
 .model-side .part-dots { flex: none; margin-left: auto; }
 .model-side .part-dots + small { margin-left: 0; }
 .model-parts .icon-btn.on { color: var(--sec); background: var(--bg-2, var(--panel)); }
-.clean-colors { display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 0 6px; }
+/* Low, so that the step Cut needs no more scrolling than before. */
+.model-side .clean-colors { gap: 6px; margin: -4px 0; }
 /* The places that keep the colour of another part, one in a row. */
 .left-on { margin: 0 0 8px; font-size: var(--fs-sm); }
 .left-on .hint { margin: 0 0 4px; }
@@ -348,6 +350,14 @@
 .left-on > .link-btn { min-height: 28px; }
 @media (pointer: coarse) { .left-on li .btn, .left-on li .link-btn, .left-on > .link-btn { min-height: 44px; } }
 
+/* Free what touches: the list of what to free, and why something did not come free. */
+.free-list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.free-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; min-height: 36px; }
+.free-list .check { flex: 1; min-width: 0; }
+.free-list .check span { overflow-wrap: anywhere; }
+.free-why, .free-done { display: flex; gap: 6px; margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
+.free-list .free-why { flex: 1 0 100%; padding-bottom: 6px; }
+.free-why svg, .free-done svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 /* Brush the shape: the brushes, two in a row. */
 .sculpt-brushes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .sculpt-brushes button { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
