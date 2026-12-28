@@ -227,6 +227,8 @@ describe('a model that is put away or opened again', () => {
     expect(tell()).toEqual(was[0]);
     expect(steps()).toEqual(was);
     expect(tell()).toEqual(was[0]);
+    // Undo and Redo store too: only once that is done is the stand-in for the list taken away.
+    await vi.waitFor(() => expect(s().keeping).toBe(false));
   }, 300_000);
 
   it('closed before its file was written, it is stored with the parts it had, not with some that are half cut', async () => {
