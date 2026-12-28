@@ -345,7 +345,8 @@
 .paint-says, .paint-offer span { flex: 1; min-width: 0; }
 :is(.paint-says, .paint-offer) b { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 :is(.paint-says, .paint-offer) small { display: block; overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
-.paint-not { display: block; overflow: hidden; font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.paint-not { display: block; font-size: var(--fs-xs); }
+.paint-not small { white-space: nowrap; }
 .paint-not small { display: inline; font-weight: 400; }
 .paint-chosen { flex: none; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--text-2); font-size: var(--fs-xs); }
 .paint-more { display: grid; gap: 4px; padding: 0 0 8px 8px; }

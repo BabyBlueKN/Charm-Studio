@@ -35,5 +35,7 @@ export function useAsPrinted(): AsPrinted | null {
   const spools = print?.spools, filaments = useMemo(() => spools?.map(lookOfSpool) ?? null, [spools]);
   // Other filaments for the same areas show at once; other areas once they are worked out.
   const shown = look && (look.what === what && filaments ? filaments : look.filaments);
-  return useMemo(() => (on && !original && look && shown ? { parts: new Map(look.parts.map((p) => [p.key, { of: p.of, main: p.main, filaments: shown }])), pegs: shown[look.pegs - 1]?.hex ?? null } : null), [on, original, look, shown]);
+  const view = useMemo(() => (on && !original && look && shown ? { parts: new Map(look.parts.map((p) => [p.key, { of: p.of, main: p.main, filaments: shown }])), pegs: shown[look.pegs - 1]?.hex ?? null } : null), [on, original, look, shown]);
+  useEffect(() => useByHand.setState({ shown: view }), [view]);
+  return view;
 }

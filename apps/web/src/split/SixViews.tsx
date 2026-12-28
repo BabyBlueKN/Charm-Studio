@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { Vec3 } from '@charm-studio/core';
 import { keyOverrides } from '../state/keyBindings';
 import { keysFor, resolveKey, type ActionId } from '../state/shortcutRegistry';
+import { useByHand } from './byHand';
 import { useCutTool } from './cutTool';
 import { useModel, viewOfModel } from './model';
 
@@ -35,11 +36,13 @@ function Cube({ side, seen }: { side: string; seen: boolean }) {
 
 export function SixViews() {
   const now = useModel((s) => s.now), done = useCutTool((s) => s.step === 'done'), [pictures, setPictures] = useState<string[]>([]);
+  // In filaments or not: the small pictures show the same as the model.
+  const printed = useByHand((h) => h.shown);
   useEffect(() => {
     // Not while the page is still busy putting the model there.
     const wait = setTimeout(() => { const v = viewOfModel.view, { apart } = useModel.getState(); if (v) setPictures(SIDES.map(({ way }) => v.look({ way, apart, box: v.around({ way, apart }) }, PICTURE_PX))); }, 120);
     return () => clearTimeout(wait);
-  }, [now, done]);
+  }, [now, done, printed]);
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null, side = SIDES.find((s) => s.key === resolveKey(keyOverrides(), e, ['model'])?.id);

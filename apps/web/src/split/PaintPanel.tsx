@@ -62,7 +62,7 @@ function Row({ p, ink, index, open, onOpen, where }: { p: InkPlan; ink: Ink; ind
         <span className="paint-says">
           <b>{best && !out ? shortSpool(best.spool.product, best.spool.colour) : `Colour ${index + 1}`}</b>
           <small>{says}, {percent(ink.share)}{where ? `, ${where}` : ''}</small>
-          {!out && mine && !p.has && <strong className="paint-not" data-testid="paint-not-mine">Not in your filaments{p.own && <small> Nearest: {shortSpool(p.own.spool.product, p.own.spool.colour)}</small>}</strong>}
+          {!out && mine && !p.has && <strong className="paint-not" data-testid="paint-not-mine">Not in your filaments{p.own && <small> Nearest: {p.own.spool.colour.name}</small>}</strong>}
           {!out && !mine && best?.spool && has.has(idOf(best.spool)) && <small className="paint-have">You have it</small>}
         </span>
         {p.chosen && !byHand && <small className="paint-chosen">Chosen</small>}
@@ -130,7 +130,7 @@ export function PaintPanel() {
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) title.current?.focus(); }, []);
   const cost = usePaintCost(catalog, fresh, !!paint.on && !!printer && !h.tool && !h.waiting), needs = useNeeds(cost, splitSubject(s.id));
   const plan = kept?.plan ?? null, inks = kept?.inks ?? [], print = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]), on = plan?.filter((p) => !left.includes(p.hex)) ?? [], buy = toBuy(on), count = h.used ?? print?.spools.length ?? 0, slots = splitterDefaults.project.amsSlots;
-  const same = plan ? sameSpool(plan, left).flatMap((l) => { const p = plan[l.find((i) => !left.includes(plan[i]!.hex)) ?? -1], b = p && spoolFor(p), n = l.filter((i) => !left.includes(plan[i]!.hex)).length; return b && n > 1 ? [`${n} colours print in ${shortSpool(b.spool.product, b.spool.colour)}`] : []; }) : [];
+  const same = plan ? sameSpool(plan, left).flatMap((all) => { const l = all.filter((i) => !isHandInk(plan[i]!.hex) && !left.includes(plan[i]!.hex)); const p = plan[l[0] ?? -1], b = p && spoolFor(p); return b && l.length > 1 ? [`${l.length} colours print in ${shortSpool(b.spool.product, b.spool.colour)}`] : []; }) : [];
   const join = plan && print && print.spools.length > 1 ? nextToJoin(plan, left, inks.map((i) => i.share)) : null;
   const grams = (b: Spool): number | null => { const all = needs?.uses.filter((u) => { const k = spoolOfSlot(catalog, u.of); return k && idOf(k) === idOf(b); }) ?? []; return all.length ? all.reduce((n, u) => n + u.grams, 0) : null; };
   const change = (next: Partial<typeof way>): void => setPaint({ ...paint, way: { ...way, ...next } });

@@ -34,8 +34,10 @@ interface HandState {
   lost: readonly string[];
   /** The filaments that the parts really take, by their places in what is printed. */
   used: number | null;
+  /** What the view shows in filaments now; another object after every change. */
+  shown: object | null;
 }
-const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, problem: null, original: false, lost: [], used: null };
+const CLOSED: HandState = { tool: null, spool: null, own: false, brushMm: splitterDefaults.filaments.paint.brushMm, stays: true, size: splitterDefaults.fill.usual, turns: false, hover: null, waiting: 0, problem: null, original: false, lost: [], used: null, shown: null };
 export const useByHand = create<HandState>(() => CLOSED);
 const { getState: get, setState: set } = useByHand;
 
