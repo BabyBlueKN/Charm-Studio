@@ -66,11 +66,23 @@ test('more or fewer parts at once by keyboard, one part split further, and what 
   await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(Number(await slider.getAttribute('max')));
   expect(await names(page)).toContain('My top');
   await shot(page, 'most');
-  // The whole way of the slider is one step to take back, and to do again.
+  // Each key was a step to take back, and to do again.
+  const most = Number(await slider.getAttribute('max'));
+  for (const n of [least, first.length, first.length + 1]) { await page.keyboard.press('Control+z'); await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(n); }
+  for (const n of [first.length, least, most]) { await page.keyboard.press('Control+y'); await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(n); }
+  // A whole drag is one; while its list is worked out nothing can be cut.
+  await slider.scrollIntoViewIfNeeded();
+  const b = (await slider.boundingBox())!;
+  await page.mouse.move(b.x + b.width - 8, b.y + b.height / 2);
+  await page.mouse.down();
+  for (const k of [0.8, 0.6, 0.5, 0.4]) await page.mouse.move(b.x + k * b.width, b.y + b.height / 2);
+  await page.mouse.up();
+  await expect(id(page, 'plan-cut')).toBeEnabled({ timeout: 20_000 });
+  expect((await names(page)).length + 1).toBe(await number(page));
+  expect(await number(page)).toBeLessThan(most);
+  await slider.focus();
   await page.keyboard.press('Control+z');
-  await expect.poll(async () => (await names(page)).length, { timeout: 20_000 }).toBe(first.length);
-  await page.keyboard.press('Control+y');
-  await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(Number(await slider.getAttribute('max')));
+  await expect.poll(async () => (await names(page)).length + 1, { timeout: 20_000 }).toBe(most);
   // Back to the first number: the same list as before, but for the new name.
   await slider.fill(String(first.length + 1));
   await expect.poll(async () => (await names(page)).slice().sort().join(), { timeout: 20_000 }).toBe(first.map((n) => (n === 'Bodice' ? 'My top' : n)).sort().join());

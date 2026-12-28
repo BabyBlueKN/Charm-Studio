@@ -4,21 +4,23 @@ import type { PartClean, Seams } from './worker';
 
 /** The words for what a cut made: a plug and a seat are both a taper on the screen (owner, 2026-12-23: too many kinds). */
 export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Taper', bars: 'Raised bars', peg: 'Peg', seat: 'Taper', none: 'None' };
-const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
+const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'made without one', unsafe: 'it could not be made safely' } as const;
 const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (k.placed ?? 0), 0);
 /**
  * Whether a part needs no loose peg anywhere: an eye or a mouth sits in its tapered seat (owner, 2026-12-21), and pegs of its own hold a
  * strip where the body has room (cleanup 8). A loose one beside them, pointing another way, would keep it from going in.
  */
 export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
+/** `as`: the part as it was cut out of `from`, by their keys. */
+export interface Sits { as: string; from: string }
 /**
- * The joints that a part's own taper or peg holds (peg layout 11): with the part it was cut out of, and with all that was cut from that later. What
+ * The joints that a part's own taper or peg holds (peg layout 11): with the part it was cut out of, and with all that was cut from that later, but
+ * not with what was cut out of the part itself. What
  * came off before it, a flower on hair that has a peg of its own, does not sit in that: it needs a connector like any other.
  */
-export function ownSeats(parts: readonly { key: string; clean?: PartClean }[], cuts: readonly { part: string }[]): [string, string][] {
-  const from = (key: string): string => cuts.reduce((best, c) => (key.startsWith(`${c.part}.`) && c.part.length > best.length && 'object' in c ? c.part : best), '');
-  const seats = parts.filter((p) => holdsItself(p.clean)).map((p) => ({ key: p.key, from: from(p.key) }));
-  return parts.flatMap(({ key: a }, i) => parts.slice(i + 1).flatMap(({ key: b }): [string, string][] => (seats.some(({ key, from: f }) => (key === a || key === b) && (!f || (key === a ? b : a).startsWith(`${f}.`))) ? [[a, b]] : [])));
+export function ownSeats(parts: readonly { key: string; sits?: Sits }[]): [string, string][] {
+  const holds = ({ sits: s }: { sits?: Sits }, { key }: { key: string }): boolean => !!s && key.startsWith(`${s.from}.`) && key !== s.as && !key.startsWith(`${s.as}.`);
+  return parts.flatMap((a, i) => parts.slice(i + 1).flatMap((b): [string, string][] => (holds(a, b) || holds(b, a) ? [[a.key, b.key]] : [])));
 }
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
