@@ -21,4 +21,5 @@ Small pegs that are part of a part got damaged in real prints, and a peg under a
 
 - New tests: `loosePeg.test.ts` (built in only on the largest part, by thickness, lean and flat face; sizes by the room in the joint, in its middle; spares, bevels; filament in thin joints, two against turning, both shoulders of a pair of arms; places on curved faces, from a real cut too; choices by hand; layout 9 as before), `filamentPins.test.ts`, and one in `placedPeg.test.ts`. Tests of built-in pegs now ask for peg layout 9 and cleanup 20, so that they keep guarding splits made before.
 - In the browser a cap split off a ball gets a loose peg by itself, then a built-in one by keyboard and a loose one again, in both looks, at 768 and 1440 px, with axe (`loose-pegs.spec.ts`).
+- The browser tests of the ring, of one joint by hand, of the assembly sheet and of magnets now expect loose pegs with their spare where they had built-in ones.
 - Whole suites run on GitHub for this pull request. NOT TESTED in print.

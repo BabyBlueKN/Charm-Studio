@@ -838,11 +838,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
     // Both halves are printed on the side of the joint, so neither can have the pegs: loose ones, in a file.
     expect(Object.keys(joined)).toHaveLength(3);
-    expect(Object.keys(joined).find((n) => n.startsWith('Pegs'))).toMatch(/^Pegs \([2-4]\)\.stl$/);
-    const holes = total(plain, false) - total(joined, false), pegs = total(joined, true);
+    expect(Object.keys(joined).find((n) => n.startsWith('Pegs'))).toMatch(/^Pegs \([2-4] and 1 spare\)\.stl$/);
+    // One size, with one spare among them.
+    const count = Number(/\((\d)/.exec(Object.keys(joined).find((n) => n.startsWith('Pegs'))!)![1]), holes = total(plain, false) - total(joined, false), pegs = total(joined, true) * (count / (count + 1));
     expect(pegs).toBeGreaterThan(100);
     expect(holes).toBeGreaterThan(pegs);
-    expect(holes).toBeLessThan(1.5 * pegs);
+    // A hole of 5.3 mm for a peg of 5 mm with bevelled ends, with the room behind both ends.
+    expect(holes).toBeLessThan(1.6 * pegs);
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('join-all').scrollIntoViewIfNeeded();
     await shot(page, `pegs-${theme}`);
@@ -907,10 +909,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // One joint by hand: a narrower peg, by its own slider.
     await first.click();
     await on('join-one-peg');
-    await expect(page.getByTestId('peg-loose')).toContainText(/loose piece to glue in/);
-    await page.getByTestId('joint-peg-widthMm').fill('5');
+    await on('peg-way-loose');
+    await page.getByTestId('joint-peg-widthMm').fill('4');
     await page.getByTestId('joint-peg-widthMm').press('Enter');
-    await expect(first).toContainText(/square peg.*5(\.0)? mm wide.*set for this joint/);
+    await expect(first).toContainText(/square peg.*4(\.0)? mm wide.*set for this joint/);
     // Too wide for the place: the widest that fits, and it says so.
     await page.getByTestId('joint-peg-widthMm').fill('20');
     await page.getByTestId('joint-peg-widthMm').press('Enter');
@@ -1590,7 +1592,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   }));
   await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(true);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
-  const files = Object.values(unzipSync(readFileSync(await download.path())));
+  const files = Object.entries(unzipSync(readFileSync(await download.path()))).filter(([n]) => !n.startsWith('Pegs')).map(([, f]) => f);
   expect(files).toHaveLength(3);
   for (const file of files) {
     expect(stlVolume(file)).toBeGreaterThan(0);
@@ -2580,6 +2582,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     }
     await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-peg').click();
+    // One joint with a peg that is part of a part, the others with loose ones: the sheet has words for both.
+    await expect(page.getByTestId('pegs-found')).toContainText(/loose peg/, { timeout: 60_000 });
+    await page.getByTestId('peg-joint').first().click();
+    await page.getByTestId('peg-way-built').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^\d loose pegs?, saved .* Pegs, pins or a taper in \d joints?/, { timeout: 60_000 });
     const evil = 'Top <b onclick="x()">& "half"</b>';
     await page.getByRole('button', { name: /^Change the name of/ }).first().click();

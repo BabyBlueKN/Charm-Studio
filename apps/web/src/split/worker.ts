@@ -775,7 +775,7 @@ function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
 /** What the loose pegs are called in a project and as a file: how many, and how many of them are spares. */
 function pegsName(pegs: readonly PegJoint['pegs'][number][]): string {
   const spares = pegKinds(pegs).reduce((n, k) => n + k.print - k.needed, 0);
-  return spares ? `Loose pegs (${pegs.length} and ${spares} spare)` : `Pegs (${pegs.length})`;
+  return spares ? `Pegs (${pegs.length} and ${spares} spare)` : `Pegs (${pegs.length})`;
 }
 /** What of a part got no flat back, for as long as that part is there. */
 const noFlat = new WeakMap<Mesh, { on: Uint8Array; gapMm: number; tries: number }[]>();
