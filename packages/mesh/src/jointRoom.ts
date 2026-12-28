@@ -13,6 +13,8 @@ export interface JointRoom {
   circleMm: number;
   /** Where a hole of radius `r` may stand, with `wallMm` round it, the best first: the middle of the joint, the nearest to it with that much room, the middle of the largest circle. */
   spots: (r: number, wallMm: number) => Flat[];
+  /** More places with that much room, further and further from the middle, for where the parts are too thin behind it. */
+  beside: (r: number, wallMm: number) => Flat[];
   /** Two places on one line through the middle, as far apart as `mostMm`, where both have that room; null where there are none `leastMm` apart. */
   pair: (r: number, wallMm: number, leastMm: number, mostMm: number) => [Flat, Flat] | null;
   /** The face within `r` of a point: the middle of its height along the way, and how far it rises, with the room between the two parts; null off the joint. */
@@ -24,15 +26,16 @@ export type Flat = readonly [number, number];
 const STEP_MM = 0.1, MOST = 110;
 /** Two points beside each other belong together when the face rises by no more than this many steps between them. */
 const STEEP = 4;
+/** Places beside the middle are tried this far from each other, mm, and no more of them than this. */
+const BESIDE_MM = 1.2, MOST_BESIDE = 40;
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
  * `tree`: the faces of the cut of the part that `way` leads out of. `box`: points of the joint. `meets`: whether the other part lies there, and how
- * far off, or below 0. `leastMm2`: smaller pieces of a joint get nothing of their own.
+ * far off, or below 0. `right`, `up`: square to the way and to each other, what the places are given in. `leastMm2`: smaller pieces of a joint get nothing of their own.
  */
-export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, right: Vec3, meets: (at: Vec3, normal: Vec3) => number, leastMm2: number): JointRoom[] {
-  const up: Vec3 = [way[1] * right[2] - way[2] * right[1], way[2] * right[0] - way[0] * right[2], way[0] * right[1] - way[1] * right[0]];
+export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, { right, up }: { right: Vec3; up: Vec3 }, meets: (at: Vec3, normal: Vec3) => number, leastMm2: number): JointRoom[] {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const p of box) [right, up, way].forEach((d, k) => { const v = dot(p, d); lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); });
   if (!(hi[0]! >= lo[0]!)) return [];
@@ -89,6 +92,11 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, right:
       spots: (r, wallMm) => {
         const near = (need: number): Flat[] => roomy(need).sort((a, b) => off(a) - off(b)).slice(0, 1), all = [...(clearAt(middle) >= r ? [middle] : []), ...near(r + wallMm), ...(clear.get(widest)! >= r ? [at(widest)] : [])];
         return all.filter((p, i) => all.findIndex((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5 * step) === i);
+      },
+      beside: (r, wallMm) => {
+        const out: Flat[] = [];
+        for (const p of roomy(r + wallMm).sort((a, b) => off(a) - off(b))) if (off(p) > BESIDE_MM / 2 && out.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) >= BESIDE_MM) && out.push(p) >= MOST_BESIDE) break;
+        return out;
       },
       pair: (r, wallMm, leastMm, mostMm) => {
         let best: [Flat, Flat] | null = null, far = leastMm;

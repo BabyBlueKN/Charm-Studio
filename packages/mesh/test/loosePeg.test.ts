@@ -65,6 +65,22 @@ describe('a peg that is part of a part, or a loose one', () => {
     }
     expect(jointOf(bar(4, 4), standing).joint).toMatchObject({ pegs: [], why: 'no-room' });
   });
+  it('stands in the middle wherever the joint is, also seen from the other side, and is measured from there', () => {
+    const given = bar(8, 8).map((p) => ({ ...p, positions: p.positions.map((v, i) => v + [7, 11, 0][i % 3]!) }));
+    for (const parts of [given, [given[1]!, given[0]!]]) {
+      const { joint } = jointOf(parts, standing), [p] = joint.pegs;
+      expect(Math.hypot(p!.at[0] - 7, p!.at[1] - 11)).toBeLessThan(0.1);
+      expect(Math.hypot(...joint.place!.at)).toBeLessThan(0.01);
+    }
+  });
+  it('is a longer one where the joint slopes, and goes far enough into both', () => {
+    const { Manifold: M } = engine, slope = 40 * (Math.PI / 180), n: Vec3 = [Math.sin(slope), 0, Math.cos(slope)], whole = M.cube([7, 7, 90], true), [top, bottom] = whole.splitByPlane(n, 0);
+    const given = [bottom, top].map((q) => cutOn(q, (p) => Math.abs(p[0] * n[0] + p[2] * n[2]) < 1e-4)), at: PegPlace = { at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm: 4, deepMm: 4, riseMm: 3.5 };
+    const { joint, parts } = jointOf(given, { ...lying, places: [at] }), [p] = joint.pegs;
+    expect(p).toMatchObject({ widthMm: 3, lengthMm: 9, sized: true });
+    expect((p!.lengthMm - p!.apartMm!) / 2).toBeGreaterThanOrEqual(L.leastDeepMm);
+    fits(p!, given, parts);
+  });
   it('grows with a part wider than 100 mm', () => {
     expect(jointOf(block(200, 60), lying).joint.pegs[0]!.widthMm).toBeGreaterThan(8);
   });
