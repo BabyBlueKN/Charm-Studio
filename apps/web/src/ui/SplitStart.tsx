@@ -40,7 +40,6 @@ export function SplitStart() {
           <button type="button" className="btn" onClick={openFile} data-testid="split-open"><FolderOpen aria-hidden /> Open a saved project</button>
           {input}
         </div>
-        <p className="sketch-notes">Cuts are straight for now. 3MF files, repairing damaged models, and pegs that join the parts come later.</p>
       </div>
       {over && <p className="welcome-drop">Drop the 3D model here</p>}
     </section>

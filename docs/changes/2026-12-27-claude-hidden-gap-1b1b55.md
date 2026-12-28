@@ -20,7 +20,9 @@ All sizes are in `packages/defaults` (`splitter.jointRoom`). The 0.15 mm at the 
 
 The large bowls below were measured with the first values, 0.13 mm at the rim and 0.38 mm inside, unless they say otherwise.
 
-With the chosen 0.15 and 0.25 mm five local figures were cut again from start to end. 35 joints got room, 10 of them not where a wall is thin; one stayed snug as both parts lie on it, and it is said; for none was there no safe place. Skin that is seen gives way only right at a seam: at most 2.3 mm2 on a figure, no further than 0.26 mm from the seam. No spot became thinner than it was as cut, where that was compared. One seam of a cut stands open by 1.4 mm and touches inside first, with and without the room; the check names it now. The room took 436 of 6,816 s of processor time, 6 %; on one figure 13 %, more than the 10 % aimed at.
+With the chosen 0.15 and 0.25 mm six local figures were cut again from start to end. 41 joints got room, 11 of them not where a wall is thin; one stayed snug as both parts lie on it, and it is said; for none was there no safe place. Skin that is seen gives way only right at a seam: at most 2.3 mm2 on a figure, no further than 0.30 mm from the seam. No spot became thinner than it was as cut, where that was compared. One seam of a cut stands open by 1.4 mm and touches inside first, with and without the room; the check names it now. The room took 512 of 8,402 s of processor time, 6 %; on one figure 13 %, more than the 10 % aimed at.
+
+Clean colours: a part that gives room is saved with the colours that were cleaned, in the same shape as without; a test takes a stripe off that ends right at the seam where the room begins.
 
 Browser tests: the saved parts of a ring add up to the whole less the room that the cut says it took (91 mm3 of 78,762), within the same 0.01 % as before; without room they add up to the whole within a millionth. This also showed that a hollow part could lose up to 0.25 mm of its wall behind a joint. Fixed: a test measures the wall in the saved file, 1.96 mm of the 2 mm asked for before, more than 2 mm now.
 

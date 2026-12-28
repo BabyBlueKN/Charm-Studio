@@ -5,9 +5,11 @@
 import { unzipSync } from 'fflate';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { readModel, writeBinaryStl } from '@charm-studio/io';
-import { connect, loadEngine, volume, type TriMesh } from '@charm-studio/mesh';
+import { CLEANUP, connect, loadEngine, volume, type TriMesh } from '@charm-studio/mesh';
 import { edges } from '../../../../packages/mesh/src/topology';
 import { TriTree } from '../../../../packages/mesh/src/tree';
+import { sphere } from '../../../../packages/mesh/test/shapes';
+import type { ModelWorkerApi } from './worker';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model';
@@ -128,4 +130,27 @@ it('can be stopped, and then nothing is saved', async () => {
   try { await saveParts(); } finally { run.during = null; }
   expect([run.saved.length, useModel.getState().busy, useModel.getState().stoppable]).toEqual([0, null, false]);
   expect(await files()).toHaveLength(2);
+}, 180_000);
+
+it('a part with room is saved in its clean colours, in the same shape', async () => {
+  // A ball, red on top and blue below, with a red stripe down its front that ends at the seam, where the room begins. One click takes the stripe off.
+  const m = sphere(20, 96), lines: string[] = [];
+  for (let i = 0; i < m.positions.length; i += 3) lines.push(`v ${m.positions[i]} ${m.positions[i + 2]} ${-m.positions[i + 1]!} ${m.positions[i + 2]! > 0.1 || (Math.abs(m.positions[i]!) < 1.5 && m.positions[i + 1]! < 0 && m.positions[i + 2]! > -11) ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
+  for (let t = 0; t < m.indices.length; t += 3) lines.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
+  const api = run.model as unknown as ModelWorkerApi;
+  await api.open('ball.obj', new TextEncoder().encode(lines.join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 1);
+  await api.check();
+  const { parts, seats } = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 20.9] }, null, CLEANUP), keys = parts!.map((p) => p.key), low = parts!.findIndex((p) => p.min[2]! < 1), asked = { on: true, one: [], keys }, { at, hex, areaMm2 } = (await api.cleanParts(asked, []))!.about[keys[low]!]!.left[0]!, ask = { ...asked, places: [{ at, hex, mm2: areaMm2 }] };
+  const saved = async (clean: typeof ask | null) => {
+    const inks = (await api.inks(keys, 6, clean))!;
+    return (await api.painted(keys.map((key) => ({ key, name: key })), false, 6, inks.map((_, i) => i + 1), inks.map((i) => i.hex), true, clean))[low]!;
+  };
+  const cut = await saved(null), rooms = (await api.rooms(keys.map((key) => ({ key, turned: false })), seats!, null, false))!;
+  expect(rooms.takenMm3).toBeGreaterThan(50);
+  const raw = await saved(null), clean = await saved(ask);
+  expect(cut.positions.length).not.toBe(raw.positions.length);
+  expect(clean.positions).toEqual(raw.positions);
+  // Without the click the stripe is still there, with it the part has one colour.
+  expect([raw.paint?.some(Boolean), clean.paint]).toEqual([true, undefined]);
 }, 180_000);

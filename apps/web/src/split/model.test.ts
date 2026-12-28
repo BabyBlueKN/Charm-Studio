@@ -24,7 +24,7 @@ function worker(fails: number[]) {
       const made = (object as string[]).filter((_, i) => !fails.includes(i));
       return { parts: [{ ...data(`${key}.0`), chosen: false, out: null }, ...made.map((_, i) => ({ ...data(`${key}.${i + 1}`), chosen: true, out: null }))], blocked: false, skipped: fails.map((index) => ({ index, why: 'It is too thin.' })) };
     },
-    forget: async () => undefined,
+    forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined,
     prepare: async () => undefined,
   } as never);
   return asked;
@@ -93,8 +93,8 @@ describe('where the seam of a shell lies (CX-42)', () => {
       bandCut: async (key: string) => { tried.push('band'); return { parts: two(key), places: [], at: null, movedMm: 0, piece: `${key}.2`, plane: flat, down: [0, 0, -1], floorMm2: 0, depthMm: 0, seamOffMm: 0 }; },
       limbPlace: async () => ({ at: { centre: [0, 0, 0], areaMm2: 1, reachMm: 1 }, of: 1 }),
       cut: async (key: string) => { tried.push('flat'); return { parts: two(key), places: [], at: null, movedMm: 0 }; },
-      rough: async () => ({ places: [], triangles: [], roughMm: [] }),
-      forget: async () => undefined,
+      rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }),
+      forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined,
       prepare: async () => undefined,
       pegs: () => new Promise(() => undefined),
       noPegs: async () => undefined,
@@ -260,7 +260,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
       planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.reduce((a, b) => (now().now.parts.find((p) => p.key === b)!.volumeMm3 > now().now.parts.find((p) => p.key === a)!.volumeMm3 ? b : a)),
-      isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
       cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false), sized(`${key}.3`, 9, false)], blocked: false }),
     } as never);
     const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;
@@ -275,7 +275,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
-      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
       cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true)], blocked: false }),
     } as never);
     useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', plane: undefined, edge: undefined } as PlanItem] } });
@@ -290,7 +290,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     workerForTest({
       // The arm, in many small triangles, looks like all of the sleeve; most of the skin of the sleeve is on the body.
       planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async (object: string, key: string) => object === 'Sleeve' && key === '0.1', home: async () => '0.2',
-      rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
       cutOut: async (key: string) => { cutOff.push(key); return { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }; },
     } as never);
     const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;
@@ -313,7 +313,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       open();
       const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen, ...(chosen && { clean: { filled: true, connectors, why: connectors.length ? null : 'no-room', supportMm3: null } }) });
       workerForTest({
-        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
         cutOut: async (key: string, _: string, __: null, ___: undefined, clean: typeof asked[number]) => (asked.push(clean), { parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false)], blocked: false }),
       } as never);
       useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', connector, plane: undefined, edge: undefined, ...more } as PlanItem] } });
@@ -334,7 +334,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       open();
       const asked: unknown[] = [];
       workerForTest({
-        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
         cutOut: async (...given: unknown[]) => { asked.push(given[8]); throw new Error(STAYS); },
       } as never);
       useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Dot', object: 'Dot', connector: 'auto', plane: undefined, edge: undefined, ...more } as PlanItem] } });
@@ -354,7 +354,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       const asked: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
       let free = false;
       workerForTest({
-        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
         cutOut: async (key: string, object: string, ...more: unknown[]) => {
           if (object !== frees && !free) throw new Error(more[6] === 'last' ? STAYS : HELD);
           if (more[6] === true) throw new Error(HELD);
@@ -387,7 +387,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       open();
       const asked: string[] = [], off = new Set<string>(), sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
       workerForTest({
-        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), forget: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
         cutOut: async (key: string, object: string, ...more: unknown[]) => {
           const along = more[6] === 'along', mayWait = more[6] === true || (along && large.includes(object));
           asked.push(`${object}${along ? ' along' : mayWait ? '' : ' at last'}`);
@@ -533,7 +533,8 @@ describe('check before printing', () => {
 });
 
 describe('a plan asked for before the rough places are found (CX-63)', () => {
-  const opened = data('0'), health = { ready: true, bodies: 1, issues: [] };
+  /** A place with this triangle would lose its shape when made smooth. */
+  const STAYS = 99, opened = data('0'), health = { ready: true, bodies: 1, issues: [] };
   /** What the worker is asked for from the opening of a model to its plan. The rough places come `late`: after the plan was asked for. */
   async function asks(late: boolean, found: () => Promise<number[][]>): Promise<string[]> {
     const said: string[] = [];
@@ -543,9 +544,10 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
     workerForTest({
       settle: async () => opened, check: async () => health,
       rough: async () => { await told; return { places: [], triangles: await found(), roughMm: [] }; },
+      even: async () => { const list = await found(), kept = list.filter((l) => !l.includes(STAYS)); return { triangles: kept.flat().sort((a, b) => a - b), places: list.length, stayed: list.length - kept.length }; },
       smooth: async (key: string, _s: unknown, _k: boolean, _a: unknown, triangles: number[]) => { said.push(`smooth ${key} ${triangles.join()}`); return { part: data(`${key}.1`), addedMm3: 0 }; },
       plan: async (key: string) => { said.push(`plan ${key}`); return { items: [{ chosen: true, kind: 'colour', name: 'Eye', object: 'eye' }], straight: false }; },
-      forget: async () => undefined, prepare: async () => undefined, keptOn: async () => null,
+      forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, keptOn: async () => null,
     } as never);
     await resizeModel(10, 0);
     const settled = async (): Promise<void> => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
@@ -565,6 +567,14 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
     const found = async (): Promise<number[][]> => [[7, 8], [3]];
     expect(await asks(false, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);
     expect(await asks(true, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);
+  });
+
+  it('leaves places as they are that would lose their shape, and says how many', async () => {
+    expect(await asks(false, async () => [[7, 8], [STAYS]])).toEqual(['smooth 0 7,8', 'plan 0.1']);
+    expect(useModel.getState().plan).toMatchObject({ smoothed: 1, stayed: 1 });
+    // With none left to make smooth there is no step for it.
+    expect(await asks(false, async () => [[STAYS]])).toEqual(['plan 0']);
+    expect(useModel.getState().plan).toMatchObject({ smoothed: 0, stayed: 1 });
   });
 
   it('takes that smoothing back when it is cancelled, and never what was chosen meanwhile, such as the support on the Print page', async () => {

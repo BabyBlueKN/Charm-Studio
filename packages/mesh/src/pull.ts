@@ -25,6 +25,8 @@ export interface PullSizes {
   fineMm: number;
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
+  /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */
+  handWrong?: number;
   /** Leaning away from the way the part faces counts as this share of its skin on the wrong side, for a quarter turn. */
   lean: number;
   /** How thick the part and the rest are kept behind the sheet away from the seam, mm, and how steeply that is reached (rise over run). */

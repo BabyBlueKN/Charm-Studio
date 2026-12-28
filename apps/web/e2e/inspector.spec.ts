@@ -1,4 +1,5 @@
 /** W-14: the properties show what fits the thing that is chosen: words, a piece or a line of the picture, a side of a part, or several parts. */
+import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openCard } from './open';
@@ -82,7 +83,7 @@ for (const as of ['stamp', 'text'] as const) {
     await expect(page.getByTestId('words-content')).toHaveValue('Mia Louise');
     await expect(page.getByTestId('words-error')).toHaveCount(0);
     await panelIsSound(page, 'words, 3D Editor');
-    await page.getByTestId('tab-cookie').click();
+    await openIn(page, 'cookie');
     await expect(page.getByTestId('words-content')).toHaveValue('Mia Louise');
     await expect(page.getByTestId('words-content')).toHaveCount(1);
     await panelIsSound(page, 'words, Cookie Cutter');
@@ -138,7 +139,7 @@ test('a line and a shape of the picture: place, size, line width, mirror, and no
   await type(page, 'piece-line-width', '1.4');
   await expect.poll(async () => (await design()).entities.find((e: any) => e.kind === 'stroke').widthMm).toBeCloseTo(1.4, 6);
   await panelIsSound(page, 'line, 3D Editor');
-  await page.getByTestId('tab-cookie').click();
+  await openIn(page, 'cookie');
   await page.getByTestId('view-split').click().catch(() => undefined);
   await cs(page, (c) => c.actions.setSelection([(Object.values(c.docStore.project.nodes) as any[]).find((n) => n.kind === 'stamp').id]));
   const dot = page.locator('[data-testid^="artwork-piece-"]').nth(1);
