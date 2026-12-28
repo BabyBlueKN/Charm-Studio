@@ -1,5 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ArrowLeft, Bandage, Spline, Box, Download, Eye, EyeOff, ListOrdered, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, ScanEye, Scissors, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
@@ -33,6 +34,7 @@ import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
+import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { sculptStroke, useSculpt } from './sculpt';
 import { useSculptView } from './SculptPanel';
@@ -128,7 +130,7 @@ function Steps() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), brushed = useSculpt((t) => (t.was ? null : t.shape));
 
   useLayoutEffect(() => {
@@ -180,6 +182,9 @@ function View() {
 
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
+  // While one part is cut, the others are out of the way.
+  const atWork = useCutTool(useShallow((s) => ({ kind: s.kind, step: s.step, part: s.part, made: s.made }))), others = useOnlyPart((s) => s.others), workOn = dots?.part ?? plan?.part ?? (drawing || dividing ? selected : null);
+  const hidden = useMemo(() => [...new Set([...byHand, ...outOfTheWay(now.parts.map((p) => p.key), { tool: atWork, part: workOn, others })])], [byHand, now, atWork, workOn, others]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
   const items = useMemo(() => {
     const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
@@ -283,7 +288,7 @@ function View() {
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking || picking || touching ? ' choosing' : ''}`} ref={host} data-testid="parts-view" data-shown={now.parts.filter((p) => !hidden.includes(p.key)).length}>
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>
