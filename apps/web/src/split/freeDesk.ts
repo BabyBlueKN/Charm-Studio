@@ -17,13 +17,15 @@ interface Given {
   buffersOf(d: PartData): Transferable[];
   /** Three bytes for each triangle; null when it has no colours. */
   colours(mesh: Mesh): Promise<Uint8Array | null>;
+  /** Why it may not become this: a place that is protected would change. */
+  against(from: Mesh, made: Mesh): string | null;
   /** Makes it the part called so. */
   keep(key: string, mesh: Mesh, health: MeshHealth, from: Mesh): void;
 }
 const STOPPED = 'This needs more memory than this browser gives. Nothing was changed.';
 const about = ({ things, sizes }: FreeStep['free']): string => JSON.stringify([things, sizes]);
 
-export function freeDesk({ part, dataOf, buffersOf, colours, keep }: Given) {
+export function freeDesk({ part, dataOf, buffersOf, colours, against, keep }: Given) {
   let end: (() => void) | null = null;
   /** What was tried last: keeping it is the same work, already done. */
   let tried: { from: Mesh; about: string; mesh: Mesh; health: MeshHealth } | null = null;
@@ -54,6 +56,8 @@ export function freeDesk({ part, dataOf, buffersOf, colours, keep }: Given) {
       const r = await run(from, step, onThing);
       if (!r) return null;
       if (!r.mesh || !r.health) return { results: r.results, part: null, older: false };
+      const why = against(from, r.mesh);
+      if (why) return { results: r.results.map((w) => w ?? why), part: null, older: false };
       tried = { from, about: about({ ...step, things: step.things.filter((_, i) => r.results[i] === null) }), mesh: r.mesh, health: r.health };
       const d = dataOf(key, r.mesh);
       return Comlink.transfer({ results: r.results, part: d, older: r.health.issues.some((i) => i.count > 0) }, buffersOf(d));

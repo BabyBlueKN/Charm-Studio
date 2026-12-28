@@ -8,6 +8,7 @@
 - Gloves are found, and bare arms also when face and arms are one piece of skin: only where a hand or an arm lies on the clothes is opened, the neckline and the sleeves stay joined.
 - The skin that was covered takes the usual shade of the paint beside it, not that of a shadow painted into a fold.
 - Nothing may be worse than before anywhere on the model: holes, loose pieces, or the surface going through itself. Older faults are allowed and named in one line.
+- Places protected with a brush stay as they are: a gap that would change one is refused, with the reason.
 - A plan for the cuts, its line of dots and cut parts that are gone over are never thrown away: it says what to finish first. Saving waits while the result is only looked at.
 - Kept, it is part of the prepared model: Split it for me works on it, and a saved model opens with it. Sizes are NOT TESTED in print.
 
