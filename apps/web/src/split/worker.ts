@@ -24,7 +24,7 @@ import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { touchSizes, HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
-import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
+import { areaFacts, frontFromEyes, hairFirst, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type NoPeg, type PegShape } from '@charm-studio/mesh';
@@ -2017,7 +2017,8 @@ const api = {
       const slots = its.flatMap((q, i) => arms.has(q.triangles!) || sleeves.has(q.triangles!) ? [i] : []);
       const ordered = slots.map((i) => its[i]!).sort((a, b) => Number(arms.has(b.triangles!)) - Number(arms.has(a.triangles!)));
       slots.forEach((i, k) => { its[i] = ordered[k]!; });
-      heldOrder(near, skin.area, many[0]!.triangles, its.map((i) => i.triangles!), D.manyColours.leastMm2).forEach((i, k) => { list[at[k]!] = its[i]!; });
+      const wanted = hairFirst(its);
+      heldOrder(near, skin.area, many[0]!.triangles, wanted.map((i) => i.triangles!), D.manyColours.leastMm2).forEach((i, k) => { list[at[k]!] = wanted[i]!; });
     }
     // How many main colours the body has once the parts of the plan are off, with what else stays on it.
     const colourful = (stays: (t: number) => boolean): number => {

@@ -264,7 +264,7 @@ test('magnets on the assembly sheet, in the check before printing, and for an as
   await side(page, 'cut', 'model-assistant');
   await page.getByTestId('link-on').click();
   await expect(page.getByTestId('link-state')).toContainText('Connected');
-  expect(await step({ step: 'join', connector: 'plug' })).toMatchObject({ ok: false, text: expect.stringContaining('peg, pin, taper, magnet, none or auto') });
+  expect(await step({ step: 'join', connector: 'plug' })).toMatchObject({ ok: false, text: expect.stringContaining('peg, pin, taper, filament, magnet, none or auto') });
   expect(await step({ step: 'join', part: '0.1', to: '7', connector: 'magnet' })).toMatchObject({ ok: false, text: expect.stringContaining('There is no such part') });
   expect(await step({ step: 'join', connector: 'magnet', acrossMm: 99 })).toMatchObject({ ok: false, text: expect.stringContaining('acrossMm must be from 2 to 30') });
   type State = { stepsToUndo: number; pegs: { magnets?: { joints: { between: string[]; got: string }[]; buy: { count: number }[]; warning: string } } };

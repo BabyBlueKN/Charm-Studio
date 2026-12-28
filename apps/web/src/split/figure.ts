@@ -202,3 +202,13 @@ export function nameParts(mesh: Mesh, parts: readonly ColourPart[], colours: rea
     return had > 1 ? `${base} ${had}` : base;
   });
 }
+/**
+ * The parts of a figure in the order they come off, the hair before the face. A lock over the forehead holds the face: pulled off first, the
+ * face leaves bites of the forehead on the hair, or, pulled down past the lock, skin of the shoulders on the dress. With the hair off, each
+ * comes off its own way.
+ */
+export function hairFirst<T extends { name: string }>(list: readonly T[]): T[] {
+  const face = list.findIndex((i) => i.name === 'Face' || i.name === 'Face and arms'), hair = list.findIndex((i) => i.name === 'Hair'), out = [...list];
+  if (face >= 0 && hair > face) out.splice(face, 0, ...out.splice(hair, 1));
+  return out;
+}

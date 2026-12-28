@@ -1,7 +1,7 @@
 // Lead review of CX-37, finding 4: names and limbs went by a figure that faces -y. Here a figure that faces each of four ways.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { connect, loadEngine, type Engine, type PartCandidate, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { frontFromEyes, limbName, nameAreas } from './figure';
+import { frontFromEyes, limbName, nameAreas, hairFirst } from './figure';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -50,4 +50,13 @@ describe('a figure that faces any way', () => {
     const { mesh, areas } = face([0, -1, 0]);
     expect(frontFromEyes(mesh, [areas[1]!], 1e5)).toBeUndefined();
   });
+});
+
+it('takes the hair off before the face, and leaves the rest of the order as it was', () => {
+  const order = (...names: string[]): string[] => hairFirst(names.map((name) => ({ name }))).map((i) => i.name);
+  expect(order('Left eye', 'Bodice', 'Face and arms', 'Hair', 'Skirt')).toEqual(['Left eye', 'Bodice', 'Hair', 'Face and arms', 'Skirt']);
+  expect(order('Face', 'Neck', 'Hair')).toEqual(['Hair', 'Face', 'Neck']);
+  expect(order('Hair', 'Arms', 'Face')).toEqual(['Hair', 'Arms', 'Face']);
+  expect(order('Hair', 'Skirt')).toEqual(['Hair', 'Skirt']);
+  expect(order('Face', 'Arms')).toEqual(['Face', 'Arms']);
 });
