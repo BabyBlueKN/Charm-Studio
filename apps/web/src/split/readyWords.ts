@@ -6,8 +6,8 @@ import type { CutStep, ReadyStep } from './recipe';
 
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(): ReadySizes {
-  const { ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
+  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
@@ -53,6 +53,7 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
   }
   if (smooth) {
     if (smooth.places) out.push(`${count(smooth.places, 'rough place')} made smooth`);
+    if (smooth.stayed) out.push(`${count(smooth.stayed, 'rough place')} left as ${smooth.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there`);
     if (smooth.levels) out.push('Flat facets made round');
   }
   if (colours) {

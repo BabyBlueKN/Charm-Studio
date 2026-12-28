@@ -13,7 +13,7 @@
 - Cookie Cutter and the 3D Editor each have their own designs. A cookie design is in the 3D Editor only when asked for ("Show all tools",
   or "Open in the 3D Editor" on its tab).
 - Nothing is lost when both tabs were changed: the design in the 3D Editor stays in its own tab, and the split comes in one beside it.
-  Undo in the 3D Editor, names given in the 3D Splitter, a mirror and a filament colour go along too.
+  Undo in the 3D Editor, names given in the 3D Splitter, a mirror and a filament colour go along too, and so do the clean colours of the parts.
 - Holes, groups, texts and shapes of one's own beside a model stay in the design whatever comes back from the 3D Splitter.
 - Supports, brim, seam, ironing and chosen filaments of a model go over to its pieces after a split. When several models have different ones,
   the design stays as it is and the split comes in a tab beside it.

@@ -423,6 +423,45 @@ describe('a plan of parts', () => {
   }, 240_000);
 });
 
+it('how the colours of the parts are cleaned goes along to the 3D Editor and back, with Undo, a reload and the question before closing', async () => {
+  const w = await openWindow(), { put } = IDBObjectStore.prototype;
+  w.bar.goToTab('splitter');
+  await w.model.openModelFile(new File([ballObj(1, 24).slice()], 'Ball.obj'));
+  await rest(w);
+  await cut(w, 0.5);
+  /** How many colours each part has in the 3D Editor. */
+  const colours = (): number[] => doc(w).rootIds.map((id) => new Set([(doc(w).nodes[id] as Mesh).filamentId, ...((doc(w).nodes[id] as Mesh).paint?.colours.map((c) => c.filamentId) ?? [])]).size);
+  const asks = (): boolean => w.outstanding.some((f) => f()), none = { on: false, one: [] }, choose = async (to: { on: boolean; one: string[] }): Promise<void> => { w.model.chooseTidy(to); await rest(w); };
+  await choose(none);
+  await go(w, 'editor');
+  const were = colours(), { id } = doc(w), at = model(w).now.parts.findIndex((_, i) => were[i]! > 1), key = model(w).now.parts[at]!.key;
+  expect(at).toBeGreaterThanOrEqual(0);
+  await go(w, 'splitter');
+  // Kept in no store: the browser asks, although no cut changed.
+  IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); };
+  try {
+    w.model.chooseTidy({ on: false, one: [key] });
+    await vi.waitFor(() => expect(model(w)).toMatchObject({ keeping: false, unsaved: true }), { timeout: 20_000, interval: 5 });
+    expect(asks()).toBe(true);
+  } finally { IDBObjectStore.prototype.put = put; }
+  await go(w, 'editor');
+  expect([doc(w).id, colours()]).toEqual([id, were.map((n, i) => (i === at ? 1 : n))]);
+  // Nothing was changed in the 3D Editor: the split and its choice are there as they were left.
+  await go(w, 'splitter');
+  expect([model(w).now.parts.length, model(w).tidyColours]).toEqual([were.length, { on: false, one: [key] }]);
+  w.model.undoModel();
+  await rest(w);
+  expect([model(w).tidyColours, asks()]).toEqual([none, false]);
+  await go(w, 'editor');
+  expect(colours()).toEqual(were);
+  await go(w, 'splitter');
+  w.model.redoModel();
+  await rest(w);
+  const next = await openWindow();
+  await show(next, null, model(w).id!);
+  expect(model(next).tidyColours).toEqual({ on: false, one: [key] });
+}, 120_000);
+
 describe('what is repaired by hand in the 3D Splitter', () => {
   const eye: Vec = [0, 0, 60], down = (x: number, y = 0): Vec => { const l = Math.hypot(x, y, 50); return [x / l, y / l, -50 / l]; };
   const still = async (w: Win): Promise<void> => { await vi.waitFor(() => expect(w.hand.useSculpt.getState().opening).toBe(false), { timeout: 20_000, interval: 5 }); await rest(w); };

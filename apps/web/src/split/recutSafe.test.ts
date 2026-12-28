@@ -10,6 +10,8 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => made.desk }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
+// The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
+Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
 const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockPlanItem, modelLibrary, openModelFile, partsOf, pauseCorrecting, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, toRecut, workerForTest, holdsBeforeCut, openKeptModel, partNamed, shownObjects, stopSplitting } = await import('./model');
 const { inOneColour } = await import('./partColour');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');

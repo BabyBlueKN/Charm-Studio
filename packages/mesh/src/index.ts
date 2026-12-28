@@ -22,6 +22,7 @@ export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPiec
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
+export { evenOut, movedAt, type Evened, type EvenLimit, type PlaceToEven } from './evenOut';
 export { furthestMoved } from './moved';
 export { insideLoop } from './loop';
 export { placesAround } from './marks';
