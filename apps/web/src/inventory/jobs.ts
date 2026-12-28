@@ -13,7 +13,8 @@ export interface Job extends Item {
   about: boolean;
   uses: Use[];
 }
-const NAME_MAX = 120, ID_MAX = 200, USES_MAX = 32, GRAMS_MAX = 100_000;
+export const NAME_MAX = 120;
+const ID_MAX = 200, USES_MAX = 32, GRAMS_MAX = 100_000;
 const line = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && v === plainText(v, max);
 const isSpool = (v: unknown): v is UsedSpool => {
   if (typeof v !== 'object' || v === null) return false;

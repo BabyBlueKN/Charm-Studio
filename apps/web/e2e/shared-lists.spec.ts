@@ -1,5 +1,5 @@
 /**
- * My filaments and My shapes, the same on the phone and the computer (W-27): two browsers on the server of docs/DEPLOYMENT.md, with a
+ * My filaments, My shapes and what was learned, the same on the phone and the computer (W-27): two browsers on the server of docs/DEPLOYMENT.md, with a
  * temporary folder. All rolls and shapes are made up. SHOTS=<folder> saves pictures.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -222,4 +222,27 @@ test('a print saved on the phone waits on the computer too; Printed there takes 
   await phone.getByRole('menuitem', { name: /Inventory/ }).tap();
   await expect(row(phone, 'White').getByTestId('stock-left').first()).toHaveValue(String(grams), { timeout: 60_000 });
   await expect(id(phone, 'waiting')).toHaveCount(0);
+});
+
+test('phone and computer share what was learned: it is a file in the folder, and what is removed goes on both', async ({ browser }) => {
+  const file = join(folder, 'what-i-learned.json');
+  const kept = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:learning') ?? '{"decisions":[]}') as { decisions: { of: string }[] }).decisions.map((d) => d.of).sort());
+  const record = (n: number) => JSON.stringify({ version: 2, on: true, shared: false, forgotten: {}, decisions: [{ about: 'held-on-plate', of: `p-${n}`, when: 1000 + n, app: '1.0.0', situation: { case: `p-${n}`, grip: 12 }, usual: 'held', proposed: 'held', kept: n === 1 ? 'came-loose' : 'held', from: 'print' }] });
+  const there = () => (existsSync(file) ? ((JSON.parse(readFileSync(file, 'utf8')) as { decisions: { of: string }[] }).decisions.map((d) => d.of).sort()) : []);
+  const pc = await openDevice(browser, false, errors, { had: { 'charm-studio:learning': record(1) } });
+  await expect.poll(there, { timeout: 20_000 }).toEqual(['p-1']);
+  const phone = await openDevice(browser, true, errors, { had: { 'charm-studio:learning': record(2) } });
+  await expect.poll(there, { timeout: 20_000 }).toEqual(['p-1', 'p-2']);
+  await expect.poll(() => kept(phone)).toEqual(['p-1', 'p-2']);
+  await pc.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => (await kept(pc)).length, { timeout: 20_000 }).toBe(2);
+  await id(pc, 'open-settings').click();
+  await pc.getByRole('dialog').getByRole('button', { name: 'What I learned' }).click();
+  await expect(id(pc, 'shared-learned')).toContainText('On phone and computer');
+  await id(pc, 'learned-each').click();
+  await id(pc, 'learned-entries').getByRole('button', { name: /came loose/ }).click();
+  await expect.poll(there, { timeout: 20_000 }).toEqual(['p-2']);
+  await phone.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => kept(phone), { timeout: 20_000 }).toEqual(['p-2']);
+  expect(errors).toEqual([]);
 });

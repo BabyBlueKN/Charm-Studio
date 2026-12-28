@@ -106,6 +106,8 @@ export interface FilePrintSettings {
   flush?: { filaments: FileFilament[]; matrix: string[]; multiplier?: string[] };
   /** Schema 28. What belongs to a whole object of the file, by `FilePartSettings.source`. */
   objects?: Record<string, FileObject>;
+  /** Schema 31. The material of each filament when the file was opened, by its id, and the nozzle chosen for it. Absent in designs saved before. */
+  types?: Record<string, string>;
   /** Schema 28. Short names of what the file holds and this app cannot keep, to say so again before saving. */
   left?: string[];
 }
@@ -166,6 +168,8 @@ export interface FilePartSettings {
   tallMm: number;
   /** How far the part stood above the bottom of the object, mm. */
   aboveMm: number;
+  /** Schema 31. The material at each place of it when it was opened: "own PLA", and for each colour that is on it "paint 1 PETG"; then how many parts its object has ("of 2") and the helper shapes in it ("modifier 1"). Absent in designs saved before. */
+  types?: string[];
   /** For the whole object. */
   settings?: FileValues;
   /** For this part of it. */
@@ -303,6 +307,7 @@ export function validateFilePart(s: unknown): string | null {
   for (const v of [s.settings, s.partSettings]) if (v !== undefined && !fileValues(v)) return bad;
   if ((s.source !== undefined && !id(s.source)) || (s.at !== undefined && !(some(s.at, 3, near) && (s.at as unknown[]).length === 3))) return bad;
   if (s.plate !== undefined && !(isRecord(s.plate) && id(s.plate.id) && near(s.plate.x) && near(s.plate.y))) return bad;
+  if (s.types !== undefined && !some(s.types, 64, (t) => text(t, 40))) return bad;
   if (s.helper !== undefined && !['modifier', 'negative', 'blocker', 'enforcer'].includes(s.helper as string)) return bad;
   if ((s.marks !== undefined && !marks(s.marks)) || (s.marksLost !== undefined && s.marksLost !== true)) return bad;
   if (s.ranges === undefined) return null;
@@ -319,6 +324,7 @@ function validateFromFile(s: unknown): string | null {
   if (s.order !== undefined && !(isRecord(s.order) && Object.values(s.order).every((v) => v === 'by layer' || v === 'by object'))) return bad;
   if (s.standard !== undefined && !some(s.standard, 500, (k) => text(k, 80))) return bad;
   if (s.left !== undefined && !some(s.left, 500, (k) => text(k, 300))) return bad;
+  if (s.types !== undefined && !(isRecord(s.types) && Object.keys(s.types).length <= 64 && Object.values(s.types).every((t) => text(t, 40)))) return bad;
   if (s.plates !== undefined && !(isRecord(s.plates) && Object.values(s.plates).every(filePlate))) return bad;
   if (s.objects !== undefined && !(isRecord(s.objects) && Object.values(s.objects).every(fileObject))) return bad;
   if (s.flush !== undefined && !(isRecord(s.flush) && some(s.flush.filaments, 64, (f) => isRecord(f) && id(f.id) && text(f.hex, 9) && text(f.type, 40)) &&
