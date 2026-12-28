@@ -332,6 +332,12 @@ export const splitterDefaults = {
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
   /** From cleanup 21, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
+  /**
+   * From cleanup 21, instead of `pull.pegWorth`: pegs are printed by themselves and glued in, so room for one decides between two ways off that
+   * are about as good, and no longer makes up for skin on the wrong part. With 0.05 a face with arms went up past the chest and left
+   * 60 mm2 of skin on the wrong part, with this 19 mm2.
+   */
+  loosePull: { pegWorth: 0.01 },
   manyColours: {
     // Sleeve openings, NOT TESTED in print. Lengths scale from a 150 mm figure.
     cuff: {
