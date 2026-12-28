@@ -1,0 +1,430 @@
+/**
+ * One 3D model in two tabs: the 3D Splitter keeps its file and its steps, the 3D Editor shows its parts as a design of the same name.
+ * Nothing is copied while one works; what changed goes along when one goes to the other tab (docs/design/SHARED_3D_SPACE.md).
+ */
+import * as Comlink from 'comlink';
+import { create } from 'zustand';
+import type { Vec3 } from '@charm-studio/core';
+import { knownSize, transformToMatrix, type MeshNode, type Project } from '@charm-studio/document';
+import type { CameraView } from '@charm-studio/render';
+import { useOwned } from '../printing/ownedFilaments';
+import { LinkLibrary } from '@charm-studio/persistence';
+import { beforeGoing, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { isPose } from '../split/pose';
+import { readRecipe, stampOf, type Recipe } from '../split/recipe';
+import { fitWhenReady } from './actions';
+import { docStore, kernel, toast, useApp, viewportRef } from './app';
+import { openedDesign } from './designs';
+import { handPlaced } from './placement';
+import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, untouched, type Change, type Sent } from './sameShape';
+import type { Given, SharedApi } from './shared.worker';
+import { takeOver, takesOf, type Takes } from './ownSettings';
+import { onlyIn, ownTab, ownWorkspace, roomForDesign, showTab, tabOfProject, useTabs } from './tabs';
+import { useUiMode } from './uiMode';
+import { withDetails } from './wording';
+
+/** What is shared, said while it takes a moment; and the question when a split would be lost. `cut`: the model has steps; else only its size was changed. */
+export const useShared = create<{ busy: string | null; ask: { name: string; parts: number; cut: boolean; answer: (use: boolean) => void } | null }>(() => ({ busy: null, ask: null }));
+
+/** What both sides had when one went from one to the other: a few letters and numbers, no triangles and no pictures. */
+interface Both {
+  /** Which file its model was made from, and its place in Your 3D models: steps are only ever made again on that file. */
+  source: string; model: string | null;
+  /** The steps of the 3D Splitter (`stampOf`). */
+  stamp: string;
+  /** The same for its size alone, without any cut. */
+  size: string;
+  sent: Sent[];
+  /** The parts of a split. */
+  parts: boolean;
+  /** The steps themselves, until the page closes: for when Undo in the 3D Editor brings the parts of then back. */
+  steps?: Recipe;
+}
+const sizeOf = (steps: Recipe): string => stampOf({ ...steps, cuts: [] });
+interface Link extends Both {
+  /** The design in the 3D Editor. */
+  project: string; tab: number | null;
+  /** Which opening of the model in the 3D Splitter. */
+  opening: number | null;
+  /** What both had before that, the last first. */
+  earlier: Both[];
+  /** The design as it was when the split was kept as it is: not asked again for that one. */
+  left?: WeakRef<Project>;
+}
+const MOST = 20, EARLIER = 8;
+/** Those of this window. */
+let links: Link[] = [];
+/** Written down for after a reload, and for the other windows. */
+const library = new LinkLibrary(undefined, MOST);
+/** Which `rev` of each this window has read or written last: with another one than is there nothing is written. */
+const revs = new Map<string, string>();
+type Stored = Pick<Link, 'project' | 'source' | 'model' | 'stamp' | 'size' | 'sent' | 'parts'>;
+const isStored = (l: Stored | null): l is Stored => !!l && typeof l === 'object' && [l.project, l.source, l.model, l.stamp, l.size].every((v) => typeof v === 'string') && Array.isArray(l.sent) && l.sent.length > 0 && l.sent.every((x) => typeof x?.id === 'string' && Array.isArray(x.turn) && Array.isArray(x.at) && Array.isArray(x.size) && typeof x.own === 'string');
+let writing: Promise<unknown> = Promise.resolve();
+/** Those of this window and those written down. What another window wrote since counts, unless this window has that model open: then its own is what is on screen. */
+async function known(): Promise<Link[]> {
+  await writing;
+  const all = await library.all().catch(() => []), out = [...links];
+  for (const { project, rev, link } of all) {
+    const l = link as Stored | null, mine = links.find((x) => x.project === project);
+    if (!isStored(l) || (mine && (revs.get(project) === rev || (mine.opening === openingNow() && useModel.getState().phase !== 'none')))) continue;
+    if (mine) { links = links.filter((x) => x !== mine); out.splice(out.indexOf(mine), 1); }
+    revs.set(project, rev);
+    out.push({ ...l, tab: null, opening: null, earlier: [] });
+  }
+  return out;
+}
+function writeDown(link: Link): void {
+  const { project, source, model, stamp, size, sent, parts } = link;
+  if (!model) return;
+  const put: Stored = structuredClone({ project, source, model, stamp, size, sent, parts });
+  // Without room, or in private mode, the two go together until the page closes.
+  writing = writing.then(() => library.put(project, put, revs.get(project) ?? null)).then((rev) => { if (rev !== null) revs.set(project, rev); }, () => undefined);
+}
+function remember(link: Link): void {
+  links = [link, ...links.filter((l) => l !== link && l.project !== link.project)].slice(0, MOST);
+  writeDown(link);
+}
+/** Both are the same from here on. What they had before stays known, for Undo. */
+function same(at: Omit<Link, 'earlier' | 'left'>, was: Link | null): void {
+  remember({ ...at, earlier: was ? [{ source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps }, ...was.earlier].slice(0, EARLIER) : [] });
+}
+// Its place in the list is known once its file is written there, and is another one when another window changed the one it was.
+useModel.subscribe((s, was) => {
+  if (s.id === was.id || !s.id) return;
+  for (const l of links.filter((x) => x.opening === openingNow() && x.model !== s.id)) {
+    for (const e of l.earlier) if (e.source === l.source && e.model === l.model) e.model = s.id;
+    l.model = s.id;
+    writeDown(l);
+  }
+});
+/** What both had when the design looked as it does now: at the last time, or, after Undo, at one before. Else the last time, with what changed since. */
+function atThatTime(link: Link, p: Project): { base: Both; change: Change } {
+  const all = [link, ...link.earlier].map((base: Both) => ({ base, change: changeOf(p, base.sent, base.parts) }));
+  return all.find((x) => x.change === 'none') ?? all.find((x) => x.change !== 'other') ?? all[0]!;
+}
+
+/** A file opened in the 3D Editor: the 3D Splitter gets the file itself, with its picture and all its colours. */
+interface Source { file: File; unit: number; sent: Sent[] }
+const files = new Map<string, Source>();
+/** `unit`: how many mm one of its numbers is. Only for a file whose triangles are in the design as they are in it. */
+export function openedFrom(p: Project, file: File, unit: number): void {
+  if (!/\.(glb|obj|stl)$/i.test(file.name)) return;
+  files.set(p.id, { file, unit, sent: p.rootIds.map((id) => sentOf(id, p.nodes[id]!, p)) });
+  if (files.size > 4) files.delete(files.keys().next().value!);
+}
+
+/** A later wish to go ended this one. */
+const OVERTAKEN = new Error('Another tab was chosen meanwhile.');
+let endWork: (() => void) | null = null;
+async function inWorker<T>(job: (api: Comlink.Remote<SharedApi>) => Promise<T>): Promise<T> {
+  const worker = new Worker(new URL('./shared.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await Promise.race([job(Comlink.wrap<SharedApi>(worker)), new Promise<never>((_, no) => {
+      worker.onerror = () => no(new Error('The browser stopped this, perhaps for lack of memory.'));
+      endWork = () => no(OVERTAKEN);
+    })]);
+  } finally {
+    endWork = null;
+    worker.terminate();
+  }
+}
+const inTab = (tab: 'editor' | 'splitter'): boolean => useUiMode.getState().tab === tab;
+const notBusy = (tab: 'editor' | 'splitter'): Promise<boolean> => new Promise((done) => {
+  const look = (): boolean => {
+    const s = useModel.getState(), gone = s.phase === 'none' || !inTab(tab);
+    if (!gone && (s.phase !== 'open' || s.busy)) return false;
+    stops.forEach((f) => f());
+    done(!gone);
+    return true;
+  };
+  const stops: (() => void)[] = [];
+  if (!look()) stops.push(useModel.subscribe(look), useUiMode.subscribe(look));
+});
+/** Until the model is not being worked on; a plan that is being cut is one piece of work, also between two of its cuts. False when it was closed, or the person went elsewhere. */
+async function modelRests(tab: 'editor' | 'splitter'): Promise<boolean> {
+  while (await notBusy(tab)) {
+    if (!cuttingPlan()) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return false;
+}
+/** Counts each wish to go: only the last one is carried out, after the one before has ended, so that two never work on the same model. */
+let going = 0, last: Promise<void> = Promise.resolve();
+/** Done when no model is on its way. */
+export const arrived = async (): Promise<void> => { await last; await writing; };
+function go(tab: 'editor' | 'splitter', name: string, failed: string, job: (mine: () => boolean) => Promise<void>): Promise<void> {
+  const me = ++going, before = last, mine = (): boolean => me === going && inTab(tab);
+  endWork?.();
+  useShared.getState().ask?.answer(false);
+  const wait = setTimeout(() => { if (mine()) useShared.setState({ busy: `Bringing “${name}” here…` }); }, 150);
+  return (last = (async () => {
+    await before;
+    try {
+      if (mine()) await job(mine);
+    } catch (e) {
+      if (e === OVERTAKEN) return;
+      if (mine()) { if (tab === 'editor') ownWorkspace('editor'); else showModel(); }
+      toast(withDetails(failed, e), 'error', 8000);
+    } finally {
+      clearTimeout(wait);
+      if (me === going) useShared.setState({ busy: null });
+    }
+  })());
+}
+
+/** Where the camera stands, moved along with the parts. */
+const beside = (v: CameraView | null | undefined, sent: Sent | undefined, p: Project, back = false): CameraView | null => {
+  const node = p.nodes[sent?.id ?? ''];
+  if (!v || !sent || !node) return v ?? null;
+  const by = node.transform.position.map((x, k) => (x - sent.at[k]!) * (back ? -1 : 1));
+  return { ...v, target: v.target.map((t, k) => t + by[k]!) as unknown as CameraView['target'] };
+};
+/** A name no open tab has. */
+function ownName(name: string): string {
+  const taken = new Set(useTabs.getState().tabs.map((t) => t.name)), plain = name.replace(/ \(\d+\)$/, '') || name;
+  for (let i = 2; ; i++) if (!taken.has(`${plain} (${i})`)) return `${plain} (${i})`;
+}
+
+/** Everything that says what is on both sides now. */
+const bothNow = (): readonly unknown[] => {
+  const { steps } = stepsNow(), { now, names, name } = useModel.getState();
+  return [docStore.project, docStore.project.id, docStore.loadEpoch, useTabs.getState().active, openingNow(), sourceNow(), stampOf(steps), now, names, name];
+};
+/** What a hand-over may take out of the design: the parts it brought there itself, with how far each was moved since. */
+interface Place { base: Both; by: Vec3[]; takes: Takes[] }
+/**
+ * Null when the design has to stay as it is: something was changed there too, or what went to the 3D Splitter was not only a model but also a
+ * shape, a text or a group. 'own' when only what a part has of its own, such as print settings, cannot go over to the new ones.
+ */
+function placeIn(p: Project, link: Link, keys: readonly string[]): Place | 'own' | null {
+  const { base } = atThatTime(link, p), roots = base.sent.map((x) => p.nodes[x.id]);
+  if (base.source !== sourceNow() || roots.some((n) => n?.kind !== 'mesh' || !p.rootIds.includes(n.id))) return null;
+  const by = untouched(p, base.sent, base.parts) ? placesOf(p, base.sent, keys) : null;
+  const takes = by && takesOf(p, base.sent, keys);
+  return by && (takes ? { base, by, takes } : 'own');
+}
+/**
+ * The one place where parts from the 3D Splitter come into a design. `then`: what was on both sides when their making began. Only when
+ * that is all still so do they replace the ones before (`place`); else they get a design of their own, and the one there stays.
+ */
+function bringIn(made: { project: Project; ids: string[] }, then: readonly unknown[], place: Place | null): boolean {
+  const { project, ids } = made, now = bothNow(), into = then.every((v, i) => v === now[i]) ? place : null;
+  if (!into) {
+    roomForDesign();
+    docStore.load(project);
+    openedDesign(null, false);
+    useApp.setState({ selection: [], fileName: null });
+    return false;
+  }
+  const p = docStore.project, gone = new Set(into.base.sent.map((x) => x.id));
+  ids.forEach((x, i) => {
+    const n = project.nodes[x] as MeshNode;
+    n.transform.position = n.transform.position.map((v, k) => v + into.by[i]![k]!) as typeof n.transform.position;
+    takeOver(n, into.takes[i]!);
+    handPlaced.add(x); // the parts of a split touch each other: not laid apart as parts just added are
+  });
+  const needed = new Set(ids.flatMap((x) => { const n = project.nodes[x] as MeshNode; return [n.filamentId, ...(n.paint?.colours.map((c) => c.filamentId) ?? [])]; }));
+  docStore.transact('Show the model as it is in the 3D Splitter', (d) => {
+    for (const x of gone) delete d.nodes[x];
+    d.rootIds = [...d.rootIds.filter((x) => !gone.has(x)), ...ids];
+    for (const x of ids) d.nodes[x] = project.nodes[x] as (typeof d.nodes)[string];
+    // A filament that was only added for a colour that has one already is not needed.
+    d.printing.filaments = project.printing.filaments.filter((f) => p.printing.filaments.some((g) => g.id === f.id) || needed.has(f.id));
+  });
+  useApp.setState({ selection: [] });
+  return true;
+}
+
+/** From the 3D Splitter to the 3D Editor, with the model in view. */
+export const toEditor = (seen: CameraView | null): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in the 3D Editor. It is still in the 3D Splitter.', async (mine) => {
+  const instead = (): void => { if (mine()) ownWorkspace('editor'); };
+  if (!(await modelRests('editor')) || !mine()) return instead();
+  // Brush strokes are kept as a step first, and a rebuilt place without an answer goes.
+  for (const end of beforeGoing) if (!(await end())) {
+    toast('The last brush strokes could not be kept yet, so the model did not come along. They wait in the 3D Splitter.', 'warning', 8000);
+    return instead();
+  }
+  if (!(await modelRests('editor')) || !mine()) return instead();
+  // Never the uncut model of a plan that is being gone over: the parts are what belongs here.
+  pauseCorrecting();
+  const s = useModel.getState(), { now } = s, opening = openingNow(), source = sourceNow(), model = await keptId();
+  // What is shown goes along, not what waits because it could not be made again.
+  const { steps, waiting } = stepsNow(), stamp = stampOf(steps), still = (): boolean => mine() && openingNow() === opening && useModel.getState().now === now;
+  if (!still()) return instead();
+  let link: Link | null = null;
+  // A design that shows it as it is comes first, then one that can: the others have shapes of their own.
+  const rank = (l: Link): number => (l.stamp === stamp && l.source === source ? 0 : l.sent.some(isExact) ? 2 : 1);
+  for (const l of (await known()).filter((x) => x.opening === opening || (model !== null && x.model === model)).sort((a, b) => rank(a) - rank(b))) {
+    if (!still()) return instead();
+    const tab = await tabOfProject(l.project, s.name);
+    if (!still()) return instead();
+    if (tab === null) continue;
+    await showTab(tab);
+    if (!still()) return instead();
+    if (docStore.project.id !== l.project) continue;
+    link = { ...l, tab, opening, model: model ?? l.model };
+    break;
+  }
+  if (!still()) return instead();
+  const named = now.parts.map((q) => ({ key: q.key, name: now.parts.length > 1 ? partNamed(s, q) : s.name })), keys = named.map((n) => n.key);
+  if (link && link.stamp === stamp && link.source === source) {
+    // Nothing new here but perhaps names. What was done in the 3D Editor since is there as it was left.
+    onlyIn('editor');
+    const p = docStore.project, others = link.parts ? link.sent.flatMap((x) => { const to = named.find((n) => n.key === x.key)?.name; return to && to !== x.name && p.nodes[x.id] ? [{ x, to }] : []; }) : [];
+    if (others.length) docStore.transact('Names from the 3D Splitter', (d) => { for (const { x, to } of others) d.nodes[x.id]!.name = to.slice(0, 200); });
+    link.sent = link.sent.map((x) => { const to = others.find((o) => o.x === x)?.to; return to ? { ...x, name: to } : x; });
+    remember(link);
+    const view = beside(seen, link.sent[0], docStore.project);
+    if (view) viewportRef.current?.setCameraView(view);
+    return;
+  }
+  const then = bothNow(), had = docStore.project, may = link && !waiting ? placeIn(had, link, keys) : null, place = may === 'own' ? null : may;
+  const bodies = await bodiesNow();
+  if (!bodies || !still()) return instead();
+  // A name given in the 3D Editor stays, unless the part has another one here since.
+  const names = named.map(({ key, name }) => {
+    const x = place?.base.sent.find((q) => q.key === key), there = x && had.nodes[x.id]?.name;
+    return x && there && there !== x.name && (x.name === name || named.length === 1) ? there : name;
+  });
+  const buffers = bodies.flatMap((b) => [b.positions, b.indices, ...(b.rgb ? [b.rgb] : [])].map((a) => a.buffer as ArrayBuffer));
+  const made = await inWorker((a) => a.nodes(Comlink.transfer(bodies, buffers), names, s.name, place ? had.printing.filaments : [], useOwned.getState().list));
+  if (!mine()) return;
+  const { project, ids, read } = made;
+  ids.forEach((x, i) => { const n = project.nodes[x] as MeshNode; knownSize(n, read[i]!.size); knownMark(n, read[i]!.mark); });
+  const came = named.map(({ key }, i) => sentOf(key, project.nodes[ids[i]!]!, project)), shapes = !!link?.sent.some(isExact), alone = shapes || may === 'own';
+  if (link) project.name = ownName(s.name);
+  const into = bringIn(made, then, place);
+  if (!into && link) toast(`${alone ? `“${s.name}” has ${shapes ? 'shapes' : 'settings'} of its own in the 3D Editor, so it stays as it is` : `“${s.name}” was changed in both tabs`}. What the 3D Splitter has is here as “${project.name}”. ${alone ? 'The other one is' : 'Your changes are'} in the tab beside it.`, 'info', 10_000);
+  // Where they stood when they came, and all else as it is now, with what they took over.
+  const sent = came.map((x) => ({ ...sentOf(x.key, docStore.project.nodes[x.id]!, docStore.project), at: x.at }));
+  onlyIn('editor');
+  // Another model was opened meanwhile: what came is what was shown when one left, and belongs to no model that is open.
+  if (openingNow() === opening) {
+    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sent, parts: named.length > 1 }, into ? link : null);
+    if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) renamePart(key, names[i]!); });
+  }
+  const view = into ? beside(seen, sent[0], docStore.project) : seen;
+  if (view) viewportRef.current?.setCameraView(view); else void fitWhenReady();
+});
+
+/** Whether the design on screen is a 3D model that the 3D Splitter can take: opened triangles, perhaps with exact shapes on them. */
+export const isModel = (p: Project = docStore.project): boolean => p.rootIds.some((id) => p.nodes[id]!.kind === 'mesh' && p.nodes[id]!.visible);
+
+/** What goes along: what one sees of the design. Holes and hidden parts stay where they are. */
+const shownIn = (p: Project) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible && n.role !== 'hole');
+/** The parts of the design with their colours, as they stand. Exact shapes are worked out for it, as finely as for a file: what is on screen may be from before the last change. */
+async function given(p: Project): Promise<Given[]> {
+  const shown = shownIn(p), exact = shown.filter((n) => n.kind !== 'mesh');
+  const made = exact.length ? await kernel.exportMeshes(p, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
+  if (none) throw new Error(`“${none.name}” could not be made.`);
+  return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), node: n }]
+    : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), positions: m.positions, indices: m.indices }))));
+}
+
+/** The model with the steps of then, on the file of then, whichever file is open now. Null when that file is gone. */
+async function asThen({ source, model, steps, stamp }: Both): Promise<number | null> {
+  if (!steps) return null;
+  if (source === sourceNow()) return openSteps(steps);
+  // Read once: what is looked at is what is opened, whatever another window keeps meanwhile.
+  const kept = model !== null ? await readKeptModel(model) : null, recipe = kept && readRecipe(kept.recipe);
+  if (!kept || kept.source !== source) return null;
+  // It is in the list just so: no second one is made of it.
+  if (!recipe || stampOf(recipe) !== stamp) return openWith(kept.fileName, kept.card.name, kept.data, () => steps, source);
+  await openAsRead(model!, kept);
+  const s = useModel.getState();
+  return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;
+}
+
+/** From the 3D Editor to the 3D Splitter, with a model on screen. */
+export function toSplitter(seen: CameraView | null): Promise<void> {
+  // The design as it is now: what is done to it later is seen the next time.
+  const p = docStore.project, tab = useTabs.getState().active;
+  return go('splitter', p.name, 'The model could not be shown in the 3D Splitter. It is still in the 3D Editor.', async (mine) => {
+    let link = (await known()).find((l) => l.project === p.id) ?? null;
+    if (!mine()) return;
+    const was = link, source = files.get(p.id), first = (sent: readonly Sent[]): CameraView | null => beside(seen, sent[0], p, true);
+    /** Both are the same from here on, unless another model was opened meanwhile. */
+    const synced = (opening: number | null, sent: Sent[], parts = false): void => {
+      if (opening === null || opening !== openingNow() || useModel.getState().phase !== 'open') return;
+      const { steps } = stepsNow();
+      same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sent, parts }, was);
+    };
+    const fresh = (): Sent[] => shownIn(p).map((n) => sentOf('0', n, p));
+    /** Opens a file as a new model; the one before stays in the list. */
+    const open = (fileName: string, data: ArrayBuffer, unit: number): Promise<number | null> =>
+      openWith(fileName, p.name, data, ({ size, up }) => ({ version: 1, tallMm: size[up === 'y' ? 1 : 2] * unit, turns: up === 'y' ? 1 : 0, cuts: [], names: {} }));
+    const fromScratch = async (): Promise<void> => {
+      const parts = await given(p);
+      if (!mine()) return;
+      const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), bytes = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
+      if (mine()) synced(await open(`${p.name}.glb`, bytes.buffer as ArrayBuffer, 1000), fresh());
+    };
+    if (link && !(link.opening === openingNow() && useModel.getState().phase !== 'none')) {
+      // Closed since, or from before a reload: it is opened again with its steps.
+      ownTab('splitter');
+      if (link.model !== null && useModel.getState().id !== link.model) await openKeptModel(link.model);
+      if (!mine()) return;
+      link = link.model !== null && useModel.getState().id === link.model ? { ...link, opening: openingNow(), tab } : null; // deleted from the list
+    }
+    if (link) {
+      ownTab('splitter');
+      showModel();
+      if (!(await modelRests('splitter')) || !mine()) return;
+      pauseCorrecting();
+      const { base, change } = atThatTime(link, p), s = useModel.getState(), opening = openingNow(), { steps, waiting } = stepsNow(), stamp = stampOf(steps);
+      if (opening !== link.opening) return;
+      if (base.parts) base.sent = base.sent.map((x) => {
+        const name = p.nodes[x.id]?.name.trim();
+        if (!name || name === x.name || !s.now.parts.some((q) => q.key === x.key)) return x;
+        renamePart(x.key, name);
+        return { ...x, name };
+      });
+      if (change === 'none' && (base === link || (base.stamp === stamp && base.source === sourceNow()))) {
+        // What changed here since is not in the 3D Editor yet: `stamp` stays the one of the last time, so it goes there on the way back.
+        if (base === link) remember(link); else synced(opening, base.sent, base.parts);
+        const view = first(base.sent);
+        if (view) lookAgain(view);
+        return;
+      }
+      if (link.left?.deref() === p) return remember(link);
+      const cut = s.now.cuts.length + waiting > 0, then = base === link ? null : base.steps;
+      if (cut || stamp !== link.stamp) {
+        useShared.setState({ busy: null });
+        const use = await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, answer } }));
+        useShared.setState({ ask: null });
+        if (!mine()) return;
+        if (!use) { link.left = new WeakRef(p); return remember(link); }
+        // The file itself, turned or stretched, or with its steps of then: its picture stays sharp. Not when it has another size here since, nor when it was only changed and not split: those changes would be missing.
+        const again = then && change === 'none' ? await asThen(base) : null;
+        if (again !== null) return synced(again, base.sent, base.parts);
+        if (!mine()) return;
+        const changed = base === link && typeof change === 'object' && link.size === sizeOf(steps) && (link.parts || link.stamp === link.size) ? await openChanged(change.pose) : null;
+        if (changed !== null) synced(changed, fresh()); else if (mine()) await fromScratch();
+        return;
+      }
+      // Not worked on here since. With Undo it can be another file that is in the design again.
+      if (base.source !== sourceNow()) {
+        const again = change === 'none' ? await asThen(base) : null;
+        if (again !== null) synced(again, base.sent, base.parts); else if (mine()) await fromScratch();
+        return;
+      }
+      // Else it is turned and resized as it is.
+      const moved = first(base.sent), done = change === 'other' ? false : base === link ? change !== 'none' && (await reshape(change.pose))
+        : !!then && !then.cuts.length && (await shapeAsBefore(then)) && (change === 'none' || (mine() && (await reshape(change.pose))));
+      if (done) { synced(opening, fresh()); if (moved && mine()) lookAgain(moved); return; }
+      if (mine()) await fromScratch();
+      return;
+    }
+    ownTab('splitter');
+    const own = source ? changeOf(p, source.sent, false) : 'other';
+    if (!source || own === 'other' || (own !== 'none' && !isPose(own.pose))) return await fromScratch();
+    const data = await source.file.arrayBuffer();
+    if (!mine()) return;
+    const opening = await open(source.file.name, data, source.unit);
+    if (opening === null || (own !== 'none' && !(await reshape(own.pose)))) return;
+    synced(opening, fresh());
+    const view = own === 'none' ? first(source.sent) : null;
+    if (view && mine()) lookAgain(view);
+  });
+}

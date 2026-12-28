@@ -63,8 +63,8 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   const note = (await id(page, 'quick-note').boundingBox())!, view = (await id(page, 'parts-view').boundingBox())!;
   expect(note.x).toBeGreaterThanOrEqual(view.x);
   expect(note.x + note.width).toBeLessThanOrEqual(view.x + view.width + 1);
-  // Beside the tools and "Show all", not under them.
-  for (const other of ['split-rail', 'model-fit']) {
+  // Beside the tools and the view cube, not under them.
+  for (const other of ['split-rail', 'view-cube']) {
     const o = (await id(page, other).boundingBox())!;
     expect(note.x >= o.x + o.width || note.x + note.width <= o.x || note.y >= o.y + o.height, other).toBe(true);
   }

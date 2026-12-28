@@ -40,9 +40,9 @@ import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browse
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
-import type { KeptLink } from '@charm-studio/persistence';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
-import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
+import { keepLeftovers, newest, type Opened } from './newest';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import type { WayGoal } from '@charm-studio/mesh';
@@ -755,11 +755,11 @@ export async function openProjectFile(file: File): Promise<void> {
     closePages();
     leaveModel();
     roomForDesign();
-    docStore.load(p);
+    docStore.load(withOwnId(p));
     openedDesign(null, true);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
     // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
-    if (p.rootIds.length === 0) void storage.clearAutosave();
+    if (p.rootIds.length === 0) clearWhenKept();
     useApp.setState({ selection: [], fileName: file.name });
     await fitWhenReady();
     toast(`Opened ${file.name}`, 'success');
@@ -779,8 +779,10 @@ export async function openDesign(id: string): Promise<void> {
     if (!d) throw new Error('This design is not here any more.');
     if (docStore.loadEpoch !== epoch) return;
     roomForDesign();
-    docStore.load(d.project);
+    docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
+    // The row of tabs was written before this one had its entry.
+    saveTabs();
     useApp.setState({ selection: [], fileName: null });
     await fitWhenReady();
   } catch (e) {
@@ -912,31 +914,37 @@ export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
   useApp.setState({ recovery: null });
+  storage.took(r);
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
-    await storage.discard(r.sessionId, r.savedAt);
-    return;
+    await storage.discard(r);
+    return keepLeftovers();
   }
   // Copy the snapshot into this tab's own record first; the crashed tab's copy is removed in the
   // same transaction, so there is always exactly one durable copy.
-  const adopted = await storage.adopt(r);
+  const own = withOwnId(r.project).id, other = own === r.project.id ? undefined : own;
+  const adopted = await storage.adopt(r, other);
   if (!adopted) {
     toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
+  // Asked for by hand: also when it was deleted from My designs since.
+  const found = await newest(r), newer = found.gone ? { ...found, safe: false } : found;
   roomForDesign();
-  restoreSnapshot(r.project, r.kept);
+  restoreSnapshot(other ? { ...newer, project: { ...newer.project, id: other } } : newer);
   // The other tabs of that window come back too, unless something was opened here since.
   await restoreTabs(rowOf(r.sessionId));
   await fitWhenReady();
   toast('Your design is back.', 'success');
+  // Another one of that window can still wait.
+  await keepLeftovers();
 }
 
 /** Browser snapshots have no verified link to a saved project file. */
-export function restoreSnapshot(snapshot: typeof docStore.project, kept?: KeptLink): void {
+export function restoreSnapshot(s: Opened): void {
   closePages();
-  docStore.load(snapshot);
-  // It can be newer than its entry in My designs, so it is kept again.
-  openedDesign(kept ?? null, false);
+  docStore.load(s.project);
+  // When it is newer than its entry in My designs, it is kept again.
+  openedDesign(s.kept ?? null, s.safe, s.step);
   markSaved(-1);
 }
 
