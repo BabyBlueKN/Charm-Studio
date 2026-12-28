@@ -2,7 +2,7 @@
 
 ### 2026-12-28 - 3D Splitter - Group parts and split one part, before anything is cut
 
-- **Select parts** of a plan with a click on the model or on the colour of a row; Ctrl, Cmd or Shift, or the switch "Select several" on a touch screen, selects more. The selected ones are lit up, and Escape or a click beside the model lets go of them. The body can be selected too.
+- **Select parts** of a plan with a click on the model or on the colour of a row, also on a piece of the quick preview while it is pulled apart; Ctrl, Cmd or Shift, or the switch "Select several" on a touch screen, selects more. The selected ones are lit up, and Escape or a click beside the model lets go of them. The body can be selected too.
 - **Group** makes the selected parts one, with the name and colour of the largest. Parts that do not touch are refused, and the one that lies apart is named, so that a part never comes out in loose pieces. With the body among them, the others are not cut off.
 - **Ungroup** gives back the same parts, names, connectors, gaps and corrections, also after More or Fewer parts, which never take a group apart. Where the group was corrected since, that stays with the part beside it.
 - **Split this part** by colour, by shape, along a drawn line or with a straight cut. Only what works on that part is offered, with the number of parts, and a colour that is too thin or too small to print by itself is named before the cut, and so are parts that come out narrow. No other part changes. Each is one step of Undo.
