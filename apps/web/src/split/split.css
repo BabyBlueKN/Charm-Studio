@@ -305,7 +305,7 @@
 .model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
 .model-side .plan-list li { min-height: 40px; gap: 4px; }
 .model-side .plan-list .plan-name { height: 22px; padding: 0 2px; }
-.model-side .plan-list small { padding-left: 3px; white-space: nowrap; }
+.model-side .plan-list small { display: block; padding-left: 3px; }
 .model-side .plan-list .plan-take .swatch { width: 18px; height: 18px; }
 .model-side .plan-list .icon-btn { width: 28px; height: 28px; }
 .model-side .plan-list li > .help { flex: none; }

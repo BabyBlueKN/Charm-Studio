@@ -2892,9 +2892,9 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
 /* ------------------------------------------------------------------ Split it for me: plan, look, change, then cut */
 
 /** The words for why a planned part pays. */
-/** What choosing it saves, or why it is left out, in a few words: the whole of it is in `planWhy`. */
 /** Not worth it on its own, and nothing else to say about it: these stand under one line of the list. */
 export const savesLittle = (i: PlanItemData & Pick<PlanItem, 'drawn' | 'fixed' | 'own'>): boolean => !i.drawn && !i.fixed && !i.own && !i.chosen && !i.limited && !i.band && i.why !== 'same';
+/** What was done to it, or why it is left out, in a few words: the whole of it, and what it saves, is in `planWhy`. */
 export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn' | 'fixed' | 'own'>): string {
   if (i.own) return 'Made by you';
   if (i.fixed) return 'Changed by you';
@@ -2902,8 +2902,7 @@ export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn' | 'fixed' | '
   if (i.why === 'same') return 'Same colour as the body';
   if (i.limited) return 'Over the most parts';
   if (i.band) return 'Its own colour';
-  if (!i.chosen) return 'Saves little';
-  return i.changesSaved >= 1 ? `${Math.round(i.changesSaved)} fewer changes` : i.supportSavedMm3 >= 50 ? `${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support` : '';
+  return i.chosen ? '' : 'Saves little';
 }
 export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam' | 'own'>): string {
   if (i.own) return 'You drew round this and made it a part of its own';

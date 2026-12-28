@@ -64,6 +64,7 @@ test('plans hair, face, arms and sleeves by name, folds the small ones, lights u
       await page.setViewportSize({ width, height: 800 });
       await rest.scrollIntoViewIfNeeded();
       expect(await rest.evaluate((e) => [e.scrollWidth - e.clientWidth, e.getBoundingClientRect().height < 48]), `${width}`).toEqual([0, true]);
+      expect(await id(page, 'plan-list').locator('.plan-what').evaluateAll((l) => l.filter((e) => [...e.querySelectorAll('small, bdi')].some((t) => t.getBoundingClientRect().right > e.getBoundingClientRect().right + 1)).length), `${width}`).toBe(0);
       if (width === 1024) await shot(page, `list-${colorScheme}`);
     }
     expect((await new AxeBuilder({ page }).include('[data-testid="plan-list"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);

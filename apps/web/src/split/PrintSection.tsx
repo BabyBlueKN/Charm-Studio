@@ -112,7 +112,9 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       </label>
       <span className="plan-what">
         {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
-        {(planShort(item) || boxes[item.id]) && <small>{boxes[item.id] && <PlanSize box={boxes[item.id]!} />}{boxes[item.id] && planShort(item) && ' · '}{planShort(item)}</small>}
+        {/* Short lines: what it saves is behind the "?" beside it. */}
+        {boxes[item.id] && <small><PlanSize box={boxes[item.id]!} about={false} /></small>}
+        {planShort(item) && <small>{planShort(item)}</small>}
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
       <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
