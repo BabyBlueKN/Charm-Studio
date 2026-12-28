@@ -33,7 +33,7 @@ export interface WholeMarkSizes {
   /** What is this far from the colour of the skin, as a share, is a speck, when it and what lies `gapMm` from it is no longer than `speckMm`: a fold over an eye is longer. */
   speckShare: number;
   speckMm: number;
-  /** Where at least this share of what lies round it has its own colour, it was divided inside that colour, as a top in a front and a back: it stays as it was chosen. Not looked at without it. */
+  /** Where at least this share of what lies round it has its own colour, it was divided inside that colour, as a top in a front and a back: it stays as it was chosen; so it does with that share of its edge on a face that was cut before, where its other half came off. Not looked at without it. */
   dividedShare?: number;
 }
 export interface WholeMark {
@@ -92,6 +92,8 @@ export function wholeMark(mesh: Local, on: Uint8Array, rgb: (t: number) => Vec3 
   const skin = halfway(ring), areaOf = (ts: readonly number[]): number => ts.reduce((a, t) => a + triangleArea(p, x, t), 0);
   if (areaOf(ring.filter((t) => apart(lab(t)!, skin) <= sizes.evenLab)) < sizes.evenShare * areaOf(ring)) return null;
   if (sizes.dividedShare !== undefined) {
+    const over = rims.flatMap((t) => [0, 1, 2].map((k) => near[3 * t + k]!).filter((o) => o >= 0 && !on[o]));
+    if (over.filter((o) => mesh.source[o] === -1).length >= sizes.dividedShare * over.length) return null;
     // Its colour as far inside its edge as the ring lies outside it; paint runs a little over every line.
     const inside = [...spread(rims, sizes.roundMm[1], (o, was, d) => (on[o] ? was + d : Infinity))].filter(([t, d]) => d >= sizes.roundMm[0] && lab(t)).map(([t]) => t), main = inside.length ? halfway(inside) : null;
     if (main && areaOf(ring.filter((t) => apart(lab(t)!, main) <= LEAST_LAB)) >= sizes.dividedShare * areaOf(ring)) return null;

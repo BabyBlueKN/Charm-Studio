@@ -46,6 +46,10 @@ describe('something small on even skin, taken whole (cleanup 16)', () => {
     // Without looking, the half grows over the line into the other.
     expect(wholeMark(part, half, rgb, D.wholeMark)!.on.some((v, t) => v && mid(part, t)[2] > 0.5 && chosen[t])).toBe(true);
     expect(wholeMark(part, half, rgb, now)).toBeNull();
+    // Nor when the other half is off, and only the face of that cut lies beside it.
+    const cut = { ...part, source: part.source.map((s, t) => (chosen[t] && !half[t] ? -1 : s)) };
+    expect(wholeMark(cut, half, rgb, D.wholeMark)).not.toBeNull();
+    expect(wholeMark(cut, half, rgb, now)).toBeNull();
   });
   it('comes off with all of its lashes, and shows no skin', () => {
     const { part, kind, rgb, chosen } = face(), mark = wholeMark(part, chosen, rgb, D.wholeMark)!, cut = cutInlay(engine, part, mark.on, { ...sizes, whole: D.wholeMark.outline }, { ...D.inlayPlug, skinMm: D.inlaySkinMm }), [eye, body] = cut.parts;
