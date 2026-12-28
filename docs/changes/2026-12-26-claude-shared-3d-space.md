@@ -42,7 +42,7 @@
   place without an answer goes, and so does a gap from Free what touches that was not kept. Protected places stay, and are let go with a sentence when the model is turned or resized in the 3D Editor.
 - A change by hand in `Filaments.csv` is also seen when it is saved in the moment the app writes that file. Before, it could be missed, and the
   next change in the app went over it. The same holds while another program keeps the file busy, and for the designs and lists beside it.
-- GitHub runs the app's browser tests in 7 groups instead of 6, for at most 75 minutes instead of 45: its machines are sometimes slow.
+- GitHub runs the app's browser tests in 7 groups instead of 6: the slowest of the 7 took 43 minutes, and its machines are sometimes slow.
 - The same 3D model open in two browser tabs: the second change is kept as a copy, "Toy (2)", and never written over the first.
 - A model turned or stretched in the 3D Editor is kept in recipe version 3, which older versions of the app refuse instead of cutting it
   wrongly. Recipes without a turn are as they were.
