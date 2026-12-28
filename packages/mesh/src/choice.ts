@@ -52,6 +52,10 @@ const MADE = '~';
 function packRuns({ positions, indices, source }: Part, chosen: Uint8Array, idOf: (source: number) => number): string {
   const share = new Float64Array(source.reduce((m, s) => Math.max(m, idOf(s)), -1) + 1);
   source.forEach((s, t) => { const i = idOf(s); if (i >= 0) share[i]! += (chosen[t] ? 1 : -1) * Math.max(1e-12, triangleArea(positions, indices, t)); });
+  return packBits(share.length, (i) => share[i]! > 0);
+}
+/** Yes or no for each number, as runs of "not" and "yes". */
+export function packBits(n: number, on: (i: number) => boolean): string {
   const bytes: number[] = [];
   let run = 0, yes = false;
   const put = (): void => {
@@ -59,8 +63,8 @@ function packRuns({ positions, indices, source }: Part, chosen: Uint8Array, idOf
     bytes.push(run);
     run = 0;
   };
-  for (const v of share) {
-    if (v > 0 !== yes) {
+  for (let i = 0; i < n; i++) {
+    if (on(i) !== yes) {
       put();
       yes = !yes;
     }
@@ -71,7 +75,7 @@ function packRuns({ positions, indices, source }: Part, chosen: Uint8Array, idOf
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.slice(i, i + 8192));
   return btoa(text);
 }
-function unpackRuns(text: string, most: number): Uint8Array {
+export function unpackRuns(text: string, most: number): Uint8Array {
   let raw: string;
   try {
     raw = atob(text);
