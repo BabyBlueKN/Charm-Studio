@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { connect, cutAtPlane, loadEngine, rejoin as join, type Engine, type TriMesh } from '../src/index';
+import { intact } from '../src/rejoin';
 import { edges, volume } from '../src/topology';
 import { TriTree } from '../src/tree';
 import { sphere } from './shapes';
 
 type Local = TriMesh & { source: Int32Array };
 let engine: Engine, ball: Local;
-const SIZES = { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2 };
+const SIZES = { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 };
 const rejoin = (e: Engine, whole: Local, gaps: { before: Local; left: Local[] }[]): Local => { const r = join(e, whole, gaps, SIZES); if (!r.mesh) throw new Error(r.why); return r.mesh; };
 beforeAll(async () => { engine = await loadEngine(); const m = connect(sphere(20, 48)); ball = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) }; });
 /** Cuts at a height along an axis: what lies beyond, and the rest. */
@@ -99,11 +100,33 @@ describe('rejoin', () => {
     if (r.mesh) expect(shellsOf(r.mesh)[0]! / shellsOf(all)[0]!).toBeCloseTo(1, k === 1.5 ? 6 : 5);
     else expect(r.why).toBe('unsound');
   });
-  it('refuses to shave a whole sheet over a flat side', () => {
-    // A block with a flat top, cut off with a hair of room round it: a sheet a tenth of a thousandth over it would lose its underside.
-    const box = (at: number[], size: number[]): Local => { const p = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].flatMap((c) => c.map((v, k) => at[k]! + v * size[k]!)), x = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]; return { positions: Float32Array.from(p), indices: Uint32Array.from(x), source: Int32Array.from({ length: 12 }, (_, t) => t) }; };
-    const block = box([-10, -10, 0], [20, 20, 20]), sheet = box([-1, -1, 20.0001], [2, 2, 0.01]), more = connect({ positions: Float32Array.from([...block.positions, ...sheet.positions]), indices: Uint32Array.from([...block.indices, ...Array.from(sheet.indices, (v) => v + 8)]) });
-    const both: Local = { ...more, source: Int32Array.from({ length: 24 }, (_, t) => t) }, top = cut(block, 2, 12);
-    expect(join(engine, both, [{ before: block, left: [top.left] }], SIZES)).toEqual({ mesh: null, why: 'unsound' });
+  /** A box as a part of a model, each triangle with its number. */
+  const box = (at: number[], size: number[]): Local => { const p = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].flatMap((c) => c.map((v, k) => at[k]! + v * size[k]!)), x = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]; return { ...connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) }), source: Int32Array.from({ length: 12 }, (_, t) => t) }; };
+  const together = (a: Local, b: Local, inside = false): Local => { const x = Array.from(b.indices, (v) => v + a.positions.length / 3); if (inside) for (let i = 0; i < x.length; i += 3) [x[i + 1], x[i + 2]] = [x[i + 2]!, x[i + 1]!]; const m = connect({ positions: Float32Array.from([...a.positions, ...b.positions]), indices: Uint32Array.from([...a.indices, ...x]) }); return { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) }; };
+  it('lets nothing on the outside move by more than 0.002 mm', () => {
+    const whole = box([-10, -10, 0], [20, 20, 20]), as = (height: number, source = (t: number) => t): Local => { const m = box([-10, -10, 0], [20, 20, height]); return { ...m, source: m.source.map(source) }; }, faces = (t: number): number => (t === 2 || t === 3 ? -1 : t);
+    expect(intact(whole, as(20), [], SIZES)).toBe(true);
+    expect(intact(whole, as(20 - 0.0018, faces), [], SIZES)).toBe(true);
+    expect(intact(whole, as(20 - 0.0023, faces), [], SIZES)).toBe(false);
+    // A strip along an edge: as wide as that.
+    const strip = (mm: number): Local => { const m = box([-10, -10, 0], [20 - mm, 20, 20]); return { ...m, source: m.source.map((t) => (t === 6 || t === 7 ? -1 : t)) }; };
+    expect(intact(whole, strip(0.0018), [], SIZES)).toBe(true);
+    expect(intact(whole, strip(0.0025), [], SIZES)).toBe(false);
+  });
+  it('a sheet right over a flat side stays where it is within that limit', () => {
+    // A block with a flat top, cut off with a hair of room round it, and a sheet a tenth of a thousandth over it.
+    const block = box([-10, -10, 0], [20, 20, 20]), both = together(block, box([-1, -1, 20.0001], [2, 2, 0.1])), top = cut(block, 2, 12), r = join(engine, both, [{ before: block, left: [top.left] }], SIZES);
+    if (!r.mesh) return expect(r.why).toBe('unsound');
+    expect(edges(r.mesh.indices).shells).toBe(2);
+    let low = Infinity, high = 0;
+    for (let i = 0; i < r.mesh.positions.length; i += 3) { const z = r.mesh.positions[i + 2]!; if (z > 15) { low = Math.min(low, z); high = Math.max(high, z); } }
+    expect(Math.abs(low - 20.0001)).toBeLessThan(0.002);
+    expect(Math.abs(high - 20.1001)).toBeLessThan(0.002);
+  });
+  it('keeps a real hollow inside a part', () => {
+    const block = box([-10, -10, 0], [20, 20, 20]), hollow = together(block, box([-3, -3, 2], [6, 6, 6]), true), top = cut(hollow, 2, 14), side = cut(top.left, 0, 8), again = rejoin(engine, hollow, [{ before: top.left, left: [side.left] }]);
+    expect(volume(hollow)).toBeCloseTo(8000 - 216, 2);
+    expect(edges(again.indices).shells).toBe(2);
+    expect(volume(again)).toBeCloseTo(8000 - 216 - volume(side.piece), 0);
   });
 });
