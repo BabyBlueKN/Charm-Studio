@@ -22,7 +22,7 @@ beforeEach(() => {
   alsoLoose = {};
   vi.mocked(toast).mockClear();
   workerForTest({
-    planShow: async () => ({}), forget: async () => undefined, prepare: async () => undefined, isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
+    planShow: async () => ({}), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, isAll: async () => false, locate: async (_: string, keys: string[]) => keys.at(-1)!,
     rough: async () => ({ places: [], triangles: [], roughMm: [] }), pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
     // As the real one: what was changed by hand stays, the rest is made anew for this number, the body among them.
     planLevel: async (_: string, count: number, had: HadPart[]) => {

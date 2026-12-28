@@ -50,7 +50,26 @@ test('plans hair, face, arms and sleeves by name, lights up the row pointed at, 
   // A row of buttons is trim of the skirt, not eight parts, and there is no line of small ones (owner, 2026-12-27).
   expect(list.length).toBeLessThan(16);
   await expect(id(page, 'plan-rest')).toHaveCount(0);
-  // Pointing at a row changes the picture of the model, and leaving it brings the plan back.
+  // Nothing is cut off, at any width, with wide letters, in both themes.
+  const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [768, 1024, 1152, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await id(page, 'plan-list').scrollIntoViewIfNeeded();
+      expect(await id(page, 'plan-list').locator('.plan-what').evaluateAll((l) => l.filter((e) => [...e.querySelectorAll('small, bdi')].some((t) => t.getBoundingClientRect().right > e.getBoundingClientRect().right + 1)).length), `${width}`).toBe(0);
+      if (width === 1024) await shot(page, `list-${colorScheme}`);
+    }
+    expect((await new AxeBuilder({ page }).include('[data-testid="plan-list"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await letters.evaluate((e) => (e as HTMLElement).remove());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Pointing at a row changes the picture of the model, and leaving it brings the plan back. The quick preview is put together and shown
+  // whole first, so that the face is where the doll has it.
+  await expect(id(page, 'quick-note')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'apart').fill('0');
+  await id(page, 'model-fit').click();
   const box = (await id(page, 'parts-view').boundingBox())!;
   /** The mean colour of a spot on the cheek of the doll. */
   const cheek = async (): Promise<number[]> => page.evaluate(async (src) => {
