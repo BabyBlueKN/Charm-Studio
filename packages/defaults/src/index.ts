@@ -343,7 +343,7 @@ export const splitterDefaults = {
    * where each number is explained; owner, 2026-12-27: no seam across bare shoulders). `pull`: looked at more coarsely than for a cut. Chosen
    * on six real figures. NOT TESTED in print.
    */
-  pullOrder: { nearMm: 0.2, cellMm: 0.35, gainMm2: 3, gainShare: 0.25, heldShare: 0.25, halvesFromMm2: 2, halfShare: 0.2, planes: 7, leansDeg: [0, 30] as readonly number[], pull: { roughTriangles: 30000, fineTriangles: 150000 } },
+  pullOrder: { nearMm: 0.2, cellMm: 0.35, gainMm2: 3, gainShare: 0.25, heldShare: 0.25, halvesFromMm2: 2, halfShare: 0.2, planes: 7, leansDeg: [0, 30] as readonly number[], halfWrong: 0.06, pull: { roughTriangles: 30000, fineTriangles: 150000 } },
   manyColours: {
     // Sleeve openings, NOT TESTED in print. Lengths scale from a 150 mm figure.
     cuff: {

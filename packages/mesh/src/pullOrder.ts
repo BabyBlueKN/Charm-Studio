@@ -21,6 +21,8 @@ export interface PullOrderSizes {
   halvesFromMm2: number;
   /** A half of a part is at least this share of it. The plane between the halves is looked for at so many places, and then between the best ones; each half may lean up so far on its way off, degrees. */
   halfShare: number; planes: number; leansDeg: readonly number[];
+  /** No more of the skin of a half may be wrong, near its line or far: well under `mostWrong` of a cut, which refuses the half otherwise. */
+  halfWrong: number;
 }
 export interface Astray { /** Skin on the wrong part, and what of it lies further from the line than `nearMm`, mm2. */ mm2: number; farMm2: number }
 
@@ -106,20 +108,21 @@ export function frontAndBack(mesh: TriMesh, near: Int32Array, on: Uint8Array, go
   let lo = Infinity, hi = -Infinity;
   on.forEach((yes, t) => { if (yes) { const d = far(t); lo = Math.min(lo, d); hi = Math.max(hi, d); } });
   const leaning = (sign: number): Vec3[] => sizes.leansDeg.map((deg) => { const a = (deg * Math.PI) / 180; return [sign * front[0] * Math.cos(a), sign * front[1] * Math.cos(a), Math.sin(a)]; });
-  const least = (half: Uint8Array, off: Uint8Array, sign: number): number => Math.min(...leaning(sign).map((way) => skinAstray(mesh, near, half, off, way, sizes).farMm2));
-  let best: { front: Uint8Array; back: Uint8Array; wrong: number; at: number } | null = null;
+  // The least that is far from the line, and how much more of the skin is wrong than may be: a plane near a good one is worth looking beside.
+  const least = (half: Uint8Array, off: Uint8Array, sign: number, mm2: number): { far: number; over: number } => leaning(sign).map((way) => skinAstray(mesh, near, half, off, way, sizes)).map((q) => ({ far: q.farMm2, over: Math.max(0, q.mm2 / mm2 - sizes.halfWrong) })).reduce((a, b) => (b.over < a.over || (b.over === a.over && b.far < a.far) ? b : a));
+  let best: { front: Uint8Array; back: Uint8Array; wrong: number; over: number; at: number } | null = null;
   const look = (at: number): void => {
     const half = (ahead: boolean): Uint8Array => Uint8Array.from(on, (yes, t) => Number(yes && far(t) >= at === ahead)), a = half(true), b = half(false), share = areaOf(mesh, a) / all;
     if (share < sizes.halfShare || share > 1 - sizes.halfShare) return;
     const after = gone.slice();
     b.forEach((yes, t) => { if (yes) after[t] = 1; });
-    const wrong = least(b, gone, -1) + least(a, after, 1);
-    if (!best || wrong < best.wrong) best = { front: a, back: b, wrong, at };
+    const [behind, ahead] = [least(b, gone, -1, (1 - share) * all), least(a, after, 1, share * all)], wrong = behind.far + ahead.far, over = Math.max(behind.over, ahead.over);
+    if (!best || over < best.over || (over === best.over && wrong < best.wrong)) best = { front: a, back: b, wrong, over, at };
   };
   const step = (hi - lo) / (sizes.planes + 1);
   for (let i = 1; i <= sizes.planes; i++) look(lo + i * step);
   const found = (): typeof best => best;
   for (const part of [0.5, 0.25]) { const now = found(); if (now) for (const side of [-1, 1]) look(now.at + side * part * step); }
   const last = found();
-  return last && { front: last.front, back: last.back };
+  return last && !last.over ? { front: last.front, back: last.back } : null;
 }

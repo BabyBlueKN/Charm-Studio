@@ -51,4 +51,6 @@ it('a top between two arms is divided by an upright plane, where both halves com
   expect(two.back.every((v, t) => !v || !pick(m, (c) => c[1] < -4.99)[t])).toBe(true);
   expect(skinAstray(m, near, two.back, none(m), [0, 1, 0], sizes).farMm2).toBeLessThan(1);
   expect(frontAndBack(m, near, top, none(m), [0, -1, 0], { ...sizes, halfShare: 0.6 })).toBeNull();
+  // Nor is a half planned that the cut would refuse.
+  expect(frontAndBack(m, near, top, none(m), [0, -1, 0], { ...sizes, halfWrong: -1 })).toBeNull();
 }, 60_000);
