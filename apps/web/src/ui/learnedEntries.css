@@ -1,0 +1,12 @@
+.learned-each { margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
+.learned-each li { display: flex; align-items: center; gap: var(--sp-3); min-height: 32px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.learned-each li > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learned-each li > small { flex: none; color: var(--text-2); font-size: var(--fs-xs); }
+.learned-each img { flex: none; width: 48px; height: 48px; border-radius: var(--radius-sm); object-fit: cover; }
+
+.print-ask { display: block; margin: var(--sp-1) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); font-size: var(--fs-sm); }
+.print-ask-head { display: flex; align-items: center; gap: var(--sp-2); }
+.print-ask-head > strong { flex: 1; min-width: 0; font-weight: 600; }
+.print-ask-ways { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-1); }
+.print-ask-ways > .btn { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-sm); white-space: nowrap; }
+.phone .print-ask-ways > .btn { min-height: 44px; }

@@ -321,6 +321,13 @@ function plateHeats(p: Project, plateOf: ReadonlyMap<NodeId, number>, cat: Bambu
   }));
 }
 
+/** Printed objects that touch the plate with none of their parts. `partOf`: which part belongs to which object. */
+function inTheAir(p: Project, results: Map<NodeId, NodeResult>, partOf: readonly (readonly [string, string])[], plateOf: ReadonlyMap<string, number>): { name: string; plate: number }[] {
+  const mains = new Map(partOf), lowest = new Map<string, number>();
+  for (const { id, bounds } of printedParts(p, results)) { const main = mains.get(id) ?? id; lowest.set(main, Math.min(lowest.get(main) ?? Infinity, bounds.min[2]!)); }
+  return [...lowest].flatMap(([id, z]) => { const plate = plateOf.get(id); return z > 1e-4 && plate !== undefined && plate >= 0 && p.nodes[id] ? [{ name: p.nodes[id].name, plate }] : []; });
+}
+
 /**
  * What stops or affects a Bambu Studio export (spec §16): the printer setup, the plan, placement,
  * filaments and geometry. Errors block the export; warnings and notes are shown with it.
@@ -352,6 +359,8 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   if (plan && !plan.ok) issues.push({ severity: 'error', message: plan.error });
   if (plan && plan.ok) {
     for (const message of plan.plan.fromFile?.warnings ?? []) issues.push({ severity: 'warning', message });
+    // An opened file stays as its maker laid it: what starts in the air is said before it is saved. What goes below the plate is among the placement.
+    if (plan.plan.fromFile) for (const { name, plate } of inTheAir(p, results, plan.plan.fromFile.partOf ?? [], check.plateOf)) issues.push({ severity: 'warning', message: `"${name}" would start in the air on plate ${plate + 1}.` });
     if (plan.plan.nozzle) issues.push({ severity: 'warning', message: plan.plan.nozzle.message });
     for (const o of plan.plan.objects) if (o.note) issues.push({ severity: 'info', message: `${o.name}: ${o.note}` });
   }

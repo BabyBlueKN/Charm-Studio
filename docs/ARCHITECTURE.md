@@ -53,6 +53,7 @@ Phase 2 added `contours` (PNG/SVG import, tracing, smoothing, width analysis, th
 Dependency direction (enforced by package.json deps and, since Phase 10, by `npm run lint`: `eslint.config.js` lets a package's source import only the workspace packages it declares, Three.js only in `render` and the app, React only in the app):
 
     core <- defaults <- document <- kernel
+            defaults <- learning (used by apps/web and tools)
                  contours ---------------^
                  contours <- typography (used by apps/web only)
        sketch <- document, kernel, apps/web
@@ -107,6 +108,7 @@ Every edit is a command that runs inside `document.transact(label, draft => ...)
 - Native file: `.wcad` JSON (UTF-8), `{ format:'charm-studio-project', schemaVersion, project }`. Files written before the rename (`format:'web-cad-project'`) still open. Browser storage (IndexedDB `web-cad`, `web-cad-fonts`, `web-cad-printing` and the `web-cad:` session keys) keeps its old names so existing autosaves survive. Later versions may become a zip with embedded assets.
 - `migrations[n]` upgrades schema n → n+1; loading always runs the chain. Unknown future versions are refused with a clear message.
 - Schema 29 lets a design remember two things (`packages/document/src/remembers.ts`): the drawing of a drawn cookie (`artwork.drawing`: the sketch, and a mark of the outlines made from it) and what Ungroup took apart (`design.ungrouped`: the first outlines, written as runs of the points of their pieces, with any other point as it is). A design with neither is still written as 28. Both are checked by themselves on loading: one that is broken, too large or no longer true is dropped, never the design. The kernel and the export never read them.
+- Schema 31 remembers the materials of an opened 3MF (`printing.fromFile.types` by filament, `filePrint.types` by part, one entry for each place that prints and for what is in its object, made by `openedMaterials` in `packages/printopt`), so that `fileRules` can compare the plan with the file as it was opened and support without a gap does not weld itself to a part. The migration makes nothing up for older designs, and a design without these fields is still written as 30 with texts on a model (`texts` on a mesh, schema 30), else as 28 or 29.
 - Autosave: debounced (1 s) to IndexedDB after every committed transaction; on startup, an unclean shutdown offers recovery.
 - All loaded files are validated against a schema before use (never `eval`, never trust shape).
 

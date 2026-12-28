@@ -1,0 +1,142 @@
+/** A figure over two printers (W-65): which part goes on which, one click to move one, and one project for each. */
+import { useEffect, useMemo, useState } from 'react';
+import { create } from 'zustand';
+import { printerById, type BambuCatalog } from '@charm-studio/catalog';
+import { shareDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { outsideNozzle } from '@charm-studio/bambu3mf/load';
+import { shareParts } from '@charm-studio/bambu3mf/share';
+import { figureColoursInWorker, figureShareInWorker } from '../export/client';
+import type { FigureShare, PrintCost } from '../export/shownPart';
+import type { PiecePlaces } from '../printing/purgePlaces';
+import type { InkPlan } from '../printing/spools';
+import { saveShare, splitJob } from '../split/inkChoice';
+import { plateOf } from '../split/plates';
+import { HelpMark, helpLines } from '../ui/HelpMark';
+import { costTime } from './costs';
+import { GoesWhere, type Loaded } from './GoesWhere';
+import { openLayers } from './layers';
+import { Group, Pick } from './parts';
+import type { PlatesShown } from './plates';
+import { platesOf, wayOf } from './useSplitPlates';
+
+/** Two printers of the owner: the one that is chosen, and this. Kept while the app is open. */
+const useShare = create<{ on: boolean; other: string | null; moved: Readonly<Record<string, 0 | 1>>; subject: string }>(() => ({ on: false, other: null, moved: {}, subject: '' }));
+const PAIR = ['N2S', 'N6'] as const;
+const NONE: Readonly<Record<string, 0 | 1>> = {};
+let states = 0;
+interface Known { of: string; at: number[] | null; pegs: boolean; seconds: [number, number][] }
+interface Side { of: string; shares: (FigureShare | null)[] }
+type Part = { key: string; name: string };
+
+export interface Sharing {
+  /** The parts are shared now. */
+  on: boolean;
+  /** Both files can be made now. */
+  ready: boolean;
+  problem: string | null;
+  /** The plates of both printers, each with the name of its printer. */
+  shown: PlatesShown | null;
+  /** How many files there are. */
+  files: number;
+  /** The printers that get one. */
+  to: readonly string[];
+  /** What all of them take together; undefined while that is not known. */
+  takes: PrintCost | undefined;
+  /** Saves the file of each printer, one after the other. */
+  save: () => Promise<void>;
+  known: Known | null; at: readonly number[] | null; now: readonly (FigureShare | null)[] | null; moved: Readonly<Record<string, 0 | 1>>; pair: readonly [string, string]; label: (k: number) => string; choose: (change: { on?: boolean; other?: string; moved?: Readonly<Record<string, 0 | 1>> }) => void;
+}
+
+/** `lookKey`: the parts as the export worker holds them, in the order of `parts`; `stamp`: what tells one state of all choices from another. */
+export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, places, printers }: { catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
+  const s = useShare(), usual = PAIR.find((p) => p !== printer)!, other = s.other && s.other !== printer ? s.other : usual, mine = s.subject === subject, moved = mine ? s.moved : NONE, on = s.on && mine && !!catalog && !!plan && !!printer && parts.length > 1, pair = [printer ?? '', other] as const;
+  const [known, setKnown] = useState<Known | null>(null), [side, setSide] = useState<Side | null>(null), [problem, setProblem] = useState<{ of: string; says: string } | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const state = useMemo(() => String(++states), [...stamp, printer, other, lookKey, catalog]), label = (k: number): string => (printers.find((p) => p.id === pair[k])?.name ?? 'Printer').replace(/^Bambu Lab /, ''), keys = parts.map((p) => p.key);
+  const ask = async (k: number, only: readonly number[], look = false): Promise<FigureShare | null> => { const job = splitJob(catalog!, plan!, { printerId: pair[k]! }); return job && lookKey ? figureShareInWorker({ ...wayOf(job, lookKey, keys), only, look }) : null; };
+  const wrong = (e: unknown): void => setProblem({ of: state, says: e instanceof Error ? e.message : String(e) });
+  useEffect(() => {
+    if (!on || !lookKey) return;
+    let gone = false;
+    void (async () => {
+      try {
+        const colours = await figureColoursInWorker(lookKey, !splitJob(catalog!, plan!)?.painted), seconds: [number, number][] = [];
+        if (!colours || gone) return;
+        for (let i = 0; i < parts.length; i++) {
+          const both: number[] = [];
+          for (const k of [0, 1]) { const r = await ask(k, [i]); if (gone || !r) return; both.push('problem' in r.cost ? Infinity : r.cost.seconds); }
+          seconds.push([both[0]!, both[1]!]);
+        }
+        const room = [0, 1].map((k) => splitterDefaults.project.amsSlots + (outsideNozzle(printerById(catalog!, pair[k]!)) === null ? 0 : 1)) as [number, number];
+        setKnown({ of: state, at: shareParts(seconds.map((v, i) => ({ seconds: v, colours: colours[i]! })), room, shareDefaults), pegs: colours.length > parts.length, seconds });
+      } catch (e) { if (!gone) wrong(e); }
+    })();
+    return () => { gone = true; };
+  }, [on, state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = known?.of === state ? known : null, at = useMemo(() => fresh?.at?.map((k, i) => moved[parts[i]!.key] ?? k) ?? null, [fresh, moved, parts]), way = at?.join('') ?? '';
+  // The loose pegs go with the printer that has the first part.
+  const pegsOn = at?.[0] ?? 0, shareOf = `${state} ${way}`;
+  useEffect(() => {
+    if (!on || !at || !fresh) return;
+    let gone = false;
+    void (async () => {
+      try {
+        const shares: (FigureShare | null)[] = [];
+        for (const k of [0, 1]) { const only = [...at.flatMap((v, i) => (v === k ? [i] : [])), ...(fresh.pegs && pegsOn === k ? [parts.length] : [])]; shares.push(only.length ? await ask(k, only, true) : null); if (gone) return; }
+        setSide({ of: shareOf, shares });
+      } catch (e) { if (!gone) wrong(e); }
+    })();
+    return () => { gone = true; };
+  }, [on, shareOf, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = side?.of === shareOf ? side.shares : null, shown = useMemo((): PlatesShown | null => {
+    if (!on || !now || !catalog || !plan) return null;
+    const plates = now.flatMap((share, k) => {
+      if (!share?.look?.ok) return [];
+      const { widthMm, depthMm } = plateOf(catalog, pair[k]!), hexes = splitJob(catalog, plan, { printerId: pair[k]! })?.filaments.map((f) => f.hex) ?? [], made = platesOf(share.look, { keys, hexes, places, widthMm, depthMm, only: share.only });
+      return made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, name: `${label(k)}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } }));
+    });
+    return plates.length ? { ...plates[0]!.size, plates } : null;
+  }, [on, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [], costs = wanted.flatMap((k) => { const c = now?.[k]?.cost; return c && !('problem' in c) ? [c] : []; });
+  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses) } : undefined;
+  return {
+    to: wanted.map((k) => pair[k]), takes, on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
+    ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
+    choose: ({ on: to, other: next, moved: m }) => { if (to) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {} }), ...(to !== undefined && { on: to }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
+    save: async () => { for (const k of wanted) if (!(await saveShare(catalog!, plan!, { printerId: pair[k], only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k) } }))) return; },
+  };
+}
+
+export function TwoPrinters({ sharing: s, parts, printers, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[]) => Loaded[]; disabled: boolean }) {
+  if (parts.length < 2) return null;
+  const { at, known, label, moved } = s;
+  return (
+    <Group title="Two printers" testId="two-printers" help={<HelpMark name="How are the parts shared?">{helpLines(
+      'So that both printers are ready at about the same time, each has room for its colours, and few colours are needed on both.',
+      'Move a part with one click. Each printer gets a file of its own.',
+      'The times are worked out here, not by the slicer.',
+    )}</HelpMark>}>
+      <label className="check"><input type="checkbox" checked={s.on} disabled={disabled} data-testid="two-on" onChange={(e) => s.choose({ on: e.target.checked })} /> Share the parts over two printers</label>
+      {s.on && (
+        <>
+          <Pick label="The other printer" value={s.pair[1]} options={printers.filter((p) => p.id !== s.pair[0])} disabled={disabled} testId="two-other" onChoose={(id) => s.choose({ other: id })} />
+          {s.problem ? <p className="print-hint" role="alert">{s.problem}</p> : !known ? <p className="print-hint" role="status">Working out each part on both printers…</p> : !at ? <p className="print-hint" role="alert">A part fits on neither printer.</p> : ([0, 1] as const).map((k) => {
+            const mine = parts.filter((_, i) => at[i] === k), share = s.now?.[k], cost = share?.cost;
+            return (
+              <section key={k} className="two-side" aria-label={label(k)} data-testid="two-side" data-printer={s.pair[k]}>
+                <h3>{label(k)}<span className="goes-note" data-testid="two-time">{!mine.length ? 'Nothing to print' : !cost ? '…' : 'problem' in cost ? cost.problem : costTime(cost)}</span></h3>
+                <ul className="hold-rows">
+                  {mine.map((p) => { const i = parts.indexOf(p), fits = Number.isFinite(known.seconds[i]![1 - k]); return (
+                    <li key={p.key} data-testid="two-part"><span>{p.name}</span><button type="button" className="link-btn" disabled={disabled || !fits} data-testid="two-move" onClick={() => s.choose({ moved: { ...moved, [p.key]: (1 - k) as 0 | 1 } })} aria-label={`Move to ${label(1 - k)}: ${p.name}`}>{fits ? `Move to ${label(1 - k)}` : `Too large for ${label(1 - k)}`}</button></li>
+                  ); })}
+                </ul>
+                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given)} outside={share.outside} disabled={disabled} inside />}
+              </section>
+            );
+          })}
+          {Object.keys(moved).length > 0 && <button type="button" className="link-btn" disabled={disabled} data-testid="two-reset" onClick={() => s.choose({ moved: {} })}>Share them anew</button>}
+        </>
+      )}
+    </Group>
+  );
+}

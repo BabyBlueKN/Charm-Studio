@@ -8,13 +8,18 @@ export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export const inventoryDefaults = {
-  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
-  rollGrams: 1000,
-  rollGramsRange: [1, 20_000] as const,
-  /** A filament is running low below this, g, until the person sets another number: four cookie sets in one colour (proposed by Claude, docs/design/INVENTORY.md). */
-  lowGrams: 100,
-} as const;
+export * from './inventory';
+
+/**
+ * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
+ * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
+ * stood on: `field` is the side of the squares, points, in which the ground is looked for; a difference of up to `grain` (0 to 255) is paper, the rest counts `stronger`
+ * times. `numberHigh`: a single number is looked at again that high, points; `numberSure`: from this on it counts (the right ones had 95 and more).
+ * Before a picture is opened its size is read from the first `headBytes` of its file: more than `mostPoints` points, or a side above `longestSide`, may not fit into a
+ * phone, so it is refused (a phone's 48-megapixel photo is 48.8e6).
+ * `startSeconds`: the reader is given up when it has not started by then.
+ */
+export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, stronger: 2, numberHigh: 106, numberSure: 70, cutWide: 1000, mostPictures: 10, mostBytes: 40e6, headBytes: 2e6, mostPoints: 50e6, longestSide: 32_000, startSeconds: 60 } as const;
 
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
@@ -74,6 +79,13 @@ export const splitterDefaults = {
   choiceColour: '#8b2cf5',
   /** Pointing at a row of the plan this long lights its part up on the model, ms. */
   lightAfterMs: 120,
+  /**
+   * Go over the parts: corrections to a plan before it is cut. `settle`: after a stroke the edge goes to the groove or colour line beside it (`SettleSizes`). The brush and the slider for the edge, mm. A bit is named as one that seems to belong
+   * to the part beside it from `leastMm2` on, up to `mostShare` of what it lies on, with `besideShare` of its border against that part. `thinMm`: a part
+   * nowhere wider than three lines of a 0.4 mm nozzle is said to be thin (NOT TESTED in print). `line`: a line drawn for an edge (`LineSizes`).
+   * `rejoin`: putting parts back together to cut them again (`RejoinSizes`); a step keeps those it was made with. `edgeMm`: nothing on the outside moves by more, far below what a printer or an eye can show (lead, 2026-12-27).
+   */
+  planFix: { brushMm: 4, brushRangeMm: [0.5, 25] as const, edgeRangeMm: [-3, 3] as const, stepMm: 0.1, settle: { slipMm: 2.25, widthShare: 0.25, keepShare: 0.5 }, bits: { leastMm2: 3, mostShare: 0.2, besideShare: 0.3 }, thinMm: 1.2, undoMost: 50, line: { bandMm: 1, stepMm: 0.25 }, rejoin: { hairMm: 0.0005, onMm: 0.002, filmRoundings: 16, offMm3: 0.05, offMm2: 5, sampleMm: 0.2, edgeMm: 0.002 } },
   /**
    * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
@@ -1208,6 +1220,60 @@ export const textDefaults = {
   limits: { maxFontBytes: 30_000_000, maxChars: 2_000, maxLines: 50 },
 } as const;
 
+/**
+ * Text on a 3D model (docs/design/TEXT_ON_MODEL.md). All start values are lead defaults, NOT TESTED in print.
+ * - `lineWidths`: a stroke narrower than this many lines of the printer's nozzle is said to be too thin; a line is `lineRatio` nozzles wide,
+ *   as in Bambu Studio's own presets (0.42 mm for 0.4).
+ * - `map`: the surface is laid flat this far round the text, evened out so often (less while it is dragged), from so many triangles at most.
+ * - `smoothMm`: the letters stand square to the surface as it is over this distance, not to each bump. `creaseDeg`: past such an edge the
+ *   surface is another one, and does not tilt letters beside it.
+ * - Folds deeper than `roughMm` to either side are evened out over the size of a letter: the letters stand on the highest folds near them (or
+ *   sink from the lowest). Folds up to `foldMm`, or `foldShare` of the letter height if that is more, to either side can be bridged that way.
+ * - A place is too sharply bent where letters go over an edge of `sharpDeg` that is longer than `sharpEdgeMm`, or where more than `sharpShare`
+ *   of them does not follow the surface. Letters made `stretch` times longer or shorter over more than `stretchShare` of them are said.
+ * - `leastWallMm`: less than this left behind a sunken text is said, two lines of a 0.4 mm nozzle.
+ */
+export const modelTextDefaults = {
+  capHeightMm: 8,
+  fontId: 'baloo-2',
+  fontName: 'Baloo 2',
+  depthMm: { raised: 0.8, sunken: 0.6 },
+  /** A drawing instead of words: how tall it starts, and the size of the folds that are evened out under it at most (a letter's own size for words). */
+  drawing: { heightMm: 18, evenMm: 10 },
+  limits: { capHeightMm: [1, 200], depthMm: [0.1, 20], spacingMm: [-5, 20], arcDeg: [10, 350], textsPerPart: 30 },
+  sliders: { capHeightMm: [3, 40], depthMm: [0.2, 3], spacingMm: [-1, 5], arcDeg: [20, 300], turnDeg: [-180, 180] },
+  /** The bend that "Arc up" and "Arc down" start with; several lines share one middle, and more would crush the inner ones. */
+  arcDeg: 90,
+  arcManyLinesDeg: 40,
+  lineWidths: 1,
+  lineRatio: 1.05,
+  /** Taken when the design has no printer yet. */
+  nozzleMm: 0.4,
+  map: { marginMm: 2.5, rounds: 12, quickRounds: 3, most: 400_000, mostPoints: 60_000 },
+  smoothMm: 1.2,
+  roughMm: 0.12,
+  foldMm: 1.5,
+  foldShare: 0.25,
+  /** More than `leanLeastMm2` of the letters further than `leanMm` beside the skin they stand on: over a fold that turns under itself, and said. */
+  leanMm: 0.5,
+  leanLeastMm2: 0.5,
+  creaseDeg: 40,
+  sharpDeg: 48,
+  sharpEdgeMm: 2,
+  sharpShare: 0.04,
+  stretch: 1.25,
+  stretchShare: 0.1,
+  coveredShare: 0.02,
+  /** In a tight pleat the letters are made as a solid that reaches this far under the deepest fold, or over the highest for sunken ones, mm. */
+  rootMm: 0.2,
+  /** Less than this behind a sunken text is not made; less than this beside it is said. Measured exactly, from triangle to triangle. */
+  leastWallMm: 0.8,
+  /** What was painted on a model is kept round the letters; a border inside a triangle is as exact as this there, mm. */
+  paintMm: 0.1,
+  /** Work that nobody waits for any more is stopped when it goes on for this long. */
+  stopAfterMs: 8000,
+} as const;
+
 /** Stamp backing shapes (spec §13). Sizes are filled in by auto fit unless the user sets them. */
 export const backingDefaults = {
   shape: 'auto' as const,
@@ -1398,6 +1464,8 @@ export const printOptDefaults = {
  * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
  * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two. `supportShare` of the
+ * space under what is held up and `supportMm` of its area: fitted to 86 sliced plates of figures; before, support came out at a third of what it was.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -1406,15 +1474,15 @@ export const printOptDefaults = {
  */
 export const printEstimateDefaults = {
   /**
-   * How far below the slicer the grams of one filament can be (sliced with Bambu Studio, 2026-12-24, docs/design/INVENTORY.md): the share of what it really takes, and at
-   * least so many g more. `one`: a plate without a change of filament; at most 6 % too low (54.6 g for 57.8), cookie sets on the A1 1 to 7 % too high. Support was not
-   * in these files. `several`: 22 to 24 % too low for the large amounts, 17.9 g for 29.4 (39 %) and 5.6 g for 13.3 for small ones. `turns`: three filaments or more, one part
-   * after another, on a printer with two nozzles: 26.7 g for 223.6, since the slicer flushes at every change there. Not solved, so it is always said.
+   * How far below the slicer the grams of one filament can be (Bambu Studio's command line, 99 plates of figures, 2026-12-26, tools/bambu/estimate-sliced.ts): the
+   * share of what it really takes, and at least so many g more. `one`: a plate without a change of filament; 30.5 g for 35.2 with much support. `several`: with
+   * changes; the slicer chooses the order in a layer, and with it which filament is flushed, so one can be 6.1 g for 21.7 while the plate is 53 g for 62.
+   * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
-  off: { one: { share: 0.1, more: 2 }, several: { share: 0.4, more: 10 }, turns: { share: 0.9, more: 10 } },
+  off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
-  flush: { least: 130, lighter: 450, darker: 40, flow: 12, flowShare: 0.9 },
-  supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
+  supportShare: 0.26, supportMm: 0.5, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },
@@ -1436,7 +1504,7 @@ export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10,
  * "High Quality" profiles of Bambu Studio for 0.2 and 0.4 mm. No value away from a profile was tested in print.
  */
 export const ownPrintDefaults = {
-  walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5],
+  walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5], contactSpacings: ['0.5', '0.2', '0'],
   speed: { slower: 0.7, faster: 1.24 }, glossMmS: 60, firstSpeedMmS: 5, firstFill: 1.75,
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
   /** The most designs whose changes are remembered, and the most settings of one's own. */
@@ -1486,6 +1554,88 @@ export const standDefaults = {
     PLA: { gripMPa: 0.05, stiffMPa: 2300, gramsPerCm3: 1.24 },
     PETG: { gripMPa: 0.1, stiffMPa: 1500, gramsPerCm3: 1.27 },
   },
+} as const;
+
+/**
+ * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
+ * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin leaning parts 20 mm tall that meet only at the top came off the plate without a brim: 3.0 by this rule.
+ * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:
+ * - `lever.footFrom`: just below what came off. `lever.brimFrom`: a block of 10 × 12 × 20 mm has 2 and is left alone.
+ * - `lever.share`: a sliver with less than this share of the part does not take it along.
+ * - `lowMm`: the nozzle pulls with little leverage on a part as low as this, so a brim is enough.
+ * - `foot`: two layers, about eight times as stiff as a brim of one, and still easy to cut off; under supports of our own 1.2 mm thick, as in the file that answers the failed print.
+ */
+export const holdDefaults = {
+  lever: { brimFrom: 2.5, footFrom: 2.9, cellMm: 0.5, stepMm: 1, mostCells: 200, leastMm: 0.5, share: 0.1 }, lowMm: 8, atMm: 0.1, cellMm: 0.3, brimMm: 6,
+  /** With less than this share of the ring printed next to the part, the brim is said to be missing. */
+  ringShare: 0.7,
+  ring: { fromMm: 0.5, lookMm: 2.5 },
+  foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
+} as const;
+
+/** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
+export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
+
+/** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
+export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
+
+/**
+ * Layers that follow the shape of a part (packages/bambu3mf/src/shapeLayers.ts). `thin`, `thick`: in nozzle widths, within what the printer allows. `stepMm`: how wide a step may look
+ * across a slope; the thickness is that divided by how flat the face lies, `leastNz` at the steepest. `share`: the gentlest faces of a slab that count, of its area. `flatNz`: flatter is one
+ * layer anyway. `changeMm`: from one slab of `slabMm` to the next at most. Sizes of one file made by hand that sliced well; how it looks has not been seen on a print.
+ */
+export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
+
+/**
+ * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
+ * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
+ * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.
+ * - `sameLeastMm`: with the same material no gap may be smaller, else the support is welded on: the least that the slider offers, with a 0.2 mm nozzle; `sameUsualMm` is taken where the profile has none.
+ */
+export const touchFilamentDefaults = {
+  pairs: [['PLA', 'PETG']],
+  settings: {
+    support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
+    support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',
+  },
+  sameLeastMm: 0.04, sameUsualMm: '0.2',
+} as const;
+
+/**
+ * Hidden faces of a figure's parts in a colour that shows at their own height (packages/bambu3mf/src/hiddenColour.ts). `keepMm`: so much of its own colour
+ * is left under a lighter skin, three walls of a 0.4 mm nozzle: a careful guess (owner's project, 2026-12-27). NOT TESTED in print; what it saves was sliced.
+ */
+export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, stepMm: 0.6, mostCells: 16_000_000, flatNz: 0.5 } as const;
+
+/**
+ * Cradles of our own under the hidden faces of a part that leans or hangs (W-65, packages/bambu3mf/src/cradle.ts): solid from the plate up to just below them, with thin
+ * necks that hold the part. Sizes of the file that answers a real print whose thin parts came loose from cradles without a wide foot; that file has not been printed.
+ * NOT YET PROVEN BY A PRINT.
+ * - `clearMm`: from every face that shows, in space. `besideMm`: and seen from above, from skin that hangs as low.
+ * - `neck`: 1 mm wide, snaps off; `everyMm` apart, at least three with the weight between them, else the part is not lifted.
+ * - `liftMm`: a part that would hold badly by itself stands on the cradle alone, so that one joined foot of `footMm` carries all of it.
+ * - `taper`: a tall thin post gets wider towards the plate, 1 mm for each `perMm` of height, at most `mostMm`.
+ * - `buttress`: where a cradle would have to stand on skin that shows, it leans in from the plate beside the part, at most `leanDeg` from upright.
+ * - `seen`: posts that touch a face that shows, only for a part that would tip over without them. They stay `offMm` below it (a short way across, so that the piece in the air does
+ *   not sag), keep `borderMm` from where two colours meet, and there are at most `most`.
+ * - `rimMm`: what reaches this far past the edge of a cradle counts as held: some three lines, each laid half on the one before.
+ * - `flat`: none for a piece up to `wideMm` wide with a flat side, of `share` of its outline or more, that it can lie on. One real print, 2026-12-26: support under pieces 9 mm wide was very hard to take off. Without a flat side that is said beside the choice.
+ * - `leftMm2`: more overhang than this without a cradle, hidden or (flatter than `showDeg`) showing, and the slicer supports the rest, kept away from what the cradle holds.
+ */
+export const cradleDefaults = {
+  flat: { wideMm: 10, share: 0.3, offMm: 0.1 },
+  cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
+  neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
+  liftMm: 2, footMm: 1.2,
+  /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
+  lowerMm: 0.8, leastHighMm: 0.2, leastBodyMm: 0.8,
+  /** A face starts to need holding so high above the plate; the room round a post is not measured on the last `postEndMm`, where it is to be close. */
+  fromMm: 0.5, postEndMm: 1.5,
+  /** Posts under what shows: `leastUpMm` above the plate, where the face rises by no more than `slope` over the width of the post, and with nothing beside them up to `freeBelowMm` under it. */
+  seen: { offMm: 0.25, postMm: 3, borderMm: 2, flatNz: 0.7, most: 4, apartMm: 5, leastUpMm: 2, slope: 0.6, freeBelowMm: 1.5 },
+  taper: { fromMm: 6, perMm: 7, mostMm: 1 },
+  /** A buttress is `halfMm` wide to each side as far as `evenMm` from its tip and grows wider from there; its top starts `overMm` above the point it holds, and skin more than `splitMm` under that point is what it leans over. */
+  buttress: { reachMm: 40, evenMm: 3, overMm: 0.6, splitMm: 0.4, halfMm: 1, widerPerMm: 0.16, tipMm: 1.2, steep: 1.9, leanDeg: 45, leastTouchMm2: 0.5, leastFootMm2: 10, ways: 16, most: 6 },
 } as const;
 
 /**
@@ -1542,6 +1692,17 @@ export const braceDefaults = {
  * smaller and closer walls, down to `leastShare` of their size: an eye 20 mm wide has room for three necks then. `leftMm2`: specks too small for a wall may stay without one, all together. Lead defaults, chosen on two real figures. NOTHING HERE HAS BEEN PRINTED.
  */
 export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm: 4, wallMm: 6, nearMm: 0.03, tipMm2: 1.5, leftMm2: 8, anchors: 8, ribShare: 0.15, ribMm: [3, 12] as readonly [number, number] } as const;
+
+/**
+ * The test piece for the places where our own support holds a part (packages/mesh/src/contactPiece.ts). `offMm`: as far as the strip of the brace stays off (`clearMm` of the props).
+ * `nearMm`: the shorter way across of the last block. `pressMm`: a quarter of a line; lines are round at the edge, so lines that only touch by their edges may hardly hold. To be found out: NOTHING HERE HAS BEEN PRINTED.
+ */
+export const contactTestDefaults = { offMm: 0.5, nearMm: 0.25, pressMm: 0.1 } as const;
+/**
+ * Our own support as an object that only touches its part (packages/mesh/src/looseHold.ts). `aroundMm`: the foot this far around the place where the part stands stays one with it: some
+ * seven lines, as a small brim. Measured on real parts: without it Bambu Studio refused 2 of 6 for lines that cross, with it none. Not printed.
+ */
+export const looseHoldDefaults = { aroundMm: 3 } as const;
 
 /**
  * How the parts should lie: best looking, simple or strong (W-65, packages/mesh/src/goalWay.ts, where each number is explained). Lead defaults,
@@ -1747,4 +1908,88 @@ export const lookDefaults = {
   saveGrams: 10,
   /** Rows in sight; the rest behind one button. */
   shown: 6,
+} as const;
+
+/** Prepare, opening small contacts. All estimates for a 0.4 mm nozzle, NOT TESTED in print. */
+export const smallGapDefaults = {
+  /** Air between the skins: one line width, as in the figures cut by hand. NOT TESTED in print. */
+  gapMm: 0.4,
+  /** Shift this much further than the gap, so that it also holds between the vertices. NOT TESTED in print. */
+  marginMm: 0.06,
+  /** Refuse when any place of the thing would have to move further than this. NOT TESTED in print. */
+  mostMm: 1.2,
+  /** Refuse when any point of the model would move further than this, those of the rounded edge included. NOT TESTED in print. */
+  bendMm: 2,
+  /** Keep at least two line widths of material at the joint and behind the new skin. NOT TESTED in print. */
+  wallMm: 0.8,
+  /** Skin that was there before and stood just at that limit may come this much nearer; new skin may not. NOT TESTED in print. */
+  hairMm: 0.005,
+  /** The air runs out to nothing within this distance of a joint. NOT TESTED in print. */
+  jointMm: 3,
+  /** Round this much of the thing's skin on either side of its new edge. NOT TESTED in print. */
+  thingBandMm: 1.5,
+  /** But no more than this share of the way from the edge of a contact to its middle. NOT TESTED in print. */
+  thingShare: 0.5,
+  /** Body skin further than this from the outline stays to the point. An outline with longer edges is meant to be sharp. NOT TESTED in print. */
+  bodyBandMm: 0.6,
+  /** The outline may move this far into the crease between the thing and the body. NOT TESTED in print. */
+  creaseMm: 1.5,
+  /** The outline is worth this share of its length even in the deepest crease; how fast a deeper one becomes cheaper; and the bend per mm beyond which it gets no cheaper. NOT TESTED in print. */
+  creaseLeast: 0.04,
+  creaseSharp: 4,
+  creaseMost: 1.5,
+  /** Skin with two runs of the outline about as near, up to this many times, lies in the middle of a strip and keeps its side. NOT TESTED in print. */
+  stripShare: 1.3,
+  /** Lower limit for the triangles of the new skin. NOT TESTED in print. */
+  patchMm: 0.45,
+  /** Halve longer edges of the thing, so that the shift can run out along it. NOT TESTED in print. */
+  coarseMm: 1,
+  /** Halve edges longer than this where the skin beside the outline is bent; long thin triangles show as teeth there. NOT TESTED in print. */
+  fineMm: 0.4,
+  /** Even the way off the body over about this distance. NOT TESTED in print. */
+  wayMm: 6,
+  /** Stop up a tunnel beside the contact that is no further round than this, finer than one line across; and the most triangles taken out on either side. NOT TESTED in print. */
+  poreMm: 1.2,
+  poreFaces: 5000,
+  /** How taut the body's new skin is against how evenly it bends, per square millimetre. Slack skin would fold over a pleat, taut skin shows its edge. NOT TESTED in print. */
+  bodyTension: 1,
+  /** The same where the shape around has sharp edges: it does not bend at all. NOT TESTED in print. */
+  filmTension: 1000000,
+  /** The same for the rounded edge of the thing: slack, so that it runs into the skin beside it. NOT TESTED in print. */
+  thingTension: 0.5,
+  /** The same for the shift along the thing. NOT TESTED in print. */
+  shiftTension: 0.3,
+  /** The same for a push further out where it is still too near: taut, so that a push beside a joint does not swing up further along. NOT TESTED in print. */
+  pushTension: 20,
+  /** Push places that are still too near this many times at most; two were enough on the figures tried. NOT TESTED in print. */
+  turns: 6,
+  /** Look this many gaps deep for new skin that ended up inside the body. NOT TESTED in print. */
+  insideTimes: 3,
+  /** Triangles closer together than this count as this far apart when the crease is judged. NOT TESTED in print. */
+  nearMm: 0.15,
+  /** Neighbours count as nearly flat, so that their shared edge may be turned, down to this cosine of the angle between them. NOT TESTED in print. */
+  flat: 0.9,
+  /** The same for neighbours in one plane, turned wherever a coarse shape was divided. NOT TESTED in print. */
+  plane: 0.9999,
+  /** Limits for the pull of one edge and the least area of a vertex, so that slivers do not upset the smoothing. NOT TESTED in print. */
+  leastWeight: 0.05,
+  mostWeight: 10,
+  leastAreaMm2: 0.002,
+  /** Two neighbours count as folded onto each other when they face opposite ways to within this cosine. NOT TESTED in print. */
+  fold: 0.98,
+  /** A corner blunter than this cosine, 53 degrees, may be rounded or cut off and still be a corner. NOT TESTED in print. */
+  blunt: 0.6,
+  /** Skin counts as one face of a wedge down to this cosine; thin is allowed only where two such faces meet at an edge. NOT TESTED in print. */
+  alike: 0.8,
+  /** Refuse beyond so many triangles, before the memory is asked for. NOT TESTED in print. */
+  mostTriangles: 4000000,
+  /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
+  mostRim: 800,
+  mostPatch: 100000,
+} as const;
+
+/** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */
+export const learnedLineDefaults = {
+  width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
+  smooth: { min: 0, max: 100, step: 5 },
 } as const;

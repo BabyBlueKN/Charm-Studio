@@ -69,6 +69,9 @@ Source files adapted from it; each names its origin, the commit and what was cha
 - `apps/web/src/state/settingsFile.ts` (commit 84ab646b, 2026-12-15): saving all settings to a file and reading them back.
 
 Fonts: Bút Lụa, Baloo 2, Nunito, Quicksand, Grandstander, Mali, Itim, Patrick Hand and Pacifico (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
+Reading letters in pictures (W-71), served with the app and loaded when a picture is read: tesseract.js 7.0.0 and tesseract.js-core 7.0.0 (Apache-2.0; the core is
+Tesseract OCR, Apache-2.0, built with Leptonica, BSD-2-Clause), the English letters of @tesseract.js-data/eng 1.0.0 (package MIT, data of tesseract-ocr Apache-2.0),
+and with them idb-keyval and wasm-feature-detect (Apache-2.0), zlibjs, bmp-js, is-url and regenerator-runtime (MIT).
 Development-only: dejavu-fonts-ttf 2.37.3 (source of the bundled DejaVu Sans file).
 
 V6 offline engineering study, optional local tools, no binaries redistributed.

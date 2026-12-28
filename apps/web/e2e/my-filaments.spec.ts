@@ -111,7 +111,7 @@ test('an order becomes my filaments; a colour goes on one part; all brands shows
   await page.waitForTimeout(1500);
   await page.reload();
   await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('charm-studio:my-filaments')!).length)).toBe(4);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('charm-studio:my-filaments')!).length)).toBe(4);
   // The saved design comes back from the browser's storage after the page is ready: wait for it
   // (CI read null here once, 2026-12-19).
   await expect.poll(async () => (await seen(page)).cutter, { timeout: 15_000 }).toBe('Sky Blue');

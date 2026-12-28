@@ -6,10 +6,12 @@ import * as Comlink from 'comlink';
 import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
-import { buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Ordered, type PartMesh, type PrintOrder } from '@charm-studio/bambu3mf';
+import { hiddenColourDefaults, holdDefaults } from '@charm-studio/defaults';
+import { holdOf } from '@charm-studio/bambu3mf/hold';
+import { buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
-import { figuresOf, shownPart, type FigureLook, type PrintCost } from './shownPart';
+import { figuresOf, shownPart, type FigureLook, type FigureShare, type PrintCost } from './shownPart';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -39,6 +41,29 @@ type LookPart = FigureInput['parts'][number] & { hidden?: Uint8Array };
 let held: { key: string; parts: readonly LookPart[] } | null = null;
 /** Each part in the one filament it has most of. */
 const inOne = (parts: readonly LookPart[]): LookPart[] => parts.map(({ paint: _, ...p }) => p);
+
+/** One way to print the parts that are held. All that is asked of them goes through `listOf`, so that the picture, the figures and the shares are of the same job as the file. `spots`: where the purge pieces were put (`OrderPart.pieceAt`). */
+type Way = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'needPost'> & { key: string; plain: boolean; spots?: readonly (FigureInput['parts'][number]['pieceAt'])[] };
+const partsOf = (key: string): readonly LookPart[] | null => (held?.key === key ? held.parts : null);
+const listOf = (parts: readonly LookPart[], plain: boolean, spots: Way['spots']): LookPart[] => (plain ? inOne(parts) : [...parts]).map((p, i) => (spots?.[i] ? { ...p, pieceAt: spots[i] } : p));
+const profilesFor = async (catalog: BambuCatalog): Promise<Pick<FigureInput, 'presets' | 'vendorPresets'>> => ({ presets: await loadPresets(), vendorPresets: catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined)) ? await loadVendorPresets() : null });
+type Laid = Pick<FigureInput, 'filaments'> & { parts: readonly LookPart[] };
+/** With its support that is an object by itself, which is seen with its part. */
+function withBeside(p: LookPart): LookPart {
+  if (!p.beside) return p;
+  const n = p.positions.length / 3, t = p.indices.length / 3, more = p.beside.indices.length / 3, marks = (of: ArrayLike<number> | undefined, rest: number): Uint8Array => { const m = new Uint8Array(t + more).fill(rest, t); if (of) m.set(of); return m; };
+  return { ...p, positions: Float32Array.from([...Array.from(p.positions), ...Array.from(p.beside.positions)]), indices: Uint32Array.from([...Array.from(p.indices), ...Array.from(p.beside.indices, (i) => i + n)]), ...(p.paint && { paint: marks(p.paint, 0) }), ...(p.hidden && { hidden: marks(p.hidden, 1) }) };
+}
+function lookOf(job: Laid, r: FigureResult): FigureLook {
+  if (!r.ok) return { ok: false, issues: r.issues };
+  const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.headMm && { headMm: r.headMm }) };
+}
+const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
+async function lookAt({ catalog, ...job }: Omit<Way, 'key' | 'plain' | 'spots'> & { parts: LookPart[] }): Promise<FigureLook> {
+  const look = lookOf(job, buildFigureProject({ ...job, catalog, layoutOnly: true, ...(await profilesFor(catalog)) }));
+  return Comlink.transfer(look, buffersOf(look));
+}
 
 const api = {
   /** The shapes as a ZIP, with the handles in a file of their own that has print settings. */
@@ -82,22 +107,31 @@ const api = {
    * The parts come painted and stay here under `key`, for another look without them (null when they are gone) and for `figureCost`.
    * `plain`: each is printed in one filament. `spots`: where the purge pieces were put (`OrderPart.pieceAt`).
    */
-  async figureLook({ key, plain, spots, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts?: readonly LookPart[]; key: string; plain: boolean; spots?: readonly (FigureInput['parts'][number]['pieceAt'])[] }): Promise<FigureLook | null> {
+  async figureLook({ key, plain, spots, ...given }: Way & { parts?: readonly LookPart[] }): Promise<FigureLook | null> {
     if (given.parts) held = { key, parts: given.parts };
-    if (held?.key !== key) return null;
-    const list = plain ? inOne(held.parts) : held.parts, job = { ...given, parts: spots ? list.map((p, i) => (spots[i] ? { ...p, pieceAt: spots[i] } : p)) : list };
-    const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
-    const r = buildFigureProject({ ...job, layoutOnly: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
-    if (!r.ok) return { ok: false, issues: r.issues };
-    const parts = job.parts.map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, job.filaments.map((f) => f.hex)), ...(p.hidden && { hidden: p.hidden }) }));
-    return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], ...(r.headMm && { headMm: r.headMm }) }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
+    const list = given.parts ?? partsOf(key);
+    return list && lookAt({ ...given, parts: listOf(list, plain, spots) });
   },
   /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. */
-  async figureCost({ key, plain, post, ...job }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'title' | 'needPost'> & { key: string; plain: boolean; post?: number }): Promise<PrintCost | null> {
-    if (held?.key !== key) return null;
-    const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
-    const list = plain ? inOne(held.parts) : held.parts, parts = post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p));
-    return figuresOf(buildFigureProject({ ...job, title: '', parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null }));
+  async figureCost({ key, plain, spots, post, ...job }: Way & { post?: number }): Promise<PrintCost | null> {
+    const all = partsOf(key);
+    if (!all) return null;
+    const list = listOf(all, plain, spots), parts = post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p));
+    return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));
+  },
+  /** As `figureCost`, but only for some of the parts: on one of two printers. Also what is loaded for each plate, and with `look` how they lie on them. */
+  async figureShare({ key, plain, spots, only, look, ...job }: Way & { only: readonly number[]; look?: boolean }): Promise<FigureShare | null> {
+    const all = partsOf(key);
+    if (!all) return null;
+    const list = listOf(all, plain, spots), parts = only.map((i) => list[i]!), r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
+    const share: FigureShare = { cost: figuresOf(r), plates: r.ok ? r.plates.map((filaments, k) => ({ filaments, outside: r.outside?.[k] ?? null })) : [], given: r.ok ? r.given : [], outside: r.ok && !!r.outside, only: [...only], ...(shown && { look: shown }) };
+    return shown ? Comlink.transfer(share, buffersOf(shown)) : share;
+  },
+  /** How a part of a design holds on the plate, from the very mesh that is saved. */
+  hold: ({ positions, indices }: Pick<PartMesh, 'positions' | 'indices'>, supported: boolean): Hold => holdOf([{ positions, indices }], { brimMm: 0, foot: false }, holdDefaults, supported),
+  /** How many parts are held, the loose pegs among them, and the filaments of each. */
+  figureColours(key: string, plain: boolean): number[][] | null {
+    return held?.key === key ? held.parts.map((p) => [...new Set([p.filament, ...(plain || !p.paint ? [] : Array.from(p.paint))])].filter(Boolean)) : null;
   },
   /** The parts of a figure take much memory. */
   dropFigure(): void {

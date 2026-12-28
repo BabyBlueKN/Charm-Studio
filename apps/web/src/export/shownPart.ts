@@ -1,24 +1,28 @@
 /** A part as it goes into the file, as something to draw: every triangle in the colour of its filament. */
-import type { BambuExportResult, ExportIssue, FilamentNeed, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, CradleSaid, TinyColour, ExportIssue, FilamentNeed, Hold, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock } from '@charm-studio/bambu3mf';
+import type { PlateLoad } from '@charm-studio/bambu3mf/load';
 import type { PartShape } from '@charm-studio/render';
 
 export interface ShownPart { shape: PartShape; /** The colour of the part's own filament. */ tint: string; /** Its filaments, counted from 1. */ filaments: number[] }
 export type FigureLook =
   | { ok: false; issues: ExportIssue[] }
-  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** The thin posts beside parts. */ posts: PostBlock[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
+  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** The thin posts beside parts. */ posts: PostBlock[]; /** The joined feet round parts. */ feet: PostBlock[]; /** How each part holds on the plate. */ holds: Hold[]; /** Support of our own for each. */ cradles: CradleSaid[]; /** The colours of each that are mostly tiny loops. */ tiny: TinyColour[][]; /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** Of each plate, where a roll outside feeds the second nozzle: the filament from there. */ outside?: (number | null)[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
+
+/** Some of the parts on one printer. */
+export interface FigureShare { cost: PrintCost; plates: PlateLoad[]; given: number[]; outside: boolean; /** Which parts, by their place among those held. */ only: number[]; /** How they lie, when that was asked. */ look?: FigureLook }
 
 /** What it takes to print something in one way. `about`: worked out here, not by the slicer. `problem`: it cannot be printed like that, and why. */
-export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[]; /** Known to be far too low. */ far?: true } | { problem: string };
+export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[]; } | { problem: string };
 export function figuresOf(r: BambuExportResult): PrintCost {
   const list = r.ok ? r.estimate : undefined;
   if (!list) return { problem: (!r.ok && r.issues.find((i) => i.severity === 'error')?.message) || 'This could not be worked out.' };
   const sum = (of: (e: PlateEstimate) => number): number => list.reduce((n, e) => n + of(e), 0);
-  return { seconds: sum((e) => e.seconds), grams: sum((e) => e.grams), binGrams: sum((e) => e.binGrams), changes: sum((e) => e.changes), plates: list.length, about: true, uses: (r.ok && r.needs) || [], ...(r.ok && r.needs?.some((n) => n.far) && { far: true as const }) };
+  return { seconds: sum((e) => e.seconds), grams: sum((e) => e.grams), binGrams: sum((e) => e.binGrams), changes: sum((e) => e.changes), plates: list.length, about: true, uses: (r.ok && r.needs) || [] };
 }
 /** Several files together. One that cannot be printed stands for all. */
 export function allCosts(list: readonly PrintCost[]): PrintCost {
   const wrong = list.find((c) => 'problem' in c), good = list.flatMap((c) => ('problem' in c ? [] : [c])), sum = (of: (c: (typeof good)[number]) => number): number => good.reduce((n, c) => n + of(c), 0);
-  return wrong ?? { seconds: sum((c) => c.seconds), grams: sum((c) => c.grams), binGrams: sum((c) => c.binGrams), changes: sum((c) => c.changes), plates: sum((c) => c.plates), about: good.some((c) => c.about), uses: good.flatMap((c) => c.uses), ...(good.some((c) => c.far) && { far: true as const }) };
+  return wrong ?? { seconds: sum((c) => c.seconds), grams: sum((c) => c.grams), binGrams: sum((c) => c.binGrams), changes: sum((c) => c.changes), plates: sum((c) => c.plates), about: good.some((c) => c.about), uses: good.flatMap((c) => c.uses) };
 }
 
 /** `hexes`: the colour of each filament. Every triangle has corners of its own, for hard edges and one colour. */

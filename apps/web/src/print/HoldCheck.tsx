@@ -1,0 +1,60 @@
+/** "Will it hold on the plate?" (W-65): each part's height against the width it stands on, and one button that gives the weak ones what they need. Said once, by the button that saves. */
+import { createContext, useContext, useState } from 'react';
+import type { Hold } from '@charm-studio/bambu3mf';
+import { HelpMark, helpLines } from '../ui/HelpMark';
+import { Problem } from '../ui/Problem';
+
+/** `feet`: whether a joined foot can be made for it: only a figure's parts have a place for one. */
+/** `part`: its id on the plates that are drawn. */
+export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean }
+/** Shows a part on its plate, by its id there; null: none any more. Without it there is no picture to show it in. */
+export const ShowPart = createContext<((part: string | null) => void) | null>(null);
+export const weakOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => !p.hold.fine);
+/** Those that something can still be added to. */
+export const helpable = (weak: readonly HeldPart[]): HeldPart[] => weak.filter((p) => !p.hold.has.brimMm || (p.feet && p.hold.need === 'foot' && !p.hold.has.foot));
+export const listed = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
+export const weakWords = (weak: readonly HeldPart[]): string => `${listed(weak.map((p) => p.name))} may come off the plate while printing.`;
+/** What the button does, in its own words. */
+export const fixWords = (weak: readonly HeldPart[]): string => (weak.some((p) => p.hold.need === 'foot' && p.feet) ? (weak.some((p) => p.hold.need === 'brim' || !p.feet) ? 'Add brims and joined feet' : `Add a brim and a joined foot${weak.length > 1 ? ' to each' : ''}`) : weak.length > 1 ? 'Add a brim to each' : 'Add a brim');
+/** Why one is named. */
+export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'name' | 'hold'>): string => {
+  const wide = heightMm / lever;
+  return `${name}: ${Math.round(heightMm)} mm tall, ${wide < 1.5 ? 'and its weight is not over what it stands on' : `on about ${Math.round(wide)} mm of width under its weight`}.`;
+};
+
+export function HoldCheck({ parts, disabled, onFix, onRemove }: { parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away. */ onRemove: (keys: readonly string[]) => void }) {
+  const show = useContext(ShowPart), [last, setLast] = useState<string | null>(null);
+  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok');
+  if (weak.length) return (
+    <Problem severity="warning" testId="hold-warning" message={weakWords(weak)}>
+      {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
+      {/* With several, each press goes to the next one. */}
+      {show && <button type="button" className="link-btn" data-testid="hold-show" onClick={() => { setLast(next!.key); show(next!.part); }}>{weak.length > 1 ? `Show ${next!.name}` : 'Show it'}</button>}{' '}
+      <HelpMark name="Why may it come off?" testId="hold-why">{helpLines(
+        ...weak.map(whyWords),
+        'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
+        'The limits come from one real print that came off and are careful guesses. Not yet proven by a print.',
+      )}</HelpMark>
+    </Problem>
+  );
+  if (!helped.length) return null;
+  return <p data-testid="hold-fine">{listed(helped.map((p) => p.name))} {helped.length > 1 ? 'are' : 'is'} held by a {helped.some((p) => p.hold.has.foot) ? 'joined foot' : 'brim'}. <button type="button" className="link-btn" disabled={disabled} data-testid="hold-remove" onClick={() => onRemove(helped.map((p) => p.key))}>Remove</button></p>;
+}
+
+/** Colours of a part in many tiny loops: better as pieces of their own. */
+export function TinyWarning({ parts }: { parts: readonly { name: string; colours: readonly string[] }[] }) {
+  if (!parts.length) return null;
+  return <Problem severity="warning" testId="tiny-colours" message={`${listed(parts.map((p) => `${p.colours.join(' and ')} on ${p.name}`))}: thin stripes or spots like this may print with holes and blobs.`}>Cut them out as parts of their own in 3D Splitter, and press them in.</Problem>;
+}
+
+/** Support that should only touch, but cannot be told apart from its part: never joined without asking. */
+export function StuckSupport({ names, disabled, onJoin, onStudio }: { names: readonly string[]; disabled: boolean; onJoin: () => void; onStudio: () => void }) {
+  if (!names.length) return null;
+  const one = names.length === 1;
+  return (
+    <Problem severity="warning" testId="stuck-support" message={`Our support cannot only touch ${listed(names)}. How should ${one ? 'it' : 'they'} be held?`}>
+      <button type="button" className="btn" disabled={disabled} data-testid="stuck-join" onClick={onJoin}>By small necks</button>{' '}
+      <button type="button" className="btn" disabled={disabled} data-testid="stuck-studio" onClick={onStudio}>Bambu Studio's support for all</button>
+    </Problem>
+  );
+}

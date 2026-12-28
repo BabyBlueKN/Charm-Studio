@@ -67,9 +67,40 @@ M73 P100 R0
 ; EXECUTABLE_BLOCK_END
 `;
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);
+/** One layer in which filament 0 comes back after 1: two changes, and with a nozzle for each no filament has to be loaded. `map`: the nozzle of each. */
+const BACK = (map: string): string => `; HEADER_BLOCK_START
+; total estimated time: 4m 0s
+; HEADER_BLOCK_END
+; CONFIG_BLOCK_START
+; filament_colour = #FF0000;#00FF00;#0000FF
+; filament_map = ${map}
+; machine_load_filament_time = 30
+; machine_unload_filament_time = 20
+; machine_switch_extruder_time = 6
+; CONFIG_BLOCK_END
+; EXECUTABLE_BLOCK_START
+G90
+M83
+T0
+; CHANGE_LAYER
+; Z_HEIGHT: 0.2
+; LAYER_HEIGHT: 0.2
+; FEATURE: Outer wall
+G1 X10 E1 F1200
+${[1, 0, 2].map((t, i) => `M620 S${t}A\nT${t}\n; CP_TOOLCHANGE_WIPE\n; FEATURE: Outer wall\nG1 X${20 + 10 * i} E1 F1200`).join('\n')}
+; EXECUTABLE_BLOCK_END
+`;
 const GRAM = (Math.PI * 0.875 ** 2) / 1000;
 
 describe('reading the layers of a sliced plate', () => {
+  it('counts the time of a change by every change, also when a filament comes back in the same layer', () => {
+    // 0 1 0 2, and 0 shares a nozzle with 2: of three changes only the last one loads.
+    const shared = readLayers(bytes(BACK('1,2,1'))), one = readLayers(bytes(BACK('1,1,1')));
+    expect(shared.layers.map((l) => l.order)).toEqual([[0, 1, 2]]);
+    expect(one.changeSeconds - shared.changeSeconds).toBeCloseTo(50 - (50 + 2 * 6) / 3, 6);
+    // 0 1 0 2, and 1 shares it with 2: 1 is thrown out for 2 as well.
+    expect(readLayers(bytes(BACK('1,2,2'))).changeSeconds).toBeCloseTo(shared.changeSeconds, 6);
+  });
   const p = readLayers(bytes(CODE)), named = (i: number) => LINE_KINDS[p.kind[i]!];
 
   it('gives each layer its height and its lines, in the order they are printed', () => {
@@ -78,6 +109,18 @@ describe('reading the layers of a sliced plate', () => {
     expect(p.layers[0]!.to).toBe(p.layers[1]!.from);
     expect(p.layers[1]!.to).toBe(p.count);
     expect([p.slicerLayers, p.parts, p.madeBy]).toEqual([2, [0, 8, 12], 'BambuStudio 02.09.02.65']);
+  });
+
+  it('knows the filament a plate begins with when it is not the first', () => {
+    // The start code of the printers loads it, and that part of their code is written with spaces in front.
+    for (const load of ['M620 S1A   ; switch material if AMS exist\n    M400\n    T1\n', '  M620 S1A H-1 B\n  T1 H-1\n', '\tT1\n']) {
+      const q = readLayers(bytes(CODE.replace('T1000\nT0\n', `${load}T1000\n`)));
+      expect(q.layers[0]!.order).toEqual([1]);
+      expect([...q.filament.slice(0, q.layers[0]!.to)].every((f) => f === 1)).toBe(true);
+      // Nothing was changed yet: the plate begins with it, and the T1 later on asks for what is there.
+      expect(q.layers.map((l) => l.changes)).toEqual([0, 0]);
+      expect(q.filaments[0]!.grams).toBe(0);
+    }
   });
 
   it('keeps kind, width, height, filament and part of a line', () => {

@@ -207,11 +207,12 @@ export function tidyChoice(tree: RegionTree, chosen: Uint8Array): Uint8Array {
 
 /**
  * Moves the edge of a choice to the cheapest line near it, which is short and lies in the crease or on the change of colour: a smallest cut
- * between what is surely inside and what is surely outside. `bandMm`: how far it may move either way, for a model of the usual size.
+ * between what is surely inside and what is surely outside. `bandMm`: how far it may move either way, for a model of the usual size. `may`: the only
+ * triangles that may change sides; missing: all of them.
  */
-export function snapEdge({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array, bandMm = SNAP_MM): Uint8Array {
+export function snapEdge({ neighbours, sideCost, across }: Pick<RegionTree, 'neighbours' | 'sideCost' | 'across'>, chosen: Uint8Array, bandMm = SNAP_MM, may?: Uint8Array): Uint8Array {
   const n = chosen.length, far = new Float32Array(n).fill(Infinity), queue = new Queue(), near: number[] = [], place = new Int32Array(n).fill(-1);
-  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+  for (let t = 0; t < n; t++) if (!may || may[t]) for (let k = 0; k < 3; k++) {
     const o = neighbours[3 * t + k]!;
     if (o < 0 || chosen[o] === chosen[t]) continue;
     far[t] = 0;
@@ -223,7 +224,7 @@ export function snapEdge({ neighbours, sideCost, across }: RegionTree, chosen: U
     place[e.a] = near.push(e.a) - 1;
     for (let k = 0; k < 3; k++) {
       const o = neighbours[3 * e.a + k]!, d = e.key + across[3 * e.a + k]!;
-      if (o < 0 || chosen[o] !== chosen[e.a] || d >= far[o]! || d > bandMm) continue;
+      if (o < 0 || (may && !may[o]) || chosen[o] !== chosen[e.a] || d >= far[o]! || d > bandMm) continue;
       far[o] = d;
       queue.add(d, o, 0);
     }
@@ -272,8 +273,8 @@ function clean(tree: RegionTree, chosen: Uint8Array): Uint8Array {
   }
   const { island, sizes, kinds } = islands(tree, now);
   const largest = [0, 1].map((kind) => sizes.reduce((m, v, i) => (kinds[i] === kind ? Math.max(m, v) : m), 0));
-  // A spot inside, up to a quarter of the choice. Loose bits of the choice itself: only specks, since two arms are two islands.
-  const swap = sizes.map((v, i) => (kinds[i] ? v < 0.02 * largest[1]! : v < largest[0]! && v < 0.25 * largest[1]!));
+  // A spot inside, up to an eighth of the choice, as the shine on an apple. It was a quarter, and hair took the face that looks out of it along. Loose bits of the choice itself: only specks, since two arms are two islands.
+  const swap = sizes.map((v, i) => (kinds[i] ? v < 0.02 * largest[1]! : v < largest[0]! && v < largest[1]! / 8));
   return now.map((v, t) => (swap[island[t]!] ? 1 - v : v));
 }
 
@@ -300,7 +301,7 @@ function islands({ neighbours, triangleMm2 }: RegionTree, now: Uint8Array): { is
   return { island, sizes, kinds };
 }
 
-function scaleOf(p: Float32Array): number {
+export function scaleOf(p: Float32Array): number {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) {
     lo[i % 3] = Math.min(lo[i % 3]!, p[i]!);
