@@ -73,6 +73,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   lighten: { from: ([k]) => [k as string], again: ([k, l], r) => [k, { ...without(l, 'done'), done: r.done }], first: ([, l]) => !(l as { done?: unknown }).done },
   makeReady: { from: ([k]) => [k as string], again: ([k, l], r) => [k, readyAs(l, r.done)], first: ([, l]) => !(l as { done?: unknown }).done, whole: (r) => !!r.part, said: ([, l], kept) => ({ ...kept, done: (l as { done: unknown }).done }) },
   smooth: { from: ([k]) => [k as string] },
+  free: { from: ([k]) => [k as string], whole: (r) => !!r.part },
   sculpt: { from: ([k]) => [k as string] },
   // The part it goes on from only saves time.
   touch: { from: ([k]) => [k as string], again: touchAs, whole: (r) => !!r.part },
