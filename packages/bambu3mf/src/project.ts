@@ -410,7 +410,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const changed = projectSettings.different_settings_to_system as string[];
   if (file?.standard.length) changed[0] = changed[0]!.split(';').filter((k) => !file.standard.includes(k)).join(';');
   // Always said, or Bambu Studio takes 0: as an opened file has it, else worked out from the colours and materials.
-  projectSettings.flush_volumes_matrix = file?.flush?.matrix ?? purgeAmounts(fil.map((f) => ({ hex: f.colour, type: String([f.overrides.filament_type ?? f.preset.filament_type ?? ''].flat()[0]) })), model.extruders.length);
+  projectSettings.flush_volumes_matrix = file?.flush?.matrix ?? purgeAmounts(fil.map((f) => ({ hex: f.colour, type: String([f.overrides.filament_type ?? f.preset.filament_type ?? ''].flat()[0]), support: String([f.overrides.filament_is_support ?? f.preset.filament_is_support ?? '0'].flat()[0]) === '1' })), model.extruders.length);
   projectSettings.flush_multiplier = file?.flush?.multiplier ?? model.extruders.map(() => '1');
   for (const [k, v] of Object.entries(file?.code ?? {})) {
     projectSettings[k] = v;
@@ -460,7 +460,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
-    outside = outsideFilaments(plates, forEstimate.filaments, works!);
+    outside = outsideFilaments(plates, forEstimate.filaments, works!, projectSettings);
     // Where the parts leave the second nozzle free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
     plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && filamentsOf(on, joined).length === 1) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });

@@ -3,12 +3,14 @@
 ### Print files say how much to purge at each change of color
 
 - A print file with several filaments, saved from Charm Studio, opened in Bambu Studio with "Partial purging volume set to 0. Multi-color printing may cause color mixing in models." The file did not say how much of the last color goes out of the nozzle before the next one, and Bambu Studio then takes 0.
-- Now every file says it: worked out from the two colors, more after black, and at least 650 mm³ between PLA and PETG. A file that was opened with its own amounts keeps them.
+- Now every file says it: worked out from the two colors, more after black, and at least 650 mm³ between PLA and PETG. The same goes for a support filament of the same material (Bambu Support For PLA). A file that was opened with its own amounts keeps them.
+- The times and grams shown for a plate, and the choice of the filament for an outside spool, now count with the same amounts.
 
 ## Test results
 
 ### 2026-12-28, purge amounts
 
 - Against what Bambu Studio 02.09.02.65 works out by itself for five plates (48 changes of color, one and two nozzles): never under 0.9 of it, and at most 200 mm³ or 1.75 times more.
-- `purgeAmounts.test.ts` (3 tests) and a regression test in `project.test.ts`; without the fix the file has no amounts at all.
+- Eight test blocks sliced in Bambu Studio with these amounts (A1 and X2D, 0.2 and 0.4 mm, 2 and 3 colors): a change takes 0.39 to 6.63 min, our estimate is at most 20 % off. On the A1 a change takes 5 to 39 % longer than with the amounts Bambu Studio works out itself, on the X2D up to 13 %.
+- `purgeAmounts.test.ts` (4 tests) and a regression test in `project.test.ts`; without the fix the file has no amounts at all.
 - Not tested: opened in the window of Bambu Studio, and printed.

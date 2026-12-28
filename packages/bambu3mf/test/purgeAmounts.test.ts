@@ -37,4 +37,8 @@ describe('the purge amounts in a print file', () => {
     const [, there, back] = purgeAmounts([{ hex: '#FFFFFF', type: 'PLA' }, { hex: '#FFFFFF', type: 'PETG' }], 2).map(Number) as [number, number, number];
     expect(Math.min(there, back)).toBeGreaterThanOrEqual(D.otherMaterial);
   });
+  it('takes as much between a part and the filament that has to come off it, whatever its type says', () => {
+    const white = { hex: '#FFFFFF', type: 'PLA' }, [, there, back] = purgeAmounts([white, { ...white, support: true }], 1).map(Number) as [number, number, number];
+    expect(Math.min(there, back)).toBeGreaterThanOrEqual(D.otherMaterial);
+  });
 });

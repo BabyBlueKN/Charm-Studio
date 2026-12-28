@@ -30,6 +30,11 @@ export interface EstimateInput {
   settings: Readonly<Config>;
   filaments: readonly EstimateFilament[];
 }
+/** From one filament to another as the file says it (`flush_volumes_matrix`), so that what is shown is what is printed; worked out from the colours where it says nothing. */
+function flushFrom(settings: Readonly<Config>, filaments: readonly EstimateFilament[], two: boolean): Flush {
+  const n = filaments.length, matrix = [settings.flush_volumes_matrix ?? []].flat().map(Number), times = [settings.flush_multiplier ?? '1'].flat().map(Number);
+  return n > 1 && matrix.length >= n * n && matrix.every(Number.isFinite) ? (a, b) => matrix[(a - 1) * n + b - 1]! * (times[0] || 1) : (a, b) => flushed(filaments[a - 1], filaments[b - 1], two);
+}
 
 const first = (v: unknown): string => String(Array.isArray(v) ? v[0] : v ?? '');
 const num = (v: unknown, or: number): number => { const n = Number.parseFloat(first(v)); return Number.isFinite(n) ? n : or; };
@@ -256,12 +261,13 @@ function orderOf(here: Works, turns: boolean): Order {
  * For each plate the filament that goes to the second nozzle, where a roll outside feeds it: the one with which least is flushed. Null: nothing would be saved. A roll
  * that hangs there for the plate before stays, as long as another one saves hardly more.
  */
-export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works): (number | null)[] {
+export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works, settings: Readonly<Config> = {}): (number | null)[] {
   let before: number | null = null;
+  const flush = flushFrom(settings, filaments, true);
   return plates.map((plate) => {
     const order = orderOf(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object'), used = bits(order.flat().reduce((a, b) => a | b, 0));
     if (used.length < 2) return null;
-    const cost = (f: number): number => flushSum(order, [0, ...filaments.map((_, i) => (i + 1 === f ? 1 : 0))], (a, b) => flushed(filaments[a - 1], filaments[b - 1], true), true);
+    const cost = (f: number): number => flushSum(order, [0, ...filaments.map((_, i) => (i + 1 === f ? 1 : 0))], flush, true);
     const all = used.map((f) => ({ f, mm3: cost(f) })), best = all.reduce((a, b) => (b.mm3 < a.mm3 - 1e-6 ? b : a)), same = all.find((c) => c.f === before);
     return (before = same && same.mm3 <= best.mm3 + E.flush.two.lighter ? same.f : best.f);
   });
@@ -275,7 +281,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     const each = filaments.map(() => 0);
     let seconds = E.readySeconds, grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
     const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
-    const flush: Flush = (a, b) => flushed(filaments[a - 1], filaments[b - 1], two);
+    const flush = flushFrom(settings, filaments, two);
     const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns).flat(), count, flush);
     const printer = printerOf(nozzleOf, flush, two, turns ? here.length : 1), { nozzles } = printer;
     /** The filaments of one layer: what is in the nozzle goes first. */
