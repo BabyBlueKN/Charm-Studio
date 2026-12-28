@@ -2,6 +2,7 @@
  * W-16c: changing a cookie after it is made, as a first-time user (simple mode, no stored
  * settings): the properties panel, the part list, the Add panel, the artwork bar and the menus.
  */
+import { openInEditor } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
@@ -246,7 +247,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('the section cards: one colour each, in both modes, and selecting opens the panel', async ({ page }) => {
   await makeBunny(page, 'dark');
   // In the 3D Editor a closed panel opens when something is selected; the Cookie Cutter tab always shows it.
-  await page.getByTestId('tab-editor').click();
+  await openInEditor(page);
   await select(page, null);
   // In this narrow window the panel buttons are in the Layouts menu.
   await openView(page);
@@ -300,7 +301,7 @@ test('a setting changed in all tools is named in simple mode, and its value stay
   await expect(page.getByTestId('part-changed')).toContainText(`stamp thickness ${was + 1} mm`);
   await plainWords(page, 'changed setting');
   await expect(page.getByTestId('part-changed')).toContainText('Also changed below');
-  await page.getByTestId('tab-editor').click();
+  await openInEditor(page);
   await expect(page.getByTestId('part-changed')).toHaveCount(0);
   expect(await page.evaluate(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')!.settings.backingMm)).toBe(was + 1);
 });
@@ -336,7 +337,7 @@ test('the size panel never shows a size the cookie does not get', async ({ page 
 test('common stamp settings fit without scrolling in both workspaces', async ({ page }) => {
   await makeBunny(page, 'light');
   for (const full of [false, true]) {
-    if (full) await page.getByTestId('tab-editor').click();
+    if (full) await openInEditor(page);
     for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
       await page.setViewportSize({ width, height });
       const panel = page.locator('.props');

@@ -202,7 +202,8 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, no
   const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 } as const;
   expect(moments).toBeGreaterThan(8);
   while (s().past.length) await undoModel();
-  expect(s().future.length).toBeGreaterThan(1);
+  // All cuts of the plan are one step.
+  expect(s().future).toHaveLength(1);
   // The steps that can be redone, and a plan whose cuts give their parts the same names.
   await planParts(8, plate);
   s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));

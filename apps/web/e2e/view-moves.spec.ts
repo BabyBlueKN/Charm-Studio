@@ -36,13 +36,34 @@ test('the wheel comes close to a place beside the middle, and a drag then moves 
   // Each step takes about the same share of the way that is left, the last ones too.
   const late = shares.slice(-8), mean = late.reduce((s, q) => s + q, 0) / late.length;
   expect(mean, shares.map((q) => q.toFixed(3)).join(' ')).toBeGreaterThan(0.03);
-  // The right button moves the model as far as the pointer goes: from this close a step sideways is that much smaller.
+  // The middle button moves the model, as in the 3D Editor, as far as the pointer goes: from this close a step sideways is that much smaller.
   const near = await look(page, at.x, at.y), height = box.height;
-  await page.mouse.down({ button: 'right' });
+  await page.mouse.down({ button: 'middle' });
   await page.mouse.move(at.x - 60, at.y, { steps: 6 });
-  await page.mouse.up({ button: 'right' });
+  await page.mouse.up({ button: 'middle' });
   const after = await look(page, at.x - 60, at.y), moved = Math.hypot(...after.eye.map((v, k) => v - near.eye[k]!));
   const wanted = (60 * 2 * near.far * Math.tan((near.fov * Math.PI) / 360)) / height;
   expect(moved / wanted).toBeGreaterThan(0.8);
   expect(moved / wanted).toBeLessThan(1.25);
+});
+
+test('without depth each step of the wheel is as even', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(() => [70, 120, 200]) });
+  await expect(page.getByTestId('tool-draw')).toBeEnabled({ timeout: 90_000 });
+  await page.locator('.cube-flat').click();
+  await page.waitForTimeout(700);
+  const far = (): Promise<number> => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { mm: number } } } }).__charmStudio.splitter.lookingFrom().mm);
+  const box = (await page.getByTestId('parts-view').boundingBox())!, steps: number[] = [];
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2);
+  for (let k = 0, was = await far(); k < 12; k++) {
+    await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(60);
+    const now = await far();
+    steps.push(now / was);
+    was = now;
+  }
+  for (const s of steps) expect(Math.abs(s - steps[0]!), steps.map((q) => q.toFixed(3)).join(' ')).toBeLessThan(0.02);
+  expect(steps[0]).toBeLessThan(0.98);
 });

@@ -76,8 +76,8 @@ export const workspaceDefaults = {
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
-  /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
-  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
+  /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
+  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   /** A height in a file between these is taken as the one to print at. Any other, or a guess, is asked for before connectors are chosen, since these go by the real size (owner, 2026-12-27). */
   likelyHeightMm: [20, 400] as const,
   heightRangeMm: [5, 2000] as const,
@@ -868,6 +868,10 @@ export const modelingDefaults = {
   duplicateOffsetMm: 5,
   historyDepth: 200,
   autosaveDebounceMs: 1000,
+  /** How long the start waits for the folder on the owner's computer to say whether another device has a newer design. */
+  otherDeviceWaitMs: 1500,
+  /** How long that folder may be silent before a question to it is given up. */
+  folderAnswerMs: 10_000,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
   /**
    * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding

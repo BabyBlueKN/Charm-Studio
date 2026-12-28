@@ -19,6 +19,7 @@ import { fitOf, FITS_KEY, keepFit, type FitGaps } from '../apps/web/src/printing
 import { fitsFile, readFits } from '../apps/web/src/state/joinLists';
 import { deleteShape, refreshShapes, renameShape, saveCookieShape, saveShape, setShelf, shapeMarks, shapeText, useShapeLibrary } from '../apps/web/src/state/shapeLibrary';
 import { decisionsKept, forget, keepDecisions, LEARNING_KEY, setLearning } from '../apps/web/src/state/learning';
+import { SentByFetch } from '../apps/web/src/state/sharedAsk.testing';
 import { matchFilaments, matchFits, matchLearned, matchShapes } from '../apps/web/src/state/sharedLists';
 import { DesignFolder, LIMITS, Refused } from './designFolder';
 
@@ -61,6 +62,7 @@ beforeEach(async () => {
   [lost, asked] = ['no', []];
   vi.stubGlobal('localStorage', { getItem: (k: string) => on.box.get(k) ?? null, setItem: (k: string, v: string) => void on.box.set(k, v), removeItem: (k: string) => void on.box.delete(k) });
   vi.spyOn(Date, 'now').mockImplementation(() => clock + on.ahead);
+  vi.stubGlobal('XMLHttpRequest', SentByFetch);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (lost === 'ask') throw new TypeError('no connection');
     const path = url.replace('/__charm_designs', ''), body = init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null;

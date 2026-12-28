@@ -4,10 +4,11 @@
  * the folder is fetched when it is opened. Without the folder, or while it cannot be reached, everything else works as before.
  */
 import { create } from 'zustand';
+import { parseProject } from '@charm-studio/document';
 import type { DesignCard } from '@charm-studio/persistence';
 import { toast } from './app';
 import { apartName, mergeDesigns, type ListedDesign } from './designList';
-import { designs, inTurn, outside } from './designs';
+import { designs, inTurn, outside, same } from './designs';
 import { ask, Told } from './sharedAsk';
 import { shareLists } from './sharedLists';
 import { movedApart, tabOfDesign } from './tabs';
@@ -42,11 +43,12 @@ function leaving(): Record<string, string> {
     return {};
   }
 }
-function setLeaving(id: string, version: string | null): void {
+/** False when there is no room to note it. */
+function setLeaving(id: string, version: string | null): boolean {
   const all = leaving();
   if (version) all[id] = version;
   else delete all[id];
-  try { localStorage.setItem(LEAVING, JSON.stringify(all)); } catch { /* Told now, or it comes back in the list. */ }
+  try { localStorage.setItem(LEAVING, JSON.stringify(all)); return true; } catch { return false; }
 }
 
 
@@ -75,10 +77,10 @@ let once = false;
 const refused = new Set<string>();
 
 /** True when the folder had another version, so that it is now beside this one. */
-async function copyOne(id: string): Promise<boolean> {
+async function copyOne(id: string, again = false): Promise<boolean> {
   const d = await designs.read(id);
   if (!d || refused.has(d.card.version)) return false;
-  const { copied, ...card } = d.card;
+  const { copied, was: _, ...card } = d.card;
   const never = (why: string) => {
     refused.add(card.version);
     toast(`“${card.name}” ${why}. Save it as a file to have it elsewhere.`, 'warning', 9000);
@@ -92,6 +94,14 @@ async function copyOne(id: string): Promise<boolean> {
     if (e.code === 413) return never('is too big for the folder on your computer');
     if (e.code === 422) return never('could not be copied to your computer');
     if (e.code !== 409) throw e;
+    // The same design under another version, for instance deleted here and brought back: one is enough.
+    const theirs = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`).catch((x: unknown) => { if (x instanceof Told && x.code === 404 && !again) return null; throw x; });
+    // Deleted there while this was on its way. What was made here since is nowhere else, so it stays, as when it had been deleted before.
+    if (!theirs) return copyOne(id, true);
+    if (copied !== theirs.card.version && same(parseProject(theirs.design), parseProject(d.text))) {
+      await designs.setCopied(id, theirs.card.version);
+      return copyOne(id);
+    }
     // The folder has another version. That one stays, and this one goes on beside it.
     const phone = onPhone(), name = apartName(card.name, phone);
     const next = await inTurn(async () => {
@@ -107,8 +117,7 @@ async function copyOne(id: string): Promise<boolean> {
   }
   if (!(await designs.has(id))) {
     // Deleted here while it was on its way.
-    setLeaving(id, card.version);
-    once = true;
+    if (setLeaving(id, card.version)) once = true; else await tellDeleted(id, card.version);
   }
   await designs.setCopied(id, card.version);
   inFolder({ ...card, copied: card.version }, id);
@@ -118,13 +127,7 @@ async function copyOne(id: string): Promise<boolean> {
 async function round(full: boolean): Promise<void> {
   const fresh = full || !useShared.getState().folder, folder = fresh ? await look() : useShared.getState().folder!;
   for (const [id, version] of Object.entries(leaving())) {
-    try {
-      await ask('/delete', { id, version });
-      inFolder(null, id);
-    } catch (e) {
-      // Changed on the other device since: it stays, and is in the list again.
-      if (!(e instanceof Told && (e.code === 409 || e.code === 422))) throw e;
-    }
+    await tellDeleted(id, version);
     setLeaving(id, null);
   }
   let conflict = false;
@@ -170,7 +173,13 @@ async function bring(id: string): Promise<void> {
   if (here && (here.version !== here.copied || (folder?.get(id)?.version ?? here.version) === here.version)) return;
   try {
     const got = await ask<{ card: DesignCard; design: string }>(`/${encodeURIComponent(id)}`);
-    if (got.card.id === id) await designs.take(got.card, got.design);
+    if (got.card.id !== id) return;
+    await designs.take(got.card, got.design, here?.version ?? null);
+    // It was not here, so nothing here tells whether another window got it and deleted it meanwhile. First what is still to be told, then the folder:
+    // a deletion that comes after this look finds the design here and takes it away itself.
+    if (here) return;
+    const going = leaving()[id] !== undefined, there = await look().catch(() => null);
+    if (going || (there && !there.has(id))) await designs.removeCopied(id);
   } catch (e) {
     // The earlier copy that is here opens. Changes to it are kept beside the newer one.
     if (here) return;
@@ -179,13 +188,29 @@ async function bring(id: string): Promise<void> {
   }
 }
 
+const stays = (name: string | undefined, where: string): void => toast(`${name ? `“${name}”` : 'The design you deleted'} was changed since ${where}. The changed one stays in My designs.`, 'info', 9000);
+/** Deletes this version. One that was changed on the other device since stays there, and is in the list again. */
+async function tellDeleted(id: string, version: string): Promise<void> {
+  try {
+    await ask('/delete', { id, version });
+    inFolder(null, id);
+  } catch (e) {
+    if (!(e instanceof Told && (e.code === 409 || e.code === 422))) throw e;
+    if (e.code === 409) stays(useShared.getState().folder?.get(id)?.name, 'on your other device');
+  }
+}
 /** Delete it here, and move it to the "deleted" folder on the computer, now or as soon as that can be reached. */
-export async function deleteDesign(c: DesignCard): Promise<void> {
-  const { offered, folder } = useShared.getState();
-  const version = folder?.get(c.id)?.version ?? c.copied;
-  if (offered && version) setLeaving(c.id, version);
-  await designs.remove(c.id);
-  if (offered) await copyDesigns(false);
+export async function deleteDesign(c: ListedDesign): Promise<void> {
+  // Only what the person saw: a version from after that stays, here and in the folder.
+  const there = useShared.getState().folder?.get(c.id)?.version, version = !there || there === c.version || there === c.copied ? there ?? c.copied : c.version;
+  // Also while it is not known yet whether there is a folder: it was copied to one.
+  // First of all: a deletion that is not noted would come back from there.
+  if (version && !setLeaving(c.id, version)) await tellDeleted(c.id, version).catch((e: unknown) => { throw new Error('There is no room to note it for the folder on your computer, which cannot be reached now. Try again when it can.', { cause: e }); });
+  if (!(await designs.remove(c.id, c.here ?? c.version))) {
+    setLeaving(c.id, null);
+    stays(c.name, 'in another window');
+  }
+  void copyDesigns(false);
 }
 
 /** The list of both, for My designs and the start page. */
@@ -199,9 +224,18 @@ export function startSharing(): () => void {
   const stop = new AbortController(), { signal } = stop;
   let soon: ReturnType<typeof setTimeout> | undefined;
   const now = () => void copyDesigns();
+  // Set at once: the start waits for the answer, for a short time.
+  let known: (offered: boolean) => void = () => undefined;
+  const offers = new Promise<boolean>((done) => { known = done; });
+  outside.refresh = async (id) => {
+    if (!(await offers)) return;
+    if (!useShared.getState().folder) await look();
+    await bring(id);
+  };
   void fetch('/__charm_status', { redirect: 'error', cache: 'no-store', signal }).then((r) => (r.ok ? r.json() : null)).then((s: { designs?: unknown; lists?: unknown } | null) => {
-    if (signal.aborted || s?.designs !== true) return;
+    if (signal.aborted || s?.designs !== true) return known(false);
     changed({ offered: true });
+    known(true);
     if (s.lists === true) shareLists(signal);
     outside.bring = bring;
     outside.kept = () => { clearTimeout(soon); soon = setTimeout(() => void copyDesigns(false), SOON); };
@@ -211,6 +245,6 @@ export function startSharing(): () => void {
       if (document.visibilityState === 'hidden') { clearTimeout(soon); void copyDesigns(false); } else now();
     }, { signal });
     now();
-  }).catch(() => undefined);
+  }).catch(() => known(false));
   return () => { stop.abort(); clearTimeout(soon); clearTimeout(again); };
 }

@@ -5,7 +5,7 @@
 import type { Vec3 } from '@charm-studio/core';
 import type { Magnet, NoPeg, PegShape } from '@charm-studio/mesh';
 import type { JointMagnets } from './magnets';
-import type { CutStep } from './recipe';
+import { deletedOf, type CutStep } from './recipe';
 import type { PartClean } from './worker';
 
 /** A part as it was at some time while the model was split: the last way it had, and what filling and connecting gave it. */
@@ -67,6 +67,8 @@ export interface Joining {
   out: Vec3;
   /** Where the two meet; null when that is not known. */
   at: Vec3 | null;
+  /** The two do not touch and what may have been between them was deleted: there is nothing to put together. */
+  apart?: true;
   /** Other places where pegs or magnets hold the two sides, at the same time. */
   also: { part: string; onto: string; holds: Hold[]; at: Vec3 }[];
   /** The two were found to touch. False: only told by which cut parted them, or by how near they are. */
@@ -140,7 +142,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
       // Nothing of the two sides was found to touch: the largest part of the one, on the nearest of the other.
       const part = top?.part ?? [...moving].sort((a, b) => volume.get(b)! - volume.get(a)!)[0]!, onto = top?.onto ?? [...base].sort((a, b) => far(a, part) - far(b, part))[0]!;
       order.push({
-        part, onto, along: moving.filter((k) => k !== part), base, holds: top?.holds ?? holdsOf(part, onto), out: outOf(part, onto), at: top?.m.at ?? null, sure: !!top,
+        part, onto, along: moving.filter((k) => k !== part), base, holds: top?.holds ?? holdsOf(part, onto), out: outOf(part, onto), at: top?.m.at ?? null, sure: !!top, ...(!top && deletedOf(cuts).length && { apart: true as const }),
         also: pairs.slice(1).flatMap((o) => (loosely(o.m) ? [{ part: o.part, onto: o.onto, holds: o.holds.filter((h) => h.kind === 'pegs' || h.kind === 'pins' || h.kind === 'plug' || h.kind === 'magnets'), at: o.m.at }] : [])),
       });
       base = [...base, ...moving];
