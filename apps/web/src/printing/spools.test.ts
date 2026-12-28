@@ -82,6 +82,12 @@ describe('painting with filaments', () => {
     expect(matchColour(skin, [shiny('#f7ada6'), plain], true).list.map((m) => m.spool.finish)).toEqual([plain.finish, 'Silk']);
     expect(matchColour(skin, [shiny(skin), plain], true).list[0]!.spool.finish).toBe('Silk');
   });
+  it('knows all plain PLA of Bambu Lab, so that light skin finds a skin colour', () => {
+    for (const name of [...D.products, ...D.paint.alsoOurs]) expect(cat.filaments.some((f) => f.name === name), name).toBe(true);
+    const best = spoolFor(planInks(['#fbc9bd'], [], cat, null, {}, { from: 'all', bambu: true, auto: true })[0]!)!;
+    expect(best.distance).toBeLessThanOrEqual(D.close);
+    expect(best.spool.finish).not.toBe('Silk');
+  });
   it('says how close a filament is in plain words', () => {
     const say = (hex: string, other: string) => likeness(hex, matchColour(hex, [made('x', other)], false).list[0]!);
     expect(say('#808080', '#818181')).toBe('very close');

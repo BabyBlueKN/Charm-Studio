@@ -35,4 +35,10 @@ it('says in which way another colour looks different', () => {
   expect(colourTurn('#cc3333', '#b06060')).toBe('paler');
   expect(colourTurn('#808080', '#8a7f55')).toBe('yellower');
   expect(colourTurn('#808080', '#6f82a5')).toBe('bluer');
+  // A red printed in orange, a gold in lemon, skin in light pink, blue in violet, mint in a yellower green.
+  expect(colourTurn('#ef1f2b', '#dc3a27')).toBe('more orange');
+  expect(colourTurn('#fdcf54', '#f7d959')).toBe('yellower');
+  expect(colourTurn('#fbc9bd', '#f7ced7')).toBe('pinker');
+  expect(colourTurn('#3344cc', '#6a3ccc')).toBe('more purple');
+  expect(colourTurn('#7adac7', '#96dcb9')).toBe('greener');
 });

@@ -28,7 +28,7 @@ function shopOf(cat: BambuCatalog, finish: Finish | null, every: boolean): Spool
   const known = shops.get(cat) ?? new Map<string, Spool[]>(), key = `${finish} ${every}`;
   shops.set(cat, known);
   let list = known.get(key);
-  if (!list) known.set(key, list = plainSpools(cat.filaments.filter((f) => (!finish || f.finish === finish) && (products.includes(f.name)
+  if (!list) known.set(key, list = plainSpools(cat.filaments.filter((f) => (!finish || f.finish === finish) && (products.includes(f.name) || (every && PAINT.alsoOurs.includes(f.name))
     || (every && f.vendor !== BRAND && !f.own && f.type === TYPE && PAINT.finishes.includes(f.finish) && !f.vendorData?.noSettings && f.presets.length > 0 && !PAINT.odd.some((w) => f.name.toLowerCase().includes(w)))))));
   return list;
 }
