@@ -338,6 +338,12 @@ export const splitterDefaults = {
    * 60 mm2 of skin on the wrong part, with this 19 mm2.
    */
   loosePull: { pegWorth: 0.01 },
+  /**
+   * In which order hair and a face come off, and when a top that arms go round is planned in a front and a back (packages/mesh/src/pullOrder.ts,
+   * where each number is explained; owner, 2026-12-27: no seam across bare shoulders). `pull`: looked at more coarsely than for a cut. Chosen
+   * on six real figures. NOT TESTED in print.
+   */
+  pullOrder: { nearMm: 0.2, cellMm: 0.35, gainMm2: 3, gainShare: 0.25, heldShare: 0.25, halvesFromMm2: 2, halfShare: 0.2, planes: 7, leansDeg: [0, 30] as readonly number[], pull: { roughTriangles: 30000, fineTriangles: 150000 } },
   manyColours: {
     // Sleeve openings, NOT TESTED in print. Lengths scale from a 150 mm figure.
     cuff: {
