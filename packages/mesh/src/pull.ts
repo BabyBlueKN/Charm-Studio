@@ -9,6 +9,7 @@
  * lies above a sheet comes straight off what lies below it. Last a square peg goes where both have solid material behind the sheet
  * (`pegsOn`).
  */
+import type { PartsCheckSizes } from './partsCheck';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 import type { UnseenSizes } from './unseen';
@@ -89,6 +90,8 @@ export interface PullSizes {
   ownTakeShare: number; ownSeenMm2: number;
   /** From cleanup 22 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
   join?: { share: number; seenShare: number };
+  /** From cleanup 22 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
+  comesOff?: PartsCheckSizes;
   /** Whether that is allowed. */
   own?: boolean;
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */

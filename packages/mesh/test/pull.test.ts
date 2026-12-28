@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleArea, type Engine, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { planPulls } from '../src/pull';
+import { lockedIn } from '../src/partsCheck';
 import { unpinched } from '../src/topology';
 import { sphere } from './shapes';
 
@@ -69,6 +70,21 @@ describe('a part that comes straight off', () => {
     expect(less[loses]).toBeGreaterThan(1);
     expect(less[loses]).toBeLessThan(40);
   });
+  it('another way out is taken where the first one still catches, and the first one stays when none is free', () => {
+    const m = sphere(20, 40), on = pick(m, (c) => c[2] > 8 && c[0] > 2), first = cutPull(engine, m, on, sizes), ways: Vec3[] = [], P = splitterDefaults.partsCheck, check = { ...P, thinMm: 0.4, thinReachMm: 1.5, flakeMm: 0.1, flakeReachMm: 0.6 };
+    // It is free: the same comes out, whether it is looked at or not.
+    expect(cutPull(engine, m, on, { ...sizes, comesOff: check }).parts.map((p) => p.volumeMm3)).toEqual(first.parts.map((p) => p.volumeMm3));
+    // Nothing may touch at all: no way is good enough, all are tried, and the first one is what comes out.
+    const strict = cutPull(engine, m, on, { ...sizes, comesOff: { ...check, snagMm: 0.001, snagLeastMm2: 0 } }, (stage, way) => { if (stage === 'shaping' && way > ways.length) ways.push(first.way); });
+    expect(ways.length).toBeGreaterThan(1);
+    expect(strict.way).toEqual(first.way);
+    const catches = (cut: PullCut): boolean => lockedIn(cut.parts.map((p) => ({ mesh: p.mesh, ways: p.chosen ? [cut.way] : [] })), 0, check);
+    expect(catches(first)).toBe(false);
+    // A hook under an ear, with nothing taken off for it: the first way catches there, aside of it the part comes off.
+    const h = hooked(0.3, 0.8), lid = pick(h, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01)), [was, now] = [sizes, { ...sizes, comesOff: check }].map((s) => cutPull(engine, h, lid, { ...s, givesMm3: 0 })) as [PullCut, PullCut];
+    expect([catches(was), catches(now)]).toEqual([true, false]);
+    sound(now);
+  }, 240_000);
   it('what hangs on the part alone but is of another colour, as an earring, is never left out', () => {
     // The tip of the hook is not chosen.
     const m = hooked(0.8, 2), on = pick(m, ([x, , z]) => (z > 0.01 || x > 21.9 || (x > 20.01 && z > -0.01)) && !(x < 22.01 && z < -8.9));

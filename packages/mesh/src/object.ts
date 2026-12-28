@@ -10,6 +10,7 @@ import { wayOut } from './choice';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
+import { lockedIn, type PartsCheckSizes } from './partsCheck';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, unpinched, volume } from './topology';
@@ -90,7 +91,7 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
   if (seen) withHidden(model, mine, seen);
   const plans = planPulls(model, mine, sizes, seen);
   if (!plans.length) throw new MeshError('held', 'What you chose cannot be pulled straight off.');
-  let last: MeshError | undefined, apart = false;
+  let last: MeshError | undefined, apart = false, catches: PullCut | undefined;
   // Looked at once, and only when something is in the way.
   let shown: Uint8Array | undefined;
   const seenNow = (): Uint8Array => (shown ??= seenFrom(model, sizes.sight));
@@ -105,12 +106,16 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
     }
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
-      return withSolids((own) => {
+      // One that takes nothing off what catches is no better than one that still does.
+      if (!free && catches) break;
+      const made: PullCut = withSolids((own) => {
         const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow });
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
         const r = cut(false), rest = cut(true).parts.filter((p) => !p.chosen);
         return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs };
       });
+      if (!sizes.comesOff || comesOff(made, sizes.comesOff, sizes.looseMm3)) return made;
+      catches ??= made;
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
       last = e;
@@ -124,8 +129,15 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
       tried.add(i);
     }
   }
+  // None comes off better: then the first one, and the check of the parts says that it catches.
+  if (catches) return catches;
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
   throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
+}
+/** Whether what was chosen can be taken off the rest. Specks are left out: they are no parts. */
+function comesOff({ parts, way }: PullCut, sizes: PartsCheckSizes, leastMm3: number): boolean {
+  const off = parts.filter((p) => p.chosen && volume(p.mesh) >= leastMm3), all = [...off, ...parts.filter((p) => !p.chosen && volume(p.mesh) >= leastMm3)].map((p) => ({ mesh: p.mesh, ways: p.chosen ? [way] : [] }));
+  return off.every((_, i) => !lockedIn(all, i, sizes));
 }
 type Pull = PullPlan & { sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
 /** Shells smaller than this that are inside out or have no thickness are rounding of the cut, mm2 of surface. With one of them in it the part could not be cut again. */

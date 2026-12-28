@@ -807,7 +807,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
  * something tiny that has no such way. From cleanup 22 `HELD` is also for a cut that fails, while it may wait for all others. `cleanup`: made as that one does.
  */
 function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, byHand = false): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean } | null {
-  const { unseen, pull: of } = splitterDefaults, crumbs = crumbSizes(cleanup), newest = lastTriesIn(cleanup), pull = { ...of, ...(!newest && { givesMm3: 0 }), ...((byHand || !joinsIn(cleanup)) && { join: undefined }), ...(byHand && { mostWrong: of.handWrong }) };
+  const { unseen, pull: of } = splitterDefaults, crumbs = crumbSizes(cleanup), newest = lastTriesIn(cleanup), pull = { ...of, ...(!newest && { givesMm3: 0 }), ...((byHand || !joinsIn(cleanup)) && { join: undefined }), ...(joinsIn(cleanup) && { comesOff: checkSizes() }), ...(byHand && { mostWrong: of.handWrong }) };
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false, fails = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false);
