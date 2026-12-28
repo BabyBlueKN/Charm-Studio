@@ -4,6 +4,7 @@ import { triangles, transformToMatrix, validateProject, type Project } from '@ch
 import { writeBinaryStl } from '@charm-studio/io';
 import { LinkLibrary, ModelLibrary } from '@charm-studio/persistence';
 import { readRecipe } from '../split/recipe';
+import { ballObj } from '../split/testBall';
 import { boxMesh, browserHere, openWindow, type Win } from './windows.testing';
 
 beforeEach(() => browserHere());
@@ -370,6 +371,57 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
   }
   return { designs, cuts };
 }
+
+describe('a plan of parts', () => {
+  const planned = async (): Promise<Win> => {
+    const w = await openWindow();
+    w.bar.goToTab('splitter');
+    await w.model.openModelFile(new File([ballObj().slice()], 'Ball.obj'));
+    await rest(w);
+    await vi.waitFor(() => expect(model(w).rough).not.toBeNull(), { timeout: 20_000, interval: 5 });
+    await w.model.planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
+    let on = 0;
+    model(w).plan!.items.forEach((i, k) => w.model.setPlanItem(k, { on: i.kind !== 'plane' && !!i.object && on++ < 2 }));
+    return w;
+  };
+  const asks = (w: Win): boolean => w.outstanding.some((f) => f()), looks = (w: Win): string[] => model(w).now.parts.map((p) => `${p.key} ${p.number} ${p.tint}`);
+  it('its quick preview never goes to the 3D Editor: the uncut model does', async () => {
+    const w = await planned(), whole = await inSplitter(w), { part, items } = model(w).plan!, { cuts } = model(w).now, shape = model(w).now.parts[0]!.shape;
+    w.model.useModel.setState({ quick: { part, order: items.map((i) => i.id), masks: [], colours: true, pieces: ['a', 'b'].map((id) => ({ id, shape, volumeMm3: 1, min: [0, 0, 0], max: [1, 1, 1], way: [0, 0, 1] })) } });
+    await go(w, 'editor');
+    expect(doc(w).rootIds).toHaveLength(1);
+    alike(inEditor(doc(w)), whole);
+    expect(model(w).now.cuts).toEqual(cuts);
+  }, 120_000);
+  it('while it is cut the browser asks, and the 3D Editor waits for all of it; numbers and colours come back with Undo, the other tab and opening again', async () => {
+    const w = await planned(), cutting = w.model.cutPlan(), counts: number[] = [], questions: boolean[] = [];
+    const stop = w.model.useModel.subscribe((s) => { counts.push(s.now.parts.length); if (w.model.cuttingPlan()) questions.push(asks(w)); });
+    w.bar.goToTab('editor');
+    await cutting;
+    await rest(w);
+    stop();
+    const were = looks(w), parts = were.length, { id } = model(w);
+    expect(parts).toBeGreaterThan(2);
+    expect(counts).toContain(2); // there was something half done
+    expect(questions.length).toBeGreaterThan(0);
+    expect([questions.includes(false), w.model.cuttingPlan(), asks(w)]).toEqual([false, false, false]);
+    expect(doc(w).rootIds).toHaveLength(parts);
+    expect(model(w).now.parts.some((p) => p.tint)).toBe(true);
+    await go(w, 'splitter');
+    expect(looks(w)).toEqual(were);
+    // Undo takes back one cut of the plan at a time.
+    let back = 0;
+    for (; model(w).now.parts.length > 1 && back < 10; back++) { w.model.undoModel(); await rest(w); }
+    expect(model(w).now.parts).toHaveLength(1);
+    for (; back > 0; back--) { w.model.redoModel(); await rest(w); }
+    expect(looks(w)).toEqual(were);
+    await go(w, 'editor');
+    expect(doc(w).rootIds).toHaveLength(parts);
+    const next = await openWindow();
+    await show(next, null, id);
+    expect(looks(next)).toEqual(were);
+  }, 240_000);
+});
 
 describe('what is repaired by hand in the 3D Splitter', () => {
   const eye: Vec = [0, 0, 60], down = (x: number, y = 0): Vec => { const l = Math.hypot(x, y, 50); return [x / l, y / l, -50 / l]; };

@@ -9,7 +9,7 @@ import { knownSize, transformToMatrix, type MeshNode, type Project } from '@char
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, pauseCorrecting, bodiesNow, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { beforeGoing, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
 import { isPose } from '../split/pose';
 import { readRecipe, stampOf, type Recipe } from '../split/recipe';
 import { fitWhenReady } from './actions';
@@ -130,8 +130,7 @@ async function inWorker<T>(job: (api: Comlink.Remote<SharedApi>) => Promise<T>):
   }
 }
 const inTab = (tab: 'editor' | 'splitter'): boolean => useUiMode.getState().tab === tab;
-/** Until the model is not being worked on. False when it was closed, or the person went elsewhere. */
-const modelRests = (tab: 'editor' | 'splitter'): Promise<boolean> => new Promise((done) => {
+const notBusy = (tab: 'editor' | 'splitter'): Promise<boolean> => new Promise((done) => {
   const look = (): boolean => {
     const s = useModel.getState(), gone = s.phase === 'none' || !inTab(tab);
     if (!gone && (s.phase !== 'open' || s.busy)) return false;
@@ -142,6 +141,14 @@ const modelRests = (tab: 'editor' | 'splitter'): Promise<boolean> => new Promise
   const stops: (() => void)[] = [];
   if (!look()) stops.push(useModel.subscribe(look), useUiMode.subscribe(look));
 });
+/** Until the model is not being worked on; a plan that is being cut is one piece of work, also between two of its cuts. False when it was closed, or the person went elsewhere. */
+async function modelRests(tab: 'editor' | 'splitter'): Promise<boolean> {
+  while (await notBusy(tab)) {
+    if (!cuttingPlan()) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return false;
+}
 /** Counts each wish to go: only the last one is carried out, after the one before has ended, so that two never work on the same model. */
 let going = 0, last: Promise<void> = Promise.resolve();
 /** Done when no model is on its way. */

@@ -120,4 +120,8 @@ write that had waited could bring back an earlier state; so could a state that w
 a deletion for ever; it now has 10 seconds, and the design stays. And the browser asked before closing a design that was safely stored. The rules of the
 random test now follow each exact state whose writing failed, and have two fixed tests of their own.
 
+With the quick preview of a plan: the preview never goes to the 3D Editor, only the model itself does. A plan that is being cut is one piece of work: the
+3D Editor waits for all of it, and the browser asks before the page closes. The numbers and colours of the parts come back with Undo and Redo, after the
+other tab and after opening again; they do not count as another shape.
+
 NOT TESTED: touch on a real tablet, and a browser other than Chrome.

@@ -6,6 +6,14 @@ import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
 
+it('reads the numbers and colours of finished parts, and opens a recipe without them, or with ones it cannot read, as before', () => {
+  const recipe = (looks?: unknown) => ({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2], ...(looks !== undefined && { looks }) }] });
+  const good = { version: 1, parts: { '0.1': { number: 2, tint: 'rgb(60,140,230)' }, '0.2': { number: 1 } } }, read = (looks?: unknown) => readRecipe(recipe(looks))!.cuts[0]!;
+  expect(read(good).looks).toEqual(good);
+  expect(read()).toEqual(recipe().cuts[0]);
+  for (const bad of [null, { ...good, version: 2 }, { version: 1, parts: {} }, { version: 1, parts: { a: { number: 0 } } }, { version: 1, parts: { a: { number: 1 }, b: { number: 1 } } }, { version: 1, parts: { a: { number: 1, tint: 'url(x)' } } }]) expect(read(bad)).toEqual(recipe().cuts[0]);
+});
+
 describe('first size of a model', () => {
   it('takes the height in the file, exactly', () => {
     expect(defaultRecipe(file([0.1, 0.1234567, 0.1]))).toMatchObject({ tallMm: 123.4567, turns: 1 });

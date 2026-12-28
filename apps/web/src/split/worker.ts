@@ -22,6 +22,7 @@ import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { touchSizes, HELD, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
@@ -239,6 +240,8 @@ let readPicture: { width: number; height: number; data: Uint8ClampedArray } | nu
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
+/** The parts from before a plan is cut, until all of it is through (`holdParts`). */
+let heldParts: Map<string, Mesh> | null = null;
 /** The check before printing in mm, for the nozzle the projects are made for. */
 function checkSizes(): PartsCheckSizes {
   const { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
@@ -602,6 +605,11 @@ function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   return { min, max };
 }
 
+/** What the quick preview was last made of. */
+let quickHeld: QuickHeld | null = null;
+/** A piece of the quick preview: `key` is what the plan calls it. */
+export type QuickData = PartData & Omit<QuickRef, 'id'>;
+
 /** Models that were brushed: where their points were before, and how a place on them is found on the model as it was opened. */
 const brushed = new WeakMap<Mesh, { was: Float32Array; places: LookPlaces }>();
 /** For a part: of itself, or of the last one it comes from that was brushed. */
@@ -949,6 +957,7 @@ const api = {
     dropCutter();
     objects = null;
     parts.clear();
+    heldParts = null;
     touchPaint = null;
     placed = { positions: place(pose ? posed(file.positions, pose) : file.positions, { scale, turns }), indices: file.indices };
     parts.set('0', connect(placed));
@@ -1586,6 +1595,14 @@ const api = {
   forget(keys: string[]): void {
     for (const k of keys) parts.delete(k);
   },
+  /** What there is now stays, whatever takes its names, until `letParts`: `back` makes it the parts again, and what was made since goes. */
+  holdParts(): void { heldParts = new Map(parts); },
+  letParts(back: boolean): void {
+    if (back && heldParts) { parts.clear(); for (const [k, m] of heldParts) parts.set(k, m); }
+    heldParts = null;
+  },
+  /** The names of the parts there are, for tests. */
+  partKeys: (): string[] => [...parts.keys()],
 
   /** Free what touches, before any cut. */
   ...freeDesk({ part, dataOf, buffersOf, colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); }, against: (from, made) => (keptDesk.holds(from, made) ? null : KEPT_WOULD_CHANGE), keep: (key, mesh, health, from) => { checked.set(mesh, health); if (fixed.has(from)) fixed.add(mesh); parts.set(key, mesh); } }),
@@ -2027,12 +2044,23 @@ const api = {
     const last = ops.at(-1);
     return { ...planShape(mesh, list, PLAN_TINTS, edit.index), objects: list, ops, steps: last ? regionsAt(tree, last.triangle).regions.length : 0 };
   },
+  /**
+   * The quick preview: the parts of the plan as pieces, nothing cut (`quickPieces.ts`). `ids`: what each object is called, so that only the
+   * pieces that differ from those given out before are made again; `fresh`: none was.
+   */
+  planPieces(key: string, objects: string[], ids: string[], fresh: boolean): { pieces: QuickData[]; ids: string[] } {
+    const mesh = part(key), r = quickPieces(mesh, objects, ids, fresh || quickHeld?.mesh !== mesh ? null : quickHeld);
+    quickHeld = r.held;
+    const pieces = r.pieces.map(({ id, mesh: m, out, open }): QuickData => ({ ...dataOf(id, m), out, open }));
+    return Comlink.transfer({ pieces, ids: r.ids }, pieces.flatMap(buffersOf));
+  },
+  planPiecesDone(): void { quickHeld = null; },
   /** The plan with one part to look at, the others faint. */
   planOnly: (key: string, objects: string[], only: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, only),
   /** A correction to the plan (Go over the parts): the objects as they are then. `locked`: parts that stay exactly as they are. `suggested`: the connectors of those that changed. */
   async planFix(key: string, objects: string[], fix: PlanFix, locked: number[] = []): Promise<PlanFixed & { suggested: Record<number, PlanItemData['suggested']> }> {
     const mesh = part(key), paint = await paintOn(mesh), tree = fix.kind === 'click' || (fix.kind === 'brush' && fix.settle) ? (await objectsOf(key)).tree : null;
-    const r = planFix(mesh, objects, fix, paint, () => tree!, locked), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
+    const only = 'on' in fix && fix.on && quickHeld?.mesh === mesh ? skinOfPiece(quickHeld, fix.on) : undefined, r = planFix(mesh, objects, fix, paint, () => tree!, locked, only), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
     return { ...r, suggested: Object.fromEntries(r.objects.flatMap((o, i) => { if (!o || o === was[i]) return []; const on = unpackChoice(mesh, o); return [[i, smallOn(mesh, on) ? 'seat' as const : connectorFor(mesh, on)]]; })) };
   },
   /** Where each part of the plan is, and what may be wrong with it. */

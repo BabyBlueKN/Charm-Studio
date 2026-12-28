@@ -291,7 +291,19 @@ export type CutStep = (FreeStep | TouchStep | SculptStep | RejoinStep | Straight
    * in recipes from before 2026-12-21.
    */
   made?: number[];
+  /** After the last step of a plan that was cut: the number and the colour of each part there is then. Missing in recipes from before 2026-12-27, whose parts are numbered in the order they were made. */
+  looks?: PartLooks;
 };
+/** The numbers and colours of parts, by their names. `version`: how they are written, 1 since 2026-12-27. */
+export interface PartLooks { version: 1; parts: Record<string, { number: number; tint?: string }> }
+/** Numbers and colours as they were kept, or undefined when any of it cannot be understood: then the parts are numbered as they are made, as in older recipes. */
+function readLooks(raw: unknown): PartLooks | undefined {
+  const l = raw as PartLooks | null, rgb = /^rgb\(\d{1,3},\d{1,3},\d{1,3}\)$/;
+  if (l?.version !== 1 || !l.parts || typeof l.parts !== 'object' || Array.isArray(l.parts)) return undefined;
+  const all = Object.entries(l.parts);
+  if (!all.length || all.length > 10000 || !all.every(([, p]) => Number.isInteger(p?.number) && p.number > 0 && (p.tint === undefined || (typeof p.tint === 'string' && rgb.test(p.tint)))) || new Set(all.map(([, p]) => p.number)).size !== all.length) return undefined;
+  return { version: 1, parts: Object.fromEntries(all.map(([k, p]) => [k, { number: p.number, ...(p.tint && { tint: p.tint }) }])) };
+}
 /** The volumes of the parts a step made, as they are kept with it. */
 export const madeOf = (volumesMm3: readonly number[]): number[] => volumesMm3.map((v) => Math.round(v * 1e4) / 1e4);
 /** Whether a step made again gave the parts it gave when it was kept: as many, each of the same volume but for rounding. */
@@ -329,10 +341,10 @@ export function planTries(part: string, object: string, connector: ConnectorChoi
 /** `pose`: how the 3D Editor turned or stretched it, before `tallMm` and `turns`. */
 export interface Recipe { version: 1 | 2 | 3; checked?: number; tallMm: number; turns: number; pose?: Pose; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice; /** Protected places: of the one part there is after so many cuts. No triangles: they could not be read. */ kept?: Spared & { cuts: number } }
 
-/** What a model with these steps looks like, in a few letters: the same after a reload, and whatever its pegs, names and measured volumes are. */
+/** What a model with these steps looks like, in a few letters: the same after a reload, and whatever its pegs, names, colours and measured volumes are. */
 export function stampOf({ tallMm, turns, pose, cuts }: Pick<Recipe, 'tallMm' | 'turns' | 'pose' | 'cuts'>): string {
   const raw = JSON.parse(JSON.stringify({ version: recipeVersion(undefined, pose), tallMm, turns, pose, cuts, names: {} })) as Recipe, r = readRecipe(raw) ?? raw;
-  const inOrder = (_: string, v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'made').sort(([x], [y]) => (x < y ? -1 : 1))) : v);
+  const inOrder = (_: string, v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'made' && k !== 'looks').sort(([x], [y]) => (x < y ? -1 : 1))) : v);
   const text = JSON.stringify([r.tallMm, r.turns, r.pose ?? null, r.cuts], inOrder);
   let a = 0x811c9dc5, b = 5381;
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
@@ -540,7 +552,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (r.checked !== undefined && r.checked !== 1) return null;
   // What a step made is only there to compare with: one that cannot be read is left out, as if the step had none, and the cuts stay.
   const sound = (made: unknown): boolean => Array.isArray(made) && made.length > 0 && made.length <= 10000 && made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
-  const plain = r.cuts.map((c) => {
+  const plain = r.cuts.map((kept) => {
+    const { looks: raw, ...bare } = kept, looks = readLooks(raw), c = ('looks' in kept ? { ...bare, ...(looks && { looks }) } : kept) as CutStep;
     if (!('made' in c) || sound(c.made)) return c;
     const { made: _bad, ...rest } = c;
     return rest as CutStep;
