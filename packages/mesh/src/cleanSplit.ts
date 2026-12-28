@@ -76,8 +76,8 @@ export const CLEANUP = 23;
 export const ROOM_CLEANUP = 19;
 export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= ROOM_CLEANUP;
 /**
- * Cleanup 23 (2026-12-28): more room round the hidden edge of a flat face that a part is printed on, as its first layer comes out wider there
- * (`plateMm` in `jointRoom.ts`). Made by the app too. 20 to 22 are taken by work that is not in here yet.
+ * Cleanup 23 (2026-12-28): the first layer of a part that is printed on a hidden flat face of a joint is set back, as it comes out wider than
+ * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are taken by work that is not in here yet.
  */
 export const PLATE_CLEANUP = 23;
 export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= PLATE_CLEANUP;

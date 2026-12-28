@@ -52,7 +52,8 @@ export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline,
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
-export { gapAt, plateGapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';
+export { firstLayerBack, type FirstLayerSizes } from './firstLayer';
+export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';
 export { cutLoopPlug, loopPlan, plugPreview, readyForLoops, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';
 export { cornersOf, cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';

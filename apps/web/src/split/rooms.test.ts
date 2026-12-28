@@ -4,7 +4,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, CLEANUP, connect, cutAtPlane, layDown, loadEngine, measureJoint, PLATE_CLEANUP, ROOM_CLEANUP, volume, type Engine, type SourcedMesh, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { faultWords, groupedFaults, verdictWords } from './beforePrint';
 import { CLEANUP as KEPT } from './recipe';
-import { addRooms, behindOf, giveRoom, noRooms, pairsNow, roomWords, seatsOf, upperGoes, wayBetween, whoGives, type RoomPart, type Rooms, type Seat } from './rooms';
+import { addRooms, giveRoom, noRooms, pairsNow, roomWords, seatsOf, upperGoes, wayBetween, whoGives, type RoomPart, type Rooms, type Seat } from './rooms';
 
 let engine: Engine, body: TriMesh, parts: { mesh: SourcedMesh; side: number; volumeMm3: number }[];
 const DOWN: Vec3 = [0, 0, -1], UP: Vec3 = [0, 0, 1];
@@ -21,7 +21,7 @@ const seats = (cleanup = ROOM_CLEANUP): Seat[] => seatsOf('0', [{ key: '0.1', go
 function rooms(list: RoomPart[], joints = seats()): { meshes: SourcedMesh[]; rooms: Rooms } {
   const { gives, lies } = whoGives(list, pairsNow(list.map((p) => p.key), joints)), meshes = list.map((p) => p.held?.mesh ?? p.mesh);
   let sum = { ...noRooms(), lies };
-  for (const { from, to } of gives) { const r = giveRoom(engine, list[from]!, to, (i) => list[i]!.plain, (key) => (key === '0' ? body : undefined)); meshes[from] = r.mesh; sum = addRooms(sum, r.rooms); }
+  for (const { from, to, foot } of gives) { const r = giveRoom(engine, list[from]!, to, (i) => list[i]!.plain, (key) => (key === '0' ? body : undefined), foot); meshes[from] = r.mesh; sum = addRooms(sum, r.rooms); }
   return { meshes, rooms: sum };
 }
 const closes = (upper: SourcedMesh, lower: SourcedMesh): boolean[] => { const now = measureJoint(upper, lower, splitterDefaults.jointRoom, { way: UP })!; return [now.touchRimMm! < 0.01, now.touchInsideMm! > 0.15]; };
@@ -119,19 +119,18 @@ describe('round a face that is printed on the plate', () => {
     return [tag(ball(20), ([, , z]) => z < 0), tag(M.sphere(25, 96).trimByPlane([0, 0, -1], 0).subtract(ball(20.15)), ([x, y, z]) => z < -1e-4 && z > -9 && Math.hypot(x, y, z) < 22)];
   };
   const run = (downs: [Vec3, Vec3], cleanup: number, withinMm?: number) => rooms(head().map((mesh, i): RoomPart => ({ key: `0.${i + 1}`, plain: mesh, mesh, down: downs[i]! })), seatsOf('0', [{ key: '0.1', goes: true }, { key: '0.2', goes: false }], cleanup, { way: UP, ...(withinMm && { withinMm }) }));
-  it('there is more room, from its own cleanup number on, and only when the part lies that way', () => {
+  it('its first layer is set back, from its own cleanup number on, and only when the part lies that way', () => {
     const before = run([DOWN, DOWN], PLATE_CLEANUP - 1).rooms, now = run([DOWN, DOWN], PLATE_CLEANUP).rooms, turned = run([UP, DOWN], PLATE_CLEANUP).rooms;
     expect([before.made, before.plate]).toEqual([1, 0]);
     expect([now.made, now.plate]).toEqual([1, 1]);
     expect(now.takenMm3).toBeGreaterThan(before.takenMm3 + 5);
+    // Not on a support of our own, where that face is no first layer.
+    const [head1, hair] = head().map((mesh, i): RoomPart => ({ key: `0.${i + 1}`, plain: mesh, mesh, down: DOWN })), on = { ...head1!, support: connect({ positions: Float32Array.from([0, 0, -20, 1, 0, -20, 0, 1, -20]), indices: Uint32Array.from([0, 1, 2]) }) };
+    expect(whoGives([on, hair!], pairsNow(['0.1', '0.2'], seatsOf('0', [{ key: '0.1', goes: true }, { key: '0.2', goes: false }], PLATE_CLEANUP, { way: UP }))).gives.some((g) => g.foot)).toBe(false);
     expect(turned).toEqual(before);
   });
   it('a cut that has a gap of its own gets it as well', () => {
     expect(run([DOWN, DOWN], PLATE_CLEANUP, 0.05).rooms).toMatchObject({ made: 0, plate: 1 });
-  });
-  it('a hollow part keeps that much more wall', () => {
-    const wall = (cleanup: number): number => behindOf('0.2', seats(cleanup));
-    expect([wall(ROOM_CLEANUP - 1), wall(ROOM_CLEANUP), wall(PLATE_CLEANUP)]).toEqual([0, 0.25, 0.5]);
   });
 });
 
