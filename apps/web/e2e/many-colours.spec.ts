@@ -72,7 +72,11 @@ test('plans hair, face, arms and sleeves by name, folds the small ones, lights u
   await letters.evaluate((e) => (e as HTMLElement).remove());
   await page.setViewportSize({ width: 1280, height: 800 });
   await rest.click();
-  // Pointing at a row changes the picture of the model, and leaving it brings the plan back.
+  // Pointing at a row changes the picture of the model, and leaving it brings the plan back. The quick preview is put together and shown
+  // whole first, so that the face is where the doll has it.
+  await expect(id(page, 'quick-note')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'apart').fill('0');
+  await id(page, 'model-fit').click();
   const box = (await id(page, 'parts-view').boundingBox())!;
   /** The mean colour of a spot on the cheek of the doll. */
   const cheek = async (): Promise<number[]> => page.evaluate(async (src) => {
