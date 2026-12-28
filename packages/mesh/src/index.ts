@@ -39,7 +39,7 @@ export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from 
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
 export { endOf, offSole, oneBody, scoredAt, shadesOf, type OneBodySizes, type Stand } from './oneBody';
-export { footAbove, limbAtColour, limbLoop, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
+export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';

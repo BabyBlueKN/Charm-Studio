@@ -17,7 +17,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
 import { toolCut } from './joinView';
 import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
 import { plateOf, useSplitPrinter } from './plates';
@@ -142,7 +142,7 @@ function ChooseClick() {
           {s.points.map((p, i) => <li key={i}><button type="button" className={p.out ? 'is-out' : 'is-add'} disabled={busy} aria-label={`Take click ${i + 1} away (${p.out ? 'left out' : 'added'})`} title="Take this click away" data-testid={`tool-point-${i}`} onClick={() => removePoint(i)}>{p.out ? <CircleMinus aria-hidden /> : <CirclePlus aria-hidden />}{i + 1}<X aria-hidden /></button></li>)}
         </ul>
       )}
-      <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? 'chosen. One comes off at a time: the largest first.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
+      <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? 'chosen. Those that touch come off as one piece.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
       {s.names.length > 0 && !some && (
         <label className="tool-named">Or by name
           <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const one = s.names[Number(e.target.value)]; if (one) pickNamed(one); }}>
@@ -220,12 +220,19 @@ function PlugSliders({ shape, disabled }: { shape: PlugShape; disabled: boolean 
 }
 const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Taper' } as const;
 function CheckCut() {
-  const { kind, cut, join, plug, smaller, working } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
+  const { kind, cut, join, area, plug, smaller, working } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
   const stands = !cut || !join ? null : plug?.plug ? plug.needsMm3[join.on] : join.kind === 'none' || join.on === 'body' ? cut.standsMm3 : null;
   return (
     <>
-      <Card of="check" help={helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
+      <Card of="check" help={area ? helpLines('The part keeps all of the skin that is colored. Nothing is cut yet.', 'If arms or legs lie in front of it, it cannot be put back on around them. Take those off first, then this part.', 'Go back to add a place or leave one out.') : helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{area ? 'Check what is colored. All of it comes off.' : kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
       {chosen !== null && kind !== 'straight' && <button type="button" className="btn tool-dot" disabled={busy} data-testid="tool-dot-away" onClick={deleteChosenDot}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
+      {area && (
+        <>
+          <p className="tool-line" role="status" data-testid="tool-edge">The colored area comes off as one piece, cut along its whole edge.</p>
+          <label className="check"><input type="checkbox" checked={area.hold} disabled={busy} data-testid="tool-edge-hold" onChange={(e) => holdArea(e.target.checked)} /> Add a connector where it fits</label>
+          <p className="hint">This cut takes a minute or two on a large model.</p>
+        </>
+      )}
       {cut && join && (
         <>
           <ConnectorPictures value={join.kind} disabled={busy} label="What holds the parts together" testId="tool-join" onChoose={(k) => changeJoin({ kind: k })} />
@@ -343,7 +350,7 @@ function roundOf(line: Vec3[]): { middle: Vec3; radiusMm: number } {
   return { middle, radiusMm: Math.max(...line.map((p) => Math.hypot(...p.map((v, k) => v - middle[k]!)))) };
 }
 export function useToolView(view: RefObject<PartsView | null>): void {
-  const { kind, step, part, points, picked, hover, problem } = useCutTool(), plane = useModel((s) => s.plane), selected = useModel((s) => s.selected), clicking = kind === 'click' && step === 'choose';
+  const { kind, step, part, points, picked, hover, problem, area } = useCutTool(), edge = step === 'check' && !!area, plane = useModel((s) => s.plane), selected = useModel((s) => s.selected), clicking = kind === 'click' && step === 'choose';
   useEffect(() => {
     if (!clicking) return;
     const v = view.current;
@@ -351,13 +358,13 @@ export function useToolView(view: RefObject<PartsView | null>): void {
     v?.setHovering(true);
     return () => { v?.setChoosing(false); v?.setHovering(false); };
   }, [clicking, view]);
-  const shape = clicking ? picked?.shape ?? null : null;
+  const shape = clicking ? picked?.shape ?? null : edge ? area.shape : null;
   useEffect(() => {
-    if (!clicking) return;
+    if (!clicking && !edge) return;
     const v = view.current;
     v?.setTaken(shape);
     return () => v?.setTaken(null);
-  }, [clicking, part, shape, view]);
+  }, [clicking, edge, part, shape, view]);
   useEffect(() => {
     const v = view.current, marks = clicking ? points : problem?.at?.map((at) => ({ at, out: true, warn: true as const })) ?? [];
     v?.setLit(kind ? part : null, clicking ? hover?.shape ?? null : null, marks);

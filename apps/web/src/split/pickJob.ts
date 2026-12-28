@@ -1,6 +1,6 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { choiceShape, figureParts, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { frontFromEyes, nameParts } from './figure';
 
 /** What lights up, in the part's own place. */
@@ -18,6 +18,8 @@ export interface PickShown {
   areas: PickArea[];
   /** The longest edge of the largest area: the line to cut along. */
   loop: Vec3[] | null;
+  /** All that was chosen, as the text it is kept with (`packChoice`): for a cut along the whole edge of it, however many places it has. */
+  text: string | null;
 }
 
 const D = splitterDefaults;
@@ -79,6 +81,7 @@ export class PickJob {
     return {
       shape: r.areas.length ? choiceShape(this.mesh, this.near, r.on) : null, reason: r.reason, missed: r.missed,
       areas: r.areas.map(({ kind, side, name, areaMm2, edges, way }) => ({ kind, side, name, areaMm2, loops: edges.length, way })), loop: r.areas[0]?.edges[0]?.points ?? null,
+      text: r.areas.length ? packChoice(this.mesh as Parameters<typeof packChoice>[0], r.on) : null,
     };
   }
 }

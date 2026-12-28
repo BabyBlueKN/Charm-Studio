@@ -354,6 +354,34 @@ test('only the part that is cut is shown; the others come back, and one hidden b
   await shown(2);
 });
 
+test('two places come off in one cut along their edges, and undo and redo take that as one step', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-click').click();
+  await look(page, 'front');
+  // The arms do not touch, so each is a piece of its own.
+  await click(page, ARM);
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.', { timeout: 60_000 });
+  await click(page, [0.3, 0.45]);
+  await expect(id(page, 'tool-chosen')).toContainText('2 places chosen.');
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-edge')).toBeVisible();
+  await expect(id(page, 'tool-join')).toHaveCount(0);
+  await shot(page, 'E-two-places');
+  await sound(page);
+  await id(page, 'tool-edge-hold').uncheck();
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible({ timeout: 180_000 });
+  expect(await parts(page)).toBe(3);
+  await id(page, 'tool-undo').click();
+  await expect(id(page, 'tool-edge')).toBeVisible();
+  expect(await parts(page)).toBe(1);
+  await id(page, 'tool-redo').click();
+  await expect(id(page, 'tool-name')).toBeVisible({ timeout: 180_000 });
+  expect(await parts(page)).toBe(3);
+  await id(page, 'tool-finish').click();
+  await expect(id(page, 'model-part')).toHaveCount(3);
+});
+
 test('what cannot be is said, with what helps: the body itself, and a line that cannot be cut', async ({ page }) => {
   await openToy(page);
   await id(page, 'tool-click').click();

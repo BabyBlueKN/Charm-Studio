@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, isFatal, loopPlan, MeshError, plugPreview, reachOf, readyForLoops, taperFace, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
@@ -160,6 +160,17 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
     },
     /** The tools are closed: what was worked out for them goes. */
     noPick(): void { noPick(); last = null; tried = null; },
+
+    /**
+     * What lies inside a closed line on the skin, its smaller side, as the text a choice is kept with, and its shape to show. Null where the
+     * line does not part the skin in two: something inside it goes on elsewhere, a tail that comes out of a belly.
+     */
+    areaInside(key: string, line: Vec3[]): { text: string; shape: PickShape } | null {
+      const mesh = part(key), near = neighboursOf(mesh.indices, mesh.positions.length / 3), on = insideLine(mesh, near, new TriTree(mesh.positions, mesh.indices), line, null, splitterDefaults.planFix.line);
+      if (!on) return null;
+      const shape = choiceShape(mesh, near, on);
+      return Comlink.transfer({ text: packChoice(mesh, on), shape }, [shape.positions, shape.indices, shape.edge].map((a) => a.buffer as ArrayBuffer));
+    },
 
     /** The line of a straight cut, for `cutLine`. */
     planeLine: (key: string, plane: Plane): Vec3[] | null => around(key, plane) ?? null,
