@@ -24,10 +24,10 @@ export interface PullOrderSizes {
   /** No more of the skin of a half may be wrong, near its line or far: well under `mostWrong` of a cut, which refuses the half otherwise. */
   halfWrong: number;
 }
-export interface Astray { /** Skin on the wrong part, and what of it lies further from the line than `nearMm`, mm2. */ mm2: number; farMm2: number }
+export interface Astray { /** Skin on the wrong part, and what of it lies further from the line than `nearMm` and is seen, mm2. */ mm2: number; farMm2: number }
 
-/** Skin that a straight cut leaves on the wrong part when `on` comes off along `way`. `gone`: triangles that are off already. `near`: the triangle over each edge. */
-export function skinAstray(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone: Uint8Array, way: Vec3, { cellMm, nearMm }: Pick<PullOrderSizes, 'cellMm' | 'nearMm'>): Astray {
+/** Skin that a straight cut leaves on the wrong part when `on` comes off along `way`. `gone`: triangles that are off already. `near`: the triangle over each edge. `seen`: what shows on the whole figure (`seenFrom`); all when it is not given. */
+export function skinAstray(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone: Uint8Array, way: Vec3, { cellMm, nearMm }: Pick<PullOrderSizes, 'cellMm' | 'nearMm'>, seen: Uint8Array | null = null): Astray {
   const { positions: p, indices: x } = mesh, n = on.length, [u, v, w] = frameOf(way), columns = new Map<number, number[]>(), column = new Float64Array(n), height = new Float32Array(n), mid = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
   const along = (q: Vec3, a: Vec3): number => q[0] * a[0] + q[1] * a[1] + q[2] * a[2];
   for (let t = 0; t < n; t++) {
@@ -61,7 +61,7 @@ export function skinAstray(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone
   }
   const beside = (t: number): boolean => { const q = mid(t), [i, j, k] = box(q); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const o of boxes.get(`${i + a},${j + b},${k + c}`) ?? []) if (Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]) <= nearMm) return true; return false; };
   let mm2 = 0, farMm2 = 0;
-  for (const t of wrong) { const a = triangleArea(p, x, t); mm2 += a; if (!beside(t)) farMm2 += a; }
+  for (const t of wrong) { const a = triangleArea(p, x, t); mm2 += a; if ((!seen || seen[t]) && !beside(t)) farMm2 += a; }
   return { mm2, farMm2 };
 }
 
@@ -75,7 +75,7 @@ function without(mesh: TriMesh, on: Uint8Array, gone: Uint8Array): { mesh: TriMe
   return { mesh: { positions: mesh.positions, indices }, on: Uint8Array.from(stays, (t) => on[t]!) };
 }
 /** Thinks orders of the same parts through; what was looked at for one is not looked at again for the next. `first`: what comes off before all of them. */
-export function pullOrders(mesh: TriMesh, near: Int32Array, first: Uint8Array, pull: PullSizes, sizes: PullOrderSizes): (order: readonly Uint8Array[]) => number {
+export function pullOrders(mesh: TriMesh, near: Int32Array, first: Uint8Array, pull: PullSizes, sizes: PullOrderSizes, seen: Uint8Array | null = null): (order: readonly Uint8Array[]) => number {
   const known = new Map<string, number>(), names = new Map<Uint8Array, number>(), name = (q: Uint8Array): number => { if (!names.has(q)) names.set(q, names.size); return names.get(q)!; };
   return (order) => {
     const gone = first.slice(), off: number[] = [];
@@ -84,7 +84,7 @@ export function pullOrders(mesh: TriMesh, near: Int32Array, first: Uint8Array, p
       const key = `${name(on)} after ${[...off].sort((a, b) => a - b).join()}`;
       if (!known.has(key)) {
         const left = without(mesh, on, gone), [way] = pullWays(left.mesh, left.on, pull);
-        known.set(key, way ? skinAstray(mesh, near, on, gone, way.way, sizes).farMm2 : sizes.heldShare * areaOf(mesh, on));
+        known.set(key, way ? skinAstray(mesh, near, on, gone, way.way, sizes, seen).farMm2 : sizes.heldShare * areaOf(mesh, on));
       }
       sum += known.get(key)!;
       on.forEach((yes, t) => { if (yes) gone[t] = 1; });
@@ -103,13 +103,13 @@ export function cleanerOrder(sums: readonly number[], { gainMm2, gainShare }: Pi
  * A part that others go round, such as a top between two arms, in a front and a back, divided by one upright plane across `front`: the one
  * where the two, the back off backward and then the front off forward, leave least on the wrong part. Null when no plane gives two halves.
  */
-export function frontAndBack(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone: Uint8Array, front: Vec3, sizes: PullOrderSizes): { front: Uint8Array; back: Uint8Array } | null {
+export function frontAndBack(mesh: TriMesh, near: Int32Array, on: Uint8Array, gone: Uint8Array, front: Vec3, sizes: PullOrderSizes, seen: Uint8Array | null = null): { front: Uint8Array; back: Uint8Array } | null {
   const { positions: p, indices: x } = mesh, far = (t: number): number => [0, 1, 2].reduce((s, c) => s + (p[3 * x[3 * t + c]!]! * front[0] + p[3 * x[3 * t + c]! + 1]! * front[1] + p[3 * x[3 * t + c]! + 2]! * front[2]) / 3, 0), all = areaOf(mesh, on);
   let lo = Infinity, hi = -Infinity;
   on.forEach((yes, t) => { if (yes) { const d = far(t); lo = Math.min(lo, d); hi = Math.max(hi, d); } });
   const leaning = (sign: number): Vec3[] => sizes.leansDeg.map((deg) => { const a = (deg * Math.PI) / 180; return [sign * front[0] * Math.cos(a), sign * front[1] * Math.cos(a), Math.sin(a)]; });
   // The least that is far from the line, and how much more of the skin is wrong than may be: a plane near a good one is worth looking beside.
-  const least = (half: Uint8Array, off: Uint8Array, sign: number, mm2: number): { far: number; over: number } => leaning(sign).map((way) => skinAstray(mesh, near, half, off, way, sizes)).map((q) => ({ far: q.farMm2, over: Math.max(0, q.mm2 / mm2 - sizes.halfWrong) })).reduce((a, b) => (b.over < a.over || (b.over === a.over && b.far < a.far) ? b : a));
+  const least = (half: Uint8Array, off: Uint8Array, sign: number, mm2: number): { far: number; over: number } => leaning(sign).map((way) => skinAstray(mesh, near, half, off, way, sizes, seen)).map((q) => ({ far: q.farMm2, over: Math.max(0, q.mm2 / mm2 - sizes.halfWrong) })).reduce((a, b) => (b.over < a.over || (b.over === a.over && b.far < a.far) ? b : a));
   let best: { front: Uint8Array; back: Uint8Array; wrong: number; over: number; at: number } | null = null;
   const look = (at: number): void => {
     const half = (ahead: boolean): Uint8Array => Uint8Array.from(on, (yes, t) => Number(yes && far(t) >= at === ahead)), a = half(true), b = half(false), share = areaOf(mesh, a) / all;

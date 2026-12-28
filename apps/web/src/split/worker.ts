@@ -41,7 +41,7 @@ import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import type { TouchSizes } from './recipe';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
-import { colourCandidates, figureParts, findLimbs, frontAndBack, pullOrders, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
+import { colourCandidates, figureParts, findLimbs, frontAndBack, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { withUnseen, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
@@ -2038,8 +2038,9 @@ const api = {
       // Eyes and flowers are off before anything large, so they hold nothing.
       const first = new Uint8Array(n);
       for (const i of its) if (/ eye$/.test(i.name) || small(i as { kind: string; triangles?: Uint8Array }) && !its.some((q) => /^Face/.test(q.name) && lies(i.triangles!, q.triangles!))) i.triangles!.forEach((yes, t) => { if (yes) first[t] = 1; });
-      const { pull: coarse, ...look } = D.pullOrder;
-      const wanted = cleanOrder(its, { sum: pullOrders(mesh, near, first, { ...D.pull, ...D.loosePull, ...coarse, pegGapMm: D.pegs.gapMm }, look), touch: lies, areaOf, halves: (top, gone) => frontAndBack(mesh, near!, top, gone, frame.front, look), sizes: look, room: taken.size < most - 1 });
+      // What locks and arms hide of the whole figure does not count.
+      const { pull: coarse, ...look } = D.pullOrder, shows = inSight(mesh, D.pull.sight);
+      const wanted = cleanOrder(its, { sum: pullOrders(mesh, near, first, { ...D.pull, ...D.loosePull, ...coarse, pegGapMm: D.pegs.gapMm }, look, shows), touch: lies, areaOf, halves: (top, gone) => frontAndBack(mesh, near!, top, gone, frame.front, look, shows), sizes: look, room: taken.size < most - 1 });
       for (const i of its) if (!wanted.includes(i)) taken.delete(i);
       for (const i of wanted) taken.add(i);
       const held = heldOrder(near, skin.area, many[0]!.triangles, wanted.map((i) => i.triangles!), D.manyColours.leastMm2).map((i) => wanted[i]!);

@@ -22,6 +22,8 @@ describe('skin on the wrong part', () => {
     expect(up.farMm2).toBeGreaterThan(90);
     expect(up.farMm2).toBeLessThanOrEqual(up.mm2);
     expect(side.farMm2).toBeLessThan(5);
+    // What nobody sees does not count, but is told.
+    expect(skinAstray(m, near, on, none(m), [0, 0, 1], sizes, none(m))).toEqual({ mm2: up.mm2, farMm2: 0 });
     // With the shelf off, up is as good.
     expect(skinAstray(m, near, on, pick(m, (c) => c[1] > 6.01 || c[2] > 4.01), [0, 0, 1], sizes).farMm2).toBeLessThan(5);
   });
