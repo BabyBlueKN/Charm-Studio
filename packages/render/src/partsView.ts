@@ -877,6 +877,15 @@ export class PartsView {
     this.draw();
   }
 
+  /** Goes back as far as it takes to have all that is shown in view, with some room round it; never nearer. */
+  fitAll(): void {
+    const box = this.box();
+    if (this.laid || box.isEmpty()) return;
+    this.camera.updateMatrixWorld();
+    const out = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const c = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(this.camera); return Math.abs(c.x) > 0.95 || Math.abs(c.y) > 0.85; });
+    if (out) this.fit();
+  }
+
   /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. `only`: to this one part. */
   fitPlate(least = 0.4, only?: string): void {
     const on = this.laid?.plates[0];

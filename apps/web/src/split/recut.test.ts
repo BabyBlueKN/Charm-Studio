@@ -10,7 +10,7 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
-const { cutPlan, cutPlanOf, dropPlan, fixPlan, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, toRecut, undoModel, useModel, workerForTest } = await import('./model');
+const { cutPlan, cutPlanOf, dropPlan, fixPlan, modelLibrary, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -22,9 +22,14 @@ const corners = (key: string): string => { const { positions, indices } = seen.g
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key);
 const named = (name: string): string => { const k = keys().find((q) => s().names[q] === name); if (!k) throw new Error(`no ${name} in ${JSON.stringify(s().names)}`); return k; };
 /** A part of the plan cut from the body, by the way it looks. */
-async function cutBall(rows = 60): Promise<{ names: string[]; calls: string[] }> {
+/** Tidying up and the preview's own calls, which no cut waits for and which may fail without harm. */
+const ASIDE = new Set(['forget', 'prepare', 'planPieces', 'planPiecesDone']);
+/** `moments`: how many calls the cut waited for. `chosen`: which places of the plan were cut. */
+async function cutBall(rows = 60): Promise<{ names: string[]; calls: string[]; moments: number; chosen: number[] }> {
+  let moments = 0;
   const real = made.api as Asked, calls: string[] = [], bytes = ballObj(1, rows);
   const desk = Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => {
+    if (s().splitting === 'on' && !ASIDE.has(name)) moments++;
     const r = await real[name]!(...a);
     calls.push(name);
     for (const p of [r, (r as { part?: unknown })?.part, ...((r as { parts?: unknown[] })?.parts ?? [])] as (PartData | undefined)[]) if (p?.picture) seen.set(p.key, p);
@@ -45,7 +50,7 @@ async function cutBall(rows = 60): Promise<{ names: string[]; calls: string[] }>
   await cutPlan();
   const names = Object.values(s().names).filter((n, i, l) => n.startsWith('Knob') && l.indexOf(n) === i && keys().some((k) => s().names[k] === n));
   expect(s()).toMatchObject({ busy: null, problem: null });
-  return { names, calls };
+  return { names, calls, moments, chosen: taken };
 }
 
 it('cuts only the changed part again, keeps the others to the last corner, and Undo brings all of it back', async () => {
@@ -188,3 +193,113 @@ it('refuses to cut again what has more filaments painted on it than one part can
   expect(keys()).toEqual(was);
   expect(s().paint).toBe(paint);
 }, 300_000);
+
+it('Stop leaves the plan and its quick preview, and nothing cut; stopped while cutting again, the corrections stay too', async () => {
+  const { quickReady, quickShown } = await import('./quick'), pieces = (): string[] => (quickShown(s())?.pieces ?? []).map((p) => p.id).sort();
+  const { names } = await cutBall(), was = keys();
+  /** Stops as soon as the first part is ready. */
+  const stopSoon = (): (() => void) => useModel.subscribe((n) => { if (n.splitting === 'on' && Object.keys(n.cutSoFar?.ready ?? {}).length) stopSplitting(); });
+  reopenPlan();
+  await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === names[0]), mm: 0.7 });
+  await fixPlan({ kind: 'edge', part: s().plan!.items.findIndex((i) => i.name === names[1]), mm: 0.7 });
+  const fixed = s().plan!.items;
+  let off = stopSoon();
+  await recutPlan();
+  off();
+  // The parts are there as before, and the corrections wait: they come when the parts are gone over again.
+  expect(s().plan).toBeNull();
+  expect(keys()).toEqual(was);
+  reopenPlan();
+  expect(s().plan).toMatchObject({ cut: true, items: fixed });
+  dropPlan();
+  expect(keys()).toEqual(was);
+
+  // The same plan cut from the start: as it was before it was cut at all.
+  const { before, plan: old } = cutPlanOf(s())!, plan = { ...old }, whole = [plan.part];
+  useModel.setState({ now: before, past: [], future: [], names: {}, joined: null, selected: plan.part, plan });
+  await quickReady();
+  const shown = pieces();
+  expect(shown).toEqual([...plan.items.filter((i) => i.on && i.object).map((i) => i.id), 'body'].sort());
+  const ready: number[] = [];
+  off = useModel.subscribe((n) => { if (n.cutSoFar) { expect(n.quick).not.toBeNull(); ready.push(Object.keys(n.cutSoFar.ready).length); } });
+  const stop = stopSoon();
+  expect(await cutPlan()).toBeNull();
+  stop();
+  off();
+  expect(Math.max(...ready)).toBe(1);
+  expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null, problem: null });
+  expect(s().plan!.items).toBe(plan.items);
+  expect(keys()).toEqual(whole);
+  await quickReady();
+  expect(pieces()).toEqual(shown);
+  // Cut to the end after that, the preview goes.
+  await cutPlan();
+  await quickReady();
+  expect(s()).toMatchObject({ plan: null, quick: null, problem: null });
+  expect(keys().length).toBe(was.length);
+}, 300_000);
+
+it('cutting a plan is one operation: stopped, failed or closed at any moment, nothing is stored, lost or left behind', async () => {
+  const { quickReady } = await import('./quick');
+  const { moments, chosen } = await cutBall(), taken = s().now.parts.map((p) => p.key).sort();
+  let seed = 7;
+  const dice = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return Math.floor((seed / 0x7fffffff) * n) % n; };
+  const real = made.api as Asked, kept: unknown[] = [];
+  vi.spyOn(modelLibrary, 'keep').mockImplementation((_, recipe) => { kept.push(structuredClone(recipe)); return Promise.resolve(true as never); });
+  // Every call the cut waits for is a moment at which something can happen.
+  let calls = 0, at = Infinity, then: () => void = () => undefined;
+  workerForTest(Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => {
+    if (s().splitting === 'on' && !ASIDE.has(name) && calls++ === at) then();
+    const r = await real[name]!(...a);
+    for (const p of [r, (r as { part?: unknown })?.part, ...((r as { parts?: unknown[] })?.parts ?? [])] as (PartData | undefined)[]) if (p?.picture && p.key !== 'body') seen.set(p.key, p);
+    return r;
+  }])) as never);
+  useModel.setState({ id: 'ball' });
+  /** All that is there, with what the worker has under each name. */
+  const all = async (): Promise<Record<string, unknown>> => {
+    const lists = [...s().past, s().now, ...s().future], names = [...new Set(lists.flatMap((l) => l.parts.map((p) => p.key)))].sort(), sizes: Record<string, number> = {};
+    for (const k of names) sizes[k] = ((await real.planPieces!(k, [], [], true)) as { pieces: { volumeMm3: number }[] }).pieces[0]!.volumeMm3;
+    // Undone and made again, a part of the same name is another one: each step knows its own size of it.
+    return { lists: lists.map((l) => l.parts.map((p) => p.key).join()), now: s().past.length, sizes, names: { ...s().names }, held: ((await real.partKeys!()) as string[]).sort() };
+  };
+  const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 } as const;
+  expect(moments).toBeGreaterThan(8);
+  while (s().past.length) await undoModel();
+  expect(s().future.length).toBeGreaterThan(1);
+  // The steps that can be redone, and a plan whose cuts give their parts the same names.
+  await planParts(8, plate);
+  s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
+  // A correction that Undo would take back, and one that Redo would make again.
+  const other = (k: number) => s().plan!.items.map((i, o) => (o === chosen[k] ? { ...i, on: false } : i));
+  useModel.setState({ plan: { ...s().plan!, back: [other(0)], forth: [other(1)] } });
+  const before = await all(), plan = s().plan!.items;
+  /** What was changed before is stored by now. */
+  const settled = async (): Promise<void> => { do await new Promise((r) => setTimeout(r, 150)); while (s().keeping); };
+  for (let round = 0; round < 5; round++) {
+    await settled();
+    const how = ['stop', 'fail', 'close'][round % 3]!, stored = JSON.stringify(kept.at(-1)), count = kept.length;
+    let during = '';
+    calls = 0;
+    at = [Math.floor(moments / 2), 4, 6, 1, moments - 2][round]! + dice(2);
+    // Undo or Redo pressed in the middle of the cut does nothing either.
+    then = (): void => { void (round % 2 ? undoModel() : redoModel()); if (how === 'fail') throw new Error('Array buffer allocation failed'); if (how === 'close') during = JSON.stringify(kept.at(-1)); stopSplitting(); };
+    expect(await cutPlan(), `${how} at ${at}`).toBeNull();
+    expect(calls, `${how} at ${at} came to pass`).toBeGreaterThan(at);
+    at = Infinity;
+    await quickReady();
+    await settled();
+    expect(kept.slice(count).map((r) => JSON.stringify(r)), `${how}, round ${round}`).toEqual([]);
+    if (how === 'close') expect(during).toBe(stored);
+    expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null });
+    expect(!!s().problem).toBe(how === 'fail');
+    expect(s().plan!.items.map((i) => i.on), `${how}, round ${round}`).toEqual(plan.map((i) => i.on));
+    expect(s().plan).toMatchObject({ back: [plan.map(() => ({}))], forth: [plan.map(() => ({}))] });
+    useModel.setState({ problem: null });
+    expect(await all(), `${how}, round ${round}`).toEqual(before);
+  }
+  dropPlan();
+  // All that could be redone still can, with the parts it had.
+  while (s().future.length) await redoModel();
+  expect(keys().sort()).toEqual(taken);
+  for (const p of s().now.parts) expect(((await real.planPieces!(p.key, [], [], true)) as { pieces: { volumeMm3: number }[] }).pieces[0]!.volumeMm3 / p.volumeMm3).toBeCloseTo(1, 5);
+}, 600_000);

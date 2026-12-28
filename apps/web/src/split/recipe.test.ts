@@ -6,6 +6,14 @@ import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
 
+it('reads the numbers and colours of finished parts, and opens a recipe without them, or with ones it cannot read, as before', () => {
+  const recipe = (looks?: unknown) => ({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2], ...(looks !== undefined && { looks }) }] });
+  const good = { version: 1, parts: { '0.1': { number: 2, tint: 'rgb(60,140,230)' }, '0.2': { number: 1 } } }, read = (looks?: unknown) => readRecipe(recipe(looks))!.cuts[0]!;
+  expect(read(good).looks).toEqual(good);
+  expect(read()).toEqual(recipe().cuts[0]);
+  for (const bad of [null, { ...good, version: 2 }, { version: 1, parts: {} }, { version: 1, parts: { a: { number: 0 } } }, { version: 1, parts: { a: { number: 1 }, b: { number: 1 } } }, { version: 1, parts: { a: { number: 1, tint: 'url(x)' } } }]) expect(read(bad)).toEqual(recipe().cuts[0]);
+});
+
 describe('first size of a model', () => {
   it('takes the height in the file, exactly', () => {
     expect(defaultRecipe(file([0.1, 0.1234567, 0.1]))).toMatchObject({ tallMm: 123.4567, turns: 1 });
@@ -531,6 +539,10 @@ it('keeps a new split with cleanup 18, and reads one kept with 4, 5, 6, 8, 9 or 
   expect(ended.map((s) => s.end)).toEqual([end, end, undefined]);
   expect(cleanAsk(readRecipe({ ...r, cuts: [ended[0]!] })!.cuts[0] as ObjectStep)?.end).toEqual(end);
   for (const bad of [{ cleanup: 11 }, { end: { normal: [0, 2, 0], point: [0, 0, 0] } }, { end: { normal: [0, 1, 0] } }]) expect(readRecipe({ ...r, cuts: [{ ...ended[0]!, ...bad }] }), JSON.stringify(bad)).toBeNull();
+  // That all of it comes off, as it was chosen by hand, came with the parts that go straight off.
+  const all = { ...planTries('0', 'BQo=', 'auto', 0.15)[0]!, whole: true as const };
+  expect(cleanAsk(readRecipe({ ...r, cuts: [all] })!.cuts[0] as ObjectStep)?.whole).toBe(true);
+  for (const bad of [{ cleanup: 15 }, { whole: false }, { object: ['BQo='] }]) expect(readRecipe({ ...r, cuts: [{ ...all, ...bad }] }), JSON.stringify(bad)).toBeNull();
   // A plug chosen by hand goes with the automatic connector, from cleanup 16 with a taper asked for as well, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
