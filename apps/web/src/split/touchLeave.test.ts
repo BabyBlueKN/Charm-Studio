@@ -23,6 +23,7 @@ beforeEach(() => {
       marks++;
       return { part: { key: `${key}.${all.length}`, volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], picture: {} } };
     },
+    keptOn: async () => null,
     links: async () => [], places: async () => [], pieces: async () => [1],
   } as never);
   const whole: ModelPart = { key: '0', shape: { cut: { indices: [] } } as unknown as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };

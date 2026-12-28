@@ -53,6 +53,7 @@ export const WHY: Record<HealWhy, string> = {
   large: 'This colour goes on over a larger area. Brush over just what is wrong.',
   same: 'It has the colour around it already.',
   missed: 'That was beside the model.',
+  kept: 'This place is protected.',
   stuck: 'The colour could not be changed here. Try the brush, or a place beside it.',
 };
 

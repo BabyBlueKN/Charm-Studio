@@ -60,6 +60,7 @@ export function boxMesh(at: number[][], size: number): { positions: Float32Array
 const load = async () => ({
   model: await import('../split/model'), shared: await import('./sharedModel'), app: await import('./app'), tabs: await import('./tabs'), designs: await import('./designs'), ui: await import('./uiMode'),
   doc: await import('@charm-studio/document'), bar: await import('../ui/AppTabs'),
+  hand: { ...(await import('../split/sculpt')), ...(await import('../split/rebuilt')), ...(await import('../split/kept')) },
 });
 export type Win = Awaited<ReturnType<typeof load>> & { inside: Inside; session: Storage };
 /** Opens a window of the app. `session`: of the window that is reloaded. */

@@ -1,4 +1,5 @@
 /** Placing an imported model in millimetres, and what the 3D view needs to draw its parts in their own colours. */
+import type { LookPlaces } from './lookPlaces';
 import { likeOf, type TriMesh } from './types';
 
 export interface Placement {
@@ -41,8 +42,8 @@ export type Look = { colours: Uint8Array } | { uv: Float32Array };
 /** Values further apart than this at one corner are kept apart: the edge between two colours stays sharp, and so does a seam of the picture. */
 const SHARP = { colours: 24, uv: 1e-5 };
 
-/** `original` is the placed model and `look` belongs to its points; the part's `source` numbers its triangles. */
-export function partPicture(part: TriMesh & { source: Int32Array }, original: TriMesh, look?: Look): PartPicture {
+/** `original` is the placed model and `look` belongs to its points; the part's `source` numbers its triangles. `places`: where skin that was brushed was on it. */
+export function partPicture(part: TriMesh & { source: Int32Array }, original: TriMesh, look?: Look, places?: LookPlaces): PartPicture {
   const values = look && ('uv' in look ? look.uv : look.colours), w = look && 'uv' in look ? 2 : 3, sharp = look && 'uv' in look ? SHARP.uv : SHARP.colours;
   const { positions: p, indices: x, source } = part, points = p.length / 3;
   const normal = new Float32Array(p.length);
@@ -67,13 +68,16 @@ export function partPicture(part: TriMesh & { source: Int32Array }, original: Tr
   // The points already made for each corner, as a chain: more than one where colours meet.
   const first = new Int32Array(points).fill(-1), next: number[] = [], now = [0, 0, 0];
   let n = 0;
+  const one: TriMesh = { positions: new Float32Array(9), indices: Uint32Array.of(0, 1, 2) };
   for (let t = 0; t < source.length; t++) {
-    const s = source[t]!, like = s >= 0 && values && !liesOn(part, t, original, s) ? s : likeOf(s);
+    const s = source[t]!, back = !!values && s >= 0 && !!places?.has(s);
+    if (back) for (let k = 0; k < 3; k++) { const v = 3 * x[3 * t + k]!; one.positions.set(places!.at(s, [p[v]!, p[v + 1]!, p[v + 2]!]), 3 * k); }
+    const like = s >= 0 && values && !(back ? liesOn(one, 0, original, s) : liesOn(part, t, original, s)) ? s : likeOf(s);
     if (s === -1) continue;
     if (values && like >= 0) middle(original, like, values, w, now);
     for (let k = 0; k < 3; k++) {
       const v = x[3 * t + k]!;
-      if (values && like < 0) valueAt(p, 3 * v, original, s, values, w, now);
+      if (values && like < 0) valueAt(back ? one.positions : p, back ? 3 * k : 3 * v, original, s, values, w, now);
       let i = first[v]!;
       while (i >= 0 && values && differs(i)) i = next[i]!;
       if (i < 0) {

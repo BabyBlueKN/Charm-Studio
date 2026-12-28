@@ -10,6 +10,7 @@ import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeVec, type Turne
 import { createBuildPlate } from './plate';
 import type { CameraView } from './viewport';
 import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { linear, reached, roomFor } from './skinRoom';
 import { SizeBox, type SizeShown } from './sizeBox';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
@@ -21,6 +22,21 @@ export interface PartShape {
   uv?: Float32Array;
   indices: Uint32Array;
   cut: { positions: Float32Array; indices: Uint32Array };
+  /** While it is brushed there may be room for more: so many points and triangles of it are in use. */
+  used?: { points: number; triangles: number };
+}
+/** What changed on the skin of a part that is brushed. `at`: which points, in order, and what is known of each of them. */
+export interface SkinMoved {
+  at: Uint32Array;
+  positions: Float32Array;
+  normals: Float32Array;
+  /** A 1 for each that is protected, shown in stripes. */
+  kept?: Uint8Array;
+  colours?: Uint8Array;
+  uv?: Float32Array;
+  /** How many points and triangles there are now, and the corners of the triangles that are others than before. */
+  used?: { points: number; triangles: number };
+  faces?: { at: Uint32Array; corners: Uint32Array };
 }
 export interface PartItem {
   id: string;
@@ -67,6 +83,8 @@ export interface PartsViewEvents {
   onStroke?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While brushing: a stroke over the model, as the eye and the ways from it, close together, in the place of the part it began on. */
   onBrush?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While brushing `live`: the same bit by bit as the pointer goes on. `drop`: the stroke is given up. */
+  onBrushLive?(id: string, eye: Vec3, ways: Vec3[], when: 'down' | 'move' | 'up' | 'drop'): void;
   /** While stroking: a line was drawn that does not cross a part from outside it to outside it again. */
   onStrokeMissed?(): void;
   /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
@@ -102,7 +120,7 @@ export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
 const PICKS = 25;
 
-interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> }
+interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; /** What is protected on large triangles. */ pieces?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
 /** The pointer has to stay about this long before what is under it is looked up, ms. */
 const HOVER_MS = 40;
@@ -279,6 +297,60 @@ export class PartsView implements TurnedView {
     this.restyle();
   }
 
+  /**
+   * Points of the skin of a part go to other places, while it is brushed: only these are sent to the graphics card. The numbers of its shape are
+   * changed with it, so it has to be a shape of its own. Triangles may be divided as well, and be whole again.
+   */
+  movePoints(id: string, { at, positions, normals, kept, colours, uv, used, faces }: SkinMoved): void {
+    const s = this.shown.get(id);
+    if (!s || (!at.length && !faces?.at.length)) return;
+    const g = s.skin.geometry, { shape } = s.item;
+    if (used) roomFor(g, shape, used);
+    if (faces?.at.length) {
+      const index = g.getIndex()!, all = index.array as Uint32Array;
+      faces.at.forEach((t, i) => { for (let k = 0; k < 3; k++) all[3 * t + k] = faces.corners[3 * i + k]!; });
+      sendAt(index, faces.at, 3);
+    }
+    if (!at.length) return this.draw();
+    if (colours && shape.colours) at.forEach((v, i) => { for (let k = 0; k < 3; k++) shape.colours![3 * v + k] = colours[3 * i + k]!; });
+    const striped = g.hasAttribute('kept') || !!kept?.includes(1);
+    if (striped && !g.hasAttribute('kept')) {
+      g.setAttribute('kept', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count), 1, false));
+      stripeKept(s.skin.material);
+    }
+    for (const [name, to, w] of [['position', positions, 3], ['normal', normals, 3], ...(striped && kept ? [['kept', kept, 1] as const] : []), ...(colours && shape.colours ? [['color', linear(colours), 3] as const] : []), ...(uv && shape.uv ? [['uv', uv, 2] as const] : [])] as const) {
+      const a = g.getAttribute(name) as THREE.BufferAttribute, all = a.array as Float32Array;
+      for (let i = 0; i < at.length; i++) for (let k = 0; k < w; k++) all[w * at[i]! + k] = to[w * i + k]!;
+      sendAt(a, at, w);
+    }
+    reached(g, positions);
+    this.draw();
+  }
+  /** Shows in stripes which corners of a part are protected, a 1 for each; null for none. Not when it is of another picture of the part. `pieces`: places on larger triangles, three points for each. */
+  setKept(id: string, kept: Uint8Array | null, pieces: Float32Array | null = null): void {
+    const s = this.shown.get(id), g = s?.skin.geometry, n = g?.getAttribute('position').count, used = s?.item.shape.used;
+    if (s) this.keptPieces(s, pieces);
+    if (!s || !g || (kept && kept.length !== (used?.points ?? n)) || (!kept && !g.hasAttribute('kept'))) return;
+    const first = !g.hasAttribute('kept'), marks = new Uint8Array(n!);
+    if (kept) marks.set(kept);
+    g.setAttribute('kept', new THREE.BufferAttribute(marks, 1, false));
+    if (first) stripeKept(s.skin.material);
+    this.draw();
+  }
+  private keptPieces(s: Shown, pieces: Float32Array | null): void {
+    if (s.pieces) { s.pieces.removeFromParent(); s.pieces.geometry.dispose(); s.pieces.material.dispose(); delete s.pieces; this.draw(); }
+    if (!pieces?.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pieces, 3));
+    // Only the dark stripes, laid just over the skin.
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.02, 0.09, 0.35), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) >= 5.0) discard;'); };
+    s.pieces = new THREE.Mesh(g, m);
+    // Not there for a click, which means the skin.
+    s.pieces.raycast = () => undefined;
+    s.skin.add(s.pieces);
+    this.draw();
+  }
   /** 0: together, 1: fully apart. */
   setApart(apart: number): void {
     this.apart = apart;
@@ -530,9 +602,10 @@ export class PartsView implements TurnedView {
 
   /**
    * A brush so wide, mm: a drag that begins on a part brushes over it (`onBrush`), one that begins beside the model turns the view, as do two
-   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in.
+   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in. `live`: it is
+   * told as it goes (`onBrushLive`), and not drawn, as the model itself changes.
    */
-  setBrush(wideMm: number | null, colour: string = LIT.light): void {
+  setBrush(wideMm: number | null, colour: string = LIT.light, live = false): void {
     const { controls } = this;
     if (wideMm === null && this.brush) {
       this.dropStroke();
@@ -547,12 +620,12 @@ export class PartsView implements TurnedView {
         ring.setAttribute('class', 'parts-line parts-brush');
         ring.appendChild(document.createElementNS(SVG, 'circle'));
         this.host.appendChild(ring);
-        this.brush = { wideMm, colour, ring, stroke: null, pixels: 0, read: 0 };
+        this.brush = { wideMm, colour, live, ring, stroke: null, pixels: 0, read: 0 };
         controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
         controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
         this.renderer.domElement.focus({ preventScroll: true });
       }
-      Object.assign(this.brush, { wideMm, colour });
+      Object.assign(this.brush, { wideMm, colour, live });
       this.brush.read = 0;
       this.showRing(null);
       this.renderer.domElement.style.cursor = 'crosshair';
@@ -560,8 +633,19 @@ export class PartsView implements TurnedView {
   }
   /** The last stroke is done with: it stays to be seen until then. */
   endBrush(): void { if (this.brush?.stroke && this.brush.stroke.pointer === null) this.dropStroke(); }
-  private brush: { wideMm: number; colour: string; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
-  private dropStroke(): void { if (this.brush?.stroke) { this.brush.stroke.svg.remove(); this.brush.stroke = null; } }
+  private brush: { wideMm: number; colour: string; live: boolean; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
+  private dropStroke(): void {
+    const s = this.brush?.stroke;
+    if (!s) return;
+    if (this.brush!.live && s.pointer !== null) this.tellBrush(s.id, [], 'drop');
+    s.svg.remove();
+    this.brush!.stroke = null;
+  }
+  private tellBrush(id: string, at: readonly Px[], when: 'down' | 'move' | 'up' | 'drop'): void {
+    const off = this.offsetOf(id), eye = this.camera.position;
+    if (when === 'down') this.camera.updateMatrixWorld();
+    this.events.onBrushLive?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }), when);
+  }
   private pixelsAt(at: Px): number {
     const far = this.depthAt(at[0], at[1]), ray = this.ray(at), along = new THREE.Vector3(ray.x, ray.y, ray.z).dot(this.camera.getWorldDirection(new THREE.Vector3()));
     return far === Infinity ? 0 : this.host.clientHeight / (2 * far * along * Math.tan((this.camera.fov * Math.PI) / 360));
@@ -591,13 +675,19 @@ export class PartsView implements TurnedView {
     l.style.stroke = b.colour;
     l.style.strokeWidth = `${Math.max(1, b.wideMm * b.pixels)}px`;
     svg.appendChild(l);
-    this.host.appendChild(svg);
+    if (!b.live) this.host.appendChild(svg);
     b.stroke = { pointer: e.pointerId, id: hit.part, at: [], svg };
     this.brushTo(at);
   }
   private brushTo(at: Px): void {
     const s = this.brush?.stroke, last = s?.at.at(-1);
     if (!s || (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 1.5)) return;
+    if (this.brush!.live) {
+      // A quick hand leaves gaps: they are filled.
+      const n = last ? Math.min(200, Math.ceil(Math.hypot(at[0] - last[0], at[1] - last[1]) / 4)) : 1;
+      s.at = [at];
+      return this.tellBrush(s.id, last ? Array.from({ length: n }, (_, k): Px => [last[0] + ((k + 1) * (at[0] - last[0])) / n, last[1] + ((k + 1) * (at[1] - last[1])) / n]) : [at], last ? 'move' : 'down');
+    }
     s.at.push(at);
     // A line of one point is not drawn.
     s.svg.firstElementChild!.setAttribute('points', (s.at.length > 1 ? s.at : [at, [at[0] + 0.01, at[1]]]).map((q) => q!.join(',')).join(' '));
@@ -606,11 +696,13 @@ export class PartsView implements TurnedView {
     const s = this.brush?.stroke;
     if (!s || s.pointer === null) return;
     s.pointer = null;
+    if (this.brush!.live) { this.tellBrush(s.id, [], 'up'); return this.dropStroke(); }
     // Close together, as a quick hand leaves gaps: what lies between two places on the model has to be seen.
     const close = s.at.flatMap((q, i): Px[] => { const p = s.at[i - 1], n = p ? Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3) : 1; return Array.from({ length: n }, (_, k) => (p ? [p[0] + ((k + 1) * (q[0] - p[0])) / n, p[1] + ((k + 1) * (q[1] - p[1])) / n] : q)); });
     this.brushOver(s.id, thinOut(close, this.brushMost));
   }
   private brushOver(id: string, at: readonly Px[]): void {
+    if (this.brush?.live) { this.tellBrush(id, at, 'down'); return this.tellBrush(id, [], 'up'); }
     const off = this.offsetOf(id), eye = this.camera.position;
     this.camera.updateMatrixWorld();
     this.events.onBrush?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
@@ -961,7 +1053,8 @@ export class PartsView implements TurnedView {
     if (shape.colours) g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true));
     if (shape.uv) g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2));
     g.setIndex(new THREE.BufferAttribute(shape.indices, 1));
-    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: shape.indices.length / 3 < FLAT_BELOW, side: THREE.DoubleSide }));
+    if (shape.used) g.setDrawRange(0, 3 * shape.used.triangles);
+    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: (shape.used?.triangles ?? shape.indices.length / 3) < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
       shader.uniforms['cutPlane'] = this.plane;
@@ -985,6 +1078,7 @@ export class PartsView implements TurnedView {
   }
 
   private free(s: Shown): void {
+    this.keptPieces(s, null);
     s.group.removeFromParent();
     for (const m of [s.skin, s.cut]) {
       m.geometry.dispose();
@@ -1748,8 +1842,21 @@ const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
   return g.boundingBox!;
 };
 
-/** Screen colours to the linear light the shader works with, still one byte each. */
-const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
-export function linear(c: Uint8Array): Uint8Array {
-  return c.map((v) => LINEAR[v]!);
+/** What is protected (the numbers in `kept`) is drawn in stripes over its own colour. */
+function stripeKept(m: THREE.Material): void {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kept;\nvarying float vKept;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKept = kept;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKept;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vKept > 0.5) diffuseColor.rgb = mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) < 5.0 ? vec3(0.02, 0.09, 0.35) : mix(diffuseColor.rgb, vec3(1.0), 0.45);');
+  };
+  m.customProgramCacheKey = () => 'kept';
+  m.needsUpdate = true;
 }
+/** Sends these places of a list to the graphics card. Those near each other go in one piece: many small ones take longer than a few with some that did not change. */
+function sendAt(a: THREE.BufferAttribute, at: Uint32Array, w: number): void {
+  let from = at[0]!, last = from, pieces = 0;
+  const send = (): void => { a.addUpdateRange(w * from, w * (last - from + 1)); pieces++; };
+  for (const v of at) { if (v - last > 2000 && pieces < 60) { send(); from = v; } last = v; }
+  send();
+  a.needsUpdate = true;
+}
+export { linear };

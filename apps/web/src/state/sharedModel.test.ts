@@ -371,6 +371,84 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
   return { designs, cuts };
 }
 
+describe('what is repaired by hand in the 3D Splitter', () => {
+  const eye: Vec = [0, 0, 60], down = (x: number, y = 0): Vec => { const l = Math.hypot(x, y, 50); return [x / l, y / l, -50 / l]; };
+  const still = async (w: Win): Promise<void> => { await vi.waitFor(() => expect(w.hand.useSculpt.getState().opening).toBe(false), { timeout: 20_000, interval: 5 }); await rest(w); };
+  const block = async (): Promise<Win> => {
+    const w = await openWindow(), m = boxMesh([[0, 0, 0]], 1);
+    w.bar.goToTab('splitter');
+    await w.model.openModelFile(new File([writeBinaryStl([{ ...m, positions: m.positions.map((v, i) => v * [40, 40, 10][i % 3]!) }]).slice()], 'Block.stl'));
+    await rest(w);
+    return w;
+  };
+  const brush = async (w: Win, kind: 'puff' | 'protect'): Promise<void> => {
+    w.hand.openSculpt();
+    await still(w);
+    w.hand.useSculpt.setState({ kind, wideMm: 8, strength: 1, stops: false });
+    for (const [x, when] of [[-6, 'down'], [0, 'move'], [6, 'up']] as const) w.hand.sculptStroke(eye, [down(x)], when);
+    await vi.waitFor(() => expect(kind === 'puff' ? w.hand.useSculpt.getState().back : w.hand.useSculpt.getState().some).toBeTruthy(), { timeout: 20_000, interval: 5 });
+  };
+  /** Too many triangles to compare each: how many there are, and the size and what is inside. */
+  const sums = (list: { positions: ArrayLike<number>; indices: ArrayLike<number> }[]): number[] => {
+    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+    let count = 0, volume = 0;
+    for (const { positions: p, indices: x } of list) {
+      count += x.length / 3;
+      for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3]!, p[i]!); high[i % 3] = Math.max(high[i % 3]!, p[i]!); }
+      for (let t = 0; t < x.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((j) => p[3 * x[t + k]! + j]!)) as [Vec, Vec, Vec];
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      }
+    }
+    return [count, volume, ...high.map((v, k) => v - low[k]!)];
+  };
+  const there = (w: Win): number[] => sums(doc(w).rootIds.map((id) => triangles(doc(w).nodes[id] as Mesh))), here = async (w: Win): Promise<number[]> => sums((await w.model.bodiesNow())!);
+  const equal = (a: number[], b: number[]): void => { expect(a[0]).toBe(b[0]); a.forEach((v, k) => expect(Math.abs(v - b[k]!)).toBeLessThan(k === 1 ? 0.05 : 0.001)); };
+  it('brush strokes that are not finished with Done go along, and are one step', async () => {
+    const w = await block(), plain = await here(w);
+    await brush(w, 'puff');
+    await go(w, 'editor');
+    expect(w.hand.useSculpt.getState().open).toBe(false);
+    expect(model(w).now.cuts).toHaveLength(1);
+    equal(there(w), await here(w));
+    expect(there(w)[1]! - plain[1]!).toBeGreaterThan(0.1);
+    // Undo there is seen here.
+    await go(w, 'splitter');
+    w.model.undoModel();
+    await rest(w);
+    await go(w, 'editor');
+    equal(there(w), plain);
+  }, 60_000);
+  it('a rebuilt place without an answer does not go along', async () => {
+    const w = await block(), plain = await inSplitter(w);
+    w.model.startRebuild();
+    w.model.loopAround('0', eye, Array.from({ length: 24 }, (_, i) => down(5 * Math.cos((i * Math.PI) / 12), 5 * Math.sin((i * Math.PI) / 12))));
+    await vi.waitFor(() => expect(model(w).around?.area).toBeTruthy(), { timeout: 20_000, interval: 5 });
+    await w.hand.goRebuild();
+    await rest(w);
+    expect(model(w).staged).not.toBeNull();
+    await go(w, 'editor');
+    expect([model(w).staged, model(w).now.cuts]).toEqual([null, []]);
+    alike(inEditor(doc(w)), plain);
+  }, 60_000);
+  it('protected places stay when one only looks, and are let go with a sentence when the model is turned in the 3D Editor', async () => {
+    const w = await block();
+    await brush(w, 'protect');
+    await go(w, 'editor');
+    await vi.waitFor(() => expect(model(w).spared).not.toBeNull(), { timeout: 20_000, interval: 5 });
+    await go(w, 'splitter');
+    expect(model(w).spared).not.toBeNull();
+    expect(w.hand.useKept.getState().some).toBe(true);
+    await go(w, 'editor');
+    w.app.docStore.transact('Turn', (d) => { d.nodes[d.rootIds[0]!]!.transform.rotation = [90, 0, 0]; });
+    const turned = inEditor(doc(w));
+    await go(w, 'splitter');
+    expect(model(w).spared).toBeNull();
+    expect(w.app.useApp.getState().toasts.some((t) => t.text.includes('protected places were let go'))).toBe(true);
+    alike(await inSplitter(w), turned);
+  }, 60_000);
+});
+
 describe('any order of steps', () => {
   const ORDERS = 200, STEPS = 12;
   it.each(Array.from({ length: 10 }, (_, k) => k))('loses nothing without a question, and every design opens again (%i)', async (part) => {

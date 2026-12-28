@@ -9,7 +9,7 @@ import { knownSize, transformToMatrix, type MeshNode, type Project } from '@char
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { pauseCorrecting, bodiesNow, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { beforeGoing, pauseCorrecting, bodiesNow, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, partNamed, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
 import { isPose } from '../split/pose';
 import { readRecipe, stampOf, type Recipe } from '../split/recipe';
 import { fitWhenReady } from './actions';
@@ -232,6 +232,12 @@ function bringIn(made: { project: Project; ids: string[] }, then: readonly unkno
 /** From the 3D Splitter to the 3D Editor, with the model in view. */
 export const toEditor = (seen: CameraView | null): Promise<void> => go('editor', useModel.getState().name, 'The model could not be shown in the 3D Editor. It is still in the 3D Splitter.', async (mine) => {
   const instead = (): void => { if (mine()) ownWorkspace('editor'); };
+  if (!(await modelRests('editor')) || !mine()) return instead();
+  // Brush strokes are kept as a step first, and a rebuilt place without an answer goes.
+  for (const end of beforeGoing) if (!(await end())) {
+    toast('The last brush strokes could not be kept yet, so the model did not come along. They wait in the 3D Splitter.', 'warning', 8000);
+    return instead();
+  }
   if (!(await modelRests('editor')) || !mine()) return instead();
   // Never the uncut model of a plan that is being gone over: the parts are what belongs here.
   pauseCorrecting();

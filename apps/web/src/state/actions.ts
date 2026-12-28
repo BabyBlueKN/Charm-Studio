@@ -33,6 +33,7 @@ import {
   type FaceInfo,
 } from '@charm-studio/document';
 import { looseParts } from './flow';
+import { joinModel, modelIn } from './joinModel';
 import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
@@ -242,6 +243,8 @@ export function moveBy(delta: Vec3): void {
 export async function groupSelection(): Promise<void> {
   const ids = topLevelOrSiblings(editableSelection());
   if (ids.length < 2) return toast('Select two or more parts first, then join them.', 'warning');
+  // An opened 3D model has no exact shape to put in a group: the parts become one skin.
+  if (modelIn(project(), ids)) return void (await joinModel(ids, 'join'));
   await withBounds('Join', () => setSelection([commands.group(docStore, ids, boundsOf)]));
 }
 
