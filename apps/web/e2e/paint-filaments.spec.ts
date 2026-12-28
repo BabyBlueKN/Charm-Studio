@@ -87,7 +87,7 @@ for (const theme of ['light', 'dark'] as const) test(`a whole model takes filame
   await fits(page);
   await page.mouse.move(5, 5);
   const before = await id(page, 'parts-view').screenshot(bare);
-  await id(page, 'paint-go').click();
+  await id(page, 'paint-go').click(); await expect(id(page, 'paint-making')).toHaveCount(0, { timeout: 30_000 });
   await expect(id(page, 'look-printed')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => unlike(page, before), { timeout: 30_000 }).toBeGreaterThan(20_000);
   await shot(page, `printed-${theme}`);

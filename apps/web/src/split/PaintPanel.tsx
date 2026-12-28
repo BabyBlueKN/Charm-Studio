@@ -158,7 +158,7 @@ export function PaintPanel() {
             </NeedsOf>
             {same.length > 0 && <p className="hint" data-testid="paint-same">{same.join(', ')}. The difference between them is gone in print.</p>}
             <div className="place-line" data-testid="paint-count">
-              <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>
+              {h.making ? <span className="paint-count" role="status" data-testid="paint-making"><span className="spinner" aria-hidden /> Painting…</span> : <span className={count > slots ? 'paint-count over' : 'paint-count'}>{count > slots && <TriangleAlert aria-hidden />}{count} {count === 1 ? 'filament' : 'filaments'}{count > slots ? `, one AMS holds ${slots}` : ''}</span>}
               {join && <button type="button" className="btn" title={`Prints ${shortSpool(join.from.product, join.from.colour)} in ${shortSpool(join.into.product, join.into.colour)}`} data-testid="paint-join" onClick={() => joinInks(join.hexes, join.into, `${shortSpool(join.from.product, join.from.colour)} now prints in ${shortSpool(join.into.product, join.into.colour)}.`)}><i className="paint-dot" style={{ background: join.from.hex }} aria-hidden /><ArrowRight aria-hidden /><i className="paint-dot" style={{ background: join.into.hex }} aria-hidden /> Use one fewer</button>}
             </div>
             {joined && <p className="hint" role="status" data-testid="paint-joined">{joined.words} <button type="button" className="link-btn" onClick={undoJoin}>Undo</button></p>}

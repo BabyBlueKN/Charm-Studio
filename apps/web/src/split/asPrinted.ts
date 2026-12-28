@@ -21,15 +21,16 @@ export function useAsPrinted(): AsPrinted | null {
   useEffect(() => { if (print) noteFilaments({ of: now, inks: print.inks, spools: print.spools, to: print.to, painted }); }, [print, now, painted]);
   const [look, setLook] = useState<{ parts: PaintLook[]; pegs: number; what: string; filaments: PrintedFilament[] } | null>(null), what = print ? `${print.to.join()} ${print.colours.join()}` : null;
   useEffect(() => {
-    if (!on || !print || !print.spools.length) { if (!on) setLook(null); return; }
+    if (!on || !print || !print.spools.length) { if (!on) { setLook(null); useByHand.setState({ making: false }); } return; }
     let gone = false;
+    useByHand.setState({ making: true });
     askModel((a) => a.paintLook(now.parts.map((p) => p.key), !!joined, print.most, print.to, print.colours, painted, handOf())).then((r) => {
       if (gone) return;
       const used = new Set<number>(r.parts.map((p) => p.main));
       for (const p of r.parts) for (const f of p.of) used.add(f);
       setLook({ parts: r.parts, pegs: r.pegs, what: what!, filaments: print.spools.map(lookOfSpool) });
-      useByHand.setState({ lost: r.lost, used: used.size });
-    }, () => undefined); // changed meanwhile: it is asked again
+      useByHand.setState({ lost: r.lost, used: used.size, making: false });
+    }, () => { if (!gone) useByHand.setState({ making: false }); }); // changed meanwhile: it is asked again
     return () => { gone = true; };
   }, [on, what, now, joined, painted, hand]); // eslint-disable-line react-hooks/exhaustive-deps
   const spools = print?.spools, filaments = useMemo(() => spools?.map(lookOfSpool) ?? null, [spools]);
