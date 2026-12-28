@@ -13,7 +13,7 @@
  * then the one with the clearer edge.
  */
 import { edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes } from './edgeLoop';
-import { limbAtColour, type LimbEdgeSizes } from './limbEdge';
+import { limbAtColour, wholeTail, type LimbEdgeSizes, type LimbLoopSizes } from './limbEdge';
 import { findLimbs, sideOf, type Limb, type LimbKind, type LimbSizes } from './limbs';
 import { paletteOf } from './palette';
 import { regionTree, snapEdge, type RegionTree } from './regions';
@@ -58,7 +58,7 @@ export interface PickSizes {
   /** A point on the body as near as this to what is chosen makes it reach out to there, mm. */
   reachMm: number;
   limbs: Partial<LimbSizes>;
-  limbEdge: LimbEdgeSizes;
+  limbEdge: LimbEdgeSizes & Pick<LimbLoopSizes, 'tailColourShare' | 'rootMost'>;
   loop: EdgeLoopSizes;
 }
 
@@ -169,7 +169,7 @@ export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Ui
   made?.forEach((v, t) => { if (v && paint) paint[t] = 255; });
   const areas = paint ? colourThings(m, paint) : [], floor = low[2]!, tall = high[2]! - floor, front = known.front ?? frontFromEyes(m, areas, floor, tall);
   const limbs = known.limbs ?? findLimbs(mesh, { ...sizes.limbs, ...(front && { front }) });
-  const things = sorted(m, areas, limbs.map((limb) => ({ limb, atColour: () => (paint ? limbAtColour(mesh, paint, limb, sizes.limbEdge, tree.neighbours)?.triangles : null) ?? limb.triangles })), shapeThings(m, !!given));
+  const things = sorted(m, areas, limbs.map((limb) => ({ limb, atColour: () => (!paint ? null : limb.kind === 'tail' ? wholeTail(mesh, paint, limb, sizes.limbEdge, tree.neighbours) : limbAtColour(mesh, paint, limb, sizes.limbEdge, tree.neighbours)?.triangles) ?? limb.triangles })), shapeThings(m, !!given));
   m.raw = things.map((t) => t.raw);
   m.things = things.map(({ list, limb, own }) => ({ ...pickedOf(m, list), kind: limb?.kind ?? (own ? 'area' : 'other') }));
   nameThings(m, things.map((t) => t.limb), front ?? limbs[0]?.front ?? [0, -1, 0], floor, tall);

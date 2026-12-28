@@ -10,7 +10,7 @@ vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } })
 vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => made.desk }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
-const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockPlanItem, modelLibrary, openModelFile, partsOf, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, workerForTest } = await import('./model');
+const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, holdsBeforeCut, jointKey, lockPlanItem, modelLibrary, openKeptModel, openModelFile, partNamed, partsOf, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, shownObjects, stepPlan, stopSplitting, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, workerForTest } = await import('./model');
 const { inOneColour } = await import('./partColour');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
@@ -141,7 +141,95 @@ describe('cutting again', () => {
   }, 120_000);
 });
 
+describe('the first cut of a plan', () => {
+  const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 } as const;
+  it('shows no preview but that of what is cut, also when an older one is ready only then', async () => {
+    const { quickReady, quickShown } = await import('./quick');
+    await cutBall();
+    while (s().past.length) undoModel();
+    await planParts(8, plate);
+    await quickReady();
+    expect(quickShown(s())).not.toBeNull();
+    let letGo!: () => void, asked = 0;
+    const late = new Promise<void>((r) => { letGo = r; });
+    instead.planPieces = async (own, ...a) => { asked++; const r = await own(...a); await late; return r; };
+    // One is unticked, and its preview is asked for; then another, and the plan is cut at once.
+    const on = s().plan!.items.flatMap((i, k) => (i.on ? [k] : []));
+    setPlanItem(on[0]!, { on: false });
+    await vi.waitFor(() => expect(asked).toBe(1));
+    setPlanItem(on[1]!, { on: false });
+    const accepted = shownObjects(s().plan!), wrong: string[] = [];
+    const off = useModel.subscribe((n) => { const q = quickShown(n); if (n.splitting && q && q.masks.join() !== accepted.join()) wrong.push(q.masks.map((m) => (m ? 'x' : '-')).join('')); });
+    let cuts = 0;
+    instead.cutOut = async (own, ...a) => { if (!cuts++) { letGo(); await new Promise((r) => setTimeout(r, 50)); } return own(...a); };
+    await cutPlan();
+    off();
+    expect(s()).toMatchObject({ busy: null, problem: null });
+    expect(cuts).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+  }, 300_000);
+
+  it('closed meanwhile, nothing holds the model from before any longer', async () => {
+    await cutBall();
+    while (s().past.length) undoModel();
+    await planParts(8, plate);
+    let held = false;
+    instead.cutOut = (own, ...a) => { held = holdsBeforeCut(); useModel.setState({ unsaved: false }); closeModel(); return own(...a); };
+    await cutPlan();
+    expect(held).toBe(true);
+    expect(s().phase).toBe('none');
+    expect(holdsBeforeCut()).toBe(false);
+  }, 300_000);
+});
+
+it('cutting again that is stopped or fails keeps what could be redone, with its parts', async () => {
+  const [one] = await cutBall();
+  const files = async (): Promise<string[]> => Promise.all(s().now.parts.map(async (p) => `${p.key} ${await inFile(p.key)}`));
+  reopenPlan();
+  await wider(one!);
+  await recutPlan();
+  const again = looks(), saved = await files();
+  undoModel();
+  const was = looks();
+  expect(again).not.toEqual(was);
+  for (const how of ['stop', 'fail']) {
+    reopenPlan();
+    await wider(one!, 0.6);
+    let cuts = 0;
+    instead.cutOut = async (own, ...a) => { cuts++; const r = await own(...a); if (how === 'stop') { stopSplitting(); return r; } throw new Error('Array buffer allocation failed'); };
+    await recutPlan();
+    instead = {};
+    expect(cuts, how).toBeGreaterThan(0);
+    expect(looks(), how).toEqual(was);
+    expect(s().future, how).toHaveLength(1);
+    await agrees();
+    redoModel();
+    expect(looks(), how).toEqual(again);
+    expect((await files()).join() === saved.join(), `${how}: what is made again is saved as it was`).toBe(true);
+    undoModel();
+  }
+}, 300_000);
+
 describe('a model that is put away or opened again', () => {
+  it('has the numbers and colours it had, also after Undo and Redo', async () => {
+    vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
+    await cutBall();
+    // One without a name is called by its number.
+    renamePart(s().now.parts.find((p) => s().names[p.key]?.startsWith('Knob'))!.key, '');
+    const tell = (): string[] => { const tints = partTints(s().now.parts); return s().now.parts.map((p) => `${p.key} ${partNamed(s(), p)} ${p.number} ${tints.get(p.key)}`); };
+    const steps = (): string[][] => { const all = [tell()]; while (s().past.length) { undoModel(); all.push(tell()); } while (s().future.length) redoModel(); return all; };
+    const was = steps();
+    await vi.waitFor(() => expect(s().keeping).toBe(false));
+    const recipe = stored.at(-1)!;
+    vi.spyOn(modelLibrary, 'open').mockResolvedValue({ data: ballObj(), fileName: 'ball.obj', card: { name: 'ball' }, recipe } as never);
+    made.desk = jobs();
+    await openKeptModel('ball');
+    expect(s()).toMatchObject({ busy: null, problem: null });
+    expect(tell()).toEqual(was[0]);
+    expect(steps()).toEqual(was);
+    expect(tell()).toEqual(was[0]);
+  }, 300_000);
+
   it('closed before its file was written, it is stored with the parts it had, not with some that are half cut', async () => {
     let written!: (id: string) => void;
     vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });

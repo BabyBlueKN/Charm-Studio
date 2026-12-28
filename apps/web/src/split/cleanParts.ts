@@ -49,7 +49,8 @@ useModel.subscribe((s, was) => {
   clearTimeout(soon);
   if (s.phase !== 'open') { turn++; ended(); if (useClean.getState().of || useClean.getState().made) useClean.setState({ made: null, about: null, of: null, failed: false }); return; }
   const { made } = useClean.getState();
-  if (s.now !== was.now || !colourAsk(s.tidyColours, s.now.parts.map((p) => p.key))) drop();
+  // A cut has the worker to itself; what was under way is asked for again once it is through, or was stopped.
+  if (s.now !== was.now || (s.splitting && !was.splitting) || !colourAsk(s.tidyColours, s.now.parts.map((p) => p.key))) drop();
   if (s.busy || s.splitting || s.now.parts.length < 2 || (made && made.now === s.now && made.joined === s.joined && made.tidy === s.tidyColours)) return;
   // A choice shows at once; after a cut the picture of the cut itself comes first.
   soon = window.setTimeout(look, s.tidyColours !== was.tidyColours ? 0 : 150);

@@ -121,6 +121,26 @@ it('lets go of parts that are no longer in view, and cleans the new ones', async
   await later();
   expect([stops, useClean.getState().working, asked.at(-1)!.keys, shapes()]).toMatchObject([1, false, ['0.1', '0.2.1', '0.2.2'], { '0.1': {} }]);
 });
+it('while a plan is cut it lets the worker go, changes and undoes nothing, and starts again once that was stopped', async () => {
+  slow = true;
+  useModel.setState({ now: { ...now().now } });
+  await later();
+  const was = now(), before = asked.length;
+  useModel.setState({ busy: 'Cutting…', splitting: 'on' });
+  expect(stops).toBe(1);
+  await later();
+  setCleanColours(false);
+  setOneColour('0.1', true);
+  cleanPlace(spot(1, 5));
+  // Some parts are cut already: they are not cleaned on the way.
+  useModel.setState({ now: { ...was.now, parts: [part('0.1'), part('0.2.1'), part('0.2.2')] } });
+  await later();
+  expect([asked.length, now().tidyColours === was.tidyColours, now().past, usualTidy().on, useClean.getState().working]).toEqual([before, true, [], true, false]);
+  [slow, stops] = [false, 0];
+  useModel.setState({ now: was.now, busy: null, splitting: null });
+  await later();
+  expect([asked.length, shapes()]).toMatchObject([before + 1, { '0.1': {} }]);
+});
 it('gives the choice on to the pieces of a part, and takes it back from one of them alone', () => {
   const t = { on: true, one: ['0.1'] }, keys = ['0.1.1', '0.1.2', '0.10'];
   expect(keys.map((k) => inOneColour(t, k))).toEqual([true, true, false]);
