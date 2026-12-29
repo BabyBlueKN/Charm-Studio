@@ -1,4 +1,5 @@
 /** The plate that is chosen, in 3D. Uses the view of the 3D Splitter as it is: it only draws. */
+import { InsidePanel } from '../ui/LookInside';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PartsView, type PartItem } from '@charm-studio/render';
 import type { Vec3 } from '@charm-studio/core';
@@ -83,6 +84,7 @@ export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost
       <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`), ...posts.map((p) => `thin post beside ${p.name}`), ...feet.map((p) => `support and foot of ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length} data-posts={posts.length} data-feet={feet.length} data-seen={marked ? parts.find((p) => p.id === marked.part)!.name : undefined}>
         {lost && <p className="print-note">This browser shows no 3D here. Saving works all the same.</p>}
       </div>
+      {!lost && parts.length > 0 && <InsidePanel view={view} />}
       {purge && pieces.length > 0 && <PurgeCard pieces={pieces} room={shown} host={purge} />}
     </>
   );

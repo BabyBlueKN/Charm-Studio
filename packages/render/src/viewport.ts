@@ -1,4 +1,5 @@
 import { decorateSpool, type SpoolPattern } from './spool';
+import { LookInside } from './lookInside';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
@@ -375,7 +376,7 @@ export class Viewport {
   constructor(private readonly container: HTMLElement) {
     // No preserveDrawingBuffer: it forces a full framebuffer copy per frame. screenshot()
     // renders synchronously right before reading pixels, so it does not need it.
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ stencil: true, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = PHOTO_TONE;
@@ -494,7 +495,9 @@ export class Viewport {
           if (this.lastFrame) this.adaptPixelRatio();
           this.needsRender = false;
           this.scaleAxisArrows();
-          this.renderer.render(this.scene, this.camera);
+          this.inside.draw(this.renderer, this.scene, this.camera, () => [...this.entries.values()]
+            .filter((e) => e.group.visible)
+            .map(({ mesh, item }) => ({ meshes: [mesh], colour: item.color })));
           this.updateLabels();
           record();
         } else this.lastFrame = 0;
@@ -2165,7 +2168,10 @@ export class Viewport {
     return this.renderer.domElement.toDataURL('image/png');
   }
 
+  readonly inside = new LookInside(() => this.requestRender());
+
   dispose(): void {
+    this.inside.dispose();
     this.disposed = true;
     this.resizeObserver.disconnect();
     this.setPieceTint('chosen', null);

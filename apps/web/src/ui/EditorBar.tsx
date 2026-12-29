@@ -19,6 +19,7 @@ import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton, type MenuEntries } from './ContextMenu';
+import { InsideMenu, useInside } from './LookInside';
 import { Gear, ThemeSwitch, ViewSwitch } from './Toolbar';
 import { createEntries } from './partMenus';
 import { ViewTools } from './ToolPanel';
@@ -81,8 +82,10 @@ function useCookieSteps(): ReturnType<typeof useSteps> {
 /** `cookie`: the design is a cookie. Everything stands where it does for a 3D model, and the main button opens the one page that saves a cookie. */
 export function EditorBar({ cookie = false }: { cookie?: boolean }) {
   const { tip } = useKeyLabels(), model = useModelShown();
+  // View comes once a model is shown: the bar then has to fit anew.
+  const inside = useInside((s) => s.ready);
   const steps3d = useSteps(), stepsCookie = useCookieSteps(), steps = cookie ? stepsCookie : steps3d, empty = useApp((s) => s.project.rootIds.length === 0);
-  const exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, 'editor');
+  const exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, `editor ${!!model && inside}`);
   // One word for both kinds in one tab, the plain one (docs/design/FRIENDLY_UI.md).
   const joined = useJoined(), main = joined ? 'Save for printing' : 'Export';
   const kept = joined ? 'Kept on this computer by itself. For files, press Save for printing' : 'Kept on this computer by itself. To save files for printing, press Export', save = model ? kept : tip('Save the project as a file', 'save');
@@ -109,6 +112,8 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
         <Btn title={steps.redo.title} onClick={steps.redo.run} disabled={!steps.redo.can} testId="redo"><Redo2 /></Btn>
       </div>
       <div className="tb-spacer" />
+      {/* In Edit it is with the other view tools. */}
+      {model && <InsideMenu />}
       {cookie
         ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{main}</span></button>
         : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Export: save files for printing'} menu={main} className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>{main}</span></>} testId="export-menu" entries={exports} />}

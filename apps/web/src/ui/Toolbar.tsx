@@ -17,6 +17,7 @@ import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../sta
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
+import { InsideMenu, useInside } from './LookInside';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { EditorBar } from './EditorBar';
@@ -127,11 +128,14 @@ function PrintToolbar() {
   const print = useAppTab() === 'print';
   const { tip } = useKeyLabels();
   const canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
-  const [ref, step] = useFit<HTMLElement>(6, 'print');
+  // View comes once a model is on the plate: the bar then has to fit anew.
+  const inside = useInside((s) => s.ready);
+  const [ref, step] = useFit<HTMLElement>(6, `print ${print && inside}`);
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
       <AppTabs />
+      {print && <InsideMenu />}
       {print && <div className="tb-group">
         <Btn title={tip('Undo the last change', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
         <Btn title={tip('Redo it', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>

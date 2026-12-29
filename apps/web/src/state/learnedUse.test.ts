@@ -1,11 +1,12 @@
 /** What other parts of the app ask of learning and tell it (W-72): made-up models and prints only. */
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { joinShared, LearningRecord, noShared, type Decision, type Shared } from '@charm-studio/learning';
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const { decisionsKept, forget, learnedAnswer, LINE_SMOOTH, photoKey, setLearning, startValue, takeLearned } = await import('./learning');
-const { answerPrint, askAbout, backToUsual, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
+const { answerPrint, askAbout, backToUsual, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, takeBack, usePrintAsk, wordCode } = await import('./learnedUse');
 const { entryWords, fromWords, usedLines } = await import('./learnedLines');
 
 beforeEach(() => { setLearning(true); forget(); kept.clear(); stopAsking(); localStorage.removeItem('charm-studio:hold-usual'); });
@@ -40,6 +41,11 @@ describe('how a print came out', () => {
     expect(material('c', ['Bambu PLA Basic', 'Bambu PETG HF'])).toBe('bambu-pla-basic');
     // Two materials of parts, and no contact known: it is left out as before.
     expect(material('other', ['Bambu PLA Basic', 'Bambu PETG HF'])).toBeUndefined();
+  });
+  it('every filament of Bambu Lab has a code of its own, also PLA Tough and PLA Tough+', () => {
+    const file = JSON.parse(readFileSync(new URL('../../../../packages/catalog/data/bambu.json', import.meta.url), 'utf8')) as { filaments: { name: string }[] }, names = new Set(file.filaments.map((f) => f.name));
+    expect(names).toContain('Bambu PLA Tough+');
+    expect(new Set([...names].map(wordCode)).size).toBe(names.size);
   });
   it('without what the Print tab knows the answer is kept and moves nothing', () => {
     askAbout({ id: 'x', name: 'Secret Name', materials: [], at: 1 });

@@ -59,7 +59,7 @@ export interface SheetItem { id: string; /** Its number, when there are several 
 /** `filamentOf`: the filament of each colour, from 1. */
 export type SheetJob = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'arrange'> & { items: readonly SheetItem[]; filamentOf: Readonly<Record<string, number>>; /** No support from the slicer. */ bare?: boolean; /** How single parts print, by their ids. */ hows?: Readonly<Record<string, PartHow>> } & Pick<RunsAsk, 'arrange' | 'other' | 'fine' | 'sent'>;
 /** One file: which items are in it, for which printer and nozzle, and how they lie. */
-export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; clashes: Clash[] }
+export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; /** What each of its plates takes. */ each?: { seconds: number; grams: number }[]; clashes: Clash[] }
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
@@ -116,7 +116,7 @@ function withBeside(p: LookPart): LookPart {
 function lookOf(job: Laid, r: FigureResult): FigureLook {
   if (!r.ok) return { ok: false, issues: r.issues };
   const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ ...p, positions: r.places![i]!.spin ? Float32Array.from(spunPoints(p.positions, r.places![i]!.spin!)) : p.positions })).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
-  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }) };
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }) };
 }
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
 async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
@@ -294,7 +294,7 @@ const api = {
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {
     const { runs, cost, way, parts } = await sheetRuns(job, brief ? 'cost' : 'look');
-    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
+    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, ...(r.result.ok && r.result.estimate && { each: r.result.estimate.map(({ seconds, grams }) => ({ seconds, grams })) }), clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
     return Comlink.transfer({ runs: looks, cost, way }, looks.flatMap((l) => buffersOf(l.look)));
   },
   /** A file for each printer and nozzle. */

@@ -128,6 +128,59 @@ test('a part is moved by dragging its name to another plate, and on the plate it
   await ready(page);
 });
 
+test('all plates beside each other: what each takes, and a part goes to another by mouse and by keys', async ({ page }) => {
+  test.setTimeout(400_000);
+  const errors: string[] = [], cards = id(page, 'all-plate'), on = (name: string) => cards.filter({ has: page.locator(`.plate-part[aria-label^="${name}"]`) }), part = (name: string) => page.locator(`.plate-part[aria-label^="${name}"]`);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page, process.env.PRINT_THEME ?? 'light');
+  await id(page, 'sheet-input').setInputFiles([...FILES, TABLE]);
+  await expect(id(page, 'sheet-file')).toHaveCount(4, { timeout: 60_000 });
+  await ready(page);
+  await id(page, 'view-all').click();
+  await expect(cards).toHaveCount(1);
+  await expect(page.locator('.plate-part')).toHaveCount(4);
+  await expect(id(page, 'all-plate-takes')).toHaveText(/^≈ .*(min|h), \d+ g$/);
+  await expect(cards.locator('.print-dots i')).toHaveCount(3);
+  const before = await id(page, 'all-plate-takes').innerText();
+
+  // With the mouse, to a plate that is not there yet.
+  await part('Blue box').dragTo(id(page, 'all-plate-new'));
+  await expect(cards).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(1);
+  await expect(on('Blue box').locator('.print-dots i')).toHaveCount(1);
+  await expect(on('Red box').locator('.plate-part')).toHaveCount(3);
+  expect(await on('Red box').getByTestId('all-plate-takes').innerText()).not.toBe(before);
+  // And from one picture to the other.
+  await part('Plain block').dragTo(on('Blue box'));
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await settle(page);
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await shot(page, 'all-plates');
+
+  // The arrow keys do the same, and stay with the part: back to where it was before, and here again.
+  const first = (await on('Red table').getByTestId('all-plate-open').innerText()) === 'Plate 1', there = first ? 'ArrowLeft' : 'ArrowRight', back = first ? 'ArrowRight' : 'ArrowLeft';
+  await part('Plain block').focus();
+  await page.keyboard.press(there);
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(1, { timeout: 60_000 });
+  await ready(page);
+  await expect(part('Plain block')).toBeFocused();
+  await page.keyboard.press(back);
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  // Enter chooses it in the list; its plate's name shows that plate alone.
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Plain block').getByTestId('sheet-more')).toBeVisible();
+  await expect(part('Plain block')).toHaveAttribute('aria-pressed', 'true');
+  await on('Blue box').getByTestId('all-plate-open').click();
+  await expect(id(page, 'all-plates')).toHaveCount(0);
+  await expect(plates(page)).toHaveCount(2);
+  await expect(page.locator('.plate-list button.on')).toHaveAttribute('title', /Blue box/);
+  await expect(id(page, 'plate-takes')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
 test('each way to arrange says what it takes before it is taken, one Undo goes back, and a second printer takes its share', async ({ page }) => {
   test.setTimeout(400_000);
   const errors: string[] = [], way = (name: string): Locator => id(page, `arrange-${name}`), known = () => expect(id(page, 'arrange-ways')).toHaveAttribute('data-known', 'true', { timeout: 120_000 });
@@ -321,8 +374,48 @@ test('support is painted at the part, single parts print their own way, and it i
   expect(errors).toEqual([]);
 });
 
-/** 40 mm high on a point, and as wide as 24 mm at its top. In this kind of file y is up. */
-const TIP = { name: 'Red tip.obj', mimeType: 'application/octet-stream', buffer: Buffer.from([...CORNERS.map((i) => { const top = !!(i & 4), w = top ? 12 : 0.4; return `v ${i & 1 ? w : -w} ${top ? 40 : 0} ${i & 2 ? -w : w} 0.9 0.1 0.1`; }), ...FACES.map((f) => `f ${f.join(' ')}`)].join('\n')) };
+/** So high on a point, and as wide as 24 mm at its top. In this kind of file y is up. */
+const tip = (name: string, high: number) => ({ name: `${name}.obj`, mimeType: 'application/octet-stream', buffer: Buffer.from([...CORNERS.map((i) => { const top = !!(i & 4), w = top ? 12 : 0.4; return `v ${i & 1 ? w : -w} ${top ? high : 0} ${i & 2 ? -w : w} 0.9 0.1 0.1`; }), ...FACES.map((f) => `f ${f.join(' ')}`)].join('\n')) }), TIP = tip('Red tip', 40);
+test('of four parts on tips the worst two are named, and the others are folded away', async ({ page }) => {
+  test.setTimeout(300_000);
+  // On a narrow window too, this is about the page of a computer.
+  await page.addInitScript(() => localStorage.setItem('charm-studio:computer-layout', 'yes'));
+  await open(page);
+  const names = ['Short tip', 'Tall tip', 'Low tip', 'Middle tip'];
+  await id(page, 'sheet-input').setInputFiles([34, 70, 30, 52].map((high, i) => tip(names[i]!, high)));
+  await expect(id(page, 'sheet-file')).toHaveCount(4, { timeout: 60_000 });
+  await ready(page);
+  for (const name of names) {
+    await row(page, name).getByTestId('sheet-name').click();
+    await id(page, 'sheet-flat').click();
+    await expect(id(page, 'sheet-flat')).not.toBeChecked();
+  }
+  const warning = id(page, 'stand-warning'), also = id(page, 'also-slim');
+  await expect(also.locator('summary')).toHaveText('Also slim: 2 more', { timeout: 60_000 });
+  await ready(page);
+  await expect(warning).toContainText('Tall tip stands on a tip, 70 mm tall.');
+  await expect(id(page, 'stand-next')).toHaveText('Next of 2');
+  await id(page, 'stand-next').click();
+  await expect(warning).toContainText('Middle tip');
+  await also.locator('summary').click();
+  await expect(also.locator('li')).toHaveCount(2);
+  await expect(also.locator('li').first()).toContainText('Short tip');
+  for (const colorScheme of ['light', 'dark'] as const) for (const width of [1280, 390]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, colorScheme);
+    await page.setViewportSize({ width, height: 800 });
+    await also.scrollIntoViewIfNeeded();
+    await settle(page);
+    // Of what can be reached only the new rows: the page of a computer on a phone has its own faults.
+    expect([...await axe(page), ...(await reach(page)).filter((f) => /stand-|also-/.test(f.what))].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+    await shot(page, `also-${colorScheme}-${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // One of the others opened: it can be turned as well.
+  await also.locator('li').first().getByTestId('also-open').click();
+  await expect(warning).toContainText('Short tip');
+  await id(page, 'stand-turn').click();
+  await expect(also.locator('summary')).toHaveText('Also slim: 1 more', { timeout: 60_000 });
+});
 test('a part on a tip is named before it is saved, turned by one press, and gets no support by itself', async ({ page }) => {
   test.setTimeout(300_000);
   const errors: string[] = [], got: Download[] = [];

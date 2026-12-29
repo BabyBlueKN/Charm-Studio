@@ -2,6 +2,7 @@
  * The 3D view of a split model: its parts in their own colours, the plane about to cut, the places it goes through, and the
  * parts moved apart. Separate from `Viewport`, which shows the exact solids of a design. It only draws: it never changes a part.
  */
+import { LookInside } from './lookInside';
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -239,7 +240,7 @@ export class PartsView implements TurnedView {
   private placeList: readonly PlaceItem[] = [];
 
   constructor(private readonly host: HTMLElement, private readonly events: PartsViewEvents) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ stencil: true, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const canvas = this.renderer.domElement;
     canvas.className = 'parts-canvas';
@@ -1059,7 +1060,10 @@ export class PartsView implements TurnedView {
     return { geometries, textures, parts: this.shown.size };
   }
 
+  readonly inside = new LookInside(() => this.draw());
+
   dispose(): void {
+    this.inside.dispose();
     this.gone = true;
     this.setTags([]);
     this.sizes.drop();
@@ -1312,7 +1316,10 @@ export class PartsView implements TurnedView {
     this.sizes.fit(this.camera, this.host.clientHeight);
     // Not on small pictures, and not round a part that is seen through: there it would show from behind.
     this.rim.fit(!this.away && this.see.level === 1, this.host.clientWidth, this.host.clientHeight);
-    this.renderer.render(this.scene, this.camera);
+    if (this.away) this.renderer.render(this.scene, this.camera);
+    else this.inside.draw(this.renderer, this.scene, this.camera, () => [...this.shown.values()]
+      .filter((s) => s.group.visible)
+      .map(({ skin, cut }) => ({ meshes: cut.geometry.index?.count ? [skin, cut] : [skin], colour: cut.material.color })));
     if (this.tags.length) this.placeTags();
     this.tellTurned();
   }
