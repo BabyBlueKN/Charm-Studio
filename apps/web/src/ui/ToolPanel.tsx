@@ -134,7 +134,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
           <MenuButton className="rb-btn" title={`Picture quality: ${mode.label}`} menu="Picture quality" testId="render-mode" label={<><mode.icon /><span>Quality</span></>}
             entries={() => RENDER_MODES.map((m) => ({ label: m.label, hint: m.hint, icon: m.icon, checked: renderMode === m.mode, testId: `render-${m.mode}`, run: run(() => A.setRenderMode(m.mode)) }))} />
           <Tool icon={<SlidersHorizontal />} word="Details" title="What the view shows: sizes, grid, arrows" on={detailOpen} testId="detail-level" onClick={run(() => useApp.setState((s) => ({ detailOpen: !s.detailOpen })))} />
-          <LayoutMenu />
+          <LayoutMenu done={done} />
         </>
       );
     }

@@ -2,7 +2,7 @@
 import type { Hold, Risk } from '@charm-studio/bambu3mf';
 
 /** `part`: its id on the plates that are drawn. */
-export interface ShakyPart { key: string; part: string; name: string; risk: Risk }
+export interface ShakyPart { key: string; part: string; name: string; risk: Risk; /** What became of a part like it in a print of this person, in words. */ before?: string | null | undefined }
 /** One that a brim and a joined foot would hold is named by "Will it hold on the plate?" (HoldCheck.tsx) already, where that has something against it. */
 export const holdSaysIt = (risk: Risk, hold: Pick<Hold, 'fine'> | undefined): boolean => !!risk.footHelps && !!hold && !hold.fine;
 /** Save asks first only where parts like it have failed in print: on a tip, or with a thin neck. Too many questions are not read (lead, 2026-12-29). */

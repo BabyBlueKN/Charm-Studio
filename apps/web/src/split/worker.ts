@@ -36,7 +36,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
-import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
+import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, liesOnEdge, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin } from '@charm-studio/mesh';
@@ -1964,7 +1964,7 @@ const api = {
   /** The closed line of a seam that is dragged: beside the points that were moved it goes along the grooves and the borders of colours near it. */
   async followed(key: string, dots: Vec3[], moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
     const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }, { skin, marks } = await edgesOf(key), even = seamThrough(skin, dots, true, sizes, threadsOf(skin));
-    const seam = !even.closed || !moved.includes('yes') ? even : closedSeam(followedLine(even.points, dots, moved, (through) => snapLine(skin, marks, through, false, splitterDefaults.snap, legsOf(skin, marks, through)).points, (p) => placeOnSkin(skin, p).at, splitterDefaults.seamDrag.easeMm), sizes);
+    const seam = !even.closed || !moved.includes('yes') ? even : closedSeam(followedLine(even.points, dots, moved, (...leg) => { const { points } = snapLine(skin, marks, leg, false, splitterDefaults.snap, legsOf(skin, marks, leg)); return { points, on: points.map((q) => liesOnEdge(skin, marks, q, splitterDefaults.snap)) }; }, (p) => placeOnSkin(skin, p).at, splitterDefaults.seamDrag.easeMm, splitterDefaults.seamDrag.asideMm), sizes);
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */

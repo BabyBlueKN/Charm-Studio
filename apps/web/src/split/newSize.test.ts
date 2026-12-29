@@ -175,6 +175,17 @@ it('what a group was made of goes with the figure too, and how many parts there 
   expect([now.levels, now.unsplit!.levels, now.byShape]).toEqual([undefined, undefined, true]);
 });
 
+it('a straight cut whose seam was moved goes with the figure in the plan as it does among the steps', () => {
+  const at = [{ centre: [1, 2, 3], areaMm2: 5, reachMm: 4 }], line = [[1, 0, 3], [0, 1, 4], [-1, 0, 3]], plane = { normal: [0, 0, 1], point: [0, 0, 3] };
+  const item = (bent: object): PlanItem => planAt({ part: '0', items: [{ id: 'p1', name: 'Arm', object: '', kind: 'colour', supportSavedMm3: 0, on: true, connector: 'peg', bent }] } as unknown as PlanState, 2).items[0]!;
+  const step = stepAt({ part: '0', plane, at, bend: { line } } as never, 2) as unknown as { plane: object; at: object; bend: { line: object } };
+  expect(item({ plane, at, line }).bent).toEqual({ plane: step.plane, at: step.at, line: step.bend.line });
+  expect(step).toMatchObject({ plane: { point: [0, 0, 6] }, at: [{ centre: [2, 4, 6], areaMm2: 20, reachMm: 8 }], bend: { line: [[2, 0, 6], [0, 2, 8], [-2, 0, 6]] } });
+  // All its places, and not yet known which: both stay what they are.
+  expect(item({ plane, at: null }).bent).toEqual({ plane: step.plane, at: null });
+  expect(item({ plane }).bent).toEqual({ plane: step.plane });
+});
+
 it('keeps connectors set by hand within what can be stored, and names their joints', () => {
   const pegs: PegChoice = { on: true, gapMm: 0.15, joints: { '0.1|0.2': { mode: 'pin', count: 2, betweenMm: 70, at: [-150, 10] }, '0.1|0.3': { mode: 'on', widthMm: 6 } } };
   const two = pegsAt(pegs, 2).joints!;

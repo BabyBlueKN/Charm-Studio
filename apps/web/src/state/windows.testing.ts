@@ -61,6 +61,7 @@ export function boxMesh(at: number[][], size: number): { positions: Float32Array
 const load = async () => ({
   model: await import('../split/model'), shared: await import('./sharedModel'), app: await import('./app'), tabs: await import('./tabs'), designs: await import('./designs'), ui: await import('./uiMode'),
   doc: await import('@charm-studio/document'), bar: await import('../ui/AppTabs'),
+  undo: await import('./oneUndo'),
   outstanding: (await import('./outstanding')).outstanding,
   hand: { ...(await import('../split/sculpt')), ...(await import('../split/rebuilt')), ...(await import('../split/kept')) },
   paint: { ...(await import('../split/paintPart')), ...(await import('../split/byHand')), ...(await import('../split/inkChoice')) },

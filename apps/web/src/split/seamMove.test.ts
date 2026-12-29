@@ -38,19 +38,25 @@ it('shows the line through the dragged point at once, and the rest as it was', (
   expect(off(at(90, 20, 2), now)).toBeLessThan(1.5);
   for (let d = 185; d < 415; d += 5) expect(off(cut[d % 360]!, now)).toBeLessThan(1e-9);
 });
-it('takes the line beside a moved point to the edge near it, from the seam as it was without a step, and leaves the rest', () => {
-  // An edge 2 mm above the seam all round; `snapped` finds it wherever it is asked for.
-  const even = Array.from({ length: 360 }, (_, d) => at(d)), asked: number[] = [];
-  const snapped = (through: Vec3[]): Vec3[] => { asked.push(through.length); return Array.from({ length: 121 }, (_, i) => at(60 + i, 20, 2)); };
-  const moved = dots.map((_, i) => (i === 2 ? 'yes' as const : 'no' as const)), out = followedLine(even, dragged, moved, snapped, (p) => p, 4);
-  expect(asked).toEqual([3]);
-  for (let d = 90; d < 150; d += 5) expect(off(at(d, 20, 2), out), `${d}`).toBeLessThan(0.01);
+it('goes along the edge a moved point lies on as far as that goes on, and leaves the rest', () => {
+  // The point was moved up by 2 mm, onto an edge that runs level from 90 to 150 degrees; towards 60 degrees a faint groove lies 3 mm lower.
+  const rise = (d: number): number => (d > 60 && d < 180 ? 2 * Math.sin(((d - 60) * Math.PI) / 120) ** 4 : 0), even = Array.from({ length: 360 }, (_, d) => at(d, 20, rise(d))), put = dots.map((p, i) => (i === 2 ? at(120, 20, 2) : p)), asked: number[] = [];
+  const legs = (level: (d: number) => number, on: (d: number) => boolean) => (from: Vec3, to: Vec3): { points: Vec3[]; on: boolean[] } => { const deg = (p: Vec3): number => Math.round((Math.atan2(p[1], p[0]) * 180) / Math.PI + 360) % 360, a = deg(from), b = deg(to), all = Array.from({ length: b - a + 1 }, (_, k) => a + k); asked.push(a); return { points: all.map((d) => at(d, 20, level(d))), on: all.map(on) }; };
+  const edge = legs((d) => (d < 90 ? -1 + (d - 60) / 10 : 2), (d) => (d >= 90 && d <= 150) || d < 75), moved = put.map((_, i) => (i === 2 ? 'yes' as const : 'no' as const)), out = followedLine(even, put, moved, edge, (p) => p, 4, 2.5);
+  expect(asked).toEqual([60, 120]);
+  for (let d = 103; d < 138; d += 5) expect(off(at(d, 20, 2), out), `${d}`).toBeLessThan(0.01);
+  for (const d of [62, 66, 70, 80, 86, 155, 165, 175]) expect(off(even[d]!, out), `${d}`).toBeLessThan(0.2);
   for (let d = 185; d < 415; d += 5) expect(off(at(d), out), `${d}`).toBeLessThan(0.01);
-  expect(off(dots[1]!, out)).toBeLessThan(0.01);
+  for (const p of put) expect(off(p, out)).toBeLessThan(1e-9);
   out.forEach((p, i) => { const q = out[(i + 1) % out.length]!; expect(Math.hypot(...p.map((v, k) => v - q[k]!)), `${i}`).toBeLessThan(0.8); });
-  // Put there with Alt held: the even line.
-  expect(followedLine(even, dragged, dots.map((_, i) => (i === 2 ? 'free' as const : 'no' as const)), snapped, (p) => p, 4)).toEqual(even);
-  expect(asked).toEqual([3]);
+  // Put a little beside the edge, or where no edge is: through the point as it was put.
+  const beside = put.map((p, i) => (i === 2 ? at(120, 20, 1.5) : p)), low = even.map((p): Vec3 => [p[0], p[1], 0.75 * p[2]]);
+  expect(off(beside[2]!, followedLine(low, beside, moved, edge, (p) => p, 4, 2.5))).toBeLessThan(1e-9);
+  expect(followedLine(even, put, moved, legs(() => 5, () => false), (p) => p, 4, 2.5).every((p) => off(p, even) < 0.05)).toBe(true);
+  // Put there with Alt held: the even line, and nothing is looked for.
+  asked.length = 0;
+  expect(followedLine(even, put, put.map((_, i) => (i === 2 ? 'free' as const : 'no' as const)), edge, (p) => p, 4, 2.5)).toEqual(even);
+  expect(asked).toEqual([]);
 });
 it('keeps a straight cut on its plane but beside the moved point, and a second move keeps the first', () => {
   // The even line strays 0.3 mm from the plane; the moved stretch rises to 4 mm.
