@@ -8,6 +8,8 @@ export { fineStampProblem, stampsOf } from './fineStampRules';
 export * from './handles';
 export * from './figure';
 export * from './purge';
+export { colourPlates, joinedColour, spunPoints, type ColourPart, type ColourPlate, type ColourRules } from './byColour';
+export { type Clash, type Stay } from './stay';
 export { meshVolume, pieceForm, type PieceForm, type PieceShape, type PieceShapeRules } from './pieceShape';
 export { postSize, thinPost, type PostRules, type ThinPost } from './post';
 export { type PlateEstimate } from './estimate';

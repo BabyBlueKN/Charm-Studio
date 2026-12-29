@@ -83,7 +83,7 @@ describe('ours for all parts, and small ones', () => {
   const dome = { dome: true, worth: true, words: '', down: [0, 0, -1], lay, support: held, shows: { levelMm2: 0, marksMm2: 0 }, usual: { levelMm2: 0, marksMm2: 0 } };
   /** 0.1 is 10 mm on all sides, 0.2 is 40 mm; what was worked out for them is given. */
   const known = (more: object, found: object): void => {
-    const parts = [part('0.1'), { ...part('0.2'), max: big }], of = { ...now().now, parts }, up = { now: of, joined: null, parts: {}, twins: [] };
+    const parts = [part('0.1'), { ...part('0.2'), max: big }], of = { ...now().now, parts }, up = { now: of, joined: null, flat: false, parts: {}, twins: [] };
     useModel.setState({ now: of, past: [], lay: { on: true, stay: [], ...more }, ways: up as never, holds: { ways: up, parts: { '0.1': found, '0.2': found } } as never });
   };
   const got = () => ['0.1', '0.2'].map((k) => !!(tiltNow(now(), k) ?? steadyNow(now(), k)));
