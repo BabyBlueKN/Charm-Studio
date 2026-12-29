@@ -237,7 +237,7 @@ function CheckCut() {
         <>
           <p className="tool-line" role="status" data-testid="tool-edge">{kind === 'click' && (picked?.areas.length ?? 0) > 1 ? 'The colored places come off, cut along their whole edge. Those that touch become one piece.' : 'The colored area comes off as one piece, cut along its whole edge.'}</p>
           <label className="check"><input type="checkbox" checked={area.hold} disabled={busy} data-testid="tool-edge-hold" onChange={(e) => holdArea(e.target.checked)} /> Add a connector where it fits</label>
-          <p className="hint">This cut takes one to three minutes on a large model.</p>
+          <p className="hint">On a detailed model this can take ten minutes or more. You can stop it at any time.</p>
         </>
       )}
       {cut && join && (

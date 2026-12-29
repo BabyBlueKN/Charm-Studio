@@ -169,8 +169,9 @@ describe('a model painted by a picture finer than its triangles', () => {
     // The pattern goes over every triangle of the sole.
     for (let t = 0; t < q.mixed.length; t++) { const m = middle(body, t); if (off(m) < 6 && !claw(m)) q.mixed[t] = 1; }
     /** Skin in the pale of the claw that is neither claw nor right beside it, mm2. */
-    const pale = (sizes: typeof A): number => { const { thin, ...rest } = sizes, { mesh } = colourLines(body, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: thin ? sizes : rest })!; expect(checkMesh(engine, mesh).ready).toBe(true); expect(astray(mesh, body)).toBe(0); return [...mesh.source.keys()].filter((t) => { const m = middle(mesh, t); return mesh.source[t]! < 0 && !claw(m, 0.4) && shown(mesh, q, foot, t)[2] > 170; }).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0); };
-    const before = pale({ ...A, thin: undefined } as unknown as typeof A), now = pale(A);
+    const pale = (sizes: typeof A, lines: Parameters<typeof colourLines>[4] = D): number => { const { thin, ...rest } = sizes, { mesh } = colourLines(body, q.rgb, q.mixed, MOST, lines, { picture: q.picture, sizes: thin ? sizes : rest })!; expect(checkMesh(engine, mesh).ready).toBe(true); expect(astray(mesh, body)).toBe(0); return [...mesh.source.keys()].filter((t) => { const m = middle(mesh, t); return mesh.source[t]! < 0 && !claw(m, 0.4) && shown(mesh, q, foot, t)[2] > 170; }).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0); };
+    // A step from before has neither the sizes for thin bits nor those for grooves.
+    const { grooves: _, softMm: __, hueOff: ___, ...lines } = D, before = pale({ ...A, thin: undefined } as unknown as typeof A, lines), now = pale(A);
     expect(before).toBeGreaterThan(1);
     expect(now).toBeLessThan(0.3 * before);
   });

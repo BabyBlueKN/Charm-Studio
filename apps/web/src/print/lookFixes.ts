@@ -5,8 +5,8 @@ import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printO
 import { requiresGeometryOnly, runPrinting } from '../printing/printing';
 import type { ShownPlate } from '../printing/shownLayers';
 import { setInks, useInks } from '../split/inkChoice';
-import { ownWay } from '../split/holdWords';
-import { chooseHold, costNow, holdsNow, liesOtherwise, noSupportNow, setPartWay, standsNow, tiltNow, useModel } from '../split/model';
+import { HARD_TO_CLEAN, tooSmallForOurs } from '../split/holdWords';
+import { chooseHold, costNow, liesOtherwise, noSupportNow, oursFor, setPartWay, standsNow, useModel } from '../split/model';
 import { chooseOrder, useOrder } from '../split/plates';
 import { changeOwn } from '../printing/ownPrint';
 import { docStore, useApp } from '../state/app';
@@ -43,13 +43,10 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
     if (row.kind === 'ring') return key ? { label: 'Add a joined foot', run: () => changeOwn(subject, key, 'joined_foot', '1') } : null;
     if (!part) return null;
     if (STAND.has(row.kind)) {
-      const h = model.lay.props ? null : standsNow(model, part.key), label = h && { turn: 'Turn it so that it stands', brim: 'Add a brim', prop: 'Hold it with props', own: null, nothing: null, none: null }[h.what];
-      return label ? { label, run: () => chooseHold({ on: true, props: true }) } : null;
-    }
-    if (row.kind === 'skin') {
-      const known = holdsNow(model)[part.key], way = !tiltNow(model, part.key) && known ? ownWay(known) : false, made = way === 'brace' ? known?.brace : way === true ? known?.tilt : undefined;
-      // Only where it was worked out that ours marks less.
-      return way && made?.worth && made.shows.marksMm2 < 0.9 * made.usual.marksMm2 ? { label: 'Use our own support', run: () => chooseHold({ on: true, tilt: { [part.key]: way } }) } : null;
+      const { props } = model.lay, h = oursFor(model, part.key) ? null : standsNow(model, part.key), label = h && { turn: 'Turn it so that it stands', brim: 'Add a brim', prop: 'Hold it with props', own: null, nothing: null, none: null }[h.what];
+      // Props are ours, and never for a small part.
+      if (h?.what === 'prop') return tooSmallForOurs(part) ? null : { label: label!, run: () => chooseHold({ on: true, props: 'large' }), note: HARD_TO_CLEAN };
+      return label && !props ? { label, run: () => chooseHold({ on: true, props: 'steady' }) } : null;
     }
     return null;
   };

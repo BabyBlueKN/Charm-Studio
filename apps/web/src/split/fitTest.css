@@ -36,3 +36,10 @@
   .fit-row { grid-template-columns: minmax(0, 1fr) 7em; }
   .fit-row > .fit-holes { grid-column: 1 / -1; grid-row: 2; }
 }
+/* The samples of the support test: a row each, with two grades. */
+.let-go { width: 100%; border-collapse: collapse; }
+.let-go th, .let-go td { padding: 3px 6px 3px 0; text-align: left; font-weight: 400; }
+.let-go tbody th { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.let-go tbody th > span { font-weight: 400; }
+.let-go small { display: block; color: var(--text-2); }
+.let-go select { width: 4.5em; min-height: 32px; }

@@ -321,6 +321,7 @@ export const splitterDefaults = {
    * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). Tried on six real figures. NOT TESTED in print.
    */
   byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, splinterShare: 0.0005, backShare: 0.5, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  handCutTime: { secondMs: 1000, minuteSeconds: 60, escapeAfterMs: 1000 },
   /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
@@ -771,7 +772,7 @@ export const splitterDefaults = {
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
    * `reduce_crossing_wall`: half as many moves over outside walls within an island for at most 1 % more time, on two sliced figures (tools/bambu/even-check.ts).
    */
-  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', reduce_crossing_wall: '1' } as Record<string, string> },
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '30', support_interface_spacing: '0.5', reduce_crossing_wall: '1' } as Record<string, string> },
   /**
    * The purge piece of a part that changes filament and is printed alone on its turn (CX-52). The
    * prime towers of Bambu Studio measured in G-code took 10 mm³ of each filament after a change in three colours, 39 mm³ in two. `foot`: a wider start, so that it stands.
@@ -1667,6 +1668,13 @@ export const featureDefaults = {
   loftHeightMm: 20,
   /** Point snapping radius in the sketch editor, screen pixels. */
   sketchSnapPx: 8,
+  /**
+   * A line drawn by hand (packages/sketch/src/pencil.ts), in screen pixels, so that zooming in draws finer: trembling shorter than `smoothPx`
+   * (at most `smoothShare` of the length, or a small circle would shrink) is smoothed away, a turn of `cornerDeg` within `cornerPx` is a corner, the curves lie within `fitPx` of the smoothed line, and ends within `closePx`, or that share of the length, are joined.
+   */
+  pencil: { smoothPx: 16, smoothShare: 0.05, fitPx: 2, cornerDeg: 50, cornerPx: 18, closePx: 24, closeShare: 0.1 },
+  /** A picture laid under a drawing: at most this many pixels long, saved as JPEG of this quality, and shown this strong at first. */
+  trace: { mostPx: 1400, quality: 0.82, strength: 0.5, mostBytes: 50_000_000 },
 } as const;
 
 /** Axial clearance relative to V7.1 in mm. Positive gives more room under the tabs.
@@ -1767,19 +1775,21 @@ export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, step
  * NOT YET PROVEN BY A PRINT.
  * - `clearMm`: from every face that shows, in space. `besideMm`: and seen from above, from skin that hangs as low.
  * - `neck`: 1 mm wide, snaps off; `everyMm` apart, at least three with the weight between them, else the part is not lifted.
- * - `liftMm`: a part that would hold badly by itself stands on the cradle alone, so that one joined foot of `footMm` carries all of it.
+ * - `liftMm`: a part that would hold badly by itself stands on the cradle alone, so that one joined foot of `footMm` carries all of it. Only with necks rooted in the part (`intoMm` above 0): with
+ *   necks that only touch it stands on the plate, as its first layers would else lie on a few loose dots.
  * - `taper`: a tall thin post gets wider towards the plate, 1 mm for each `perMm` of height, at most `mostMm`.
  * - `buttress`: where a cradle would have to stand on skin that shows, it leans in from the plate beside the part, at most `leanDeg` from upright.
  * - `seen`: posts that touch a face that shows, only for a part that would tip over without them. They stay `offMm` below it (a short way across, so that the piece in the air does
  *   not sag), keep `borderMm` from where two colours meet, and there are at most `most`.
  * - `rimMm`: what reaches this far past the edge of a cradle counts as held: some three lines, each laid half on the one before.
  * - `flat`: none for a piece up to `wideMm` wide with a flat side, of `share` of its outline or more, that it can lie on. One real print, 2026-12-26: support under pieces 9 mm wide was very hard to take off. Without a flat side that is said beside the choice.
+ * - `smallMm`: a part no wider than this between its longest and its shortest side is not offered support of ours at all: on two printed arms that size the necks tore the skin (owner, 2026-12-28).
  * - `leftMm2`: more overhang than this without a cradle, hidden or (flatter than `showDeg`) showing, and the slicer supports the rest, kept away from what the cradle holds.
  */
 export const cradleDefaults = {
-  flat: { wideMm: 10, share: 0.3, offMm: 0.1 },
+  flat: { wideMm: 10, share: 0.3, offMm: 0.1 }, smallMm: 15,
   cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
-  neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
+  neck: { mm: 0.8, flatNz: 0.6, everyMm: 5, most: 6, intoMm: 0, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,
   /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
   lowerMm: 0.8, leastHighMm: 0.2, leastBodyMm: 0.8,
@@ -1791,6 +1801,29 @@ export const cradleDefaults = {
   /** A buttress is `halfMm` wide to each side as far as `evenMm` from its tip and grows wider from there; its top starts `overMm` above the point it holds, and skin more than `splitMm` under that point is what it leans over. */
   buttress: { reachMm: 40, evenMm: 3, overMm: 0.6, splitMm: 0.4, halfMm: 1, widerPerMm: 0.16, tipMm: 1.2, steep: 1.9, leanDeg: 45, leastTouchMm2: 0.5, leastFootMm2: 10, ways: 16, most: 6 },
 } as const;
+
+/**
+ * The support that is to let go by itself (packages/bambu3mf/src/fan.ts). STARTING VALUES, NOTHING HERE HAS BEEN PRINTED:
+ * - `gapMm` is one layer of 0.2 mm; guides give one layer for PLA. Ribs are one line of a 0.4 mm nozzle wide, 3 mm apart, which PLA bridges.
+ * - From 35 degrees off flat on, each layer rests on enough of the one below (the slicer's own limit for figures is 30).
+ * - WEAK ON PURPOSE (owner, 2026-12-28: "harder than the parts themselves"): every wall is ONE line, no filling; what keeps it up is that two walls cross. Only the foot gets wider with the height.
+ * - `tallMm`: how high a crossed line is taken to stand. No source; a print has to say.
+ * - A point is 1.1 mm long, the shortest single line that Bambu Studio keeps, and one line wide, and ENDS AT THE FACE. The necks that were hard to take off were 1 mm, rooted 0.25 mm deep, up to 16 of them.
+ */
+export const fanDefaults = {
+  gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, leastLongMm: 1.1, postMm: 1.25, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
+  foot: { overMm: 0.63, share: 0.04, highMm: 0.2 }, tab: { nearMm: 12, longMm: 5, highMm: 6, thickMm: 0.42, offMm: 2, farMm: 30, asideMm: 12, barMm: 0.84, barHighMm: 0.8 }, point: { longMm: 1.1, apartMm: 8, slope: 0.3 }, eachMm3: 30, leastHeld: 0.85, points: 3, tallMm: 45,
+  /** From sliced shapes (tools/bambu/fan-check.ts, A1): thin walls go slowly, the slicer's tree support faster. On seven shapes with 50 to 730 mm² that hang it took
+   * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: a single line comes out with about 1.17 of the plastic that is drawn. The tree support took 79 to 521 mm² of the plate. */
+  cost: { printed: 1.17, minPerCm3: 13, tree: { mm3: 38, perMm2: 1.5, minPerCm3: 5.5, footMm2: 75 } },
+} as const;
+
+/**
+ * One thin rib against tipping (packages/bambu3mf/src/leanRib.ts), after a video in which it left no marks. STARTING VALUES, NOTHING HERE HAS BEEN PRINTED.
+ * - `leanMm`: a part leans where its weight lies so far from the middle of what it stands on. `upTo`: the rib reaches so much of its height.
+ * - `apartMm`: in the video and the comments on it about 25 to 30 mm between the touches were enough; the first is at the top.
+ */
+export const stayDefaults = { leanMm: 1.2, upTo: 0.7, fromShare: 0.35, leastHighMm: 6, steep: 4, finMm: 2, finShare: 0.1, footOverMm: 0.42, footHighMm: 0.2, nubHighMm: 0.4, apartMm: 20, most: 3, tallMm: 60 } as const;
 
 /**
  * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting

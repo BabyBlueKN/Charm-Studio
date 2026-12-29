@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, packChoice, type Engine, type Vec3 } from '@charm-studio/mesh';
 import { inMouth, modelOf, mouthHead, pickOn, type Whole } from '../../../../packages/mesh/test/mouth';
 import { cleanAsk, type ObjectStep } from './recipe';
@@ -53,6 +54,15 @@ async function split(name: string, cleanup: number): Promise<{ data: ObjectCutDa
   return { data, told: `${data.parts.length} parts, ${connectors.map((c) => `${c.placed ?? ''}${c.kind}`).join() || why}, ${h.digest('hex').slice(0, 16)}` };
 }
 
+/** With the support that is told counted from the angle of before: the numbers below were made with that. */
+async function countedAsThen<T>(run: () => Promise<T>): Promise<T> {
+  const lay = splitterDefaults.layWay as { overhangDeg: number }, now = lay.overhangDeg;
+  lay.overhangDeg = splitterDefaults.wayUp.overhangDeg;
+  try { return await run(); } finally { lay.overhangDeg = now; }
+}
+/** All that comes out of a split but how much support is told. */
+const shapeOf = ({ parts }: ObjectCutData): unknown => parts.map((p) => [p.volumeMm3, p.min, p.max, p.chosen, { ...p.clean, supportMm3: 0 }, p.out, createHash('sha256').update(Buffer.from(p.picture.positions.slice().buffer)).digest('hex')]);
+
 it('makes a split kept with an older cleanup again exactly as it was', async () => {
   const told: Record<string, string> = {};
   for (const name of ['mouth', 'strip', 'eye']) for (const cleanup of [4, 6]) told[`${name} ${cleanup}`] = (await split(name, cleanup)).told;
@@ -65,7 +75,11 @@ it('makes a split kept with an older cleanup again exactly as it was', async () 
 
 it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mouth a seat, the strip two pegs, and the eye what it had', async () => {
   const mouth = await split('mouth', 11), off = mouth.data.parts.find((p) => p.chosen)!;
-  expect(mouth.told).toBe('2 parts, seat, 9856900d7b596ea0');
+  // The slicer's angle changes the support that is told, and nothing else of it.
+  const then = await countedAsThen(() => split('mouth', 11));
+  expect(then.told).toBe('2 parts, seat, 9856900d7b596ea0');
+  expect(shapeOf(mouth.data)).toEqual(shapeOf(then.data));
+  expect(off.clean!.supportMm3).toBeLessThan(then.data.parts.find((p) => p.chosen)!.clean!.supportMm3!);
   // It stands on its flat back, and comes out forward and down. The check before printing finds nothing in its way.
   expect(off.clean!.connectors[0]!.areaMm2).toBeGreaterThan(200);
   expect(off.out![1]).toBeLessThan(-0.9);
