@@ -2,7 +2,7 @@ import type { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/
 import type { outlineTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Region } from '@charm-studio/contours';
-import { isPiece, type Project, type StampNode } from '@charm-studio/document';
+import { isPiece, type Project, type CutterSettings, type StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
@@ -359,8 +359,8 @@ export class KernelClient {
   }
 
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
-  cookiePreview(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
-    return this.call('Cookie preview', (api) => api.cookiePreview(stamp, clearanceMm), this.hangTimeoutMs);
+  cookiePreview(stamp: StampNode, settings: number | CutterSettings): Promise<CookiePreviewRegions> {
+    return this.call('Cookie preview', (api) => api.cookiePreview(stamp, settings), this.hangTimeoutMs);
   }
 
   /** The shape the stamp's cookie should follow so that no part of it is too thin to cut. */

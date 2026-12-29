@@ -3,6 +3,9 @@ import type { P3, PolyFace } from './stamp';
 import type { BoundaryIndex } from './draft';
 import type { Ring } from './types';
 
+/** Twice the area (mm²) under which a triangle counts as a line. */
+const sliver = 1e-8;
+
 /**
  * Join independently offset outlines with planar B-rep facets. At a tight
  * concavity several root vertices may terminate at one outside vertex.
@@ -10,7 +13,7 @@ import type { Ring } from './types';
  * contours over fans spanning the rim along its length.
  */
 export function slopingRim(outside: Ring, roots: Ring[], low: number, high: number,
-  bore: BoundaryIndex, wide: number, narrow: number, tolerance = 0.006): PolyFace[] {
+  bore: BoundaryIndex, wide: number, narrow: number, tolerance = 0.006, filledPocket = false): PolyFace[] {
   const points: P3[] = outside.map(([x, y]) => [x, y, low]);
   const holes: number[] = [];
   for (const ring of roots) {
@@ -19,7 +22,7 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
   }
   const n = points.length;
   const tri = earcut(points.flatMap(([x, y]) => [x, y]), holes, 2);
-  const invalid = () => new Error('The rim contours cannot be joined without losing a boundary. Check the wall and lip dimensions.');
+  const invalid = () => new Error('The rim cannot follow this outline. Widen or fill narrow gaps in the picture, or increase the cookie size.');
   if (tri.length !== 3 * (n + 2 * roots.length - 2)) throw invalid();
 
   const next = (i: number) => i % 3 === 2 ? i - 2 : i + 1;
@@ -40,6 +43,14 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
     pair(i, from(b, a));
     pending.push(i);
   }
+  /** Turn the edge between two triangles: from the corners it joined to the two across from it. */
+  function flip(i: number, j: number) {
+    const a = tri[i]!, b = tri[next(i)]!, c = tri[opposite(i)]!, d = tri[opposite(j)]!;
+    const i1 = next(i), i2 = next(i1), j1 = next(j), j2 = next(j1), bc = twin[i1]!, ca = twin[i2]!, ad = twin[j1]!, db = twin[j2]!;
+    tri[i] = c; tri[i1] = d; tri[i2] = b;
+    tri[j] = d; tri[j1] = c; tri[j2] = a;
+    pair(i1, db); pair(i2, bc); pair(j1, ca); pair(j2, ad);
+  }
   function shorten(initial: boolean) {
     let budget = tri.length * 100;
     while (pending.length) {
@@ -52,14 +63,15 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
       const A = points[a]!, B = points[b]!, C = points[c]!, D = points[d]!;
       // A chord between vertices on the same level would create a shelf.
       // Prefer a rising diagonal wherever the projected quad permits one.
-      if (C[2] === D[2] && A[2] !== B[2]) continue;
+      // Inside a filled pocket the distance field bottoms out at low. Forcing
+      // rising diagonals there leaves ever thinner slivers along that plateau.
+      // Once sampled, let a shorter flat diagonal join two points on its floor.
+      const floor = filledPocket && !initial && C[2] === low;
+      if (!floor && C[2] === D[2] && A[2] !== B[2]) continue;
       if ((!initial || (A[2] === B[2]) === (C[2] === D[2])) && distance(C, D) >= distance(A, B) - 1e-10) continue;
       if (turn(C, D, B) <= 1e-10 || turn(D, C, A) <= 1e-10) continue;
-      const i1 = next(i), i2 = next(i1), j1 = next(j), j2 = next(j1), bc = twin[i1]!, ca = twin[i2]!, ad = twin[j1]!, db = twin[j2]!;
-      tri[i] = c; tri[i1] = d; tri[i2] = b;
-      tri[j] = d; tri[j1] = c; tri[j2] = a;
-      pair(i1, db); pair(i2, bc); pair(j1, ca); pair(j2, ad);
-      pending.push(i, i1, i2, j, j1, j2);
+      flip(i, j);
+      for (const t of [i, j]) pending.push(t, next(t), opposite(t));
     }
   }
   shorten(true);
@@ -108,7 +120,7 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
         }
       }
     }
-    if (pass === 29 || points.length + split.length > n + 50000) throw new Error('The slope exceeds the refinement limit. Check tight corners and spacing.');
+    if (pass === 29 || points.length + split.length > n + 50000) throw new Error('The rim slope is too complex. Round sharp inside corners or widen narrow gaps in the picture.');
     for (const { i: there, point } of split.sort((x,y) => y.error - x.error)) {
       const m = points.push(point) - 1, back = twin[there]!, first = tri.length;
       for (const i of [there, back]) {
@@ -128,6 +140,23 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
       pair(back, first);
     }
     shorten(false);
+  }
+  // Midpoints of midpoints can lie on one line but for rounding. Such a triangle has no height: its longest edge is turned, so that
+  // the point on it becomes a corner of the triangle behind. The outline and every point stay where they are.
+  const areaOf = (i: number) => turn(points[tri[i]!]!, points[tri[next(i)]!]!, points[tri[opposite(i)]!]!);
+  for (let round = 0, turned = true; turned && round < 20; round++) {
+    turned = false;
+    for (let t = 0; t < tri.length; t += 3) {
+      const area = areaOf(t);
+      if (area > sliver) continue;
+      const long = (i: number) => distance(points[tri[i]!]!, points[tri[next(i)]!]!);
+      const i = [t, t + 1, t + 2].reduce((a, b) => (long(b) > long(a) ? b : a)), j = twin[i]!;
+      if (j < 0) continue;
+      const A = points[tri[i]!]!, B = points[tri[next(i)]!]!, C = points[tri[opposite(i)]!]!, D = points[tri[opposite(j)]!]!;
+      if (Math.min(turn(C, D, B), turn(D, C, A)) <= Math.max(area, 1e-10)) continue;
+      flip(i, j);
+      turned = true;
+    }
   }
   const faces: PolyFace[] = [];
   for (let i = 0; i < tri.length; i += 3) {

@@ -3,11 +3,11 @@
  * stamp. Outlines come from the kernel worker (2D, cached per stamp edit); the viewport extrudes
  * them. Not a document node, so it is never saved, arranged or exported.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { placeParts, plateRect, type PartFootprint } from '@charm-studio/catalog';
 import { cookiePreviewDefaults, printingDefaults } from '@charm-studio/defaults';
 import type { Region } from '@charm-studio/contours';
-import { defaultCutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
+import { defaultCutterSettings, type CutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
 import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
 import type { CookieView } from '@charm-studio/render';
 import { kernel, useApp, viewportRef } from '../state/app';
@@ -133,21 +133,38 @@ export function useCookiePreview(hidden: boolean, always = false): void {
   }, [on, project, results]);
 }
 
+type PictureArt = { detail: Region[]; silhouette: Region[] } | null;
+const standardCutter = defaultCutterSettings();
+
 /**
  * The outline of the cookie a new set will cut, for the start pages: the same 2D boundary the 3D
  * preview uses, from artwork that is not in the project yet. Null until known, or when it cannot
  * be built (the page reports why). `art` and `settings` are compared by identity.
  */
-export function useCookieOutline(art: { detail: Region[]; silhouette: Region[] } | null, settings: StampSettings | null): Region[] | null {
-  const [found, setFound] = useState<{ art: object; settings: object; outline: Region[] } | null>(null);
+export function useCookieOutline(art: PictureArt, settings: StampSettings | null): Region[] | null {
+  return useCookiePlan(art, settings, standardCutter.clearanceMm)?.outline ?? null;
+}
+
+/** The picture canvas waits for the real edge and lip before drawing the cutter. */
+export function usePictureCookie(art: PictureArt, settings: StampSettings, showCutter: boolean, cutter = standardCutter) {
+  const plan = useCookiePlan(art, settings, showCutter ? cutter : cutter.clearanceMm);
+  return useMemo(() => ({
+    outline: plan?.outline ?? null,
+    growMm: settings.backingClearanceMm + cutter.clearanceMm,
+    cutter: plan?.cutter ?? null,
+  }), [plan, settings, cutter]);
+}
+
+function useCookiePlan(art: PictureArt, settings: StampSettings | null, cutter: number | CutterSettings) {
+  const [found, setFound] = useState<{ art: object; settings: object; cutter: number | CutterSettings; plan: CookiePreviewRegions } | null>(null);
   useEffect(() => {
     if (!art || !settings || !art.detail.length) return;
     let live = true;
     const artwork = { ...art, source: null, text: null };
-    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, defaultCutterSettings().clearanceMm).then((r) => {
-      if (live) setFound({ art, settings, outline: r.outline });
+    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, cutter).then((r) => {
+      if (live) setFound({ art, settings, cutter, plan: r });
     }, () => undefined);
     return () => { live = false; };
-  }, [art, settings]);
-  return found && found.art === art && found.settings === settings ? found.outline : null;
+  }, [art, settings, cutter]);
+  return found && found.art === art && found.settings === settings && found.cutter === cutter ? found.plan : null;
 }

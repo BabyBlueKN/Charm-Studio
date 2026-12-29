@@ -1,7 +1,7 @@
 /** The cutter's sloping wall was made quicker (2026-12-24); its faces must stay the ones it had before. */
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { cookieShape, silhouetteCutter, type Region } from '../src/index';
+import { cookieShape, silhouetteCutter, type PolyFace, type Region } from '../src/index';
 import { defaultCutterSettings } from '@charm-studio/document';
 
 const wavy = (r: number, n: number, waves: number, deep: number): Region[] => [{
@@ -23,3 +23,41 @@ it.each(before)('a cutter around a %s has the faces it had before', (_, outline,
   const text = JSON.stringify(faces, (_k, v: unknown) => (typeof v === 'number' ? Math.round(v * 1e6) + 0 : v));
   expect([faces.length, createHash('sha256').update(text).digest('hex').slice(0, 16)]).toEqual([count, name]);
 });
+
+function bay(size: number, width: number, angle: number): Region[] {
+  const h = width / 2, a = angle * Math.PI / 180;
+  const ring: Region['outer'] = [[-30,-20],[-20,-30],[20,-30],[30,-20],[30,20],[20,30],[10,30],[h,16],[8,2],[6,-8],[-5,-10],[-8,3],[-h,16],[-12,30],[-20,30],[-30,20]];
+  return [{ outer: ring.map(([x,y]) => [(x*Math.cos(a)-y*Math.sin(a))*size/60,(y*Math.cos(a)+x*Math.sin(a))*size/60]), holes: [] }];
+}
+
+/** Every edge has exactly one mate, traversed in the opposite direction. */
+function closed(faces: PolyFace[]) {
+  const edges = new Set<string>();
+  for (const face of faces) for (const ring of [face.outer, ...face.holes]) {
+    let a = ring.at(-1)!.join(',');
+    for (const point of ring) {
+      const b = point.join(','), key = a + '|' + b;
+      if (a === b || edges.has(key)) return false;
+      edges.add(key);
+      a = b;
+    }
+  }
+  for (const key of edges) {
+    const [a, b] = key.split('|');
+    if (!edges.has(b + '|' + a)) return false;
+  }
+  return true;
+}
+
+it.each([50, 65, 75, 80])('builds a closed cutter with a narrow bay at %i mm', (size) => {
+  const settings = defaultCutterSettings();
+  for (const width of [0.6, 1.5, 2, 3, 4, 5, 7, 10, 12]) for (const angle of [0, 17, 63]) {
+    const context = [size, width, angle].join(', ');
+    const r = silhouetteCutter(bay(size, width, angle), settings);
+    expect(r.solids, context).toHaveLength(1);
+    expect(closed(r.solids[0]!.faces), context).toBe(true);
+    expect(r.clearanceMeasuredMm, context).toBeGreaterThanOrEqual(settings.clearanceMm);
+    expect(r.clearanceMeasuredMm, context).toBeLessThan(settings.clearanceMm + 0.01);
+    for (const contour of [r.inner, r.edge, r.lip]) expect(contour[0]!.holes, context).toHaveLength(0);
+  }
+}, 120000);

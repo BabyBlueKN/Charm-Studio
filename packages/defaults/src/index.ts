@@ -1094,6 +1094,7 @@ export const p1CutterDefaults = {
 
 export const cutterRevision = 'R23.5';
 export const cutterTaperToleranceMm = 0.002;
+export const cutterContourTolerance = { sagMm: 0.002, simplifyMm: 0.001, arcMm: 0.005 } as const;
 export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
 
 export const charmProcessTargets = {
