@@ -29,7 +29,7 @@ import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
-import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
+import { edgeLeg, edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, lostSkin, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -342,20 +342,27 @@ async function paintOn(mesh: Mesh): Promise<Uint8Array | null> {
   paintedOn = { mesh, paint };
   return paint;
 }
-/** The ways over the skin of a part from one dot to the next, by where the two lie: with one more dot only one of them is new. */
-const legsKnown = new WeakMap<SeamSkin, Map<string, Vec3[]>>();
-function legsOf(skin: SeamSkin, dots: readonly Vec3[]): (i: number) => readonly Vec3[] {
-  const legs = legsKnown.get(skin) ?? new Map<string, Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
+/** The ways over the skin of a part from one dot to the next, along an edge where one leads there, by where the two lie: with one more dot only one of them is new. */
+const legsKnown = new WeakMap<SeamSkin, Map<string, readonly Vec3[]>>();
+function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]): (i: number) => readonly Vec3[] {
+  const legs = legsKnown.get(skin) ?? new Map<string, readonly Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
   legsKnown.set(skin, legs);
   return (i) => {
     const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
     let leg = legs.get(key);
     if (!leg) {
       if (legs.size >= 500) legs.clear();
-      legs.set(key, (leg = seamThrough(skin, ends, false, sizes).points));
+      legs.set(key, (leg = edgeLeg(skin, marks, seamThrough(skin, ends, false, sizes).points, splitterDefaults.snap)));
     }
     return leg;
   };
+}
+/** What `seamThrough` drew between two dots of a part before: while one dot of a closed loop is moved only the two beside it are new. */
+const threadsKnown = new WeakMap<SeamSkin, KnownLegs>();
+function threadsOf(skin: SeamSkin): KnownLegs {
+  let known = threadsKnown.get(skin);
+  if (!known || known.size >= 500) threadsKnown.set(skin, (known = new Map()));
+  return known;
 }
 /** `at`: where the dots lie on a line that was snapped to edges, x, y, z one after the other. */
 export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number; at?: Float32Array }
@@ -1807,17 +1814,17 @@ const api = {
   },
   /** The smooth seam through the dots of a part, along its grooves when `groove`; a closed one with the plane to cut it flat along. */
   seam(key: string, dots: Vec3[], closed: boolean, groove: boolean): SeamData {
-    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, closed, sizes);
+    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, skin = seamSkinOf(key, groove), seam = seamThrough(skin, dots, closed, sizes, threadsOf(skin));
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */
   async snapped(key: string, dots: Vec3[]): Promise<SeamData> {
-    const { skin, marks } = await edgesOf(key), s = snapLine(skin, marks, dots, false, splitterDefaults.snap, legsOf(skin, dots));
+    const { skin, marks } = await edgesOf(key), s = snapLine(skin, marks, dots, false, splitterDefaults.snap, legsOf(skin, marks, dots));
     return { line: Float32Array.from(s.points.flat()), closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: s.points.reduce((a, q, i) => (i ? a + Math.hypot(...q.map((v, k) => v - s.points[i - 1]![k]!)) : 0), 0), at: Float32Array.from(s.at.flatMap((i) => s.points[i]!)) };
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[]): Promise<TidyLoop> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, dots));
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots));
     return { dots: placeDots(skin, s.points, D.snap.dots, { ...SEAM_SIZES, ...D.seam }).dots, onEdge: s.onEdge };
   },
   /** Where a click meets the part, moved onto an edge right beside it. */
