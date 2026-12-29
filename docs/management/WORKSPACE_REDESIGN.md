@@ -109,7 +109,7 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 
 Continues alongside (owner, 2026-12-15): W-22, the filament library.
 
-The owner prints the first set at a later time (2026-12-22), so software work no longer waits for C4. What still does, because it needs the result of a print or a bake: W-31, W-34, W-36 and W-37.
+The owner prints the first set at a later time (2026-12-22), so software work no longer waits for C4. What still does, because it needs the result of a print or a bake: W-31, W-36 and W-37. W-34 is built with first guesses, which C4 corrects.
 
 IDs are W-nn (workspace). Order within a priority is the build order.
 
@@ -155,7 +155,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-31 | P1 | **Test piece and fit choice**: print the receivers, pick the one that fits, stored per printer and filament | Planned, after C3. Needs a standard revision. For split figures done by W-70b; the receivers of cookie handles are still open |
 | W-32 | P1 | **Names**: six to ten friendly open fonts; a list of names to stamps that share one handle, spread over plates, one undo step | **Built** (2026-12-15, `ui/SeveralNames.tsx`, `names.spec.ts`): one cutter for a fixed cookie shape, one handle for all. Eight open fonts added the same day (`docs/FONT_LICENSES.md`) |
 | W-33 | P1 | **Sizes**: one design as small, medium and large, each built new and checked | **Built** (2026-12-15, `ui/MoreSizes.tsx`, `sizes.spec.ts`): "Make more sizes" on a finished set; small, medium, large or a typed size, up to six at once; own stamp and cutter each, one handle for all |
-| W-34 | P1 | **Dough helper**: thickness with pictures; "size after baking" from one measured test cookie, per recipe; off by default | Planned, after C4. Cutter height stays at the standard |
+| W-34 | P1 | **Dough helper**: thickness with pictures; "size after baking" from one measured test cookie, per recipe; off by default | **Built** (2026-12-29, before C4): the card "Dough" with the stamp and the cutter, and under Size on the phone (`ui/Dough.tsx`, `state/dough.ts`). Its limits (`doughHelp`) are first guesses and are corrected after C4. No size of the standard changes |
 | W-35 | P1 | **Save page extras**: weight and cost, care card, true-size paper print, cookie picture. Never says "food safe" | **Done** (CX-28, merged 2026-12-19, #151). [Evidence](../changes/2026-12-19-codex-cx-28.md). No geometry change |
 | W-36 | P2 | **Cut-out windows**: "press in" or "cut out" for inner shapes, with bridges | Planned, after W-34. Needs a standard revision and print tests |
 | W-37 | P2 | **Dough extras**: pusher plate if the first bake shows sticking; stencil and practice cookie after W-36 | Planned |

@@ -117,7 +117,7 @@ test('a button puts right what the app can: support and a brim of a design', asy
   await layers(page);
   const nodes = () => page.evaluate(() => { const p = (window as unknown as W).__charmStudio.docStore.project; return p.nodes[p.rootIds[0]!]!; });
   await expect(row(page, 'falls').getByTestId('look-fix')).toHaveText('Add a brim');
-  await expect(row(page, 'air').getByTestId('look-fix')).toHaveText('Add support');
+  await expect(row(page, 'air').getByTestId('look-fix')).toHaveText('Use Bambu Studio’s support');
   await row(page, 'falls').getByTestId('look-fix').click();
   await expect.poll(async () => (await nodes()).brim).toBe('full');
   // What is shown is from before: no more buttons until it is sliced again.
@@ -132,7 +132,7 @@ test('a button puts right what the app can: support and a brim of a design', asy
   expect(h.sent).toBe(3);
 });
 
-test('a split figure: support that was switched off, and each part on a plate of its own where that saves', async ({ page }) => {
+test('a split figure: support is never added by a button, and each part on a plate of its own where that saves', async ({ page }) => {
   test.setTimeout(300_000);
   const h = await host(page);
   // Two parts, a filament each, changed in every layer.
@@ -142,20 +142,16 @@ test('a split figure: support that was switched off, and each part on a plate of
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
-  await id(page, 'print-support').selectOption('none');
+  await expect(id(page, 'print-support')).toHaveValue('none');
   await layers(page);
-  await expect(row(page, 'air').getByTestId('look-fix')).toHaveText('Add support');
+  await expect(row(page, 'air').getByTestId('look-fix')).toHaveCount(0);
+  await expect(row(page, 'air')).toContainText('Turn the part, use our own support, or cut it.');
   const waste = row(page, 'waste');
   await expect(waste.locator('p').first()).toHaveText(/^\d+ of \d+ g is thrown away/);
   await expect(waste.getByTestId('look-fix')).toHaveText(/^One on each plate: saves about \d+ g$/);
   await shot(page, 'waste');
-  await row(page, 'air').getByTestId('look-fix').click();
-  await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'true');
-  await layers(page);
   await waste.getByTestId('look-fix').click();
   await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'true');
-  await id(page, 'view-choices').click();
-  await expect(id(page, 'print-support')).not.toHaveValue('none');
 });
 
 test('Save looks at the layers first: nothing found goes out at once, else what was found and "Save anyway"', async ({ page }) => {
