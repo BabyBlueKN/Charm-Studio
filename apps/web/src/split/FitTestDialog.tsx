@@ -109,7 +109,7 @@ function FitTest() {
               </div>
             );
           })}
-          <p className="hint" data-testid="fit-side">{lying ? 'Choose Your test to use these gaps for sideways holes.' : <>Joints that print on their side can come out tighter. <HelpMark name="What about joints on their side?">In this piece the pegs stand and the holes open to the plate. In a figure many lie on their side, where a roof can sag a little. If such a joint is too tight, give it the next larger gap.</HelpMark></>}</p>
+          <p className="hint" data-testid="fit-side">{lying ? 'Your test offers the square peg gap for sideways holes. The half-round result is only for a matching half-round peg.' : <>Joints that print on their side can come out tighter. <HelpMark name="What about joints on their side?">In this piece the pegs stand and the holes open to the plate. In a figure many lie on their side, where a roof can sag a little. If such a joint is too tight, give it the next larger gap.</HelpMark></>}</p>
         </section>
         {kept.length > 0 && (
           <section>

@@ -64,9 +64,14 @@ export type FitKind = 'peg' | 'pin' | 'taper';
 type GapRow = Readonly<Partial<Record<FitKind, number>>>;
 export type FitGaps = GapRow & { readonly lying?: GapRow };
 export const testedGap = (g: FitGaps, kind: FitKind, lying: boolean): number | undefined =>
-  (lying ? g.lying?.[kind] : undefined) ?? g[kind];
+  // The lying pin probe is a semicircle, so a round pin on its side goes by the pin that was tested standing up.
+  (lying && kind !== 'pin' ? g.lying?.[kind] : undefined) ?? g[kind];
 /** What fitted on one printer with one nozzle and one filament (a product, in any colour). Without a gap: removed. */
-export interface Fit { printerId: string; nozzleMm: number; productId: string; gaps: FitGaps; at: number }
+export interface Fit {
+  printerId: string; nozzleMm: number; productId: string; gaps: FitGaps; at: number;
+  /** With a side row, each time includes removals. Missing standing means never tested. */
+  times?: { standing?: number; lying: number };
+}
 export type Fits = ReadonlyMap<string, Fit>;
 export const FITS_FILE_FORMAT = 'charm-studio-fit-tests', FITS_MAX = 500, FIT_KIND_LIST: readonly FitKind[] = ['peg', 'pin', 'taper'];
 /** What can be typed for a connector, as its slider has it. */
@@ -75,7 +80,7 @@ export const fitRange = (kind: FitKind): readonly [number, number] => (kind === 
 /** None of the three can hold a line break. */
 export const fitKey = (f: Pick<Fit, 'printerId' | 'nozzleMm' | 'productId'>): string => `${f.printerId}\n${f.nozzleMm}\n${f.productId}`;
 const wordOf = (g: FitGaps): string => [g, g.lying].flatMap((row) => FIT_KIND_LIST.map((k) => row?.[k]?.toFixed(3) ?? '')).join();
-export const isEmptyFit = (f: Pick<Fit, 'gaps'>): boolean => FIT_KIND_LIST.every((k) => testedGap(f.gaps, k, true) === undefined);
+export const isEmptyFit = (f: Pick<Fit, 'gaps'>): boolean => FIT_KIND_LIST.every((k) => f.gaps[k] === undefined && f.gaps.lying?.[k] === undefined);
 const wins = (a: Fit, b: Fit | undefined): boolean => !b || a.at > b.at || (a.at === b.at && wordOf(a.gaps) > wordOf(b.gaps));
 
 export function readFit(v: unknown, removed = false, version = 2): Fit | null {
@@ -94,30 +99,67 @@ export function readFit(v: unknown, removed = false, version = 2): Fit | null {
     return result;
   };
   const standing = row(g), lying = version === 2 && g.lying !== undefined ? row(fields(g.lying)) : {};
-  if (!standing || !lying) return null;
+  if (!standing || !lying || lying.taper !== undefined) return null;
   const gaps = Object.keys(lying).length ? { ...standing, lying } : standing;
-  const fit = { printerId: f.printerId, nozzleMm: f.nozzleMm, productId: f.productId, gaps, at: f.at };
+  const fit: Fit = { printerId: f.printerId, nozzleMm: f.nozzleMm, productId: f.productId, gaps, at: f.at };
+  if (version === 2 && f.times !== undefined) {
+    const times = fields(f.times);
+    if (!times || !isTime(times.lying) || (times.standing !== undefined && !isTime(times.standing))) return null;
+    if (times.standing === undefined && Object.keys(standing).length) return null;
+    if (Math.max(times.standing ?? 0, times.lying) !== f.at) return null;
+    fit.times = { ...(times.standing !== undefined && { standing: times.standing }), lying: times.lying };
+  }
   return isEmptyFit(fit) === removed ? fit : null;
+}
+
+/** Project a combined test onto one version 1 list. Early version 2 tests had a single time. */
+export function fitRow(f: Fit, side: boolean): Fit | undefined {
+  const { printerId, nozzleMm, productId, gaps: { lying, ...standing }, times } = f;
+  const present = side ? !!lying : !lying || Object.keys(standing).length > 0;
+  const at = times ? (side ? times.lying : times.standing) : present ? f.at : undefined;
+  return at === undefined ? undefined : { printerId, nozzleMm, productId, gaps: side ? lying ?? {} : standing, at };
+}
+export function combineRows(up: Fit | undefined, side: Fit | undefined): Fit {
+  if (!side) return up!;
+  return {
+    ...side,
+    at: Math.max(up?.at ?? 0, side.at),
+    times: { ...(up && { standing: up.at }), lying: side.at },
+    gaps: { ...up?.gaps, ...(!isEmptyFit(side) && { lying: side.gaps }) },
+  };
+}
+function winner(a: Fit | undefined, b: Fit | undefined): Fit | undefined {
+  return a && wins(a, b) ? a : b;
 }
 export function joinFits(...lists: Iterable<Fit>[]): Fits {
   const all = new Map<string, Fit>();
-  for (const list of lists) for (const f of list) if (wins(f, all.get(fitKey(f)))) all.set(fitKey(f), f);
+  for (const list of lists) for (const f of list) {
+    const key = fitKey(f), old = all.get(key);
+    const best = (side: boolean) => winner(fitRow(f, side), old && fitRow(old, side));
+    all.set(key, combineRows(best(false), best(true)));
+  }
   const gone = [...all.values()].filter(isEmptyFit), kept = new Set(latest(gone, fitKey));
   for (const f of gone) if (!kept.has(f)) all.delete(fitKey(f));
   return all;
 }
-/** What of `mine` the other list does not have yet. */
-export const newerFits = (mine: Fits, there: Fits): Fit[] => [...mine.values()].filter((f) => wins(f, there.get(fitKey(f))));
+/** A newer time on one row must never hide an outstanding change on the other. */
+export const newerFits = (mine: Fits, there: Fits): Fit[] => [...mine.values()].filter((f) => {
+  const other = there.get(fitKey(f));
+  return [false, true].some((side) => {
+    const row = fitRow(f, side);
+    return row && wins(row, other && fitRow(other, side));
+  });
+});
 export const fitsFile = (fits: Iterable<Fit>): object => {
   const all = [...fits];
-  return { format: FITS_FILE_FORMAT, version: all.some((f) => f.gaps.lying) ? 2 : 1, tests: all.filter((f) => !isEmptyFit(f)), removed: all.filter(isEmptyFit).map(({ printerId, nozzleMm, productId, at }) => ({ printerId, nozzleMm, productId, at })) };
+  return { format: FITS_FILE_FORMAT, version: all.some((f) => f.times || f.gaps.lying) ? 2 : 1, tests: all.filter((f) => !isEmptyFit(f)), removed: all.filter(isEmptyFit).map(({ gaps: _, ...rest }) => rest) };
 };
 /** Null when anything in it is not as it should be, as for the filaments. */
 export function readFits(v: unknown): Fits | null {
   const f = fields(v);
   if (f?.format !== FITS_FILE_FORMAT || (f.version !== 1 && f.version !== 2) || !Array.isArray(f.tests) || !Array.isArray(f.removed) || f.tests.length > FITS_MAX || f.removed.length > REMOVED_MAX) return null;
   const version = f.version;
-  const all = [...f.tests.map((t) => readFit(t, false, version)), ...f.removed.map((t) => readFit(t, true))];
+  const all = [...f.tests.map((t) => readFit(t, false, version)), ...f.removed.map((t) => readFit(t, true, version))];
   return all.includes(null) ? null : joinFits(all as Fit[]);
 }
 

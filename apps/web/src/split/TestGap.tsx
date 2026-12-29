@@ -1,5 +1,5 @@
 /** "Your test: 0.18 mm" beside the usual gap of a connector (W-70b). It is only offered: nothing changes until it is pressed, and the usual one is one press back. */
-import { useShallow } from 'zustand/react/shallow';
+import { useMemo } from 'react';
 import { Ruler } from 'lucide-react';
 import { usePrinting } from '../printing/printing';
 import type { Fit, FitKind } from '../printing/fitResults';
@@ -7,7 +7,7 @@ import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { FIT_NAMES, fitWords, openFitTest, productName, sayFilament, useFitFor, useFitForAll, useFitNow } from './fitTest';
 import { testedGap } from '../state/joinLists';
-import { lyingJoint, planJoin, setPlanGaps, useModel } from './model';
+import { downOf, plannedSide, lyingJoint, planJoin, setPlanGaps, useModel } from './model';
 import type { JoinKind } from './recipe';
 import './fitTest.css';
 
@@ -42,6 +42,7 @@ export function TestGap({ of, kind, value, usual, disabled, onChoose }: { of?: s
     <div className="test-gap" data-testid="test-gap">
       {gap !== undefined && <Two usual={` ${L.num(usual, 2)}`} test={`: ${L.len(gap, 2)}`} yours={is(gap) ? true : is(usual) ? false : null} disabled={disabled} onChoose={(yours) => onChoose(yours ? gap : null)} />}
       <Which fit={fit} other={other} />
+      {lying && kind === 'pin' && gap !== undefined && <p className="hint" data-testid="gap-pin-side">Tested standing up. On its side a round pin can come out tighter.</p>}
     </div>
   );
 }
@@ -49,19 +50,23 @@ export function TestGap({ of, kind, value, usual, disabled, onChoose }: { of?: s
 /** The same for all connectors of a plan at once, each with the gap of its kind. */
 export function PlanGaps({ on, usual, kinds, disabled }: { on: boolean; usual: number; kinds: readonly JoinKind[]; disabled: boolean }) {
   const L = useLengths(), { fit, other } = useFitForAll();
-  const active = useModel(useShallow((s) => {
+  const items = useModel((s) => s.plan?.items), all = useModel((s) => s.pegs.all);
+  const down = useModel((s) => s.plan && downOf(s, s.plan.part).down);
+  const active = useMemo(() => {
     const keys = new Set<string>();
-    s.plan?.items.forEach((item, i) => {
-      if (item.on && !item.locked) keys.add(planJoin(item, s.pegs.all) + (lyingJoint(s, i) ? '-side' : ''));
+    items?.forEach((item) => {
+      const kind = planJoin(item, all);
+      if (item.on && !item.locked && kind !== 'none') keys.add(kind + (plannedSide(item, down ?? undefined) ? '-side' : ''));
     });
     return keys;
-  }));
+  }, [items, all, down]);
   const has = (['peg', 'pin', 'taper'] as const).flatMap((k) => {
     if (!fit || !kinds.includes(k)) return [];
-    const standing = fit.gaps[k], side = fit.gaps.lying?.[k];
+    const standing = testedGap(fit.gaps, k, false), side = testedGap(fit.gaps, k, true);
+    const useStanding = active.has(k) || (side === standing && active.has(k + '-side'));
     return [
-      ...(standing !== undefined && (active.has(k) || (side === undefined && active.has(k + '-side'))) ? [{ name: FIT_NAMES[k], gap: standing }] : []),
-      ...(side !== undefined && active.has(k + '-side') ? [{ name: FIT_NAMES[k] + ' on its side', gap: side }] : []),
+      ...(standing !== undefined && useStanding ? [{ name: FIT_NAMES[k], gap: standing }] : []),
+      ...(side !== undefined && side !== standing && active.has(k + '-side') ? [{ name: FIT_NAMES[k] + ' on its side', gap: side }] : []),
     ];
   });
   if (!kinds.some((k) => k !== 'none')) return null;
@@ -74,6 +79,7 @@ export function PlanGaps({ on, usual, kinds, disabled }: { on: boolean; usual: n
         </>
       )}
       <Which fit={has.length ? fit : null} other={has.length ? null : fit ?? other} />
+      {active.has('pin-side') && fit?.gaps.pin !== undefined && <p className="hint">Round pins were tested standing up. On their side they can come out tighter.</p>}
     </div>
   );
 }

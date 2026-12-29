@@ -21,7 +21,7 @@ test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const id = (page: Page, name: string) => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
 const KEPT = 'charm-studio:fit-tests';
-const kept = (page: Page) => page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? '{"tests":[]}') as { tests: { printerId: string; nozzleMm: number; productId: string; gaps: object }[] }).tests, KEPT);
+const kept = (page: Page, key = KEPT) => page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? '{"tests":[]}') as { tests: { printerId: string; nozzleMm: number; productId: string; gaps: object }[] }).tests, key);
 const testOf = (gaps: object, productId = 'GFA10', printerId = 'N2S') => JSON.stringify({ format: 'charm-studio-fit-tests', version: 1, tests: [{ printerId, nozzleMm: 0.4, productId, gaps, at: 1 }], removed: [] });
 const start = (page: Page, items: Record<string, string>) => page.addInitScript((o) => { if (!sessionStorage.getItem('begun')) { sessionStorage.setItem('begun', '1'); for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); } }, items);
 const BLOCK = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 30 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
@@ -155,7 +155,8 @@ test('the second piece, for joints that lie on their side, is saved and kept bes
   if (process.env.SHOTS) await file.saveAs(`${process.env.SHOTS}/lying.3mf`);
   await id(page, 'fit-peg-0.20').click();
   await id(page, 'fit-pin-0.15').click();
-  expect(await kept(page)).toEqual([{ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { peg: 0.1, lying: { peg: 0.2, pin: 0.15 } }, at: expect.any(Number) }]);
+  expect(await kept(page)).toEqual([{ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { peg: 0.1 }, at: expect.any(Number) }]);
+  expect(await kept(page, KEPT + '-side')).toMatchObject([{ gaps: { lying: { peg: 0.2, pin: 0.15 } } }]);
   await expect(page.locator('.toast')).toHaveCount(0, { timeout: 20_000 });
   await shot(page, 'lying');
   await id(page, 'fit-lying').selectOption('standing');

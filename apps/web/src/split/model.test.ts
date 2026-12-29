@@ -1,3 +1,4 @@
+import { useSplitPrinter } from './plates';
 import { HELD, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -376,11 +377,37 @@ describe('where the seam of a shell lies (CX-42)', () => {
     const side: PlanItem = { ...item, edge: { ...item.edge!, way: [1, 0, 0] } };
     useModel.setState({ plan: { ...now().plan!, items: [item, side] } });
     setPlanGaps({ pin: 0.1, peg: 0.16, lying: { pin: 0.25 } });
-    expect(now().plan!.items.map((p) => p.tune?.gapMm)).toEqual([0.1, 0.25]);
+    expect(now().plan!.items.map((p) => p.tune?.gapMm)).toEqual([0.1, 0.1]);
     setPlanItem(1, { connector: 'peg', tune: {} });
     expect(now().plan!.items[1]!.tune?.gapMm).toBe(0.16);
     setPlanGaps(null);
     expect(now().plan!.items[1]!.tune?.gapMm).toBeUndefined();
+  });
+  it('uses the manual cut preview before a joint exists', () => {
+    open();
+    const of = 'tool cut';
+    const joinShown = { of, live: true, near: ['a'], on: { face: { way: [1, 0, 0] } }, ask: { kind: 'peg' } } as never;
+    expect(lyingJoint({ ...now(), joinShown }, of)).toBe(true);
+  });
+  it('uses the tilted plan axis for both the offer and the applied gap', () => {
+    open();
+    const tilted: PlanItem = { ...item, connector: 'peg', plane: { ...item.plane!, normal: [0.5, 0, Math.sqrt(3) / 2] }, edge: { ...item.edge!, way: [0.5, 0, Math.sqrt(3) / 2] }, tune: { tiltDeg: 30, towardDeg: 90 } };
+    useModel.setState({ plan: { ...now().plan!, items: [tilted] } });
+    setPlanGaps({ peg: 0.1, lying: { peg: 0.2 } });
+    expect(lyingJoint(now(), 0)).toBe(true);
+    expect(now().plan!.items[0]!.tune?.gapMm).toBe(0.2);
+  });
+  it('drops the selected test when switching printers before a connector change', () => {
+    open();
+    const before = useSplitPrinter.getState();
+    try {
+      useSplitPrinter.setState({ id: 'A' });
+      setPlanGaps({ peg: 0.18, pin: 0.2 });
+      useSplitPrinter.setState({ id: 'B' });
+      setPlanItem(0, { connector: 'peg', tune: {} });
+      expect(now().plan!.items[0]!.tune?.gapMm).toBeUndefined();
+      expect(now().plan!.gaps).toBeUndefined();
+    } finally { useSplitPrinter.setState(before); }
   });
   it('uses the receiving part print direction and the actual tilted axis', () => {
     const s = now(), made = { into: 'b', on: 'a', way: [0, 0, 1], axis: [1, 0, 0] };
