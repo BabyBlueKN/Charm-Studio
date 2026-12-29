@@ -131,3 +131,6 @@ export function liveLine(line: readonly Vec3[], was: readonly Vec3[], is: readon
   });
   return out;
 }
+/** What is said once a seam is moved. `again`: what was cut again with it, `first`: what comes off for the first time. */
+export const movedSeamWords = (name: string, again: readonly string[], first: readonly string[]): string =>
+  `The seam of “${name}” is moved. ${again.length ? `Cut again with it: ${again.join(', ')}. ` : ''}${first.length ? `Now cut off too: ${first.join(', ')}. ` : ''}${again.length || first.length ? 'Undo takes all of it back.' : 'Undo brings both parts back.'}`;

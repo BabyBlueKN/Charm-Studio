@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Vec3 } from '@charm-studio/core';
-import { bentLine, followedLine, goesAlong, liveLine, seamMoved, splicedLine } from './seamMove';
+import { movedSeamWords, bentLine, followedLine, goesAlong, liveLine, seamMoved, splicedLine } from './seamMove';
 
 const at = (deg: number, r = 20, z = 0): Vec3 => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180), z];
 /** A round seam cut a little off the smooth line through its points, as a real one is. */
@@ -70,4 +70,10 @@ it('keeps a straight cut on its plane but beside the moved point, and a second m
   for (let d = 65; d < 235; d += 5) expect(high(again, d), `${d}`).toBeCloseTo(high(bent, d), 6);
   expect(high(again, 300)).toBeCloseTo(-2, 1);
   expect(bentLine(null, dots, dots.map((p) => [...p] as Vec3), line, plane, 4)).toBeNull();
+});
+
+it('says which parts were cut again with a seam, and which come off for the first time', () => {
+  expect(movedSeamWords('Arm', [], [])).toBe('The seam of “Arm” is moved. Undo brings both parts back.');
+  expect(movedSeamWords('Face', ['Eye', 'Nose'], [])).toBe('The seam of “Face” is moved. Cut again with it: Eye, Nose. Undo takes all of it back.');
+  expect(movedSeamWords('Arm', [], ['Hand'])).toBe('The seam of “Arm” is moved. Now cut off too: Hand. Undo takes all of it back.');
 });

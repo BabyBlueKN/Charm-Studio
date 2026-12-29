@@ -42,7 +42,7 @@ import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './new
 import { fitsHow, useSplitPrinter, useSplitWay, type PlateSize } from './plates';
 import { handJoints, type HandJoint } from './seamPlan';
 import { restsStill } from './restsOn';
-import { bentLine, liveLine, seamMoved, splicedLine } from './seamMove';
+import { movedSeamWords, bentLine, liveLine, seamMoved, splicedLine } from './seamMove';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, ownSeats, type Sits, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
@@ -5934,7 +5934,8 @@ export async function recutPlan(/** What the part is called whose seam was dragg
   setHeirs(get().now.parts, now.parts, moves);
   set((n) => ({ cutPlans: n.cutPlans + 1 }));
   keep();
-  const along = seam === undefined ? [] : fixed.items.filter((i) => i.on && out.has(i.id) && i.id !== moved).map((i) => i.name || 'a part');
-  toast(seam !== undefined ? `The seam of “${seam}” is moved. ${along.length ? `Cut again with it: ${along.join(', ')}. Undo brings all of them back.` : 'Undo brings both parts back.'}` : all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${fixed.items.filter((i) => i.on && out.has(i.id)).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
+  // Beside the joint that was moved: what was cut again with it, and what had not come off before.
+  const beside = (before: boolean): string[] => fixed.items.filter((i) => i.on && out.has(i.id) && i.id !== moved && cut.steps.some((q) => q.id === i.id) === before && !open.some((o) => o.id === i.id)).map((i) => i.name || 'a part');
+  toast(seam !== undefined ? movedSeamWords(seam, beside(true), beside(false)) : all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${fixed.items.filter((i) => i.on && out.has(i.id)).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
   if (fallen.length) toast(`${fallen.map((n) => `“${n}”`).join(' and ')} cannot lie on the side you chose any more, as that side was changed. Look at how ${fallen.length > 1 ? 'they lie' : 'it lies'} in Print.`, 'warning', 10000);
 }
