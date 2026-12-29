@@ -32,6 +32,7 @@ import type { MoreFilament, PrintCost } from '../export/shownPart';
 import { leaveOut, useLeftOut } from '../printing/printedAlready';
 import { keepFigure, loseFigure, othersOf, useFigureSet } from './figureSet';
 import { PartsToPrint } from './PartsToPrint';
+import { addHeld } from './sheet';
 import { aboutTime, costNote, moreTime, postNote, useCosts } from './costs';
 import { DESIGN_QUALITIES } from './designChoices';
 import { isTurns, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } from './PrintOrders';
@@ -173,6 +174,12 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       .then((ok) => toast(ok ? 'Kept. Open another figure, and its parts go on the same plates.' : 'The plates are being made. Try again in a moment.', ok ? 'success' : 'info'))
       .catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
   };
+  /** The parts go into the list of several files, as they lie here. */
+  const toSheet = (): void => {
+    const job = splitJob(catalog!, plan!), { skip } = wayOf(job!, plates.key!, plates.held);
+    void addHeld({ key: plates.key!, plain: !painted, hexes: job!.filaments.map((f) => f.hex), ...(skip && { skip }) }, s.name, to!.spools)
+      .then((ok) => { if (!ok) toast('The plates are being made. Try again in a moment.', 'info'); }).catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
+  };
   /** These colours of the model get this filament. */
   const give = (keys: readonly string[], spool: { productId: string; colour: string }): void => {
     setInks({ chosen: { ...useInks.getState().chosen, ...Object.fromEntries(keys.map((k) => [k, spool])) }, left: left.filter((h) => !keys.includes(h)) });
@@ -243,7 +250,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {printer && plates.shown && !plates.problem && !sharing.on && !!loaded.length && <GoesWhere printer={(name ?? '').replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: p.outside ?? null }))} filaments={loaded} outside={plates.outside} contactOnly={!partsToo.includes(printer)} parted={plates.parted} disabled={fixed} onUseNear={useNear}>{plates.outside && <SecondNozzle printerId={printer} contact={!!contact} disabled={fixed} />}</GoesWhere>}
       {printer && !plates.problem && <TwoPrinters sharing={sharing} parts={sharedParts} printers={printers} loadedOf={loadedOf} contact={!!contact} disabled={off} />}
       {printer && !plates.problem && <TinyFile sharing={sharing} parts={sharedParts} can={canFine(catalog, printer, sharedParts, way.nozzleMm)} printer={(name ?? '').replace(/^Bambu Lab /, '')} loadedOf={loadedOf} disabled={off} />}
-      {printer && many > 1 && <PartsToPrint parts={now.parts.map((p) => ({ key: p.key, name: partNamed(s, p), done: aside.done.includes(p.key) }))} pegs={plates.loose ? aside.pegs : null} flat={now.cuts.length > 0 ? lay.on : null} others={others} disabled={fixed} onDone={(key, done) => leaveOut(subject, { done: done ? [...aside.done, key] : aside.done.filter((k) => k !== key) }, splitSubject(null))} onPegs={(pegs) => leaveOut(subject, { pegs }, splitSubject(null))} onFlat={(on) => { leaveOut(subject, { stand: !on }, splitSubject(null)); layFlat(on); }} onKeep={painted || !plates.key || plates.problem ? null : keepThis} onLose={loseFigure} />}
+      {printer && many > 1 && <PartsToPrint parts={now.parts.map((p) => ({ key: p.key, name: partNamed(s, p), done: aside.done.includes(p.key) }))} pegs={plates.loose ? aside.pegs : null} flat={now.cuts.length > 0 ? lay.on : null} others={others} disabled={fixed} onDone={(key, done) => leaveOut(subject, { done: done ? [...aside.done, key] : aside.done.filter((k) => k !== key) }, splitSubject(null))} onPegs={(pegs) => leaveOut(subject, { pegs }, splitSubject(null))} onFlat={(on) => { leaveOut(subject, { stand: !on }, splitSubject(null)); layFlat(on); }} onKeep={painted || !plates.key || plates.problem ? null : keepThis} onSheet={!plates.key || plates.problem ? null : toSheet} onLose={loseFigure} />}
       {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colours" testId="print-colours">
         <ul className="print-colour-list">

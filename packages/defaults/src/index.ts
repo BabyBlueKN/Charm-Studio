@@ -1701,6 +1701,11 @@ export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, ex
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 
+/**
+ * Several files on shared plates (apps/web/src/print/sheet.ts). A part keeps its painting when it has at most `colours`; one with more, such as a photo on a model, prints in the colour
+ * it has most of. Volumes of an object of a 3MF that are nearer than `touchMm` belong together. The rest are limits, for files that others made. Lead choices.
+ */
+export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', mostParts: 300, mostTriangles: 6e6, mostCopies: 50 } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 

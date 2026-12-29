@@ -41,6 +41,13 @@ export const holdInWorker = (mesh: Parameters<ExportWorkerApi['hold']>[0], suppo
 export const figureColoursInWorker = (key: string, plain: boolean) => exportWorker().figureColours(key, plain);
 export const keepFigureInWorker = (job: Parameters<ExportWorkerApi['keepFigure']>[0]) => exportWorker().keepFigure(job);
 export const loseFigureInWorker = (subject: string) => exportWorker().loseFigure(subject);
+export const sheetAddInWorker = (ask: Parameters<ExportWorkerApi['sheetAdd']>[0]) => exportWorker().sheetAdd(ask);
+export const sheetHeldInWorker = (ask: Parameters<ExportWorkerApi['sheetHeld']>[0]) => exportWorker().sheetHeld(ask);
+export const sheetScaleInWorker = (ids: readonly string[], by: number) => exportWorker().sheetScale(ids, by);
+export const sheetTurnInWorker = (id: string, flat: boolean) => exportWorker().sheetTurn(id, flat);
+export const sheetDropInWorker = (ids: readonly string[]): void => void exportWorker().sheetDrop(ids);
+export const sheetLookInWorker = (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => exportWorker().sheetLook(job);
+export const sheetFileInWorker = (job: Parameters<ExportWorkerApi['sheetFile']>[0]) => exportWorker().sheetFile(job);
 export const dropFigureInWorker = (): void => void (api && api.dropFigure());
 export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);
 

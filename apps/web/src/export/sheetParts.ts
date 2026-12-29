@@ -1,0 +1,73 @@
+/** The parts of a file, one by one as they are printed, for a list of parts of several files (print/sheet.ts). */
+import type { FigureInput } from '@charm-studio/bambu3mf';
+import { sheetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { connect, flatWayUp, laid, layDown } from '@charm-studio/mesh';
+import { isHelper, type Shape } from '../state/read3mf';
+import type { SlicerSettings } from '@charm-studio/io';
+
+type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
+/** `part`: its filaments are the places in `hexes`, from 1. */
+export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean }
+export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null }
+
+const hexOf = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0').toUpperCase()}`;
+const boxOf = (p: ArrayLike<number>): { lo: number[]; hi: number[] } => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, p[i]!); hi[i % 3] = Math.max(hi[i % 3]!, p[i]!); } return { lo, hi }; };
+export const sizeOf = (p: ArrayLike<number>): [number, number, number] => { const { lo, hi } = boxOf(p); return hi.map((v, k) => v - lo[k]!) as [number, number, number]; };
+/** In the middle and on the plate. */
+function stoodOn(p: Float32Array): Float32Array { const { lo, hi } = boxOf(p), by = [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, lo[2]!]; return p.map((v, i) => v - by[i % 3]!); }
+/** Lying on its best side, or as it stood. */
+export function turnedTo(stood: Float32Array, indices: Uint32Array, flat: boolean): Float32Array {
+  if (!flat) return stood;
+  const sizes = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
+  return laid(stood, layDown(stood, flatWayUp({ positions: stood, indices }, sizes, splitterDefaults.flatWay).down));
+}
+
+/** The colours of the triangles, the one with the most area first; with too many, only the main one. */
+function coloursIn(rgb: Uint8Array, areas: Float64Array): { hexes: string[]; paint: Uint8Array | null; many: boolean } {
+  const n = areas.length, of = (t: number): number => (rgb[3 * t]! << 16) | (rgb[3 * t + 1]! << 8) | rgb[3 * t + 2]!, share = new Map<number, number>();
+  for (let t = 0; t < n; t++) share.set(of(t), (share.get(of(t)) ?? 0) + areas[t]!);
+  if (share.size <= sheetDefaults.colours) {
+    const list = [...share].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c]) => c), at = new Map(list.map((c, i) => [c, i + 1]));
+    return { hexes: list.map(hexOf), paint: list.length > 1 ? Uint8Array.from({ length: n }, (_, t) => at.get(of(t))!) : null, many: false };
+  }
+  // Shades that differ little count together, and their mean is the colour.
+  const near = new Map<number, [area: number, r: number, g: number, b: number]>();
+  for (const [c, area] of share) { const k = c & 0xe0e0e0, m = near.get(k) ?? [0, 0, 0, 0]; near.set(k, [m[0] + area, m[1] + area * (c >> 16), m[2] + area * ((c >> 8) & 255), m[3] + area * (c & 255)]); }
+  const [area, ...sum] = [...near.values()].reduce((a, b) => (b[0] > a[0] ? b : a)), [r, g, b] = sum.map((v) => Math.round(v / (area || 1))) as [number, number, number];
+  return { hexes: [hexOf((r << 16) | (g << 8) | b)], paint: null, many: true };
+}
+
+/** `unit`: what one unit of the file is, mm. `asIs`: the parts lie as in the file, such as in a project that somebody arranged. */
+export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: boolean, slicer?: SlicerSettings | null): SheetPart[] {
+  const spools = slicer?.project.get('filament_colour'), spool = (slot: number | undefined): string => { const c = Array.isArray(spools) ? spools[(slot ?? 1) - 1] : undefined; return typeof c === 'string' && /^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7).toUpperCase() : sheetDefaults.noColour; };
+  const plates = new Map(slicer?.plates.flatMap((p, k) => p.items.map((i) => [`${i.object} ${i.instance}`, k + 1] as const)) ?? []);
+  const objects = new Map<string, Shape[]>(), out: SheetPart[] = [];
+  shapes.forEach((s, i) => { if (!s.indices.length || isHelper(s) || s.from?.printable === false) return; const key = s.from ? `item ${s.from.item}` : `shape ${i}`; objects.set(key, [...(objects.get(key) ?? []), s]); });
+  for (const list of objects.values()) {
+    // Volumes that touch are one thing; those that stand by themselves are parts of their own.
+    const boxes = list.map((s) => boxOf(s.positions)), group = list.map((_, i) => i), top = (i: number): number => { while (group[i] !== i) i = group[i]!; return i; };
+    for (let i = 0; i < list.length; i++) for (let k = i + 1; k < list.length; k++) if ([0, 1, 2].every((a) => boxes[i]!.lo[a]! <= boxes[k]!.hi[a]! + sheetDefaults.touchMm && boxes[k]!.lo[a]! <= boxes[i]!.hi[a]! + sheetDefaults.touchMm)) group[top(k)] = top(i);
+    for (const root of new Set(list.map((_, i) => top(i)))) {
+      const of = list.filter((_, i) => top(i) === root), first = of.reduce((a, b) => (b.indices.length > a.indices.length ? b : a)), points = of.reduce((n, s) => n + s.positions.length, 0), corners = of.reduce((n, s) => n + s.indices.length, 0);
+      const positions = new Float32Array(points), indices = new Uint32Array(corners), rgb = new Uint8Array(corners);
+      let p = 0, x = 0;
+      for (const s of of) {
+        for (let i = 0; i < s.positions.length; i++) positions[p + i] = s.positions[i]! * unit;
+        for (let i = 0; i < s.indices.length; i++) indices[x + i] = s.indices[i]! + p / 3;
+        if (s.rgb) rgb.set(s.rgb, x); else { const c = parseInt(spool(s.from?.slot).slice(1), 16); for (let i = 0; i < s.indices.length; i += 3) { rgb[x + i] = c >> 16; rgb[x + i + 1] = (c >> 8) & 255; rgb[x + i + 2] = c & 255; } }
+        p += s.positions.length; x += s.indices.length;
+      }
+      // An STL gives every triangle corners of its own.
+      const mesh = connect({ positions, indices }), n = mesh.indices.length / 3, areas = new Float64Array(n), colours = new Uint8Array(3 * n), q = mesh.positions, v = mesh.indices;
+      if (!n) continue;
+      for (let t = 0; t < n; t++) {
+        const [a, b, c] = [3 * v[3 * t]!, 3 * v[3 * t + 1]!, 3 * v[3 * t + 2]!], u = [0, 1, 2].map((k) => q[b + k]! - q[a + k]!), w = [0, 1, 2].map((k) => q[c + k]! - q[a + k]!);
+        areas[t] = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+        for (let k = 0; k < 3; k++) colours[3 * t + k] = rgb[3 * mesh.source[t]! + k]!;
+      }
+      const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`);
+      out.push({ name: first.name, part: { name: first.name, filament: 1, positions: turnedTo(stood, corner, !asIs), indices: corner, ...(paint && { paint }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(many && { many: true as const }) });
+    }
+  }
+  return out;
+}

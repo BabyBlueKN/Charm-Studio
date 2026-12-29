@@ -6,12 +6,17 @@ import * as Comlink from 'comlink';
 import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
-import { hiddenColourDefaults, holdDefaults } from '@charm-studio/defaults';
+import type { Clash, Stay } from '@charm-studio/bambu3mf';
+import { MODEL_LIMITS } from '@charm-studio/io';
+import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
 import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
+import { partsOfShapes, sizeOf, turnedTo, type SheetPart, type SheetPartSaid } from './sheetParts';
+import { readShapes } from '../state/readShapes';
+import { defaultRecipe, sizeSource } from '../split/recipe';
 import { figuresOf, shownPart, type FigureLook, type FigureShare, type MoreFilament, type PrintCost } from './shownPart';
 
 let presets: Promise<PresetData> | null = null;
@@ -42,6 +47,26 @@ type LookPart = FigureInput['parts'][number] & { hidden?: Uint8Array };
 let held: { key: string; parts: readonly LookPart[] } | null = null;
 /** Figures that are printed together with the next one, each part in one filament. */
 let waiting: WaitingFigure<LookPart>[] = [];
+/** The list of parts from several files, each by its id. */
+const sheet = new Map<string, SheetPart>();
+/** One print of a part of the list. `stay`: where somebody put it. */
+export interface SheetItem { id: string; /** Its number, when there are several of it. */ copy: number; stay?: Stay }
+/** `filamentOf`: the filament of each colour, from 1. */
+export type SheetJob = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { items: readonly SheetItem[]; filamentOf: Readonly<Record<string, number>>; /** No support from the slicer. */ bare?: boolean };
+export interface SheetLook { look: FigureLook; cost: PrintCost | null; clashes: Clash[] }
+/** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
+export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean }
+const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null });
+function sheetParts({ items, filamentOf, bare }: Pick<SheetJob, 'items' | 'filamentOf' | 'bare'>): LookPart[] {
+  return items.map(({ id, copy, stay }) => {
+    const p = sheet.get(id);
+    if (!p) throw new Error('A part of the list is not there any more. Add its file again.');
+    const to = p.hexes.map((h) => filamentOf[h] ?? 1), [one] = inOther([p.part], to);
+    // Colours that share a filament are one.
+    const { paint, ...rest } = one!, painted = paint && new Set(Array.from(paint)).size > 1;
+    return { ...rest, ...(one!.with && { with: one!.with.map((w) => ({ ...w, filament: to[w.filament - 1] ?? w.filament })) }), ...(painted && { paint }), name: copy > 1 ? `${p.name} ${copy}` : p.name, ...(paint && !painted && { filament: paint[0]! }), ...(bare && { support: false as const }), ...(stay && !painted && { stay }) };
+  });
+}
 /** Each part in the one filament it has most of. */
 const inOne = (parts: readonly LookPart[]): LookPart[] => parts.map(({ paint: _, ...p }) => p);
 
@@ -153,6 +178,58 @@ const api = {
   },
   loseFigure(subject: string): void {
     waiting = waiting.filter((f) => f.subject !== subject);
+  },
+  /** Reads a file into the list, each part under `id` and its number. `others`: files beside it that hold its colours. */
+  async sheetAdd({ id, file, others, triangles }: { id: string; file: File; others: readonly File[]; /** How many more there is room for. */ triangles: number }): Promise<SheetAdded> {
+    if (file.size > MODEL_LIMITS.bytes || others.reduce((n, f) => n + f.size, file.size) > MODEL_LIMITS.bytes) throw new Error(`${file.name} is larger than ${MODEL_LIMITS.bytes / 1e6} MB.`);
+    const { shapes, ignored, file: said, slicer } = await readShapes(file.name, new Uint8Array(await file.arrayBuffer()), others);
+    if (shapes.reduce((n, s) => n + s.indices.length / 3, 0) > triangles) throw new Error(`${file.name} has too many triangles for one list. Print it by itself.`);
+    // The same first size as in 3D Splitter and 3D Editor.
+    const high = said ? said.size[said.up === 'y' ? 1 : 2] : 0, unit = !said ? 1 : high > 0 ? defaultRecipe(said).tallMm / high : said.unitMm, parts = partsOfShapes(shapes, unit, !!slicer, slicer);
+    if (!parts.length) throw new Error(`There is no part to print in ${file.name}.`);
+    if (parts.length > sheetDefaults.mostParts) throw new Error(`${file.name} has ${parts.length} parts. A list holds up to ${sheetDefaults.mostParts}.`);
+    parts.forEach((p, i) => sheet.set(`${id} ${i}`, p));
+    return { parts: parts.map((p, i) => saidOf(`${id} ${i}`, p)), heightMm: high * unit, guess: !!said && high > 0 && sizeSource(said).from !== 'file', ignored: ignored || !!slicer };
+  },
+  /** Puts the held parts of the model in view into the list, as they lie there. Null: another one is in view by now. */
+  sheetHeld({ id, key, plain, hexes, skip }: { id: string; key: string; plain: boolean; hexes: readonly string[]; skip?: readonly number[] }): SheetAdded | null {
+    const all = partsOf(key);
+    if (!all) return null;
+    const parts = kept(plain ? inOne(all) : all, skip).map((part): SheetPart => ({ name: part.name, part, hexes, flat: false }));
+    parts.forEach((p, i) => sheet.set(`${id} ${i}`, p));
+    // Only the colours a part really has.
+    return { parts: parts.map((p, i) => { const used = new Set([p.part.filament, ...Array.from(p.part.paint ?? []), ...(p.part.with ?? []).map((w) => w.filament)].filter(Boolean)); return { ...saidOf(`${id} ${i}`, p), hexes: hexes.filter((_, k) => used.has(k + 1)) }; }), heightMm: 0, guess: false, ignored: false };
+  },
+  /** All parts of a file so many times as large. */
+  sheetScale(ids: readonly string[], by: number): SheetPartSaid[] {
+    return ids.flatMap((id) => {
+      const p = sheet.get(id);
+      if (!p?.stood) return [];
+      const next: SheetPart = { ...p, stood: p.stood.map((v) => v * by), part: { ...p.part, positions: Float32Array.from(p.part.positions, (v) => v * by) } };
+      sheet.set(id, next);
+      return [saidOf(id, next)];
+    });
+  },
+  /** Lays a part the best way up, or as it stands in its file. */
+  sheetTurn(id: string, flat: boolean): SheetPartSaid | null {
+    const p = sheet.get(id);
+    if (!p?.stood) return null;
+    const next: SheetPart = { ...p, flat, part: { ...p.part, positions: turnedTo(p.stood, p.part.indices as Uint32Array, flat) } };
+    sheet.set(id, next);
+    return saidOf(id, next);
+  },
+  sheetDrop(ids: readonly string[]): void {
+    for (const id of ids) sheet.delete(id);
+  },
+  /** How the list lies on its plates, and about what it takes. */
+  async sheetLook({ items, filamentOf, bare, ...job }: SheetJob): Promise<SheetLook> {
+    const parts = sheetParts({ items, filamentOf, ...(bare && { bare }) }), r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), look = lookOf({ ...job, parts }, r);
+    return Comlink.transfer({ look, cost: r.ok ? figuresOf(r) : null, clashes: (r.ok && r.clashes) || [] }, buffersOf(look));
+  },
+  async sheetFile({ items, filamentOf, bare, ...job }: SheetJob): Promise<FigureResult> {
+    const r = buildFigureProject({ ...job, parts: sheetParts({ items, filamentOf, ...(bare && { bare }) }), estimate: true, ...(await profilesFor(job.catalog)) });
+    if (r.ok && r.clashes) return { ok: false, issues: [{ severity: 'error', message: 'Two parts are too close to each other.' }] };
+    return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
   },
   /** The parts of a figure take much memory. */
   dropFigure(): void {

@@ -7,9 +7,9 @@ import { headRoom } from '../src/order';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 6).map((c) => slotFor(basic, c));
 const room = headRoom(bambuPresets, printerById(cat, 'N2S')!.presets.find((p) => p.nozzleMm === 0.4)!.name);
-const block = (name: string, [w, d, h]: [number, number, number], filament: number, stay?: Partial<Stay>): FigurePart => ({
+const block = (name: string, [w, d, h]: [number, number, number], filament: number, stay?: { plate?: number } & Partial<NonNullable<Stay['at']>>): FigurePart => ({
   name, filament, positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h],
-  indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], ...(stay && { stay: { plate: 0, x: 0, y: 0, spin: 0, ...stay } }),
+  indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], ...(stay && { stay: { plate: stay.plate ?? 0, ...(stay.x !== undefined && { at: { y: 0, spin: 0, ...stay, x: stay.x } }) } }),
 });
 const make = (parts: FigurePart[]) => { const r = buildFigureProject({ title: 'Parts', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, contactOnly: true, layoutOnly: true }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join()); return r; };
 /** The box of each part from above, from the middle of its plate. */
@@ -36,7 +36,7 @@ describe('parts that stay where they were put', () => {
     expect(gap(a!, b!)).toBeGreaterThan(0);
   });
   it('keeps plates apart that were made by hand, and uses another where there is no room', () => {
-    const parts = [block('a', [20, 20, 20], 1, { plate: 0 }), block('b', [20, 20, 20], 2, { plate: 3 }), block('c', [230, 230, 20], 3)], r = make(parts);
+    const parts = [block('a', [20, 20, 20], 1, { plate: 0, x: 0 }), block('b', [20, 20, 20], 2, { plate: 3, x: 0 }), block('c', [230, 230, 20], 3)], r = make(parts);
     expect(boxes(parts, r).map((b) => b.plate)).toEqual([0, 1, 2]);
   });
   it('says which two were put too close, and moves neither', () => {
@@ -53,6 +53,16 @@ describe('parts that stay where they were put', () => {
     expect(a!.x1).toBeGreaterThan(120);
     const high = room.underRodMm + 5, w = room.aroundMm + 30;
     expect(make([block('a', [20, 20, high], 1, { x: -w / 2 }), block('b', [20, 20, high], 2, { x: w / 2 })]).clashes).toEqual([{ parts: [0, 1], why: 'tall' }]);
+  });
+  it('finds a place on the plate that was asked for, and says so when it has no room', () => {
+    const at = (last: [number, number, number]): FigurePart[] => [block('a', [20, 20, 20], 1, { plate: 0, x: 0 }), block('b', [20, 20, 20], 2, { plate: 1, x: 0 }), block('c', last, 3, { plate: 1 })], small = at([20, 20, 20]), large = at([220, 220, 20]), r = make(large);
+    expect(boxes(small, make(small)).map((b) => b.plate)).toEqual([0, 1, 1]);
+    expect(make(small).clashes).toBeUndefined();
+    expect(boxes(large, r).map((b) => b.plate)).toEqual([0, 1, 2]);
+    expect(r.clashes).toEqual([{ parts: [2, 2], why: 'room' }]);
+    // A plate of its own.
+    const alone = [block('a', [20, 20, 20], 1, { plate: 0, x: 0 }), block('b', [20, 20, 20], 1, { plate: 5 })];
+    expect(boxes(alone, make(alone)).map((b) => b.plate)).toEqual([0, 1]);
   });
   it('lays all as before when nothing stays', () => {
     const parts = [block('a', [40, 20, 20], 1), block('b', [30, 30, 20], 2)];
