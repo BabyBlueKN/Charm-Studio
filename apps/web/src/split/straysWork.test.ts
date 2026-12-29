@@ -31,7 +31,7 @@ beforeAll(async () => {
 }, 60_000);
 
 it('changes just what is lit up, in the colour of the swatch, and knows which suggestions still hold', async () => {
-  const found = await api.touchStrays('0', sizes, D.strays, D.faults), ids = found.map((f) => f.id);
+  const found = await api.touchStrays('0', sizes, D.strays, D.faults, D.oneColour), ids = found.map((f) => f.id);
   expect(found).toHaveLength(2);
   expect(api.touchStill('0', ids)).toEqual(ids);
   const [first, second] = found as [typeof found[0], typeof found[0]];
@@ -43,10 +43,34 @@ it('changes just what is lit up, in the colour of the swatch, and knows which su
   expect(mm2(lit)).toBeGreaterThan(5);
   // The one that was put right is gone, the other holds; painted by hand, that one goes too.
   expect(api.touchStill(part!.key, ids)).toEqual([second.id]);
-  const left = await api.touchStrays(part!.key, sizes, D.strays, D.faults);
+  const left = await api.touchStrays(part!.key, sizes, D.strays, D.faults, D.oneColour);
   expect(left).toHaveLength(1);
   const hand = await api.touch('0', [first.mark, { lines: [[left[0]!.at]] }], sizes, part!.key);
   expect(hand.part).not.toBeNull();
   expect(api.touchStill(hand.part!.key, [left[0]!.id])).toEqual([]);
   expect(first.to).toBe('#5c2d20');
+}, 60_000);
+
+it('offers a small part in one colour, with a picture of before and after, and makes just that part so', async () => {
+  // A cream ball beside a purple one, whose purple fades out on it.
+  const points: string[] = [], faces: string[] = [], at: Vec3 = [40, 0, 0], small = 6, CREAM = [248, 214, 196], PURPLE = [184, 141, 217];
+  for (const [r, m] of [[20, [0, 0, 0]], [small, at]] as [number, Vec3][]) {
+    const { positions: p, indices: x } = connect(sphere(r, 60));
+    for (let t = 0; t < x.length / 3; t++) {
+      const q = [0, 1, 2].map((k) => [0, 1, 2].map((a) => p[3 * x[3 * t + k]! + a]!) as Vec3), c = [0, 1, 2].map((a) => (q[0]![a]! + q[1]![a]! + q[2]![a]!) / (3 * r)) as Vec3, from = small * Math.acos(Math.min(1, -c[1] / Math.hypot(...c))), w = r === small ? Math.max(0, Math.min(1, (from - 2.2) / 1.5)) : 0;
+      for (const v of q) points.push(`v ${v.map((n, k) => n + m[k]!).join(' ')} ${PURPLE.map((n, k) => Math.round(n + w * (CREAM[k]! - n)) / 255).join(' ')}`);
+      const i = points.length - 2;
+      faces.push(`f ${i} ${i + 1} ${i + 2}`);
+    }
+  }
+  await api.open('shoe.obj', new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const found = await api.touchStrays('0', sizes, D.strays, D.faults, D.oneColour), [offer] = found;
+  expect(found).toHaveLength(1);
+  const { before, after } = offer!.part!, dots = (p: typeof before): Set<string> => { const out = new Set<string>(); for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 3]) { const [r, , b] = p.data.subarray(i, i + 3) as unknown as [number, number, number]; out.add(b > r ? 'purple' : 'cream'); } return out; };
+  expect([...dots(before)].sort()).toEqual(['cream', 'purple']);
+  expect([...dots(after)]).toEqual(['cream']);
+  const { part } = await api.touch('0', [offer!.mark], sizes);
+  expect(await api.touchStrays(part!.key, sizes, D.strays, D.faults, D.oneColour)).toEqual([]);
 }, 60_000);

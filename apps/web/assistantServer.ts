@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { chatBridge, devChatEnabled, localDevRequest } from './chatServer.ts';
 import { mcpBridge } from './mcpBridge.ts';
 import { splitterBridge } from './splitterBridge.ts';
-import { codexCommand, redrawBridge } from './redrawServer.ts';
+import { redrawProviders, redrawBridge } from './redrawServer.ts';
 import { generateBridge } from './generateServer.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
@@ -102,7 +102,8 @@ export function assistantServer(): Plugin {
           return res.end();
         }
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ chat, mcp: !!client, redraw: !!codexCommand(), generate: true, providers: chat ? [] : Object.keys(models).filter(name => models[name as Provider]) }));
+        const helpers = redrawProviders();
+        res.end(JSON.stringify({ chat, mcp: !!client, redraw: helpers.length > 0, redrawProviders: helpers, generate: true, providers: chat ? [] : Object.keys(models).filter(name => models[name as Provider]) }));
       });
       if (chat) return;
       let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);

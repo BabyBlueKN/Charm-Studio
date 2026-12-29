@@ -81,3 +81,11 @@ export function plainError(message: string): string {
   if (/limited to|could not be read as|Use a PNG/i.test(message)) return message;
   return 'Something went wrong with this one. Try a larger cookie or a different picture.';
 }
+
+/** The next size to offer when a cookie cannot be made at this one: about a tenth larger, in steps of 5 mm. Null when a size would not help. */
+export function largerMm(message: string, s: { longestMm: number; keepAspect: boolean }): number | null {
+  const next = Math.ceil((s.longestMm * 1.1) / 5 - 1e-9) * 5;
+  return s.keepAspect && next <= LARGEST_OFFER_MM && /larger cookie/.test(plainError(message)) ? next : null;
+}
+/** The size slider ends here; a cookie this large does not fail for its size. */
+const LARGEST_OFFER_MM = 150;

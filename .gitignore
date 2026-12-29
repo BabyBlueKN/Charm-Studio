@@ -18,3 +18,6 @@ fixtures-incoming/
 tools/printopt/out/
 tools/bambu/out/
 tools/fixtures/learned-before/out/
+
+# Addresses and access codes of printers (docs/DEPLOYMENT.md): kept outside, and never here by mistake.
+printers.json*

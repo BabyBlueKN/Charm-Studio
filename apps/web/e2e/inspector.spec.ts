@@ -3,6 +3,7 @@ import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openCard } from './open';
+import { toEdit } from './places';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the page's own test handle */
 const cs = <T = any>(page: Page, f: (cs: any, a: any) => unknown, a?: unknown) => page.evaluate(`(${f.toString()})(window.__charmStudio, ${JSON.stringify(a ?? null)})`) as Promise<T>;
@@ -228,7 +229,7 @@ test('a curved side says what it is; the Cookie Cutter keeps the part; several p
   await panelIsSound(page, 'a curved side, dark, 1024');
   await page.getByTestId('tab-cookie').click();
   await expect(page.getByTestId('face-panel')).toHaveCount(0);
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   await cs(page, async (c) => { await c.actions.addPrimitive('box'); c.actions.selectAll(); });
   const props = page.locator('.props-window');
   await expect(props.getByRole('button', { name: 'Hole', exact: true })).toBeVisible();

@@ -29,7 +29,9 @@ import { LayersChips, SaveStep } from './SaveStep';
 import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
+import { MyPrinters } from '../printers/MyPrinters';
 import './phone.css';
+import { EDITOR_NAME } from '../state/uiMode';
 
 const preference = 'charm-studio:computer-layout';
 
@@ -127,7 +129,7 @@ export function Phone({ computer }: { computer: () => void }) {
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
-        { label: 'Computer layout', hint: 'With the 3D Editor and the Splitter', icon: Monitor, run: computer },
+        { label: 'Computer layout', hint: `With ${EDITOR_NAME}, for all 3D work`, icon: Monitor, run: computer },
       ]} />
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>
@@ -140,6 +142,7 @@ export function Phone({ computer }: { computer: () => void }) {
     <main>
       <h2 ref={title} tabIndex={-1} className="sr-only">{step === 'cookie' ? 'Choose a cookie' : step === 'make' ? 'Make it yours' : 'Save'}</h2>
       <div hidden={step !== 'cookie'} className="phone-panel" tabIndex={0}>
+        {step === 'cookie' && <MyPrinters />}
         <Choose shown={step === 'cookie'} way={way} setWay={setWay} bar={step === 'cookie' ? bar : null} goOn={goOn} onChoose={(s) => { work.choose(s); setTab('size'); go('make'); }} onOpened={() => go('make')} />
       </div>
       {make && (n || fresh ? <Tabs tab={shownTab} picture={picture} ready={!fresh} onTab={(t) => { setTab(t); setTool(null); setHint(null); }}>

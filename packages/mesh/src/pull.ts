@@ -516,18 +516,33 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
   return lies / (all || 1);
 }
 
-/** How far each point of a grid is from the nearest one that has 0, in steps, near enough. */
-function farFrom([X, Y, Z]: Vec3, far: Float32Array): void {
-  const ways: [number, number, number, number][] = [];
-  for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) ways.push([a, b, c, Math.hypot(a, b, c)]);
-  for (const q of [1, -1]) for (let kk = 0; kk < Z; kk++) for (let jj = 0; jj < Y; jj++) for (let hh = 0; hh < X; hh++) {
-    const h = q > 0 ? hh : X - 1 - hh, j = q > 0 ? jj : Y - 1 - jj, k = q > 0 ? kk : Z - 1 - kk, i = (k * Y + j) * X + h;
-    if (!far[i]) continue;
-    for (const [a, b, c, d] of ways) {
-      const x = h + a * q, y = j + b * q, z = k + c * q;
-      if (x < 0 || x >= X || y < 0 || y >= Y || z < 0 || z >= Z) continue;
-      const o = far[(z * Y + y) * X + x]! + d;
-      if (o < far[i]!) far[i] = o;
+/**
+ * How far each point of a grid is from the nearest one that has 0, in steps, near enough. Gone over once forth and once back, each point taking from
+ * the thirteen beside it that were done before it. Nearly all the time of a flat face went in here, so it counts in places of the array and makes nothing in the loop.
+ */
+export function farFrom([X, Y, Z]: Vec3, far: Float32Array): void {
+  const as: number[] = [], bs: number[] = [], cs: number[] = [];
+  for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) { as.push(a); bs.push(b); cs.push(c); }
+  const many = as.length, long = Float64Array.from(as, (a, w) => Math.hypot(a, bs[w]!, cs[w]!)), jump = as.slice();
+  for (const q of [1, -1]) {
+    for (let w = 0; w < many; w++) jump[w] = q * ((cs[w]! * Y + bs[w]!) * X + as[w]!);
+    for (let kk = 0; kk < Z; kk++) for (let jj = 0; jj < Y; jj++) {
+      const j = q > 0 ? jj : Y - 1 - jj, k = q > 0 ? kk : Z - 1 - kk, row = (k * Y + j) * X, edge = kk === 0 || jj === 0 || jj === Y - 1;
+      for (let hh = 0; hh < X; hh++) {
+        const h = q > 0 ? hh : X - 1 - hh, i = row + h;
+        let least = far[i]!;
+        if (!least) continue;
+        const beside = edge || hh === 0 || hh === X - 1;
+        for (let w = 0; w < many; w++) {
+          if (beside) {
+            const x = h + as[w]! * q, y = j + bs[w]! * q, z = k + cs[w]! * q;
+            if (x < 0 || x >= X || y < 0 || y >= Y || z < 0 || z >= Z) continue;
+          }
+          const o = far[i + jump[w]!]! + long[w]!;
+          if (o < least) least = Math.fround(o);
+        }
+        far[i] = least;
+      }
     }
   }
 }
