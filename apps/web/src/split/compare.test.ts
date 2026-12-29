@@ -102,7 +102,8 @@ it('takes kept splits along to a new height, also when the design is opened agai
   await quiet();
   const [k] = s().splits, id = k!.id;
   expect([k!.live, k!.recipe.tallMm, splitAway(k!), s().problem]).toEqual([undefined, 100, null, null]);
-  expect(run.kept).toMatchObject({ tallMm: 100, splits: [{ recipe: { tallMm: 100 } }] });
+  await saved();
+  await vi.waitFor(() => expect(run.kept).toMatchObject({ tallMm: 100, splits: [{ recipe: { tallMm: 100 } }] }));
   const kept = run.kept as object;
   expect(await wakeSplit(id)).toBe(true);
   expect(await takeSplit(id)).toBe(true);
