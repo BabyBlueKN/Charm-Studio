@@ -91,6 +91,8 @@ export const splitterDefaults = {
    * how long all will take (measured on a busy computer; a rough number).
    */
   newSize: { slackMm: 6, farShare: 0.02, usPerTriangle: 40 },
+  /** Splits kept beside the one in view, to compare. `most` of them. `plain`: when a seam runs across plain skin (`PlainSizes`): for the eye, no manufacturing dimension. */
+  splits: { most: 6, /** How far apart the parts are when the two are looked at. */ apart: 0.5, plain: { nearMm: 0.6, bendDeg: 25, stepMm: 1 } },
   /**
    * Go over the parts: corrections to a plan before it is cut. `settle`: after a stroke the edge goes to the groove or colour line beside it (`SettleSizes`). The brush and the slider for the edge, mm. A bit is named as one that seems to belong
    * to the part beside it from `leastMm2` on, up to `mostShare` of what it lies on, with `besideShare` of its border against that part. `thinMm`: a part
@@ -427,7 +429,7 @@ export const splitterDefaults = {
    * `sameMm`: dots nearer to each other than that are one. `dots`: how the finished line is given its own dots, closer than those put
    * on a planned cut, since an outline has more bends than a joint. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
    */
-  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.35, apartMm: 1.5 } },
+  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 } },
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
@@ -673,7 +675,9 @@ export const splitterDefaults = {
      * Lines brought into the groove beside them (packages/mesh/src/grooveLines.ts; owner, 2026-12-25: "color edges ... run in the grooves"). Chosen on six figures of
      * 150 mm: wider grooves put the edge of a 1.5 mm lace beside it, a share of 0.6 left a rim half in each colour. NOT TESTED on prints.
      */
-    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 } },
+    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 },
+    /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
+    sameShade: 0.6 },
   /**
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, less than the width of a line from a 0.4 mm nozzle: with 0.2 a figure kept 5 % more
@@ -689,7 +693,12 @@ export const splitterDefaults = {
    * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
    * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
    */
-  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, twinMm: 6, twinTimes: 1.6, eyeMm: 5 },
+  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
+  /**
+   * Small parts offered in one colour (packages/mesh/src/oneColour.ts explains each; CX-84). Chosen on six figures of 90 to 150 mm: shoes with the purple
+   * and green of a dress on them are offered, blush, flowers, soles, hems, earrings and hair ties are not. NOT TESTED on prints.
+   */
+  oneColour: { nearLab: 16, jump: 22, leastPartMm2: 15, mostPartMm2: 600, leastMm2: 1.5, share: 0.45, ringMm: 0.6, soft: 0.4, softToo: 0.25, open: 0.12, hue: 9, shapedMm: 0.03, shaped: 0.5, eyeMm: 5, inMm2: 200 },
   /**
    * Even out wide surfaces (packages/mesh/src/evenWide.ts explains each; CX-82). Chosen on six figures of 90 to 150 mm: skirts and backs move by up to
    * 0.2 mm, faces, hair, hands and folds do not. `eyeMm`, `inMm2`: the skin so near an eye is the face, with what lies in it up to this size. NOT TESTED on prints.
@@ -1528,6 +1537,9 @@ export const doughAdvice = {
  */
 export const separateCookieAdvice = { minSideMm: 20, minShare: 0.25 } as const;
 
+/** Small changes that are tried, the smallest first, when a part of a cookie set cannot be made. No size of the standard changes. */
+export const wayOutTrials = { smoothMm: [0.5, 1], largerBy: [1.05, 1.1, 1.2, 1.3] } as const;
+
 export const contourDefaults = {
   /** Longest side of the imported artwork's footprint (transparent margins ignored). */
   targetLongestMm: 65,
@@ -1657,11 +1669,18 @@ export const printOptDefaults = {
 } as const;
 
 /**
- * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
- * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
- * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
- * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two. `supportShare` of the
- * space under what is held up and `supportMm` of its area: fitted to 86 sliced plates of figures; before, support came out at a third of what it was.
+ * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to 20
+ * sliced files of made-up shapes with tools/bambu/numbers-check.ts (2026-12-29: time 9 % off at most, weight 4 %, changes 2); on 42 sliced plates of figures
+ * that were not fitted, nine of ten were within 20 % of the time and 13 % of the weight. Every figure made with it is shown as an estimate. NOT TESTED in print.
+ * `layerSeconds`, `partSeconds`, `pieceSeconds`, `moveSecondsPerMm`: for a layer, a part on it, each further piece of that part that stands by itself (thin ribs of support, 90 on a layer) and the moves by their length; of the moves `movesInLeast` counts for the least time
+ * of a layer. `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet.
+ * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
+ * `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
+ * `readySeconds`: before the first layer, on a printer with one nozzle and with two (some 90 sliced plates).
+ * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
+ * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
+ * nearly empty support: seven sliced plates of plain shapes, 4 to 27 % off; `touching`: the same with a filament that touches the part, three layers without gaps.
+ * `curved`: all other faces, fitted to 86 sliced plates of figures. `flow`: mm3/s with all the short moves between its lines.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -1676,13 +1695,21 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
-  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
-  supportShare: 0.26, supportMm: 0.5, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  readySeconds: { one: 422, two: 326 }, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, curveMm: 40, airShare: 0.6, layerSeconds: { one: 1.26, two: 0.44 }, partSeconds: 0.55, pieceSeconds: 0.12, moveSecondsPerMm: 0.0131, movesInLeast: 0.9, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, flow: 2.45 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },
 } as const;
+
+/**
+ * When the Print page says that another order, or another way up, saves changes of color (W-70d): at least so many changes and seconds, and that share of the
+ * whole time, as both sides of it are estimates; `slicedShare` where one side is the figure of the slicer. It never takes more than `moreGrams` more.
+ * `turns`: how many choices of another way up are worked out in full: all parts that change less often so at once, then each alone, the ones that save most changes first. Such a way has at least `contactMm2` on the plate, is at
+ * most `tallTimes` as high as that is wide (its root), and marks at most `marksMm2` more of the skin that shows. NOT TESTED in print.
+ */
+export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, contactMm2: 60, tallTimes: 5, marksMm2: 10 } as const;
 
 /**
  * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
@@ -1818,7 +1845,7 @@ export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', m
  * `apartShare`: places of a stroke, in half widths of the brush. `undo`: steps back. `hangDeg`: what hangs over more gets support
  * by itself, as in the profiles of Bambu Studio. `tints`: support comes, and none may, 0 to 1; `hangs`, `rest`: the part itself, 0 to 255. Lead choices.
  */
-export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
+export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, areaBendDeg: 20, areaTurnDeg: 45, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 

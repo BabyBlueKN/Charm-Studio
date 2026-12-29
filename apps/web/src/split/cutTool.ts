@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
-import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState } from './model';
+import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
 import { loopStep, outlineSizes, planTries, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
 import type { CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
@@ -145,6 +145,7 @@ function look(part: string): void {
 export function openTool(kind: ToolKind, keys = false): void {
   const s = model(), part = partToStart();
   if (s.phase !== 'open' || !s.health?.ready || s.busy || !part || correcting()) return;
+  if (partIsLocked(part)) return;
   rounds = [];
   set({ keys });
   begin(kind, part);
@@ -254,6 +255,8 @@ async function clicked(part: string, out: boolean, touch: () => Promise<{ triang
   if (get().kind !== 'click' || get().step !== 'choose' || model().busy) return;
   // Another part is worked on from its first click.
   if (part !== get().part) {
+    set({ problem: null });
+    if (partIsLocked(part)) return;
     clicks.past.length = clicks.future.length = 0;
     set({ part, points: [], strokes: [], picked: null, hover: null });
     own(() => useModel.setState({ selected: part }));
