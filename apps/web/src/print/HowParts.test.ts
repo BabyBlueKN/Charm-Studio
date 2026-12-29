@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { OwnChanges } from '@charm-studio/printopt';
 import { HowParts, useHow } from './HowParts';
+import type { Over } from './laidNow';
 import { valueOf, type SettingsHost } from './SettingRows';
 import type { PlatesShown } from './plates';
 
@@ -21,7 +22,7 @@ vi.mock('react/jsx-dev-runtime', async (load) => {
   } };
 });
 
-function page(loose = false) {
+function page(loose = false, over: readonly Over[] = [], shared: string | null = null) {
   reset = undefined;
   const ids = ['a', 'b', 'c', 'd'], parts = ids.map((id) => ({ id, name: id }));
   const own: OwnChanges = { all: { fill_places: 'strong' }, parts: {
@@ -38,8 +39,8 @@ function page(loose = false) {
     })),
   } as unknown as PlatesShown;
   function Page() {
-    const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: false });
-    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, even: [], whyEven: null, together: null, before: undefined, after: undefined, colorOf: () => null });
+    const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: !!shared });
+    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, over, shared, even: [], whyEven: null, together: null, before: undefined, after: undefined, colorOf: () => null });
   }
   const html = renderToStaticMarkup(createElement(Page));
   return { html, h, setAll };
@@ -64,4 +65,14 @@ it('keeps warnings but offers no moves on plates with loose objects', () => {
   const { html } = page(true);
   expect(html.includes('how-wrong')).toBe(true);
   expect(html.includes('data-testid="how-grip"')).toBe(false);
+});
+it('says of a part that is too low for its own filling what became of it', () => {
+  const out = page(false, [{ key: 'a', highMm: 4, out: true }]), cut = page(false, [{ key: 'a', highMm: 8.2, out: false }]);
+  expect(out.html).toContain('a is 4.0 mm high. Its own filling from 5 to 10 mm begins above that, so it is not in the print.');
+  expect(cut.html).toContain('a is 8.2 mm high. Its own filling from 5 to 10 mm ends at its top.');
+  expect(cut.html).toContain('Set it to 8 mm');
+  expect(page().html).not.toContain('how-over');
+});
+it('says what becomes of a print order of one’s own when the parts are shared', () => {
+  expect(page(false, [], 'Your own print order counts in both files.').html).toContain('Your own print order counts in both files.');
 });
