@@ -10,8 +10,9 @@ import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
-import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Risk, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
+import { turnedPoints, type Turn, spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Risk, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
+import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
 import { howOf, partsOfShapes, sizeOf, turnedAway, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
@@ -172,12 +173,18 @@ const api = {
     const list = given.parts ?? partsOf(key);
     return list && lookAt({ ...given, parts: kept(listOf(list, plain, spots), skip) });
   },
-  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. */
-  async figureCost({ key, plain, spots, skip, set, post, as, ...given }: Way & { post?: number; as?: readonly number[] }): Promise<PrintCost | null> {
+  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. */
+  async figureCost({ key, plain, spots, skip, set, post, as, turned, ...given }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[] }): Promise<PrintCost | null> {
     const all = partsOf(key);
     if (!all) return null;
-    const list = listOf(as ? inOther(all, as) : all, plain, spots), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
+    const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, positions: turnedPoints(p.positions, t.turn) } : p; }) : all;
+    const list = listOf(as ? inOther(lying, as) : lying, plain, spots), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
     return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));
+  },
+  /** For each of these parts the way up with the fewest changes of filament, where that is worth a `figureCost`. Null: another figure is in view by now. */
+  figureFewer(key: string, layerMm: number, which: readonly number[]): (FewerWay | null)[] | null {
+    const all = partsOf(key);
+    return all && which.map((i) => (all[i] ? fewestChanges(all[i], layerMm) : null));
   },
   /** As `figureCost`, but only for some of the parts: on one of two printers. Also what is loaded for each plate, and with `look` how they lie on them. */
   async figureShare({ key, plain, spots, skip, set, only: asked, look, ...given }: Way & { only: readonly number[]; look?: boolean }): Promise<FigureShare | null> {
