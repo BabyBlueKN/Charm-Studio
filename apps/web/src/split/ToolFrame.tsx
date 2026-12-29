@@ -80,7 +80,8 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
         <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
         <div className="tool-about" role="tooltip" id={`${id}-paint`}><p>See the model in real filaments, and choose which.</p></div>
       </div>}
-      <ClipsHelp />
+      {/* In the panel it stands in the heading, where it takes no row (`TilePanel.tsx`). */}
+      {!under && <ClipsHelp />}
     </div>
   );
 }
