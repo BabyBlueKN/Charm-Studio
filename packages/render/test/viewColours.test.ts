@@ -39,6 +39,9 @@ describe('the dark 3D view', () => {
       expect(has(part, 'guide')).toBe(c.guide);
     }
     expect(has(css.slice(at), 'accent')).toBe(accent);
+    // The thin edge round a small picture, beside the panel, and beside a part as black or as white as that.
+    expect(contrast(has(css.slice(0, at), 'picture-edge')!, '#ffffff')).toBeGreaterThanOrEqual(3);
+    expect(contrast(has(css.slice(at), 'picture-edge')!, has(css.slice(at), 'panel')!)).toBeGreaterThanOrEqual(3);
   });
   it('gives a seam a dark rim, that shows on skin and white, and takes both back in the light', () => {
     for (const on of ['#e8b796', '#ffffff']) expect(contrast(seamRim!, on)).toBeGreaterThanOrEqual(7);
@@ -69,6 +72,11 @@ describe('the dark 3D view', () => {
 });
 
 describe('the line round the chosen part', () => {
+  it.each(['light', 'dark'] as const)('can be seen on the %s ground and plate', (theme) => {
+    const c = viewColours[theme];
+    for (const on of [c.ground, c.plate.surface]) expect(contrast(c.accent, on)).toBeGreaterThanOrEqual(3);
+    expect(c.chosenPx).toBeGreaterThan(0);
+  });
   const part = (): { group: THREE.Group; skin: THREE.Mesh } => { const group = new THREE.Group(), skin = new THREE.Mesh(new THREE.BoxGeometry()); group.position.set(1, 2, 3); group.quaternion.set(1, 0, 0, 0); return { group, skin }; };
   it('shows only the side that faces away, which the part covers', () => {
     expect(((new ChosenRim().group.children[0] as THREE.Mesh).material as THREE.Material).side).toBe(THREE.BackSide);

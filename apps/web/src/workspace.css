@@ -71,6 +71,7 @@
   --axis-z: #2f6fed;
   --brand-2: #ffb020;
   --swatch-line: rgba(0, 0, 0, 0.25);
+  --picture-edge: #7f8794;
   --on-mark: #ffffff;
   /* Sections of the properties panel: tint, title and icon, line. One colour per subject. */
   --sec-picture-bg: #f3efff;
@@ -178,6 +179,7 @@
   --axis-y: #5fd19a;
   --axis-z: #8fb4ff;
   --swatch-line: rgba(255, 255, 255, 0.28);
+  --picture-edge: #8f969b;
   /* Sections of the properties panel: tint, title and icon, line. One colour per subject. */
   --sec-picture-bg: #282140;
   --sec-picture: #c5b3ff;

@@ -178,7 +178,6 @@ export class PartsView implements TurnedView {
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
   private selected: string | null = null;
-  private glow = 0.07;
   /** Marked also when it is the only one. */
   private markLone = false;
   private cutting: { id: string; plane: CutPlane } | null = null;
@@ -411,10 +410,9 @@ export class PartsView implements TurnedView {
     this.restyle();
   }
 
-  /** `glow`: how strongly it is marked among the others. `lone`: also when there are no others. */
-  select(id: string | null, glow = 0.07, lone = false): void {
+  /** A line goes round it. `lone`: also when there are no others. */
+  select(id: string | null, lone = false): void {
     this.selected = id;
-    this.glow = glow;
     this.markLone = lone;
     this.restyle();
   }
@@ -1002,7 +1000,6 @@ export class PartsView implements TurnedView {
     const level = this.see.level;
     this.see.setLevel(1);
     this.tintPlaces(false); // and the places red, as they are without it
-    for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
     for (const id of sight.also ?? []) { const s = this.shown.get(id); if (s) s.group.visible = true; }
     try {
@@ -1176,10 +1173,7 @@ export class PartsView implements TurnedView {
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
       // In its filaments it keeps their true colours; the list tells which part is chosen.
       const chosen = (several || this.markLone) && id === this.selected;
-      const { chosenPx, glow } = this.look3d, glows = chosen && !printed && !chosenPx;
-      m.emissive.set(glows ? glow : '#000000');
-      m.emissiveIntensity = glows ? this.glow : 0;
-      if (chosen && !printed && chosenPx && s.group.visible) rimmed = s;
+      if (chosen && !printed && s.group.visible) rimmed = s;
       if (chosen) marked = id;
       s.cut.material.color.set((printed && s.item.printed!.filaments[s.item.printed!.main - 1]?.hex) || s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;

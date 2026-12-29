@@ -7,9 +7,8 @@ export interface ViewColours {
   ground: string;
   /** What is in use or measured: the active plate, a workplane, a measure. */
   accent: string;
-  /** The line round the part that is chosen among several, px; with 0 it glows in `glow` instead. */
+  /** The line round the part that is chosen among several, px. */
   chosenPx: number;
-  glow: string;
   /** `minor` each mm, `major` each cm, and how strongly the two are drawn, 0 to 1; `minorBelow`: the small ones seen from below, where they lie over the model. */
   plate: { surface: string; minor: string; major: string; outline: string; label: string; minorShare: number; majorShare: number; minorBelow: number };
   /** Plates that parts are laid on: the lines on them, those round them, and the surface. */
@@ -43,7 +42,7 @@ export interface ViewColours {
 
 export const viewColours: Readonly<Record<'light' | 'dark', ViewColours>> = {
   light: {
-    ground: '#e9edf3', accent: '#2f6fed', chosenPx: 0, glow: '#2f6fed',
+    ground: '#e9edf3', accent: '#2f6fed', chosenPx: 2.5,
     plate: { surface: '#f7f9fc', minor: '#d3dae5', major: '#a9b4c4', outline: '#56657d', label: '#56657d', minorShare: 0.35, majorShare: 0.8, minorBelow: 0.35 },
     laid: { thin: '#c5ccd8', thick: '#5b6577', bed: '#f6f8fb' },
     axes: { x: '#e5484d', y: '#30a46c', z: '#2f6fed' },
@@ -54,7 +53,7 @@ export const viewColours: Readonly<Record<'light' | 'dark', ViewColours>> = {
     drop: { place: '#0f9d4f', guide: '#d6336c', grid: '#2f4a86' },
   },
   dark: {
-    ground: '#484e52', accent: '#45e685', chosenPx: 2.5, glow: '#1c9c50',
+    ground: '#484e52', accent: '#45e685', chosenPx: 2.5,
     plate: { surface: '#4b5155', minor: '#565d61', major: '#9fa5a9', outline: '#b9bfc2', label: '#d0d4d6', minorShare: 0.55, majorShare: 1, minorBelow: 0.12 },
     laid: { thin: '#9fa5a9', thick: '#d0d4d6', bed: '#4b5155' },
     axes: { x: '#ff7a7e', y: '#4cc38a', z: '#7fb0ff' },
