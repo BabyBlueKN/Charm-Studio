@@ -58,6 +58,23 @@ describe('a choice that has no way', () => {
   });
 });
 
+describe('a thin leaf of the rest that hangs on the part alone', () => {
+  it('ends the tries before anything is cut when it is large, and is no reason to when it is small', () => {
+    const cut = (thick: number, wide: number, high: number): { says: string; stages: Set<string> } => {
+      const { Manifold: M } = engine, q = M.union([M.cube([40, 40, 10]).translate([-20, -20, -10]), M.cube([20, 20, 10]).translate([-10, -10, 0]), M.cube([wide, thick, high + 1]).translate([-wide / 2, 0, 9])]).refineToLength(1), { numProp: n, vertProperties: v, triVerts } = q.getMesh();
+      q.delete();
+      const m: TriMesh = { positions: Float32Array.from({ length: (v.length / n) * 3 }, (_, i) => v[Math.floor(i / 3) * n + (i % 3)]!), indices: Uint32Array.from(triVerts) }, stages = new Set<string>();
+      const z = (t: number): number => [0, 1, 2].reduce((sum, c) => sum + m.positions[3 * m.indices[3 * t + c]! + 2]!, 0) / 3, chosen = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(z(t) > 0.01 && z(t) < 10.001));
+      try { return { says: `${cutPull(engine, m, chosen, sizes, (stage) => void stages.add(stage)).parts.length} parts`, stages }; } catch (e) { return { says: (e as Error).message, stages }; }
+    };
+    const large = cut(0.1, 14, 10), small = cut(0.12, 4, 3);
+    expect(large.says).toContain('would not have been what you chose');
+    expect([...large.stages]).toEqual(['shaping']);
+    expect(small.says).toBe('2 parts');
+    expect(small.stages.has('checking')).toBe(true);
+  }, 120_000);
+});
+
 describe('the edges of a mesh', () => {
   /** By name of the edge: which way each triangle goes along it, the first one leading. */
   const plain = (x: Uint32Array): Omit<ReturnType<typeof edges>, 'shell'> & { shell: number[] } => {
