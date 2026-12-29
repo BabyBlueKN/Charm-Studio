@@ -10,6 +10,9 @@ export * from './stickers';
 /** What is at home (W-71). None of these is stored in a project. */
 export * from './inventory';
 
+/** Making a 3D model from pictures (W-74). */
+export * from './generate';
+
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
  * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it
@@ -283,6 +286,8 @@ export const splitterDefaults = {
    * and `fewerMm2` of the marks off. It is looked closer around the `closer` best ways. NOT TESTED in print.
    */
   layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
+  /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down, never upside down (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
+  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, hollowDown: 0.4, over: 0.1, lowMm: 32, lowTimes: 1.6 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
@@ -1710,9 +1715,20 @@ export const holdDefaults = {
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
 /** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
 export const secondNozzleDefaults = { smallPartMm: 15 } as const;
+/**
+ * Plates printed one colour after another, all parts of a colour as one object (packages/bambu3mf/src/byColour.ts, owner, 2026-12-28). `gapMm`: between two parts of a colour, as on the
+ * plates made by hand that day. `smallFootMm2`: a part that touches the plate with less gets a brim of `brimMm`, without a gap and without a drawn-in first layer: small parts came off
+ * a real print where the brim kept its usual gap (2026-12-27). The area itself is a careful guess. The other numbers only say how hard the program looks for room.
+ */
+export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, smallFootMm2: 100, brimMm: 4 } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 
+/**
+ * Several files on shared plates (apps/web/src/print/sheet.ts). A part keeps its painting when it has at most `colours`; one with more, such as a photo on a model, prints in the colour
+ * it has most of. Volumes of an object of a 3MF that are nearer than `touchMm` belong together. The rest are limits, for files that others made. Lead choices.
+ */
+export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', mostParts: 300, mostTriangles: 6e6, mostCopies: 50 } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 

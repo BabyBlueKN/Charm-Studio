@@ -4,7 +4,7 @@ import { checkMesh, connect, laid, layDown, loadEngine, mirrored, type Vec3 } fr
 import { goalWayDefaults } from '@charm-studio/defaults';
 import { goalParts, leanPart, lyingFlat, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
 import { standsWords, takeOffWords } from './holdWords';
-import { laidAnew } from './recipe';
+import { laidAnew, laidFlat, layOpen } from './recipe';
 
 const engine = await loadEngine(), M = engine.Manifold;
 type Solid = InstanceType<typeof M>;
@@ -123,4 +123,9 @@ describe('the words', () => {
 it('holds parts that are laid anew, unless that was switched off', () => {
   expect(laidAnew({ on: false, stay: [] })).toEqual({ on: true, stay: [], props: true });
   expect(laidAnew({ on: false, stay: ['0.1'], props: false })).toEqual({ on: true, stay: ['0.1'], props: false });
+});
+it('lays the parts of a new split flat and without holders of our own, and leaves one that was laid before as it was', () => {
+  expect(laidFlat({ on: false, stay: [] })).toEqual({ on: true, stay: [], flat: true });
+  expect(laidFlat({ on: true, stay: [], props: true })).toEqual({ on: true, stay: [], props: true });
+  expect([layOpen({ on: true, stay: [] }), layOpen({ on: false, stay: ['0.1'] }), layOpen({ on: false, stay: [], props: false })]).toEqual([true, false, false]);
 });

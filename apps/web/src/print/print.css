@@ -231,3 +231,36 @@
 .two-side { margin-top: var(--sp-3); }
 .two-side h3 { margin: 0; font-size: var(--fs-sm); }
 .hold-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }
+/* The parts that go on the plates: as many beside each other as there is room for. */
+.print-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 var(--space-3, 0.75rem); margin: 0; padding: 0; list-style: none; }
+.print-parts .check span { overflow-wrap: anywhere; }
+
+/* Several files on shared plates (W-83 a). */
+.print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-5); }
+.print-start > .print-nothing { padding: 0; }
+.sheet-page { display: contents; }
+.sheet-page[data-over='true'] .print-stage, .sheet-start[data-over='true'] { outline: 3px dashed var(--accent); outline-offset: -8px; }
+.plate-list button.onto { border-color: var(--accent); border-style: dashed; background: var(--accent-2); }
+.sheet-tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.sheet-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
+.sheet-tools .lucide { width: var(--icon-sm); height: var(--icon-sm); }
+.sheet-problem { padding: 6px var(--sp-2); border-radius: var(--radius-sm); background: var(--error-bg); color: var(--error-text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.sheet-file { margin-top: var(--sp-2); }
+.sheet-file > ul { margin: 0; padding: 0; list-style: none; }
+.sheet-head, .sheet-line { display: flex; align-items: center; gap: var(--sp-2); }
+.sheet-head > strong { flex: 1; min-width: 0; overflow: hidden; font-size: var(--fs-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-guess { margin: 0; font-size: var(--fs-xs); color: var(--warn-text); }
+.sheet-file li { border-bottom: 1px solid var(--border); }
+.sheet-file li.on { background: var(--accent-2); }
+.sheet-line { min-height: 34px; }
+.sheet-line[draggable='true'] { cursor: grab; }
+.sheet-line .print-dots { flex: none; margin: 0; }
+.sheet-line .print-dots i { width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.sheet-name { flex: 1; min-width: 0; min-height: 32px; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sheet-at { flex: none; color: var(--text-2); font-size: var(--fs-xs); }
+.sheet-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); padding: 0 var(--sp-2) var(--sp-2) 22px; }
+.sheet-more .print-hint { flex-basis: 100%; padding-top: 0; }
+.sheet-number { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.sheet-number > input { width: 4.6em; min-height: 32px; }
+.sheet-number > select { min-height: 32px; }
+.print-stage > .sheet-keep { position: absolute; width: max-content; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }
