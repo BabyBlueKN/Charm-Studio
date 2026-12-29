@@ -13,6 +13,6 @@
 
 ### 2026-12-29 - Check of the pictures before a run
 
-- New unit tests in `apps/web/src/generate` (`parts`, `run`, `server`): good and bad pictures, a left side that may be the right one, answers in a wrong form, nothing rented before the check, going on all the same, no allowance, a silent server, parts looked for with and without wishes. All 73 tests of the folder passed.
+- New unit tests in `apps/web/src/generate` (`parts`, `run`, `server`): good and bad pictures, a left side that may be the right one, answers in a wrong form, nothing rented before the check, going on all the same, no allowance, a silent server, parts looked for with and without wishes. All 74 tests of the folder passed.
 - Every way a run can end with a computer on: stopped while the pictures are checked and while it waits, connected at that moment or later, started before the button, pictures that are no good, limit reached, no price, removal refused, page closed and opened again, no answer, a second run after the first (`run.test.ts`, `store.test.ts`, `server.test.ts`, and in the browser).
 - The browser test `generate` now begins with a picture of the wrong side. ChatGPT is played in all tests: no real picture has been checked this way, and no real model has been made with the page.

@@ -74,6 +74,26 @@ it('shows one that is connected after the stop, tells it the limit, and puts it 
   expect(asked.lastIndexOf('status')).toBeLessThan(asked.indexOf('remove'));
 });
 
+it('names one that was asked for by a run that was stopped, when the next run stops at its pictures, and removes it', async () => {
+  const { store } = await stopped();
+  start();
+  trouble = 'The picture of the front shows more than one figure.';
+  void store.makeModel(ask, {});
+  await pass(3);
+  const run = store.useRuns.getState().runs[0]!;
+  expect(run).toMatchObject({ state: 'failed', computerOn: true, since: new Date(box!.startedAt).toISOString() });
+  expect(run.spentUsd).not.toBeNull();
+  expect(run.problem).not.toMatch(/rented|No graphics computer/);
+  expect(box!.until).toBe(0.5);
+  await pass(60);
+  expect(store.useComputer.getState().on).toMatchObject({ state: 'on' });
+  await store.removeComputer();
+  await pass(1);
+  expect(box).toBeNull();
+  expect(store.useRuns.getState().runs.map((r) => r.computerOn)).toEqual([false, false]);
+  expect(store.useRuns.getState().runs[0]!.costs.at(-1)).toMatchObject({ what: 'RunPod' });
+});
+
 it('removes one that comes late when the limit of its run is reached', async () => {
   await stopped();
   start();
