@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
+import { toPrint } from './places';
 import { axe, reach, settle } from './reach';
 
 test.use({ actionTimeout: 30_000 });
