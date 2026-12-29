@@ -25,7 +25,7 @@ From away it is the same: the page asks the owner's own computer at home through
 - **On the phone** the same list is on the first page.
 - **On the computer** (`tools/printers.ts`, `tools/mqttListen.ts`): hears the printers and answers the page. It listens only while a page asks, and stops 90 s after.
 
-**Several printers of one model:** the list asks "Which A1?" and names no slots before; what a person said is kept for each, in this browser, under the printer's number and never its name. Not yet: keeping the choice, so it asks each time the page is opened anew.
+**Several printers of one model:** the list asks "Which A1?" and names no slots before; what a person said is kept for each, in this browser, under the printer's number and never its name. The choice is kept too, by the same number, so it is known also while the computer at home does not answer. The names are not, so then it can only say "the A1 that you chose last". After a no from the server the choice is forgotten.
 
 ## Built: "Load these filaments"
 
@@ -36,7 +36,7 @@ Owner, 2026-12-29: "perform filament matching when building print file and tell 
 - **From home or to buy:** as the list of filaments at home says.
 - **Several loads:** all orders of up to five different loads are tried, with more always the next that needs least; what a later plate needs comes out last.
 - **May run out:** the printer estimates what is left of a roll with a chip, in percent. A full one counts as 1000 g when it does not say how much it holds.
-- **Without a connection** the person says what is in each slot (`said.ts`, kept in this browser). A roll with the very name and color that is wanted is there, whatever its material; a slot is "not known" only when nothing was said of it. "I have loaded these" says it of the whole list at once, or of the next one when there are several, and can be undone. What the printer says counts for more.
+- **Without a connection** the person says what is in each slot (`said.ts`, kept in this browser). A roll with the very name and color that is wanted is there, whatever its material; a slot is "not known" only when nothing was said of it. "I have loaded these" says it of the whole list at once, or of the next one when there are several, and can be undone. A list that had its turn is not asked for again. When another design is opened the Undo goes, and its lists start anew. What the printer says counts for more.
 - **The saved file stays as it was.** A project does not say which slot of the AMS a filament comes from: Bambu Studio asks that when the print is sent, and proposes the slots itself.
 
 ## Built: the camera picture of the A1

@@ -19,22 +19,31 @@ export function readSaid(raw: string | null): All {
   } catch { return {}; }
 }
 const stored = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
+/** One list of what to load. `subject`: the design or model it is for. `key`: which of its lists (load.ts, keyOfList). */
+export interface Loading { subject: string; key: string }
+/** The lists of the open design that were said to be loaded into this printer, in their order. For this visit only. */
+interface Done { printer: string; subject: string; keys: readonly string[] }
 /** `before`: what was said before "I have loaded these", for its Undo. */
-export const useSaid = create<{ all: All; before: { printer: string; said: readonly SaidSlot[] } | null }>(() => ({ all: readSaid(stored()), before: null }));
-function put(printer: string, now: readonly SaidSlot[], before: readonly SaidSlot[] | null): void {
+export const useSaid = create<{ all: All; before: { printer: string; said: readonly SaidSlot[]; done: Done | null } | null; done: Done | null }>(() => ({ all: readSaid(stored()), before: null, done: null }));
+const NONE: readonly string[] = [];
+export const doneOf = (done: Done | null, printer: string | null, subject: string): readonly string[] => (done && done.printer === printer && done.subject === subject ? done.keys : NONE);
+/** Another design is open: what was loaded for the one before is not taken back from here, and its lists start anew. */
+export function openedSubject(subject: string): void { const { done } = useSaid.getState(); if (done && done.subject !== subject) useSaid.setState({ before: null, done: null }); }
+function put(printer: string, now: readonly SaidSlot[], before: { said: readonly SaidSlot[]; done: Done | null } | null, done: Done | null): void {
   const { [printer]: _, ...rest } = useSaid.getState().all, all = now.some((s) => s) ? { ...rest, [printer]: now } : rest;
-  useSaid.setState({ all, before: before && { printer, said: before } });
+  useSaid.setState({ all, before: before && { printer, ...before }, done });
   try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* This visit only. */ }
 }
 const saidOf = (printer: string): readonly SaidSlot[] => useSaid.getState().all[printer] ?? [];
 /** `slot`: counted from 0; the one after the last of the AMS is the roll outside. */
-export const sayLoaded = (printer: string, slot: number, what: SaidSlot): void => saySlots(printer, new Map([[slot, what]]), false);
-/** Several at once; the other slots stay as they were said. */
-export function saySlots(printer: string, what: ReadonlyMap<number, SaidSlot>, undo: boolean): void {
-  const was = saidOf(printer);
-  put(printer, Array.from({ length: Math.max(was.length, ...[...what.keys()].map((k) => k + 1)) }, (_, k) => (what.has(k) ? what.get(k)! : was[k] ?? null)), undo ? was : null);
+export const sayLoaded = (printer: string, slot: number, what: SaidSlot): void => saySlots(printer, new Map([[slot, what]]), null);
+/** Several at once; the other slots stay as they were said. `list`: all of this list, which can be undone. */
+export function saySlots(printer: string, what: ReadonlyMap<number, SaidSlot>, list: Loading | null): void {
+  const was = saidOf(printer), { done } = useSaid.getState();
+  put(printer, Array.from({ length: Math.max(was.length, ...[...what.keys()].map((k) => k + 1)) }, (_, k) => (what.has(k) ? what.get(k)! : was[k] ?? null)), list && { said: was, done },
+    list ? { printer, subject: list.subject, keys: [...doneOf(done, printer, list.subject).filter((k) => k !== list.key), list.key] } : done);
 }
-export function undoLoaded(): void { const { before } = useSaid.getState(); if (before) put(before.printer, before.said, null); }
+export function undoLoaded(): void { const { before } = useSaid.getState(); if (before) put(before.printer, before.said, null, before.done); }
 /** As if the printer had said it. Null while nothing was said. `outside`: the print takes a roll from outside, so what was said of that one counts too. */
 export function rollsSaid(said: readonly SaidSlot[] | undefined, slots: number, outside = false): Roll[] | null {
   if (!said?.slice(0, slots + (outside ? 1 : 0)).some((s) => s)) return null;

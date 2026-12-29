@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadLists } from '@charm-studio/bambu3mf/load';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { named, placeLists, placeRows, rollName, sameRoll, slotName } from './place';
-import { LINK_HELP, askPrinters, chooseWhich, minutesWords, printerOf, stateWords, stopAsking, usePrinters, type Printer } from './printers';
+import { LINK_HELP, askPrinters, chooseWhich, minutesWords, printerOf, readWhich, saidUnder, stateWords, stopAsking, usePrinters, type Printer } from './printers';
 import { Reports, type Roll } from './status';
 
 const roll = (ams: number | null, slot: number, hex: string | null = null, line = '', type = hex ? 'PLA' : ''): Roll => ({ ams, slot, filled: !!type, type, line, code: '', hex, left: null });
@@ -114,6 +114,44 @@ describe('the page', () => {
     expect(usePrinters.getState().list[0]!.status!.percent).toBe(43);
     await askPrinters(answer(true, false));
     expect(usePrinters.getState()).toEqual({ there: true, lost: true, which: {}, list: [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' }] });
+  });
+  it('knows of several of a model also while nothing answers, by their numbers alone', async () => {
+    const box = new Map<string, string>(), answers = (printers: Printer[]) => (async () => Response.json({ printers })) as typeof fetch, none = (async () => { throw new Error('no answer'); }) as typeof fetch;
+    vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => { box.set(k, v); }, removeItem: (k: string) => { box.delete(k); } });
+    const under = () => { const { list, which } = usePrinters.getState(); return saidUnder(list, 'A1', which); };
+    /** The page is opened anew. */
+    const again = async (get: typeof fetch) => { usePrinters.setState({ there: null, list: [], lost: false, which: readWhich(box.get('charm-studio:which-printer') ?? null) }); await askPrinters(get); };
+    try {
+      expect(under()).toBe('A1');
+      usePrinters.setState({ there: true });
+      const two = [one({ id: 'p1' }), one({ id: 'p2', name: 'Kitchen' })];
+      await askPrinters(answers(two));
+      expect(under()).toBeNull();
+      await again(none);
+      expect([usePrinters.getState().there, under()]).toEqual([false, null]);
+      chooseWhich('A1', 'p2');
+      await again(none);
+      expect(under()).toBe('A1: p2');
+      expect([...box.values()].join()).toBe('{"a1":"p2"}');
+      // It stays chosen when they answer; one that is gone does not.
+      usePrinters.setState({ there: true });
+      await askPrinters(answers(two));
+      expect(under()).toBe('A1: p2');
+      await askPrinters(answers([two[0]!, one({ id: 'p3', name: 'Attic' })]));
+      expect(under()).toBeNull();
+      await askPrinters(answers([two[0]!]));
+      expect([under(), box.size]).toEqual(['A1', 0]);
+      // Nothing of it stays after a no, nor when the server has no printers any more.
+      for (const [there, get] of [[true, (async () => new Response('{}', { status: 403 })) as typeof fetch], [null, (async () => Response.json({ printers: false })) as typeof fetch]] as const) {
+        usePrinters.setState({ there: true });
+        await askPrinters(answers(two));
+        expect(box.size).toBe(1);
+        usePrinters.setState({ there });
+        await askPrinters(get);
+        expect(box.size).toBe(0);
+      }
+    } finally { vi.unstubAllGlobals(); }
+    expect([readWhich(null), readWhich('['), readWhich('[1]'), readWhich('{"a1":"Workshop","x2d":3,"p1s":""}')]).toEqual([{}, {}, {}, { p1s: '' }]);
   });
   it('forgets everything, the names too, when it is not for this person any more', async () => {
     usePrinters.setState({ there: true, list: [one()], which: { a1: 'p1' } });

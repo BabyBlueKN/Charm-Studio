@@ -35,6 +35,7 @@ import { allWords, plateWords } from './words';
 import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
 import { MyPrinters } from '../printers/MyPrinters';
+import { openedSubject } from '../printers/said';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
@@ -98,6 +99,7 @@ export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, 
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
   // What it works on is no longer what is printed: the answer would be of no use.
   useEffect(() => { if (stale) stopLayers(); }, [stale]);
+  useEffect(() => openedSubject(subject), [subject]);
   // Old layers are kept only while the page is open, and those of another design not at all: a large print takes much memory.
   const wasFresh = useRef(fresh), other = sliced.none === undefined && [run, kept].some((l) => l && l.subject !== sliced.subject);
   useEffect(() => { wasFresh.current = fresh; }, [fresh]);
@@ -162,7 +164,7 @@ export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, 
               ) : <p className="print-hint">There are no layers for this plate.</p>}
             </div>
           )}
-          <NeedsOf of={needs}>{children}</NeedsOf>
+          <NeedsOf of={needs} subject={subject}>{children}</NeedsOf>
         </div>
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}

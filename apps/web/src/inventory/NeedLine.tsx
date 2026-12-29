@@ -22,7 +22,10 @@ export function useNeeds(cost: PrintCost | undefined, subject: string, printers?
   return useMemo(() => (cost && !('problem' in cost) ? { uses: cost.uses, about: cost.about, subject, printers: at?.split(' ').filter(Boolean) } : null), [cost, subject, at]);
 }
 const InView = createContext<Needs | null>(null);
-export const NeedsOf = ({ of, children }: { of: Needs | null; children: ReactNode }) => <InView value={of}>{children}</InView>;
+const SubjectInView = createContext('');
+/** `subject`: the design or model in view, known also while what it takes is not. */
+export const NeedsOf = ({ of, subject = '', children }: { of: Needs | null; subject?: string; children: ReactNode }) => <InView value={of}><SubjectInView value={subject}>{children}</SubjectInView></InView>;
+export const useSubjectHere = (): string => useContext(SubjectInView);
 
 /** For the list of what to load (printers/LoadThese.tsx). */
 export const useNeedsHere = (): Needs | null => useContext(InView);

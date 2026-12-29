@@ -11,22 +11,22 @@ import { useOwned } from '../printing/ownedFilaments';
 import { usePrinting } from '../printing/printing';
 import { planWords, runsOut, spoolIn, type LoadPlan } from './load';
 import { named, rollName, type Placed } from './place';
-import { printerOf, printersOf, useLivePrinters, usePrinters } from './printers';
-import { rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid, type SaidSlot } from './said';
+import { printerOf, saidUnder, useLivePrinters, usePrinters } from './printers';
+import { rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid, type Loading, type SaidSlot } from './said';
 import type { Roll } from './status';
 import './printers.css';
 
 const SLOTS = splitterDefaults.project.amsSlots;
 /** What is in the printer now. `from`: who says so. `mine`: under what the person's word is kept, never the printer's name; null: there are several of this model, and it was not said which is meant. `outside`: the print takes a roll from outside. */
 export function useThere(printer: string, outside = false): { rolls: Roll[] | null; from: 'printer' | 'person' | null; mine: string | null } {
-  const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), mine = printersOf(list, printer).length < 2 ? printer : live ? `${printer}: ${live.id}` : null, said = useSaid((s) => (mine === null ? undefined : s.all[mine])), cat = usePrinting((s) => s.catalog);
+  const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), mine = saidUnder(list, printer, which), said = useSaid((s) => (mine === null ? undefined : s.all[mine])), cat = usePrinting((s) => s.catalog);
   const heard = useMemo(() => (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? named(live.rolls, cat) : null), [live, cat]);
   const rolls = useMemo(() => rollsSaid(said, SLOTS, outside), [said, outside]);
   return heard ? { rolls: heard, from: 'printer', mine } : { rolls, from: rolls && 'person', mine };
 }
 
 const Dot = ({ hex }: { hex: string | null | undefined }) => <i style={{ background: hex ?? 'transparent' }} aria-hidden />;
-export function LoadThese({ printer, plan, filaments, plates, words, disabled }: { printer: string; plan: LoadPlan; filaments: readonly Loaded[]; /** How many there are. */ plates: number; /** Plates in words. */ words: (plates: readonly number[]) => string; disabled?: boolean | undefined }) {
+export function LoadThese({ printer, plan, gone, filaments, plates, words, disabled }: { printer: string; plan: LoadPlan; /** Lists that had their turn: their plates. */ gone: readonly (readonly number[])[]; filaments: readonly Loaded[]; /** How many there are. */ plates: number; /** Plates in words. */ words: (plates: readonly number[]) => string; disabled?: boolean | undefined }) {
   const needs = useNeedsHere(), cat = usePrinting((s) => s.catalog);
   const buy = new Set(plan.steps.flatMap((s) => s.rows.filter((r) => !r.there && filaments[r.filament - 1]?.have === false).map((r) => r.filament))).size;
   const takes = (f: Loaded): number => (needs?.uses ?? []).reduce((n, u) => (u.of.name === f.name && u.of.colourName === f.colour ? n + u.grams : n), 0);
@@ -50,9 +50,10 @@ export function LoadThese({ printer, plan, filaments, plates, words, disabled }:
   return (
     <>
       <p className="load-sum" role="status" data-testid="load-sum">{planWords(plan, buy)}</p>
+      {gone.length > 0 && <p className="print-hint" data-testid="load-done">Loaded before: {gone.map(words).join(', ').toLowerCase()}.</p>}
       {plan.steps.map((s, k) => (
         <table key={s.plates.join()} className="goes-where" data-testid="goes-where-list">
-          <caption>{plan.steps.length > 1 ? `${k + 1}. ${words(s.plates)}` : `${printer}${plates > 1 ? ', all plates' : ''}`}</caption>
+          <caption>{plan.steps.length + gone.length > 1 ? `${gone.length + k + 1}. ${words(s.plates)}` : `${printer}${plates > 1 ? ', all plates' : ''}`}</caption>
           <tbody>{s.rows.map(row)}</tbody>
         </table>
       ))}
@@ -63,13 +64,13 @@ export function LoadThese({ printer, plan, filaments, plates, words, disabled }:
 }
 
 /** For a printer that is not heard: one press says that all of a list is in it. `slots`: which filament of the file is in which slot, counted from 0; none: all of it is there. */
-export function LoadedThese({ printer, slots, filaments, of }: { printer: string; slots: ReadonlyMap<number, number>; filaments: readonly Loaded[]; /** Which plates, when there are several lists. */ of: string | null }) {
-  const undo = useSaid((s) => s.before?.printer === printer), pressed = useRef(false);
+export function LoadedThese({ printer, slots, filaments, of, list }: { list: Loading; printer: string; slots: ReadonlyMap<number, number>; filaments: readonly Loaded[]; /** Which plates, when there are several lists. */ of: string | null }) {
+  const undo = useSaid((s) => s.before?.printer === printer && s.done?.subject === list.subject), pressed = useRef(false);
   const what = new Map([...slots].flatMap(([k, n]) => { const f = filaments[n - 1]; return f ? [[k, { name: f.name, colour: f.colour, hex: f.hex.slice(0, 7) }] as const] : []; }));
   return (
     <>
       {undo && <p className="print-hint" role="status" data-testid="loaded-said">You said that they are loaded. <button type="button" className="link-btn" data-testid="loaded-undo" ref={(b) => { if (b && pressed.current) b.focus(); pressed.current = false; }} onClick={undoLoaded}>Undo</button></p>}
-      {what.size > 0 && <button type="button" className="btn" data-testid="loaded-these" onClick={() => { pressed.current = true; saySlots(printer, what, true); }}>I have loaded these{of && ` (${of})`}</button>}
+      {what.size > 0 && <button type="button" className="btn" data-testid="loaded-these" onClick={() => { pressed.current = true; saySlots(printer, what, list); }}>I have loaded these{of && ` (${of})`}</button>}
     </>
   );
 }

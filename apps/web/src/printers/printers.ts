@@ -11,8 +11,31 @@ export const PRINTERS_AT = '/__charm_printers';
 export type LinkState = 'connecting' | 'on' | 'off' | 'code' | 'other' | 'changed' | 'unsaved';
 export interface Printer extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState; /** Its camera can be shown here. */ camera?: boolean }
 
-/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. `which`: the one that was chosen where there are several of a model. */
-export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean; which: Readonly<Record<string, string>> }>(() => ({ there: null, list: [], lost: false, which: {} }));
+/** Of each model of which there are several: the number of the one that was chosen, or '' while none is. */
+type Which = Readonly<Record<string, string>>;
+const WHICH = 'charm-studio:which-printer';
+/** Kept in this browser, so that it is known also while the computer at home does not answer. Numbers only, no names. */
+export function readWhich(raw: string | null): Which {
+  try {
+    const x: unknown = JSON.parse(raw ?? '{}');
+    return typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).slice(0, 20).filter(([, v]) => typeof v === 'string' && /^(p[0-9a-f]{1,12})?$/.test(v)) as [string, string][]) : {};
+  } catch { return {}; }
+}
+const stored = (): string | null => { try { return localStorage.getItem(WHICH); } catch { return null; } };
+/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. */
+export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean; which: Which }>(() => ({ there: null, list: [], lost: false, which: readWhich(stored()) }));
+function keepWhich(which: Which): void {
+  const now = JSON.stringify(which);
+  if (now === JSON.stringify(usePrinters.getState().which)) return;
+  usePrinters.setState({ which });
+  try { if (now === '{}') localStorage.removeItem(WHICH); else localStorage.setItem(WHICH, now); } catch { /* This visit only. */ }
+}
+/** What is chosen now that the printers are known: a printer that is gone is not, and of a model with one printer nothing is asked. */
+function whichOf(list: readonly Printer[], was: Which): Which {
+  const all = new Map<string, string[]>();
+  for (const p of list) all.set(modelOf(p.model), [...all.get(modelOf(p.model)) ?? [], p.id]);
+  return Object.fromEntries([...all].filter(([, ids]) => ids.length > 1).map(([m, ids]) => [m, ids.includes(was[m] ?? '') ? was[m]! : '']));
+}
 /** How often it is asked while somebody looks, and after no answer (ms). */
 const EVERY = 4000, AFTER = 15_000;
 type Fetch = typeof fetch;
@@ -20,7 +43,8 @@ type Fetch = typeof fetch;
 /** The server said no: nothing stays, not even the names, whoever heard it. */
 export function refused(): void {
   stopAsking();
-  usePrinters.setState({ there: false, list: [], lost: false, which: {} });
+  keepWhich({});
+  usePrinters.setState({ there: false, list: [], lost: false });
 }
 let asking: AbortController | null = null;
 /** An answer that is still on its way is not wanted any more: it would bring back what was cleared, or something older. */
@@ -34,6 +58,7 @@ export async function askPrinters(get: Fetch = fetch): Promise<void> {
       const there = r.ok && ((await r.json()) as { printers?: unknown } | null)?.printers === true;
       if (signal.aborted) return;
       usePrinters.setState({ there });
+      if (r.ok && !there) keepWhich({});
     }
     if (!usePrinters.getState().there) return;
     const r = await get(PRINTERS_AT, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' }, signal });
@@ -41,7 +66,9 @@ export async function askPrinters(get: Fetch = fetch): Promise<void> {
     if (r.status === 401 || r.status === 403) return refused();
     if (!r.ok) throw new Error();
     const list = ((await r.json()) as { printers: Printer[] }).printers;
-    if (!signal.aborted) usePrinters.setState({ list, lost: false });
+    if (signal.aborted) return;
+    usePrinters.setState({ list, lost: false });
+    keepWhich(whichOf(list, usePrinters.getState().which));
   } catch {
     if (signal.aborted) return;
     // What was said before may be old: it is not shown as if it were so now.
@@ -108,4 +135,9 @@ export const printerOf = (list: readonly Printer[], model: string, which: Readon
   const mine = printersOf(list, model);
   return mine.length > 1 ? mine.find((p) => p.id === which[modelOf(model)]) : mine[0];
 };
-export const chooseWhich = (model: string, id: string): void => usePrinters.setState((s) => ({ which: { ...s.which, [modelOf(model)]: id } }));
+export const chooseWhich = (model: string, id: string): void => keepWhich({ ...usePrinters.getState().which, [modelOf(model)]: id });
+/** Under what a person's word on a printer is kept: its model, and its number where there are several, never its name. Null: it was not said which is meant. While the printers are not known it goes by what was known last. */
+export function saidUnder(list: readonly Printer[], model: string, which: Which): string | null {
+  const last = which[modelOf(model)], several = list.length ? printersOf(list, model).length > 1 : last !== undefined;
+  return !several ? model : last ? `${model}: ${last}` : null;
+}

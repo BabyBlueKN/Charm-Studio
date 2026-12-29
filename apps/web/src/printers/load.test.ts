@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { loadLists } from '@charm-studio/bambu3mf/load';
-import { planLoads, planWords, runsOut, spoolIn } from './load';
+import { keyOfList, planLoads, planWords, runsOut, spoolIn, stillToLoad } from './load';
 import { materialOf, placeRows, sameRoll } from './place';
-import { readSaid, rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid } from './said';
+import { doneOf, openedSubject, readSaid, rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid } from './said';
 import { Reports, type Roll } from './status';
 
 const roll = (slot: number, hex: string | null = null, line = '', type = hex ? 'PLA' : ''): Roll => ({ ams: 1, slot, filled: !!type, type, line, code: '', hex, left: null });
@@ -92,7 +92,8 @@ it('the filament in a slot is found in the catalogue by its number, or not at al
 });
 
 describe('what a person says is loaded', () => {
-  afterEach(() => { useSaid.setState({ all: {}, before: null }); });
+  afterEach(() => { useSaid.setState({ all: {}, before: null, done: null }); });
+  const LIST = { subject: 'model 1', key: 'a' };
   const says = (name: string, hex = '#ffffff') => ({ name, colour: 'White', hex });
   it('counts as if the printer had said it; a slot nobody spoke of is not taken for empty', () => {
     expect(rollsSaid(undefined, 4)).toBeNull();
@@ -130,16 +131,47 @@ describe('what a person says is loaded', () => {
   it('can be said of all at once, and taken back', () => {
     sayLoaded('A1', 1, says('PolyTerra'));
     const before = useSaid.getState().all;
-    saySlots('A1', new Map([[0, says('Bambu PLA Basic')], [4, says('Support for PLA')]]), true);
+    saySlots('A1', new Map([[0, says('Bambu PLA Basic')], [4, says('Support for PLA')]]), LIST);
     expect(useSaid.getState().all['A1']!.map((s) => (s && s !== 'empty' ? s.name : s))).toEqual(['Bambu PLA Basic', 'PolyTerra', null, null, 'Support for PLA']);
     undoLoaded();
-    expect(useSaid.getState()).toEqual({ all: before, before: null });
+    expect(useSaid.getState()).toEqual({ all: before, before: null, done: null });
     // One slot by hand: the Undo of before would undo that too, so it goes.
-    saySlots('A1', new Map([[0, says('Bambu PLA Basic')]]), true);
+    saySlots('A1', new Map([[0, says('Bambu PLA Basic')]]), LIST);
     sayLoaded('A1', 2, 'empty');
     expect(useSaid.getState().before).toBeNull();
     undoLoaded();
     expect(useSaid.getState().all['A1']).toHaveLength(3);
+  });
+  it('list after list: the next one is asked for, and never again one that had its turn', () => {
+    // Two plates with four filaments each, which share none: only one of them fits at a time.
+    const all = lists([1, 2, 3, 4], [5, 6, 7, 8]), wanted = [RED, BLUE, GREEN, WHITE, BLACK, PINK, pla('#ffd700'), pla('#7a4a20')], now = () => {
+      const rolls = rollsSaid(useSaid.getState().all['A1'], 4)!, { still, gone } = stillToLoad(all, wanted, rolls, doneOf(useSaid.getState().done, 'A1', 'model 1')), plan = planLoads(still, wanted, rolls);
+      return { gone: gone.map((l) => l.plates), next: plan.steps.find((s) => s.rows.some((r) => !r.there))?.plates ?? null };
+    };
+    const load = (k: number) => saySlots('A1', new Map(all[k]!.rows.map((r) => [r.slot! - 1, { name: wanted[r.filament - 1]!.name, colour: '', hex: wanted[r.filament - 1]!.hex }])), { subject: 'model 1', key: keyOfList(all[k]!, wanted) });
+    load(0);
+    expect(now()).toEqual({ gone: [], next: [1] });
+    load(1);
+    expect(now()).toEqual({ gone: [[0]], next: null });
+    // One slot by hand is asked for again in the last list alone.
+    sayLoaded('A1', 0, 'empty');
+    expect(now()).toEqual({ gone: [[0]], next: [1] });
+    load(1);
+    // Taken back: the second one is next again.
+    undoLoaded();
+    expect(now()).toEqual({ gone: [[0]], next: [1] });
+    // With another filament it is another list.
+    expect(keyOfList(all[0]!, wanted)).not.toBe(keyOfList(all[0]!, [PINK, ...wanted.slice(1)]));
+  });
+  it('is not taken back from another design, and its lists start anew', () => {
+    saySlots('A1', new Map([[0, says('Bambu PLA Basic')]]), LIST);
+    const { all } = useSaid.getState();
+    openedSubject('model 1');
+    expect(useSaid.getState().before).not.toBeNull();
+    expect([doneOf(useSaid.getState().done, 'A1', 'model 1'), doneOf(useSaid.getState().done, 'A1', 'model 2'), doneOf(useSaid.getState().done, 'X2D', 'model 1')]).toEqual([['a'], [], []]);
+    openedSubject('model 2');
+    // What is in the printer stays said.
+    expect(useSaid.getState()).toEqual({ all, before: null, done: null });
   });
   it('is read again without anything strange', () => {
     expect(readSaid('{"A1":["empty",{"name":"PLA","colour":"Red","hex":"#ff0000"},{"name":1},"x"],"B":3}')).toEqual({ A1: ['empty', { name: 'PLA', colour: 'Red', hex: '#ff0000' }, null, null] });

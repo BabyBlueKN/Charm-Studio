@@ -6,7 +6,9 @@ import { loadLists, type PlateLoad } from '@charm-studio/bambu3mf/load';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { shortSpool } from './words';
-import { planLoads } from '../printers/load';
+import { keyOfList, planLoads, stillToLoad } from '../printers/load';
+import { doneOf, useSaid } from '../printers/said';
+import { useSubjectHere } from '../inventory/NeedLine';
 import { LoadedThese, LoadThese, SayLoaded, useThere } from '../printers/LoadThese';
 import { slotName } from '../printers/place';
 import { WhichPrinter } from '../printers/WhichPrinter';
@@ -44,16 +46,19 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
 }) {
   const slots = splitterDefaults.project.amsSlots, lists = useMemo(() => loadLists(plates, slots), [plates, slots]);
   // What is in the printer now, when it is known: then its own slots take the place of the numbers of the file.
-  const { rolls, from, mine } = useThere(printer, outside), plan = useMemo(() => rolls && planLoads(lists, filaments, rolls), [lists, filaments, rolls]);
+  const { rolls, from, mine } = useThere(printer, outside), subject = useSubjectHere(), done = useSaid((s) => doneOf(from === 'person' ? s.done : null, mine, subject));
+  const { still, gone } = useMemo(() => (rolls ? stillToLoad(lists, filaments, rolls, done) : { still: lists, gone: [] }), [lists, filaments, rolls, done]), plan = useMemo(() => rolls && planLoads(still, filaments, rolls), [still, filaments, rolls]);
   // The next list that is not all there, for "I have loaded these": each slot once, the roll outside after the last of them.
   const step = plan?.steps.find((s) => s.rows.some((r) => !r.there && r.at)), todo = new Map<number, number>(), puts = (k: number, filament: number): void => { if (!todo.has(k)) todo.set(k, filament); };
   if (!rolls) for (const r of lists[0]?.rows ?? []) { if (!r.over) puts(r.slot === null ? slots : r.slot - 1, r.filament); }
   else for (const r of step?.rows ?? []) if (!r.there && r.at) { const k = rolls.findIndex((q) => slotName(q, rolls) === r.at); puts(k < 0 ? slots : k, r.filament); }
+  // The list that is said to be loaded with one press.
+  const next = (step && lists.find((l) => l.plates.join() === step.plates.join())) ?? lists[0];
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
   const all = (
     <>
       <WhichPrinter printer={printer} />
-      {plan ? <LoadThese printer={printer} plan={plan} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} /> : lists.map(({ plates: on, rows }) => (
+      {plan ? <LoadThese printer={printer} plan={plan} gone={gone.map((l) => l.plates)} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} /> : lists.map(({ plates: on, rows }) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
           <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
           <tbody>
@@ -72,7 +77,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
           </tbody>
         </table>
       ))}
-      {from !== 'printer' && mine && <LoadedThese printer={mine} slots={todo} filaments={filaments} of={lists.length > 1 ? platesInWords(step?.plates ?? lists[0]!.plates, names).toLowerCase() : null} />}
+      {from !== 'printer' && mine && next && <LoadedThese printer={mine} list={{ subject, key: keyOfList(next, filaments) }} slots={todo} filaments={filaments} of={lists.length > 1 ? platesInWords(next.plates, names).toLowerCase() : null} />}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
       {!rolls && lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">One AMS has {slots} slots. Join colours above, or use a second AMS.</p>}
       {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}

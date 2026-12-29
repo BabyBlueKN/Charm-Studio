@@ -15,8 +15,8 @@ const A1 = {
 const X2D = { id: 'p2', name: 'X2D', model: 'X2D', link: 'on', status: { phase: 'idle', percent: null, minutesLeft: null, layer: null, layers: null, job: '', fault: false }, rolls: [roll(1, '#ffffff', 'PLA Basic', 12)] };
 
 async function home(page: Page, printers: object[] | null) {
-  const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false, no: false, noPicture: false };
-  await page.context().route('**/__charm_status', (r) => r.fulfill({ json: h.list ? { printers: true } : {} }));
+  const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false, no: false, noPicture: false, off: false };
+  await page.context().route('**/__charm_status', (r) => (h.off ? r.abort() : r.fulfill({ json: h.list ? { printers: true } : {} })));
   // A picture of one colour, drawn by the browser of the test.
   await page.context().route('**/__charm_printers/p1/picture', async (r) => {
     h.pictures++;
@@ -31,7 +31,7 @@ async function home(page: Page, printers: object[] | null) {
     expect(r.request().method()).toBe('GET');
     expect(r.request().headers()['x-charm-printers']).toBe('1');
     if (h.no) return r.fulfill({ status: 403, json: { error: 'not-allowed' } });
-    return h.gone ? r.abort() : r.fulfill({ json: { printers: h.list } });
+    return h.gone || h.off ? r.abort() : r.fulfill({ json: { printers: h.list } });
   });
   return h;
 }
@@ -188,6 +188,31 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await expect(sum).toHaveText(`Put in ${all}.`);
   await expect(id(page, 'say-loaded')).toHaveCount(0);
   await expect(id(page, 'loaded-these')).toHaveCount(0);
+
+  // Said for this model: with another one open it is not taken back from there.
+  h.list = [{ ...A1, link: 'off', rolls: [] }, { ...second, link: 'off', rolls: [] }];
+  await which.selectOption({ label: 'Kitchen' });
+  await id(page, 'loaded-these').click();
+  await expect(id(page, 'loaded-undo')).toBeVisible();
+  const again = async (): Promise<void> => {
+    await split(page);
+    await id(page, 'tab-print').click();
+    await id(page, 'print-printer').first().selectOption('N2S');
+    await id(page, 'print-order-layers').click({ timeout: 90_000 });
+  };
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-close').click();
+  await again();
+  await expect(sum).toHaveText('Everything is loaded.', { timeout: 90_000 });
+  await expect(id(page, 'loaded-undo')).toHaveCount(0);
+  // The computer at home does not answer: it is still known that there are two, and which one was chosen.
+  h.off = true;
+  await page.reload();
+  await again();
+  await expect(id(page, 'which-unknown')).toContainText('that you chose last', { timeout: 90_000 });
+  await expect(sum).toHaveText('Everything is loaded.');
+  await shot(page, 'which-unknown');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
 });
 
 test('on the phone the printers are on the first page, large enough for a finger', async ({ page }) => {

@@ -33,6 +33,13 @@ export function planLoads(lists: readonly LoadList[], wanted: readonly Wanted[],
   }
   return { steps: best.steps, moved: order.some((k, i) => k !== i), puts: best.puts, outs: best.steps.reduce((n, s) => n + new Set(s.rows.filter((r) => r.out).map((r) => r.at)).size, 0) };
 }
+/** A list is the same one as long as its plates need the same filaments. */
+export const keyOfList = (list: LoadList, wanted: readonly Wanted[]): string => `${list.plates.join()}: ${list.rows.map((r) => { const w = wanted[r.filament - 1]; return `${r.slot} ${w?.name} ${w?.hex}`; }).join('; ')}`;
+/** Lists that were said to be loaded and gave their slots to a later one had their turn: they are not asked for again. `done`: their keys in the order they were loaded; the last of them still counts. */
+export function stillToLoad(lists: readonly LoadList[], wanted: readonly Wanted[], rolls: readonly Roll[], done: readonly string[]): { still: LoadList[]; gone: LoadList[] } {
+  const had = new Set(done.slice(0, -1)), over = (l: LoadList): boolean => had.has(keyOfList(l, wanted)) && putsOf(placeLists([l], wanted, rolls).rows[0]!) > 0;
+  return { still: lists.filter((l) => !over(l)), gone: lists.filter(over) };
+}
 /** In a few words. `buy`: how many of them are not at home. */
 export function planWords({ puts, outs }: Pick<LoadPlan, 'puts' | 'outs'>, buy: number): string {
   return puts ? `${[`Put in ${puts}`, outs && `take out ${outs}`, buy && `buy ${buy}`].filter(Boolean).join(', ')}.` : 'Everything is loaded.';
