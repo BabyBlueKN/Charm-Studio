@@ -66,7 +66,7 @@ jobs:
       - name: Install Google Chrome for the browser tests (the owner's browser)
         id: chrome
         if: (steps.plan.outputs.browser != '' || steps.plan.outputs.built != '' || steps.plan.outputs.parts != '') && !cancelled()
-        run: npx playwright install --with-deps chrome
+        run: google-chrome --version || npx playwright install --with-deps chrome
         working-directory: apps/web
       - name: Browser tests that belong to the change
         if: steps.plan.outputs.browser != '' && !cancelled()
