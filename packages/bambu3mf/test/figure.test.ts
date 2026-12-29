@@ -84,6 +84,13 @@ describe('a figure as a Bambu Studio project', () => {
     expect(arm).toContain('Joined foot of the support');
     for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', '6'], ['brim_object_gap', '0'], ['enable_support', '0']]) expect(arm).toContain(`key="${k}" value="${v}"`);
     expect(arm).not.toContain('own_cradle');
+    // Without the slicer's support ours is still made, and the check for what cannot stand counts it.
+    const bare = (own: Record<string, string>, layoutOnly = false) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, layoutOnly, parts: [{ ...part, own, noSlicer: true }, { ...block('Body', 20, 1), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+    expect(bare({ own_cradle: '1' }, true).cradles![0]).toMatchObject({ alone: true, made: { touches: 0 } });
+    expect([bare({}, true).risks![0]?.why, bare({ own_cradle: '1' }, true).risks, at({}, true).risks![0]?.why]).toEqual(['top', [null, null], 'top']);
+    const config = strFromU8(unzipSync(bare({ own_cradle: '1' }).bytes)['Metadata/model_settings.config']!);
+    expect(config).toContain('Support of our own');
+    expect(config.split('<object ').slice(1).map((o) => /key="enable_support" value="(\d)"/.exec(o)?.[1])).toEqual(['0', '0']);
   });
   it('gives a part its brim, and leaves room for it', () => {
     const r = make([{ ...block('Arm', 20, 1), brimMm: 5 }, block('Body', 20, 1)]);
