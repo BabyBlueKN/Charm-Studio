@@ -51,11 +51,11 @@ export function drawnOf(seen: SheetLook, { catalog, printer, nozzleMm, two, hexe
   let first = 0;
   const all = seen.runs.flatMap((r, k): PlatesShown[] => {
     if (!r.look.ok) return [];
-    const { widthMm, depthMm } = plateOf(catalog, r.printerId), name = names[k]!, made = platesOf(r.look, { keys: Array.from({ length: count }, (_, i) => String(i)), hexes, places: {}, widthMm, depthMm, only: r.items });
+    const { widthMm, depthMm } = plateOf(catalog, r.printerId), name = names[k]!, made = platesOf(r.look, { keys: Array.from({ length: count }, (_, i) => String(i)), hexes, places: {}, widthMm, depthMm, only: r.items }), plates = made.plates.map((p, i) => { const t = r.each?.[i]; return t ? { ...p, takes: { ...t, about: true } } : p; });
     r.look.parts.forEach((p, i) => at.set(r.items[i]!, first + p.plate));
     sides.push({ name, printerId: r.printerId, cost: r.cost, file: r.file, first, count: r.look.plates.length });
     first += r.look.plates.length;
-    return [name ? { ...made, plates: made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k, name: `${name}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } })) } : made];
+    return [name ? { ...made, plates: plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k, name: `${name}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } })) } : { ...made, plates }];
   });
   return { shown: { ...all[0]!, plates: all.flatMap((p) => p.plates) }, plateAt: at, sides };
 }
