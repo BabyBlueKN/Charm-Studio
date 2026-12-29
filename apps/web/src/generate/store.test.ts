@@ -397,3 +397,23 @@ it('one that has to go still has to when the next run is refused for its amount'
   expect(box).toBeNull();
   expect(store.useRuns.getState().runs.map((r) => !!r.mustEnd)).toEqual([false, false]);
 });
+
+it('asks whether a computer ever started only while that is not known, and counts one that never did as nothing', async () => {
+  const { store } = await stopped(), before = answers['on']!, forgot: unknown[] = [];
+  let connected = false;
+  start();
+  box!.silent = true;
+  helper.ask = async (a, d) => { if (a === 'forget') forgot.push(d); const r = (a === 'on' ? before(d) : answers[a]!(d)) as { computer?: object | null }; return r.computer ? { ...r, computer: { ...r.computer, connected } } : r; };
+  store.lookForComputer();
+  await pass(30);
+  expect(await shown()).toContain('data-testid="generate-never"');
+  const { startedAt } = facts();
+  connected = true;
+  await pass(30);
+  expect(await shown()).toContain('data-testid="generate-gone"');
+  expect(await shown()).not.toContain('data-testid="generate-never"');
+  await store.computerIsGone(null, startedAt, false);
+  await pass(30);
+  expect(forgot).toEqual([{ startedAt, ran: false }]);
+  expect(store.useRuns.getState().runs[0]!.costs.filter((c) => c.what === 'RunPod')).toEqual([]);
+});

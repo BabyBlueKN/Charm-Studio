@@ -152,6 +152,36 @@ it('keeps two rentals apart, names the older one, and knows one whose answer was
   } finally { rmSync(folder, { recursive: true }); }
 });
 
+it('leaves its run a word of one that is gone, until that has counted it, and no other run', async () => {
+  const over = join(dir, 'computer-over'), record = { id: 'charm-3d-abc123', run: 'gen_a', token: 'b'.repeat(48), pricePerHour: 0.6, limitUsd: 0.5, startedAt: '2026-12-29T10:00:00.000Z' }, { startedAt } = record;
+  try {
+    for (const ran of [true, false, undefined]) {
+      writeFileSync(settings, JSON.stringify(record));
+      expect(await ask('forget', { startedAt, ran })).toMatchObject({ code: 200 });
+      const word = { id: record.id, startedAt, pricePerHour: 0.6, ran: ran !== false };
+      for (const action of ['on', 'status', 'remove']) expect(await ask(action)).toMatchObject({ computer: null, over: [word] });
+      expect(await ask('on', { run: 'gen_b' })).not.toHaveProperty('over');
+      expect(readFileSync(join(over, `${record.id}.json`), 'utf8')).not.toContain(record.token);
+      await ask('counted', { id: record.id, run: 'gen_b' });
+      expect(await ask('on')).toMatchObject({ over: [word] });
+      await ask('counted', { id: record.id });
+      expect(await ask('on')).not.toHaveProperty('over');
+    }
+    // Removed by a person on another device: its own run did not hear the answer. One that its run removes needs no word.
+    const c = await rent({}, { id: record.id });
+    expect(await ask('remove', { run: undefined, id: record.id })).toMatchObject({ gone: true });
+    expect(await ask('on')).toMatchObject({ over: [{ startedAt: c.settings.startedAt, ran: true }] });
+    await ask('counted', { id: record.id });
+    await c.end();
+    await rent({}, { id: record.id });
+    expect(await ask('remove')).toMatchObject({ gone: true });
+    expect(await ask('on')).not.toHaveProperty('over');
+    // A word that cannot be read is not "none".
+    writeFileSync(join(over, 'charm-3d-xxxxxx.json'), '{');
+    expect(await ask('status')).toMatchObject({ computer: null, unsure: true });
+  } finally { rmSync(over, { recursive: true, force: true }); }
+});
+
 it('moves a limit only earlier, unless a new amount was named, and never beyond what the computer was rented for', async () => {
   const c = await rent();
   await ask('limit', { limitUsd: 0.3 });

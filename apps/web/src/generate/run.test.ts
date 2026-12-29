@@ -489,6 +489,9 @@ describe('what was named is never spent twice', () => {
     expect(text).toMatch(/price per hour, the most hours/);
     expect(text).toMatch(/read the price again, right before the start/);
     expect(text).not.toContain('0.50');
+    // One whose answer was lost is never deleted by hand past the app, which has to count it.
+    expect(text).toMatch(/If it is there, connect it first, then have the app remove it/);
+    expect(text).toContain('--ran yes, or --ran no when it surely never was');
   });
   it('asks for a new amount when nobody knows what an earlier one cost', async () => {
     start();
@@ -712,12 +715,84 @@ describe('one that is gone counts with the most it can have cost', () => {
     expect(runner.now.costs).toMatchObject([{ atMost: true }]);
     expect(paid(runner.now)).toBeCloseTo(had + minutes(20), 2);
   });
-  it('nothing for one of which it was never known that it was created', async () => {
+  /** What somebody has seen to be gone is told with every answer until the run has it on its receipt. */
+  const leaves = (): { over: object[]; left(ran: boolean, minutes?: number): void } => {
+    const before = helper.ask, w = { over: [] as object[], left: (ran: boolean, minutes = (now - box!.startedAt) / 60_000) => { w.over = [{ ...facts(), id: 'charm-3d-abc123', goneAt: new Date(box!.startedAt + minutes * 60_000).toISOString(), ran }]; box = null; } };
+    helper.ask = async (a, d) => {
+      // Told only once it is stored.
+      if (a === 'counted') { asked.push(a); expect(kept!.computerOn).toBe(false); w.over = []; return {}; }
+      const said = await before(a, d);
+      return ['on', 'status', 'remove'].includes(a) && w.over.length ? { ...(said as object), over: w.over } : said;
+    };
+    return w;
+  };
+  it('one that was created, ran and was never connected: forgotten, it leaves only the rest for another one', async () => {
+    const limits = told(), w = leaves(), began = now;
     start();
-    box!.silent = true;
-    box!.connected = false;
-    onAsk = (a) => { if (a === 'status' && count('status') === 5) box = null; if (a === 'status' && count('status') === 8) runner.stop(); };
-    expect(await make().go()).toMatchObject({ state: 'stopped', costs: [], computerOn: false });
+    Object.assign(box!, { silent: true, connected: false });
+    onAsk = (a) => {
+      if (a !== 'status') return;
+      if (box?.silent && now - began >= 40 * 60_000) w.left(true);
+      else if (!box && now - began > 41 * 60_000) { start(); box!.readyAt = now; }
+    };
+    const r = await make().go();
+    expect(limits).toHaveLength(1);
+    expect(limits[0]).toBeCloseTo(0.5 - minutes(40), 2);
+    expect(count('counted')).toBe(1);
+    expect(r.costs[0]).toMatchObject({ of: new Date(began).toISOString(), atMost: true });
+    expect(paid(r)).toBeLessThanOrEqual(0.5);
+  });
+  it('one that this run never heard of, because its page was closed all the while', async () => {
+    const w = leaves(), began = now;
+    make();
+    start();
+    now += 3 * 24 * 3_600_000;
+    w.left(true, 44);
+    onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); };
+    const r = await runner.go();
+    // Until it was gone, not until somebody looked.
+    expect(r.costs).toMatchObject([{ of: new Date(began).toISOString(), seconds: 44 * 60, atMost: true }]);
+    expect([count('counted'), left(r)]).toEqual([1, expect.closeTo(0.06, 5)]);
+  });
+  it('asks for no other one when one that it never heard of has left too little', async () => {
+    const w = leaves();
+    make({ limitUsd: 0.44 });
+    start();
+    w.left(true, 44);
+    onAsk = (a) => { if (a === 'status' && count('status') === 20) runner.stop(); };
+    expect(await runner.go()).toMatchObject({ state: 'failed', atLimit: true, needs: null, problem: 'Your limit of $0.44 is used up.' });
+  });
+  it('nothing only when somebody says that it never was created; without a word of it at its most', async () => {
+    for (const word of [true, false]) {
+      asked = [];
+      const w = leaves();
+      start();
+      Object.assign(box!, { silent: true, connected: false });
+      onAsk = (a) => { if (a === 'status' && count('status') === 5) { if (word) w.left(false); else box = null; } if (a === 'status' && count('status') === 8) runner.stop(); };
+      const r = await make().go();
+      expect(r).toMatchObject({ state: 'stopped', computerOn: false, costs: word ? [] : [{ atMost: true, seconds: 40 }] });
+    }
+  });
+  it('a word of it takes the place of what was guessed, and never of what is known', async () => {
+    const w = leaves();
+    start();
+    const of = facts().startedAt, line = { what: 'RunPod', of, seconds: 3000, usd: 0.5 }, go = async (cost: object): Promise<unknown> => {
+      box = null; start(); box!.startedAt = Date.parse(of); w.left(true, 20);
+      runner = new Runner({ ...newRun('r', { ...ask, limitUsd: 1 }, serviceOf('own-computer')!, now), costs: [cost as Run['costs'][0]] }, kit);
+      asked = [];
+      onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); };
+      return (await runner.go()).costs;
+    };
+    for (const guess of [{ atMost: true }, { stillOn: true }]) expect(await go({ ...line, ...guess })).toMatchObject([{ of, seconds: 1200, atMost: true }]);
+    expect(await go(line)).toEqual([line]);
+  });
+  it('the person can say that it never started, and then it counts as nothing', async () => {
+    start();
+    Object.assign(box!, { silent: true, connected: false });
+    onAsk = (a) => { if (a === 'status' && count('status') === 5) runner.stop(); };
+    expect(await make().go()).toMatchObject({ costs: [{ stillOn: true }], computerOn: true });
+    await runner.sawGone(false);
+    expect(runner.now).toMatchObject({ costs: [], computerOn: false, mustEnd: false });
   });
   it('a line of before that says only "at least" asks for a new amount', () => {
     const r = { ...make().now, costs: [{ what: 'RunPod', seconds: 900, usd: 0.15, atLeast: true }] };

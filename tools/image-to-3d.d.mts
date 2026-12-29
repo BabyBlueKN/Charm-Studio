@@ -12,6 +12,13 @@ export function readOptions(args: string[]): Record<string, unknown>;
 export interface Rental { id: string; /** The run of the app that it was rented for: only that one uses and ends it. Null: it is only shown. */ run: string | null; file: string; url: string | null; token: string; pricePerHour: number | null; gpu: string | null; limitUsd: number | null; startedAt: string; stopAt: string | null }
 export function readRentals(): { rentals: Rental[]; unsure: boolean };
 export function dropRental(rental: Pick<Rental, 'id' | 'file'>): void;
+/** What is left for the run of one that is gone. `ran`: whether it was ever created. */
+export interface Over { id: string; run: string; gpu: string | null; pricePerHour: number | null; startedAt: string; stopAt: string | null; goneAt: string; ran: boolean }
+/** Somebody has seen that it is gone: its record goes, and its run is left a word of it. */
+export function endRental(rental: Rental, ran?: boolean): void;
+export function overRentals(run: string | null): { over: Over[]; unsure: boolean };
+/** Its run has it on the receipt. */
+export function countedRental(id: string, run: string): void;
 /** It is for another run from now on. */
 export function giveRental(rental: Pick<Rental, 'id' | 'file'>, run: string): void;
 /** So long the weights may take: a longest time, and never so long that no model can be made any more within the amount. */

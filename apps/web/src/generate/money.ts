@@ -12,10 +12,10 @@ export const secondsLeft = (r: Rented, limitUsd: number, now: number): number =>
 export const rentedFor = ({ stopAt }: Pick<Rented, 'stopAt'>, now: number): number => (stopAt ? (Date.parse(stopAt) - now) / 1000 - generateDefaults.reserveSeconds : Infinity);
 /**
  * The most that a computer can have cost which is gone, nobody knows since when: it is paid until now, or until RunPod stopped it. Also one that
- * never answered, as soon as it is known that it was created; null for one of which even that is not known.
+ * never answered, and one of which nobody knows whether it was created: only somebody who has looked can say that it never was.
  */
-export function mostOf({ since, spentAt, spentUsd: usd, pricePerHour, stopAt, connected }: Pick<Run, 'since' | 'spentAt' | 'spentUsd' | 'pricePerHour' | 'stopAt' | 'connected'>, now: number): Cost | null {
-  if (!since || connected === false) return null;
+export function mostOf({ since, spentAt, spentUsd: usd, pricePerHour, stopAt }: Pick<Run, 'since' | 'spentAt' | 'spentUsd' | 'pricePerHour' | 'stopAt'>, now: number): Cost | null {
+  if (!since) return null;
   const began = Date.parse(since), ms = spentAt ? spentAt - began : 0, price = pricePerHour ?? (usd !== null && ms > 0 ? (usd * 3_600_000) / ms : null), end = Math.max(began, Math.min(now, stopAt ? Date.parse(stopAt) : now));
   return { what: 'RunPod', of: since, seconds: (end - began) / 1000, usd: spentUsd({ pricePerHour: price, startedAt: since }, end), ...(price === null && { unknown: true }), atMost: true };
 }

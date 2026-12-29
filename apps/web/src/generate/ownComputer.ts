@@ -10,7 +10,9 @@ import { SIDES } from './wishes';
 /** `run`: the one it was rented for, which alone uses it, tells it a limit and has it removed. `connected`: false while it is not known whether it was created. `older`: when another one was started that is not known to be gone either. */
 interface Facts { id?: string; run?: string | null; connected?: boolean; gpu: string | null; pricePerHour: number | null; startedAt: string; stopAt?: string | null; spentUsd: number | null; older?: string | null }
 export type Computer = Facts & { state: 'ready' | 'loading' | 'away' | 'refused' };
-interface Status { computer: Computer | null; other?: Computer | null; unsure?: boolean }
+/** One of this run that somebody has seen to be gone. `ran`: whether it was ever created. It is told again until the run has counted it. */
+export interface Over { id: string; startedAt: string; pricePerHour: number | null; stopAt: string | null; goneAt: string; ran: boolean }
+interface Status { computer: Computer | null; other?: Computer | null; unsure?: boolean; over?: Over[] }
 /** One that is on while nobody uses it. `told`: it took the limit just now. */
 export type Found = Facts & { state: 'on' | 'away' | 'refused'; told: boolean };
 const UNSURE = 'The record of the graphics computer cannot be read.';
@@ -18,8 +20,9 @@ const UNSURE = 'The record of the graphics computer cannot be read.';
  * Asks for the one of this run, or without a run for whichever is on; that does not count as use. Only that of a run is told a limit, which moves it
  * earlier only, unless `more`: the person has named a new amount.
  */
-export async function askOn(run: string | null, limitUsd: number | null, signal?: AbortSignal, more = false): Promise<Found | null> {
-  const { computer, unsure } = await askHelper<{ computer: Found | null; unsure?: boolean }>('on', { ...(run && { run }), limitUsd, more }, signal);
+export async function askOn(run: string | null, limitUsd: number | null, signal?: AbortSignal, more = false, over: (o: Over[]) => Promise<void> = async () => undefined): Promise<Found | null> {
+  const { computer, unsure, over: past = [] } = await askHelper<{ computer: Found | null; unsure?: boolean; over?: Over[] }>('on', { ...(run && { run }), limitUsd, more }, signal);
+  await over(past);
   if (unsure && !computer) throw new Unanswered(UNSURE);
   return computer;
 }
@@ -53,6 +56,18 @@ async function gone(work: Work): Promise<void> {
   const { run } = work, most = mostOf(run, work.now());
   if (run.computerOn) await work.know({ ...noComputer, costs: [...run.costs.filter((x) => !(x.stillOn && x.of === run.since)), ...(most ? [most] : [])] });
 }
+/**
+ * Puts those on the receipt that somebody has seen to be gone, with the most they can have cost until then: also one that this run never heard of,
+ * because its page was closed all the while. What the run had only guessed of them gives way to that. Told only once it is stored.
+ */
+async function settle(work: Work, over: readonly Over[]): Promise<void> {
+  for (const { id, startedAt: of, pricePerHour, stopAt, goneAt, ran } of over) {
+    const { run } = work, costs = run.costs.filter((c) => c.of !== of || c.passed || !(c.stillOn || c.atMost || c.usd === null));
+    const most = ran && !costs.some((c) => c.of === of) ? mostOf({ since: of, spentAt: null, spentUsd: null, pricePerHour, stopAt }, Date.parse(goneAt)) : null;
+    await work.know({ ...(run.computerOn && run.since === of && noComputer), ...(run.earlier === of && { earlier: null }), costs: [...costs, ...(most ? [most] : [])] });
+    await askHelper('counted', { id, run: run.id }).catch(() => undefined);
+  }
+}
 /** Asks again until there is an answer, for minutes: one lost answer is not a lost model. `meanwhile` runs before each new try. */
 export async function answered<T>(work: Work, ask: () => Promise<T>, meanwhile: () => Promise<void> = async () => undefined): Promise<T> {
   for (const silent = work.now(); ;) {
@@ -83,14 +98,14 @@ It may cost at most ${floorCents(leftUsd)} in all. At the ${dollars(usual.priceP
 1. Read the price of now, with its disk. Tell me the graphics card, the price per hour, the most hours that ${floorCents(leftUsd)} last at that price, that amount, and the data center. Start nothing before I say yes to these here.
 2. After my yes read the price again, right before the start. If it is higher, or the card or the data center is another one, ask me again.
 3. Then: node tools/image-to-3d.mjs rent --price <dollars per hour> --limit ${floorCents(leftUsd).slice(1)} --gpu "<card>" --for ${run}. Create it with the name, the end and the settings that this prints, and right after that: node tools/image-to-3d.mjs connect <pod id>
-4. If the answer to the creation is lost, look for that name with list-pods before you try again.
+4. If the answer to the creation is lost, look for that name with list-pods before you try again. If it is there, connect it first, then have the app remove it: only so its cost is counted. If it is not there: node tools/image-to-3d.mjs forget <name> --ran yes, or --ran no when it surely never was. For another one take the new request of the app: it names what is left.
 When the app says that it is removed, check that with list-pods.`;
 /** Never more than it is. */
 const floorCents = (usd: number): string => `$${(Math.floor(usd * 100 + 1e-6) / 100).toFixed(2)}`;
 
 /** For one that does not answer. */
 export const earlierRequest = (startedAt: string): string => `Look with list-pods whether the graphics computer that was started for Charm Studio on ${startedAt} is still there. "node tools/image-to-3d.mjs rentals" gives its name.
-Tell me what you find and what it costs, also when it is only stopped: a stopped one with a volume goes on costing money for that. If it is still there, ask me before you delete it, and check afterwards that it is gone.`;
+Tell me what you find and what it costs, also when it is only stopped: a stopped one with a volume goes on costing money for that. If it is still there, ask me before you delete it, and check afterwards that it is gone. If "rentals" does not know whether its Pod was created and it is there, connect it first. If it is not there, tell me whether it ever ran.`;
 
 export const ownComputer: Service = {
   id: 'own-computer',
@@ -105,7 +120,7 @@ export const ownComputer: Service = {
   why: async () => ((await helperThere()) ? null : NO_HELPER),
 
   async look(work, told) {
-    const c = await askOn(work.run.id, told ? null : work.limitUsd, work.signal, work.run.named);
+    const c = await askOn(work.run.id, told ? null : work.limitUsd, work.signal, work.run.named, (o) => settle(work, o));
     if (!c) { await gone(work); return { on: false, told: null }; }
     const { run } = work, same = run.computerOn && run.since === c.startedAt;
     // One that says nothing may be gone. It is on the receipt all the same.
@@ -121,12 +136,13 @@ export const ownComputer: Service = {
     let told = false, last: Facts | null = null;
     for (;;) {
       // `other`: one that was rented for another run. This one neither uses nor ends it.
-      const { computer: c, other }: Status = await answered(work, async () => {
+      const { computer: c, other, over = [] }: Status = await answered(work, async () => {
         const s = await askHelper<Status>('status', { run: work.run.id }, work.signal);
         // A record that cannot be read is not "none": a second computer could be asked for beside the first.
         if (s.unsure && !s.computer) throw new Unanswered(UNSURE);
         return s;
       }, countOn(work, last));
+      await settle(work, over);
       const silent = c ? isOld(c, work.now(), heardOf(work.run, c)) : !!other && isOld(other, work.now()), earlier = silent ? (c ?? other)!.startedAt : null;
       if (!c) { await gone(work); last = null; }
       else if (silent) await note(work, c);
@@ -198,7 +214,9 @@ export const ownComputer: Service = {
     for (;;) {
       try {
         // Only the one that was rented for this run.
-        const { run } = work, { gone, computer: c } = await askHelper<{ gone: boolean; computer: Facts | null }>('remove', { run: run.id, ...(run.computerOn && { id: run.computerId, startedAt: run.since }) });
+        const { gone, computer: c, over = [] } = await askHelper<{ gone: boolean; computer: Facts | null; over?: Over[] }>('remove', { run: work.run.id, ...(work.run.computerOn && { id: work.run.computerId, startedAt: work.run.since }) });
+        await settle(work, over);
+        const { run } = work;
         if (!gone && !c) throw new Fault(UNSURE);
         if (gone && c && work.run.earlier === c.startedAt) await work.know({ earlier: null });
         // Somebody has seen before that it is gone, or the answer to an earlier try was lost.
@@ -212,5 +230,5 @@ export const ownComputer: Service = {
       }
     }
   },
-  async forget(startedAt) { await askHelper('forget', { startedAt }); },
+  async forget(startedAt, ran) { await askHelper('forget', { startedAt, ran }); },
 };

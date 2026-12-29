@@ -339,14 +339,14 @@ export class Runner {
       await this.keep().catch(() => undefined);
     }
   }
-  /** The person has looked: the computer that may have been running is not there any more. Nobody knows since when, so it counts with the most it can have cost. */
-  async sawGone(): Promise<void> {
+  /** The person has looked: the computer that may have been running is not there any more. Nobody knows since when, so it counts with the most it can have cost. `ran` false: it never was there. */
+  async sawGone(ran = true): Promise<void> {
     const startedAt = this.run.earlier ?? this.run.since;
-    if (startedAt) await this.kit.service(this.run.ask.service)?.forget?.(startedAt);
-    const { run } = this, now = this.kit.now(), its = run.computerOn && startedAt === run.since, most = its ? mostOf(run, now) : null;
+    if (startedAt) await this.kit.service(this.run.ask.service)?.forget?.(startedAt, ran);
+    const { run } = this, now = this.kit.now(), its = run.computerOn && startedAt === run.since, most = its && ran ? mostOf(run, now) : null;
     this.set({
       earlier: null,
-      costs: [...run.costs.flatMap((c) => (!c.stillOn || (c.of && c.of !== startedAt) ? [c] : its ? [] : [mostOfLine(c, now)])), ...(most ? [most] : [])],
+      costs: [...run.costs.flatMap((c) => (!c.stillOn || (c.of && c.of !== startedAt) ? [c] : its || !ran ? [] : [mostOfLine(c, now)])), ...(most ? [most] : [])],
       ...(its && {
         ...noComputer, mustEnd: false, held: run.held['fileName'] ? { fileName: run.held['fileName'] } : {},
         // While the run goes on it will have another one, which has to be ended too.

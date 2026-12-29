@@ -16,8 +16,10 @@
 //       that is higher it prints the earlier stop that the Pod has to get with update-pod.
 //   node tools/image-to-3d.mjs rentals
 //       The rentals that are not known to be gone.
-//   node tools/image-to-3d.mjs forget <rental>
-//       After list-pods has shown that no Pod of this name is there. Refused while it still answers.
+//   node tools/image-to-3d.mjs forget <rental> [--ran yes|no]
+//       After list-pods has shown that no Pod of this name is there. Refused while it still answers. One that
+//       was never connected needs --ran: "yes" when its Pod was created at any time, also when nobody knows;
+//       "no" only when it surely never was. The run that it was rented for counts what it can have cost.
 //   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|full|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
 //                                  [--back <picture>] [--left <picture>] [--right <picture>] [--no-project]
 //   The picture's own colours are laid onto the model (--no-project keeps only the paint model's);
@@ -170,6 +172,8 @@ async function waitForModel(call, id, { wait, poll, now, began }) {
  * `settingsFile()` itself may hold one: that is where the stand-in of the tests is.
  */
 const rentalsFolder = () => settingsFile().replace(/\.json$/, '') + '-rentals';
+/** The words left for the runs of those that are gone (`endRental`), one file each. */
+const overFolder = () => settingsFile().replace(/\.json$/, '') + '-over';
 const NAME = /^charm-3d-[a-z0-9]{6}$/, RUN = /^[\w-]{1,40}$/;
 /**
  * So long the weights may take to load at most, and so long a model takes with the removal after it, in minutes (packages/defaults, generate.ts).
@@ -204,6 +208,37 @@ export function giveRental({ id, file }, run) {
 export function dropRental({ id, file }) {
   try { if (readRental(file).id === id) rmSync(file); } catch { /* It is not there any more. */ }
 }
+/**
+ * It is gone, on the word of somebody who has looked. The run that it was rented for is left a word of it, which stays until that run has counted
+ * it (`countedRental`): its page may have been closed all the while. `ran`: whether it was ever created; one that was connected was.
+ */
+export function endRental(rental, ran = true) {
+  const { id, run, gpu, pricePerHour, startedAt, stopAt, url } = rental;
+  if (run) {
+    mkdirSync(overFolder(), { recursive: true, mode: 0o700 });
+    writeFileSync(join(overFolder(), `${id}.json`), JSON.stringify({ id, run, gpu, pricePerHour, startedAt, stopAt, goneAt: new Date().toISOString(), ran: !!url || ran }, null, 2), { mode: 0o600 });
+  }
+  dropRental(rental);
+}
+/** What was left for a run and is not counted yet. `unsure`: a word is there that cannot be read. */
+export function overRentals(run) {
+  let names = [], unsure = false;
+  try { names = readdirSync(overFolder()).filter((f) => f.endsWith('.json')); } catch (e) { unsure = e.code !== 'ENOENT'; }
+  const over = names.flatMap((f) => {
+    try {
+      const o = JSON.parse(readFileSync(join(overFolder(), f), 'utf8'));
+      if (`${o.id}.json` !== f || !Number.isFinite(Date.parse(o.startedAt)) || !Number.isFinite(Date.parse(o.goneAt))) throw new Error('This word cannot be read');
+      return o.run === run ? [o] : [];
+    } catch (e) { if (e.code !== 'ENOENT') unsure = true; return []; }
+  });
+  // One whose own record is still there is not over: the word is written first.
+  const { rentals } = readRentals();
+  return { over: over.filter((o) => !rentals.some((r) => r.id === o.id)), unsure };
+}
+/** Its run has it on the receipt. */
+export function countedRental(id, run) {
+  if (overRentals(run).over.some((o) => o.id === id)) rmSync(join(overFolder(), `${id}.json`), { force: true });
+}
 
 const flags = (args, known) => {
   const out = {};
@@ -232,6 +267,10 @@ function rent(args) {
   const { readyBy, ...facts } = readRent(args), { rentals, unsure } = readRentals();
   if (unsure) throw new Error('A record of an earlier rental cannot be read. Look in list-pods what is there before another one is rented.');
   if (rentals.length) throw new Error(`${rentals[0].id}, started ${rentals[0].startedAt}, is not known to be gone. Look for it in list-pods first; "forget" takes its record away.`);
+  const { over, unsure: lost } = overRentals(facts.run), ran = over.find((o) => o.ran);
+  if (lost) throw new Error('The word of an earlier rental cannot be read, so it is not known what is left of the amount.');
+  // The amount in this request does not know of it yet.
+  if (facts.run && ran) throw new Error(`${ran.id} has run for this one too, and that is not counted yet. Open the app and take the run up again: its new request names what is left.`);
   const id = `charm-3d-${Array.from(randomBytes(6), (b) => (b % 36).toString(36)).join('')}`, token = newToken();
   mkdirSync(rentalsFolder(), { recursive: true, mode: 0o700 });
   writeFileSync(join(rentalsFolder(), `${id}.json`), JSON.stringify({ id, token, ...facts }, null, 2), { mode: 0o600, flag: 'wx' });
@@ -252,14 +291,17 @@ function connect([pod, ...args]) {
     if (limitUsd) console.log(`Its stop has to come earlier. Right now, with update-pod for this Pod:\n${JSON.stringify({ body: { stopAt: new Date(Date.parse(startedAt) + (limitUsd / price) * 3_600_000).toISOString() } }, null, 2)}`);
   }
 }
-async function forget([name]) {
-  const r = readRentals().rentals.find((x) => x.id === name);
+async function forget([name, ...args]) {
+  const r = readRentals().rentals.find((x) => x.id === name), { ran } = flags(args, ['--ran']);
   if (!r) throw new Error('There is no rental of this name');
+  if (ran !== undefined && ran !== 'yes' && ran !== 'no') throw new Error('--ran is yes or no');
+  if (!r.url && !ran) throw new Error(`${name} was never connected. Was its Pod ever created? Then it cost money, and the app has to count that: add "--ran yes", also when you do not know it. Add "--ran no" only when it surely never was.`);
+  if (r.url && ran === 'no') throw new Error(`${name} was connected, so it did run.`);
   // Any answer in our gateway's own words, also a refused key, comes from a Pod that runs.
   const said = r.url && await caller(r, fetch)(`/jobs/${'0'.repeat(32)}`, {}, 15_000).then((a) => a.json(), (e) => (/token/.test(e.message) ? {} : null)).catch(() => null);
   if (said) throw new Error(`${name} still answers, so it is still running. Have it deleted first.`);
-  dropRental(r);
-  console.log(`The record of ${name} is taken away.`);
+  endRental(r, ran !== 'no');
+  console.log(`The record of ${name} is taken away.${r.run && ran !== 'no' ? ' The app counts the most that it can have cost. For another one take the new request of the app: it names what is left.' : ''}`);
 }
 
 async function save(gateway, out, result) {

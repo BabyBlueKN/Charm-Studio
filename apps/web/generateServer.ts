@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connect } from 'vite';
 import { generateDefaults } from '@charm-studio/defaults/generate';
-import { dropRental, forgetJob, giveRental, readRentals, type Rental } from '../../tools/image-to-3d.mjs';
+import { countedRental, dropRental, endRental, forgetJob, giveRental, overRentals, readRentals, type Rental } from '../../tools/image-to-3d.mjs';
 import { readJson } from './mcpBridge.ts';
 import { codexCommand } from './redrawServer.ts';
 import { rentedFor, secondsLeft, spentUsd } from './src/generate/money.ts';
@@ -48,6 +48,8 @@ async function healthOf(c: Rental): Promise<Health> {
 }
 /** What the page is told. `run`: the one it was rented for. `connected`: false while it is not known whether it was created. `older`: when another one was started that is not known to be gone either. */
 const facts = (c: Rental) => ({ id: c.id, run: c.run, connected: !!c.url, gpu: c.gpu, pricePerHour: c.pricePerHour, startedAt: c.startedAt, stopAt: c.stopAt, spentUsd: spentUsd(c, Date.now()), older: readRentals().rentals.find((r) => r.id !== c.id)?.startedAt ?? null });
+/** For a run: `over`, the ones that somebody has seen to be gone and that it has not counted yet. */
+const past = (run: unknown) => { const { over, unsure } = run ? overRentals(String(run)) : { over: [], unsure: false }; return { ...(over.length && { over }), unsure: unsure || readRentals().unsure }; };
 /** How long it may still run for this limit. Never longer than what it was rented for, nor than the time it was rented for. */
 const lasts = (c: Rental, limitUsd: unknown): number => Math.min(86400, rentedFor(c, Date.now()), secondsLeft(c, Math.min(Number(limitUsd), c.limitUsd ?? Infinity), Date.now()));
 /** Its own limit can only be moved earlier, unless `more`: the owner has named a new amount. */
@@ -180,19 +182,24 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     /** With a run: the computer of that run, and `other`: one that was rented for another one. `unsure`: there may be one, but its record cannot be read. */
     async status({ run }) {
       const told = async (c: Rental | null) => c && { ...facts(c), ...(await healthOf(c)) }, own = run ? meant({ run }) : connected();
-      return { wishes: !!codexCommand(), unsure: readRentals().unsure, computer: await told(own), other: run && !own ? await told(connected()) : null };
+      return { wishes: !!codexCommand(), ...past(run), computer: await told(own), other: run && !own ? await told(connected()) : null };
     },
     /**
      * Whether a computer is on, asked again and again while nobody uses one. That does not count as use there, or it would never remove itself.
      * With a run only its own, which is told its limit as soon as it listens; without one whichever is on, and that is told nothing. `unsure`: there may be one, but its record cannot be read.
      */
     async on({ limitUsd, more, run }) {
-      const c = run ? meant({ run }) : connected(), { unsure } = readRentals();
-      if (!c) return { computer: null, unsure };
+      const c = run ? meant({ run }) : connected();
+      if (!c) return { computer: null, ...past(run) };
       const r = await ask(c, `/jobs/${NO_JOB}`).catch(() => null), ours = r?.status === 404 && (await r.json().catch(() => null))?.error === 'no such job';
       const seconds = ours && run && limitUsd ? lasts(c, limitUsd) : -1;
       const told = seconds >= 0 && await tell(c, seconds, more).then((u) => u.ok, () => false);
-      return { computer: { ...facts(c), state: ours ? 'on' : r?.status === 401 ? 'refused' : 'away', told } };
+      return { computer: { ...facts(c), state: ours ? 'on' : r?.status === 401 ? 'refused' : 'away', told }, ...past(run) };
+    },
+    /** The run has it on its receipt: nothing has to be left for it any more. */
+    async counted({ id, run }) {
+      countedRental(String(id), String(run));
+      return {};
     },
     /** The records of the computers that were rented for the runs `from` name the run `to` instead, on the word of the device that has all of them. */
     async give({ from, to }) {
@@ -247,17 +254,18 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
      */
     async remove(which) {
       const c = meant(which);
-      if (!c) return { gone: !readRentals().unsure, computer: null };
+      if (!c) { const { unsure, ...over } = past(which['run']); return { gone: !unsure, computer: null, ...over }; }
       const gone = await ask(c, '/remove', {}, 90_000).then(async (r) => r.ok && (await r.json()).removed === true).catch(() => false), computer = facts(c);
-      if (gone) dropRental(c);
+      // Its own run counts it with this answer; for the run of another device a word is left.
+      if (gone) if (which['run']) dropRental(c); else endRental(c);
       return { gone, computer };
     },
-    /** The person has looked in RunPod: the computer that was started then is no longer there. One that answers is. */
-    async forget({ startedAt }) {
+    /** The person has looked in RunPod: the computer that was started then is no longer there. One that answers is. `ran` false: it was never created. */
+    async forget({ startedAt, ran }) {
       const c = startedAt ? meant({ startedAt }) : null;
       if (!c) return { forgotten: true };
       if ((await healthOf(c)).state !== 'away') throw new Say('This computer still answers, so it is still running.', 409);
-      dropRental(c);
+      endRental(c, ran !== false);
       return { forgotten: true };
     },
     async figure({ pictures: given, drawing }) {

@@ -27,6 +27,7 @@ test.afterEach(async () => {
   await computer?.end();
   computer = null;
   rmSync(settings, { force: true });
+  rmSync(settings.replace(/\.json$/, '-over'), { recursive: true, force: true });
   expect(errors, 'console errors').toEqual([]);
 });
 const record = (more: object = {}): void => writeFileSync(settings, JSON.stringify({ ...computer!.settings, ...(asking && { run: asking }), ...more }));

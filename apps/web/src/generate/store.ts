@@ -271,12 +271,12 @@ export async function goOn(id: string, how: { without?: StepId; limitUsd?: numbe
   } finally { begun = false; if (asked === id) asked = null; lookForComputer(); }
 }
 export const stopRun = (id: string): void => runners.get(id)?.stop();
-/** The person has looked in RunPod. Also while a run waits for just that. */
-export async function computerIsGone(id: string | null, startedAt: string): Promise<void> {
+/** The person has looked in RunPod. Also while a run waits for just that. `ran` false: it was never started. */
+export async function computerIsGone(id: string | null, startedAt: string, ran = true): Promise<void> {
   const { runs } = useRuns.getState(), run = runs.find((r) => r.id === id && (r.earlier || r.computerOn)) ?? runs.find((r) => r.computerOn && r.since === startedAt);
   try {
-    if (run) await runnerOf(run).sawGone();
-    else await askHelper('forget', { startedAt });
+    if (run) await runnerOf(run).sawGone(ran);
+    else await askHelper('forget', { startedAt, ran });
   } catch (e) { toast(e instanceof Fault ? e.message : 'This could not be done.', 'warning', 8000); }
   lookForComputer();
 }

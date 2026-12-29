@@ -128,7 +128,7 @@ export interface Service {
   /** Ends all that costs money. Called after the model, and after a stop, a fault or the limit. Null when there was nothing to end. */
   end?(work: Work): Promise<Cost | null>;
   /** The person has seen that the computer that was started then is gone. A fault when it still answers. */
-  forget?(startedAt: string): Promise<void>;
+  forget?(startedAt: string, ran: boolean): Promise<void>;
 }
 
 /** A fault that is told as it is written. */

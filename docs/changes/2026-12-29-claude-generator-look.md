@@ -13,6 +13,7 @@
 - Each rental has a record of its own on this PC before the computer is created (`tools/image-to-3d.mjs rent`, `connect`, `rentals`, `forget`), so a lost answer is found again and removing one computer never touches another. No key and no address is printed.
 - The computer's own limit only moves earlier, unless a new amount was named. An open page no longer keeps an idle computer on. A computer that only stopped costs nothing: it is rented without a volume.
 - A computer that is gone since nobody knows when, also one that never answered, counts on the receipt with the most it can have cost, and only the rest of the amount is asked for again.
+- Also a computer that was created but never connected, and one that ran while the app was closed, is counted when it is forgotten. "It never started" is a button of its own, for one that surely never ran.
 - Only the model that a computer was rented for uses and removes it. A phone and a PC no longer take each other's computer; the page says when one is on for another model.
 - The computer removes itself after 20 minutes without work counted from when it is ready, not while it is still loading. Loading has a limit of its own that leaves time for a model within the amount.
 - When RunPod names a higher price at the start, the tool prints the earlier stop that the computer has to get.

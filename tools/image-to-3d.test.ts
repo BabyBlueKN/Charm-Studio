@@ -76,6 +76,23 @@ describe('image-to-3d client', () => {
       expect(Date.parse(change.stopAt)).toBeLessThan(Date.parse(r!.stopAt));
       expect(kept()).toEqual([expect.objectContaining({ id: r!.id, token: r!.token, url: 'https://abc123xyz-8000.proxy.runpod.net', pricePerHour: 0.61 })]);
       run('rentals');
+      // One that was never connected and is not there any more: whether it ever ran has to be said, and one that did is counted before another is rented.
+      rmSync(join(folder, `${r!.id}.json`));
+      const again = (run_: string) => run('rent', '--price', '0.59', '--limit', '0.50', '--gpu', 'A40', '--for', run_);
+      for (const ran of ['no', 'yes']) {
+        again('gen_abc');
+        const { id } = kept()[0]!;
+        expect(() => run('forget', id)).toThrow(/Was its Pod ever created\?/);
+        expect(() => run('forget', id, '--ran', 'perhaps')).toThrow(/yes or no/);
+        expect(kept()).toHaveLength(1);
+        expect(run('forget', id, '--ran', ran).includes('counts the most')).toBe(ran === 'yes');
+        expect(kept()).toHaveLength(0);
+      }
+      expect(() => again('gen_abc')).toThrow(/not counted yet/);
+      expect(kept()).toHaveLength(0);
+      again('gen_other');
+      run('connect', 'abc123xyz');
+      expect(() => run('forget', kept()[0]!.id, '--ran', 'no')).toThrow(/it did run/);
       expect(printed).not.toContain(r!.token);
       expect(printed).not.toMatch(/abc123xyz|https?:/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
