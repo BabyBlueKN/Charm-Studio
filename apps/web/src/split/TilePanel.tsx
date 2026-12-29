@@ -7,12 +7,18 @@ import { useInks } from './inkChoice';
 import { leaveModel, useModel } from './model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 
+/** What was going on when a jump was last looked at. It outlives the model's place on screen: what is still chosen on the way back from Edit or Print does not take over from the tile that was pressed. */
+const seen: Partial<Record<SideStep, unknown>> = {};
+const useJump = (to: SideStep, what: unknown): void => useEffect(() => {
+  if (what && what !== seen[to]) goToStep(to);
+  seen[to] = what;
+}, [to, what]);
 /** What is started or clicked in the view brings its own tile. */
 function useJumps(): void {
   const cutting = useModel((s) => !!(s.plane || s.dots || s.dividing || s.choosing || s.mend || s.plan || s.drawing)), readying = useModel((s) => !!(s.base || s.spots)), joint = useModel((s) => s.pegPick);
-  useEffect(() => { if (cutting) goToStep('cut'); }, [cutting]);
-  useEffect(() => { if (readying) goToStep('ready'); }, [readying]);
-  useEffect(() => { if (joint) goToStep('join'); }, [joint]);
+  useJump('cut', cutting);
+  useJump('ready', readying);
+  useJump('join', joint);
 }
 
 /** Which tile it was before Paint: Done leads back there. */

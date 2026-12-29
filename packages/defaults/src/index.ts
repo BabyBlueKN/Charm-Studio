@@ -1847,6 +1847,8 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  */
 export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
 /** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
+/** All plates beside each other (W-83 e). `least`: at least this share of a plate is seen in each picture, so that small parts are not larger than they need to be; `rimMm`: round the outermost part; `picturePx`: how fine each is drawn. */
+export const allPlatesDefaults = { least: 0.4, rimMm: 6, picturePx: 480 } as const;
 export const arrangeDefaults = { heightsMm: [12, 30], smallMm: secondNozzleDefaults.smallPartMm } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;

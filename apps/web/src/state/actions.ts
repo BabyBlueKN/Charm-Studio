@@ -635,7 +635,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
 }
 
 /** What is new or comes from a file as shapes is in the tile Edit of the 3D Editor. */
-const toEdit = (): void => { if (useUiMode.getState().tab === 'splitter') goToPlace('editor'); };
+const toEdit = (): void => { const { tab, from } = useUiMode.getState(); if (tab === 'splitter' || tab === 'print') goToPlace(from === 'cookie' ? 'cookie' : 'editor'); };
 
 /** A new design in a tab of its own; an empty tab is used again. */
 export function newProject(): void {

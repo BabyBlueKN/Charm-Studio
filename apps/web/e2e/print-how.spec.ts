@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
+import { toPrint } from './places';
 import { axe, reach, settle, textSize } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -46,7 +47,7 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   page.on('console', (m) => { if (m.type() === 'error' && m.text().includes('THREE')) wrong.push(m.text()); });
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
@@ -118,7 +119,7 @@ test('filling that changes: a level, and a place of one’s own in the part that
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
@@ -170,7 +171,7 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
@@ -230,7 +231,7 @@ test('print order: a warning at once when the printer would hit a part, no file,
   });
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await id(page, 'print-order-normal').click();
