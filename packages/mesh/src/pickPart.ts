@@ -44,18 +44,19 @@ export function thingAt({ inner: m }: PickModel, point: PickPoint): number {
   return t < 0 ? -1 : m!.at[t]!;
 }
 
-/** Part of the skin, and which thing it is, or -1. */
-interface Piece { list: Uint32Array; thing: number }
+/** Part of the skin, and which thing it is, or -1. `sized`: another size of it was asked for, so what lies in it does not come along. */
+interface Piece { list: Uint32Array; thing: number; sized?: boolean }
 
 /**
  * What the points mean. `add`: points on what is to be chosen, each of which brings the whole thing it lies on; `out`: points that must
  * not be chosen. `light`: only to light it up under the pointer, sooner; areas that had to be made then come without edges and way. The same
- * points on the same model always give the same. The areas can be those of `model.things`: not to be written to.
+ * points on the same model always give the same. The areas can be those of `model.things`: not to be written to. `sized`: for a point to add,
+ * the area it brings in place of the thing it lies on (`areaAt`).
  */
-export function pickPart({ inner: m }: PickModel, { add, out = [], light = false }: { add: readonly PickPoint[]; out?: readonly PickPoint[]; light?: boolean }): Picked {
+export function pickPart({ inner: m }: PickModel, { add, out = [], light = false, sized = [] }: { add: readonly PickPoint[]; out?: readonly PickPoint[]; light?: boolean; sized?: readonly (Uint32Array | null)[] }): Picked {
   if (!m || !add.length) return { on: new Uint8Array(m?.at.length ?? 0), areas: [], reason: m ? 'no-point' : 'bad-mesh', missed: [] };
   const adds = add.map((q) => placeOf(m, q)), good = adds.filter((t) => t >= 0), outs = [...new Set(out.map((q) => placeOf(m, q)))].filter((t) => t >= 0 && !m.made?.[t]).sort((a, b) => a - b);
-  const pieces = adds.map((t): Piece | PickReason => (t < 0 ? 'off-model' : m.made?.[t] ? 'cut-face' : pieceAt(m, t, outs, good)));
+  const pieces = adds.map((t, i): Piece | PickReason => (t < 0 ? 'off-model' : m.made?.[t] ? 'cut-face' : pieceAt(m, t, outs, good, sized[i] ?? null)));
   // A point on the body beside what is chosen makes it reach out to there.
   const known = pieces.filter((q) => typeof q !== 'string');
   if (known.length) pieces.forEach((q, i) => { if (q === 'body') pieces[i] = stretched(m, known, adds[i]!, outs) ?? q; });
@@ -65,19 +66,21 @@ export function pickPart({ inner: m }: PickModel, { add, out = [], light = false
   return { on, areas, reason: missed[0]?.reason ?? (loose ? (closed ? 'loose' : 'no-line') : null), missed };
 }
 
+/** Of an area whose size was chosen, only spots up to this share of it come along: a face that looks out of the hair does not. */
+const SPOT_SHARE = 0.02;
 const placeOf = (m: PickInner, q: PickPoint): number => (typeof q !== 'number' ? nearestTo(m, q) : Number.isInteger(q) && q >= 0 && q < m.at.length ? q : -1);
 
 /** What one point to add brings, less the points to leave out. */
-function pieceAt(m: PickInner, t: number, outs: readonly number[], adds: readonly number[]): Piece | PickReason {
-  const { things, sizes } = m, n = m.at.length, own = m.at[t]!, within = own < 0 ? outs : outs.filter((o) => holds(things[own]!.triangles, o));
+function pieceAt(m: PickInner, t: number, outs: readonly number[], adds: readonly number[], sized: Uint32Array | null): Piece | PickReason {
+  const { things, sizes } = m, n = m.at.length, is = sized ? things.findIndex((q) => q.triangles === sized) : -1, own = is < 0 ? m.at[t]! : is, area = sized ?? (own < 0 ? null : things[own]!.triangles), rest = { thing: own, ...(sized && is < 0 && { sized: true }) }, within = area ? outs.filter((o) => holds(area, o)) : outs;
   if (outs.includes(t)) return 'clash';
-  if (!within.length && own >= 0) return { list: things[own]!.triangles, thing: own };
+  if (!within.length && area) return { list: area, ...rest };
   // On the body: something that was not found, when it is clear enough where it ends.
-  const part = own < 0 ? undiscovered(m, t, within) : null;
+  const part = !area ? undiscovered(m, t, within) : null;
   if (part) return { list: part, thing: -1 };
   if (!within.length) return 'body';
   // What a point to leave out means itself comes off as a whole, when no point to add lies on it.
-  const off = new Set<number>(), open: number[] = [], base = own < 0 ? new Uint8Array(n).fill(1) : marked(n, things[own]!.triangles), on = base.slice();
+  const off = new Set<number>(), open: number[] = [], base = area ? marked(n, area) : new Uint8Array(n).fill(1), on = base.slice();
   for (const o of within) { const i = things.findIndex((q) => holds(q.triangles, o) && !adds.some((a) => holds(q.triangles, a))); if (i < 0) open.push(o); else off.add(i); }
   for (const i of off) for (const q of things[i]!.triangles) on[q] = 0;
   if (off.size) {
@@ -86,9 +89,11 @@ function pieceAt(m: PickInner, t: number, outs: readonly number[], adds: readonl
     for (const [q, d] of gone) if (d + (edge.get(q) ?? Infinity) <= thin) on[q] = 0;
   }
   if (!on[t]) return 'clash';
-  if (!open.length) return { list: listed(on), thing: own };
-  const side = grown(m, t, open, on);
-  return side ? { list: listed(side.on), thing: own } : 'clash';
+  // What lay in it without being a part of it, the eyes in a face, does not come along now either.
+  if (!open.length) return { list: listed(on), ...rest, ...(area && { sized: true }) };
+  // The area was right but for that: as little as is clear goes.
+  const side = grown(m, t, open, on, !!area);
+  return side ? { list: listed(side.on), ...rest, ...(area && { sized: true }) } : 'clash';
 }
 
 /** How far each patch lies from the nearest of some, from middle to middle over the skin, through `inside` only. */
@@ -128,9 +133,10 @@ interface Side { on: Uint8Array; clear: number; areaMm2: number }
 /**
  * The side of a point when it and others to leave out grow over `base` until they meet; null when they are so near to each other that
  * nothing lies between them. Every border on the way from the one to the others is tried. The first that closes off a clear piece
- * is taken, looking out from the point, then in from the others; where none does, the one halfway. It then settles where it costs least.
+ * is taken, looking out from the point, then in from the others (`fromOuts`: the other way round); where none does, the one halfway. It then
+ * settles where it costs least.
  */
-function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Array): Side | null {
+function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Array, fromOuts = false): Side | null {
   const { net, tree: { patch }, sizes, unit } = m, from = patch[t]!, to = [...new Set(outs.map((o) => patch[o]!))], inside = new Uint8Array(net.count);
   if (to.includes(from)) return null;
   for (let i = 0; i < base.length; i++) if (base[i]) inside[patch[i]!] = 1;
@@ -149,7 +155,7 @@ function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Arra
       // Between two alike the one farther from both points.
       score[i] = clearness(Math.min(size, all - size), Math.max(0, cost), unit) * (1 - lead[r]! ** 2 / 2);
     });
-    const best = clearest(area, score, all, sizes.clear / 2), end = best < 0 ? steps.filter((r) => lead[r]! <= 0).length : best + 1;
+    const best = clearest(area, score, all, sizes.clear / 2, fromOuts), end = best < 0 ? steps.filter((r) => lead[r]! <= 0).length : best + 1;
     side.fill(0);
     for (const r of steps.subarray(0, end)) side[r] = 1;
     settle(net, side, inside, [from], to);
@@ -161,7 +167,7 @@ function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Arra
 }
 
 /** Of borders one after the other the first with a clear piece behind it: on the near side, else the last with one on the far side; -1 when there is none. */
-function clearest(area: Float64Array, score: Float64Array, all: number, clear: number): number {
+function clearest(area: Float64Array, score: Float64Array, all: number, clear: number, fromOuts: boolean): number {
   const most = score.reduce((a, b) => Math.max(a, b), 0), least = Math.min(clear, 0.75 * most);
   // Nothing is clearer than a round patch in smooth skin.
   if (most < 1.2) return -1;
@@ -170,8 +176,9 @@ function clearest(area: Float64Array, score: Float64Array, all: number, clear: n
     for (const step of [-1, 1]) for (let j = i + step; j >= 0 && j < score.length && size(j) < 2.5 * size(i) && size(i) < 2.5 * size(j); j += step) if (score[j]! > score[i]!) return false;
     return true;
   };
-  for (let i = 0; i < score.length; i++) if (peak(i, (j) => area[j]!)) return i;
-  for (let i = score.length - 1; i >= 0; i--) if (peak(i, (j) => all - area[j]!)) return i;
+  const near = (): number => { for (let i = 0; i < score.length; i++) if (peak(i, (j) => area[j]!)) return i; return -1; }, far = (): number => { for (let i = score.length - 1; i >= 0; i--) if (peak(i, (j) => all - area[j]!)) return i; return -1; };
+  const [one, two] = fromOuts ? [far, near] : [near, far], first = one(), found = first >= 0 ? first : two();
+  if (found >= 0) return found;
   return score.indexOf(most);
 }
 
@@ -259,7 +266,7 @@ function areasOf(m: PickInner, pieces: readonly (Piece | PickReason)[], adds: re
     const seen = new Uint8Array(n);
     return mine.flatMap(({ points }) => points).flatMap((t) => {
       if (seen[t] || !on[t]) return [];
-      const one = pieceOf(m, on, t, outs), list = listed(one), area = pickedOf(m, list, !light);
+      const one = pieceOf(m, on, t, outs, mine.some((a) => a.piece.sized) ? SPOT_SHARE : sizes.holeShare), list = listed(one), area = pickedOf(m, list, !light);
       for (const q of list) seen[q] = 1;
       // It is still the thing that nearly all of it is.
       const as = mine.map(({ piece }) => things[piece.thing]).find((q) => q && Math.abs(q.areaMm2 - area.areaMm2) < 0.1 * area.areaMm2);
@@ -276,13 +283,13 @@ function besideOf({ tree: { neighbours: near } }: PickInner, list: Uint32Array, 
 }
 
 /** The one piece of `on` that a triangle lies on, with the holes in it that no point to leave out lies in. */
-function pieceOf({ tree: { neighbours: near, triangleMm2 }, sizes }: PickInner, on: Uint8Array, t: number, outs: readonly number[]): Uint8Array {
+function pieceOf({ tree: { neighbours: near, triangleMm2 } }: PickInner, on: Uint8Array, t: number, outs: readonly number[], share: number): Uint8Array {
   const one = new Uint8Array(on.length), list = [t];
   let size = 0;
   one[t] = 1;
   for (const q of list) { size += triangleMm2[q]!; for (let k = 0; k < 3; k++) { const o = near[3 * q + k]!; if (o >= 0 && on[o] && !one[o]) { one[o] = 1; list.push(o); } } }
   // What lies beyond its edge, followed no farther than a hole can be large. 2: seen, and no hole.
-  const most = sizes.holeShare * size, beyondIt = new Uint8Array(on.length);
+  const most = share * size, beyondIt = new Uint8Array(on.length);
   for (const o of outs) beyondIt[o] = 2;
   for (const q of list.slice()) for (let k = 0; k < 3; k++) {
     const o = near[3 * q + k]!;

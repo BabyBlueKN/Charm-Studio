@@ -5,7 +5,7 @@
  * ci-plan.test.ts checks that every name in the table is a browser test, that every row still has files, and that every source of the app leads
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
-const SPLIT = ['cut-tools', 'split-walk', 'clean-split', 'quick-preview', 'join-sliders', 'many-colours', 'model-split'];
+const SPLIT = ['cut-tools', 'group-parts', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
 const COOKIE = ['cookie', 'simple-start', 'flow', 'first-set'];
 
 export const AREAS = {

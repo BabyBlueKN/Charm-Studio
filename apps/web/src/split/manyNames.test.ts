@@ -1,9 +1,9 @@
 /** Names of the areas of made-up dolls of several colours, and what Click a part takes on them. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { figureParts, loadEngine, paletteOf, withoutSpecks, type Engine } from '@charm-studio/mesh';
+import { figureParts, loadEngine, neighboursOf, paletteOf, triangleArea, withoutSpecks, type Engine } from '@charm-studio/mesh';
 import { DOLL_PARTS, makeDoll, type DollLook } from '../../../../packages/mesh/test/doll';
-import { nameParts } from './figure';
+import { nameParts, partFacts } from './figure';
 import { PickJob } from './pickJob';
 
 let engine: Engine;
@@ -35,7 +35,7 @@ it('Click a part: the sleeve, the hair and the dress itself are each taken whole
     const k = DOLL_PARTS.indexOf(part);
     expect(job.names().map((q) => q.name)).toContain(name);
     // A click on the skin of that part, away from its edge, not on the name in the list.
-    const at = truth.findIndex((q, t) => q === k && job.pick([{ triangle: t, out: false }]).areas[0]?.name === name), took = job.pick([{ triangle: at, out: false }]);
+    const at = truth.findIndex((q, t) => q === k && job.pick({ points: [{ triangle: t, out: false }], strokes: [] }).areas[0]?.name === name), took = job.pick({ points: [{ triangle: at, out: false }], strokes: [] });
     expect(at, name).toBeGreaterThanOrEqual(0);
     expect(took.reason ?? null, name).toBeNull();
     expect(took.loop?.length ?? 0, name).toBeGreaterThan(10);
@@ -50,4 +50,22 @@ it.each([false, true])('uses one name per connected pair of hands (separate hand
   expect(names.filter((_, i) => parts[i]!.openings).sort()).toEqual(apart ? ['Left arm', 'Right arm'] : ['Arms']);
   // Joined hands of which only one sleeve opening was found are still two arms.
   if (!apart) expect(nameParts(mesh, parts.map((p) => (p.openings ? { ...p, openings: 1 } : p)), colours, { front: [0, -1, 0] })).toContain('Arms');
+});
+
+it.each([true, false])('two long gloves that meet in front of the body are gloves, two that do not meet are sleeves (meet %s)', (meet) => {
+  const { mesh, truth } = makeDoll(engine, 'tall', { edgeMm: 1.3 }), n = truth.length, near = neighboursOf(mesh.indices, mesh.positions.length / 3), is = (t: number, ...q: string[]): boolean => q.includes(DOLL_PARTS[truth[t]!]!);
+  const x = (t: number): number => [0, 1, 2].reduce((s, k) => s + mesh.positions[3 * mesh.indices[3 * t + k]!]!, 0) / 3;
+  // From the shoulder to the hand in one, the left and the right apart. The body first, then face, hair and eyes.
+  const of = Int8Array.from({ length: n }, (_, t) => (is(t, 'face') ? 1 : is(t, 'hair', 'flower') ? 2 : is(t, 'eye left') ? 3 : is(t, 'eye right') ? 4 : is(t, 'sleeve left', 'sleeve right') || (is(t, 'arms') && (meet || Math.abs(x(t)) > 2)) ? (x(t) > 0 ? 5 : 6) : 0));
+  const colours: [number, number, number][] = [[40, 95, 175], [205, 145, 110], [115, 60, 35], [30, 30, 30], [250, 250, 250]];
+  const parts = [0, 1, 2, 3, 3, 4, 4].map((colour, i) => {
+    const triangles = Uint8Array.from(of, (q) => Number(q === i)), beside = new Map<number, number>();
+    for (let t = 0; t < n; t++) if (of[t] === i) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o] !== i) beside.set(of[o]!, (beside.get(of[o]!) ?? 0) + 1); }
+    return { triangles, colour, beside, kind: i === 3 || i === 4 ? 'small' as const : 'large' as const, areaMm2: of.reduce((s, q, t) => s + (q === i ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0) };
+  });
+  const names = nameParts(mesh, parts, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, parts, [0, -1, 0]), sure: [] });
+  expect(names.slice(5)).toEqual(meet ? ['Left glove', 'Right glove'] : ['Left sleeve', 'Right sleeve']);
+  // With bare arms below them they are sleeves, also when they meet in front.
+  const arms = { ...parts[5]!, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, 'arms'))), colour: 1, beside: new Map([[5, 9], [6, 9]]), areaMm2: 300 }, over = parts.map((q, i) => (i > 4 ? { ...q, triangles: Uint8Array.from({ length: n }, (_, t) => Number(is(t, i === 5 ? 'sleeve left' : 'sleeve right'))), beside: new Map([...q.beside, [11 - i, 9], [7, 9]]) } : q)), all = [...over, arms];
+  expect(nameParts(mesh, all, colours, { front: [0, -1, 0] }, { facts: partFacts(mesh, all, [0, -1, 0]), sure: [] }).slice(5, 7)).toEqual(['Left sleeve', 'Right sleeve']);
 });

@@ -75,12 +75,15 @@ export function itemAt(i: PlanItem, k: number): PlanItem {
     ...(i.shell && { shell: { leftMm2: i.shell.leftMm2 * two, biteMm2: i.shell.biteMm2 * two, unevenMm: i.shell.unevenMm * k, offMm: i.shell.offMm * k, farMm: i.shell.farMm * k } }),
     ...(i.notFlat && { notFlat: { biteMm2: i.notFlat.biteMm2 * two, unevenMm: i.notFlat.unevenMm * k } }),
     ...(more.mm2 !== undefined && { mm2: more.mm2 * two }),
+    // What a group was made of, for Ungroup.
+    ...(i.group && { group: { ...i.group, was: i.group.was.map((q) => itemAt(q, k)) } }),
     supportSavedMm3: i.supportSavedMm3 * three,
   };
 }
 export function planAt(p: PlanState, k: number): PlanState {
-  const { lit: _, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
-  return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
+  // How many parts there can be is worked out for the model at its old size, and so is what is lit up on it.
+  const { lit: _, chosenLit: _c, levels: _l, unsplit, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
+  return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(unsplit && { unsplit: { ...(unsplit.was !== undefined && { was: unsplit.was }), before: unsplit.before.map((i) => itemAt(i, k)), made: unsplit.made, now: unsplit.now } }), ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
 }
 
 interface Boxed { key: string; min: Vec3; max: Vec3 }

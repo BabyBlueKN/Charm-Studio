@@ -5,9 +5,11 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
+import { openInPlan } from './cutTool';
 import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
 import { quickShown } from './quick';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
+import { PlanGroup } from './PlanGroup';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
 import { Either } from './ToolFrame';
@@ -69,7 +71,8 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       <NumberField label="Edge" description="Moves the whole edge of this part out, or in with a minus." value={w.edge?.mm ?? 0} min={edgeRangeMm[0]} max={edgeRangeMm[1]} step={stepMm} slider={edgeRangeMm} disabled={off} testId="walk-edge" onSlide={slideEdge} onCommit={slideEdge} />
       <div className="walk-tools">
         <button type="button" className="btn" disabled={off || !!item.band} data-testid="walk-line" title="Drag points of its edge" onClick={() => void editPlanLine(at)}><Spline aria-hidden /> Move the edge</button>
-        <button type="button" className="btn" disabled={blocked} data-testid="walk-own" title="Draw round something, and it becomes a part" onClick={drawPlanPart}><Lasso aria-hidden /> New part</button>
+        <button type="button" className="btn" disabled={blocked || w.waiting > 0} data-testid="walk-new" title="Click something, and it becomes a part" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> Click a new part</button>
+        <button type="button" className="btn" disabled={blocked} data-testid="walk-own" title="Draw round something, and it becomes a part" onClick={drawPlanPart}><Lasso aria-hidden /> Draw a new part</button>
       </div>
       <label className="field long-choice">
         <span>Join with</span>
@@ -79,6 +82,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
           {others.map((i) => <option key={i.id} value={i.id}>{partName(i)}</option>)}
         </select>
       </label>
+      {plan.cut && <PlanGroup plan={plan} blocked={blocked || w.waiting > 0} />}
       <div className="walk-foot">
         {undo}{redo}
         <HelpMark name="How do I put a part right?">{`The lit part is ${name}. Give and Take work by brush or by click on the model; drag beside the model, or with the right mouse button, to turn it. ${plan.cut ? 'Cut again cuts only what you changed; all other parts stay exactly as they are.' : 'Nothing is cut yet, and every correction can be undone.'}`}</HelpMark>
@@ -106,7 +110,7 @@ export function useWalkView(view: RefObject<PartsView | null>): void {
     const at = drawn && look?.parts[of?.findIndex((i) => i.id === drawn) ?? -1], whole = useModel.getState().dots?.plan?.state.part;
     if (at && whole) view.current?.showSpot(whole, at.at, at.way, at.radiusMm);
   }, [drawn]); // eslint-disable-line react-hooks/exhaustive-deps -- once, as it begins
-  const clicks = on && way === 'click', brushes = on && way === 'brush';
+  const lining = useModel((s) => !!s.plan?.line), clicks = on && !lining && way === 'click', brushes = on && !lining && way === 'brush';
   useEffect(() => {
     if (!clicks) return;
     const v = view.current;

@@ -6,6 +6,7 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { lockedIn } from '../src/partsCheck';
 import { planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
@@ -168,6 +169,21 @@ describe('a part that comes straight off', () => {
     expect(less[loses]).toBeGreaterThan(1);
     expect(less[loses]).toBeLessThan(40);
   });
+  it('another way out is taken where the first one still catches, and the first one stays when none is free', () => {
+    const m = sphere(20, 40), on = pick(m, (c) => c[2] > 8 && c[0] > 2), first = cutPull(engine, m, on, sizes), ways: Vec3[] = [], P = splitterDefaults.partsCheck, check = { ...P, thinMm: 0.4, thinReachMm: 1.5, flakeMm: 0.1, flakeReachMm: 0.6 };
+    // It is free: the same comes out, whether it is looked at or not.
+    expect(cutPull(engine, m, on, { ...sizes, comesOff: check }).parts.map((p) => p.volumeMm3)).toEqual(first.parts.map((p) => p.volumeMm3));
+    // Nothing may touch at all: no way is good enough, all are tried, and the first one is what comes out.
+    const strict = cutPull(engine, m, on, { ...sizes, comesOff: { ...check, snagMm: 0.001, snagLeastMm2: 0 } }, (stage, way) => { if (stage === 'shaping' && way > ways.length) ways.push(first.way); });
+    expect(ways.length).toBeGreaterThan(1);
+    expect(strict.way).toEqual(first.way);
+    const catches = (cut: PullCut): boolean => lockedIn(cut.parts.map((p) => ({ mesh: p.mesh, ways: p.chosen ? [cut.way] : [] })), 0, check);
+    expect(catches(first)).toBe(false);
+    // A hook under an ear, with nothing taken off for it: the first way catches there, aside of it the part comes off.
+    const h = hooked(0.3, 0.8), lid = pick(h, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01)), [was, now] = [sizes, { ...sizes, comesOff: check }].map((s) => cutPull(engine, h, lid, { ...s, givesMm3: 0 })) as [PullCut, PullCut];
+    expect([catches(was), catches(now)]).toEqual([true, false]);
+    sound(now);
+  }, 240_000);
   it('the tip of a lock that comes loose on the wrong side of the cut goes back to the part when that is asked for', () => {
     // The hook reaches so far in under two ears that its tip lies on the side of the block, where it hangs on nothing. Arms on the other sides keep the lid from going aside.
     const m = joinedBoxes([[[-20, -15, -20], [20, 15, 0]], [[-24, -19, 0], [30, 19, 4]], [[26, -3, -13], [30, 3, 1]], [[20.5, -3, -13], [27, 3, -9]], [[19, -4, -8], [24.5, 4, -6.5]], [[19, -4, -5], [24.5, 4, -3.5]], [[-24, -3, -13], [-21, 3, 1]], [[-3, 16, -13], [3, 19, 1]], [[-3, -19, -13], [3, -16, 1]]]);
@@ -202,6 +218,16 @@ describe('a part that comes straight off', () => {
     sound(cut);
     expect(astray(m, on, cut)).toBeLessThan(0.05);
   });
+  it('a large loose piece of which little shows stays on the part it hung on, and that comes off with it', () => {
+    // A lump in a box, held by the lid alone; a slot in the front wall lets a little of it be seen.
+    const m = joinedBoxes([[[-20, -20, -22], [20, 20, -20]], [[-20, 18, -20], [20, 20, 0]], [[-20, -20, -20], [-18, 18, 0]], [[18, -20, -20], [20, 18, 0]], [[-18, -20, -20], [18, -18, -3]], [[-20, -20, 0], [20, 20, 8]], [[-8, -8, -16], [8, 8, 0]]], 1.5);
+    const on = pick(m, ([x, y, z]) => z > 0.01 || (z > -0.01 && Math.abs(x) < 17.9 && Math.abs(y) < 17.9)), [cut, before] = [sizes, { ...sizes, join: undefined! }].map((s) => cutPull(engine, m, on, { ...s, own: true }, undefined, true, new Set())) as [PullCut, PullCut];
+    expect(before.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    sound(cut);
+    expect(cut.parts[0]!.volumeMm3).toBeGreaterThan(before.parts[0]!.volumeMm3 + 3500);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
   it('what was taken off just now and hangs on nothing is left out as well', () => {
     const m = joinedBoxes([[[-30, -10, -30], [-10, 10, 0]], [[10, -12, -30], [30, 12, 0]], [[-30, -8, 0], [30, 8, 6]], [[14, 8, 1], [22, 11, 3]], [[12, 11.5, 0], [26, 12, 6]], [[14, 9.5, 4.5], [22, 12, 6]]]);
     const on = pick(m, ([x, y, z]) => (z > 0.01 || (z > -0.01 && Math.abs(x) < 9.99)) && y < 11.2 && !(y > 8.05 && z > 3.2 && x > 11));

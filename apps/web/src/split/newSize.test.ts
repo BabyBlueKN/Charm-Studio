@@ -7,6 +7,7 @@ import { ballObj } from './testBall';
 import type { ModelWorkerApi } from './worker';
 import type { FilamentCoat } from './handPaint';
 import type { ObjectStep, PegChoice } from './recipe';
+import type { PlanItem, PlanState } from './model';
 
 const made = vi.hoisted(() => ({ api: null as unknown, free: [] as unknown[], open: new Map<object, unknown>(), said: [] as string[] }));
 vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } }));
@@ -18,7 +19,7 @@ const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
 const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
-const { heldBack, pegsAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
+const { heldBack, pegsAt, planAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
 const { TUNE_MOST, jointKey, readOverride, readRecipe } = await import('./recipe');
 const s = useModel.getState;
 
@@ -132,6 +133,17 @@ it('what is for the printer keeps its mm, places and lines go with the figure', 
   expect(half).toMatchObject({ tail: 1, recipe: { tallMm: 100, cuts: [ready.cuts[0], { part: '0.1', size: { factor: 0.5 } }, { part: '0.1' }] } });
   expect(tallNow(half.recipe)).toBe(50);
   expect(recipeAt(half.recipe, 2).recipe.cuts).toHaveLength(2);
+});
+
+it('what a group was made of goes with the figure too, and how many parts there can be is asked for anew', () => {
+  const part = (id: string, more: object = {}): PlanItem => ({ id, name: id, object: id, kind: 'plane', plane: { normal: [0, 0, 1], point: [2, 4, 6] }, supportSavedMm3: 8, on: true, connector: 'peg', ...more }) as unknown as PlanItem;
+  const inner = part('p3', { group: { was: [part('p1'), part('p2')], order: [], beside: [], rings: [] } }), group = part('p5', { group: { was: [inner, part('p4')], order: ['p3', 'p4'], beside: [], rings: [] } });
+  const plan = { part: '0', items: [group], byShape: true, levels: { least: 1, most: 9, off: 0 }, unsplit: { before: [part('p4')], made: [], now: {}, levels: { least: 1, most: 9, off: 0 } }, back: [[group]] } as unknown as PlanState, now = planAt(plan, 0.5);
+  const all = (i: PlanItem): PlanItem[] => [i, ...(i.group?.was ?? []).flatMap(all)], every = [...now.items, ...now.back![0]!, ...now.unsplit!.before].flatMap(all);
+  expect(every).toHaveLength(11);
+  for (const i of every) expect([i.plane!.point, i.supportSavedMm3]).toEqual([[1, 2, 3], 1]);
+  expect(now.items[0]!.group!.order).toEqual(['p3', 'p4']);
+  expect([now.levels, now.unsplit!.levels, now.byShape]).toEqual([undefined, undefined, true]);
 });
 
 it('keeps connectors set by hand within what can be stored, and names their joints', () => {
