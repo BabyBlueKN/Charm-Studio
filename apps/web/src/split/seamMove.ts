@@ -71,31 +71,41 @@ function offOf(p: Vec3, line: readonly Vec3[]): number {
 /** Whether a place goes with what moved: it lies nearer to that than to what stayed. */
 export const goesAlong = (p: Vec3, { moved, stays }: SeamMoved): boolean => Math.min(...moved.map((l) => offOf(p, l))) < Math.min(...stays.map((l) => offOf(p, l)));
 /**
- * The closed line through the points, with the stretches beside a moved point on the edges near them, as Draw around it finds them. `line`: the even one
- * through all points. `moved`: which points were moved, and which of those are to stay off the edges. `snapped`: the open line through some points, on the
- * edges near it. At a point that stayed it begins on the even line and goes over to the edge within `easeMm`: the seam goes on without a step.
+ * The closed line through the points, going along the edge a moved point lies on, as Draw around it does. `line`: the even one through all points.
+ * `moved`: which points were moved, and which of those are to stay off the edges. `snapped`: the way from one point to the next on the edges near it, and
+ * which of its places lie on one. The line follows an edge from the point on, as far as that edge goes on within `asideMm` of the even one, which it is again within `easeMm`. So it
+ * always goes through the points as they were put, and does not hop from one faint groove to the next on its way.
  */
-export function followedLine(line: readonly Vec3[], points: readonly Vec3[], moved: readonly ('no' | 'yes' | 'free')[], snapped: (through: Vec3[]) => readonly Vec3[], onto: (p: Vec3) => Vec3, easeMm: number): Vec3[] {
-  const n = points.length, kept = points.flatMap((_, i) => (moved[i] === 'no' ? [i] : []));
-  if (kept.length < 2) return line.slice();
-  const out: Vec3[] = [];
-  kept.forEach((a, k) => {
-    const b = kept[(k + 1) % kept.length]!, through = [points[a]!], even = stretch(line, nearest(line, points[a]!), nearest(line, points[b]!));
-    let free = false;
-    for (let i = (a + 1) % n; i !== b; i = (i + 1) % n) { through.push(points[i]!); free ||= moved[i] === 'free'; }
-    through.push(points[b]!);
-    if (through.length < 3 || free) return void out.push(...even.slice(0, -1));
-    const edge = snapped(through), run = lengths(edge), all = run.at(-1)!, evenRun = lengths(even), ease = Math.min(easeMm, all / 4);
+export function followedLine(line: readonly Vec3[], points: readonly Vec3[], moved: readonly ('no' | 'yes' | 'free')[], snapped: (from: Vec3, to: Vec3) => { points: readonly Vec3[]; on: readonly boolean[] }, onto: (p: Vec3) => Vec3, easeMm: number, asideMm: number): Vec3[] {
+  const n = points.length, out: Vec3[] = [];
+  if (moved.every((m) => m !== 'no')) return line.slice();
+  for (let a = 0; a < n; a++) {
+    const b = (a + 1) % n, even = stretch(line, nearest(line, points[a]!), nearest(line, points[b]!)), leg = moved[a] === 'yes' || moved[b] === 'yes' ? snapped(points[a]!, points[b]!) : null, edge = leg?.points ?? [];
+    const run = lengths(edge), all = run.at(-1) ?? 0, evenRun = lengths(even), evenAll = evenRun.at(-1)!;
+    // How far the edge goes on from this end, small gaps in it left aside.
+    const goes = (end: 0 | 1): number => {
+      if (!leg || moved[end ? b : a] !== 'yes') return 0;
+      let last = 0;
+      for (let k = 0; k < edge.length; k++) { const i = end ? edge.length - 1 - k : k, mm = end ? all - run[i]! : run[i]!; if (mm - last > GAP_MM || offOf(edge[i]!, even) > asideMm) break; if (leg.on[i]) last = mm; }
+      return last < LEAST_MM ? 0 : last;
+    };
+    const from = goes(0), to = goes(1);
+    if (!from && !to) { out.push(...even.slice(0, -1)); continue; }
+    const soft = (f: number): number => { const t = Math.max(0, Math.min(1, f)); return t * t * (3 - 2 * t); };
+    // At the point itself it goes through the point, also where the middle of the edge is a little beside it.
+    const share = (mm: number, long: number, off: number): number => (long ? Math.min(1, soft((long - mm) / Math.min(easeMm, long / 2)), off > ON_MM ? soft(mm / Math.min(4 * off, long / 2)) : 1) : 0);
+    const offA = edge.length ? far(edge[0]!, points[a]!) : 0, offB = edge.length ? far(edge.at(-1)!, points[b]!) : 0;
     edge.forEach((q, i) => {
       if (i === edge.length - 1) return;
-      const near = Math.min(run[i]!, all - run[i]!), f = ease > 0 ? Math.min(1, near / ease) : 1, w = f * f * (3 - 2 * f);
-      if (w >= 1) return void out.push([...q]);
-      const e = alongAt(even, evenRun, run[i]! <= all / 2 ? run[i]! : evenRun.at(-1)! - (all - run[i]!));
-      out.push(onto([0, 1, 2].map((c) => e[c]! + w * (q[c]! - e[c]!)) as Vec3));
+      if (!i) return void out.push([...even[0]!]);
+      const w = Math.max(share(run[i]!, from, offA), share(all - run[i]!, to, offB)), e = alongAt(even, evenRun, (run[i]! / all) * evenAll);
+      out.push(w >= 1 ? [...q] : w <= 0 ? e : onto([0, 1, 2].map((c) => e[c]! + w * (q[c]! - e[c]!)) as Vec3));
     });
-  });
+  }
   return out;
 }
+/** Gaps in an edge up to this long do not end it, an edge shorter than `LEAST_MM` is none, and a point this near to an edge lies on it, mm. */
+const GAP_MM = 1, LEAST_MM = 2, ON_MM = 0.05;
 /** How far along an open line each of its places lies. */
 const lengths = (l: readonly Vec3[]): number[] => { const out = [0]; for (let i = 1; i < l.length; i++) out.push(out[i - 1]! + far(l[i - 1]!, l[i]!)); return out; };
 function alongAt(l: readonly Vec3[], run: readonly number[], mm: number): Vec3 {

@@ -5225,13 +5225,18 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     if (!other) through = true;
     return other;
   };
+  /** What a straight cut made whose seam was dragged. Its edge is as clean as that of any straight cut, and each side made smooth by itself would no longer lie against the other. */
+  const level = new Set<string>();
   /** A straight cut whose seam was dragged: straight still, with its flat back, but near the moved stretch. False when it cannot be made so. */
   const bentCut = async (item: PlanItem, at: string): Promise<boolean> => {
     const { plane, line, at: places } = item.bent!;
     if (!item.dragged || !line) return false;
     try {
       const spots = places === undefined ? await ask((a) => a.limbPlace(at, plane)).then((p) => (p ? [p.at] : undefined)) : places;
-      return !gone() && spots !== undefined && !(await cutNow({ part: at, plane, at: spots, bend: { line } }, 0));
+      const was = new Set(get().now.parts.map((p) => p.key));
+      if (gone() || spots === undefined || (await cutNow({ part: at, plane, at: spots, bend: { line } }, 0))) return false;
+      for (const p of get().now.parts) if (!was.has(p.key)) level.add(p.key);
+      return true;
     } catch (e) {
       if (stops(e)) throw e;
       return false;
@@ -5520,7 +5525,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     isSafe();
     // After: rough places along the new seams are made smooth, keeping colours. Only on the planned part and what was cut from it.
     // Only the parts the cuts made, and only when something was cut.
-    for (const key of cuts || onto ? get().now.parts.map((p) => p.key).filter((k) => ours(k) && !before.has(k)) : []) {
+    for (const key of cuts || onto ? get().now.parts.map((p) => p.key).filter((k) => ours(k) && !before.has(k) && !level.has(k)) : []) {
       const limit = { ...splitterDefaults.even }, r = await ask((a) => a.even(key, limit, true)), { triangles } = r;
       if (gone()) return null;
       uneven += r.stayed;
