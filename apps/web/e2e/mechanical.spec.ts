@@ -170,3 +170,34 @@ test('a threaded hole goes into a block', async ({ page }) => {
   await expect.poll(async () => { const v = await volume(page); return v > 30_000 && v < 31_500; }, { timeout: 40_000 }).toBe(true);
   await sound(page, 'threaded hole panel');
 });
+
+test('a gear gets other teeth and a hole for its shaft, and a second one stands where they turn together', async ({ page }) => {
+  test.setTimeout(150_000);
+  const gears = () => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).map((n) => ({ name: n.name, x: n.transform.position[0], ...(n as unknown as { part: { teeth: number; slant: string; hole: string; lean: number } }).part })));
+  await ribbonTool(page, 'mechanical', 'rb-mech-gear');
+  await expect(id(page, 'gear-fields')).toBeVisible();
+  await expect.poll(gears).toMatchObject([{ name: 'Gear, 20 teeth', slant: 'straight', hole: 'round' }]);
+  await expect(id(page, 'gear-pair')).toContainText('2 times slower');
+  await expect(id(page, 'gear-apart')).toHaveText(/^60 mm$/);
+  await sound(page, 'gear panel');
+  await id(page, 'gear-teeth').fill('12'); await id(page, 'gear-teeth').press('Enter');
+  await id(page, 'gear-slant-arrow').click();
+  await id(page, 'gear-hole-flat').click();
+  await expect.poll(gears).toMatchObject([{ name: 'Gear, 12 teeth', slant: 'arrow', hole: 'flat' }]);
+  // A shaft that is too thick is said in words, and the gear stays as it was.
+  await id(page, 'gear-size-1').click();
+  await id(page, 'gear-shaft-12').click();
+  await expect(id(page, 'gear-wrong')).toContainText('too wide');
+  await id(page, 'gear-size-2').click();
+  await id(page, 'gear-other-teeth').fill('24'); await id(page, 'gear-other-teeth').press('Enter');
+  await id(page, 'gear-place-runs').click();
+  await id(page, 'gear-add').click();
+  await expect.poll(async () => (await gears()).length).toBe(2);
+  const [a, b] = await gears();
+  expect(b!.lean).toBe(-a!.lean);
+  expect(b!.x - a!.x).toBeGreaterThan(36);
+  expect(b!.x - a!.x).toBeLessThan(42);
+  await page.screenshot({ path: test.info().outputPath('7-gears.png') });
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await gears()).length).toBe(1);
+});

@@ -1,4 +1,4 @@
-# Mechanical: holes for hardware, and bolts, nuts and threads (3D Editor, W-86)
+# Mechanical: holes for hardware, bolts, nuts, threads and gears (3D Editor, W-86)
 
 General hardware only. Cookie parts, their handles and locks keep their own standard: the tools refuse parts of a cookie set.
 
@@ -36,6 +36,18 @@ A hole keeps the numbers it was made with; the size and the fit only say what th
 - **Triangles:** threads are drawn and written a little coarser than other parts (`bolts.ts`, `mesh`). An M8 x 20 bolt at the usual fineness for files has half a million triangles.
 - A design is written as schema 33 only when it has such a part, a threaded hole, or a hole of M8 and up.
 
+## Gears
+
+- **For the person:** one button, **Gear**. The panel has the kind (wheel, ring with teeth inside, straight bar), teeth, tooth size (the module), thickness, which way the teeth run, and the hole for the shaft: round, with a flat side, or with a key, and a collar with a screw. **A gear that fits** makes the second one, says how much slower or faster it turns and how far apart the shafts stand, and puts it apart for printing or where the two turn together.
+- **Shape of the teeth:** `gearOutline` in `packages/document/src/gears.ts` is the one description. It is what the rack of ISO 53 leaves when it rolls along the gear: an involute, and at the foot the curve of the rack's rounded corner. The pieces follow both to 0.002 mm at module 2.
+- **Few teeth:** under 17 the teeth move outward by (17 - teeth) / 17 modules, so that their feet are not cut thin. The distance of the shafts follows from that. When a design has thin feet, the panel says so and offers the usual number.
+- **Rings** need at least 10 teeth more than the wheel in them, and their teeth end where the feet of the smallest wheel begin to be involutes. A ring for a wheel of under 17 teeth is made for that wheel.
+- **Slanted teeth** keep module and pressure angle square to the tooth, so such a gear is a little wider than a straight one.
+- **Room:** each side of each tooth stands back 0.05 mm (`gears.ts`, `print`), 0.2 mm of play for a pair. **Not proven by a print yet.**
+- **Exact:** the outline goes straight up or is turned on its way (`packages/kernel/src/occt/gears.ts`). Arrow teeth and rings are sewn from their faces: joining them looked at every face of every tooth and took minutes.
+- `tools/gear-fit.test.ts` rolls pairs through a whole tooth where the app puts them.
+- A design is written as schema 34 only when it has a gear.
+
 ## Next
 
-Gears; then the most useful of the others.
+The most useful of the others.
