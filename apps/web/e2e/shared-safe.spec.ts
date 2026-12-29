@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { openToy } from './toy';
+import { tile, toEdit, toSplit } from './places';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 interface Node { name: string; transform: { position: number[]; mirror: boolean[] } }
@@ -30,16 +31,17 @@ const calm = async (page: Page) => {
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
 };
 const toEditor = async (page: Page, count = 1) => {
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await calm(page);
   await expect.poll(async () => (await parts(page)).filter((p) => p.size).length, { timeout: 60_000 }).toBe(count);
 };
 const toSplitter = async (page: Page) => {
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
   await calm(page);
 };
 const height = async (page: Page, mm: number) => {
+  await tile(page, 'prepare');
   await id(page, 'model-height').fill(String(mm));
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-size-note')).toContainText(`${mm} mm`, { timeout: 60_000 });
@@ -73,7 +75,7 @@ test('a part taken away in the 3D Editor and another cut in the 3D Splitter: bot
   await toEditor(page, 3);
   const [first, second] = await parts(page);
   await page.evaluate((x) => { const cs = window.__charmStudio; cs.docStore.transact('Delete', (d) => { delete d.nodes[x]; d.rootIds = d.rootIds.filter((i) => i !== x); }); }, second!.id);
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'shared-keep').click();
   await expect(id(page, 'model-part')).toHaveCount(3);
   await id(page, 'model-part').first().click();
@@ -112,7 +114,7 @@ test('a split taken back with Undo in the 3D Editor asks, and both stay', async 
   await toEditor(page, 3);
   await id(page, 'undo').click();
   await expect.poll(async () => (await parts(page)).length).toBe(1);
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'shared-use').click();
   await expect(id(page, 'model-parts')).toHaveCount(0, { timeout: 60_000 });
   await calm(page);
@@ -129,7 +131,7 @@ test('a split taken back with Undo in the 3D Editor, kept in the 3D Splitter and
   await toEditor(page, 3);
   await id(page, 'undo').click();
   await expect.poll(async () => (await parts(page)).length).toBe(1);
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'shared-keep').click();
   await id(page, 'model-part').first().click();
   await cut(page, 'side', 4);
@@ -195,7 +197,7 @@ test('a kept cut that cannot be made again is not dropped by a change in the 3D 
   await id(page, 'mesh-z').fill(String(half));
   await id(page, 'mesh-z').press('Enter');
   await expect.poll(() => tall(page)).toBeCloseTo(half, 0);
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await expect(id(page, 'shared-ask')).toBeVisible({ timeout: 60_000 });
   await id(page, 'shared-use').click();
   await expect(id(page, 'model-size-note')).toContainText(`${half} mm`, { timeout: 60_000 });
@@ -208,7 +210,7 @@ test('the same model in two browser tabs: a change in one does not write over th
   await written(page, (l) => l.length === 1);
   const other = await context.newPage();
   await other.goto('/');
-  await id(other, 'tab-splitter').click();
+  await toSplit(other);
   await id(other, 'kept-model').click();
   await expect(id(other, 'model-height')).toBeVisible({ timeout: 60_000 });
   await calm(other);
@@ -228,7 +230,7 @@ test('an exact shape added a moment ago goes along', async ({ page }) => {
   await page.evaluate(() => {
     const cs = window.__charmStudio;
     cs.commands.addPrimitive(cs.docStore, 'box', { offset: [150, 0, 0] });
-    document.querySelector<HTMLElement>('[data-testid="tab-splitter"]')!.click();
+    document.querySelector<HTMLElement>('[data-testid="tile-split"]')!.click();
   });
   await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
   await calm(page);
@@ -239,14 +241,14 @@ test('an exact shape added a moment ago goes along', async ({ page }) => {
 
 test('going to and fro faster than it can follow leaves one model and one design', async ({ page }) => {
   await openToy(page);
-  await id(page, 'tab-editor').click();
-  await id(page, 'tab-splitter').click();
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
+  await toSplit(page);
+  await toEdit(page);
   await toEditor(page);
   await page.evaluate(() => { const cs = window.__charmStudio; cs.docStore.transact('Mirror', (d) => { d.nodes[d.rootIds[0]!]!.transform.mirror = [true, false, false]; }); });
-  await id(page, 'tab-splitter').click();
-  await id(page, 'tab-editor').click();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
+  await toEdit(page);
+  await toSplit(page);
   await calm(page);
   await toEditor(page);
   await expect(id(page, 'doc-tab')).toHaveCount(1);
@@ -281,9 +283,9 @@ test('a reload in the middle of going to the 3D Editor leaves the model whole', 
   await openToy(page);
   await cut(page, 'flat', 3);
   await written(page, (l) => l[0]!.cuts.length === 1);
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   // Either still open, or in the list.
   await expect(id(page, 'kept-model').or(id(page, 'model-split')).first()).toBeVisible({ timeout: 60_000 });
   if (await id(page, 'kept-model').count()) await id(page, 'kept-model').first().click();
@@ -300,7 +302,7 @@ test('a file that was repaired in the 3D Editor comes into the 3D Splitter repai
   const at = [[0, 0, 0], [20, 0, 0], [0, 20, 0], [0, 0, 20]], faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3], [0, 2, 1]];
   const stl = ['solid tip', ...faces.map((f) => ['facet normal 0 0 0', 'outer loop', ...f.map((i) => `vertex ${at[i]!.join(' ')}`), 'endloop', 'endfacet'].join('\n')), 'endsolid tip'].join('\n');
   await page.goto('/');
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await id(page, 'open-input').setInputFiles({ name: 'tip.stl', mimeType: 'application/octet-stream', buffer: Buffer.from(stl) });
   await expect(id(page, 'open-shapes')).toHaveText('Open repaired');
   await id(page, 'open-shapes').click();

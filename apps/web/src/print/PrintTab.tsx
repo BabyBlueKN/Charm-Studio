@@ -46,7 +46,7 @@ export function PrintTab({ inert }: { inert: boolean }) {
         {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <div className="print-start">
             <Nothing title="There is nothing to print yet" go={name} onGo={() => goToTab(space)}>
-              {space === 'splitter' ? 'Open a model in 3D Splitter first, then come back here.' : `Make something in ${name} first, then come back here.`}
+              {space === 'splitter' ? `Open a model in ${name} first, then come back here.` : `Make something in ${name} first, then come back here.`}
             </Nothing>
             <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
           </div>

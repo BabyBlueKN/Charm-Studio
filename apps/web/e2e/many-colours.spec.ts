@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(500_000);
@@ -28,7 +29,7 @@ async function doll(): Promise<Buffer> {
 }
 async function open(page: Page): Promise<void> {
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
@@ -111,7 +112,7 @@ test('plans hair, face, arms and sleeves by name, folds the small ones, lights u
 
 test('Click a part takes the area that is clicked: the dress itself too', async ({ page }) => {
   await open(page);
-  await id(page, 'side-cut').click();
+  await id(page, 'tile-split').click();
   await id(page, 'tool-click').click();
   const named = id(page, 'tool-named');
   await expect(named).toBeVisible({ timeout: 100_000 });

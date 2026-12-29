@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { toEdit } from './places';
 
 const errors: string[] = [];
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -12,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toHaveText(/^(Kernel ready|Ready)/, { timeout: 60_000 });
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
 });
 test.afterEach(() => expect(errors, 'console errors').toEqual([]));
 
@@ -59,7 +60,7 @@ async function saveAndOpen(page: Page) {
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toHaveText(/^(Kernel ready|Ready)/, { timeout: 60_000 });
   // The app starts in Cookie cutter, and each of the two has its own designs.
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await id(page, 'open-input').setInputFiles({ name: 'mine.wcad', mimeType: 'application/json', buffer });
   await expect.poll(() => words(page).catch(() => [])).not.toEqual([]);
 }
