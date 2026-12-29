@@ -1,0 +1,90 @@
+/**
+ * The printers at home, as the server on the owner's computer hears them (W-85, tools/printers.ts). Asked for only while something on the
+ * page shows them and the page is seen. Nothing here can send anything to a printer, and nothing of it is stored.
+ */
+import { useEffect } from 'react';
+import { create } from 'zustand';
+import type { Phase, PrinterNow } from './status';
+
+export const PRINTERS_AT = '/__charm_printers';
+/** `off`: does not answer. `code`: its access code is wrong. `other`, `changed`: another printer, or another certificate than the first time. */
+export type LinkState = 'connecting' | 'on' | 'off' | 'code' | 'other' | 'changed';
+export interface Printer extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState }
+
+/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. */
+export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean }>(() => ({ there: null, list: [], lost: false }));
+/** How often it is asked while somebody looks, and after no answer (ms). */
+const EVERY = 4000, AFTER = 15_000;
+type Fetch = typeof fetch;
+
+export async function askPrinters(get: Fetch = fetch): Promise<void> {
+  try {
+    if (usePrinters.getState().there === null) {
+      const r = await get('/__charm_status', { redirect: 'error', cache: 'no-store' });
+      const there = r.ok && ((await r.json()) as { printers?: unknown } | null)?.printers === true;
+      usePrinters.setState({ there });
+    }
+    if (!usePrinters.getState().there) return;
+    const r = await get(PRINTERS_AT, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' } });
+    if (!r.ok) throw new Error();
+    usePrinters.setState({ list: ((await r.json()) as { printers: Printer[] }).printers, lost: false });
+  } catch {
+    // What was said before may be old: it is not shown as if it were so now.
+    usePrinters.setState((s) => ({ there: s.there ?? false, lost: s.there === true, list: s.list.map(({ id, name, model }) => ({ id, name, model, link: 'connecting' })) }));
+  }
+}
+
+let lookers = 0, timer: ReturnType<typeof setTimeout> | undefined;
+async function round(): Promise<void> {
+  clearTimeout(timer);
+  timer = undefined;
+  if (!lookers) return;
+  if (!document.hidden) await askPrinters();
+  const { there, lost } = usePrinters.getState();
+  // Without printers it is asked once for each time the page is opened.
+  clearTimeout(timer);
+  if (lookers && there !== false) timer = setTimeout(() => void round(), lost ? AFTER : EVERY);
+}
+const seen = (): void => { if (!document.hidden) void round(); };
+/** The printers, kept up to date while the component is there. */
+export function useLivePrinters(): { list: readonly Printer[]; lost: boolean } {
+  const list = usePrinters((s) => s.list), lost = usePrinters((s) => s.lost);
+  useEffect(() => {
+    if (!lookers++) {
+      usePrinters.setState({ there: null });
+      document.addEventListener('visibilitychange', seen);
+      void round();
+    }
+    return () => {
+      if (--lookers) return;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', seen);
+      // Shown as new when the page is opened again.
+      usePrinters.setState({ list: [], lost: false });
+    };
+  }, []);
+  return { list, lost };
+}
+
+/** "1 h 20 min". */
+export const minutesWords = (min: number): string => { const m = Math.max(0, Math.round(min)), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+const PHASE: Readonly<Record<Phase, string>> = { idle: 'Ready', preparing: 'Getting ready', printing: 'Printing', paused: 'Paused', finished: 'Finished', failed: 'Stopped' };
+/** How it is, in a few words: "Printing 43 %, 1 h 20 min left". */
+export function stateWords({ link, status }: Pick<Printer, 'link' | 'status'>): string {
+  if (link !== 'on' || !status) return { connecting: 'Connecting…', on: 'Connected', off: 'Not reachable', code: 'Wrong access code', other: 'Another printer', changed: 'Not recognized' }[link];
+  if (!status.phase) return 'Connected';
+  const busy = status.phase === 'printing' || status.phase === 'paused';
+  return [`${PHASE[status.phase]}${busy && status.percent !== null ? ` ${status.percent} %` : ''}`, busy && !!status.minutesLeft && `${minutesWords(status.minutesLeft)} left`].filter(Boolean).join(', ');
+}
+/** What to do about it, where something is wrong. */
+export const LINK_HELP: Readonly<Partial<Record<LinkState, string>>> = {
+  off: 'Is it switched on, and in the same home network as the computer with Charm Studio?',
+  code: 'The access code has changed. It is on the printer’s screen, in the network settings. Write the new one into the file of the printers on the computer.',
+  other: 'Another printer answers at this address. Check the address and the serial number in the file of the printers on the computer.',
+  changed: 'It does not show the same certificate as the first time, so the access code was not sent. After a new mainboard this is normal; otherwise look at your home network first.',
+};
+/** The printer of a model, by the name on the page ("A1", "X2D"): one that answers first. */
+export const printerOf = (list: readonly Printer[], model: string): Printer | undefined => {
+  const name = (s: string): string => s.replace(/^Bambu Lab /i, '').trim().toLowerCase(), mine = list.filter((p) => name(p.model) === name(model));
+  return mine.find((p) => p.link === 'on') ?? mine[0];
+};

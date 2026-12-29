@@ -1,0 +1,26 @@
+/* The printers at home on the Print page (MyPrinters.tsx), and what the slot list says about them. */
+.my-printers { flex: none; margin-left: auto; }
+.print-start > .my-printers { margin: var(--sp-3) 0 0; }
+.my-printers-open { height: auto; min-height: 32px; padding: 4px 8px; gap: var(--sp-2); font-weight: 400; }
+.my-printers-lines { display: grid; gap: 2px; font-size: var(--fs-xs); line-height: 1.35; text-align: left; white-space: nowrap; }
+.my-printers-lines > span { display: flex; align-items: center; gap: 6px; }
+.my-printers-lines strong { font-weight: 600; }
+.printer-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-2); }
+.printer-dot[data-mood='good'] { background: var(--ok); }
+.printer-dot[data-mood='busy'] { background: var(--accent); }
+.printer-dot:is([data-mood='look'], [data-mood='bad']) { background: var(--warn-text); }
+.printers-box { position: fixed; inset: auto; width: min(320px, calc(100vw - 16px)); margin: 0; padding: var(--sp-3); overflow: hidden auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); line-height: 1.4; }
+.printers-box section + section { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.printers-box h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.printers-box h2 > span { color: var(--text-2); font-weight: 400; }
+.printers-box p { margin: 2px 0 0; }
+.printers-box :is(.printer-help, .printer-small, .printer-job) { color: var(--text-2); font-size: var(--fs-xs); }
+.printers-box .printer-job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.printers-box .printer-fault { color: var(--warn-text); font-weight: 600; }
+.printers-box progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
+.printers-box ul { display: grid; gap: 4px; margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.printers-box li { display: flex; align-items: center; gap: var(--sp-2); }
+.printers-box li strong { flex: none; min-width: 4.5em; font-weight: 600; }
+.printers-box li[data-filled='false'] span { color: var(--text-2); }
+:is(.printers-box li, .goes-note) > i { flex: none; display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; vertical-align: -2px; }
+.goes-there svg { width: 13px; height: 13px; vertical-align: -2px; }

@@ -34,6 +34,7 @@ import { SplitPrint } from './SplitPrint';
 import { allWords, plateWords } from './words';
 import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
+import { MyPrinters } from '../printers/MyPrinters';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
@@ -49,6 +50,7 @@ export function PrintTab({ inert }: { inert: boolean }) {
               {space === 'splitter' ? 'Open a model in 3D Splitter first, then come back here.' : `Make something in ${name} first, then come back here.`}
             </Nothing>
             <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
+            <MyPrinters />
           </div>
         )}
       </section>
@@ -136,6 +138,7 @@ export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, 
               {[false, true].map((l) => <button key={String(l)} type="button" role="radio" aria-checked={looking === l} tabIndex={looking === l ? 0 : -1} className={looking === l ? 'on' : ''} data-testid={l ? 'view-layers' : 'view-choices'} onClick={() => openLayers(l)}>{l ? 'Layers' : 'Parts'}</button>)}
             </div>
           )}
+          <MyPrinters />
         </header>
         <div className="print-stage">
           {layers && shown && plate ? (

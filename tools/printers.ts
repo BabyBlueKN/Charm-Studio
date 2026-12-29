@@ -1,0 +1,148 @@
+/**
+ * The owner's printers in the home network, for the Print page (W-85, docs/design/PRINTER_LINK.md): status, time left and what is in the AMS.
+ * Reading only (mqttListen.ts). Off unless it is switched on (docs/DEPLOYMENT.md), and then only for the owner.
+ *
+ * Address, serial number and access code are in one file outside the repository. They never go into an answer, a log or a message of
+ * an error. A page cannot name an address: it gets the printers of the file or nothing. While no page asks, nobody listens.
+ */
+import { randomBytes } from 'node:crypto';
+import { readFile, rename, writeFile } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Reports, type PrinterNow } from '../apps/web/src/printers/status';
+import { listen, type LostWhy } from './mqttListen';
+import { dataOnly, ownerOnly, ownerSettings, Refused, type Owner, type OwnerOnly } from './ownerOnly';
+
+export const PRINTERS_PATH = '/__charm_printers';
+export const LIMITS = {
+  requestsPerMinute: 240, printers: 8,
+  /** Nobody asked for so long: it stops listening (ms). */
+  quiet: 90_000,
+  /** Before the next try, longer each time (ms). After a wrong code or certificate the longest. */
+  again: [5_000, 15_000, 60_000], wrong: 300_000,
+};
+type Limits = typeof LIMITS;
+
+export interface PrinterEntry { name: string; model: string; address: string; serial: string; code: string }
+export type LinkState = 'connecting' | 'on' | LostWhy;
+/** What the page gets. */
+export interface PrinterSaid extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState }
+
+/** The address of a device at home, so that a slip in the file cannot send the access code out of the house. */
+export function homeAddress(a: string): boolean {
+  const p = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a)?.slice(1).map(Number);
+  return !!p && p.every((n) => n < 256) && (p[0] === 10 || (p[0] === 172 && p[1]! >= 16 && p[1]! < 32) || (p[0] === 192 && p[1] === 168));
+}
+
+/** Throws in words, without the values. */
+export function printerEntries(raw: string, address = homeAddress): PrinterEntry[] {
+  let x: unknown;
+  try { x = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { throw new Error('the file of the printers cannot be read'); }
+  const list = (x as { printers?: unknown } | null)?.printers;
+  if (!Array.isArray(list) || !list.length || list.length > LIMITS.printers) throw new Error(`the file of the printers must name 1 to ${LIMITS.printers} printers`);
+  const out = list.map((e: Partial<Record<keyof PrinterEntry, unknown>> | null, k): PrinterEntry => {
+    const get = (key: keyof PrinterEntry, ok: (s: string) => boolean): string => { const v = e?.[key], s = typeof v === 'string' ? v.trim() : ''; if (!ok(s)) throw new Error(`printer ${k + 1}: "${key}" is missing or not right`); return s; };
+    return {
+      name: get('name', (s) => s.length > 0 && s.length <= 40), model: get('model', (s) => /^[A-Za-z0-9 ]{2,20}$/.test(s)), address: get('address', address),
+      serial: get('serial', (s) => /^[A-Za-z0-9]{8,32}$/.test(s)).toUpperCase(), code: get('code', (s) => /^[\x21-\x7e]{4,64}$/.test(s)),
+    };
+  });
+  if (new Set(out.map((p) => p.serial)).size < out.length) throw new Error('two printers have the same serial number');
+  return out;
+}
+
+export interface PrintersSettings extends Owner { file: string }
+export function printersSettings(env: Record<string, string | undefined>, repository = resolve(fileURLToPath(import.meta.url), '../..')): PrintersSettings | null {
+  const set = ownerSettings(env, 'CHARM_PRINTERS', 'CHARM_PRINTERS');
+  if (!set) return null;
+  if (!isAbsolute(set.main)) throw new Error('CHARM_PRINTERS must be the full path of the file of the printers');
+  const inside = relative(repository, set.main);
+  if (!inside.startsWith('..') && !isAbsolute(inside)) throw new Error('the file of the printers may not be in the folder of the app: it holds access codes');
+  return { file: set.main, login: set.login, site: set.site };
+}
+
+/** One printer: listens while somebody asks. */
+class Link {
+  private stop: (() => void) | null = null;
+  private timer: NodeJS.Timeout | undefined;
+  private tries = 0;
+  private reports = new Reports();
+  private state: LinkState = 'connecting';
+  constructor(readonly id: string, private readonly entry: PrinterEntry, private readonly port: number, private readonly limits: Limits, private readonly known: () => string | null, private readonly learn: (print: string) => void) {}
+
+  want(): void {
+    if (this.stop || this.timer) return;
+    const { address, serial, code } = this.entry;
+    this.reports = new Reports();
+    this.stop = listen({
+      address, serial, code, port: this.port, known: this.known(), onCertificate: this.learn,
+      onReady: () => { this.tries = 0; },
+      onReport: (m) => { if (this.reports.take(m)) this.state = 'on'; },
+      onLost: (why) => {
+        this.stop = null;
+        this.state = why;
+        const wait = why === 'off' ? this.limits.again[Math.min(this.tries++, this.limits.again.length - 1)]! : this.limits.wrong;
+        this.timer = setTimeout(() => { this.timer = undefined; }, wait);
+        this.timer.unref();
+      },
+    });
+  }
+  rest(): void {
+    this.stop?.();
+    this.stop = null;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.tries = 0;
+    this.state = 'connecting';
+  }
+  said(): PrinterSaid {
+    return { id: this.id, name: this.entry.name, model: this.entry.model, link: this.state, ...(this.state === 'on' && this.reports.read()) };
+  }
+}
+
+export interface PrintersParts { limits?: Limits; /** Only for tests: a pretended printer is on this computer. */ port?: number; address?: (a: string) => boolean }
+export interface PrinterRequests { isOwner: OwnerOnly['isOwner']; answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<void>; close(): void }
+
+export async function printerRequests(settings: PrintersSettings, parts: PrintersParts = {}): Promise<PrinterRequests> {
+  const limits = parts.limits ?? LIMITS, who = ownerOnly(settings, 'x-charm-printers', limits.requestsPerMinute);
+  const raw = await readFile(settings.file, 'utf8').catch(() => { throw new Error('the file of the printers cannot be read'); });
+  const entries = printerEntries(raw, parts.address);
+  // The certificates of the first time are kept beside it, by serial number.
+  const seenFile = `${settings.file}.seen.json`, seen = new Map<string, string>();
+  const old = await readFile(seenFile, 'utf8').catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw new Error('the certificates of the printers cannot be read'); });
+  if (old !== null) {
+    // Never taken for "nothing known yet": then anyone could take the place of a printer.
+    try { for (const [k, v] of Object.entries(JSON.parse(old) as Record<string, unknown>)) { if (typeof v !== 'string') throw new Error(); seen.set(k, v); } } catch { throw new Error('the certificates of the printers cannot be read'); }
+  }
+  let writing = Promise.resolve();
+  const learn = (serial: string, print: string): void => {
+    seen.set(serial, print);
+    writing = writing.then(async () => { const tmp = `${seenFile}.${randomBytes(4).toString('hex')}.tmp`; await writeFile(tmp, JSON.stringify(Object.fromEntries(seen), null, 1), { mode: 0o600 }); await rename(tmp, seenFile); }).catch(() => undefined);
+  };
+  const links = entries.map((e, k) => new Link(`p${k + 1}`, e, parts.port ?? 8883, limits, () => seen.get(e.serial) ?? null, (print) => learn(e.serial, print)));
+  let quiet: NodeJS.Timeout | undefined;
+  const rest = (): void => { clearTimeout(quiet); for (const l of links) l.rest(); };
+  return {
+    isOwner: who.isOwner,
+    close: rest,
+    async answer(req, res, path) {
+      let code = 500, said: object = { error: 'failed' };
+      try {
+        who.check(req);
+        if (path !== PRINTERS_PATH) throw new Refused(404, 'not-here');
+        if (req.method !== 'GET') throw new Refused(405, 'not-allowed');
+        clearTimeout(quiet);
+        quiet = setTimeout(rest, limits.quiet);
+        quiet.unref();
+        for (const l of links) l.want();
+        [code, said] = [200, { printers: links.map((l) => l.said()) }];
+      } catch (e) {
+        if (e instanceof Refused) [code, said] = [e.code, { error: e.word }];
+      }
+      if (res.destroyed) return;
+      res.writeHead(code, dataOnly('application/json; charset=utf-8', 'printers.json', req));
+      res.end(JSON.stringify(said), () => { if (!req.complete) req.destroy(); });
+    },
+  };
+}

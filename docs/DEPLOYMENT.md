@@ -74,7 +74,7 @@ tailscale serve --bg 4180          # once: gives the app an https address on the
 certificates for the network. `tailscale serve status` shows what is shared, and `tailscale serve --bg 4180 off` ends it. Sharing comes back by itself after
 a restart of the PC; `npm run host` does not and has to be started again.
 
-`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs or slicing below is switched on. It has no assistant chat, MCP or photo redraw, so
+`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs, slicing or the printers below are switched on. It has no assistant chat, MCP or photo redraw, so
 those do not work through it: they still need the app opened on the PC itself (`npm run mcp`). What Tailscale passes on is answered
 only when it says who is signed in, and never when it comes from Tailscale **Funnel**, which is public. Do not use Funnel. Anyone who
 is let into the private network, or whom this PC is shared with in Tailscale, can open the app.
@@ -134,6 +134,30 @@ packages (`tsx`) and Node 22.18 or newer. Bambu Studio may be open meanwhile: it
 
 To check it: at the app's `ts.net` address, `/__charm_status` opened in a tab says `"slicer":true` for you and the Print page has "Show the layers". With another sign-in of the
 network, and at `http://127.0.0.1:<port>` (also on this PC), it must not say so, and the button must not be there. The app must not be shared with Tailscale Funnel.
+
+### The printers at home
+
+**Off by default.** The Print page then shows how the printers are and what is in the slots of the AMS. It only listens: it cannot start, stop or change a print ([PRINTER_LINK.md](design/PRINTER_LINK.md)). It has been tried with a pretended printer only, and its security is not reviewed yet.
+
+First, on this PC, once for each printer. It asks for the name, the model, the IP address, the serial number and the access code; all are on the printer's screen. They are kept in `.charm-studio\printers.json` in your user folder, or where `CHARM_PRINTERS` says:
+
+```powershell
+npm run printers:add
+```
+
+Then set all three before `npm run host`:
+
+```powershell
+$env:CHARM_PRINTERS       = "$HOME\.charm-studio\printers.json"      # a full path, never in the folder of the app
+$env:CHARM_PRINTERS_LOGIN = "<your Tailscale login>"               # the only one that may see them
+$env:CHARM_PRINTERS_SITE  = "https://<PC name>.<network name>.ts.net"   # exactly the address of the app, no slash at the end
+npm run host
+```
+
+- Make the first connection at home, in a network you trust: the certificate that a printer shows then is kept in `printers.json.seen.json`, and later only that one is taken. After a new mainboard, or for a printer that the page calls "Not recognized" for a known reason, take its line out of that file.
+- A printer that gets another address from the router is "Not reachable": give it a fixed one in the router, or add it again.
+- Nothing has to be changed at the printer: no LAN mode, no Developer Mode. The access code is a password: type it only on this PC, and do not send it to anyone.
+- To check it: `/__charm_status` at the `ts.net` address says `"printers":true` for you and for nobody else.
 
 ## Before publishing
 
