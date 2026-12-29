@@ -437,12 +437,12 @@ export const splitterDefaults = {
   /**
    * Dragging the seam of a finished joint: it is cut again this long after a point was let go, so that another one can be taken hold of first. `flatMm`, or
    * `flatShare` of its width: only a line that lies this near to one plane is cut straight; any other goes through the points as they were put.
-   * The stretches beside the point go to the edges near them (`snap`), from the seam as it was over the first `easeMm`; when that takes the worker longer
+   * The line goes along the edge the point lies on (`snap`), while that is within `asideMm` of the even line, and leaves it over `easeMm`; when that takes the worker longer
    * than `quickMs`, only once the point rests. A straight cut stays straight but near the moved stretch, where its face goes to the line (`bend`,
    * packages/mesh/src/bentPlane.ts, where each number is explained). `rest`: a side laid down by hand stays when the part, cut again, still stands on `share` of what it stood on, counted within `withinMm` of
    * its lowest place; one that stood on less than `leastMm2` goes on as it lay. NOT TESTED in print.
    */
-  seamDrag: { waitMs: 1200, flatMm: 0.2, flatShare: 0.002, easeMm: 4, quickMs: 80, bend: { stepMm: 0.4, slope: 2.5, leastMm: 4 }, rest: { withinMm: 0.05, share: 0.5, leastMm2: 1 } },
+  seamDrag: { waitMs: 1200, flatMm: 0.2, flatShare: 0.002, easeMm: 4, asideMm: 2.5, quickMs: 80, bend: { stepMm: 0.4, slope: 2.5, leastMm: 4 }, rest: { withinMm: 0.05, share: 0.5, leastMm2: 1 } },
   /**
    * Snap to edges, in Draw around it: the drawn line goes to a groove or a border of two colours within `nearMm` (packages/mesh/src/snapLine.ts,
    * where each number is explained), further where the dots lie far apart. `dotMm`: how far one dot goes that is moved on a closed line.

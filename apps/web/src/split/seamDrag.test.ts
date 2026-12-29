@@ -18,9 +18,11 @@ beforeEach(() => { vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: 
 afterEach(() => { vi.unstubAllGlobals(); });
 const corners = (key: string): string => { const { positions, indices } = s().now.parts.find((p) => p.key === key)!.shape; return Array.from(indices, (i) => positions.subarray(3 * i, 3 * i + 3).join()).join(' '); };
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key), named = (name: string): string => keys().find((q) => s().names[q] === name)!;
+/** The parts cannot be joined again. */
+let refuse = false;
 async function cutBall(rows = 60, plan = true): Promise<string[]> {
   const real = made.api as Asked, bytes = ballObj(1, rows);
-  const desk = Object.fromEntries(Object.keys(real).filter((name) => name !== 'handInput').map((name) => [name, async (...a: unknown[]) => real[name]!(...a)]));
+  const desk = Object.fromEntries(Object.keys(real).filter((name) => name !== 'handInput').map((name) => [name, async (...a: unknown[]) => (refuse && name === 'rejoin' ? { part: null, why: 'unsound' } : real[name]!(...a))]));
   const info = (await real.open!('ball.obj', bytes)) as { size: number[] };
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 60, turns: 0, info: info as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, locks: {} });
   workerForTest(desk as never);
@@ -94,7 +96,9 @@ it('leaves all as it is where the joint cannot be cut again by itself, and keeps
   await openSeam(joint);
   await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
   await drag(2, 4);
-  await cutSeam();
+  // Whether what is cut again can be joined depends on the figure (`rejoin.test.ts`): here it cannot.
+  refuse = true;
+  try { await cutSeam(); } finally { refuse = false; }
   expect(s()).toMatchObject({ busy: null, dots: null, plan: null, problem: 'This joint cannot be cut again without all the others. The parts are as they were before. The new line waits under “Go over the parts”.' });
   expect(keys()).toEqual(before);
   expect(cutPlanOf(s())!.draft).toBeDefined();
@@ -112,7 +116,7 @@ it('drags the seam of a cut made by hand: a straight cut becomes a line, a part 
   useModel.setState({ names: { [low]: 'Low', [mid]: 'Middle', [cap]: 'Cap' } });
   // Both lie on the face of the cut that is moved, and the third on its own.
   setPartsDown({ [low]: [0, 0, 1], [mid]: [0, 0, -1], [cap]: [0, 0, -1] });
-  const before = keys(), was = Object.fromEntries([low, mid, cap].map((k) => [k, corners(k)])), look = Object.fromEntries(s().now.parts.map((p) => [s().names[p.key], p.number])), past = s().past.length;
+  const before = keys(), was = Object.fromEntries([low, mid, cap].map((k) => [k, corners(k)])), look = Object.fromEntries(s().now.parts.map((p) => [s().names[p.key], p.number])), past = s().past.length, whole = s().now.parts.reduce((n, p) => n + p.volumeMm3, 0);
   expect(seamJoints(s())).toEqual([]);
   const joints = await allSeamJoints(), joint = joints.find((j) => j.hand!.two.includes(low))!;
   expect(joints).toHaveLength(2);
@@ -132,6 +136,8 @@ it('drags the seam of a cut made by hand: a straight cut becomes a line, a part 
   expect(keys()).toHaveLength(3);
   expect(corners(named('Cap'))).toBe(was[cap]);
   expect(Object.fromEntries(s().now.parts.map((q) => [s().names[q.key], q.number]))).toEqual(look);
+  // Nothing is lost between the parts, and they do not go into each other.
+  expect(s().now.parts.reduce((n, p) => n + p.volumeMm3, 0) / whole).toBeCloseTo(1, 5);
   // The low half reaches up to the line, which goes by the point that was dragged.
   const step = s().now.cuts.find((c) => 'bend' in c)!;
   const up = Math.max(...(step as { bend: { line: Vec3[] } }).bend.line.map((q) => q[2])), reach = s().now.parts.find((q) => q.key === named('Low'))!.max[2];
@@ -196,9 +202,14 @@ it('goes along the edge beside a dragged point, and not where Alt was held or Sn
     await openSeam(joint);
     await vi.waitFor(() => expect(s().dots?.seam?.closed).toBe(true), { timeout: 20_000 });
     expect(s().dots!.snap).toBe(on);
-    // The point nearest to a knob, moved 1 mm along the skin.
-    const d = s().dots!, radius = (p: Vec3): number => Math.hypot(p[0], p[1], p[2] - 30), i = d.points.reduce((b, p, k) => (radius(p) > radius(d.points[b]!) ? k : b), 0), [x, y] = d.points[i]!, r = Math.hypot(x, y), way = [-x / r, -y / r, 0] as Vec3;
-    dragDot(i, d.part!, [-200 * way[0], -200 * way[1], 33.5], way, true, free);
+    // The point nearest to a knob, dragged to where the groove round that is less than 1.5 mm beside the pointer.
+    const d = s().dots!, radius = (p: Vec3): number => Math.hypot(p[0], p[1], p[2] - 30), i = d.points.reduce((b, p, k) => (radius(p) > radius(d.points[b]!) ? k : b), 0), turn = Math.atan2(d.points[i]![1], d.points[i]![0]);
+    let aim: [Vec3, Vec3] | null = null;
+    for (let deg = 5; deg < 30 && !aim; deg++) for (const z of [33.5, 34.5]) {
+      const way = [-Math.cos(turn + (deg * Math.PI) / 180), -Math.sin(turn + (deg * Math.PI) / 180), 0] as Vec3, from = [-200 * way[0], -200 * way[1], z] as Vec3, edge = (await a.edgeDot!(part, from, way)) as Vec3 | null, plain = (await a.seamDot!(part, from, way, false)) as Vec3 | null;
+      if (edge && plain && Math.hypot(...edge.map((v, k) => v - plain[k]!)) > 0.6) { aim = [from, way]; break; }
+    }
+    dragDot(i, d.part!, ...aim!, true, free);
     await dotsDone();
     await vi.waitFor(() => expect((s().dots!.seam!.line.length)).toBeGreaterThan(30));
     const line = s().dots!.seam!.line, points = s().dots!.points;
@@ -211,6 +222,9 @@ it('goes along the edge beside a dragged point, and not where Alt was held or Sn
   const apart = (p: Float32Array, q: Float32Array): number => Math.max(...Array.from({ length: p.length / 3 }, (_, i) => offOf([p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!], q)));
   expect(apart(snapped.line, free.line)).toBeGreaterThan(0.4);
   expect(apart(off.line, free.line)).toBeLessThan(0.05);
+  // Along the edge too it goes through the point that was dragged.
+  expect(offOf(snapped.points[snapped.i]!, snapped.line)).toBeLessThan(0.05);
+  expect(apart(snapped.line, free.line)).toBeLessThan(3);
   // Left off the edge, it goes through the point as it was put.
   expect(offOf(free.points[free.i]!, free.line)).toBeLessThan(0.2);
   // Beside the points that stayed, it is the same line.
