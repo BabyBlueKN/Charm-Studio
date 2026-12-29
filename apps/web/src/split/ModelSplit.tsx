@@ -18,6 +18,7 @@ import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
+  takeOther, aimDot,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
 } from './model';
 import { SplitsRow } from './CompareSplits';
@@ -66,6 +67,7 @@ import { useClean } from './cleanParts';
 import { JointsSection } from './JointsSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
+import { foundBehind, holdBehind, stopBehind, viewOfBehind } from './lookBehind';
 
 import { colourName, connectorLine, groupWords } from './clean';
 import { partTints } from './apart';
@@ -161,6 +163,9 @@ function View() {
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
         onDotDrag: (i, id, from, way, done, free) => dragDot(i, id, from, way, done, free),
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
+        onSeamOther: takeOther,
+        onSeamAim: aimDot,
+        onBehind: foundBehind,
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,
         onSpotMissed: (more) => { if (!more && choosesParts(useModel.getState().plan)) choosePlanItem(null); },
@@ -181,9 +186,11 @@ function View() {
     view.current = v;
     viewOfModel.picture = () => v.picture(undefined, aside.current);
     viewOfModel.view = v;
+    viewOfBehind(v);
     return () => {
       leaveLook(v.cameraView());
       viewOfModel.picture = viewOfModel.view = null;
+      viewOfBehind(null);
       view.current = null;
       v.dispose();
     };
@@ -274,7 +281,7 @@ function View() {
     if (way) view.current?.face(way);
   }, [dots?.plan]);
   const chosenDot = dotEdit && dots && dotEdit.of === dots.points ? dotEdit.chosen : null;
-  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: dotsAt(dots), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot, tool]);
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: dotsAt(dots), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()), others: dots.closed ? [] : (dots.seam?.others ?? []).map((o) => o.line), amber: dots.seam?.live || dots.plan?.drag ? [] : [...(dots.seam?.unsure ?? []), /* Where the panel says what it means. */ ...(tool === 'draw' && !dots.plan ? (dots.seam?.over ?? []).filter((o) => !o.on) : [])], dashed: dots.seam?.live ? [] : (dots.seam?.over ?? []).filter((o) => o.on) } : null), [dots, chosenDot, tool]);
   // While drawing dots: Enter closes the loop, Backspace or Delete takes the chosen dot away (Backspace the last one when none is chosen),
   // The panel takes Backspace and Delete itself, to keep the focus. Escape, undo and redo are the app's: see `cancelModel` and `undoModel`.
   useEffect(() => {
@@ -282,18 +289,23 @@ function View() {
     const key = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
       if (t && ((t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox') || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.type === 'keyup') return void (e.key.toLowerCase() === 'b' && holdBehind(false));
       if (e.ctrlKey || e.metaKey || e.altKey || (e.key === 'Enter' && t?.tagName === 'BUTTON')) return;
       // Not for a window over the model, nor for what is outside it.
       if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') || (t && t !== document.body && !t.closest('.model-split'))) return;
-      if (e.key !== 'Enter' && t?.closest('.dots-panel')) return;
-      const act = { Enter: () => { if (!overModel.enter?.()) closeDots(); }, Backspace: deleteChosenDot, Delete: () => { const s = useModel.getState(), c = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; if (c !== null) deleteDot(c); } }[e.key];
+      if (e.key !== 'Enter' && e.key.toLowerCase() !== 'b' && t?.closest('.dots-panel')) return;
+      const act = { b: () => holdBehind(true), B: () => holdBehind(true), Enter: () => { if (!overModel.enter?.()) closeDots(); }, Backspace: deleteChosenDot, Delete: () => { const s = useModel.getState(), c = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; if (c !== null) deleteDot(c); } }[e.key];
       if (!act) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) act();
     };
+    // The key let go in another window: nothing is held any more.
+    const away = (): void => holdBehind(false);
     window.addEventListener('keydown', key, true);
-    return () => window.removeEventListener('keydown', key, true);
+    window.addEventListener('keyup', key, true);
+    window.addEventListener('blur', away);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true); window.removeEventListener('blur', away); stopBehind(); };
   }, [!!dots]); // eslint-disable-line react-hooks/exhaustive-deps
   const planNow = quick ? null : plan && planSeen(plan), planShown = planNow && { ...planNow, picks: [] };
   useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, planNow]); // eslint-disable-line react-hooks/exhaustive-deps

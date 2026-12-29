@@ -22,8 +22,9 @@ export async function toy(edge = 1.6): Promise<string> {
   }
   return [...out, ...f].join('\n');
 }
-export async function openToy(page: Page, edge?: number): Promise<void> {
-  const file = await toy(edge);
+export async function openToy(page: Page, edge?: number): Promise<void> { await openObj(page, await toy(edge)); }
+/** Opens a made-up model in the splitter. */
+export async function openObj(page: Page, file: string): Promise<void> {
   await page.goto('/');
   await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
@@ -39,4 +40,18 @@ export async function spot(page: Page, x: number, y: number): Promise<{ x: numbe
 export async function look(page: Page, from: string): Promise<void> {
   await page.getByTestId(`view-${from}`).click();
   await page.waitForTimeout(600); // the turn takes 350 ms
+}
+/** A made-up post, 100 mm tall and 40 wide, with an arm of another colour before it, joined to it at the top. `gapMm`: how far the arm stands off it; below 0 it is grown into it. */
+export async function postWithArm(gapMm: number, edge = 1.6): Promise<string> {
+  const wasm = await Module();
+  wasm.setup();
+  const { Manifold: M } = wasm, y = -(20 + 5 + gapMm), ball = (at: P): InstanceType<typeof M> => M.sphere(5, 32).translate(at), bar = (a: P, b: P) => M.hull([ball(a), ball(b)]);
+  const post = M.cylinder(100, 20, 20, 96), arm = M.union([bar([0, y, 30], [0, y, 88]), bar([0, y, 88], [0, -14, 88])]), g = M.union([post, arm]).refineToLength(edge).getMesh();
+  const { vertProperties: v, triVerts: t, numProp: n } = g, out: string[] = [], f: string[] = [];
+  for (let i = 0; i < t.length; i += 3) {
+    const c = [0, 1, 2].map((k) => [0, 1, 2].map((q) => v[n * t[i + k]! + q]!) as P), mid = [0, 1, 2].map((q) => (c[0]![q]! + c[1]![q]! + c[2]![q]!) / 3), colour = Math.hypot(mid[0]!, mid[1]!) > 20.05 ? SKIN : '0.35 0.55 0.8';
+    for (const [x, yy, z] of c) out.push(`v ${x.toFixed(4)} ${z.toFixed(4)} ${(-yy).toFixed(4)} ${colour}`);
+    f.push(`f ${i + 1} ${i + 2} ${i + 3}`);
+  }
+  return [...out, ...f].join('\n');
 }
