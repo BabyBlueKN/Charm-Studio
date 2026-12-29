@@ -246,7 +246,17 @@ export function asFixed(mesh: Local, paint: HealPaint, near: Int32Array, list: r
   const beside = (l: readonly number[]): number[] => go(start(l), ringMm, () => true).slice(l.length);
   if (of === undefined) { for (const t of beside(list)) { const k = kindAt(t); if (!its.has(k)) border.set(k, (border.get(k) ?? 0) + triangleArea(p, x, t)); } of = [...border].reduce((m, q) => (q[1] > m[1] ? q : m), [kindAt(list[0]!), 0])[0]; }
   const to = paint.colours[of]!.rgb, way = is.map((v, k) => v / mm2 - to[k]!), l = way.reduce((q, v) => q + v * v, 0) || 1;
-  const triangles = go(start(list), rimMm, (t, o) => { const v = [...rgbOf(o)].map((c, k) => c - to[k]!), share = v.reduce((q, u, i) => q + u * way[i]!, 0) / l; return may(t, o) && share >= tint && Math.hypot(...v.map((u, i) => u - share * way[i]!)) <= aside; });
+  // A third colour that goes on farther than a soft edge is wide is a thing of its own, such as a ribbon beside the place: nothing of it is taken.
+  const round = new Set(go(start(list), rimMm, () => true)), own = new Map<number, boolean>(), alone = (t: number): boolean => {
+    const k = kindAt(t), part = [t], seen = new Set(part);
+    if (k === of || its.has(k)) return false;
+    if (own.has(t)) return own.get(t)!;
+    let away = false;
+    for (const u of part) { if (!round.has(u)) { away = true; break; } for (let e = 0; e < 3; e++) { const o = near[3 * u + e]!; if (o >= 0 && !seen.has(o) && source[o] !== -1 && kindAt(o) === k) { seen.add(o); part.push(o); } } }
+    for (const u of part) own.set(u, away);
+    return away;
+  };
+  const triangles = go(start(list), rimMm, (t, o) => { const v = [...rgbOf(o)].map((c, k) => c - to[k]!), share = v.reduce((q, u, i) => q + u * way[i]!, 0) / l; return may(t, o) && share >= tint && Math.hypot(...v.map((u, i) => u - share * way[i]!)) <= aside && !alone(o); });
   // The shade that skin of this colour mostly has here.
   const ring = beside(triangles).filter((t) => kindAt(t) === of), mean = [0, 0, 0];
   let all = 0, like = paint.colours[of]!.triangle, off = Infinity;
