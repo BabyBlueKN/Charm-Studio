@@ -1,7 +1,7 @@
 /**
  * "Position for me" (owner, 2026-12-29: each part with the best chance to print and the best finished surface): the best way up for one part, judged in this order.
- * First that it prints by itself: on no tip, without a thin neck under a heavy top, not too tall for its foot, with nothing that begins in the air and no wide ceiling over nothing. Then that no seen
- * skin hangs. Then how rough the seen skin gets (`leansOut`, measured on an A1), that little hangs at all, and that it is low. The support of the slicer is never counted.
+ * First that it prints by itself: on no tip, without a thin neck under a heavy top, not too tall for its foot, with nothing that begins in the air and no wide ceiling over nothing. Then the cost, which is
+ * mostly how rough the seen skin gets (`leansOut`, measured on an A1) and how much of it hangs, then what hangs at all, and the height. The support of the slicer is never counted.
  */
 import type { Risk } from '@charm-studio/bambu3mf';
 import { holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
@@ -13,8 +13,8 @@ import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './safer
  * `falls`: it stands on a tip, on a thin neck, or is top-heavy, and a foot would not save it.
  */
 export type Stands = 'stands' | 'foot' | 'held' | 'falls';
-/** By itself or with a foot: both print. */
-const RANK: Readonly<Record<Stands, number>> = { stands: 0, foot: 0, held: 1, falls: 2 };
+/** How well it prints: by itself or with a foot, on a tip with a foot, with something under it, not. */
+const rank = (l: Pick<Lying, 'stands' | 'why'>): number => (l.stands === 'falls' ? 3 : l.stands === 'held' ? 2 : l.why === 'tip' ? 1 : 0);
 export interface Lying {
   down: Vec3;
   stands: Stands;
@@ -29,7 +29,7 @@ export interface Lying {
   /** Skin that hangs over nothing: seen in the finished figure, and hidden. */
   seenMm2: number;
   hiddenMm2: number;
-  /** Everything but the first three together, to compare ways that print as well. */
+  /** All but `stands` together, to compare ways that print as well. */
   costMm3: number;
 }
 /** `best` is `now` when no other way is better by enough. */
@@ -55,12 +55,11 @@ export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footM
   if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0)) return 'falls';
   return under ? 'held' : 'foot';
 }
-const hangs = (l: Pick<Lying, 'seenMm2'>): boolean => l.seenMm2 > P.cleanMm2;
 /** What a way costs, with what it takes to cut a joined foot off again. */
 const worth = (l: Pick<Lying, 'stands' | 'costMm3'>): number => l.costMm3 + (l.stands === 'foot' ? P.footMm3 : 0);
 export function better(a: Lying, b: Lying): boolean {
-  const stands = RANK[a.stands] - RANK[b.stands], clean = Number(hangs(a)) - Number(hangs(b));
-  return stands ? stands < 0 : clean ? clean < 0 : worth(a) < worth(b);
+  const prints = rank(a) - rank(b);
+  return prints ? prints < 0 : worth(a) < worth(b);
 }
 
 /** Looks at one part from any side. */
@@ -105,10 +104,9 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
     for (const l of found.slice(0, P.coarse.sure)) {
       const sure = whole.look(whole.quick([l.down])[0]!, best);
       if (sure) best = sure;
-      if (sure && RANK[sure.stands] <= RANK[l.stands]) break;
+      if (sure && rank(sure) <= rank(l)) break;
     }
   }
-  // One that stands by itself is not turned to where it needs a foot only to save a little.
-  const saves = (was.stands !== 'stands' || best.stands === 'stands') && worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3, turned = best !== was && (RANK[best.stands] < RANK[was.stands] || (hangs(was) && !hangs(best)) || saves);
+  const turned = best !== was && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
   return { now: was, best: turned ? best : was, turned, looked };
 }

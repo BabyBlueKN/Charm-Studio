@@ -8,12 +8,14 @@ const air = (n: number): Lying['air'] => Array.from({ length: n }, () => ({ atMm
 
 describe('Position for me in words', () => {
   it('has a word beside each color, and a helped part is never red', () => {
-    expect((['stands', 'foot', 'held', 'falls'] as const).map((s) => Object.values(lightOf(s, null)))).toEqual([['green', 'Good'], ['yellow', 'Needs a foot'], ['yellow', 'Needs support'], ['red', 'May fall over']]);
-    expect(lightOf('foot', 'foot')).toEqual({ light: 'green', word: 'Good, with a foot' });
+    const say = (stands: Lying['stands'], helped: Parameters<typeof lightOf>[1] = null, why: Lying['why'] = null) => lightOf({ stands, why }, helped);
+    expect((['stands', 'foot', 'held', 'falls'] as const).map((s) => Object.values(say(s)))).toEqual([['green', 'Good'], ['yellow', 'Needs a foot'], ['yellow', 'Needs support'], ['red', 'May fall over']]);
+    expect(say('foot', 'foot', 'top')).toEqual({ light: 'green', word: 'Good, with a foot' });
+    expect(say('foot', 'foot', 'tip')).toEqual({ light: 'yellow', word: 'On little, with a foot' });
     // A foot does not reach what begins in the air.
-    expect(lightOf('held', 'foot').light).toBe('yellow');
-    expect(lightOf('falls', 'foot').light).toBe('red');
-    expect(lightOf('falls', 'ours')).toEqual({ light: 'yellow', word: 'On our support' });
+    expect(say('held', 'foot').light).toBe('yellow');
+    expect(say('falls', 'foot').light).toBe('red');
+    expect(say('falls', 'ours')).toEqual({ light: 'yellow', word: 'On our support' });
   });
   it('names the side that is down as on the figure', () => {
     expect(([[0, 0, -1], [0, 0, 1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 0.7, -0.7], [0.5, 0, 0.85]] as const).map((d) => sideWords(d))).toEqual(['Upright', 'Upside down', 'Lies on its back', 'Lies on its front', 'Lies on its side', 'Tilted', 'Tilted, upside down']);

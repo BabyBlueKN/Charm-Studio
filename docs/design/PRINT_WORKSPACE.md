@@ -416,11 +416,10 @@ One choice for all parts of a split figure. None is chosen at first, and then th
 
 One button lays every part (`PositionForMe.tsx`, `layAll.ts`; the judging in `export/position.ts`, numbers with their reasons in `positionDefaults`). A way is judged in this order:
 
-1. **It prints.** `stands` by itself or with a `foot`; `held`: a piece begins in the air and grows alone for more than 1 mm (`airStarts`), or a joined, nearly flat ceiling is larger than 60 mm² (`hangsOver`); `falls`: a tip, a thin neck, top-heavy (`safetyOf`), or too tall for its foot (`tooTall`). On a tip no foot is enough for a slim part.
-2. **No seen skin hangs.** What is hidden once the figure is together may.
-3. **Cost:** seen skin by how far it leans out, support that it would take, height, and something for a joined foot.
+1. **It prints.** `stands` by itself or with a `foot`; `held`: a piece begins in the air and grows alone for more than 1 mm (`airStarts`), or a joined, nearly flat ceiling is larger than 60 mm² (`hangsOver`); `falls`: a tip, a thin neck, top-heavy (`safetyOf`), or too tall for its foot (`tooTall`). On a tip no foot is enough for a slim part, and for a low one it is worse than any proper foot.
+2. **Cost:** mostly seen skin, by how far it leans out and whether it hangs over nothing; then what hangs where nobody looks, height, and something for a joined foot.
 
-A part is turned only when it prints better, looks cleaner, or costs clearly less. Large parts are looked for on a coarser copy (`coarser.ts`), and the best ways are looked at again on the part itself. `lay.posed` names the parts that the app laid, so that a second press may lay them anew and what a person laid stays.
+A part is turned only when it prints better or costs clearly less. Large parts are looked for on a coarser copy (`coarser.ts`), and the best ways are looked at again on the part itself. `lay.posed` names the parts that the app laid, so that a second press may lay them anew and what a person laid stays.
 
 **Known:** three parts of one plate that failed and those that came out. Every part that came out without help was at most 4.5 times as high as its foot is wide, the three that failed 6.7 to 36 times. **Guesses:** all other limits. **Open:** a print of parts laid by it; mirrored parts are not laid alike; lists of several files have no such button yet.
 

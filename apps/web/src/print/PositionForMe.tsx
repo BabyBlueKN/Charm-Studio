@@ -22,9 +22,9 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, disabled }: {
   const s = useModel(), L = useLengths(), state = useLayAll(), show = useContext(ShowPart), [open, setOpen] = useState(false), { busy } = state, said = saidNow(state, s), nameOf = (key: string): string => { const p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'A part'; };
   useEffect(() => stopLaying, []);
   const one = picked !== null && parts.length > 1 && parts.includes(picked) ? picked : null, lay = (keys: readonly string[], whole: boolean, also = false): void => { show?.(null); void layAll({ keys, whole, also }); };
-  const list = said ? [...said.parts].sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies.stands, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p)), turned = list.some((p) => p.turned);
+  const list = said ? [...said.parts].sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p)), turned = list.some((p) => p.turned);
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies.stands, helped(p.key)), why = light === 'green' ? null : troubleWords(p.lies, L.len), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key);
+    const { light, word } = lightOf(p.lies, helped(p.key)), why = light === 'green' ? null : troubleWords(p.lies, L.len), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key);
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>

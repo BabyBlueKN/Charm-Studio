@@ -1,14 +1,15 @@
 /** What "Position for me" says of each part, in plain words. */
-import type { Lying, Stands } from '../export/position';
+import type { Lying } from '../export/position';
 
 export type Light = 'green' | 'yellow' | 'red';
 /** What was added to a part since: a joined foot, or support of ours. */
 export type Helped = 'foot' | 'ours' | null;
 /** Never by color alone: each has its word. */
-export function lightOf(stands: Stands, helped: Helped): { light: Light; word: string } {
+export function lightOf({ stands, why }: Pick<Lying, 'stands' | 'why'>, helped: Helped): { light: Light; word: string } {
   if (stands === 'stands') return { light: 'green', word: 'Good' };
   if (helped === 'ours') return { light: 'yellow', word: 'On our support' };
-  if (stands === 'foot') return helped === 'foot' ? { light: 'green', word: 'Good, with a foot' } : { light: 'yellow', word: 'Needs a foot' };
+  // A foot under a tip helps, but what it holds is still little.
+  if (stands === 'foot') return helped !== 'foot' ? { light: 'yellow', word: 'Needs a foot' } : why === 'tip' ? { light: 'yellow', word: 'On little, with a foot' } : { light: 'green', word: 'Good, with a foot' };
   return stands === 'held' ? { light: 'yellow', word: 'Needs support' } : { light: 'red', word: 'May fall over' };
 }
 /** Which side of the figure is down. Its front looks to -Y. */

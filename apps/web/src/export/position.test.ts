@@ -45,12 +45,14 @@ describe('whether it prints that way', () => {
   });
 });
 
-it('puts printing before looks, looks before cost, and a joined foot costs something', () => {
+it('puts printing before what it costs, and a joined foot costs something', () => {
   const smooth = lying({ stands: 'held', costMm3: 10 }), rough = lying({ stands: 'foot', seenMm2: 200, costMm3: 5000 });
   expect(better(lying({ costMm3: 400 }), lying({ stands: 'foot', costMm3: 100 }))).toBe(true);
   expect(better(lying({ costMm3: 700 }), lying({ stands: 'foot', costMm3: 100 }))).toBe(false);
   expect(better(rough, smooth)).toBe(true);
-  expect(better(lying({ costMm3: 900 }), lying({ seenMm2: 50, costMm3: 100 }))).toBe(true);
+  // On a tip with a foot is worse than on a proper foot, whatever it saves: so small sleeves that came out well would have been moved.
+  expect(better(lying({ stands: 'foot', why: 'tip', costMm3: 10 }), lying({ stands: 'foot', why: 'top', costMm3: 900 }))).toBe(false);
+  expect(better(lying({ stands: 'foot', why: 'tip', costMm3: 10 }), lying({ stands: 'held', costMm3: 10 }))).toBe(true);
   expect(better(lying({ costMm3: 90 }), lying({ costMm3: 100 }))).toBe(true);
   for (const l of [smooth, rough]) expect(better(l, l)).toBe(false);
 });
