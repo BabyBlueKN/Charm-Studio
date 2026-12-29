@@ -1,6 +1,6 @@
 /** The camera of a printer at home (W-85, tools/camera.ts): a new picture every few seconds, only while it is looked at. No picture is kept or saved. */
 import { useEffect, useState } from 'react';
-import { PRINTERS_AT } from './printers';
+import { PRINTERS_AT, refused } from './printers';
 
 /** Between two pictures, and after so many without one it is said (ms). */
 const EVERY = 2000, MISSED = 6;
@@ -14,8 +14,9 @@ export function Camera({ id, name }: { id: string; name: string }) {
       if (!document.hidden) {
         try {
           const r = await fetch(`${PRINTERS_AT}/${id}/picture`, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' }, signal: stop.signal });
-          // Not for this person any more: nothing of it stays, not even for a moment.
-          if (!stop.signal.aborted && (r.status === 401 || r.status === 403)) show(null);
+          if (stop.signal.aborted) return;
+          // Not for this person any more: nothing stays, neither the picture nor what the printers say.
+          if (r.status === 401 || r.status === 403) { show(null); return refused(); }
           if (!r.ok) throw new Error();
           const blob = await r.blob();
           if (stop.signal.aborted) return;
