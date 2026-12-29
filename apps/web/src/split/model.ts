@@ -50,7 +50,7 @@ import type { SheetInput } from './sheet';
 import { cutList } from './filamentPins';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
-import type { Body, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
+import type { Body, CheckColors, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
 import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
 import { cm2, HARDLY_MM2 } from './layWords';
@@ -260,7 +260,8 @@ export interface Quick { part: string; pieces: QuickPiece[]; masks: string[]; co
 /** Nothing of a preview leaves the app: its edges and pegs are not the real ones. */
 export const PREVIEW_ONLY = 'This is only a quick preview. Press “Cut it” first, then the parts can be saved and printed.';
 /** `shown`: the finding that was turned to. */
-export interface Tried { now: Shown; joined: Joined | null; faults: PartsFault[]; shown: number | null }
+/** `colors`: pieces of another color were looked for, in the colors that `paint` and `tidy` give. */
+export interface Tried { now: Shown; joined: Joined | null; faults: PartsFault[]; shown: number | null; colors: boolean; paint: Paint; tidy: TidyColours }
 /** The dots are those of a cut of the plan, put there to change it (CX-45b): the plan, which waits, and the dots as they were put. */
 /** `index` -1: a part of its own is being drawn. `edge`: which edge of an area, the longest first, and `edges` how many it has. */
 export interface PlanLine { edge?: number; edges?: number; state: PlanState; index: number; now: Shown; start: { points: Vec3[]; groove: boolean } }
@@ -2201,6 +2202,11 @@ export function stopStep(): void {
 /** What the last check before printing found, while the parts, their pegs and their rooms are still the ones it looked at. */
 export const triedNow = (s: ModelState): Tried | null => (s.tried?.now === s.now && s.tried.joined === s.joined ? s.tried : null);
 /**
+ * The same findings once other colors were chosen. The shape is as it was, so what was found in it stays; nothing is known of pieces of
+ * another color any more, and where such were found the parts have to be looked at again (null).
+ */
+const inColors = (t: Tried, { paint, tidyColours: tidy }: Pick<ModelState, 'paint' | 'tidyColours'>): Tried | null => (t.paint === paint && t.tidy === tidy ? t : t.faults.some((f) => f.kind === 'leftover') ? null : { ...t, colors: false, paint, tidy });
+/**
  * The ways out that the cuts of a part were planned with, its last cut first. A part goes apart from where it was cut off, and that goes
  * apart as well: only what each cut added is a way out.
  */
@@ -2217,22 +2223,41 @@ const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: 
 /** What the room behind the seams goes by, beside how the parts lie. */
 const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now.seats ?? [], s.pegs.on ? s.pegs.gapMm : null];
 
+/** The filaments of the parts as they are chosen now, when something was chosen: `inkChoice.ts`, which knows them, puts it here. */
+let chosenInks: ((s: ModelState) => Promise<InFilaments | null>) | null = null;
+export const inksFrom = (of: typeof chosenInks): void => { chosenInks = of; };
+/** The file has colors that can be read. */
+const hasColors = ({ info }: ModelState): boolean => !!info?.coloured && !info.pictureMissing;
+/**
+ * What a piece of another color is told by: what the parts are printed in, as far as somebody chose that, else the colors of the file. Null
+ * when each part is printed in one filament.
+ */
+async function checkColors(s: ModelState): Promise<CheckColors> {
+  const { painted, on, chosen, left, hand } = s.paint, clean = colourAskNow();
+  if (painted === undefined && !on && !chosen && !left && !hand) return { clean, print: null };
+  if (!painted) return null;
+  // Without the list of filaments nothing is known of them, and the rest of the check goes on.
+  const print = chosenInks && (await chosenInks(s).catch(() => null));
+  return print ? { clean, print } : null;
+}
+
 // History reuses Shown, but rebuilds Joined. Keep just the findings, never the rebuilt shapes or the camera selection.
-const checked = new WeakMap<Shown, { settings: string; faults: PartsFault[] }>();
+const checked = new WeakMap<Shown, { settings: string; tried: Tried }>();
 const pocketDirections = (s: ModelState): string => hasMagnets(s.joined?.magnets) ? JSON.stringify(s.now.parts.map(({ key }) => downOf(s, key))) : '';
 // A further cut copies the hollow settings even when nothing changed. Compare values when returning to a step.
 const checkSettings = (s: ModelState): string => JSON.stringify([s.pegs, s.hollow, pocketDirections(s)]);
 useModel.subscribe((s, was) => {
   if (s.tried && s.tried !== was.tried && triedNow(s)) {
-    checked.set(s.now, { settings: checkSettings(s), faults: s.tried.faults });
+    checked.set(s.now, { settings: checkSettings(s), tried: s.tried });
     return;
   }
-  if (s.now === was.now && s.joined === was.joined && s.pegs === was.pegs && s.hollow === was.hollow && s.lay === was.lay && s.ways === was.ways) return;
+  if (s.now === was.now && s.joined === was.joined && s.pegs === was.pegs && s.hollow === was.hollow && s.lay === was.lay && s.ways === was.ways && s.paint === was.paint && s.tidyColours === was.tidyColours) return;
   const saved = checked.get(s.now);
   if (!saved && !s.tried) return;
   const same = saved && (!asks(s) || s.joined?.now === s.now) && saved.settings === checkSettings(s);
-  if (same && !triedNow(s)) set({ tried: { now: s.now, joined: s.joined, faults: saved.faults, shown: null } });
-  else if (!same && s.tried) set({ tried: null, ...(s.marking === 'parts' && { marking: null, places: null, kept: [] }) });
+  const known = saved && same ? inColors(saved.tried, s) : null;
+  if (known && (!triedNow(s) || known !== saved?.tried)) set({ tried: { ...known, now: s.now, joined: s.joined, shown: triedNow(s)?.shown ?? null } });
+  else if (!known && s.tried) set({ tried: null, ...(s.marking === 'parts' && { marking: null, places: null, kept: [] }) });
 });
 
 /**
@@ -2263,14 +2288,16 @@ function checkAfterPlan(added: number): void {
     if (running || (asks(s) && s.joined?.now !== s.now)) return;
     if (s.lay.on && hasMagnets(s.joined?.magnets) && !waysNow(s) && !s.wayProblem) return;
     const mine = (running = {});
-    void ask(async (w) => (s.now.seats ? w.checkParts(checkList(s), wanted(s), undefined, ...roomAsk(s), s.lay.on) : w.checkParts(checkList(s), wanted(s)))).then((faults) => {
+    const look = (...colors: [CheckColors?]): Promise<PartsFault[] | null> => ask(async (w) => (s.now.seats || colors.length ? w.checkParts(checkList(s), wanted(s), undefined, ...roomAsk(s), !!s.now.seats && s.lay.on, ...colors) : w.checkParts(checkList(s), wanted(s))));
+    let colors: CheckColors = null;
+    void (hasColors(s) ? checkColors(s).then((c) => { colors = c; return running === mine ? look(c) : null; }) : look()).then((faults) => {
       if (ended || running !== mine) return;
       running = null;
       const n = get();
       // The pegs were made anew, or a part lies another way: that is looked at again.
       if (faults && (n.joined !== s.joined || pocketDirections(n) !== pocketDirections(s))) return follow(n);
       finish();
-      if (faults) set({ tried: { now: s.now, joined: s.joined, faults, shown: null } });
+      if (faults) set({ tried: inColors({ now: s.now, joined: s.joined, faults, shown: null, colors: !!colors, paint: s.paint, tidy: s.tidyColours }, n) });
     }).catch(() => { if (running === mine) { running = null; finish(); } });
   };
   const unsubscribe = useModel.subscribe(follow);
@@ -2300,9 +2327,12 @@ export async function tryParts(): Promise<void> {
     // The roof of a pocket for a magnet depends on how the part is printed.
     if (stopping === mine && s.lay.on && hasMagnets(joined?.magnets) && !waysNow(s)) await findWays();
     if (me !== session) return;
-    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage | RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }), ...roomAsk(get()), get().lay.on)) : null;
+    const { paint, tidyColours: tidy } = get(), looks = hasColors(get()), colors = looks && stopping === mine ? await checkColors(get()) : null;
     if (me !== session) return;
-    set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
+    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage | RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }), ...roomAsk(get()), get().lay.on, ...(looks ? [colors] as const : []))) : null;
+    if (me !== session) return;
+    const tried = faults && stopping === mine ? inColors({ now, joined, faults, shown: null, colors: !!colors, paint, tidy }, get()) : null;
+    set({ busy: null, ...(tried && { tried, ...(faults!.length > 0 && { marking: 'parts' as const, places: tried.faults.map((f) => f.place) }) }) });
   } catch (e) {
     if (me !== session) return;
     if (stopping !== mine && !fatal(e)) set({ busy: null });

@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { HEIGHT_FIRST, slantBack, sayHeight, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { inksFrom, HEIGHT_FIRST, slantBack, sayHeight, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -544,6 +544,51 @@ describe('check before printing', () => {
     showFault(null);
     expect(useModel.getState()).toMatchObject({ marking: null, places: null });
     expect(triedNow(useModel.getState())?.faults).toHaveLength(2);
+  });
+  it('looks again for pieces of another color when the filaments change, and keeps what was found in the shape', async () => {
+    const { paint } = useModel.getState(), other = { ...paint, painted: true };
+    try {
+      checker(async () => [{ ...fault(0, '0.2'), kind: 'leftover' }]);
+      await tryParts();
+      useModel.setState({ paint: other });
+      expect(triedNow(useModel.getState())).toBeNull();
+      expect(useModel.getState()).toMatchObject({ marking: null, places: null });
+      // Back to the filaments it was looked at with.
+      useModel.setState({ paint });
+      expect(triedNow(useModel.getState())?.faults).toHaveLength(1);
+      checker(async () => [fault(0, '0.2')]);
+      await tryParts();
+      useModel.setState({ paint: other });
+      expect(triedNow(useModel.getState())).toMatchObject({ faults: [{ kind: 'thin' }], colors: false });
+      expect(useModel.getState().marking).toBe('parts');
+    } finally {
+      useModel.setState({ paint });
+    }
+  });
+  it('tells the worker what the parts are printed in, and remembers whether colors were looked at', async () => {
+    const { info, paint, tidyColours } = useModel.getState(), print = { most: 6, to: [1], colours: ['#ff0000'], painted: true, hand: {}, hexes: ['#ff0000'] }, sent: unknown[][] = [];
+    workerForTest({ checkParts: async (...a: unknown[]) => { sent.push(a.slice(6)); return []; } } as never);
+    const run = async (state: object): Promise<[unknown[], boolean | undefined]> => {
+      useModel.setState({ tidyColours: { on: false, one: [] }, ...state });
+      await tryParts();
+      return [sent.at(-1)!, triedNow(useModel.getState())?.colors];
+    };
+    const colored = { info: { coloured: true, pictureMissing: false } as never };
+    try {
+      // A file without colors, or whose picture cannot be read: nothing is said of colors.
+      expect(await run({ info: { coloured: false } })).toEqual([[], false]);
+      expect(await run({ info: { coloured: true, pictureMissing: true } })).toEqual([[], false]);
+      expect(await run(colored)).toEqual([[{ clean: null, print: null }], true]);
+      // Filaments were chosen: one for each part, then on the surface.
+      expect(await run({ paint: { chosen: { '#ff0000': { productId: 'p', colour: 'Red' } } } })).toEqual([[null], false]);
+      inksFrom(async () => print);
+      expect(await run({ paint: { painted: true } })).toEqual([[{ clean: null, print }], true]);
+      inksFrom(async () => { throw new Error('No list.'); });
+      expect(await run({ paint: { painted: true, on: true } })).toEqual([[null], false]);
+    } finally {
+      inksFrom(null);
+      useModel.setState({ info, paint, tidyColours });
+    }
   });
   it('keeps the answer while the parts are the same, and lets it go when they are not', async () => {
     checker(async () => []);
