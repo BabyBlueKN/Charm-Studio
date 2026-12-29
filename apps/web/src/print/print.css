@@ -304,6 +304,16 @@
 .support-end { justify-content: flex-end; }
 .support-cost { margin: 0; min-height: 2.6em; color: var(--text-2); font-size: var(--fs-sm); }
 .support-cost strong { color: var(--text); font-weight: 500; }
+/* In a low window the card is a bar below, so that the part is seen whole. */
+@media (max-height: 760px) {
+  .support-stage > .print-view { bottom: 176px; }
+  .support-card { right: var(--sp-3); grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--sp-4); width: auto; }
+  .support-card > :is(.support-head, .segmented, .field) { grid-column: 1; }
+  .support-card > :is(.support-tools, .support-cost, .support-end) { grid-column: 2; }
+  .support-card > :is(.support-head, .support-tools) { grid-row: 1; }
+  .support-card > :is(.segmented, .support-cost) { grid-row: 2; }
+  .support-card > :is(.field, .support-end) { grid-row: 3; }
+}
 
 /* Two ways beside each other. */
 .modal.compare-ways { width: min(860px, 94vw); }
