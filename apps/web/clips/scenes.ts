@@ -83,7 +83,8 @@ export const SCENES: Record<string, Scene> = {
     film: async (film, page) => {
       await film.hold(400);
       await film.pressButton('tool-split');
-      await film.until(film.seen('plan-cut'));
+      // In the column of the tools, which is not shown in a clip.
+      await film.until(async () => (await page.getByTestId('plan-cut').count()) > 0);
       // Few enough to be seen in a small picture: the arms, the head and the shoes. The others are left on the body.
       console.log('Planned:', await page.getByTestId('plan-item').evaluateAll((all) => all.map((li) => {
         const name = li.querySelector<HTMLInputElement>('input.plan-name')?.value ?? li.querySelector('.plan-name')?.textContent ?? '', tick = li.querySelector<HTMLInputElement>('input[type="checkbox"]');
