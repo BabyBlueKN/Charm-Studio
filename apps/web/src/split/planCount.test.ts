@@ -6,6 +6,7 @@ vi.mock('comlink', async (original) => ({ ...(await original<typeof import('coml
 
 import { toast } from '../state/app';
 import { canUnsplit, cutPlan, lockPlanItem, planShort, planWhy, setPlanCount, setPlanGaps, setPlanItem, splitPlanItem, stepPlan, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { useSplitPrinter } from './plates';
 import type { HadPart } from './shapeLevels';
 import type { PartData } from './worker';
 
@@ -58,6 +59,22 @@ it('keeps the gap that one connector got, and gives the gaps of a fit test to ev
   setPlanGaps({ peg: 0.12 });
   stepPlan('back');
   expect(plan().items.find((i) => i.object === 'Part 3')!.tune).toEqual({ gapMm: 0.12 });
+});
+it('takes the gap of a test for a peg printed on its side, or one of a test for another printer, for nobody\'s own choice', async () => {
+  const way = (w: [number, number, number]) => ({ edge: { way: w } as never });
+  useModel.setState({ plan: { ...plan(), items: plan().items.map((i, k) => ({ ...i, ...way(k === 1 ? [1, 0, 0] : [0, 0, 1]) })) } });
+  setPlanGaps({ peg: 0.16, lying: { peg: 0.25 } });
+  expect(plan().items.map((i) => i.tune?.gapMm)).toEqual([0.16, 0.25, 0.16]);
+  await setPlanCount(3);
+  expect(asked.at(-1)!.had.map((h) => h.keep)).toEqual([false, false, false]);
+  const before = useSplitPrinter.getState();
+  try {
+    useSplitPrinter.setState({ id: before.id === 'N2S' ? 'A1M' : 'N2S' } as never);
+    expect(plan().gaps).toBeUndefined();
+    setPlanItem(1, { tune: { gapMm: 0.3 } });
+    await setPlanCount(6);
+    expect(asked.at(-1)!.had.map((h) => h.keep)).toEqual([false, true]);
+  } finally { useSplitPrinter.setState(before); }
 });
 it('keeps a part whose seam was chosen by hand', async () => {
   useModel.setState({ plan: { ...plan(), items: plan().items.map((i, k) => (k === 2 ? { ...i, shellSeam: 'rim' as never } : i)) } });

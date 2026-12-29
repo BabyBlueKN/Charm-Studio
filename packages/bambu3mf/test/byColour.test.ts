@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { printerById, slotFor } from '@charm-studio/catalog';
-import { byColourDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { byColourDefaults, smallBrimDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { buildFigureProject, colourPlates, type ColourPart, type FigureInput, type FigurePart } from '../src';
 import { finestOf, topsOfProfile } from '../src/shapeLayers';
 import { headRoom } from '../src/order';
@@ -57,7 +57,7 @@ describe('plates printed one colour after another', () => {
   });
   it('gives what stands on little a brim that touches it and no drawn-in first layer, and leaves what was chosen by hand', () => {
     const parts = [block('Glove', [5, 5, 20], 1), block('Skirt', [40, 40, 20], 2)], [glove, skirt] = objectsOf(make(parts));
-    for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', String(byColourDefaults.brimMm)], ['brim_object_gap', '0'], ['elefant_foot_compensation', '0']]) { expect(glove!.get(k!)).toBe(v); expect(skirt!.get(k!)).toBeUndefined(); }
+    for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', String(smallBrimDefaults.mostMm)], ['brim_object_gap', '0'], ['elefant_foot_compensation', '0']]) { expect(glove!.get(k!)).toBe(v); expect(skirt!.get(k!)).toBeUndefined(); }
     expect(objectsOf(make([{ ...parts[0]!, own: { brim_type: 'no_brim' } }, parts[1]!]))[0]!.get('brim_type')).toBe('no_brim');
   });
   it('keeps support away from a part that needs none, inside an object that has some', () => {
