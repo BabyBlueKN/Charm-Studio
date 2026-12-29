@@ -142,3 +142,45 @@ it('cuts that were given up do not come back with a later Redo', async () => {
   await redo(w);
   expect(parts(w)).toEqual(other);
 });
+
+it('Redo brings a shape added in Edit back after the cut that came before it', async () => {
+  const w = await start(), whole = parts(w);
+  await cut(w, 0.4);
+  const split = parts(w);
+  await go(w, 'editor');
+  box(w, 100);
+  await go(w, 'splitter', true);
+  const changed = parts(w);
+  for (const s of [split, whole]) { await undo(w); expect(parts(w)).toEqual(s); }
+  for (const s of [split, changed]) { await redo(w); expect(parts(w)).toEqual(s); }
+});
+
+it('a look into Edit after a cut keeps the Undo of what was done there before it, in both tiles', async () => {
+  const w = await start(), whole = parts(w);
+  await go(w, 'editor');
+  box(w, 100);
+  await go(w, 'splitter');
+  const changed = parts(w);
+  await cut(w, 0.3);
+  const split = parts(w);
+  await go(w, 'editor');
+  await go(w, 'splitter');
+  for (const s of [changed, whole]) { await undo(w); expect(parts(w)).toEqual(s); }
+  for (const s of [changed, split]) { await redo(w); expect(parts(w)).toEqual(s); }
+  await go(w, 'editor');
+  await undo(w);
+  await undo(w);
+  expect(w.app.docStore.project.rootIds.length).toBe(1);
+  await go(w, 'splitter');
+  expect([parts(w), asked]).toEqual([whole, 0]);
+});
+
+it('closing the only design in Edit closes its model too', async () => {
+  const w = await start();
+  await go(w, 'editor');
+  const { active, tabs } = w.tabs.useTabs.getState();
+  expect([w.tabs.rowOfTabs(tabs, 'editor').map((t) => t.key), w.shared.tabOfModel()]).toEqual([[active], active]);
+  await w.shared.closeWithModel(active);
+  await rest(w);
+  expect([model(w).phase, w.app.docStore.project.rootIds.length]).toEqual(['none', 0]);
+});

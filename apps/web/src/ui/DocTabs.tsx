@@ -5,7 +5,7 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
-import { isModel, tabOfModel, useShared } from '../state/sharedModel';
+import { closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedModel';
 import { closeTab, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
@@ -42,10 +42,6 @@ export function DocTabs() {
     closeModel();
     if (pair !== null && useModel.getState().phase === 'none') void closeTab(pair);
   };
-  const closeDesign = async (key: number): Promise<void> => {
-    await closeTab(key);
-    if (key === pair && !useTabs.getState().tabs.some((t) => t.key === key)) closeModel();
-  };
   const rename = (key: number) => {
     void showTab(key).then(() => { if (useTabs.getState().active === key) setRenaming(true); });
   };
@@ -58,7 +54,7 @@ export function DocTabs() {
       'separator',
       ...APP_TABS.filter((w) => !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? `Split it in ${w.label}` : w.id === 'cookie' ? `Open in the ${w.label}` : `Open in ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
       'separator',
-      { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeDesign(t.key) },
+      { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeWithModel(t.key) },
       others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
     ]);
   };
@@ -78,7 +74,7 @@ export function DocTabs() {
         {row.map((t) => {
           const on = t.key === active && !modelOn;
           return (
-            <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeDesign(t.key); } }}>
+            <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeWithModel(t.key); } }}>
               {on && renaming ? (
                 <input className="project-name" aria-label="Project name" autoFocus defaultValue={name} onFocus={(e) => e.target.select()}
                   onBlur={(e) => { A.renameProject(e.target.value); setRenaming(false); }}
@@ -96,7 +92,7 @@ export function DocTabs() {
               )}
               {on && !simple && dirty && <span className="dirty-dot" title="Changed since it was last saved as a file. It is kept in My designs." />}
               {on && !paired && !renaming && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
-              {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeDesign(t.key)}><X aria-hidden /></button>}
+              {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeWithModel(t.key)}><X aria-hidden /></button>}
             </li>
           );
         })}
