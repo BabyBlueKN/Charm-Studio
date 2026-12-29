@@ -38,7 +38,7 @@ import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type Inla
 import { KeptDesk, type Spared } from './keptDesk';
 import { sculptDesk } from './sculptDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
-import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { type FoldSizes, type FaultSizes, faultMark, findFaults, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import { nearestTo, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, placesOf, putOn, sharesOf, type Coated } from './paintWork';
@@ -1426,14 +1426,27 @@ const api = {
     }
     return lines.length ? { lines, ...(radiusMm !== null && { radiusMm, eye: eye.map((v) => Math.round(1000 * v) / 1000) as Vec3 }), ...(to !== null && { to }) } : null;
   },
-  /** Patches that look out of place (packages/mesh/src/strays.ts), with what a click on each would take; only those a click can heal. */
-  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes): Promise<{ at: Vec3; way: Vec3; hex: string; mm2: number; shape: HealFound['shape'] }[]> {
+  /**
+   * Places whose colour looks wrong (packages/mesh/src/faults.ts and strays.ts), worst first, each with the mark that puts it right and what that would
+   * take. Only those that can be put right.
+   */
+  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes, faults: FaultSizes & { radiusMm: number; stay: number }): Promise<{ at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark }[]> {
     const mesh = part(key), paint = await paintToTouch(sizes), tree = touchTree(mesh);
     if (!paint) return [];
-    return strayPatches(mesh, paint, by).flatMap(({ at, way, rgb, mm2 }) => {
-      const r = healFind(mesh, paint, { lines: [[at]] }, sizes);
-      return r.ok ? [{ at, way: seenFrom(tree, at, way), mm2, shape: r.shape, hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}` }] : [];
-    });
+    const least = splitterDefaults.fill.depthsMm[splitterDefaults.fill.usual]!, hex = (rgb: Vec3): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, named = findFaults(mesh, paint, faults, least), taken = new Set(named.flatMap((f) => f.triangles));
+    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), out: { at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark }[] = [];
+    // A place as small as these is found in the skin near it, or it is brushed over.
+    const close = { ...sizes, mostReachMm: sizes.reachMm };
+    for (const f of named) {
+      const its = { at: f.at, way: f.way, hex: hex(f.rgb), to: hex(f.to), mm2: f.mm2 }, mark = faultMark(mesh, f, least, faults, sizes.mostMm2), r = f.kind === 'patch' ? healFind(mesh, paint, mark, close) : null;
+      if (r?.ok) out.push({ ...its, shape: r.shape, mark });
+      else if (r?.why !== 'same') { const on = new Uint8Array(mesh.source.length); for (const t of f.triangles) on[t] = 1; out.push({ ...its, shape: choiceShape(mesh, near, on), mark: faultMark(mesh, { ...f, kind: 'over' }, least, faults, sizes.mostMm2) }); }
+    }
+    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) {
+      const mark: HealMark = { lines: [[s.at]] }, r = healFind(mesh, paint, mark, sizes), beside = s.triangles.flatMap((t) => [0, 1, 2].map((k) => near[3 * t + k]!)).find((o) => o >= 0 && !s.triangles.includes(o)), m = beside === undefined ? -1 : Math.max(mesh.source[beside]!, likeOf(mesh.source[beside]!));
+      if (r.ok) out.push({ at: s.at, way: seenFrom(tree, s.at, s.way), hex: hex(s.rgb), to: m < 0 ? hex(s.rgb) : hex([0, 1, 2].map((k) => paint.rgb[3 * m + k]!) as Vec3), mm2: s.mm2, shape: r.shape, mark });
+    }
+    return out;
   },
   /** Gets ready to fill areas between grooves this deep: some seconds the first time. */
   touchGrooves: (key: string, leastMm: number, sizes: TouchSizes): void => void platesFor(part(key), leastMm, sizes),

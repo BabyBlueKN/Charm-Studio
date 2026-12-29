@@ -6,8 +6,17 @@
 - An iris keeps its color. A green one between black and white was taken for a blend of the two and came out nearly black or brown.
 - Steps saved before come out as they were.
 
+### Touch up colours: a list of the places that look wrong
+
+- "Find wrong colours" names patches, smudges and colours that run over a groove onto the part beside them, worst first. A click on one shows it on the model, two dots show its colour now and after, and Fix puts that one place right. Undo takes it back. Nothing is changed before Fix is pressed. Places nobody can see are not named.
+- It is still a guess: a painted detail can be named, and a wrong place can be missed.
+
 ## Test results
 
 ### 2026-12-28, colors in their grooves
 
 - New tests: a color that stops 0.9 mm short of its groove goes up to it and is straight to 0.3 mm; flat skin, an eye, a stripe over a groove and a rim beside a third color stay; green between black and white stays; older steps are read as they were. Compared on close-ups of private figures, not on prints.
+
+### 2026-12-28, finder of wrong colours
+
+- New unit tests `faults.test.ts`: a patch is named and gone once fixed; the worse one comes first; what runs over a groove is taken off without the colour beyond; not named: shades, pairs, large areas, a pupil, a button in its groove, skin of a hollow inside. Each named place of seven private figures was fixed and looked at in close-ups; most were right, some were not.

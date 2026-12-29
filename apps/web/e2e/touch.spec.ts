@@ -128,44 +128,48 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   await expect(undo).toBeDisabled();
 });
 
-for (const [theme, letters] of [['light', false], ['dark', true]] as const) test(`patches that look out of place are named, shown, and only the ticked one is fixed (${theme})`, async ({ page }) => {
+for (const [theme, letters] of [['light', false], ['dark', true]] as const) test(`places whose colour looks wrong are named, shown, and only the one asked for is fixed (${theme})`, async ({ page }) => {
   await open(page, theme, letters, spilled);
   await page.getByTestId('touch-start').click();
   await expect(page.getByTestId('touch-colour').first()).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('stray-find').click();
-  await expect(page.getByTestId('stray-says')).toContainText('2 patches look out of place', { timeout: 30_000 });
-  const ticks = page.getByTestId('stray-tick'), go = page.getByTestId('stray-go'), undo = page.getByTestId('undo'), looks = (): Promise<number[]> => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way);
-  // The app ticks nothing by itself.
-  await expect(ticks).toHaveCount(2);
-  for (const t of await ticks.all()) await expect(t).not.toBeChecked();
-  await expect(go).toBeDisabled();
+  // Two yellow ones, and the blue one: whether that is an eye is for the user to say.
+  await expect(page.getByTestId('stray-says')).toContainText('3 places look wrong', { timeout: 30_000 });
+  const shows = page.getByTestId('stray-show'), fixes = page.getByTestId('stray-fix'), undo = page.getByTestId('undo'), looks = (): Promise<number[]> => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way);
+  // The app changes nothing by itself.
+  await expect(undo).toBeDisabled();
   const was = await looks();
-  await page.getByTestId('stray-show').nth(1).click();
+  await shows.nth(1).click();
+  await expect(shows.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(600);
   expect(await looks()).not.toEqual(was);
   await shot(page, `strays-${theme}`);
-  await page.getByTestId('stray-show').first().click();
-  await page.waitForTimeout(600);
-  await ticks.first().check();
-  await expect(go).toHaveText('Fix 1 chosen');
   expect(await cutOff(page)).toEqual([]);
   await fits(page);
-  await go.click();
-  await expect(page.getByTestId('stray-says')).toContainText('1 patch looks out of place', { timeout: 15_000 });
+  // Worst first: the larger yellow patch. Fixed from the front, where all of them are seen.
+  await page.getByTestId('view-front').click();
+  await page.waitForTimeout(600);
+  const before = await yellow(page);
+  await fixes.first().click();
+  await expect(page.getByTestId('stray-says')).toContainText('2 places look wrong', { timeout: 15_000 });
   await quiet(page);
-  const healed = await yellow(page);
-  await expect(ticks).not.toBeChecked();
+  await expect(page.getByTestId('stray-says')).toBeFocused();
   // Undone, what was found is out of date: it is looked for again.
   await undo.click();
   await expect(undo).toBeDisabled();
-  await expect.poll(() => yellow(page)).toBeGreaterThan(healed + 100);
+  await expect.poll(() => yellow(page)).toBe(before);
   await page.getByTestId('stray-find').click();
-  await expect(ticks).toHaveCount(2, { timeout: 30_000 });
-  for (let i = 0; i < 2; i++) await ticks.nth(i).check();
-  await go.click();
-  await expect(page.getByTestId('stray-says')).toContainText('No patch looks out of place', { timeout: 15_000 });
+  await expect(fixes).toHaveCount(3, { timeout: 30_000 });
+  for (let left = 3; left; left--) {
+    await fixes.first().click();
+    await expect(fixes).toHaveCount(left - 1, { timeout: 15_000 });
+    await quiet(page);
+  }
+  await expect(page.getByTestId('stray-says')).toContainText('No colour looks wrong');
+  await expect.poll(() => yellow(page)).toBeLessThan(5);
   // Each is undone by itself.
-  await quiet(page);
+  await undo.click();
+  await expect(undo).toBeEnabled();
   await undo.click();
   await expect(undo).toBeEnabled();
   await undo.click();

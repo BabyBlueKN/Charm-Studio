@@ -12,8 +12,8 @@ import { touchSizes } from './recipe';
 
 /** `fill`: a click fills the area between grooves (CX-67). */
 export type TouchWay = 'click' | 'brush' | 'fill';
-/** A patch that looks out of place. `on`: ticked by the user. */
-export interface StrayPatch { at: Vec3; way: Vec3; hex: string; mm2: number; shape: LitShape; on: boolean }
+/** A place whose colour looks wrong, the colour it would take, and the mark that gives it that. */
+export interface StrayPatch { at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark }
 interface TouchState {
   open: boolean;
   way: TouchWay;
@@ -108,22 +108,21 @@ export async function findStrays(): Promise<void> {
   const mine = turn, now = useModel.getState().now, key = now.parts[0]!.key;
   set({ finding: true, problem: null, strays: null, shown: null });
   try {
-    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays));
-    if (mine === turn && now === useModel.getState().now) set({ strays: found.map((f) => ({ ...f, on: false })), strayPart: key });
+    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults));
+    if (mine === turn && now === useModel.getState().now) set({ strays: found, strayPart: key });
   } catch {
     if (mine === turn) set({ problem: 'The model could not be looked over for wrong patches.' });
   } finally {
     if (mine === turn) set({ finding: false });
   }
 }
-export const tickStray = (i: number, on: boolean): void => set((t) => ({ strays: t.strays && t.strays.map((s, k) => (k === i ? { ...s, on } : s)) }));
 export const showStray = (i: number): void => set((t) => ({ shown: t.strays?.[i] ?? null, hover: null }));
-/** Heals the ticked ones as a click on each would, so that each is undone by itself. */
-export function healStrays(): void {
-  const picked = get().strays?.filter((s) => s.on) ?? [];
-  if (!picked.length || get().waiting) return;
-  set({ problem: null, shown: null });
-  for (const s of picked) queue(() => Promise.resolve({ lines: [[s.at]] }), null, s);
+/** Puts one of them right, as a click or a stroke there would: it is undone by itself. */
+export function healStray(i: number): void {
+  const s = get().strays?.[i];
+  if (!s || get().waiting) return;
+  set({ problem: null, shown: s });
+  queue(() => Promise.resolve(s.mark), null, s);
 }
 
 /** One place after the other, in the order they were clicked. */
@@ -143,10 +142,10 @@ function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<He
       const mark = await markOn(useModel.getState().now.parts[0]!.key);
       if (mine !== turn) return;
       if (!mark) throw new NotTouched('missed');
-      const made = await askModel((a) => a.touchFit(useModel.getState().now.parts[0]!.key, { ...mark, ...fill }, touchSizes(), stays));
+      const made = stray ? mark : await askModel((a) => a.touchFit(useModel.getState().now.parts[0]!.key, { ...mark, ...fill }, touchSizes(), stays));
       if (mine !== turn) return;
       await touchModel(made);
-      if (mine === turn) set((t) => ({ done: t.done + 1, strays: t.strays && t.strays.filter((s) => s.at !== stray?.at), strayPart: useModel.getState().now.parts[0]!.key }));
+      if (mine === turn) set((t) => ({ done: t.done + 1, strays: t.strays && t.strays.filter((s) => s.at !== stray?.at), shown: t.shown?.at === stray?.at ? null : t.shown, strayPart: useModel.getState().now.parts[0]!.key }));
     } catch (e) {
       if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? (fill.turns === undefined ? 'It has this colour already.' : 'They have these colours already. Choose another second colour, or fill one stripe at a time.') : WHY[e.why] });
     } finally {

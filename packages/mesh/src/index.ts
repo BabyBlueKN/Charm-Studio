@@ -93,6 +93,7 @@ export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, l
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
+export { faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
 export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
 export { strokeInside, brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';

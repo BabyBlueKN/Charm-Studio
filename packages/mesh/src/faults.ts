@@ -1,0 +1,209 @@
+/**
+ * Places of a model that look wrong, worst first (CX-81; owner, 2026-12-25: "a finder that names the wrong spots"). They are only named and shown: each is
+ * put right by a click of the user, and can be undone. Two things a model made by AI gets wrong with its colours:
+ *
+ *  - `patch`: a patch or streak of a colour that lies in another one: yellow on brown hair, a blue streak beside a blue band.
+ *  - `over`: a colour that runs over a groove into the area beside it: the yellow of a dress on the arm, a purple edge on a pink stripe.
+ *
+ * What is meant to be there has a shape of its own, or a twin: the edge of a button, a jewel or an eye lies in a groove or on a ridge, and brows, cheeks and
+ * earrings come in twos. A patch on skin that runs on under it as if it were not there is painted by mistake. So each place is weighed by how large it is, how much
+ * its colour differs, and how little of its edge follows the shape. It stays a guess, chosen on six figures.
+ */
+import type { Local } from './cut';
+import type { HealMark, HealPaint } from './heal';
+import { groovesOf, platesOf, type PlateSizes } from './plates';
+import { labOf, neighboursOf } from './regions';
+import { triangleArea } from './topology';
+import { TriTree } from './tree';
+import { likeOf, type Vec3 } from './types';
+
+export interface FaultSizes extends Pick<PlateSizes, 'grooveMm' | 'aroundMm' | 'neck' | 'middle' | 'through'> {
+  /** A place is between these, mm2, and at most so many are named. */
+  leastMm2: number;
+  mostMm2: number;
+  most: number;
+  /** From so far apart (CIE Lab) two colours differ enough to be seen, and from so far apart in their shares of red, green and blue one is no shade of the other. */
+  differs: number;
+  hue: number;
+  /** That for a colour that runs over a groove and does not differ strongly. */
+  hueOver: number;
+  /** The edge follows the shape where the skin lies this deep in a groove or this high on a ridge, mm. For a place that lies in a hollow itself, of a colour with so much skin elsewhere (mm2), it has to be that much deeper or higher than the place: a smudge there was spilled. */
+  shapedMm: number;
+  elsewhereMm2: number;
+  /** A patch with more than this share of its edge along the shape is meant. */
+  shaped: number;
+  /** Unless it is dark, as a shadow painted in, has so much skin elsewhere and differs by this much: then up to this share. */
+  strong: number;
+  shapedStrong: number;
+  /** A colour runs over into an area when it has at most this share of it. */
+  overShare: number;
+  /** And it is no sliver along a line: its area over the length of its edge, mm. */
+  wideMm: number;
+  /** Twins: within so many mm of the same height, and at most so many times as large. */
+  twinMm: number;
+  twinTimes: number;
+  /** Nothing is named within so many mm of a colour as dark as this (CIE Lab, 0 to 100) with a light one beside it: an eye. */
+  eyeMm: number;
+}
+export type FaultKind = 'patch' | 'over';
+/** `at`: a point on it, for a click, that is seen from outside. `way`: from where it is seen. `rgb`: its colour; `to`: the one round it. `weight`: how wrong it looks. */
+export interface Fault { kind: FaultKind; at: Vec3; way: Vec3; rgb: Vec3; to: Vec3; mm2: number; weight: number; triangles: number[]; /** Any triangle of the original with the colour round it. */ like: number; /** Of `over`: how large the area is that it runs into, mm2. */ areaMm2: number }
+
+const model = (s: number): number => Math.max(s, likeOf(s));
+/** Lightness counts so much beside the hue: pictures have light and shade painted in. */
+const LIGHT = 0.6;
+/** A colour runs over a groove when this share of where it comes from lies in one. */
+const CROSSED = 0.6;
+/** A colour round a place counts in full from so large an area, mm2, and a smaller one so much. */
+const LARGE_MM2 = 20, HALO = 0.1;
+/** Lightness of a colour that is dark: a shadow or a lash (CIE Lab). */
+const DARK = 25;
+/** The white of an eye is at least so large, mm2: the glint of an apple is not. */
+const WHITE_MM2 = 3;
+/** A colour so near to the line from one to another is a blend of them (CIE Lab). */
+const BLEND = 28;
+/** Of the edge of such a place this share lies beside the colour it would take. */
+const BESIDE = 0.5;
+/** So many points of a place are looked at from outside, and at least this share of them has to be seen. */
+const TRIES = 24, OPEN = 0.3, FAR = 1000;
+/** Ways to look from, evenly round a ball. */
+const WAYS: readonly Vec3[] = Array.from({ length: 60 }, (_, i) => { const z = 1 - (2 * i + 1) / 60, r = Math.sqrt(1 - z * z), a = i * Math.PI * (3 - Math.sqrt(5)); return [r * Math.cos(a), r * Math.sin(a), z]; });
+
+export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, leastMm: number): Fault[] {
+  const { positions: p, indices: x, source } = mesh, n = source.length, near = neighboursOf(x, p.length / 3), kind = Uint8Array.from(source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); }), area = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t));
+  const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), differs = (a: number, b: number): number => Math.hypot(LIGHT * (lab[3 * a]! - lab[3 * b]!), lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!);
+  const share = paint.colours.map(({ rgb }) => { const sum = rgb[0] + rgb[1] + rgb[2] || 1; return rgb.map((v) => v / sum); }), other = (a: number, b: number): number => Math.hypot(...share[a]!.map((v, k) => v - share[b]![k]!));
+  /** Whether a colour is about a mix of two others. */
+  const blend = (c: number, a: number, b: number): boolean => {
+    const at3 = (i: number, k: number): number => lab[3 * i + k]!, w = [0, 1, 2].map((k) => at3(b, k) - at3(a, k)), v = [0, 1, 2].map((k) => at3(c, k) - at3(a, k)), l = w.reduce((s, q) => s + q * q, 0) || 1, u = Math.max(0, Math.min(1, w.reduce((s, q, k) => s + q * v[k]!, 0) / l));
+    return Math.hypot(...v.map((q, k) => q - u * w[k]!)) <= BLEND;
+  };
+  const grooves = groovesOf(mesh, sizes), { deep } = grooves, at = platesOf(grooves, leastMm, sizes).of, plate = Int32Array.from({ length: n }, (_, t) => { const a = at[x[3 * t]!]!, b = at[x[3 * t + 1]!]!, c = at[x[3 * t + 2]!]!; return b === c ? b : a; });
+  const long = (t: number, k: number): number => { const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); }, low = (t: number, k: number): number => (deep[x[3 * t + k]!]! + deep[x[3 * t + ((k + 1) % 3)]!]!) / 2;
+  const middle = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+  // What each area is mostly made of.
+  const by = new Map<number, { mm2: number; of: Map<number, number> }>();
+  for (let t = 0; t < n; t++) { if (kind[t] === 255) continue; const b = by.get(plate[t]!) ?? { mm2: 0, of: new Map<number, number>() }; by.set(plate[t]!, b); b.mm2 += area[t]!; b.of.set(kind[t]!, (b.of.get(kind[t]!) ?? 0) + area[t]!); }
+  const all = new Float64Array(256);
+  for (let t = 0; t < n; t++) all[kind[t]!]! += area[t]!;
+  const main = new Map([...by].map(([a, { of }]) => [a, [...of].reduce((m, q) => (q[1] > m[1] ? q : m))[0]]));
+  const eye = eyes(), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n);
+  // Skin that is no narrow blend beside something: the colour round a place is read from it.
+  const large = new Uint8Array(n);
+  for (let t = 0; t < n; t++) if (!seen[t]) {
+    const list = [t];
+    let mm2 = 0;
+    seen[t] = 1;
+    for (const u of list) { mm2 += area[u]!; for (let k = 0; k < 3; k++) { const o = near[3 * u + k]!; if (o >= 0 && !seen[o] && kind[o] === kind[t]) { seen[o] = 1; list.push(o); } } }
+    if (mm2 >= LARGE_MM2) for (const u of list) large[u] = 1;
+  }
+  seen.fill(0);
+  /** One place: joined skin of one colour, within one area when `over`. */
+  const place = (start: number, over: boolean): void => {
+    const is = kind[start]!, list = [start], border = new Map<number, number>(), beyond = { groove: 0, same: 0 };
+    let mm2 = 0, edge = 0, deepest = 0, blocked = false;
+    const edges: [number, number][] = [];
+    seen[start] = 1;
+    for (const t of list) {
+      mm2 += area[t]!;
+      deepest += (area[t]! * (deep[x[3 * t]!]! + deep[x[3 * t + 1]!]! + deep[x[3 * t + 2]!]!)) / 3;
+      if (eye[t]) blocked = true;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0) continue;
+        if (kind[o] === is) {
+          if (over && plate[o] !== plate[t]) { const l = long(t, k); if (main.get(plate[o]!) === is) { beyond.same += l; if (low(t, k) >= sizes.shapedMm) beyond.groove += l; } } else if (!seen[o]) { seen[o] = 1; list.push(o); }
+          continue;
+        }
+        const l = long(t, k);
+        edge += l;
+        edges.push([low(t, k), l]);
+        if (kind[o] !== 255) border.set(kind[o]!, (border.get(kind[o]!) ?? 0) + (large[o] ? l : HALO * l));
+      }
+    }
+    if (blocked || !edge || mm2 < sizes.leastMm2 || mm2 > sizes.mostMm2) return;
+    const whole = by.get(plate[start]!)!, to = over ? main.get(plate[start]!)! : [...border].reduce((m, q) => (q[1] > m[1] ? q : m))[0];
+    if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge)) return;
+    // It lies beside the colour its area has, or a blend of the two, not beside a third one.
+    if (over && [...border].reduce((sum, [c, l]) => sum + (c === to || blend(c, is, to) ? l : 0), 0) < BESIDE * [...border.values()].reduce((a, b) => a + b, 0)) return;
+    const d = differs(is, to), mean = deepest / mm2, spilled = all[is]! - mm2 >= sizes.elsewhereMm2, hollow = spilled && mean >= sizes.shapedMm, follows = edges.reduce((sum, [e, l]) => sum + ((hollow ? Math.min(Math.abs(e), Math.abs(e - mean)) : Math.abs(e)) >= sizes.shapedMm ? l : 0), 0) / edge;
+    if (d < sizes.differs || other(is, to) < (over && d < sizes.strong - 10 ? sizes.hueOver : sizes.hue) || follows > (spilled && !over && d >= sizes.strong && lab[3 * is]! < DARK ? sizes.shapedStrong : sizes.shaped)) return;
+    const c = [0, 0, 0], rgb: Vec3 = [0, 0, 0];
+    for (const t of list) { const m = middle(t), s = model(source[t]!); for (let k = 0; k < 3; k++) { c[k]! += (area[t]! * m[k]!) / mm2; rgb[k]! += (area[t]! * paint.rgb[3 * s + k]!) / mm2; } }
+    out.push({ kind: over ? 'over' : 'patch', at: middle(start), way: [0, 0, 1], centre: c as Vec3, rgb, to: paint.colours[to]!.rgb, mm2, weight: Math.sqrt(Math.min(mm2, 40)) * d * (1 - follows), triangles: list, areaMm2: whole.mm2, like: paint.colours[to]!.triangle, is, to0: to, high: c[2]!, dim: mm2 / edge });
+  };
+  // Whole patches first; what is larger than a patch may still run over a groove somewhere.
+  for (let t = 0; t < n; t++) if (!seen[t] && kind[t] !== 255) place(t, false);
+  const patches = new Set(out.flatMap((f) => f.triangles));
+  seen.fill(0);
+  for (let t = 0; t < n; t++) if (!seen[t] && kind[t] !== 255 && !patches.has(t) && main.get(plate[t]!) !== kind[t]) place(t, true);
+  const like = (a: number, b: number): boolean => Math.max(a, b) <= sizes.twinTimes * Math.min(a, b), twin = (a: typeof out[number], b: typeof out[number]): boolean => a !== b && a.is === b.is && like(a.mm2, b.mm2) && like(a.dim, b.dim) && Math.abs(a.high - b.high) <= sizes.twinMm;
+  const tree = new TriTree(p, x), named: Fault[] = [];
+  // Shades of one smudge lie beside each other: the largest of them stands for it, as a click takes the others along.
+  const owner = new Int32Array(n).fill(-1);
+  out.forEach((f, i) => { if (f.kind === 'patch') for (const t of f.triangles) owner[t] = i; });
+  const part = (f: typeof out[number], i: number): boolean => f.kind === 'patch' && f.triangles.some((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]! < 0 ? -1 : owner[near[3 * t + k]!]!; return o >= 0 && o !== i && out[o]!.mm2 > f.mm2; }));
+  for (const { is: _i, to0: _t, high: _h, dim: _d, centre, ...f } of out.filter((q, i) => !part(q, i) && !out.some((o) => twin(q, o))).sort((a, b) => b.weight - a.weight)) {
+    const seen = inView(tree, f.triangles, centre);
+    if (seen) named.push({ ...f, ...seen });
+    if (named.length >= sizes.most) break;
+  }
+  return named;
+
+  /** A place nobody can see is not named. The point that is seen, near its middle first, and from where: as straight as may be. */
+  function inView(solid: TriTree, list: readonly number[], centre: Vec3): Pick<Fault, 'at' | 'way'> | null {
+    const off = (t: number): number => { const q = middle(t); return Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]); }, sorted = [...list].sort((a, b) => off(a) - off(b)), step = Math.max(1, Math.floor(sorted.length / TRIES));
+    let best: { at: Vec3; way: Vec3; seen: number } | null = null, free = 0, tried = 0;
+    for (let i = 0; i < sorted.length; i += step) {
+      const t = sorted[i]!, at = middle(t), n = facing(t);
+      let seen = 0, way: Vec3 | null = null;
+      for (const d of WAYS) {
+        const up = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+        if (up < 0.3 || solid.blocks([0, 1, 2].map((k) => at[k]! + 0.02 * n[k]!), [0, 1, 2].map((k) => at[k]! + FAR * d[k]!))) continue;
+        if (up > seen) { seen = up; way = d; }
+      }
+      tried++;
+      if (!way) continue;
+      free++;
+      if (!best || seen > best.seen + 0.15) best = { at, way, seen };
+    }
+    return best && free >= OPEN * tried ? { at: best.at, way: best.way } : null;
+  }
+  function facing(t: number): Vec3 {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), n: Vec3 = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n) || 1;
+    return [n[0] / l, n[1] / l, n[2] / l];
+  }
+  /** 1 near an eye: where a dark colour touches a white patch as large as the white of an eye, and what lies round it. */
+  function eyes(): Uint8Array {
+    const near0 = new Uint8Array(n), list: number[] = [], off = new Float32Array(n).fill(Infinity), dark = paint.colours.map((_, c) => lab[3 * c]! < DARK), white = paint.colours.map((_, c) => lab[3 * c]! > 85 && Math.hypot(lab[3 * c + 1]!, lab[3 * c + 2]!) < 10);
+    const whole = new Uint8Array(n), done = new Uint8Array(n);
+    for (let t = 0; t < n; t++) if (!done[t] && white[kind[t]!]) {
+      const part = [t];
+      let mm2 = 0;
+      done[t] = 1;
+      for (const u of part) { mm2 += area[u]!; for (let k = 0; k < 3; k++) { const o = near[3 * u + k]!; if (o >= 0 && !done[o] && white[kind[o]!]) { done[o] = 1; part.push(o); } } }
+      if (mm2 >= WHITE_MM2) for (const u of part) whole[u] = 1;
+    }
+    for (let t = 0; t < n; t++) if (dark[kind[t]!]) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && whole[o]) { off[t] = 0; near0[t] = 1; list.push(t); break; } }
+    for (const t of list) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0) continue;
+      const a = middle(t), b = middle(o), d = off[t]! + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (d <= sizes.eyeMm && d < off[o]!) { off[o] = d; near0[o] = 1; list.push(o); }
+    }
+    return near0;
+  }
+}
+
+/**
+ * The mark that puts a place right, as a click or a brush would, so that it is kept and undone like one. A patch takes the colour round it. What runs
+ * over a groove is brushed over: inside its area, or with a brush half as wide where the area is larger than `mostMm2`, as a stroke stays in no larger one.
+ */
+export function faultMark(mesh: Local, { kind, at, way, like, triangles, areaMm2 }: Pick<Fault, 'kind' | 'at' | 'way' | 'like' | 'triangles' | 'areaMm2'>, leastMm: number, by: { radiusMm: number; stay: number }, mostMm2: number): HealMark {
+  const { positions: p, indices: x } = mesh, round = (v: number): number => Math.round(1000 * v) / 1000, spot = (v: Vec3): Vec3 => [round(v[0]), round(v[1]), round(v[2])];
+  if (kind === 'patch') return { lines: [[spot(at)]], to: like };
+  const inside = areaMm2 <= mostMm2, radiusMm = inside ? by.radiusMm : by.radiusMm / 2, dots: Vec3[] = [], near = (0.75 * radiusMm) ** 2, add = (q: Vec3): void => { if (!dots.some((d) => (d[0] - q[0]) ** 2 + (d[1] - q[1]) ** 2 + (d[2] - q[2]) ** 2 < near)) dots.push(q); };
+  add(at);
+  for (const t of triangles) add([0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3);
+  return { lines: dots.map((d) => [spot(d)]), radiusMm, eye: spot([0, 1, 2].map((k) => at[k]! + FAR * way[k]!) as Vec3), to: like, ...(inside && { fill: leastMm, stay: by.stay }) };
+}

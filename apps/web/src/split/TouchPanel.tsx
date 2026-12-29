@@ -1,6 +1,6 @@
 /** Touch up colours (CX-66), beside the model: a click or a brush gives a place the colour around it. */
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { Bandage, Brush, Eye, MousePointerClick, PaintBucket, Search } from 'lucide-react';
+import { Bandage, Brush, MousePointerClick, MoveRight, PaintBucket, Search } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
@@ -9,7 +9,7 @@ import { KeptLine } from './KeptLine';
 import { useModel } from './model';
 import { modelBefore, showBefore, useReady } from './ready';
 import { Either } from './ToolFrame';
-import { findStrays, healStrays, leaveTouch, openTouch, setTouch, showStray, tickStray, useTouch } from './touch';
+import { findStrays, healStray, leaveTouch, openTouch, setTouch, showStray, useTouch } from './touch';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -19,23 +19,22 @@ export function TouchStart() {
   return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="touch-start" onClick={openTouch}><Bandage aria-hidden /> Touch up colours</button><HelpMark what="Touch up colours">For a wrong colour on the model, such as a yellow patch on brown hair. Click it, and it takes the colour around it. The shape stays.</HelpMark></div>;
 }
 
-/** Patches that look out of place: named, looked at one by one, and only the ticked ones are changed. */
+/** Places whose colour looks wrong: named worst first, looked at one by one, and each put right only when it is asked for. */
 function Strays() {
-  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0, on = strays?.filter((s) => s.on).length ?? 0;
-  const help = <HelpMark name="What are wrong patches?">Small patches of a colour that belongs to another part of the model, such as yellow on brown hair. This is a guess: a jewel or a painted detail can be named too, and a wrong patch can be missed. So nothing is chosen for you. Look at each with Show, and turn on what is wrong.</HelpMark>;
-  // The button goes when the list comes: the keyboard goes on from what was found.
-  useEffect(() => { if (strays && looked.current && (!document.activeElement || document.activeElement === document.body)) says.current?.focus(); if (strays) looked.current = false; }, [strays]);
-  if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong patches'}</button>{help}</div>;
+  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0;
+  const help = <HelpMark name="What are wrong places?">Small patches and streaks that have the colour of something else, such as yellow on brown hair or a dress that runs onto the arm. The worst come first. Click one to see it on the model. The two dots show its colour now and the colour Fix gives it. This is a guess: a painted detail can be named too, and a wrong place can be missed. So nothing changes until you press Fix, and Undo takes it back.</HelpMark>;
+  // The button goes when the list comes, and a line when it is fixed: the keyboard goes on from what was found.
+  useEffect(() => { if (strays && looked.current && (!document.activeElement || document.activeElement === document.body)) says.current?.focus(); if (strays && !waiting) looked.current = false; }, [strays, waiting]);
+  if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong colours'}</button>{help}</div>;
   return (
-    <div className="strays" role="group" aria-label="Patches that look out of place" data-testid="strays">
-      <p className="hint" role="status" tabIndex={-1} ref={says} data-testid="stray-says">{n ? `${n} ${n === 1 ? 'patch looks' : 'patches look'} out of place` : 'No patch looks out of place.'} {help}</p>
-      {n > 0 && <ul>{strays.map((s, i) => (
+    <div className="strays" role="group" aria-label="Places whose colour looks wrong" data-testid="strays">
+      <p className="hint" role="status" tabIndex={-1} ref={says} data-testid="stray-says">{n ? `${n} ${n === 1 ? 'place looks' : 'places look'} wrong` : 'No colour looks wrong.'} {help}</p>
+      {n > 0 && <ul>{strays.map((s, i) => { const on = shown?.at === s.at; return (
         <li key={s.at.join()}>
-          <label className="check"><input type="checkbox" checked={s.on} disabled={waiting > 0} data-testid="stray-tick" onChange={(e) => tickStray(i, e.target.checked)} /> <i style={{ background: s.hex }} aria-hidden /> Patch {i + 1}</label>
-          <button type="button" className={shown?.at === s.at ? 'btn on' : 'btn'} aria-pressed={shown?.at === s.at} aria-label={`Show patch ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><Eye aria-hidden /> Show</button>
+          <button type="button" className={on ? 'btn stray-show on' : 'btn stray-show'} aria-pressed={on} aria-label={`Show place ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><i style={{ background: s.hex }} aria-hidden /><MoveRight aria-hidden /><i style={{ background: s.to }} aria-hidden /> Place {i + 1}</button>
+          <button type="button" className="btn" disabled={waiting > 0} aria-label={`Fix place ${i + 1}`} data-testid="stray-fix" onClick={() => { looked.current = true; healStray(i); }}><Bandage aria-hidden /> Fix</button>
         </li>
-      ))}</ul>}
-      {n > 0 && <button type="button" className="btn btn-main" disabled={!on || waiting > 0} data-testid="stray-go" onClick={healStrays}><Bandage aria-hidden /> {on ? `Fix ${on} chosen` : 'Fix chosen'}</button>}
+      ); })}</ul>}
     </div>
   );
 }
