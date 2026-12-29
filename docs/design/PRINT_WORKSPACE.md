@@ -281,6 +281,28 @@ In the object of a color each part keeps its own: a strong shape beside an even 
 
 Three pillars of 6, 12 and 20 mm, each in its color, were sliced in three orders. Read from the G-code they are printed as chosen: 6, 12, 20 mm as usual; 20, 12, 6 with the highest first; 12, 6, 20 with the middle one first. No print has been made in an order chosen by hand.
 
+**All of it on one plate** (2026-12-29, `how-parts-check.ts --only together`, A1, 0.4 mm): three parts, one after another in an order of one's own. The G-code has them in that order. Layers that change are within 0.002 mm of the list in the file, 0.08 to 0.20 mm. A Strong part with such layers is 29 % full in its foot and about 80 % under the flat top and in the neck; a part with 60 % between 6 and 12 mm is 69 % full there and 21 % elsewhere, and has the 4 walls that were chosen, the others 2. (Lines overlap the walls, so the shares come out a little above the setting.) Bambu Studio says 49 min, the estimate here 57 min.
+
+**Two parts that print together with different layers** take longer than with the same ones, also when only one of them is made faster, as every layer has a least time to cool and they share few (`--only pairs`, two shapes of 24 mm):
+
+| Layers of the two | Bambu Studio | Estimate here | Layers in all |
+|---|---|---|---|
+| Both even | 22 min | 22 min | 100 |
+| Both in the middle | 26 min | 26 min | 132 |
+| Both fastest | 19 min | 19 min | 81 |
+| One fastest, one in the middle | 32 min | 34 min | 212 |
+| One in the middle, one even | 29 min | 31 min | 174 |
+
+**A real figure** of 9 parts in 6 colors, 10 cm, by color on 2 plates, with the slicer's support:
+
+| | Bambu Studio | Estimate here |
+|---|---|---|
+| Even | 2.98 h, 47 g | 2.47 h, 46 g |
+| Variable layers | 5.10 h, 49 g | 3.97 h, 45 g |
+| Variable layers and filling (Normal) | 5.27 h, 50 g | 3.99 h, 47 g |
+
+No layer of a part is thinner than 0.08 mm, and from the third layer on they are within 0.005 mm of the list; the second one is up to 0.04 mm off. The slicer gives its support heights of its own (`independent_support_layer_height`). With even layers they fall together; with variable ones 364 more layers hold support alone, about 45 minutes, which the estimate does not know.
+
 ### Arrange by (W-83 b, 2026-12-28)
 
 `print/ArrangeWays.tsx`, `export/sheetRuns.ts`, `packages/bambu3mf/src/arrange.ts`. Every way keeps the rules of "Plates by colour"; it only says which parts may share a plate, and within that there are as few plates as can be.
