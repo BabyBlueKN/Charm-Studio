@@ -3,6 +3,7 @@ import { createContext, useContext, useState } from 'react';
 import type { Hold } from '@charm-studio/bambu3mf';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
+import { EDITOR_NAME } from '../state/uiMode';
 
 /** `feet`: whether a joined foot can be made for it: only a figure's parts have a place for one. */
 /** `part`: its id on the plates that are drawn. */
@@ -61,7 +62,7 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
 /** Colours of a part in many tiny loops: better as pieces of their own. */
 export function TinyWarning({ parts }: { parts: readonly { name: string; colours: readonly string[] }[] }) {
   if (!parts.length) return null;
-  return <Problem severity="warning" testId="tiny-colours" message={`${listed(parts.map((p) => `${p.colours.join(' and ')} on ${p.name}`))}: thin stripes or spots like this may print with holes and blobs.`}>Cut them out as parts of their own in 3D Splitter, and press them in.</Problem>;
+  return <Problem severity="warning" testId="tiny-colours" message={`${listed(parts.map((p) => `${p.colours.join(' and ')} on ${p.name}`))}: thin stripes or spots like this may print with holes and blobs.`}>Cut them out as parts of their own in {EDITOR_NAME}, under Split, and press them in.</Problem>;
 }
 
 /** Support that should only touch, but cannot be told apart from its part: never joined without asking. */

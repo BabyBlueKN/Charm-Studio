@@ -1,6 +1,7 @@
 /** W-08: one snapping engine for the 3D handles and the sketch editor too. Real drags; the numbers are worked out by hand. */
 import { expect, test, type Page } from '@playwright/test';
 import { openSketch } from './ribbon';
+import { toEdit } from './places';
 
 type V3 = [number, number, number];
 interface Hook {
@@ -276,7 +277,7 @@ test('sketch: a dragged point snaps to the origin and other points, keeps its co
   await page.getByTestId('snap-edges').check();
   await page.keyboard.press('Escape');
   await page.getByTestId('sketch-close').click();
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   await page.getByTestId('snap-menu-3d').click();
   await expect(page.getByTestId('snap-edges')).toBeChecked();
   await expect(page.getByTestId('snap-points')).not.toBeChecked();

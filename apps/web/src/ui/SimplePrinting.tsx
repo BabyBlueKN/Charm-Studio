@@ -16,6 +16,7 @@ import { COMMON_PRINTERS, plateSize, printerShape, setupForModel } from './print
 import { Problem } from './Problem';
 import { HandleNozzle } from './save/HandleNotes';
 import { ToPrint } from './ToPrint';
+import { EDITOR_NAME } from '../state/uiMode';
 
 const shortName = (name: string) => name.replace('Bambu Lab ', '');
 
@@ -111,8 +112,8 @@ function Choices({ cat }: { cat: BambuCatalog }) {
           </label>
         )}
         <div className="more-row">
-          <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the 3D Editor tab. Your design stays the same.</span></span>
-          <button type="button" className="btn" onClick={showAllTools} data-testid="printing-all-tools">Open 3D Editor</button>
+          <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the tab {EDITOR_NAME}. Your design stays the same.</span></span>
+          <button type="button" className="btn" onClick={showAllTools} data-testid="printing-all-tools">Open {EDITOR_NAME}</button>
         </div>
       </details>
     </>

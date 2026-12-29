@@ -69,8 +69,24 @@ function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: num
   }
 }
 
+/** Of a triangle that was painted with support (`paint_supports`, see io/trianglePaint.ts), the shares with support and without it. */
+const painted = new Map<string, readonly [here: number, none: number]>();
+function sharesOf(mark: string): readonly [here: number, none: number] {
+  const known = painted.get(mark);
+  if (known) return known;
+  const out: [number, number] = [0, 0], left = [1];
+  for (let i = mark.length - 1; i >= 0 && left.length; i--) {
+    const d = parseInt(mark[i]!, 16), share = left.pop()!, cuts = d & 3, what = d >> 2;
+    // Cut in two, three or four: about as large each, which is near enough.
+    if (cuts) for (let k = 0; k <= cuts; k++) left.push(share / (cuts + 1)); else if (what === 1 || what === 2) out[what - 1]! += share;
+  }
+  if (painted.size > 5000) painted.clear();
+  painted.set(mark, out);
+  return out;
+}
+const UNPAINTED = [0, 0] as const;
 /** One mesh of an object, cut at the middle of every layer. */
-function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, strip = false): Work {
+function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, strip = false, marks?: ReadonlyMap<number, string>): Work {
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
@@ -114,7 +130,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       if (up) topSkin[kz]! += flat * bare;
       for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { solid[k]! += flat * bare; if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
     }
-    if (support && over && flat / big > flatSupport) { supportMm3 += flat * ((lo + hi) / 2); supportMm2 += flat; }
+    if (support && over) { const m = marks?.get(q / 3), [here, none] = m ? sharesOf(m) : UNPAINTED, held = flat * (flat / big > flatSupport ? 1 - none : here); supportMm3 += held * ((lo + hi) / 2); supportMm2 += held; }
   }
   const seconds = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   for (let k = 0; k < n; k++) {
@@ -239,18 +255,21 @@ function bestNozzles(layers: readonly number[], count: number, flush: Flush): nu
 }
 
 /** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
+const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
 type Works = readonly { part: Work; piece: Work | null }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000);
   return objects.map((o): Works[number] => {
-    const own = reader(o.settings, settings); let high = 0;
-    for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
-    const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'));
+    const own = reader(o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
+    for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
+    const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
+    const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, auto, false, o.mesh.marks?.get('paint_supports'));
+    for (const w of others.map((e) => of(e, auto))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; }
     // Purge pieces are many small blocks; together they are one more part of the object.
-    const extra = (o.extra ?? []).filter((e) => !e.kind).map((e) => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, false, e.strip));
+    const extra = volumes.filter((e) => !e.own).map((e) => of(e, false));
     if (!extra.length) return { part, piece: null };
     const sum = extra[0]!;
-    for (const w of extra.slice(1)) { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f <= count; f++) sum.byFilament[f]! += w.byFilament[f]!; }
+    for (const w of extra.slice(1)) joinTo(sum, w);
     return { part, piece: sum };
   });
 }
