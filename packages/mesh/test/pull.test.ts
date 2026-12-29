@@ -191,6 +191,10 @@ describe('a part that comes straight off', () => {
     expect(inTheWay(cut)).toBeLessThan(0.1);
   });
 
+  it('says that it could not be cut when every way had failed before', () => {
+    const box = joinedBoxes([[[-10, -10, -10], [10, 10, 10]]]), top = pick(box, ([, , z]) => z > 0);
+    expect(codeOf(() => cutPull(engine, box, top, sizes, undefined, true, new Set(Array.from({ length: 200 }, (_, i) => i))))).toBe('cut-failed');
+  });
   it('skin that looks every way at once has no way out, and says so', () => {
     const m = sphere(20, 60), some = pick(m, (c) => c.reduce((s, v) => s + Math.floor(v / 5), 0) % 2 !== 0);
     for (const along of [false, true]) expect(codeOf(() => cutPull(engine, m, some, sizes, undefined, along))).toBe('held');

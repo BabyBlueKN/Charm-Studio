@@ -218,7 +218,8 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain
     if (e.code === 'falls-apart') apart = true;
   }
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
-  throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
+  // Nothing was tried when every way had failed before (`failed`).
+  throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last ?? unfit();
 }
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;
