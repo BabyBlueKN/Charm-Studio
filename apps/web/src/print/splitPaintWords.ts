@@ -10,3 +10,4 @@ export function markWords(fit: MarksFit | undefined, green: boolean): string {
 }
 /** Green on what shows. Null: too little to speak of. */
 export const seenWords = (mm2: number): string | null => (mm2 < splitPaintDefaults.leastMm2 ? null : `Green on about ${Math.round(mm2)} mm² that shows later. Support leaves marks there.`);
+export const NOT_KEPT = 'There is no room in this browser to keep what you painted. It stays until you close the page, so save the file before that.';

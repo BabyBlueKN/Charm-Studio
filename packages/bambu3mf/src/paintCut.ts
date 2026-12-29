@@ -68,16 +68,22 @@ export function paintedHeld(marks: SupportMarks, { of, leaf }: PaintedCut, held:
   }
   return out;
 }
-/** Painted green, looking down, and not held by ours: only the slicer can. Those on the plate need none. */
-export function greenLeft({ mesh: { positions: p, indices: x }, state }: PaintedCut, held: readonly number[]): boolean {
+/**
+ * Whether so much is painted green, looks down and is not held by ours that the slicer has to: more than `leftMm2`, or more than a share of the green, so that a small spot counts too.
+ * Seen from the plate. What lies on the plate needs none.
+ */
+export function greenLeft({ mesh: { positions: p, indices: x }, state }: PaintedCut, held: readonly number[], { leftMm2, leftShare, onPlateMm }: { leftMm2: number; leftShare: number; onPlateMm: number }): boolean {
   const ours = new Set(held);
-  let low = Infinity;
+  let low = Infinity, all = 0, left = 0;
   for (let i = 2; i < p.length; i += 3) low = Math.min(low, p[i]!);
-  return state.some((s, q) => {
-    if (s !== 1 || ours.has(q)) return false;
-    const [a, b, c] = [3 * x[3 * q]!, 3 * x[3 * q + 1]!, 3 * x[3 * q + 2]!];
-    return Math.min(p[a + 2]!, p[b + 2]!, p[c + 2]!) > low + 0.05 && (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (p[c]! - p[a]!) < 0;
+  state.forEach((s, q) => {
+    if (s !== 1) return;
+    const [a, b, c] = [3 * x[3 * q]!, 3 * x[3 * q + 1]!, 3 * x[3 * q + 2]!], down = ((p[b + 1]! - p[a + 1]!) * (p[c]! - p[a]!) - (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!)) / 2;
+    if (down <= 0 || Math.min(p[a + 2]!, p[b + 2]!, p[c + 2]!) <= low + onPlateMm) return;
+    all += down;
+    if (!ours.has(q)) left += down;
   });
+  return left > Math.min(leftMm2, leftShare * all);
 }
 /** Whether a point on the part lies where none may come, or so near to it, mm. */
 export function onRed({ mesh: { positions: p, indices: x }, state }: PaintedCut, [X, Y, Z]: readonly [number, number, number], near: number): boolean {

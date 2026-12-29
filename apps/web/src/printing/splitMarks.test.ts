@@ -32,12 +32,35 @@ describe('painted support after a reload', () => {
   });
   it('takes little room for a figure that is painted all over, and lets the oldest go', async () => {
     const { writeAll } = await opened(), red = (n: number, by: number): PartMarks => ({ of, marks: new Map(Array.from({ length: n }, (_, t) => [by * t, '8'] as const)) }), all = red(200_000, 1), torn = red(100_000, 2);
-    expect(writeAll({ a: { p: all } }).length).toBeLessThan(100);
-    const many = writeAll(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`model ${i}`, { p: torn }])));
+    expect(writeAll({ a: { p: all } }).text.length).toBeLessThan(100);
+    const many = writeAll(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`model ${i}`, { p: torn }]))).text;
     expect(many.length).toBeLessThanOrEqual(splitPaintDefaults.keepChars + 2);
     const names = (JSON.parse(many) as [string][]).map(([n]) => n);
     expect(names.at(-1)).toBe('model 11');
     expect(names).not.toContain('model 0');
+  });
+  it('leaves out one that is too large by itself, says so, and keeps the others', async () => {
+    kept.clear();
+    const page = await opened(), torn = { of: { ...of, triangles: 2_000_000 }, marks: new Map(Array.from({ length: 900_000 }, (_, t) => [2 * t, '8'] as const)) }, hat = painted([1, '8']);
+    expect(page.setMarks('model a', 'hat', hat)).toBe(true);
+    expect(page.setMarks('model b', 'dress', torn)).toBe(false);
+    expect(page.marksOf('model b').dress).toBe(torn);
+    expect(page.setMarks('model c', 'hat', hat)).toBe(true);
+    const again = await opened();
+    expect(['a', 'b', 'c'].map((m) => Object.keys(again.marksOf(`model ${m}`)))).toEqual([['hat'], [], ['hat']]);
+  });
+  it('keeps what another window painted on another model, and lets go what was cleared there', async () => {
+    kept.clear();
+    const one = await opened(), hat = painted([1, '8']);
+    one.setMarks('model a', 'hat', hat);
+    const two = await opened();
+    two.setMarks('model b', 'hat', hat);
+    one.setMarks('model c', 'hat', hat);
+    two.dropMarks('model a');
+    one.setMarks('model c', 'shoe', hat);
+    const again = await opened();
+    expect(['a', 'b', 'c'].map((m) => Object.keys(again.marksOf(`model ${m}`)))).toEqual([[], ['hat'], ['hat', 'shoe']]);
+    expect(one.marksOf('model b').hat!.marks).toEqual(hat.marks);
   });
   it('goes along when a model gets its name or goes on as a copy, and stays until the page is closed when storage is full', async () => {
     kept.clear();
@@ -50,7 +73,7 @@ describe('painted support after a reload', () => {
     page.dropMarks('model b');
     expect(Object.keys((await opened()).marksOf('model b'))).toEqual([]);
     full = true;
-    page.setMarks('model c', 'hat', hat);
+    expect(page.setMarks('model c', 'hat', hat)).toBe(false);
     full = false;
     expect(page.marksOf('model c').hat).toBe(hat);
   });

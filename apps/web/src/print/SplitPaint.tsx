@@ -12,7 +12,7 @@ import { setMarks, useMarksOf } from '../printing/splitMarks';
 import { splitJob } from '../split/inkChoice';
 import { toast } from '../state/app';
 import { Pick } from './parts';
-import { markWords, seenWords } from './splitPaintWords';
+import { markWords, NOT_KEPT, seenWords } from './splitPaintWords';
 import { SupportStage } from './SupportStage';
 import { wayOf } from './useSplitPlates';
 
@@ -30,7 +30,7 @@ export function useSplitPaint({ catalog, plan, subject, parts, plates, disabled 
     const { key: _, spots: _s, skip: _k, set: _o, ...way } = { skip: undefined, set: undefined, ...wayOf(job, on.held, []) };
     return async () => { const c = await splitPaintCostInWorker(way); setSeen(c?.seenMm2 ?? 0); return c; };
   }, [on, catalog, plan]);
-  const end = (keep: boolean): void => void splitPaintEndInWorker(keep).then((m) => { if (keep && m && on) setMarks(on.subject, on.key, m); }, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error')).then(() => setOn(null));
+  const end = (keep: boolean): void => void splitPaintEndInWorker(keep).then((m) => { if (keep && m && on && !setMarks(on.subject, on.key, m)) toast(NOT_KEPT, 'info'); }, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error')).then(() => setOn(null));
   const said = seenWords(seen), painted = parts.filter((p) => marks[p.key]);
   return {
     painting: there,

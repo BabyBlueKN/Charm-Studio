@@ -42,12 +42,12 @@ function readMarks(raw: unknown): PartMarks | null {
   }
   return out.size ? { marks: out, of: { triangles, form, lies } } : null;
 }
-/** As text, the one changed last at the end. The oldest go when there is no room for all. */
-export function writeAll(all: All): string {
-  const list = Object.entries(all).map(([subject, parts]) => JSON.stringify([subject, Object.entries(parts).map(([key, { of, marks }]) => [key, { of: [of.triangles, of.form, of.lies], marks: written(marks) }])]));
-  let from = list.length, room: number = splitPaintDefaults.keepChars;
-  while (from > 0 && (room -= list[from - 1]!.length + 1) >= 0) from--;
-  return `[${list.slice(from).join(',')}]`;
+/** As text, the one changed last at the end. When there is no room for all, the oldest go; one that is too large by itself is left out alone. `kept`: those that are in it. */
+export function writeAll(all: All): { text: string; kept: ReadonlySet<string> } {
+  const most: number = splitPaintDefaults.keepChars, list = Object.entries(all).map(([subject, parts]) => ({ subject, text: JSON.stringify([subject, Object.entries(parts).map(([key, { of, marks }]) => [key, { of: [of.triangles, of.form, of.lies], marks: written(marks) }])]) })).filter(({ text }) => text.length < most);
+  let from = list.length, room = most;
+  while (from > 0 && (room -= list[from - 1]!.text.length + 1) >= 0) from--;
+  return { text: `[${list.slice(from).map(({ text }) => text).join(',')}]`, kept: new Set(list.slice(from).map(({ subject }) => subject)) };
 }
 /** What is not as it was written is left out; nothing there is nothing painted. */
 export function readAll(text: string | null): All {
@@ -65,22 +65,28 @@ const useMarks = create<{ of: All }>(() => ({ of: readAll(stored()) }));
 /** The same object as long as nothing changes. */
 export const marksOf = (subject: string): SplitMarks => useMarks.getState().of[subject] ?? NONE;
 export const useMarksOf = (subject: string): SplitMarks => useMarks((s) => s.of[subject] ?? NONE);
-function setAll(subject: string, parts: SplitMarks): void {
-  const { [subject]: was, ...others } = useMarks.getState().of, some = Object.keys(parts).length > 0;
-  if (!some && !was) return;
-  const of = some ? { ...others, [subject]: parts } : others;
-  useMarks.setState({ of });
-  // Without storage, or with no room in it, they are kept until the page is closed.
-  try { localStorage.setItem(KEY, writeAll(of)); } catch { /* see above */ }
+/** False: it is not kept by this browser, only until the page is closed. Another window may have painted another model since, so what is kept is read again first. */
+function setAll(subject: string, parts: SplitMarks): boolean {
+  const { [subject]: was, ...here } = useMarks.getState().of, some = Object.keys(parts).length > 0;
+  if (!some && !was) return true;
+  const { [subject]: _, ...there } = readAll(stored()), own = some ? { [subject]: parts } : {};
+  useMarks.setState({ of: { ...here, ...there, ...own } });
+  try {
+    const { text, kept } = writeAll({ ...there, ...own });
+    localStorage.setItem(KEY, text);
+    return !some || kept.has(subject);
+  } catch {
+    return false; // no storage in this browser, or no room in it
+  }
 }
-/** Null, or nothing painted: the part is as it was before. */
-export function setMarks(subject: string, part: string, marks: PartMarks | null): void {
+/** Null, or nothing painted: the part is as it was before. False: this browser does not keep it, as in `setAll`. */
+export function setMarks(subject: string, part: string, marks: PartMarks | null): boolean {
   const { [part]: _, ...others } = marksOf(subject);
-  setAll(subject, marks?.marks.size ? { ...others, [part]: marks } : others);
+  return setAll(subject, marks?.marks.size ? { ...others, [part]: marks } : others);
 }
 /** A model that got a name, or goes on as a copy, takes them along. `move`: the one before has none any more. */
 export function carryMarks(from: string, to: string, move: boolean): void {
   if (Object.keys(marksOf(from)).length) setAll(to, marksOf(from));
   if (move) setAll(from, NONE);
 }
-export const dropMarks = (subject: string): void => setAll(subject, NONE);
+export const dropMarks = (subject: string): void => void setAll(subject, NONE);

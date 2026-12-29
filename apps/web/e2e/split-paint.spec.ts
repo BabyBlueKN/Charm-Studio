@@ -9,11 +9,11 @@ test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
 async function shot(page: Page, name: string) { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/${name}.png` }); }
 const laid = (page: Page) => expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 90_000 });
-/** How many painted triangles are in the saved file. */
+/** How many triangles of the saved file were painted in part, as a brush does. A part that gets no support at all beside others of its color is marked in whole triangles. */
 async function marks(page: Page): Promise<number> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
-  return Object.entries(z).filter(([n]) => n.endsWith('.model')).reduce((s, [, b]) => s + (strFromU8(b).match(/paint_supports="[^"]+"/g)?.length ?? 0), 0);
+  return Object.entries(z).filter(([n]) => n.endsWith('.model')).reduce((s, [, b]) => s + (strFromU8(b).match(/paint_supports="[^"]{2,}"/g)?.length ?? 0), 0);
 }
 /** A gate of 40 by 12 by 40 mm, one leg of it cut off: standing, the beam hangs where the leg was, and between the legs it hangs and shows. */
 async function gate(page: Page) {

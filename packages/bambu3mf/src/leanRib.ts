@@ -34,15 +34,15 @@ function standsAt(part: Mesh, low: number): [number, number] | null {
   return s ? [x / s, y / s] : null;
 }
 
-/** The rib for a part as it is printed, or null: it does not lean, or there is no room. */
-export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules): LeanRib | null {
+/** The rib for a part as it is printed, or null: it does not lean, or there is no room. `red`: the triangles that it may not come close below. */
+export function leanRibFor(part: Mesh, r: FanRules, s: LeanRules, red?: (q: number) => boolean): LeanRib | null {
   const { lo, hi } = boundsOf([part]), low = lo[2]!, tall = hi[2]! - low, at = standsAt(part, low);
   if (!at) return null;
   const m = middleOf(part), dx = m[0] - at[0], dy = m[1] - at[1], lean = Math.hypot(dx, dy);
   if (lean < s.leanMm) return null;
   const cos = dx / lean, sin = dy / lean, src = part.positions, p = new Float64Array(src.length), c = r.cellMm;
   for (let i = 0; i < p.length; i += 3) { p[i] = cos * src[i]! + sin * src[i + 1]!; p[i + 1] = cos * src[i + 1]! - sin * src[i]!; p[i + 2] = src[i + 2]!; }
-  const f = new Field(p, part, () => false, r, r.gapMm), y = f.y0 + Math.round((cos * m[1] - sin * m[0] - f.y0) / c) * c, bx = cos * at[0] + sin * at[1], j = Math.round((y - f.y0) / c);
+  const f = new Field(p, part, () => false, r, r.gapMm, red), y = f.y0 + Math.round((cos * m[1] - sin * m[0] - f.y0) / c) * c, bx = cos * at[0] + sin * at[1], j = Math.round((y - f.y0) / c);
   const face = (i: number): number => f.lowest[j * f.nx + i] ?? Infinity, want = Math.min(s.upTo * tall, s.tallMm);
   // Up its slope. Close to where the part leaves the plate a wall would be low and of no use.
   let i0 = Math.round((bx - f.x0) / c);

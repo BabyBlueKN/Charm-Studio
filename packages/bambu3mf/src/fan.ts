@@ -10,6 +10,8 @@ import type { Mesh } from './writer';
 export interface FanRules {
   /** The layer height, for the empty layer; the room to walls beside it. */
   gapMm: number; besideMm: number;
+  /** So far below a face that was painted against support every wall stays. */
+  redMm: number;
   cellMm: number; hangDeg: number; fromMm: number; leastMm2: number;
   /** The walls: ribs (one line), and the stem (two lines). Between ribs the part bridges `everyMm`. */
   ribMm: number; stemMm: number; everyMm: number;
@@ -63,22 +65,24 @@ interface Tree { walls: Wall[]; mm3: number; x: number; y: number }
 
 export class Field {
   readonly lowest: Float32Array; readonly hangs: Uint8Array;
+  /** Where what is seen from the plate was painted against support. */
+  readonly reds: Uint8Array | null;
   /** What `room` said, -1 where it was not asked. */
   private readonly rooms: Float32Array;
   readonly x0: number; readonly y0: number; readonly nx: number; readonly ny: number;
-  constructor(p: Float64Array, { indices: t }: Pick<Mesh, 'indices'>, wanted: (q: number) => boolean, private readonly r: FanRules, private readonly gap: number) {
+  constructor(p: Float64Array, { indices: t }: Pick<Mesh, 'indices'>, wanted: (q: number) => boolean, private readonly r: FanRules, private readonly gap: number, red?: (q: number) => boolean) {
     const { lo, hi } = boundsOf([{ positions: p }]), c = r.cellMm;
     this.x0 = lo[0]! - 2 * c; this.y0 = lo[1]! - 2 * c;
     this.nx = Math.ceil((hi[0]! - this.x0) / c) + 3; this.ny = Math.ceil((hi[1]! - this.y0) / c) + 3;
-    this.lowest = new Float32Array(this.nx * this.ny).fill(Infinity); this.hangs = new Uint8Array(this.nx * this.ny); this.rooms = new Float32Array(this.nx * this.ny).fill(-1);
+    this.lowest = new Float32Array(this.nx * this.ny).fill(Infinity); this.hangs = new Uint8Array(this.nx * this.ny); this.rooms = new Float32Array(this.nx * this.ny).fill(-1); this.reds = red ? new Uint8Array(this.nx * this.ny) : null;
     const deep = -Math.cos((r.hangDeg * Math.PI) / 180), base = lo[2]!;
     for (let q = 0; q < t.length / 3; q++) {
       const [a, b, d] = [0, 1, 2].map((k) => 3 * t[3 * q + k]!) as [number, number, number], ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[d]! - ax, vy = p[d + 1]! - ay, vz = p[d + 2]! - az;
       const n = ux * vy - uy * vx;
       // Seen from the plate only what looks down is lowest.
       if (n >= -1e-9) continue;
-      const l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n), hang = n / l < deep && wanted(q);
-      this.over(p, a, b, d, (k, h) => { const z = h - base; if (z < this.lowest[k]! - 1e-6) { this.lowest[k] = z; this.hangs[k] = Number(hang && z > r.fromMm); } });
+      const l = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, n), hang = n / l < deep && wanted(q), none = !!red?.(q);
+      this.over(p, a, b, d, (k, h) => { const z = h - base; if (z < this.lowest[k]! - 1e-6) { this.lowest[k] = z; this.hangs[k] = Number(hang && z > r.fromMm); if (this.reds) this.reds[k] = Number(none); } else if (none && z < this.lowest[k]! + 1e-6) this.reds![k] = 1; });
     }
   }
   /** Calls for each cell that a triangle covers seen from above, with its height there. */
@@ -90,7 +94,7 @@ export class Field {
       if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) each(j * this.nx + i, az + u * uz + v * vz);
     }
   }
-  /** How high a wall may reach at a point: the empty layer below the part, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib, which comes out a little wider than drawn. */
+  /** How high a wall may reach at a point: the empty layer below the part, well below what was painted against support, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib, which comes out a little wider than drawn. */
   room(x: number, y: number): number {
     const c = this.r.cellMm, i = Math.round((x - this.x0) / c), j = Math.round((y - this.y0) / c), inside = i >= 0 && j >= 0 && i < this.nx && j < this.ny, known = inside ? this.rooms[j * this.nx + i]! : -1;
     if (known !== -1) return known;
@@ -104,7 +108,8 @@ export class Field {
     for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
       const u = i + a, v = j + b, far = c * Math.hypot(a, b);
       if (u < 0 || v < 0 || u >= this.nx || v >= this.ny || far > this.r.besideMm + 1e-9) continue;
-      z = Math.min(z, this.lowest[v * this.nx + u]! + slope * Math.max(0, far - this.r.ribMm / 2 - 0.1));
+      const low = this.lowest[v * this.nx + u]!;
+      z = Math.min(z, low + slope * Math.max(0, far - this.r.ribMm / 2 - 0.1), this.reds?.[v * this.nx + u] ? low - this.r.redMm + this.gap : Infinity);
     }
     return z - this.gap;
   }
@@ -275,11 +280,11 @@ export function fanCost(f: Pick<Fan, 'mm3' | 'hangMm2' | 'footMm2'>, gramsPerCm3
   return { grams: cm3 * gramsPerCm3, minutes: cm3 * r.minPerCm3, footMm2: f.footMm2, slicer: { grams: tree * gramsPerCm3, minutes: tree * r.tree.minPerCm3, footMm2: r.tree.footMm2 } };
 }
 
-/** The fan for the hidden faces of a part that hang, or null where it is of no use. The part lies as it is printed; its lowest point is on the plate. */
-export function fanFor(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, r: FanRules): Fan | null {
+/** The fan for the hidden faces of a part that hang, or null where it is of no use. The part lies as it is printed; its lowest point is on the plate. `red`: the triangles that nothing may come close below. */
+export function fanFor(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, r: FanRules, red?: (q: number) => boolean): Fan | null {
   let best: Fan | null = null;
   for (const deg of wish.pullDeg === undefined ? [0, 45, 90, 135] : [wish.pullDeg]) {
-    const made = fanAlong(part, hidden, wish, deg, r);
+    const made = fanAlong(part, hidden, wish, deg, r, red);
     if (made && (!best || made.heldMm2 > 1.05 * best.heldMm2 || (made.heldMm2 > 0.95 * best.heldMm2 && made.mm3 < best.mm3))) best = made;
   }
   return best && best.heldMm2 >= r.leastHeld * best.hangMm2 ? best : null;
@@ -303,10 +308,10 @@ function reached(f: Field, p: Float64Array, t: ArrayLike<number>, hidden: ArrayL
   }
   return { held, leftMm2 };
 }
-function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: number, r: FanRules): Fan | null {
+function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: number, r: FanRules, red?: (q: number) => boolean): Fan | null {
   const cos = Math.cos((deg * Math.PI) / 180), sin = Math.sin((deg * Math.PI) / 180), src = part.positions, p = new Float64Array(src.length);
   for (let i = 0; i < p.length; i += 3) { p[i] = cos * src[i]! + sin * src[i + 1]!; p[i + 1] = cos * src[i + 1]! - sin * src[i]!; p[i + 2] = src[i + 2]!; }
-  const gap = wish.gapMm ?? r.gapMm, c = r.cellMm, f = new Field(p, part, (q) => !!hidden[q], r, gap), low = boundsOf([part]).lo[2]!;
+  const gap = wish.gapMm ?? r.gapMm, c = r.cellMm, f = new Field(p, part, (q) => !!hidden[q], r, gap, red), low = boundsOf([part]).lo[2]!;
   const spots = f.spots().filter((s) => s.length * c * c >= r.leastMm2);
   if (!spots.length) return null;
   const runs = spots.map((s) => runsOf(f, s, r));
