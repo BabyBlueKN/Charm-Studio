@@ -18,6 +18,7 @@ export * from './features';
 export * from './mechanical';
 export * from './meshHoles';
 export * from './mechParts';
+export * from './gears';
 export * from './thread';
 export { defaultFeature } from './featureCommands';
 export type { PlacementUpdates } from './printingCommands';

@@ -19,6 +19,7 @@ export * from './generate.ts';
 /** Metal hardware and the holes for it (W-86). */
 export * from './mechanical.ts';
 export * from './bolts.ts';
+export * from './gears.ts';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
