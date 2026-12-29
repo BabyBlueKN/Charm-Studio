@@ -57,6 +57,9 @@ it('cuts the sleeves after the arms, behind long hair after that too, and what t
   expect(run('Left sleeve', 'Left arm', 'Bodice', 'Right arm', 'Right sleeve')).toEqual(['Left arm', 'Bodice', 'Right arm', 'Left sleeve', 'Right sleeve']);
   // Two arms that are parts of their own: the sleeves do not wait for the hair.
   expect(run('Left sleeve', 'Left arm', 'Right arm', 'Right sleeve', 'Hair')).toEqual(['Left arm', 'Right arm', 'Left sleeve', 'Right sleeve', 'Hair']);
+  // A band round both shoulders is as the sleeves; with arms of their own it stays where it was.
+  expect(run('Collar', 'Bodice', 'Arms', 'Hair')).toEqual(['Arms', 'Hair', 'Collar', 'Bodice']);
+  expect(run('Collar', 'Left arm', 'Right arm', 'Bodice')).toEqual(['Collar', 'Left arm', 'Right arm', 'Bodice']);
   expect(run('Left sleeve', 'Bodice')).toEqual(['Left sleeve', 'Bodice']);
 });
 describe.each(['round', 'tall'] as const)('the %s doll', (look) => {

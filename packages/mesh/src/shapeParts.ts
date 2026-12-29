@@ -15,6 +15,7 @@
  * colour. So every line between two parts lies on the full model already.
  */
 import { SmallestCut } from './minCut';
+import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
@@ -49,6 +50,8 @@ export interface ShapeSizes {
   twinMm: number;
   twinTimes: number;
   twinShare: number;
+  /** Two pieces are one thing when they are less than this share as far apart from each other as each of them is from a third. */
+  oneShare: number;
   /** A line may move so far into the fold beside it, mm, where it costs this much less. */
   seamMm: number;
   seamFold: number;
@@ -295,6 +298,28 @@ export function shapeSplit(mesh: TriMesh, near: Int32Array, groove: Float32Array
     known.set(id, measure(id));
     known.set(to, measure(to));
   }
+  // Two pieces that are much less apart from each other than each of them is from a third one are one thing that came apart, a ribbon round both
+  // shoulders: joined again, under the older number, and as far from the third as the nearer of them was.
+  for (;;) {
+    const hefts = new Map<number, Heft>(), lines = new Map<number, Map<number, Side>>(), add = (a: number, b: number, s: Side): void => { const l = lines.get(a) ?? new Map<number, Side>(), w = l.get(b) ?? { long: 0, fold: 0 }; w.long += s.long; w.fold += s.fold; l.set(b, w); lines.set(a, l); };
+    for (let q = 0; q < m; q++) {
+      const a = piece[q]!, heft = { mm2: mm2[q]!, deep: thick[q]! * mm2[q]!, x: look[3 * q]!, y: look[3 * q + 1]!, z: look[3 * q + 2]! }, w = hefts.get(a);
+      hefts.set(a, w ? sum(w, heft) : heft);
+      for (const [o, s] of sides[q]!) if (part[o] === part[q] && piece[o] !== a) add(a, piece[o]!, s);
+    }
+    const apart = (a: number, b: number): number => apartBy(hefts.get(a)!, hefts.get(b)!, lines.get(a)!.get(b)!, sizes, mm);
+    let best: [number, number, number, number] | null = null;
+    for (const [a, l] of lines) for (const b of l.keys()) if (b > a) for (const c of l.keys()) {
+      if (c === b || !lines.get(b)!.has(c)) continue;
+      const share = apart(a, b) / Math.min(apart(a, c), apart(b, c));
+      if (share < (best?.[3] ?? sizes.oneShare)) best = [a, b, c, share];
+    }
+    if (!best) break;
+    const [a, b, c] = best, cut = cuts[Math.max(a, c) - count], w = weigh[part[piece.indexOf(a)]!]! * Math.min(apart(a, c), apart(b, c));
+    for (let q = 0; q < m; q++) if (piece[q] === b) piece[q] = a;
+    for (const q of cuts) if (q.from === b) q.from = a;
+    if (cut?.from === Math.min(a, c)) cut.apart = Math.max(cut.apart, w);
+  }
   const of = Int32Array.from(light.patch, (q) => (q < 0 ? -1 : piece[q]!));
   settleSeams(mesh, near, groove, parts, of, sizes, mm);
   return { of, cuts };
@@ -329,6 +354,117 @@ export function settleSeams({ positions: p, indices: x }: TriMesh, near: Int32Ar
     const inside = cut.run();
     list.forEach((t, i) => { of[t] = inside[i] ? a : b; });
   }
+}
+
+/** What of a part goes on over another one without a fold between them. Lengths are for a figure 150 mm tall. */
+export interface GoesOnSizes {
+  /** How far from the line between the two it is looked for, mm. */
+  reachMm: number;
+  /** The new line costs at most this much of the present one, a line in a fold next to nothing: for something in the colours of the other part, and for something in a colour it does not have. */
+  line: readonly [number, number];
+  /** A strip in a colour of its own lies along the other part at least so many times as far as along what it hangs on. */
+  along: number;
+  /** And what it hangs on has at most this share of the skin of the figure. */
+  thing: number;
+  /** The other part has a colour from this share of its skin on, and what goes to it has so much of its skin in those. */
+  colour: readonly [number, number];
+  /** It has at least this skin, mm2, and at most so much of the part it leaves. */
+  leastMm2: number;
+  mostShare: number;
+  /** A line that costs less than this many mm outside a fold is right as it is. */
+  leastLineMm: number;
+  /** Of a part that lies wholly within reach, what is further away than this share of the furthest stays in any case. */
+  heart: number;
+}
+/**
+ * The line between two parts of colour goes to the fold beside it, in place, where colour alone laid it over smooth skin: the back stripes of a
+ * sleeve that were read as the bodice they have the colour of, the lining of a ribbon that was read as the flower of its colour. For each pair the
+ * smallest cut finds what of one part costs less to part from the rest of it than from the other part. `still`: parts that are left as they are.
+ * In a colour that the other part does not have only a small thing gives something away: a strip along that part, that hangs on the thing by its end.
+ */
+export function goesOn({ positions: p, indices: x }: TriMesh, near: Int32Array, groove: Float32Array, of: Int32Array, paint: Uint8Array, still: ReadonlySet<number>, sizes: GoesOnSizes, seamFold: number, mm: number): void {
+  const n = of.length, mid = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  const side = (t: number, k: number): number => { const u = 3 * x[3 * t + k]!, v = 3 * x[3 * t + ((k + 1) % 3)]!; return Math.hypot(p[u]! - p[v]!, p[u + 1]! - p[v + 1]!, p[u + 2]! - p[v + 2]!); }, cost = (t: number, k: number): number => side(t, k) * (1 - seamFold * groove[3 * t + k]!);
+  const pairs = new Map<string, { from: number; to: number; rim: Set<number>; cost: number }>(), skin = new Map<number, number>(), tones = new Map<number, Map<number, number>>(), area = (t: number): number => triangleArea(p, x, t);
+  for (let t = 0; t < n; t++) {
+    const from = of[t]!;
+    if (from < 0 || still.has(from)) continue;
+    const a = area(t), by = tones.get(from) ?? new Map<number, number>();
+    skin.set(from, (skin.get(from) ?? 0) + a);
+    by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + a);
+    tones.set(from, by);
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!, to = o < 0 ? -1 : of[o]!;
+      if (to < 0 || to === from || still.has(to)) continue;
+      const both = `${from} ${to}`, q = pairs.get(both) ?? { from, to, rim: new Set<number>(), cost: 0 };
+      q.rim.add(t);
+      q.cost += cost(t, k);
+      pairs.set(both, q);
+    }
+  }
+  let whole = 0;
+  for (let t = 0; t < n; t++) whole += area(t);
+  const has = (part: number, c: number): boolean => c !== 255 && (tones.get(part)?.get(c) ?? 0) >= sizes.colour[0] * skin.get(part)!, moves: { list: number[]; to: number }[] = [];
+  // Where each triangle is in the list of the pair at hand, and how far from the line; put back after each pair.
+  const at = new Int32Array(n).fill(-1), dist = new Float64Array(n).fill(Infinity);
+  // The dearest line first: it lies furthest from a fold. What moved once stays.
+  for (const { from, to, rim, cost: line } of [...pairs.values()].sort((a, b) => b.cost - a.cost)) {
+    // Nothing can go over: hardly any of the line in a colour of the other part, and no small thing; or a line that lies in a fold already.
+    let like = 0;
+    for (const t of rim) if (has(to, paint[t]!)) like++;
+    if (line < sizes.leastLineMm * mm || (like < 0.1 * rim.size && skin.get(from)! > Math.min(sizes.thing * whole, skin.get(to)!))) continue;
+    const far: number[] = [], heap = new Heap(), list: number[] = [];
+    for (const t of rim) { dist[t] = 0; heap.add(0, t); }
+    while (heap.size) {
+      const [d, t] = heap.take();
+      if (at[t]! >= 0 || d > dist[t]!) continue;
+      at[t] = list.length; list.push(t); far.push(d);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0 || of[o] !== from || at[o]! >= 0) continue;
+        const w = d + Math.hypot(mid(o, 0) - mid(t, 0), mid(o, 1) - mid(t, 1), mid(o, 2) - mid(t, 2));
+        if (w <= sizes.reachMm * mm && w < dist[o]!) { dist[o] = w; heap.add(w, o); }
+      }
+    }
+    // Of a small part all lies within reach: what is furthest is its heart, and stays.
+    const heart = far.at(-1)! * sizes.heart, all = !list.some((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && of[o] === from && at[o]! < 0; }));
+    const cut = new SmallestCut(list.length, Math.ceil(1.5 * list.length) + 3);
+    list.forEach((t, i) => {
+      if (all && far[i]! >= heart) cut.tie(i, 0, 1e6);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!, j = o < 0 ? -1 : at[o]!;
+        if (o < 0) continue;
+        if (of[o] === to) cut.tie(i, sizes.line[0] * cost(t, k), 0);
+        else if (of[o] === from && j < 0) cut.tie(i, 0, 1e6);
+        else if (j >= 0 && o > t) { const c = cost(t, k); cut.join(i, j, c, c); }
+      }
+    });
+    const inside = cut.run(), seen = new Uint8Array(list.length);
+    for (let s = 0; s < list.length; s++) {
+      if (!inside[s] || seen[s]) continue;
+      const bit = [s];
+      let mm2 = 0, its = 0, now = 0, then = 0, long = 0, joint = 0;
+      seen[s] = 1;
+      for (const i of bit) {
+        const t = list[i]!, a = area(t);
+        mm2 += a;
+        if (has(to, paint[t]!)) its += a;
+        for (let k = 0; k < 3; k++) {
+          const o = near[3 * t + k]!, j = o < 0 ? -1 : at[o]!;
+          if (o < 0) continue;
+          if (of[o] === to) { long += side(t, k); now += cost(t, k); }
+          else if (j >= 0 && inside[j]) { if (!seen[j]) { seen[j] = 1; bit.push(j); } }
+          else if (of[o] === from) { joint += side(t, k); then += cost(t, k); }
+        }
+      }
+      if (mm2 >= sizes.leastMm2 * mm * mm && mm2 <= sizes.mostShare * skin.get(from)! && then <= sizes.line[0] * now && (its >= sizes.colour[1] * mm2 || (skin.get(from)! <= Math.min(sizes.thing * whole, skin.get(to)!) && then <= sizes.line[1] * now && long >= sizes.along * joint))) moves.push({ list: bit.map((i) => list[i]!), to });
+    }
+    for (const t of list) at[t] = -1;
+    // Also what was only looked at.
+    dist.fill(Infinity);
+  }
+  const moved = new Uint8Array(n);
+  for (const { list, to } of moves) { if (list.some((t) => moved[t])) continue; for (const t of list) { of[t] = to; moved[t] = 1; } }
 }
 
 /**
