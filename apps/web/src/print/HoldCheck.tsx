@@ -32,7 +32,7 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
   const show = useContext(ShowPart), [last, setLast] = useState<string | null>(null);
   const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, small = smallOf(parts), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok' && !small.includes(p));
   const ringed = small.length > 0 && <p data-testid="small-brim">{smallWords(small)} <button type="button" className="link-btn" disabled={disabled} data-testid="small-brim-off" onClick={() => onRemove(small.map((p) => p.key), true)}>Leave {small.length > 1 ? 'them' : 'it'} out</button>{' '}<HelpMark name="Why a brim?">{helpLines(
-    'A small foot can come off the plate. The brim is one thin layer that touches the part all the way round. Peel it off after printing.',
+    'A small foot can come off the plate. The brim is one thin layer that touches the part all the way round, except where support stands close to it. Peel it off after printing.',
     ...(small.length > 1 ? ['For one part only: choose the part under “For one part only” and set Brim to None.'] : []),
     ...(small.some((p) => p.hold.has.small === 'inside') ? ['Where only the inside of a ring is hidden later, the brim is in there.'] : []),
     'Printed by color, all parts of one color get it when one needs it. A part with Brim set to None stays without.',
