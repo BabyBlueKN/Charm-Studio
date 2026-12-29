@@ -1,5 +1,5 @@
 /** One way in for every file of the 3D Editor (W-82), whichever tile is open and whether it was chosen or dropped. */
-import { isModelFile, SHAPE_FILE } from '../state/fileKinds';
+import { isModelFile, isPicture, SHAPE_FILE } from '../state/fileKinds';
 import * as A from '../state/actions';
 import { docStore } from '../state/app';
 import { hasDrawing } from '../state/drawings';
@@ -39,7 +39,7 @@ export function openFiles(files: readonly File[], toEdit = false): void {
     if (shapes.length) return void A.openProjectFile(design).then(() => { window.dispatchEvent(new CustomEvent('open-shapes', { detail: shapes })); });
     return void A.openProjectFile(design);
   }
-  if (isJoined() && !shapes.length && files[0]?.type.startsWith('image/')) return pictureFile(files[0]);
+  if (isJoined() && !shapes.length && files[0] && isPicture(files[0])) return pictureFile(files[0]);
   if (!toEdit && files.length === 1 && isModelFile(files[0]!.name)) {
     roomForModel();
     closePages();

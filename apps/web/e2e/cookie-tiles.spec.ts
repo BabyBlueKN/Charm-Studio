@@ -184,6 +184,12 @@ test('a file let go on the first page of a cookie opens as what it is', async ({
   await expect(id(page, 'import-add')).toBeEnabled({ timeout: 90_000 });
   await page.keyboard.press('Escape');
   await expect(id(page, 'flow-start')).toBeVisible();
+  // Beside a 3D design it is asked about, also when it comes without a kind, as Windows hands over the photos of an iPhone.
+  await id(page, 'doc-name').first().click();
+  await expect(id(page, 'tile-edit')).toBeVisible();
+  await page.evaluate(() => document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: (() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'IMG_0042.HEIC')); return d; })(), bubbles: true, cancelable: true })));
+  await expect(page.getByRole('button', { name: 'Make a cookie from it' })).toBeVisible();
+  await cookiePage();
   // A 3D model opens at Prepare, with the tiles of a model. The first page it was let go on is not left behind as a design.
   await letGo(page, 'Tetra.stl', '', STL);
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 90_000 });

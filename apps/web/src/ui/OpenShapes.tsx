@@ -5,7 +5,7 @@ import { openedFrom } from '../state/sharedModel';
 import { openExactShapes, openShapes } from '../state/actions';
 import { openFiles, pictureFile } from './openFiles';
 import { useJoined } from '../state/joined';
-import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
+import { COMPANION_FILE, isPicture, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
 import { openStep, type StepFile } from '@charm-studio/kernel/browser';
 import type { Choice, Preview, Reply } from '../state/shape.worker';
@@ -124,7 +124,7 @@ export function OpenShapes() {
       if (e.defaultPrevented || !e.dataTransfer?.files.length) return;
       e.preventDefault();
       const file = e.dataTransfer.files[0]!;
-      if (isJoined() && file.type.startsWith('image/')) return pictureFile(file);
+      if (isJoined() && isPicture(file)) return pictureFile(file);
       toast(`This file cannot be opened here. ${EDITOR_NAME} opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.`, 'warning');
     };
     window.addEventListener('open-shapes', pick);
