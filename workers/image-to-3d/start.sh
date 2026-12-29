@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Pod start command (plain runpod/pytorch image, no image build needed):
 #   bash -c "curl -fsSL https://raw.githubusercontent.com/BabyBlueKN/Charm-Studio/<commit>/workers/image-to-3d/start.sh | CHARM_REV=<commit> bash"
-# Fetches this folder at the same commit, installs once into /workspace (kept while the Pod is
-# stopped), downloads the weights there, then runs the gateway on port 8000.
+# Fetches this folder at the same commit, installs into /workspace, downloads the weights there, then
+# runs the gateway on port 8000. /workspace is on the Pod's own disk, which costs nothing once it stops.
 set -euo pipefail
 # A failed fetch, install or start would otherwise exit before the gateway's idle watcher exists,
 # and RunPod would restart the container in a loop, billing all the while: remove the Pod instead.
@@ -21,7 +21,7 @@ remove_pod_on_failure() {
 }
 trap remove_pod_on_failure EXIT
 : "${CHARM_REV:?set CHARM_REV to the Charm Studio commit}"
-: "${CHARM_GATEWAY_TOKEN:?set CHARM_GATEWAY_TOKEN}"
+: "${CHARM_GATEWAY_KEY_SHA256:?set CHARM_GATEWAY_KEY_SHA256}"
 ROOT="${CHARM_ROOT:-/workspace/charm-image-to-3d}"
 APP="$ROOT/app-$CHARM_REV"
 mkdir -p "$APP" "$ROOT/hf" "$ROOT/u2net"

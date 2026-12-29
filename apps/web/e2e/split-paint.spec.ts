@@ -46,6 +46,9 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  // Bambu Studio makes none unless it is asked to, and red is about what it would make.
+  await id(page, 'print-support').selectOption('studio');
+  await laid(page);
   await id(page, 'print-flat').uncheck();
   await laid(page);
   expect(await marks(page)).toBe(0);

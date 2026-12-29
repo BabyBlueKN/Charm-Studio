@@ -67,10 +67,10 @@ export function bareOf<T extends Mesh & OnBare>(part: T): T {
   return { ...own, ...bare, ...(onBare && { painted: onBare }) } as unknown as T;
 }
 /** A part with what was painted on it, for the file. One that gets no support by itself gets it only where it is green. */
-export function asPainted<T extends Pick<FigureInput['parts'][number], 'indices' | 'marks' | 'support'> & OnBare>(part: T): Omit<T, keyof OnBare> {
-  const { painted, bare: _, onBare: _b, lost: _l, ...plain } = part, { support, ...rest } = plain;
+export function asPainted<T extends Pick<FigureInput['parts'][number], 'indices' | 'marks' | 'support' | 'noSlicer' | 'asked'> & OnBare>(part: T): Omit<T, keyof OnBare> {
+  const { painted, bare: _, onBare: _b, lost: _l, ...plain } = part, { support, noSlicer, ...rest } = plain, off = support === false || !!noSlicer;
   if (!painted?.size) return plain;
-  return withPainted((support === false && asksSupport(painted) ? rest : plain) as unknown as Omit<T, keyof OnBare>, painted, support === false);
+  return withPainted((off && asksSupport(painted) ? rest : plain) as unknown as Omit<T, keyof OnBare>, painted, off);
 }
 /** The places that are painted red, each as three corners. */
 export function redOn({ positions: p, indices: x }: Mesh, marks: Marks): [V3, V3, V3][] {

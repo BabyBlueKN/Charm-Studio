@@ -5,7 +5,7 @@ import { paintDab, paintPieces } from '@charm-studio/io';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { cradleDefaults, fanDefaults, holdDefaults, stayDefaults, supportPaintDefaults } from '@charm-studio/defaults';
-import { buildFigureProject } from '../src';
+import { buildFigureProject, type FigurePart } from '../src';
 import { fanFor } from '../src/fan';
 import { leanRibFor } from '../src/leanRib';
 import { cradleFor } from '../src/cradle';
@@ -161,6 +161,18 @@ describe('our own support where support is painted', () => {
       expect(r.meshes[0]!.marks).toContain('4');
     });
   }
+  it('goes by what was painted, not by the red that keeps the slicer off everything else', () => {
+    // Nobody asked for the slicer's support, and a small spot is green: the file has all the rest red then.
+    const green = dabbed(table, [12, 13], [38, 12, 20], 1, 1), rest = new Map(Array.from({ length: table.indices.length / 3 }, (_, t) => [t, green.get(t) ?? '8'] as const));
+    const of = (more: Partial<FigurePart>) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], layoutOnly: true, parts: [{ name: 'table', filament: 1, ...table, own: { own_cradle: '2' }, ...more }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r.cradles![0]!; };
+    const free = of({ noSlicer: true }), spot = of({ marks: new Map([['paint_supports', rest]]), asked: green });
+    expect(free.fan?.not).toBeUndefined();
+    expect(spot.fan?.not).toBeUndefined();
+    expect(spot.red).toBeUndefined();
+    expect(spot.fan!.grams).toBeGreaterThan(0.9 * free.fan!.grams);
+    // Red that was really painted still counts, though the slicer has nothing to keep off.
+    expect(of({ noSlicer: true, asked: red })).toMatchObject({ red: true, alone: true });
+  }, 240_000);
   it('is the same as before on a part that is not painted', () => {
     expect(make(table, '2', new Map()).meshes).toEqual(make(table, '2').meshes);
   });

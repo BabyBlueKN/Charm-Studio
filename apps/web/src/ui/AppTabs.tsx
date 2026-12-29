@@ -1,5 +1,5 @@
-/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
-import { useLayoutEffect, useRef } from 'react';
+/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), the Inventory (W-71), and the Printers where there are some (W-85). */
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
@@ -8,7 +8,8 @@ import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { isModel, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
 import { modelInView, showModel, viewOfModel } from '../split/model';
-import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+import { lookForPrinters, usePrinters } from '../printers/printers';
+import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, PRINTERS_TAB, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
 const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
@@ -64,13 +65,16 @@ export function goToTab(tab: AppTab): void {
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */
 let keepFocus = false;
-const TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), PRINT_TAB, INVENTORY_TAB];
+const ALL_TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), PRINT_TAB, INVENTORY_TAB, PRINTERS_TAB];
 /** The tab 3D Editor leads back to the tile that was open. */
-const press = (id: (typeof TABS)[number]['id']): void => goToTab(id === 'editor' ? editorPlace() : id);
+const press = (id: (typeof ALL_TABS)[number]['id']): void => goToTab(id === 'editor' ? editorPlace() : id);
 
 export function AppTabs() {
   const place = useAppTab(), workspace = useWorkspaceId(), space = isBeside(place) ? place : inEditor(workspace) ? 'editor' : workspace;
-  const host = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), TABS = ALL_TABS.filter((t) => t !== PRINTERS_TAB || printers);
+  useEffect(() => { void lookForPrinters(); }, []);
+  // There are none any more, or not for this person: back to where one was.
+  useEffect(() => { if (place === 'printers' && !printers) goToTab(workspaceOf(place)); }, [place, printers]);
   useLayoutEffect(() => {
     if (keepFocus) host.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     keepFocus = false;

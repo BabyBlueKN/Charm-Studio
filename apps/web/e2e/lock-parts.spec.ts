@@ -49,6 +49,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await page.keyboard.press('Enter');
     await expect(locks.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(locks.nth(1)).toHaveAttribute('aria-pressed', 'false');
+    // No button of a part lies over its size, of which the last numbers would be hidden.
+    expect(await page.getByTestId('model-parts').locator('li').evaluateAll((rows) => rows.flatMap((row) => {
+      const text = document.createRange(), size = row.querySelector('[data-testid="part-size"]')!;
+      text.selectNodeContents(size);
+      const s = text.getBoundingClientRect();
+      return [...row.querySelectorAll('.icon-btn')].filter((b) => { const r = b.getBoundingClientRect(); return r.left < s.right - 1 && r.right > s.left + 1 && r.top < s.bottom - 1 && r.bottom > s.top + 1; }).map((b) => `${size.textContent}: ${b.getAttribute('aria-label')}`);
+    }))).toEqual([]);
     await shot('on');
     await fits(page);
 
