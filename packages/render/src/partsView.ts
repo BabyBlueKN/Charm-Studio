@@ -970,6 +970,15 @@ export class PartsView implements TurnedView {
       return [x - half, y - half, x + half, y + half];
     });
   }
+  /** The rectangle of the window that holds the parts as they are seen now, so that nothing is laid over them. Null with none. */
+  modelOnScreen(): { left: number; top: number; right: number; bottom: number } | null {
+    const box = this.box(), { left, top, width, height } = this.host.getBoundingClientRect();
+    if (box.isEmpty() || !width) return null;
+    this.camera.updateMatrixWorld();
+    const ends = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera));
+    const xs = ends.map((p) => left + ((Math.max(-1, Math.min(1, p.x)) + 1) / 2) * width), ys = ends.map((p) => top + ((1 - Math.max(-1, Math.min(1, p.y))) / 2) * height);
+    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+  }
   /** What a point of such a picture shows, as a ray like `onSpot`. Null for nothing. */
   pointIn(sight: Sight, x: number, y: number): { id: string; from: Vec3; way: Vec3 } | null {
     return this.seen(sight, false, () => {

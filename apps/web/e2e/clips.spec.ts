@@ -1,0 +1,96 @@
+/** The short clips of the tools (W-77): beside the button that is pointed at, by itself the first time a tool is chosen, behind the "?" on a phone. SHOTS=<folder> saves pictures. */
+import AxeBuilder from './axe';
+import { expect, test, type Page } from '@playwright/test';
+import { openToy } from './toy';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.setTimeout(180_000);
+const id = (page: Page, name: string) => page.getByTestId(name);
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+const plays = (page: Page, name: string) => expect.poll(() => id(page, `clip-${name}`).evaluate((v: HTMLVideoElement) => v.readyState >= 2 && v.currentTime > 0 && v.muted && v.videoWidth === 480 && !v.error)).toBe(true);
+/** It lies on none of the tools and not on the model. */
+async function clear(page: Page) {
+  const over = await page.evaluate(async () => {
+    const at = '/src/clips/ClipPop.tsx', { modelPlace } = (await import(at)) as { modelPlace: { of: () => DOMRect } };
+    const pop = document.querySelector('[data-testid="clip-pop"]')!.getBoundingClientRect(), hits = (b: { left: number; top: number; right: number; bottom: number }) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
+    return { tools: hits(document.querySelector('.tool-rail-3d')!.getBoundingClientRect()), model: hits(modelPlace.of()), out: pop.left < 0 || pop.top < 0 || pop.right > innerWidth || pop.bottom > innerHeight };
+  });
+  expect(over).toEqual({ tools: false, model: false, out: false });
+}
+
+test('pointed at, a tool shows its clip beside it; chosen for the first time too; and it can be switched off', async ({ page }) => {
+  await openToy(page);
+  for (const name of ['split', 'click', 'paint']) {
+    await id(page, `tool-${name}`).hover();
+    await expect(id(page, 'clip-pop')).toBeVisible();
+    await plays(page, name);
+    await clear(page);
+    await shot(page, `pop-${name}`);
+  }
+  expect((await new AxeBuilder({ page }).include('[data-testid="split-rail"]').analyze()).violations).toEqual([]);
+  // Away from it, it goes; Escape takes it away too.
+  await page.mouse.move(700, 880);
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
+  await id(page, 'tool-draw').hover();
+  await expect(id(page, 'clip-pop')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
+  // Chosen for the first time it comes by itself, on top of nothing one needs, and any press takes it away.
+  await id(page, 'tool-paint').click();
+  await expect(id(page, 'clip-pop')).toBeVisible();
+  await clear(page);
+  await shot(page, 'chosen-paint');
+  await id(page, 'paint-done').click();
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
+  // The window of a tool shows it in its card.
+  await id(page, 'tool-click').click();
+  await expect(id(page, 'tool-card').getByTestId('clip-click')).toBeVisible();
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
+  await shot(page, 'card-click');
+  await id(page, 'tool-back').click();
+  // Off: the small drawings, as before.
+  await id(page, 'clips-ask').click();
+  await plays(page, 'split');
+  await id(page, 'clips-on').uncheck();
+  await id(page, 'clips-close').click();
+  await id(page, 'tool-draw').hover();
+  await expect(page.locator('.tool-choice:has([data-testid="tool-draw"]) .tool-picture')).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(id(page, 'clip-pop')).toHaveCount(0);
+  await id(page, 'tool-draw').click();
+  await expect(id(page, 'tool-card').locator('.tool-picture')).toBeVisible();
+});
+
+test('with reduced motion it is a still picture, and light and dark have their own', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await openToy(page);
+  await id(page, 'tool-click').hover();
+  const still = id(page, 'clip-still-click');
+  await expect(still).toHaveAttribute('src', /click-dark/);
+  await expect.poll(() => still.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(480);
+  await expect(page.locator('video')).toHaveCount(0);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(still).toHaveAttribute('src', /click-light/);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  test('a tap on "?" shows what each tool does', async ({ page }) => {
+    // The tools of the Splitter are in the layout for computers.
+    await page.addInitScript(() => { try { localStorage.setItem('charm-studio:computer-layout', 'yes'); } catch { /* none then */ } });
+    await openToy(page);
+    await id(page, 'clips-ask').tap();
+    await expect(id(page, 'clips-window')).toBeVisible();
+    await plays(page, 'split');
+    await id(page, 'clips-show-straight').tap();
+    await expect(id(page, 'clips-about')).toContainText('Cut straight through');
+    await plays(page, 'straight');
+    await shot(page, 'phone');
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="clips-window"]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(await id(page, 'clips-window').evaluate((e) => e.scrollHeight - e.clientHeight), 'nothing to scroll').toBeLessThanOrEqual(1);
+    await id(page, 'clips-close').tap();
+    await expect(id(page, 'clips-window')).toHaveCount(0);
+  });
+});

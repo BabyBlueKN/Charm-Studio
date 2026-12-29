@@ -29,6 +29,8 @@ export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, s
  * is a manufacturing dimension, and none is stored in a project.
  */
 export const workspaceDefaults = {
+  /** The short clip of a tool (W-77): how long the pointer rests on its button before it comes, how wide it is (the next where there is no room), and how often it plays before it rests. */
+  clips: { waitMs: 350, widthsPx: [288, 224, 176] as const, plays: 3 },
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,

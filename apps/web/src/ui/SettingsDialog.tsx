@@ -160,6 +160,7 @@ function useOptions(say: Say): Option[] {
   const flatView = useWorkspace((s) => s.flatView);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
   const cookieOnHover = useWorkspace((s) => s.cookieOnHover);
+  const clips = useWorkspace((s) => s.clips);
   const renderMode = useApp((s) => s.renderMode);
   const detail = useApp((s) => s.detail);
   const settings = useApp((s) => s.project.settings);
@@ -205,6 +206,7 @@ function useOptions(say: Say): Option[] {
     { id: 'theme', section: 'look', title: 'Colours', text: 'Automatic follows your computer.', words: 'theme dark light night', control: <Choice id="theme" value={theme} options={THEMES} set={(v) => setPrefs({ theme: v })} /> },
     { id: 'units', section: 'look', title: 'Sizes in', text: 'For the sizes you see and type. Your design stays exactly the same. Printer and nozzle sizes are always in millimetres.', words: 'units mm millimeters inch imperial metric measure', control: <Choice id="units" value={units} options={UNITS} set={(v) => setPrefs({ units: v })} /> },
     { id: 'cookie', section: 'look', title: 'Picture of the cookie', text: 'On the plate, beside your parts, or only when you point at a stamp.', words: 'preview hover dough pop up', control: <Choice id="cookie" value={cookieOnHover ? 'point' : 'plate'} options={COOKIES} set={(v) => setPrefs({ cookieOnHover: v === 'point' })} /> },
+    { id: 'clips', section: 'look', title: 'Clips of the tools', text: 'A few seconds that show what a tool does, when you point at it or choose it for the first time.', words: 'video animation help movie tooltip learn', control: <Switch id="clips" on={clips} set={(on) => setPrefs({ clips: on })} /> },
     { id: 'view', section: 'look', title: '3D view', text: 'With depth looks like a photo: what is further away is smaller. Flat looks like a drawing: equal sizes look equal.', words: 'perspective orthographic parallel camera', control: <Choice id="view" value={flatView ? 'flat' : 'depth'} options={VIEWS} set={(v) => setPrefs({ flatView: v === 'flat' })} /> },
     {
       id: 'cube', section: 'look', title: 'Where the view cube sits', text: 'The cube in the 3D view that you click to look from another side.', words: 'corner position navigation',
@@ -293,7 +295,7 @@ function useOptions(say: Say): Option[] {
 }
 
 const RESETS: Partial<Record<SettingsSection, () => void>> = {
-  look: () => { const { theme, units, flatView, cubeCorner, cookieOnHover } = parsePrefs(null); setPrefs({ theme, units, flatView, cubeCorner, cookieOnHover }); setDetail(defaultDetail()); setRenderMode('quality'); },
+  look: () => { const { theme, units, flatView, cubeCorner, cookieOnHover, clips } = parsePrefs(null); setPrefs({ theme, units, flatView, cubeCorner, cookieOnHover, clips }); setDetail(defaultDetail()); setRenderMode('quality'); },
   mouse: resetAllKeys,
   toolbar: resetRibbon,
   snapping: () => {

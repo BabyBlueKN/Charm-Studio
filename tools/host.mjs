@@ -24,9 +24,9 @@ import { gzip } from 'node:zlib';
 const zip = promisify(gzip);
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
-  '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };
-const PACKED = new Set(['.png', '.jpg', '.webp', '.woff2']);
+const PACKED = new Set(['.png', '.jpg', '.webp', '.woff2', '.mp4']);
 const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** Every file that may be asked for, by its address. Read once: a build made meanwhile is served after a restart, never half of it. */
@@ -88,6 +88,14 @@ export function appServer({ files, rules }, designs = null, slicer = null) {
     // Names in assets/ change with what is in them; everything else is asked for again, and answered shortly when it is the same.
     const headers = { ETag: file.tag, Vary: 'Accept-Encoding', 'Cache-Control': path.startsWith('/assets/') ? 'private, max-age=31536000, immutable' : 'no-cache', ...(file.type === TYPES['.html'] && { 'Content-Security-Policy': rules }) };
     if (req.headers['if-none-match']?.split(/,\s*/).some((t) => t.replace(/^W\//, '') === file.tag)) return end(304, headers);
+    // An iPhone asks for a clip piece by piece, and shows none if it always gets the whole file.
+    if (file.type === TYPES['.mp4']) {
+      const size = file.body.length, [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '') ?? [], own = { ...headers, 'Accept-Ranges': 'bytes', 'Content-Type': file.type };
+      if (!from && !to) return end(200, { ...own, 'Content-Length': size }, file.body);
+      const first = from ? Number(from) : Math.max(0, size - Number(to)), last = from && to ? Math.min(Number(to), size - 1) : size - 1;
+      if (first > last) return end(416, { ...own, 'Content-Range': `bytes */${size}` });
+      return end(206, { ...own, 'Content-Range': `bytes ${first}-${last}/${size}`, 'Content-Length': last - first + 1 }, file.body.subarray(first, last + 1));
+    }
     const packed = file.small && /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(req.headers['accept-encoding'] ?? ''), body = packed ? file.small : file.body;
     end(200, { ...headers, 'Content-Type': file.type, 'Content-Length': body.length, ...(packed && { 'Content-Encoding': 'gzip' }) }, body);
   });

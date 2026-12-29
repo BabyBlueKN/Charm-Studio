@@ -1,0 +1,32 @@
+/**
+ * The short clips of the tools (W-77), found by the name of the tool. They are recorded in the real app on a figure of our own (`npm run clips`,
+ * apps/web/clips) and come with the app, so they play without the internet; one is only loaded when it is shown.
+ */
+export interface Tool { /** Its button, by the name it has for tests. */ button: string; name: string; about: string; /** It opens a window that shows the clip itself. */ own?: true }
+
+export const TOOLS = {
+  split: { button: 'tool-split', name: 'Split it for me', about: 'The app plans the cuts. You look at them before anything is cut.' },
+  click: { button: 'tool-click', name: 'Click a part', about: 'Click an arm, a tail or an eye, and it comes off.', own: true },
+  draw: { button: 'tool-draw', name: 'Draw around it', about: 'Put dots around it, and it is cut along that line.', own: true },
+  straight: { button: 'tool-straight', name: 'Straight cut', about: 'Cut straight through: level, upright or at a slant.', own: true },
+  touch: { button: 'tool-touch', name: 'Touch up colours', about: 'Click a wrong colour, and it takes the colour around it.' },
+  paint: { button: 'tool-paint', name: 'Paint with filaments', about: 'See the model in real filaments, and choose which.' },
+  sculpt: { button: 'sculpt-start', name: 'Brush the shape', about: 'Brush over a bump or a dent until it is smooth.' },
+  spot: { button: 'spot-start', name: 'Smooth a spot', about: 'Click a bump, and the app takes it away.' },
+  free: { button: 'free-start', name: 'Free what touches', about: 'Gives an arm or a braid that lies against the body a gap of its own.' },
+} as const satisfies Record<string, Tool>;
+export type ToolName = keyof typeof TOOLS;
+
+const URLS = import.meta.glob<string>('./files/*.{mp4,webp}', { eager: true, query: '?url', import: 'default' });
+/** Where its clip and the still picture are, or null while there is none. */
+export function clipOf(name: string, theme: 'light' | 'dark'): { clip: string; still: string } | null {
+  const clip = URLS[`./files/${name}-${theme}.mp4`], still = URLS[`./files/${name}-${theme}.webp`];
+  return clip && still ? { clip, still } : null;
+}
+export const toolNamed = (name: string): Tool | null => (Object.hasOwn(TOOLS, name) ? TOOLS[name as ToolName] : null);
+const BY_BUTTON = new Map<string, ToolName>(Object.entries(TOOLS).map(([name, t]) => [t.button, name as ToolName]));
+/** The tool whose button this is, or is in. */
+export function toolAt(target: EventTarget | null): { name: ToolName; button: HTMLButtonElement } | null {
+  const button = target instanceof Element ? target.closest<HTMLButtonElement>('button[data-testid]') : null, name = button && BY_BUTTON.get(button.dataset.testid!);
+  return name && !button.disabled ? { name, button } : null;
+}

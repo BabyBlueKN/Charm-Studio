@@ -1,0 +1,58 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { workspaceDefaults } from '@charm-studio/defaults';
+import { clipOf, TOOLS } from './catalogue';
+import { placeClip, type Box } from './place';
+
+const folder = join(import.meta.dirname, 'files'), files = readdirSync(folder);
+/** The boxes inside a part of an MP4 file. */
+function boxes(all: Buffer): { kind: string; body: Buffer }[] {
+  const out: { kind: string; body: Buffer }[] = [];
+  for (let at = 0; at + 8 <= all.length;) { const size = all.readUInt32BE(at); out.push({ kind: all.toString('latin1', at + 4, at + 8), body: all.subarray(at + 8, at + size) }); at += size; }
+  return out;
+}
+const inside = (all: Buffer, ...path: string[]): Buffer => path.reduce((b, kind) => boxes(b).find((x) => x.kind === kind)!.body, all);
+
+describe('the clips of the tools', () => {
+  it('has one for every tool, light and dark, and none left over', () => {
+    const wanted = Object.keys(TOOLS).flatMap((t) => ['light', 'dark'].flatMap((way) => [`${t}-${way}.mp4`, `${t}-${way}.webp`]));
+    expect(files.sort()).toEqual(wanted.sort());
+    for (const t of Object.keys(TOOLS)) expect(clipOf(t, 'light')).toMatchObject({ clip: expect.stringContaining(`${t}-light.mp4`), still: expect.stringContaining(`${t}-light.webp`) });
+    expect(clipOf('nothing', 'light')).toBeNull();
+  });
+  it('is small: all together under 5 MB, each a few seconds, without sound, ready to start before it is all there', () => {
+    expect(files.reduce((n, f) => n + statSync(join(folder, f)).size, 0)).toBeLessThan(5e6);
+    for (const f of files.filter((x) => x.endsWith('.mp4'))) {
+      const all = readFileSync(join(folder, f)), top = boxes(all), head = inside(all, 'moov'), times = inside(head, 'mvhd');
+      expect(top.map((b) => b.kind), f).toEqual(['ftyp', 'moov', 'mdat']);
+      expect(top.reduce((n, b) => n + b.body.length + 8, 0), f).toBe(all.length);
+      expect(boxes(head).filter((b) => b.kind === 'trak'), `${f}: only the picture`).toHaveLength(1);
+      const seconds = times.readUInt32BE(16) / times.readUInt32BE(12), sizes = inside(head, 'trak', 'mdia', 'minf', 'stbl', 'stsz');
+      expect(seconds, f).toBeGreaterThan(2);
+      expect(seconds, f).toBeLessThan(12);
+      // Every picture is in the file.
+      const n = sizes.readUInt32BE(8);
+      expect(Array.from({ length: n }, (_, i) => sizes.readUInt32BE(12 + 4 * i)).reduce((a, b) => a + b, 0), f).toBe(top[2]!.body.length);
+    }
+  });
+});
+
+describe('where a clip goes', () => {
+  const sizes = workspaceDefaults.clips.widthsPx.map((w) => ({ width: w, height: Math.round(w * 0.625) + 60 })), at = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
+  const apart = (a: Box, b: Box): boolean => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  const check = (button: Box, model: Box | null, room: { width: number; height: number }, tools = button) => {
+    const to = placeClip(button, tools, model, sizes, room);
+    if (!to) return null;
+    const own = at(to.left, to.top, sizes[to.size]!.width, sizes[to.size]!.height);
+    expect(apart(own, tools)).toBe(true);
+    if (model) expect(apart(own, model)).toBe(true);
+    expect(own.left >= 0 && own.top >= 0 && own.right <= room.width && own.bottom <= room.height).toBe(true);
+    return to;
+  };
+  it('is beside the button when there is room', () => expect(check(at(12, 100, 90, 60), at(600, 100, 400, 700), { width: 1440, height: 900 })).toEqual({ left: 112, top: 100, size: 0 }));
+  it('gets smaller where there is no room for it as it is', () => expect(check(at(12, 100, 90, 60), at(310, 20, 420, 460), { width: 760, height: 500 }, at(8, 8, 98, 480))).toEqual({ left: 116, top: 100, size: 2 }));
+  it('stays inside at the lower edge', () => expect(check(at(12, 840, 90, 50), null, { width: 1440, height: 900 })!.top).toBeLessThan(840));
+  it('is over the panel on a phone, with the model above and the button between', () => expect(check(at(80, 380, 66, 48), at(60, 60, 250, 300), { width: 375, height: 812 })!.top).toBeGreaterThan(420));
+  it('does not come where it would cover the model anyway', () => expect(placeClip(at(12, 100, 90, 60), at(12, 100, 90, 60), at(0, 0, 700, 500), sizes, { width: 700, height: 500 })).toBeNull());
+});
