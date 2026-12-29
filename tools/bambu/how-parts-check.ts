@@ -1,13 +1,14 @@
 /**
  * How each part prints (W-83 c), read from the G-code that the installed Bambu Studio writes: layers that follow the shape, filling that is denser where a part is weak, and the
- * order of the objects on a plate. Takes a plain turned shape of its own: a foot with a flat top, a thin neck, a ball and a peg. Nothing is sent to a printer; the slicer gets a
+ * order of the objects on a plate, each by itself and all of it on one plate, and what two parts with different layers take. Takes a plain turned shape of its own: a foot with a flat top, a thin neck, a ball and a peg. Nothing is sent to a printer; the slicer gets a
  * settings folder of its own.
  *
- *   node --import tsx tools/bambu/how-parts-check.ts [--only layers,filling,order] [--out folder] [--keep]
+ *   node --import tsx tools/bambu/how-parts-check.ts [--only layers,filling,order,together,pairs] [--out folder] [--keep]
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
@@ -16,7 +17,7 @@ import { LINE_KINDS, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import { readGcode } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
-const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), out = resolve(arg('--out', 'tools/bambu/out/how-parts')), only = arg('--only', 'layers,filling,order').split(',');
+const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), out = resolve(arg('--out', 'tools/bambu/out/how-parts')), only = arg('--only', 'layers,filling,order,together,pairs').split(',');
 
 /** Turned about the vertical: radius and height by turns, from the foot up. */
 function turned(rows: readonly (readonly [number, number])[], n = 64): { positions: number[]; indices: number[] } {
@@ -31,10 +32,10 @@ const lamp = (): ReturnType<typeof turned> => turned([[20, 0], [20, 15], [4, 15]
 const pillar = (r: number, h: number): ReturnType<typeof turned> => turned([[r, 0], [r, h]]);
 
 const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
-type Print = Pick<FigureInput, 'own' | 'byColour' | 'printerId'> & { parts: FigurePart[] };
-function slice(name: string, { parts, printerId, ...way }: Print): { plates: SlicedPlate[]; said: string; about: string } {
+type Print = Pick<FigureInput, 'own' | 'inTurn' | 'byColour' | 'printerId'> & { parts: FigurePart[] };
+function slice(name: string, { parts, printerId, ...way }: Print): { plates: SlicedPlate[]; said: string; about: string; lists: number[][] } {
   const r = buildFigureProject({ title: 'check', catalog, presets, printerId, filaments, parts, estimate: true, ...way });
-  if (!r.ok) return { plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '' };
+  if (!r.ok) return { plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [] };
   const dir = join(out, name.replace(/\W+/g, '-'));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'data'), { recursive: true });
@@ -44,7 +45,8 @@ function slice(name: string, { parts, printerId, ...way }: Print): { plates: Sli
   for (let k = 1; existsSync(join(dir, `plate_${k}.gcode`)); k++) plates.push(readGcode(join(dir, `plate_${k}.gcode`)));
   if (!args.includes('--keep')) rmSync(dir, { recursive: true, force: true });
   const sum = (of: (e: NonNullable<typeof r.estimate>[number]) => number): number => r.estimate!.reduce((n, e) => n + of(e), 0);
-  return { plates, said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
+  const lists = strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number));
+  return { plates, lists, said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
 }
 const facts = (plates: readonly SlicedPlate[]): string => `${plates.reduce((n, p) => n + p.seconds / 60, 0).toFixed(0)} min, ${plates.reduce((n, p) => n + p.slicerGrams, 0).toFixed(1)} g`;
 /** Thinnest and thickest layer between two heights. */
@@ -88,5 +90,67 @@ if (only.includes('order')) {
     // Each object starts at the plate again.
     const tops: number[] = []; for (const p of plates) { let last = Infinity; for (const l of p.layers) { if (l.z < last) tops.push(l.z); else tops[tops.length - 1] = l.z; last = l.z; } }
     console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}), ${plates.length} plate, up to ${tops.map((t) => t.toFixed(1)).join(', then ')} mm` : 'no layers'}; ${said}`);
+  }
+}
+/** A round shape of 24 mm: straight for 8 mm and then half a ball, 20 mm high. */
+const cap = (): ReturnType<typeof turned> => turned([[12, 0], [12, 8], ...Array.from({ length: 23 }, (_, i): [number, number] => { const a = ((i + 1) * Math.PI) / 48; return [12 * Math.cos(a), 8 + 12 * Math.sin(a)]; }), [0.8, 20]]);
+if (only.includes('together')) {
+  // All of it on one plate: a part with layers that change, one with both layers and filling that change (Strong), and one with a filling between two heights and walls of its own; in an order of one's own, one after another.
+  const parts: FigurePart[] = [
+    { name: 'Variable', filament: 1, support: false, ...cap(), own: { follow_layers: '1', print_turn: '2' } },
+    { name: 'Both', filament: 2, support: false, ...turned([[14, 0], [14, 8], [3.5, 8], [3.5, 14], ...Array.from({ length: 13 }, (_, i): [number, number] => { const a = (i * Math.PI) / 26; return [8 * Math.cos(a), 14 + 8 * Math.sin(a)]; }), [0.8, 22]]), own: { follow_layers: '1', fill_places: 'strong', print_turn: '1' } },
+    { name: 'Between', filament: 3, support: false, ...pillar(10, 18), own: { fill_range: '6-12:60%', wall_loops: '4', print_turn: '3' } },
+  ];
+  const { plates, said, about, lists } = slice('together', { printerId: 'N2S', byColour: true, parts }), p = plates[0];
+  console.log(`All on one plate, one after another: ${plates.length} plate, ${p ? `${facts(plates)} (estimate ${about})` : 'no layers'}; ${said}`);
+  if (p) {
+    const objects: { filament: number; layers: { z: number; h: number; from: number; to: number }[] }[] = [];
+    let last = Infinity;
+    for (const l of p.layers) {
+      if (l.z < last) { objects.push({ filament: p.filament[l.from]! + 1, layers: [] }); last = 0; }
+      objects.at(-1)!.layers.push({ z: l.z, h: l.z - last, from: l.from, to: l.to });
+      last = l.z;
+    }
+    console.log(`  order: ${objects.map((o) => `${parts[o.filament - 1]?.name} (up to ${o.layers.at(-1)!.z.toFixed(2)} mm, ${o.layers.length} layers)`).join(', then ')}`);
+    const isWall = (k: number): boolean => ['outer-wall', 'inner-wall', 'overhang'].includes(LINE_KINDS[k]!);
+    for (const o of objects) {
+      const name = parts[o.filament - 1]?.name ?? '?', range = (a: number, b: number) => o.layers.filter((l) => l.z > a && l.z <= b);
+      const hs = o.layers.slice(1).map((l) => l.h);
+      console.log(`  ${name}: layers ${Math.min(...hs).toFixed(3)} to ${Math.max(...hs).toFixed(3)} mm`);
+      const own = lists.find((l) => Math.abs(l.at(-2)! - Math.max(...parts[o.filament - 1]!.positions.filter((_, i) => i % 3 === 2))) < 1e-3);
+      if (own) {
+        // The list in the file: height, thickness, height, thickness. Both ends of a layer are looked at, as the slicer goes by its middle.
+        const list = own, want = (z: number): number => { let v = list[1]!; for (let i = 0; i + 3 < list.length; i += 2) if (z >= list[i]! && z <= list[i + 2]!) { const d = list[i + 2]! - list[i]!; v = d > 0 ? list[i + 1]! + ((z - list[i]!) / d) * (list[i + 3]! - list[i + 1]!) : list[i + 3]!; } return v; };
+        const off = o.layers.slice(1, -1).map((l) => Math.abs(l.h - want(l.z - l.h / 2)));
+        console.log(`    against the list in the file: at most ${Math.max(...off).toFixed(3)} mm off, ${(off.reduce((n, v) => n + v, 0) / off.length).toFixed(3)} mm on average; ${[[0.3, 6], [9, 12], [14, 16], [18, 22]].map(([a, b]) => `${a} to ${b} mm: ${Math.min(...range(a!, b!).map((l) => l.h)).toFixed(2)} to ${Math.max(...range(a!, b!).map((l) => l.h)).toFixed(2)}`).join(', ')}`);
+      }
+      // Walls: how many lines a ray from the middle of the part to the right crosses. Filling: the share of the room inside the walls that its lines cover.
+      const outer: number[] = []; for (const l of o.layers) for (let i = l.from; i < l.to; i++) if (LINE_KINDS[p.kind[i]!] === 'outer-wall') outer.push(i);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const i of outer) for (const e of [0, 2]) { const x = p.xy[4 * i + e]!, y = p.xy[4 * i + e + 1]!; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 + 0.0137;
+      const look = (a: number, b: number): string => {
+        const walls = new Set<number>(), shares: number[] = [];
+        for (const l of range(a, b)) {
+          const at: number[] = []; let inner = Infinity, mm2 = 0;
+          for (let i = l.from; i < l.to; i++) {
+            const [xa, ya, xb, yb] = [p.xy[4 * i]!, p.xy[4 * i + 1]!, p.xy[4 * i + 2]!, p.xy[4 * i + 3]!], w = p.width[i]! / 1000;
+            if (isWall(p.kind[i]!)) { inner = Math.min(inner, Math.hypot(xa - cx, ya - cy) - w / 2); if (ya > cy !== yb > cy) { const x = xa + ((cy - ya) / (yb - ya)) * (xb - xa); if (x > cx) at.push(x); } }
+            if (p.kind[i] === FILL) mm2 += w * Math.hypot(xb - xa, yb - ya);
+          }
+          walls.add(at.length); if (mm2 && inner > 0 && inner < Infinity) shares.push(mm2 / (Math.PI * inner * inner));
+        }
+        return `${a} to ${b} mm: ${[...walls].sort().join(' or ')} walls, ${shares.length ? `${((100 * shares.reduce((n, v) => n + v, 0)) / shares.length).toFixed(0)} % full in ${shares.length} of ${range(a, b).length} layers` : 'no filling'}`;
+      };
+      console.log(`    ${(name === 'Variable' ? [[2, 7], [10, 14]] : name === 'Both' ? [[1.5, 4], [4.6, 6.8], [9, 13.5]] : [[2, 5.5], [6.5, 11.5], [12.5, 16]]).map(([a, b]) => look(a!, b!)).join('; ')}`);
+    }
+  }
+}
+if (only.includes('pairs')) {
+  // Two of the same shape and filament, layer by layer: with the same layers, and with different ones.
+  console.log('Two parts that print together, layer by layer:');
+  const pair = (a: FigurePart['own'], b: FigurePart['own']): FigurePart[] => [a, b].map((own, i) => ({ name: `Cap ${i + 1}`, filament: 1, support: false, ...cap(), ...(own && { own }) })), V = (f: string) => ({ follow_layers: '1', follow_fine: f });
+  for (const [name, a, b] of [['both even', undefined, undefined], ['both in the middle', V('50'), V('50')], ['both fastest', V('100'), V('100')], ['one fastest, one in the middle', V('100'), V('50')], ['one finest, one in the middle', V('0'), V('50')], ['both finest', V('0'), V('0')], ['one in the middle, one even', V('50'), undefined]] as const) {
+    const { plates, said, about } = slice(`pairs ${name}`, { printerId: 'N2S', parts: pair(a, b) });
+    console.log(`  ${name}: ${plates[0] ? `${facts(plates)} (estimate ${about}), ${plates[0].layers.length} layers` : 'no layers'}; ${said}`);
   }
 }
