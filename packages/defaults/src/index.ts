@@ -83,6 +83,12 @@ export const splitterDefaults = {
   /** Pointing at a row of the plan this long lights its part up on the model, ms. */
   lightAfterMs: 120,
   /**
+   * The same split at another size (`newSize.ts`). `slackMm`: how far a side of a part may be from where it would be at the new size, as plugs and gaps keep
+   * their mm (the deepest plug is 4 mm). `farShare`: a place of a part is found again within this much of the part. `usPerTriangle`: how long a cut takes for each triangle, to say
+   * how long all will take (measured on a busy computer; a rough number).
+   */
+  newSize: { slackMm: 6, farShare: 0.02, usPerTriangle: 40 },
+  /**
    * Go over the parts: corrections to a plan before it is cut. `settle`: after a stroke the edge goes to the groove or colour line beside it (`SettleSizes`). The brush and the slider for the edge, mm. A bit is named as one that seems to belong
    * to the part beside it from `leastMm2` on, up to `mostShare` of what it lies on, with `besideShare` of its border against that part. `thinMm`: a part
    * nowhere wider than three lines of a 0.4 mm nozzle is said to be thin (NOT TESTED in print). `line`: a line drawn for an edge (`LineSizes`).
@@ -286,8 +292,8 @@ export const splitterDefaults = {
    * and `fewerMm2` of the marks off. It is looked closer around the `closer` best ways. NOT TESTED in print.
    */
   layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
-  /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down, never upside down (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
-  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, hollowDown: 0.4, over: 0.1, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35 },
+  /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down; upside down only on a flat side, such as a top that was cut off, where it needs no support at all and stands firmly (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
+  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, hollowDown: 0.4, over: 0.1, noneMm3: 1, noneMm2: 1, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35, /** Seen from there it fills at most so much of its outline: five hand-cut bands and gloves 0.20 to 0.51, a bowl that was pressed flat 0.79. */ bandOpen: 0.62 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
