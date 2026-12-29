@@ -17,6 +17,6 @@ A split saved with cleanup 27 or earlier keeps its own numbers (`pullFlat24`) an
 
 ### Flat back of cleanup 28
 
-New tests with made-up bodies: a ball with a wavy hairline, an ear and a thin neck (one plane, seam unmoved, walls measured); a grid with an empty line and the socket of an eye (no dent; the earlier numbers leave one of more than 1 mm); a seam with teeth (from half a millimetre in, the taper is the same within 0.05 mm as without them; the earlier numbers leave more than 0.15 mm); loose pegs beside parts in seats, and on a face that leans from the way off. TESTS_RUN
+New tests with made-up bodies: a ball with a wavy hairline, an ear and a thin neck (one plane, seam unmoved, walls measured); a grid with an empty line and the socket of an eye (no dent; the earlier numbers leave one of more than 1 mm); a seam with teeth (from half a millimetre in, the taper is the same within 0.05 mm as without them; the earlier numbers leave more than 0.15 mm); loose pegs beside parts in seats, and on a face that leans from the way off. All of pull (44), pegs and recipe (76) and worker.pull (9) passed after merging main.
 
 On real figures the sheets of the earlier numbers are the same to the last bit as before this change. Not sliced and not printed.
