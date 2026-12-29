@@ -1,11 +1,13 @@
 /** "Your test: 0.18 mm" beside the usual gap of a connector (W-70b). It is only offered: nothing changes until it is pressed, and the usual one is one press back. */
+import { useShallow } from 'zustand/react/shallow';
 import { Ruler } from 'lucide-react';
 import { usePrinting } from '../printing/printing';
 import type { Fit, FitKind } from '../printing/fitResults';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { FIT_NAMES, fitWords, openFitTest, productName, sayFilament, useFitFor, useFitForAll, useFitNow } from './fitTest';
-import { setPlanGaps } from './model';
+import { testedGap } from '../state/joinLists';
+import { lyingJoint, planJoin, setPlanGaps, useModel } from './model';
 import type { JoinKind } from './recipe';
 import './fitTest.css';
 
@@ -33,8 +35,9 @@ function Which({ fit, other }: { fit: Fit | null; other: Fit | null }) {
 }
 
 /** `value`: the gap now, `usual`: the one it starts with. `onChoose`: the gap of the test, or null for the usual one. */
-export function TestGap({ kind, value, usual, disabled, onChoose }: { kind: FitKind; value: number; usual: number; disabled: boolean; onChoose: (gapMm: number | null) => void }) {
-  const L = useLengths(), { fit, other } = useFitFor(kind), gap = fit?.gaps[kind], is = (v: number): boolean => Math.abs(value - v) < 0.0005;
+export function TestGap({ of, kind, value, usual, disabled, onChoose }: { of?: string | number; kind: FitKind; value: number; usual: number; disabled: boolean; onChoose: (gapMm: number | null) => void }) {
+  const lying = useModel((s) => lyingJoint(s, of));
+  const L = useLengths(), { fit, other } = useFitFor(kind, lying), gap = fit ? testedGap(fit.gaps, kind, lying) : undefined, is = (v: number): boolean => Math.abs(value - v) < 0.0005;
   return (
     <div className="test-gap" data-testid="test-gap">
       {gap !== undefined && <Two usual={` ${L.num(usual, 2)}`} test={`: ${L.len(gap, 2)}`} yours={is(gap) ? true : is(usual) ? false : null} disabled={disabled} onChoose={(yours) => onChoose(yours ? gap : null)} />}
@@ -45,14 +48,29 @@ export function TestGap({ kind, value, usual, disabled, onChoose }: { kind: FitK
 
 /** The same for all connectors of a plan at once, each with the gap of its kind. */
 export function PlanGaps({ on, usual, kinds, disabled }: { on: boolean; usual: number; kinds: readonly JoinKind[]; disabled: boolean }) {
-  const L = useLengths(), { fit, other } = useFitForAll(), has = fit ? (['peg', 'pin', 'taper'] as const).filter((k) => kinds.includes(k) && fit.gaps[k] !== undefined) : [];
+  const L = useLengths(), { fit, other } = useFitForAll();
+  const active = useModel(useShallow((s) => {
+    const keys = new Set<string>();
+    s.plan?.items.forEach((item, i) => {
+      if (item.on && !item.locked) keys.add(planJoin(item, s.pegs.all) + (lyingJoint(s, i) ? '-side' : ''));
+    });
+    return keys;
+  }));
+  const has = (['peg', 'pin', 'taper'] as const).flatMap((k) => {
+    if (!fit || !kinds.includes(k)) return [];
+    const standing = fit.gaps[k], side = fit.gaps.lying?.[k];
+    return [
+      ...(standing !== undefined && (active.has(k) || (side === undefined && active.has(k + '-side'))) ? [{ name: FIT_NAMES[k], gap: standing }] : []),
+      ...(side !== undefined && active.has(k + '-side') ? [{ name: FIT_NAMES[k] + ' on its side', gap: side }] : []),
+    ];
+  });
   if (!kinds.some((k) => k !== 'none')) return null;
   return (
     <div className="test-gap" data-testid="plan-gaps">
       {fit && has.length > 0 && (
         <>
-          <span className="field-label">Gap of the connectors <HelpMark name="Which gaps are those?">{has.map((k) => `${FIT_NAMES[k]}: ${L.len(fit.gaps[k]!, 2)}`).join('. ')}. The others keep the usual gap. Each part can have its own, under its connector.</HelpMark></span>
-          <Two usual={` ${L.num(usual, 2)}`} test={has.length === 1 || new Set(has.map((k) => fit.gaps[k])).size === 1 ? `: ${L.len(fit.gaps[has[0]!]!, 2)}` : ''} yours={on} disabled={disabled} onChoose={(yours) => setPlanGaps(yours ? fit.gaps : null)} />
+          <span className="field-label">Gap of the connectors <HelpMark name="Which gaps are those?">{has.map(({ name, gap }) => `${name}: ${L.len(gap, 2)}`).join('. ')}. The others keep the usual gap. Each part can have its own, under its connector.</HelpMark></span>
+          <Two usual={` ${L.num(usual, 2)}`} test={new Set(has.map((v) => v.gap)).size === 1 ? `: ${L.len(has[0]!.gap, 2)}` : ''} yours={on} disabled={disabled} onChoose={(yours) => setPlanGaps(yours ? fit.gaps : null)} />
         </>
       )}
       <Which fit={has.length ? fit : null} other={has.length ? null : fit ?? other} />

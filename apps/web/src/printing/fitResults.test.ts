@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFits, testedGap } from '../state/joinLists';
 import { fitFor, fitList, fitOf, FITS_KEY, keepFit, useFits } from './fitResults';
 
 const box = new Map<string, string>(), A1 = { printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10' };
@@ -14,6 +15,25 @@ const all = () => useFits.getState().all;
 
 describe('which test is offered for a connector', () => {
   const now = { printerId: 'N2S', nozzleMm: 0.4, productIds: ['GFA10'] };
+  it('reads standing-only version 1, saves both rows and validates lying-only results', () => {
+    const file = { format: 'charm-studio-fit-tests', version: 1, tests: [{ ...A1, gaps: { pin: 0.12 }, at: 1 }], removed: [] };
+    const old = fitOf(readFits(file)!, A1)!.gaps;
+    expect(testedGap(old, 'pin', true)).toBe(0.12);
+    keepFit(A1, { ...old, lying: { pin: 0.24, peg: 0.25 } });
+    const saved = JSON.parse(box.get(FITS_KEY)!);
+    expect(saved.version).toBe(2);
+    const loaded = readFits(saved)!, gaps = fitOf(loaded, A1)!.gaps;
+    expect(testedGap(gaps, 'pin', false)).toBe(0.12);
+    expect(testedGap(gaps, 'pin', true)).toBe(0.24);
+    expect(fitFor(loaded, now, 'peg').fit).toBeNull();
+    expect(fitFor(loaded, now, 'peg', true).fit?.gaps.lying?.peg).toBe(0.25);
+    saved.tests[0].gaps.lying.pin = -1;
+    expect(readFits(saved)).toBeNull();
+    keepFit(A1, { lying: { peg: 0.2 } });
+    expect(fitOf(all(), A1)?.gaps).toEqual({ lying: { peg: 0.2 } });
+    keepFit(A1, {});
+    expect(fitOf(all(), A1)).toBeNull();
+  });
   it('only the one of the same printer, nozzle and filament; of another there is only a word', () => {
     keepFit(A1, { peg: 0.18 });
     expect(fitFor(all(), now, 'peg').fit?.gaps.peg).toBe(0.18);

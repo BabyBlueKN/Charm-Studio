@@ -123,8 +123,8 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         <div className="plan-joint" data-testid="plan-joint">
           <ConnectorPictures value={joinKnown(item) ? planJoin(item, all) : null} disabled={held} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
           {!flatCut(item) && (item.connector !== 'auto' ? <button type="button" className="link-btn" disabled={held} data-testid="plan-kind-auto" onClick={() => setPlanItem(i, { connector: 'auto', tune: {} })}>Pick it for me</button> : !joinKnown(item) && <p className="hint" data-testid="plan-kind-picked">Picked for you, or choose one.</p>)}
-          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
-            : planJoin(item, all) === 'peg' && <TestGap kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
+          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap of={i} kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
+            : planJoin(item, all) === 'peg' && <TestGap of={i} kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
           {seamOf(item) && (
             <details className="more-options">
               <summary data-testid="plan-more">More options</summary>

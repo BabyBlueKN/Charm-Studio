@@ -7,7 +7,7 @@
  */
 import { create } from 'zustand';
 import { later } from '@charm-studio/persistence';
-import { fitKey, fitsFile, isEmptyFit, joinFits, readFits, type Fit, type FitGaps, type FitKind, type Fits } from '../state/joinLists';
+import { testedGap, fitKey, fitsFile, isEmptyFit, joinFits, readFits, type Fit, type FitGaps, type FitKind, type Fits } from '../state/joinLists';
 
 export type { Fit, FitGaps, FitKind };
 export const FITS_KEY = 'charm-studio:fit-tests';
@@ -65,8 +65,8 @@ export const fitOf = (all: Fits, on: FitOn): Fit | null => { const f = all.get(f
  * the filament is not known there is no `fit`: `other` is then the newest of this printer and nozzle, and the page asks whether it is that
  * filament. A design in several filaments gets the newest test that is for one of them, by name.
  */
-export function fitFor(all: Fits, on: { printerId: string | null; nozzleMm: number; productIds: readonly string[] | null }, kind?: FitKind): { fit: Fit | null; other: Fit | null } {
-  const has = fitList(all).filter((f) => !kind || f.gaps[kind] !== undefined), here = has.filter((f) => f.printerId === on.printerId && f.nozzleMm === on.nozzleMm);
+export function fitFor(all: Fits, on: { printerId: string | null; nozzleMm: number; productIds: readonly string[] | null }, kind?: FitKind, lying = false): { fit: Fit | null; other: Fit | null } {
+  const has = fitList(all).filter((f) => !kind || testedGap(f.gaps, kind, lying) !== undefined), here = has.filter((f) => f.printerId === on.printerId && f.nozzleMm === on.nozzleMm);
   const fit = here.find((f) => on.productIds?.includes(f.productId)) ?? null;
   return { fit, other: fit ? null : here[0] ?? has[0] ?? null };
 }
