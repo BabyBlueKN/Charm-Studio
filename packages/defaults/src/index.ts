@@ -580,6 +580,15 @@ export const splitterDefaults = {
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
   },
   /**
+   * The hidden face behind the seam of a part that comes straight off (cleanup 24; owner, 2026-12-28: "taper in a little and then cut flat",
+   * "starting from the edge to make sure no edge is uneven"). `rise`: how steep the taper goes into the part, rise over run; the flat face
+   * leans no more than `mostLeanDeg` with the seam and lies up to `beyondMm` past it. Only a joint of `leastMm2` that becomes flat over
+   * `leastFlat` of itself gets one. The part stays `wallMm` thick beside it, no flat face is made where more than `mostThin` of it would end at that wall, and nearer to the seam than that allows `wedge` times as thick
+   * as it is far from there. No peg is built on such a cut (owner, 2026-12-28: "flat with no connector or separate peg"), so that it can lie on
+   * its face; of ways about as clean, up to `worth` of the skin of the part, the one with the most flat is taken. Tried on models, NOT TESTED in print.
+   */
+  pullFlat: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
+  /**
    * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
    * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm
    * a side pressed in well, so small parts keep what they had). `rimMm` and `bowlMm`: chosen by the owner after one test print on an A1, one
@@ -589,6 +598,11 @@ export const splitterDefaults = {
   jointRoom: {
     bandMm: 1.2, rampMm: 1.2, ledgeMm: 0.2, slope: 0.5, rimMm: 0.15, bentLeast: 0.02, bentFull: 0.15, flatMm: 0.2, bowlMm: 0.25, leastAcrossMm: 6, largeMm: 25, wallMm: 0.8,
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
+    /**
+     * A joint with a taper and then a flat face (cleanup 24): the room is on the taper, and the two flat faces lie nearly on each other, for a tighter
+     * fit (owner, 2026-12-28: "the taper can be slightly smaller to accommodate any differences"). NOT TESTED in print.
+     */
+    flatBack: { flatMm: 0.1, bowlMm: 0.1, taperMm: 0.2 },
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,
     /**
@@ -2178,3 +2192,6 @@ export const learnedLineDefaults = {
   width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
   smooth: { min: 0, max: 100, step: 5 },
 } as const;
+
+/** Size and resolution of the synthetic ball for plan replay tests. */
+export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;
