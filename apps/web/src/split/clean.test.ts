@@ -16,6 +16,8 @@ describe('words for a clean split', () => {
     expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140 })).toBe('About 1.4 cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · Taper · stands on it with no support');
     // What was not chosen and came along is said too, after that.
     expect(connectorLine({ ...plug, supportMm3: 0, cameMm2: 230 })).toBe('A piece that hung on by it alone came off with it (about 2.3 cm² of it shows) · Taper · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, leftShare: 0.14 })).toBe('About 14 % of what you see of it stayed on the other part, in its colour, because it would come loose on its own. Touch up the colour there · Taper · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: 0, behindMm3: 17 })).toBe('The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · Taper · stands on it with no support');
     expect(connectorLine({ ...plug, supportMm3: 0, tookMm2: 230 })).toBe('What goes round it came off with it, such as a band or a ribbon (about 2.3 cm²). You can split it off afterwards · Taper · stands on it with no support');
     expect(connectorLine({ ...plug, supportMm3: 0, leftMm2: 140, tookMm2: 230 })).toMatch(/^About 1\.4 cm².* · What goes round it.* · Taper · stands/);
     expect(connectorLine(bars)).toBe('Raised bars · needs about 0.02 cm³ of support');

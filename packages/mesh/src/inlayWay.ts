@@ -58,7 +58,7 @@ export interface OutSizes {
    * behind the lips, where it is not seen from in front. At least this share of its opening has to come out with it. `ownInWay`:
    * what stands in front of some of it stays on the body though it was chosen itself, such as a lip with a hollow behind it. Missing: as any other thing.
    */
-  pocket?: { openShare: number; ownInWay?: boolean };
+  pocket?: { openShare: number; ownInWay?: boolean; /** Before that is given up on, the hollow behind such a lip is filled, and both come out as one piece (`InlaySizes.behind`): all that is seen of it, and `pastMm` beyond its edge. */ behind?: { pastMm: number }; /** As `InlaySizes.leastWall`. */ leastWall?: { mm: number; highMm: number; layerMm: number } };
 }
 export interface FreeWay {
   /** The way out. */
@@ -95,6 +95,8 @@ interface Seen {
   tiltDeg: number;
   /** The two ways across, and how far the thing reaches along the way out, lowest and highest. */
   a: Vec3; b: Vec3; from: number; to: number;
+  /** Of a lip that comes out with what lies behind it (`behind`): what is seen of it. */
+  front: [number, number][][];
   /** Seen along the way out: all of it, what something hangs over, and what the skin right beside it hides, as triangles. */
   whole: [number, number][][]; under: [number, number][][]; beside: [number, number][][];
   /** The places it was looked at from, by the triangle each lies on (its number in `area`). */
@@ -237,7 +239,7 @@ function seenAlong(mesh: TriMesh, chosen: Uint8Array, sizes: OutSizes, straightO
     tree.ray([c * a[0] + d * b[0] + high * way[0], c * a[1] + d * b[1] + high * way[1], c * a[2] + d * b[2] + high * way[2]], [-way[0], -way[1], -way[2]], (o, s) => { if (s < near) { near = s; own = !!chosen[some[o]!]; } }, high - from + 1);
     return own;
   };
-  const whole: [number, number][][] = [], under: [number, number][][] = [], beside: [number, number][][] = [], looks: { i: number; at: [number, number] }[] = [];
+  const whole: [number, number][][] = [], front: [number, number][][] = [], under: [number, number][][] = [], beside: [number, number][][] = [], looks: { i: number; at: [number, number] }[] = [];
   which.forEach((t, i) => {
     const q = [corner(t, 0), corner(t, 1), corner(t, 2)] as const, most = Math.max(...q.map((c, k) => Math.hypot(c[0] - q[(k + 1) % 3]![0], c[1] - q[(k + 1) % 3]![1], c[2] - q[(k + 1) % 3]![2])));
     const along = Math.max(1, Math.min(MOST_ALONG, Math.ceil(most / sizes.spaceMm))), places: Vec3[] = [], off: number[] = [], index = (j: number, k: number): number => (j * (2 * along + 3 - j)) / 2 + k;
@@ -258,8 +260,11 @@ function seenAlong(mesh: TriMesh, chosen: Uint8Array, sizes: OutSizes, straightO
     if (all3) whole.push(all3);
     const small = (c: number, d: number, e: number): void => {
       const furthest = Math.max(off[c]!, off[d]!, off[e]!);
-      if (!furthest) return;
+      if (!furthest && !sizes.pocket?.behind) return;
       const r = flat([places[c]!, places[d]!, places[e]!]);
+      // What is seen of a lip comes out up to its very edge, also where a wall behind it goes on under the skin beside it.
+      if (r && sizes.pocket?.behind && dot(up[i]!, way) > 0 && ownFirst((r[0]![0] + r[1]![0] + r[2]![0]) / 3, (r[0]![1] + r[1]![1] + r[2]![1]) / 3)) front.push(r);
+      if (!furthest) return;
       if (r) (furthest > sizes.nearMm ? under : beside).push(r);
     };
     for (let j = 0; j < along; j++) for (let k = 0; k < along - j; k++) {
@@ -272,18 +277,20 @@ function seenAlong(mesh: TriMesh, chosen: Uint8Array, sizes: OutSizes, straightO
     tree.ray([c * a[0] + d * b[0] + (to + 1) * way[0], c * a[1] + d * b[1] + (to + 1) * way[1], c * a[2] + d * b[2] + (to + 1) * way[2]], [-way[0], -way[1], -way[2]], (o, s) => { if (chosen[some[o]!] && s < near) near = s; }, to - from + 2);
     return near < Infinity ? to + 1 - near : null;
   };
-  return { way, tiltDeg, a, b, from, to, whole, under, beside, looks, area, all, openMm2: facing, skinAt };
+  return { way, tiltDeg, a, b, from, to, whole, front, under, beside, looks, area, all, openMm2: facing, skinAt };
 }
 
 /** The outline of a thing seen along its way out, `clearMm` clear of what hangs over it. Null when nothing is left of it, or too little. */
-function outlineOf(engine: Engine, { way, tiltDeg, a, b, whole, under, beside, looks, area, all, openMm2, skinAt }: Seen, clearMm: number, sizes: OutSizes): FreeWay | null {
+function outlineOf(engine: Engine, { way, tiltDeg, a, b, whole, front, under, beside, looks, area, all, openMm2, skinAt }: Seen, clearMm: number, sizes: OutSizes): FreeWay | null {
   const sections: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (sections.push(c), c);
   try {
     // What it covers, less what something hangs over and the room around that; less what the skin beside it hides, where that is
     // no hairline: one narrower than the places are apart is closed again.
     const covered = keep(new engine.CrossSection(whole)), clear = under.length ? keep(covered.subtract(keep(keep(new engine.CrossSection(under)).offset(clearMm, 'Round', 2, ROUND)))) : covered;
     const open = beside.length ? keep(clear.subtract(keep(new engine.CrossSection(beside)))) : clear;
-    const free = beside.length ? keep(keep(keep(open.offset(sizes.spaceMm, 'Round', 2, ROUND)).offset(-sizes.spaceMm, 'Round', 2, ROUND)).intersect(clear)) : clear;
+    const bare = beside.length ? keep(keep(keep(open.offset(sizes.spaceMm, 'Round', 2, ROUND)).offset(-sizes.spaceMm, 'Round', 2, ROUND)).intersect(clear)) : clear;
+    // A lip that comes along comes whole: its edge is seldom even, and a thread of it would stay on the body.
+    const free = front.length ? keep(keep(keep(bare.add(keep(new engine.CrossSection(front)))).offset((sizes.pocket?.behind?.pastMm ?? 0) + sizes.spaceMm, 'Round', 2, ROUND)).offset(-sizes.spaceMm, 'Round', 2, ROUND)) : bare;
     // Without what is too narrow to be a part of it; then its largest piece, by its outer edge.
     const pieces = keep(keep(free.offset(-sizes.thinMm / 2, 'Round', 2, ROUND)).offset(sizes.thinMm / 2, 'Round', 2, ROUND)).decompose().map(keep).sort((c, d) => d.area() - c.area());
     if (!pieces.length) return null;
@@ -338,11 +345,14 @@ function outlineOf(engine: Engine, { way, tiltDeg, a, b, whole, under, beside, l
   }
 }
 
+/** A cut along the way it comes out. `leftShare`: of what is seen of a pocket from in front, the share that stays on the body in its colour. */
+export type AlongCut = InlayCut & { leftMm2: number; tiltDeg: number; leftShare?: number };
+
 /**
  * Cuts what is chosen out as an inlay along the way it comes out by (`freeWay`), with what stays on the body left out. Throws when
  * there is no such way, when the body has no room behind it along that way, or when a part would fail its checks: then nothing is cut.
  */
-export function cutInlayAlong(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes): InlayCut & { leftMm2: number; tiltDeg: number } {
+export function cutInlayAlong(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes): AlongCut {
   let last = new MeshError('bad-pick', 'What was chosen has something in front of it whichever way it would come out.');
   // A pocket straight out through its opening as well: leaned to where most of its walls come along, it can run into the jaw.
   for (const straight of ways.pocket ? [false, true] : [false]) {
@@ -363,11 +373,26 @@ export function cutInlayAlong(engine: Engine, mesh: TriMesh, chosen: Uint8Array,
   throw last;
 }
 
+/** How much of what was chosen is seen on a part along the way out, mm2 across that way: what lies behind something of the whole model is not. */
+function seenOn(mesh: TriMesh, { positions: p, indices: x, source }: TriMesh & { source: Int32Array | number[] }, own: ReadonlySet<number>, w: Vec3): number {
+  const tree = new TriTree(mesh.positions, mesh.indices);
+  let sum = 0;
+  for (let t = 0; t < source.length; t++) {
+    if (source[t]! < 0 || !own.has(source[t]!)) continue;
+    const [a, b, c] = [0, 1, 2].map((k): Vec3 => { const i = 3 * x[3 * t + k]!; return [p[i]!, p[i + 1]!, p[i + 2]!]; }) as [Vec3, Vec3, Vec3], n = dot(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]), w) / 2;
+    if (n <= 0) continue;
+    let hidden = false;
+    tree.ray([0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3 + 0.02 * w[k]!) as Vec3, w, () => { hidden = true; }, Infinity);
+    if (!hidden) sum += n;
+  }
+  return sum;
+}
+
 /** Cuts along one way and outline, and looks the two parts over. */
-function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes, found: FreeWay): InlayCut & { leftMm2: number; tiltDeg: number } {
+function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes, found: FreeWay): AlongCut {
   // As much of it may stay on the body as lies outside its outline, and no more than that by what any inlay may leave. Of a pocket any wall may stay
   // that lies behind another: what has to come out is what is seen in its opening, which is looked at below.
-  const cut = cutInlay(engine, mesh, chosen, { ...sizes, mostHigh: ways.mostHigh, mostLeft: ways.pocket ? 1 : found.leftMm2 / found.areaMm2 + sizes.mostAstray }, null, found), w = found.way;
+  const cut = cutInlay(engine, mesh, chosen, { ...sizes, mostHigh: ways.mostHigh, ...(ways.pocket?.behind && { behind: true }), ...(ways.pocket?.leastWall && { leastWall: ways.pocket.leastWall }), mostLeft: ways.pocket ? 1 : found.leftMm2 / found.areaMm2 + sizes.mostAstray }, null, found), w = found.way;
   if (cut.parts.length !== 2) throw new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
   const part = cut.parts.find((q) => q.chosen)!.mesh, body = cut.parts.find((q) => !q.chosen)!.mesh;
   // Skin that was not chosen comes with it along its rim only, where its outline was made smooth. Anywhere else, its hole came out through the body.
@@ -385,6 +410,10 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
     };
     if (dot(facing(part, (t) => part.source[t]! >= 0 && own.has(part.source[t]!)), w) < ways.pocket.openShare * Math.hypot(...facing(mesh, (t) => chosen[t] === 1))) throw new MeshError('cut-failed', 'Cut along the way it comes out, too much of what is seen of it would stay on the body.');
   }
+  // What the line itself divides belongs to both sides, and is not counted.
+  const whole = new Set(own);
+  if (mesh.source) for (let t = 0; t < chosen.length; t++) if (!chosen[t]) whole.delete(mesh.source[t]!);
+  const leftSeen = ways.pocket ? seenOn(mesh, body, whole, w) : null, partSeen = leftSeen === null ? 0 : seenOn(mesh, part, whole, w);
   const tree = new TriTree(p, Uint32Array.from(mine));
   let far = 0;
   for (let t = 0; t < part.source.length; t++) {
@@ -405,5 +434,5 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
     return heldIn(engine, solid(part), solid(body), [u, v, w], 2 * (top - low));
   });
   if (held) throw new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
-  return { ...cut, leftMm2: found.leftMm2, tiltDeg: found.tiltDeg };
+  return { ...cut, leftMm2: found.leftMm2, tiltDeg: found.tiltDeg, ...(leftSeen && { leftShare: leftSeen / (leftSeen + partSeen) }) };
 }

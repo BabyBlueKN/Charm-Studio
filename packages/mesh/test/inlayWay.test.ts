@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, wayOf, type Engine, type InlayCut, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { inMouth, inPocket, middleOf, modelOf, mouthHead, onLip, onRidge, onTooth, pickOn, pocketHead, type Whole } from './mouth';
 
 const D = splitterDefaults, before = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray: D.inlayAstray }, P = D.inlayPlug, W = D.inlayWay;
@@ -110,7 +110,9 @@ describe('an inlay cut along the way it comes out', () => {
       expect(cut.way[1]).toBeLessThan(-0.85);
       for (const p of cut.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
       expect(inTheWay(cut, cut.way)).toBeLessThan(0.01);
-      expect(findings([part, body], cut.way).filter((f) => f.kind !== 'thin')).toEqual([]);
+      // No wall of it is thinner than one line either.
+      expect(findings([part, body], cut.way)).toEqual([]);
+      expect(cut.leftShare ?? 0).toBeLessThan(D.pocketSaidShare);
       // Seen from in front the opening is full of it: next to none of the skin there stays on the head.
       const seen = (q: Whole, is: (f: number) => boolean): number => q.source.reduce((s, from, t) => {
         if (from < 0 || !is(from)) return s;
@@ -118,20 +120,52 @@ describe('an inlay cut along the way it comes out', () => {
         return c[2] < 20 ? s + Math.abs((b[0]! - a[0]!) * (e[1]! - a[1]!) - (e[0]! - a[0]!) * (b[1]! - a[1]!)) / 2 : s;
       }, 0), open = seen(m, on);
       expect(seen(part, on)).toBeGreaterThan(0.85 * open);
-      expect(skin(part, (f) => !on(f))).toBeLessThan(0.5);
-      expect(skin(part, on) + cut.leftMm2).toBeCloseTo(all, -1);
+      if (!('behind' in pocket.pocket)) expect(skin(part, (f) => !on(f))).toBeLessThan(0.5);
+      expect(skin(part, on)).toBeLessThan(all);
     }
   });
 
-  it('a lip in the colour of the mouth with a hollow behind it stays on the face, and the rest comes out', () => {
+  it('a lip in the colour of the mouth comes out in one piece with it, the hollow behind it filled, and looks the same from in front', () => {
     const m = modelOf(pocketHead(engine, 14, true)), mouth = pickOn(m, (c) => inPocket(c) || onRidge(c));
     expect(() => cutInlayAlong(engine, m, mouth, sizes, { ...W, ...D.inlayPocket[0]! })).toThrow(MeshError);
     const cut = cutInlayAlong(engine, m, mouth, sizes, { ...W, ...D.inlayPocket[1]! }), [part, body] = both(cut);
     for (const p of cut.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
     expect(inTheWay(cut, cut.way)).toBeLessThan(0.01);
+    expect(cut.behindMm3).toBeGreaterThan(10);
+    // Nothing too thin to print, nothing that runs into the head, nothing that catches; along its stepped rim there are teeth of a fraction of a mm2.
+    expect(findings([part, body], cut.way).filter((f) => f.kind !== 'ragged' || f.areaMm2 > 0.2)).toEqual([]);
+    // The lip went along, and next to nothing of its colour is seen on the head.
+    const lip = (f: number): boolean => onRidge(middleOf(m, f));
+    expect(skin(part, lip)).toBeGreaterThan(5 * skin(body, lip));
+    expect(cut.leftShare ?? 0).toBeLessThan(D.pocketSaidShare);
+    // Along the way out, what is met first lies where it lay before: on a grid over the opening, but for the seam round it.
+    const w = cut.way, a: Vec3 = [1, 0, 0], b: Vec3 = [w[1] * a[2] - w[2] * a[1], w[2] * a[0] - w[0] * a[2], w[0] * a[1] - w[1] * a[0]], far = 100;
+    const before = new TriTree(m.positions, m.indices), after = [part, body].map((q) => new TriTree(q.positions, q.indices)), mid = [0, 0, 0], own = [...mouth.keys()].filter((f) => mouth[f]);
+    for (const f of own) middleOf(m, f).forEach((v, k) => { mid[k]! += v / own.length; });
+    const first = (tree: TriTree, from: Vec3): number => { let near = Infinity; tree.ray(from, w.map((v) => -v) as Vec3, (_, s) => { near = Math.min(near, s); }); return near; };
+    const n = 65, whose: number[] = [], differs: number[] = [];
+    for (let i = 0; i < n * n; i++) {
+      const c = -8 + 0.25 * (i % n), d = -8 + 0.25 * Math.floor(i / n), from = [0, 1, 2].map((k) => mid[k]! + c * a[k]! + d * b[k]! + far * w[k]!) as Vec3, [onPart, onBody] = after.map((t) => first(t, from)) as [number, number];
+      whose.push(onPart < onBody ? 1 : 2);
+      if (Math.abs(first(before, from) - Math.min(onPart, onBody)) > 0.05) differs.push(i);
+    }
+    // Only in the seam itself, where the part and the head are both within 0.5 mm.
+    const seam = (i: number): boolean => new Set([-2, -1, 0, 1, 2].flatMap((x) => [-2, -1, 0, 1, 2].map((y) => whose[i + x + n * y]).filter(Boolean))).size === 2;
+    expect(differs.filter((i) => !seam(i)).length).toBeLessThanOrEqual(3);
+    expect(differs.length).toBeLessThan(0.06 * n * n);
+  });
+
+  it('where that hollow cannot be filled the lip stays on the face, and how much of what is seen stays there is told', () => {
+    const m = modelOf(pocketHead(engine, 14, true)), mouth = pickOn(m, (c) => inPocket(c) || onRidge(c));
+    const cut = cutInlayAlong(engine, m, mouth, sizes, { ...W, ...D.inlayPocket[2]! }), [part, body] = both(cut);
+    for (const p of cut.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+    expect(inTheWay(cut, cut.way)).toBeLessThan(0.01);
+    expect(findings([part, body], cut.way).filter((f) => f.kind !== 'ragged' || f.areaMm2 > 0.2)).toEqual([]);
     expect(skin(part, (f) => onRidge(middleOf(m, f)))).toBeLessThan(0.5);
     expect(skin(body, (f) => onRidge(middleOf(m, f)))).toBeGreaterThan(1);
     expect(skin(part, (f) => !!mouth[f])).toBeGreaterThan(10);
+    expect(cut.leftShare).toBeGreaterThan(D.pocketSaidShare);
+    expect(cut.behindMm3).toBeUndefined();
   });
 
   it('what stands out is no pocket, however little of it faces one way', () => {

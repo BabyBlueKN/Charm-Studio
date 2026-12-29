@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, packChoice, type Engine, type Vec3 } from '@charm-studio/mesh';
-import { inMouth, inPocket, modelOf, mouthHead, pickOn, pocketHead, type Whole } from '../../../../packages/mesh/test/mouth';
+import { inMouth, inPocket, modelOf, mouthHead, onRidge, pickOn, pocketHead, type Whole } from '../../../../packages/mesh/test/mouth';
 import { cleanAsk, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
 
@@ -31,7 +31,8 @@ beforeAll(async () => {
   // The head on a body: only what is small on its model is cut as an inlay.
   const body = M.cube([90, 60, 90]).translate([-45, 0, -89]).refineToLength(6);
   add('mouth', modelOf(mouthHead(engine).add(body)), inMouth);
-  add('pocket', modelOf(pocketHead(engine, 14).add(body)), inPocket);
+  add('pocket', modelOf(pocketHead(engine, 14).add(body).refineToLength(1)), inPocket);
+  add('lip', modelOf(pocketHead(engine, 14, true).add(body).refineToLength(1)), (c) => inPocket(c) || onRidge(c));
   // A tail 14 thick, bent round a middle 60 above it, that hangs down between its ends.
   add('strip', modelOf(M.revolve(engine.CrossSection.circle(7, 48).translate([60, 0]), 128, 80).rotate([0, 0, -40]).rotate([0, 90, 0]).refineToLength(1.5)), (c) => Math.hypot(c[1], c[2]) > 60 + 7 * Math.cos(Math.PI / 4));
   const ball = M.sphere(30, 96).refineToLength(1), eye = (c: Vec3): boolean => c[1] < 0 && Math.hypot(c[0], c[2]) < 7;
@@ -100,7 +101,27 @@ it('seats a wide open mouth that has walls all round from cleanup 29 on, coming 
   const { data, told } = await split('pocket', 29), off = data.parts.find((p) => p.chosen)!;
   expect(told).toMatch(/^2 parts, seat,/);
   expect(off.out![1]).toBeLessThan(-0.85);
-  expect((await api.checkParts(data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false))!.filter((f) => f.kind !== 'thin')).toEqual([]);
+  expect(await api.checkParts(data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false)).toEqual([]);
+  expect(off.clean).not.toHaveProperty('leftShare');
+  expect(off.clean).not.toHaveProperty('behindMm3');
+  // Its hole is deeper than the part by the room at its end.
+  const [seat] = off.clean!.connectors;
+  expect(seat!.holeMm - seat!.depthMm).toBeCloseTo(splitterDefaults.inlay.endGapMm, 6);
+}, 300_000);
+
+it('tells of a lip in the colour of the mouth: that the hollow behind it was filled, or how much of it stayed on the face', async () => {
+  const cleanOf = async (): Promise<unknown> => (await split('lip', 29)).data.parts.find((p) => p.chosen)!.clean;
+  const filled = (await cleanOf()) as { behindMm3: number };
+  expect(filled.behindMm3).toBeGreaterThan(10);
+  expect(filled).not.toHaveProperty('leftShare');
+  // Where it cannot be filled.
+  const D = splitterDefaults as unknown as { inlayPocket: unknown[] }, all = D.inlayPocket;
+  D.inlayPocket = all.slice(-1);
+  try {
+    const left = (await cleanOf()) as { leftShare: number };
+    expect(left.leftShare).toBeGreaterThan(splitterDefaults.pocketSaidShare);
+    expect(left).not.toHaveProperty('behindMm3');
+  } finally { D.inlayPocket = all; }
 }, 300_000);
 
 it('makes no part of the speck that the cut of an eye leaves from cleanup 18 on; a longer piece stays, and so does what was kept before', async () => {
