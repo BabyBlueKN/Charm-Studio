@@ -234,6 +234,9 @@
 /* The parts that go on the plates: as many beside each other as there is room for. */
 .print-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 var(--space-3, 0.75rem); margin: 0; padding: 0; list-style: none; }
 .print-parts .check span { overflow-wrap: anywhere; }
+/* A link of its own under the settings: on a line of its own, or two of them read as one. */
+.print-fit { display: block; min-height: 32px; font-size: var(--fs-sm); text-align: left; }
+@media (pointer: coarse) { .print-fit { min-height: 44px; } }
 
 /* Several files on shared plates (W-83 a). */
 .print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-5); }
