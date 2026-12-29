@@ -37,7 +37,15 @@ async function look(page: Page, name: string) {
       await page.setViewportSize({ width, height });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       expect(await page.locator('.gen-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
+      // No word is cut off, and the settings do not lie over the pictures.
+      expect(await page.locator('.gen-body .segmented button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent))).toEqual([]);
+      expect(await page.locator('.gen-body').evaluate((b) => { const [l, r] = [...b.children].map((c) => c.getBoundingClientRect()); return !l || !r?.height || l.right <= r.left || Math.max(l.bottom, ...[...b.children[0]!.children].map((c) => c.getBoundingClientRect().bottom)) <= r.top; })).toBe(true);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/generate-${name}-${theme}-${width}.png` });
+      if (process.env.SHOTS && width === 390) {
+        await page.locator('.gen-body').evaluate((b) => b.scrollTo(0, b.scrollHeight));
+        await page.screenshot({ path: `${process.env.SHOTS}/generate-${name}-${theme}-${width}-below.png` });
+        await page.locator('.gen-body').evaluate((b) => b.scrollTo(0, 0));
+      }
     }
     expect((await new AxeBuilder({ page }).include('[data-testid=generate-page]').analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);
   }
@@ -109,7 +117,6 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await other.goto('/');
   await other.getByTestId('tab-splitter').click();
   await other.getByTestId('generate-open').first().click();
-  await other.getByTestId('generate-earlier').click();
   await expect(other.getByTestId('generate-run')).toContainText('front view');
   await expect(other.getByTestId('generate-page')).toContainText('This goes on in another window of the app.');
   for (const button of ['stop', 'go-on', 'end-computer', 'remove']) await expect(other.getByTestId(`generate-${button}`)).toHaveCount(0);

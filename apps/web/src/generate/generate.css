@@ -40,7 +40,8 @@
 
 .gen-row, .gen-limit { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--ctl-h); }
 .gen-row .segmented { margin: 0; }
-.gen-row .segmented button { padding: 0 14px; white-space: nowrap; }
+.gen-row { flex-wrap: wrap; }
+.gen-row .segmented button { flex: 1 0 auto; min-width: max-content; padding: 0 14px; white-space: nowrap; }
 .gen-limit label { white-space: nowrap; }
 .gen-limit input { flex: 1; min-width: 80px; accent-color: var(--accent); }
 .gen-limit output { min-width: 5ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -56,7 +57,7 @@
 .gen-facts dd { margin: 0; text-align: right; font-weight: 500; }
 
 .gen-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.gen-steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); }
+.gen-steps li { margin: 0; font-size: inherit; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); }
 .gen-steps li.running { border-color: var(--accent); color: var(--text); font-weight: 600; }
 .gen-steps li.done { color: var(--text); }
 .gen-steps i { display: flex; }
@@ -98,6 +99,11 @@
 .gen-body ~ .modal-actions { margin-top: 0; }
 .gen-body ~ .modal-actions .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 @media (max-width: 860px) {
-  .gen-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  /* As tall as what is in it: else the settings lie over the pictures. */
+  .gen-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; }
+  .gen-needs { flex-wrap: wrap; }
+  .gen-needs p { flex-basis: 100%; }
   .gen-pictures { grid-template-rows: repeat(3, 110px); }
 }
+/* It would lie over the button that starts the run. It is there again when this page is closed. */
+body:has(.gen-body) .to-phone { display: none; }

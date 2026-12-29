@@ -287,7 +287,8 @@ function RunView({ run }: { run: Run }) {
           {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
             <table className="gen-receipt"><tbody>
               {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{c.usd !== null ? `${c.stillOn || c.atLeast ? 'at least ' : ''}${dollars(c.usd)}` : c.stillOn ? 'not known' : ''}</td></tr>)}
-              <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{run.costs.some((c) => c.stillOn || c.atLeast) && 'at least '}{dollars(paid(run))}</td></tr>
+              {/* While it goes on, "So far" says it, with the computer that is on. */}
+              {!on && <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{run.costs.some((c) => c.stillOn || c.atLeast) && 'at least '}{dollars(paid(run))}</td></tr>}
             </tbody></table>
           </section>}
         </div>
