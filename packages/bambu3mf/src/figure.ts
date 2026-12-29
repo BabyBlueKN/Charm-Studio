@@ -3,7 +3,7 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, stayDefaults, hiddenColourDefaults, hiddenOnlyDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, smallBrimDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, smallBrimDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
@@ -14,7 +14,6 @@ import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
-import { hiddenOnly, hidesSome, type Bare } from './hiddenOnly';
 import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
 import { endAt, finalBox, isPrinted, printedWith } from './finalJob';
@@ -27,7 +26,7 @@ import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED, type Mesh, type PartInput } from './writer';
 
-export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is hidden once the parts are together: our own support goes there (`own_cradle`). */ hidden?: ArrayLike<number>; /** What was changed for this part alone. */ own?: OwnValues; /** The slicer may put support where the part shows too. Missing: only on `hidden` and where it was painted green. */ seen?: true; /** Printed by colour: it stays there, with the middle of its box at x and y from the middle of the plate. Only a part of one filament. */ stay?: Stay; /** A test piece: the ribs also where the slicer's support would take less, and with points only where they were asked for. */ fanAnyway?: true; /** Its brim came by itself, for a small foot: round it, or in its holes only. */ small?: SmallBrim['side']; /** The file or figure it belongs to, for `arrange`. */ from?: string };
+export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is hidden once the parts are together: our own support goes there (`own_cradle`). */ hidden?: ArrayLike<number>; /** What was changed for this part alone. */ own?: OwnValues; /** Printed by colour: it stays there, with the middle of its box at x and y from the middle of the plate. Only a part of one filament. */ stay?: Stay; /** A test piece: the ribs also where the slicer's support would take less, and with points only where they were asked for. */ fanAnyway?: true; /** Its brim came by itself, for a small foot: round it, or in its holes only. */ small?: SmallBrim['side']; /** The file or figure it belongs to, for `arrange`. */ from?: string };
 /** How a figure is printed, where it is not as `splitterDefaults.project` says. */
 export interface FigureWay { strategy?: StrategyKind; nozzleMm?: number; /** The plate; without: the usual one of the printer. */ bedType?: string | undefined; /** What was changed for all parts. */ own?: OwnValues }
 export interface FigureInput extends FigureWay {
@@ -66,7 +65,7 @@ export interface FigureInput extends FigureWay {
   /** It is a problem when a post that is asked for (`thin_post`) would not help or has no room. Without, the part is laid without it. */
   needPost?: boolean;
 }
-export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null; /** Parts that cannot stay beside each other where they were put (`FigurePart.stay`). */ clashes?: Clash[]; /** For each part what shows, hangs and gets no support (hiddenOnly.ts). Missing: nothing. */ bares?: (Bare | null)[] });
+export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null; /** Parts that cannot stay beside each other where they were put (`FigurePart.stay`). */ clashes?: Clash[] });
 
 const fail = (message: string): FigureResult => ({ ok: false, issues: [{ severity: 'error', message }] });
 
@@ -199,13 +198,6 @@ function standOf(p: FigurePart): Hold {
   if (!known) stands.set(p.positions, (known = holdOf([p], { brimMm: 0, foot: false }, holdDefaults)));
   return known;
 }
-/** After our own support, as that must not take what is kept free here for red that a person painted. */
-function onlyHidden(p: FigurePart, all: OwnValues | undefined): { part: FigurePart; bare: Bare | null } {
-  if (!p.hidden || p.seen || p.support === false || !hidesSome(p.hidden)) return { part: p, bare: null };
-  const r = hiddenOnly(p, p.hidden, p.marks?.get('paint_supports'), { ...hiddenOnlyDefaults, hangDeg: Number(p.own?.support_threshold_angle ?? all?.support_threshold_angle) || hiddenOnlyDefaults.hangDeg });
-  if (!r) return { part: p, bare: null };
-  return { part: r.support ? { ...p, marks: new Map([...(p.marks ?? []), ['paint_supports', r.marks]]) } : { ...p, support: false }, bare: r.bare };
-}
 const brims = new WeakMap<object, { hidden: FigurePart['hidden']; deg: number; brim: SmallBrim | null; free: boolean }>();
 /** A part that stands on little gets a brim that touches it, unless a brim was chosen by hand; printed by colour one that is tall on little as well. */
 function ringedSmall(p: FigurePart, all: OwnValues | undefined, byColour: boolean): FigurePart {
@@ -234,7 +226,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
-  const own = given.map((p) => { const f = filaments[p.filament - 1]; return cradled(standsAlone(inTurn || byColour || way.own?.follow_layers === '1' ? inside(p) : p), { layerMm: Number(way.own?.layer_height) || profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }); }), bares: (Bare | null)[] = [], parts = own.map((o, i) => { if (test) return o.part; const { part, bare } = onlyHidden(o.part, way.own); bares[i] = bare; return ringedSmall(part, way.own, byColour); });
+  const own = given.map((p) => { const f = filaments[p.filament - 1]; return cradled(standsAlone(inTurn || byColour || way.own?.follow_layers === '1' ? inside(p) : p), { layerMm: Number(way.own?.layer_height) || profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }); }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour)));
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {
@@ -375,7 +367,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
       },
       catalog, presets, vendorPresets: vendorPresets ?? null, plan: objectPlan, geometry, plateOf, ...(volumeNames.size && { volumeNames }), meshes, ...(profiles.size && { profiles }), ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }), chooseOutside: true, ...(contactOnly ? { outsideContactOnly: true } : { mainOnly: mainOf }),
     });
-    return result.ok ? { ...result, ...(crowded.length > 0 && { crowded }), given: used, ...(bares.some(Boolean) && { bares }), ...(planned?.clashes && { clashes: planned.clashes }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds: footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), { brimMm: brimOf(p) || (p.small ? p.brimMm! : 0), foot: !!p.foot, ...(p.small && { small: p.small }) }, holdDefaults, p.support !== false && !p.with)), ...(laid.parted && { parted: true as const }), ...(places && { places, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), tiny: given.map(tinyOf), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (shapedOf(i) ? [] : [i])) }), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, ...(crowded.length > 0 && { crowded }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds: footed.map((p) => holdOf(printedWith({ ...p, ...(!p.with && { foot: undefined }) }), { brimMm: brimOf(p) || (p.small ? p.brimMm! : 0), foot: !!p.foot, ...(p.small && { small: p.small }) }, holdDefaults, p.support !== false && !p.with)), ...(laid.parted && { parted: true as const }), ...(places && { places, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o) => o.said), tiny: given.map(tinyOf), ...(way.own?.follow_layers === '1' && { even: boxes.flatMap((_, i) => (shapedOf(i) ? [] : [i])) }), ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const saved = (posted: boolean): FigureResult & { crowded?: number[] } => {
     const together = build(!!apart && !inTurn, posted);

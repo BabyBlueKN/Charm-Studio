@@ -336,6 +336,6 @@
 .compare-plates > li { min-width: 0; overflow-wrap: anywhere; }
 .compare-plates .plate-picture { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 .compare-plates strong { display: block; }
-/* What shows, hangs and gets no support: the two ways out beside it. */
-.sheet-bare { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
-.sheet-bare p { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); color: var(--warn-text); }
+/* Links to other pages keep apart from each other, and from what is ticked before them. */
+.print-fit { margin-inline-end: var(--sp-3); }
+.check + .print-fit { display: flex; width: fit-content; }

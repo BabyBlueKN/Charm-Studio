@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { supportPaintDefaults as D } from '@charm-studio/defaults';
 import { Painting, withPainted, type ToPaint } from './painting';
 import type { Marks } from './supportPaint';
 
@@ -23,13 +22,6 @@ describe('painting the support of a part', () => {
     // Begun again with what was kept.
     p.stroke([0, 0, -50], [[0, 0, 1]], 5, 'here');
     expect(new Painting({ ...part, marks: p.marks }).opened().painted.indices.length).toBeGreaterThan(0);
-  });
-  it('shows what hangs and gets support by itself in another colour than what shows and gets none', () => {
-    // The plate of 40 mm with something thin that reaches down, so that it does not lie on the plate itself.
-    const up = { positions: Float32Array.from([...positions, 0, 0, 0, 1, 0, 0, 0, 0, 1]), indices: Uint32Array.from([...indices, 8, 9, 10]) }, hidden = Uint8Array.from({ length: 13 }, (_, t) => (t === 0 ? 1 : 0)), colourOf = (p: Partial<ToPaint>, t: number): number[] => [...new Painting({ ...up, ...p }).opened().shape.colours!.slice(9 * t, 9 * t + 3)];
-    expect([colourOf({ hidden }, 0), colourOf({ hidden }, 1), colourOf({ hidden }, 2)]).toEqual([[...D.hangs], [...D.bare], [...D.rest]]);
-    // It may have support there too, or nothing is known of its faces.
-    expect([colourOf({ hidden, seen: true }, 1), colourOf({}, 1)]).toEqual([[...D.hangs], [...D.hangs]]);
   });
   it('keeps support to hidden faces only where these are known', () => {
     expect(new Painting(part).step('hidden').indices).toHaveLength(0);

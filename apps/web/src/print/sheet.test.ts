@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetAwayInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
-const { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, holdParts, NO_SHEET, painted, rearrange, runNames, setHeight, setHow, sortFiles, stay, turnAway, undoArrange, useSheet, waysFor } = await import('./sheet');
+vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
+const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
+const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, holdParts, NO_SHEET, painted, rearrange, runNames, setHeight, setHow, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -50,18 +50,6 @@ describe('the list of parts from several files', () => {
     expect(sheetScaleInWorker).toHaveBeenCalledWith(f.parts.map((p) => p.id), 2);
     expect(now().files[0]).toMatchObject({ heightMm: 40, guess: false, parts: [{ sizeMm: [20, 20, 20] }, {}] });
     expect(now().stays).toEqual({});
-  });
-  it('turns a part away from what shows, which then finds a new place, and says when no way is better', async () => {
-    await addFiles([file('one.stl')]);
-    const [a, b] = now().files[0]!.parts, at = { [`${a!.id} 1`]: { plate: 0 }, [`${b!.id} 1`]: { plate: 1 } };
-    stay(at);
-    vi.mocked(sheetAwayInWorker).mockResolvedValueOnce(null);
-    expect(await turnAway(a!.id, true)).toBe(false);
-    expect(now().stays).toEqual(at);
-    vi.mocked(sheetAwayInWorker).mockResolvedValueOnce({ ...a!, away: true, sizeMm: [10, 5, 20] });
-    expect(await turnAway(a!.id, true)).toBe(true);
-    expect(now().files[0]!.parts[0]).toMatchObject({ away: true, sizeMm: [10, 5, 20] });
-    expect(Object.keys(now().stays)).toEqual([`${b!.id} 1`]);
   });
   it('offers small parts by themselves when there are others, or a finer nozzle', async () => {
     await addFiles([file('one.stl')]);
@@ -128,6 +116,11 @@ describe('the list of parts from several files', () => {
     expect(now().stays[a]).toEqual({ plate: 0, file: 1 });
     holdParts([a], false);
     expect([[...now().held], [...now().full]]).toEqual([[b], []]);
+    // Let go after another way to arrange: Undo does not hold it again.
+    rearrange({ arrange: 'height' }, new Set([b]));
+    holdParts([b], false);
+    undoArrange();
+    expect([[...now().held], now().arrange]).toEqual([[], 'plates']);
   });
   it('keeps how single parts print, and what was painted on them, when the plates are arranged again', async () => {
     await addFiles([file('one.stl')]);

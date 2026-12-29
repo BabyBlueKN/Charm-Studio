@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
 import { side } from './side';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -21,7 +22,7 @@ const halves = (_: number, up: number): readonly [number, number, number] => (up
 async function open(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(halves) });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('sculpt-start')).toBeEnabled({ timeout: 60_000 });
@@ -97,7 +98,7 @@ for (const theme of ['light', 'dark'] as const) test(`the shape changes while br
   // Opened again it is made again from its strokes, the same.
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -190,7 +191,7 @@ test('what is protected stays, and a patch is rebuilt, looked at before and afte
   await page.waitForTimeout(1500);
   const again = async (): Promise<void> => {
     await page.reload();
-    await page.getByTestId('tab-splitter').click();
+    await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(page.getByTestId('rebuild-start')).toBeEnabled({ timeout: 60_000 });
     await page.getByTestId('view-front').click();
@@ -256,7 +257,7 @@ test('what is protected holds for the other tools too, until it is let go', asyn
   const striped = await look(page);
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('kept-line')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);

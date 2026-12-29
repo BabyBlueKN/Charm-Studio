@@ -1,3 +1,4 @@
+import { useSplitPrinter } from './plates';
 import { HELD, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -371,6 +372,54 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(await run(['Hair', 'Dot'], 'Hair')).toEqual(['Hair', 'Dot']);
     expect(await run(['Dot', 'Spot', 'Mark'], null)).toEqual([]);
   });
+  it('chooses gaps separately for upright and sideways holes, including after changing kind', () => {
+    open();
+    const side: PlanItem = { ...item, edge: { ...item.edge!, way: [1, 0, 0] } };
+    useModel.setState({ plan: { ...now().plan!, items: [item, side] } });
+    setPlanGaps({ pin: 0.1, peg: 0.16, lying: { pin: 0.25 } });
+    expect(now().plan!.items.map((p) => p.tune?.gapMm)).toEqual([0.1, 0.1]);
+    setPlanItem(1, { connector: 'peg', tune: {} });
+    expect(now().plan!.items[1]!.tune?.gapMm).toBe(0.16);
+    setPlanGaps(null);
+    expect(now().plan!.items[1]!.tune?.gapMm).toBeUndefined();
+  });
+  it('uses the manual cut preview before a joint exists', () => {
+    open();
+    const of = 'tool cut';
+    const joinShown = { of, live: true, near: ['a'], on: { face: { way: [1, 0, 0] } }, ask: { kind: 'peg' } } as never;
+    expect(lyingJoint({ ...now(), joinShown }, of)).toBe(true);
+  });
+  it('uses the tilted plan axis for both the offer and the applied gap', () => {
+    open();
+    const tilted: PlanItem = { ...item, connector: 'peg', plane: { ...item.plane!, normal: [0.5, 0, Math.sqrt(3) / 2] }, edge: { ...item.edge!, way: [0.5, 0, Math.sqrt(3) / 2] }, tune: { tiltDeg: 30, towardDeg: 90 } };
+    useModel.setState({ plan: { ...now().plan!, items: [tilted] } });
+    setPlanGaps({ peg: 0.1, lying: { peg: 0.2 } });
+    expect(lyingJoint(now(), 0)).toBe(true);
+    expect(now().plan!.items[0]!.tune?.gapMm).toBe(0.2);
+  });
+  it('drops the selected test when switching printers before a connector change', () => {
+    open();
+    const before = useSplitPrinter.getState();
+    try {
+      useSplitPrinter.setState({ id: 'A' });
+      setPlanGaps({ peg: 0.18, pin: 0.2 });
+      useSplitPrinter.setState({ id: 'B' });
+      setPlanItem(0, { connector: 'peg', tune: {} });
+      expect(now().plan!.items[0]!.tune?.gapMm).toBeUndefined();
+      expect(now().plan!.gaps).toBeUndefined();
+    } finally { useSplitPrinter.setState(before); }
+  });
+  it('uses the receiving part print direction and the actual tilted axis', () => {
+    const s = now(), made = { into: 'b', on: 'a', way: [0, 0, 1], axis: [1, 0, 0] };
+    const joined = { now: s.now, joints: [{ between: ['a', 'b'], made, loose: [] }] };
+    const state = { ...s, joined, lay: { on: false, stay: [] } } as unknown as typeof s;
+    expect(lyingJoint(state, 'a|b')).toBe(true);
+    made.axis = [0, 0, 1];
+    expect(lyingJoint(state, 'a|b')).toBe(false);
+    state.lay.on = true;
+    state.ways = { now: s.now, joined, flat: false, parts: { b: { best: { down: [1, 0, 0] }, now: { down: [1, 0, 0] } } } } as never;
+    expect(lyingJoint(state, 'a|b')).toBe(true);
+  });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();
     useModel.setState({ plan: { ...now().plan!, items: [{ ...head, connector: 'auto', suggested: 'plug', plane: undefined, edge: undefined } as PlanItem] } });
@@ -482,6 +531,51 @@ describe('check before printing', () => {
     showFault(null);
     expect(useModel.getState()).toMatchObject({ marking: null, places: null });
     expect(triedNow(useModel.getState())?.faults).toHaveLength(2);
+  });
+  it('looks again for pieces of another color when the filaments change, and keeps what was found in the shape', async () => {
+    const { paint } = useModel.getState(), other = { ...paint, painted: true };
+    try {
+      checker(async () => [{ ...fault(0, '0.2'), kind: 'leftover' }]);
+      await tryParts();
+      useModel.setState({ paint: other });
+      expect(triedNow(useModel.getState())).toBeNull();
+      expect(useModel.getState()).toMatchObject({ marking: null, places: null });
+      // Back to the filaments it was looked at with.
+      useModel.setState({ paint });
+      expect(triedNow(useModel.getState())?.faults).toHaveLength(1);
+      checker(async () => [fault(0, '0.2')]);
+      await tryParts();
+      useModel.setState({ paint: other });
+      expect(triedNow(useModel.getState())).toMatchObject({ faults: [{ kind: 'thin' }], colors: false });
+      expect(useModel.getState().marking).toBe('parts');
+    } finally {
+      useModel.setState({ paint });
+    }
+  });
+  it('tells the worker what the parts are printed in, and remembers whether colors were looked at', async () => {
+    const { info, paint, tidyColours } = useModel.getState(), print = { most: 6, to: [1], colours: ['#ff0000'], painted: true, hand: {}, hexes: ['#ff0000'] }, sent: unknown[][] = [];
+    workerForTest({ checkParts: async (...a: unknown[]) => { sent.push(a.slice(6)); return []; } } as never);
+    const run = async (state: object): Promise<[unknown[], boolean | undefined]> => {
+      useModel.setState({ tidyColours: { on: false, one: [] }, ...state });
+      await tryParts();
+      return [sent.at(-1)!, triedNow(useModel.getState())?.colors];
+    };
+    const colored = { info: { coloured: true, pictureMissing: false } as never };
+    try {
+      // A file without colors, or whose picture cannot be read: nothing is said of colors.
+      expect(await run({ info: { coloured: false } })).toEqual([[], false]);
+      expect(await run({ info: { coloured: true, pictureMissing: true } })).toEqual([[], false]);
+      expect(await run(colored)).toEqual([[{ clean: null, print: null }], true]);
+      // Filaments were chosen: one for each part, then on the surface.
+      expect(await run({ paint: { chosen: { '#ff0000': { productId: 'p', colour: 'Red' } } } })).toEqual([[null], false]);
+      inksFrom(async () => print);
+      expect(await run({ paint: { painted: true } })).toEqual([[{ clean: null, print }], true]);
+      inksFrom(async () => { throw new Error('No list.'); });
+      expect(await run({ paint: { painted: true, on: true } })).toEqual([[null], false]);
+    } finally {
+      inksFrom(null);
+      useModel.setState({ info, paint, tidyColours });
+    }
   });
   it('keeps the answer while the parts are the same, and lets it go when they are not', async () => {
     checker(async () => []);

@@ -5,13 +5,16 @@
  */
 
 export const DEFAULTS_VERSION = 1;
-export * from './stickers';
+export * from './stickers.ts';
+
+/** The colours of the 3D views in the light and the dark theme (W-78 b). */
+export * from './viewColours.ts';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export * from './inventory';
+export * from './inventory.ts';
 
 /** Making a 3D model from pictures (W-74). */
-export * from './generate';
+export * from './generate.ts';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
@@ -115,7 +118,15 @@ export const splitterDefaults = {
    * off. `nearMm` is more than the widest room between a part and its place (`pegs.endGapMm`, `curveCut.footGapMm`).
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
-  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  partsCheck: {
+    stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5,
+    // Scale the line check with the whole figure. The area and neck of a loose piece stay in print units.
+    // A tooth turns by `turnDeg` within `turnMm` of its tip, twice on each side of the seam: round locks and lace of 3 mm and longer turn more slowly.
+    // A 0.4 nozzle lays no dot smaller than 0.126 mm², and an eye does not see one of a third of a millimeter in the other part's color: `leftoverLeastMm2`.
+    // On the hair cuts of two figures, all pieces but two were under 0.05 mm², in hundreds; those two were 0.2 and 0.26 mm².
+    // `batch` and `sampleLimit` bound the time between two pauses and the memory of one long seam.
+    seam: { batch: 4096, sampleLimit: 250_000, flatMm: 0.01, figureMm: 100, windowMm: 4, stepMm: 0.1, deviationMm: 0.25, stretchMm: 6, oppositeCos: -0.35, repeatTolerance: 0.22, turnDeg: 45, turnMm: 0.2, sharpTips: 2, leftoverLeastMm2: 0.1, leftoverMm2: 2, nearbyMm: 2 },
+  },
   /**
    * Flakes that the cut through the groove of a shell leaves are taken off (cleanup 14; packages/mesh/src/flakes.ts, where each number is explained), where
    * the check above names them. `thinMm` is a little more than what it calls a flake. NOT TESTED in print.
@@ -228,6 +239,12 @@ export const splitterDefaults = {
    * high, a peg of 6.00 whose top is 16.00 above the plate. NOT TESTED in print.
    */
   fitTest: {
+    lying: {
+      wallMm: 1.6, depthMm: 8, segments: 96,
+      filamentMm: 1.75, boresMm: [1.9, 2, 2.1, 2.2] as const,
+      /** A hole closer to horizontal than vertical has a roof. */
+      maxVertical: Math.SQRT1_2,
+    },
     longMm: 60, highMm: 6, pegHighMm: 11, numbersMm: 7, rowMm: { peg: 11, pin: 10, taper: 12 },
     peg: { widthMm: 6, lengthMm: 6 }, pin: { widthMm: 5, lengthMm: 4 }, taper: { sizeMm: [6, 8.5] as const, roundMm: 1 },
     foot: { wideMm: 14, highMm: 10, waistMm: 1.5, markMm: 1.2 },
@@ -631,7 +648,12 @@ export const splitterDefaults = {
    * 2026-12-23: "where color joins, lines will be smooth"). Finer than the seam of a cut, as an eye has details of 1 mm. Chosen on two
    * figures and on made-up ones, NOT TESTED on prints.
    */
-  colourLines: { stepMm: 0.2, evenMm: 1.4, mostMm: 0.6, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1, speckMm2: 0, leastEvenMm: 0.3, shadeDeg: 18, shadeLight: 35, shadeMost: 25, dotMm2: 0.5, thinMm: 0.25, blendMm: 1, offLine: 40, clean: 0.12, blurMm: 1.2, toothDeg: 14, toothMm: 0.05, leastMm: 2, lostShare: 0.15, splinterMm: 0.03 },
+  colourLines: { stepMm: 0.2, evenMm: 1.4, mostMm: 0.6, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1, speckMm2: 0, leastEvenMm: 0.3, shadeDeg: 18, shadeLight: 35, hueOff: 10, shadeMost: 25, dotMm2: 0.5, thinMm: 0.25, blendMm: 1, offLine: 40, clean: 0.12, blurMm: 1.2, softMm: 0.25, toothDeg: 14, toothMm: 0.05, leastMm: 2, lostShare: 0.15, splinterMm: 0.03,
+    /**
+     * Lines brought into the groove beside them (packages/mesh/src/grooveLines.ts; owner, 2026-12-25: "color edges ... run in the grooves"). Chosen on six figures of
+     * 150 mm: wider grooves put the edge of a 1.5 mm lace beside it, a share of 0.6 left a rim half in each colour. NOT TESTED on prints.
+     */
+    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 } },
   /**
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, less than the width of a line from a 0.4 mm nozzle: with 0.2 a figure kept 5 % more
@@ -643,6 +665,16 @@ export const splitterDefaults = {
   alongPicture: { stepMm: 0.3, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 }},
   /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
   strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
+  /**
+   * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
+   * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
+   */
+  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, twinMm: 6, twinTimes: 1.6, eyeMm: 5 },
+  /**
+   * Even out wide surfaces (packages/mesh/src/evenWide.ts explains each; CX-82). Chosen on six figures of 90 to 150 mm: skirts and backs move by up to
+   * 0.2 mm, faces, hair, hands and folds do not. `eyeMm`, `inMm2`: the skin so near an eye is the face, with what lies in it up to this size. NOT TESTED on prints.
+   */
+  evenWide: { waveMm: 10, nearMm: 0.6, freeMm: 3, mostMm: 0.2, roundMm: 3, wideMm: 3, flatMm: 14, thinMm: 7, leastMm2: 25, wideShare: 0.45, turnCos: 0.5, eyeMm: 5, inMm2: 200 },
   /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
   fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, lowMm: 0.04, islandShare: 0.02, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1, /** All stripes of a ring by turns (CX-69, `stripes.ts`): chosen on the two sleeves of one figure. */ stripes: { alike: 6, shares: 0.34, painted: 1, ours: 0.7, offBy: 32, most: 24 } },
   /**
@@ -661,7 +693,7 @@ export const splitterDefaults = {
   /** Rebuild a patch (packages/mesh/src/rebuild.ts explains each). Chosen on made-up crumples and on two figures of 150 mm. */
   rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04, carry: { outShare: 0.45, evenRounds: 8, oneWay: [0.7, 0.9] as [number, number] } },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
-  thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
+  thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15, raised: { edgeMm: 0.4, evenMm: 0.35, restMm: 0.6, ownShare: 0.4 }, patternTimes: 1.4, roundMost: 0.25, heldShare: 0.7 },
   /**
    * Heal colours (packages/mesh/src/heal.ts, where each number is explained; CX-66; owner, 2026-12-24: "similar to healing or patch tool in
    * Photoshop"). Yellow patches of a few mm with a smudge round them on brown hair, on a figure of 150 mm, set the first sizes. The brush is
@@ -1109,7 +1141,16 @@ export const p1CutterDefaults = {
 
 export const cutterRevision = 'R23.5';
 export const cutterTaperToleranceMm = 0.002;
+export const cutterContourTolerance = { sagMm: 0.002, simplifyMm: 0.001, arcMm: 0.005 } as const;
 export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
+/** A wall thinner than the cutting edge, or a slot narrower than `minBladeGapMm` between two walls, is closed when it is longer than this (mm). Shorter ones are the pointed ends of inside corners. */
+export const cutterTightLengthMm = 1.5;
+/** How such places are looked for (mm): the arcs of the search, and hairlines along the sides that are left out. Far below what is looked for. */
+export const cutterTightSearch = { arcMm: 0.01, hairMm: 0.02 } as const;
+/** Open space behind a neck that is closed, which the cutter then does not cut out (mm²): from the first it is said, from the second it is a warning. Advice, not a size of the standard. */
+export const closedSpaceAdvice = { sayMm2: 4, warnMm2: 100 } as const;
+/** The farthest a wall or lip slope may lie beside the true one, where it does not settle any closer (mm). */
+export const cutterSlopeLimitMm = 0.018;
 
 export const charmProcessTargets = {
   common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
@@ -1176,15 +1217,15 @@ export const charm = {
   socketTrialsMm: [2.2, 2.25, 2.3],
   cutter: p1CutterDefaults,
 } as const;
-import stampRanges from '../research/r23.5-stamp-ranges.json';
-import duoLockJson from '../research/duolock.json';
-import cone from '../research/v6-cone.json';
-import click from '../research/v6-click.json';
-import click61 from '../research/v6.1-click.json';
-import grip from '../research/v6.json';
-import wedge from '../research/v7-wedge.json';
-import wedge71 from '../research/v7.1-wedge.json';
-import sizes71 from '../research/v7.1-sizes.json';
+import stampRanges from '../research/r23.5-stamp-ranges.json' with { type: 'json' };
+import duoLockJson from '../research/duolock.json' with { type: 'json' };
+import cone from '../research/v6-cone.json' with { type: 'json' };
+import click from '../research/v6-click.json' with { type: 'json' };
+import click61 from '../research/v6.1-click.json' with { type: 'json' };
+import grip from '../research/v6.json' with { type: 'json' };
+import wedge from '../research/v7-wedge.json' with { type: 'json' };
+import wedge71 from '../research/v7.1-wedge.json' with { type: 'json' };
+import sizes71 from '../research/v7.1-sizes.json' with { type: 'json' };
 const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
   revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
   depth: cone.depth, base: click.plate + cone.depth - c.endGap,
@@ -1460,6 +1501,12 @@ export const doughAdvice = {
   /** A thin arm is worth a word when it reaches this many times the width past the wider part. */
   armLengthFactor: 1.5,
 } as const;
+
+/**
+ * When the shapes of one picture are cookies of their own (advice, not a manufacturing value): at least this wide and
+ * deep, and at least this share of the largest one. Smaller ones, such as a heart beside a bear, belong to a cookie.
+ */
+export const separateCookieAdvice = { minSideMm: 20, minShare: 0.25 } as const;
 
 export const contourDefaults = {
   /** Longest side of the imported artwork's footprint (transparent margins ignored). */
@@ -1749,15 +1796,9 @@ export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', m
 /**
  * Support painted on a part (apps/web/src/export/supportPaint.ts). `leastMm`: how fine the edge of a painted place is. `brushMm`: how wide the brush is at first, `rangeMm` its slider.
  * `apartShare`: places of a stroke, in half widths of the brush. `undo`: steps back. `hangDeg`: what hangs over more gets support
- * by itself, as in the profiles of Bambu Studio. `tints`: support comes, and none may, 0 to 1; `hangs`, `bare` (hangs, but shows and gets none by itself), `rest`: the part itself, 0 to 255. Lead choices.
+ * by itself, as in the profiles of Bambu Studio. `tints`: support comes, and none may, 0 to 1; `hangs`, `rest`: the part itself, 0 to 255. Lead choices.
  */
-export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, areaBendDeg: 20, areaTurnDeg: 45, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], bare: [250, 232, 130], rest: [205, 209, 216] } as const;
-/**
- * Support by itself only on faces that are hidden later, where those are known (packages/bambu3mf/src/hiddenOnly.ts, lead, 2026-12-29). `hangDeg`: what lies flatter gets support, as in the
- * profiles of Bambu Studio. What shows, hangs and stays without is named from `leastMm2` on, and not when it lies within `onPlateMm` of the plate.
- * `turn`: "Turn the part" looks closely at the best `tries` ways up and takes one that leaves at most `share` of it, a point in the air counted as `tipMm2`. Lead choices, not printed.
- */
-export const hiddenOnlyDefaults = { hangDeg: 30, leastMm2: 8, onPlateMm: 0.3, turn: { tries: 12, share: 0.5, tipMm2: 20 } } as const;
+export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, areaBendDeg: 20, areaTurnDeg: 45, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 
@@ -2209,6 +2250,21 @@ export const smallGapDefaults = {
 export const learnedLineDefaults = {
   width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
   smooth: { min: 0, max: 100, step: 5 },
+} as const;
+
+/** Local photo helper and the bounds for untrusted line art. */
+export const photoDefaults = {
+  lookupMs: 4000, stepMs: 6 * 60_000, rounds: 3,
+  request: 600, imageBytes: 12 * 1024 * 1024, rules: 8000, lineFactor: 1.6,
+  replyChars: 512_000, svgChars: 96_000, elements: 512, depth: 16,
+  coordinate: 100_000, pixels: 2048,
+  /** So far from black or white (of 255) a color of a drawing still counts as it, such as #111. */
+  inkSpread: 40,
+  /**
+   * A photo is made this small before it is sent. Claude looks at no more than 2576 points along the longest side, and takes 10 MB for each picture as base64 text, some of
+   * its providers 5 MB (platform.claude.com, Vision, read 2026-12-29); 5 MB of text are 3.75 MB of picture.
+   */
+  sendSide: 2576, sendBytes: 3_750_000,
 } as const;
 
 /** Size and resolution of the synthetic ball for plan replay tests. */

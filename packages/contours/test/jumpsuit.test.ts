@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
-import { analyzeWidths, defaultContourOptions, difference, opening, removeThinParts, thicken, thinParts, totalArea, traceRaster, union, validateRegions } from '../src/index';
-import { countHoles, rect, offset } from '../src/clip';
+import { analyzeWidths, defaultContourOptions, difference, opening, removeThinParts, sizeRaster, thicken, thinParts, totalArea, tracePixels, traceRaster, union, usualFair, validateRegions, widen } from '../src/index';
+import { countHoles, rect, offset, regionArea } from '../src/clip';
 import { decodePng } from './png';
 
 const longestMm = 59.1107;
@@ -46,6 +46,15 @@ it('preserves jumpsuit counters at the 65 mm stamp footprint', () => {
   expect(totalArea(cut.removed)).toBeLessThan(totalArea(t.remainingThin) * 1.2);
   expect(totalArea(difference(union(cut.regions, cut.removed), t.regions))).toBeLessThan(1e-4);
   expect(validateRegions(cut.regions).valid).toBe(true);
+}, 120000);
+
+it('leaves no loose crumb where a narrow gap is filled on a small jumpsuit', () => {
+  const img = decodePng(readFileSync(new URL('../../../fixtures/artwork/jumpsuit-decoded.png', import.meta.url)));
+  const o = { ...defaultContourOptions(), redraw: true, stickerBorder: 'leave-out' as const, size: { mode: 'fit' as const, longestMm: 50 } }, a = sizeRaster(tracePixels(img, o), o);
+  const { regions } = widen(a.detail, { minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: 0, longestMm: 50, fair: a.fair ?? usualFair(o), pen: a.drawing });
+  // Every piece holds a piece of the drawing, so none is smaller than a dot of the least line width.
+  expect(regions).toHaveLength(a.detail.length);
+  expect(Math.min(...regions.map(regionArea))).toBeGreaterThan(Math.PI * (contourDefaults.minFeatureWidthMm / 2) ** 2);
 }, 120000);
 
 it('removeThinParts takes out a thin tail and keeps the body exactly', () => {

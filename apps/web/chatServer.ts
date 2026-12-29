@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
 import type { Connect } from 'vite';
 import { readJson } from './mcpBridge.ts';
-import { codexCommand } from './redrawServer.ts';
+import { codexCommand } from './codexCommand.ts';
 import { parseChanges, schema, units, type Kind } from './src/ai/contract.ts';
 import { designInstructions, designSchema, looksLikeDesignEdit } from './src/ai/designContract.ts';
 import { checkArgs, splitTools } from './src/ai/splitContract.ts';

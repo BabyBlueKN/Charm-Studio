@@ -6,14 +6,13 @@ import { isHelper, type Shape } from '../state/read3mf';
 import type { SlicerSettings } from '@charm-studio/io';
 import { withPainted } from './painting';
 import type { Marks } from './supportPaint';
-import { otherWay } from './otherWay';
 
 type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
 /** `part`: its filaments are the places in `hexes`, from 1. */
-export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true }; /** Its points before it was turned for what shows (otherWay.ts), with those of what is printed with it. */ was?: { positions: ArrayLike<number>; with: readonly ArrayLike<number>[] } }
-export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null; /** It is known which of its faces are hidden. */ hides?: true; /** It was turned for what shows. */ away?: true; /** Support was painted on it; `times` counts how often that changed. */ support?: { here: boolean; turned: boolean; times: number } }
+export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true } }
+export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null; /** It is known which of its faces are hidden. */ hides?: true; /** Support was painted on it; `times` counts how often that changed. */ support?: { here: boolean; turned: boolean; times: number } }
 /** How one part prints, where that is not as for all. */
-export interface PartHow { /** `none`: no support from the slicer, but where it was painted. `all`: also where the part shows, not only on its hidden faces. */ support?: 'none' | 'all'; walls?: number; /** Every flat top is ironed. */ smooth?: true; /** Its layers start on a hidden face. */ seam?: true }
+export interface PartHow { /** No support from the slicer, but where it was painted. */ support?: 'none'; walls?: number; /** Every flat top is ironed. */ smooth?: true; /** Its layers start on a hidden face. */ seam?: true }
 const seams = new WeakMap<Uint8Array, Map<number, string>>();
 /** Layers start where this is painted, wherever they pass it. */
 function seamOn(hidden: Uint8Array): Map<number, string> { let known = seams.get(hidden); if (!known) seams.set(hidden, (known = new Map(Array.from(hidden).flatMap((h, t) => (h ? [[t, '4'] as const] : []))))); return known; }
@@ -22,7 +21,7 @@ export function howOf(part: Part, how: PartHow | undefined, marks: Marks | undef
   const painted = withPainted(part, marks, bare || how?.support === 'none'), list = new Map<string, ReadonlyMap<number, string>>(painted.marks);
   if (how?.seam && part.hidden) list.set('paint_seam', seamOn(part.hidden));
   const own = { ...part.own, ...(how?.walls && { wall_loops: String(how.walls) }), ...(how?.smooth && { ironing_type: 'top' }) };
-  return { ...painted, ...(how?.support === 'all' && part.hidden && { seen: true as const }), ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
+  return { ...painted, ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
 }
 
 const hexOf = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0').toUpperCase()}`;
@@ -35,18 +34,6 @@ export function turnedTo(stood: Float32Array, indices: Uint32Array, flat: boolea
   if (!flat) return stood;
   const sizes = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
   return laid(stood, layDown(stood, flatWayUp({ positions: stood, indices }, sizes, splitterDefaults.flatWay).down));
-}
-
-/** Turned so that less of what shows hangs, with what is printed with it; or as it was. Null: it cannot be turned, or no way is better. */
-export function turnedAway(p: SheetPart, on: boolean): SheetPart | null {
-  const { was, ...rest } = p, { part } = p, put = (positions: ArrayLike<number>, others: readonly ArrayLike<number>[]): SheetPart['part'] => ({ ...part, positions, ...(part.with && { with: part.with.map((w, i) => ({ ...w, mesh: { ...w.mesh, positions: others[i]! } })) }) }), painted = p.support && { support: { ...p.support, turned: true as const } };
-  if (!on) return was ? { ...rest, ...painted, part: put(was.positions, was.with) } : null;
-  // What was made to hold it as it lies would hold nothing then.
-  if (!part.hidden || part.beside || part.foot || part.post || p.stood) return null;
-  const at = Float32Array.from(part.positions), down = otherWay({ positions: at, indices: Uint32Array.from(part.indices) }, part.hidden);
-  if (!down) return null;
-  const lies = layDown(at, down), others = (part.with ?? []).map((w) => w.mesh.positions);
-  return { ...rest, ...painted, was: was ?? { positions: part.positions, with: others }, part: put(laid(at, lies), others.map((q) => laid(Float32Array.from(q), lies))) };
 }
 
 /** The colours of the triangles, the one with the most area first; with too many, only the main one. */

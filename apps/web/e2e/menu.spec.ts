@@ -7,6 +7,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { ribbonTool, WITH_STEPS } from './ribbon';
 import { setTheme } from './theme';
+import { toEdit } from './places';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 test.use({ storageState: WITH_STEPS });
@@ -461,7 +462,7 @@ for (const theme of ['light', 'dark'] as const) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${theme}-${name}.png` });
     };
     for (const tab of ['editor', 'cookie']) {
-      if (tab === 'cookie') await openIn(page, 'cookie'); else await page.getByTestId('tab-editor').click();
+      if (tab === 'cookie') await openIn(page, 'cookie'); else await toEdit(page);
       await page.getByTestId('new-menu').click();
       await look(`${tab}-create`);
       await page.keyboard.press('Escape');
