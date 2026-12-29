@@ -1,0 +1,96 @@
+/**
+ * How much is left round a hole for hardware (W-84): beside it, and under its end. Measured with straight lines from the hole's own axis
+ * outward, on the part as it is shown, with the hole in it or before. Quick: only the triangles near the hole are looked at.
+ */
+import type { TriMesh, Vec3 } from './types';
+
+export interface WallAsk {
+  point: Vec3;
+  x: Vec3;
+  y: Vec3;
+  /** Out of the part. */
+  n: Vec3;
+  /** Radius and how deep, from the face down, of each round part of the hole. */
+  rings: { r: number; from: number; to: number }[];
+  /** Where the hole ends; null when it goes through everything. */
+  depthMm: number | null;
+  /** Radius at its end. */
+  endMm: number;
+  /** No need to look further than this beside it, or under it, mm. */
+  wantMm: number;
+  /** The hole is in the mesh already. */
+  cut: boolean;
+}
+export interface HoleWalls {
+  /** Least wall beside it; null when it is at least what was asked for. Negative or 0: it comes out at the side. */
+  besideMm: number | null;
+  /** Least that stays under its end, in the same way. */
+  underMm: number | null;
+}
+const TURNS = 48, LEVELS = 6;
+/** A surface that looks less than 60 degrees away from the face the hole is in is that face, going round. */
+const SAME_FACE = 0.5;
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
+  const { positions: p, indices: x } = mesh, wide = Math.max(...ask.rings.map((r) => r.r)) + ask.wantMm + 0.2, low = -Math.max(...ask.rings.map((r) => r.to), (ask.depthMm ?? 0) + ask.wantMm + 0.2);
+  // Triangles near the hole, in its own frame.
+  const near: number[] = [], q = new Float64Array(9);
+  for (let i = 0; i < x.length; i += 3) {
+    let out = 0b111111;
+    for (let k = 0; k < 3; k++) {
+      const v = 3 * x[i + k]!, d: Vec3 = [p[v]! - ask.point[0], p[v + 1]! - ask.point[1], p[v + 2]! - ask.point[2]], a = dot(d, ask.x), b = dot(d, ask.y), c = dot(d, ask.n);
+      q[3 * k] = a; q[3 * k + 1] = b; q[3 * k + 2] = c;
+      out &= (a > wide ? 1 : 0) | (a < -wide ? 2 : 0) | (b > wide ? 4 : 0) | (b < -wide ? 8 : 0) | (c > 0.01 ? 16 : 0) | (c < low ? 32 : 0);
+    }
+    if (!out) near.push(...q);
+  }
+  /** What a line meets, nearest first: how far, and whether it leaves the material there. */
+  const along = (o: Vec3, w: Vec3): { far: number; leaves: boolean; faces: number }[] => {
+    const hits: { far: number; leaves: boolean; faces: number }[] = [];
+    for (let i = 0; i < near.length; i += 9) {
+      const ax = near[i]!, ay = near[i + 1]!, az = near[i + 2]!, ux = near[i + 3]! - ax, uy = near[i + 4]! - ay, uz = near[i + 5]! - az, vx = near[i + 6]! - ax, vy = near[i + 7]! - ay, vz = near[i + 8]! - az;
+      const hx = w[1] * vz - w[2] * vy, hy = w[2] * vx - w[0] * vz, hz = w[0] * vy - w[1] * vx, det = ux * hx + uy * hy + uz * hz;
+      if (Math.abs(det) < 1e-14) continue;
+      const sx = o[0] - ax, sy = o[1] - ay, sz = o[2] - az, s = (sx * hx + sy * hy + sz * hz) / det;
+      if (s < -1e-9 || s > 1 + 1e-9) continue;
+      const gx = sy * uz - sz * uy, gy = sz * ux - sx * uz, gz = sx * uy - sy * ux, t = (w[0] * gx + w[1] * gy + w[2] * gz) / det;
+      if (t < -1e-9 || s + t > 1 + 1e-9) continue;
+      const far = (vx * gx + vy * gy + vz * gz) / det;
+      if (far <= 1e-6) continue;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      hits.push({ far, leaves: nx * w[0] + ny * w[1] + nz * w[2] > 0, faces: nz / (Math.hypot(nx, ny, nz) || 1) });
+    }
+    return hits.sort((a, b) => a.far - b.far);
+  };
+  let beside = Infinity, under = Infinity;
+  for (const ring of ask.rings) for (let l = 0; l < LEVELS; l++) {
+    const z = -(ring.from + ((l + 0.5) / LEVELS) * (ring.to - ring.from));
+    for (let i = 0; i < TURNS; i++) {
+      const a = ((i + 0.31) * 2 * Math.PI) / TURNS, hits = along([0, 0, z], [Math.cos(a), Math.sin(a), 0]);
+      let k = 0;
+      if (ask.cut) {
+        // Its own wall comes first. Where there is none, the hole is open to the side there, or its mouth is.
+        const wall = hits[0];
+        if (!wall || wall.leaves || wall.far > ring.r + 0.3) { if (z < -ring.r) beside = Math.min(beside, 0); continue; }
+        k = 1;
+      }
+      const out = hits.slice(k).find((h) => h.leaves);
+      if (out && out.faces < SAME_FACE) beside = Math.min(beside, out.far - ring.r);
+    }
+  }
+  if (ask.depthMm !== null) for (const [r, many] of [[0, 1], [ask.endMm * 0.98, 16]] as const) for (let i = 0; i < many; i++) {
+    const a = ((i + 0.31) * 2 * Math.PI) / many, start = ask.cut ? ask.depthMm * 0.5 : 0.02, hits = along([r * Math.cos(a), r * Math.sin(a), -start], [0, 0, -1]).map((h) => ({ ...h, far: h.far + start }));
+    let k = 0;
+    if (ask.cut) {
+      const floor = hits[0];
+      if (!floor || floor.leaves || floor.far > ask.depthMm + 0.3) { under = Math.min(under, 0); continue; }
+      k = 1;
+    }
+    const out = hits.slice(k).find((h) => h.leaves);
+    if (out) under = Math.min(under, out.far - ask.depthMm);
+  }
+  const told = (v: number): number | null => (v < ask.wantMm - 1e-3 ? v : null);
+  // Open to the side, its end is open there too: that is said once.
+  return { besideMm: told(beside), underMm: beside <= 0 && under <= 0 ? null : told(under) };
+}

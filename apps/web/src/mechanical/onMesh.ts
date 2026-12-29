@@ -1,0 +1,28 @@
+/** Holes for hardware in an opened model: from the holes of a part to its triangles, in one place for the worker and the tests (docs/design/MECHANICAL.md). */
+import { bakeHoles, holeFrame, holeProfile, mouthMm, nutShape, sinkDeep, wallWanted, type HardwareHole, type Holed, type Ink, type MeshHole, type Plain } from '@charm-studio/document';
+import { cutHoles, type Engine, type HoleTool, type WallAsk } from '@charm-studio/mesh';
+
+export const holeTool = (h: HardwareHole): HoleTool => ({ point: h.point, ...holeFrame(h), mouthMm: mouthMm(h), profile: (up, reach) => holeProfile(h, up, reach), nut: (up, slot) => nutShape(h, up, slot) });
+
+export interface HoledPart { /** Null when it cannot be made. */ holed: Holed | null; problem: string | null }
+export const NOT_CLOSED = 'This model has open places, so no hole can be cut into it yet. Use Prepare in the 3D Splitter to close it first.';
+
+export function holePart(engine: Engine, plain: Plain, list: readonly MeshHole[], body: Ink): HoledPart {
+  const cut = cutHoles(engine, plain, list.map(holeTool));
+  if (!('problem' in cut)) return { holed: bakeHoles(plain, cut, list, body), problem: null };
+  return { holed: null, problem: cut.problem === 'open' ? NOT_CLOSED : cut.problem === 'beside' ? 'This hole is beside the part. Move it onto the part.' : 'The hole could not be cut at this place. Move it a little.' };
+}
+
+/** What to measure round a hole. `cut`: the mesh has it already. */
+export function wallAsk(h: HardwareHole, cut: boolean): WallAsk {
+  const { x, y, n } = holeFrame(h), r = h.holeMm / 2, t = h.topMm / 2, deep = h.depthMm ?? 0, rings: WallAsk['rings'] = [];
+  // A flat head is widest at the face only; half way down says enough of its slope.
+  const head = h.type === 'countersunk' ? sinkDeep(h) : h.type === 'counterbored' ? h.topDeepMm : 0;
+  if (h.type === 'countersunk') rings.push({ r: (t + r) / 2, from: head * 0.49, to: head * 0.51 });
+  if (h.type === 'counterbored') rings.push({ r: t, from: 0, to: head });
+  // A nut from the side is open on that side, and it is held between plastic over and under it; beside it only the screw counts.
+  if (h.type === 'nut' && h.nutFrom === 'face') rings.push({ r: mouthMm(h), from: 0, to: h.topDeepMm });
+  const from = Math.max(head, h.leadMm, h.type === 'nut' ? h.topDeepMm + h.atMm : 0);
+  rings.push({ r, from, to: h.depthMm === null ? from + Math.max(2, 2 * h.holeMm) : Math.max(deep, from) });
+  return { point: h.point, x, y, n, rings, depthMm: h.depthMm, endMm: r, wantMm: wallWanted(h), cut };
+}

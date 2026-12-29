@@ -123,3 +123,5 @@ export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoWay } 
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
 export { plainSeams, type PlainSizes } from './plainSeams';
+export { cutHoles, withHoles, type HoleProblem, type HolesCut, type HoleTool } from './holes';
+export { wallsRound, type HoleWalls, type WallAsk } from './holeWalls';

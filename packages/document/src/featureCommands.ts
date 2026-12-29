@@ -2,6 +2,7 @@ import { newId } from '@charm-studio/core';
 import { featureDefaults } from '@charm-studio/defaults';
 import { emptySketch, type SketchData } from '@charm-studio/sketch';
 import { hasFixedPrintPart, nextColor, rootOf, uniqueName } from './project';
+import { chosen, firstChoice } from './mechanical';
 import { OVERHANG_COOKIE, validateFeature, validateLoftSections, validateSketchData, validateSketchOperation, type Feature, type LoftSection, type SketchOperation } from './features';
 import type { DocumentStore } from './store';
 import type { LoftNode, NodeId, SceneNode, SketchNode, SweepNode, Transform } from './types';
@@ -41,6 +42,8 @@ export function defaultFeature(kind: Feature['kind']): NewFeature {
       return { kind, ...featureDefaults.linearPattern, axis: 'x' };
     case 'circularPattern':
       return { kind, ...featureDefaults.circularPattern, centreX: 0, centreY: 0 };
+    case 'hardware':
+      return { kind, ...chosen(firstChoice('insert'), {}), own: false, point: [0, 0, 0], normal: [0, 0, 1], turnDeg: 0 };
   }
 }
 
@@ -121,7 +124,7 @@ export const featureCommands = {
     check(validateFeature(feature));
     checkOverhang(store, id, feature);
     if ((n.features?.length ?? 0) >= 100) throw new Error('At most 100 features per object.');
-    store.transact(`Add ${feature.kind === 'linearPattern' || feature.kind === 'circularPattern' ? 'pattern' : feature.kind}`, (d) => {
+    store.transact(`Add ${feature.kind === 'linearPattern' || feature.kind === 'circularPattern' ? 'pattern' : feature.kind === 'hardware' ? 'hole' : feature.kind}`, (d) => {
       const m = d.nodes[id]!;
       m.features = [...(m.features ?? []), feature];
     });

@@ -1,5 +1,6 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
+import { soundHoles } from './meshHoles';
 import { validateMeshTexts } from './modelText';
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
@@ -28,11 +29,12 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 31 only added the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
+ * Schema 32 only added holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
  * without them is written as the version it also is, so an app from before can still open it.
  */
 function leastVersion(p: Project, memories: boolean): number {
-  const nodes = Object.values(p.nodes);
+  const nodes = Object.values(p.nodes), bored = (n: SceneNode): boolean => !!n.features?.some((f) => f.kind === 'hardware') || (n.kind === 'mesh' && (!!n.holes || !!n.texts?.plain.was?.some(bored)));
+  if (nodes.some(bored)) return 32;
   if (p.printing.fromFile?.types || nodes.some((n) => n.filePrint?.types)) return 31;
   return nodes.some((n) => n.kind === 'mesh' && n.texts) ? 30 : memories ? 29 : 28;
 }
@@ -228,6 +230,8 @@ export const migrations: Record<number, Migration> = {
   29: (raw) => ({ ...raw, schemaVersion: 30 }),
   // The materials of an opened file, to notice when one is changed (`fromFile.types`, `filePrint.types`, W-65). Older projects never said, so nothing is made up for them.
   30: (raw) => ({ ...raw, schemaVersion: 31 }),
+  // Holes for hardware: a feature of an exact part, or `holes` on a mesh (W-84). Older projects have none.
+  31: (raw) => ({ ...raw, schemaVersion: 32 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -394,6 +398,8 @@ export function validateProject(raw: unknown): Project {
       const e = validateMeshTexts(node, (was) => soundPart(raw as unknown as Project, was));
       if (e) fail(e);
     }
+    // A mesh whose triangles were changed since can say things that fit no more: the model is whole without them.
+    if (node.kind === 'mesh' && node.holes !== undefined && !soundHoles(node)) delete node.holes;
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }

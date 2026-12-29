@@ -29,6 +29,7 @@ import {
 import { modelingDefaults } from '@charm-studio/defaults';
 import { FILLET_OVERHANG, type Feature, type LoftNode, type SketchNode, type SweepNode, type EdgeSelector } from '@charm-studio/document';
 import { tightBox } from './bounds';
+import { cutHardware } from './hardware';
 import { isWasmFault } from './fault';
 import { reverseLoop, sketchProfile, type Loop, type Segment, type SketchData, type SketchRegion, type Vec2 } from '@charm-studio/sketch';
 
@@ -550,6 +551,8 @@ function applyOne(shape: Shape3D, f: Feature, up: V3): Shape3D {
       for (let i = 1; i < f.count; i++) parts.push((shape.clone() as Shape3D).rotate(step * i, [f.centreX, f.centreY, 0], [0, 0, 1]) as Shape3D);
       return fuseAll(parts);
     }
+    case 'hardware':
+      return cutHardware(shape, f);
   }
 }
 

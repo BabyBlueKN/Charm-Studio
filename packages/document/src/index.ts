@@ -15,6 +15,8 @@ export * from './stamp';
 export * from './text';
 export * from './printing';
 export * from './features';
+export * from './mechanical';
+export * from './meshHoles';
 export { defaultFeature } from './featureCommands';
 export type { PlacementUpdates } from './printingCommands';
 export * from './design';
