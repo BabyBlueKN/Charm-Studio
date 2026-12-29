@@ -19,6 +19,8 @@ export const ratioDefaults = {
 
 /** `one`, `two` or `more` colours on a plate: what changes most is how often the filament is changed. */
 export const coloursOf = (n: number): string => (n <= 1 ? 'one' : n === 2 ? 'two' : 'more');
+/** Of a whole file: the most filaments that one of its plates has. `each`: what each filament gives, for every plate. */
+export const coloursOfPlates = (each: readonly (readonly number[])[]): 'one' | 'two' | 'more' => coloursOf(Math.max(1, ...each.map((l) => l.filter((g) => g > 0).length))) as 'one' | 'two' | 'more';
 export interface Factor {
   /** Times the estimate; 1 while nothing better is known. */
   factor: number;

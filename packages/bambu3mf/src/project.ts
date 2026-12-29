@@ -104,6 +104,8 @@ export interface BambuExportSummary {
   plates: { name: string; objects: string[] }[];
   objects: number;
   heightRanges: number;
+  /** The height of a usual layer, mm. */
+  layerMm: number;
   triangles: number;
 }
 
@@ -499,6 +501,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       plates: plates.map((p) => ({ name: p.name, objects: p.objects.map((i) => objects[i]!.name) })),
       objects: objects.length,
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
+      layerMm: Number(projectSettings.layer_height) || plan.structuralLayerMm,
       triangles,
     },
     ...(outside && { outside }),
