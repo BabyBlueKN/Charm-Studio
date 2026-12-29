@@ -1956,7 +1956,10 @@ export const fanDefaults = {
 } as const;
 
 /**
- * The test of supports that let go (packages/mesh/src/letGoPiece.ts). STARTING VALUES, NOTHING HERE HAS BEEN PRINTED: the test is there to find out.
+ * The test of supports that let go (packages/mesh/src/letGoPiece.ts). STARTING VALUES: the test is there to find out.
+ * - Printed once so far: one print, one owner's rating, Matte PLA on the A1 (2026-12-29), the four flat samples only. The closed ironed lid with one empty layer (9) left the cleanest
+ *   underside, even lines with small dots, and was a little harder to take off, but not bad. Three ribs with slow thick lines (6) came second, even lines with a pale mark over each rib.
+ *   Nothing below sagged and left open gaps, with slow thick lines (7) and with the usual ones (8) alike. The strands (1 to 5) are not rated yet. One print is too little to change a value here.
  * - `highMm`: 0.2 and 32 layers of 0.12 mm, so that what is `gapMm` lower ends exactly one layer below. `layerMm` is that of fine parts such as hair.
  * - `slow`: more plastic in slower lines over a gap, after two films in which 1.5 at 10 mm/s was the smoothest; Bambu Studio's own X2D profiles have the 1.5 too.
  * - Teeth 0.6 mm thick: in matte PLA sticks of 0.25 to 0.3 mm snapped while they printed. They end at the face, as the slicer cuts a hole in the lines of the part where they go in. Ribs 5 mm apart: bridges of 5 to 10 mm need no tuning by the guides.
