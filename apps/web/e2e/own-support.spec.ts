@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(400_000);
@@ -45,7 +46,7 @@ async function open(page: Page, theme: 'light' | 'dark', name: string, buffer: B
   // Wider letters than this computer has, as on other computers: labels have to grow with their text.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontFamily = 'Verdana'; }));
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
@@ -139,7 +140,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Kept with the split.
     await page.waitForTimeout(600);
     await page.reload();
-    await page.getByTestId('tab-splitter').click();
+    await toSplit(page);
     await page.getByRole('button', { name: /turtle/ }).first().click();
     await side(page, 'save', 'model-print');
     await expect(dome.getByTestId('tilt-brace')).toBeChecked({ timeout: 300_000 });

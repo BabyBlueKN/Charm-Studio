@@ -718,6 +718,8 @@ const waysOf = new WeakMap<TriMesh, PartWay>(), flatWays = new WeakMap<TriMesh, 
 let flatFirst = false;
 /** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
 const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
+/** For laying it on a flat side: with what a hollow part must stand firmly on to be turned over. */
+const FLAT = { ...splitterDefaults.flatWay, stand: { ...standDefaults.sizes, ...standDefaults.filaments[splitterDefaults.filaments.type] } };
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
 function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -2149,7 +2151,7 @@ const api = {
     const D = splitterDefaults, engine = await ready();
     const make = () => {
       if (lying) {
-        const { block, filament, peg, pin } = lyingFitPiece(engine, D.pegs.testGapsMm, D.fitTest);
+        const { block, filament, peg, pin } = lyingFitPiece(engine, D.pegs.testGapsMm, D.pegs, D.fitTest);
         return [block, filament, peg, pin];
       }
       const { block, plugs } = fitPiece(engine, D.pegs.testGapsMm, D.pegs, D.fitTest);
@@ -2661,7 +2663,7 @@ const api = {
       const mesh = shapeOf(key, finished), known = list.get(mesh), back = backs?.[i];
       if (known && (!back || known.flat === String(back))) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
-      const hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { now, best } = flat ? { now: wayOf(mesh, [0, 0, -1], LAY, 1, hidden), best: flatWayUp(mesh, LAY, splitterDefaults.flatWay, hidden) } : bestWayUp(mesh, LAY, 1, hidden), w: PartWay = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down), ...(back && { flat: String(back) }) };
+      const hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { now, best } = flat ? { now: wayOf(mesh, [0, 0, -1], LAY, 1, hidden), best: flatWayUp(mesh, LAY, FLAT, hidden) } : bestWayUp(mesh, LAY, 1, hidden), w: PartWay = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down), ...(back && { flat: String(back) }) };
       // Made with a flat back to print on, it lies on that, whatever the estimate says: laid on its side an eye shows its layers across its face.
       if (back) {
         const lies = wayOf(mesh, back, LAY, 1, hidden), lay = layDown(mesh.positions, back);

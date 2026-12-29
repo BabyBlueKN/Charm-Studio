@@ -5,45 +5,48 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chatCommand, claudeCommand } from './chatServer.ts';
+import { codexCommand, installed, type Program } from './codexCommand.ts';
 import type { Connect } from 'vite';
 import {
-  checkPrompt, checkSpec, parseAngle, parseCheck, redrawAngleFile, redrawCheckSchema, redrawLimits, redrawOutput, redrawPrompt,
+  claudeRedrawPrompt, checkPrompt, checkSpec, parseAngle, parseCheck, redrawAngleFile, redrawCheckSchema, redrawLimits, redrawOutput, redrawPrompt,
   itemsPrompt, measuredProblems, parseItems, redrawItemsSchema, styleRules, type LineArtMeasure, type RedrawCheck, type RedrawSpec,
 } from './src/ai/redrawPrompt.ts';
+
+export { codexCommand };
 
 /**
  * "Redraw with ChatGPT": runs the user's own Codex CLI (signed in with their ChatGPT account, so no
  * API key) to redraw a cookie photo as line art, then checks the drawing with a second, read-only
  * Codex call and redraws with the checker's fixes while hard problems remain (up to `redrawRounds`).
  * One job at a time, browser only, paired. The browser starts a job and asks for its state; each
- * result is also kept in ~/.charm-studio/redraws as the design's source file.
+ * result is also kept in ~/.charm-studio/redraws as the design's source file. Claude answers with SVG
+ * text, which only the page can turn into a picture safely: the page sends that picture back (`finish`),
+ * and it is kept and measured here like one from ChatGPT.
  */
 const STYLE = fileURLToPath(new URL('../../docs/ARTWORK_STYLE.md', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MEASURE = fileURLToPath(new URL('./redrawMeasure.mts', import.meta.url));
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-export const redrawStepTimeoutMs = 6 * 60_000;
-/** Redraws per job: the first, then up to two corrections (redesign trial on the pram: 6 → 6 → 3 differences). */
-export const redrawRounds = 3;
+export const redrawStepTimeoutMs = redrawLimits.stepMs;
+export const redrawRounds = redrawLimits.rounds;
 
-/** How to start Codex: CHARM_CODEX (a codex.js or executable), npm's global install, or `codex` on PATH. */
-export function codexCommand(env = process.env): { command: string; args: string[] } | null {
-  const given = env.CHARM_CODEX;
-  if (given) return given.endsWith('.js') ? { command: process.execPath, args: [given] } : { command: given, args: [] };
-  if (process.platform === 'win32') {
-    const js = join(env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
-    return existsSync(js) ? { command: process.execPath, args: [js] } : null;
-  }
-  return { command: 'codex', args: [] };
+function claudeProgram() {
+  return installed(claudeCommand());
 }
 
-export interface RedrawReport { rounds: number; checked: boolean; pass: boolean; hard: string[]; soft: string[] }
-type Codex = { command: string; args: string[] };
+export function redrawProviders() {
+  return [...(codexCommand() ? ['ChatGPT'] : []), ...(claudeProgram() ? ['Claude'] : [])];
+}
+
+/** `checked`: compared with the photo by the helper. `measured`: lines measured for being too close, where nothing compared it. */
+export interface RedrawReport { rounds: number; checked: boolean; measured?: boolean; pass: boolean; hard: string[]; soft: string[] }
+type Codex = Program;
 export interface RedrawItem { name: string; image: string; angle: number; saved: string; report: RedrawReport }
 type Job = {
-  id: string; item: number; items: number; round: number; stage: 'planning' | 'drawing' | 'checking'; child: ChildProcess | null; cancelled: boolean; finished: number;
-  failed: string[]; done?: { items: RedrawItem[]; failed: string[] }; error?: string;
+  id: string; spec: RedrawSpec; finish?: Promise<RedrawItem>; item: number; items: number; round: number; stage: 'planning' | 'drawing' | 'checking'; child: ChildProcess | null; cancelled: boolean; finished: number;
+  failed: string[]; done?: { items: RedrawItem[]; failed: string[] } | { svg: string }; error?: string;
 };
 
 class Stop extends Error {}
@@ -80,6 +83,21 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
 
   const reason = (err: string) => /usage limit|rate limit|quota/i.test(err) ? 'Codex usage limit reached. Try again later.'
     : /log ?in|auth/i.test(err) ? 'Sign in to Codex first (codex login).' : 'The redraw failed. Try again or reword the request.';
+
+  const keepPng = async (png: Buffer) => {
+    await mkdir(keep, { recursive: true });
+    const saved = join(keep, new Date().toISOString().replace(/[:.]/g, '-') + '.png');
+    await writeFile(saved, png);
+    return saved;
+  };
+
+  /** The page's picture of Claude's drawing: kept, and measured with the same words as one by ChatGPT. */
+  async function finishDrawing(png: Buffer, spec: RedrawSpec): Promise<RedrawItem> {
+    const saved = await keepPng(png);
+    const measured = await measure(saved, 0, spec);
+    const { hard, soft } = measured ? measuredProblems(measured, spec) : { hard: [], soft: [] };
+    return { name: '', image: '', angle: 0, saved, report: { rounds: 1, checked: false, measured: !!measured, pass: !!measured && !hard.length, hard, soft } };
+  }
 
   /** One item: draw, check, measure, and redraw with the fixes while hard problems remain. */
   async function drawItem(job: Job, codex: Codex, spec: RedrawSpec, dir: string, images: string[], rules: string[]): Promise<RedrawItem> {
@@ -129,11 +147,48 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       await copyFile(join(dir, attempt), join(dir, 'previous.png'));
     }
     const png = await readFile(join(dir, best));
-    await mkdir(keep, { recursive: true });
-    const saved = join(keep, new Date().toISOString().replace(/[:.]/g, '-') + '.png');
-    await writeFile(saved, png);
+    const saved = await keepPng(png);
     return { name: '', image: png.toString('base64'), angle, saved,
       report: { rounds, checked: !!kept, pass: !!kept && !kept.hard.length, hard: kept?.hard ?? [], soft: kept?.soft ?? [] } };
+  }
+
+  // Inline image input lets us disable even Read. No photo or prompt on the command line or disk.
+  async function drawSvg(job: Job, program: Program, dir: string, spec: RedrawSpec, type: string, photo: Buffer) {
+    try {
+      const rules = styleRules((await readFile(STYLE, 'utf8')).slice(0, redrawLimits.rules));
+      if (job.cancelled) throw new Stop();
+      const { args, env } = chatCommand('Claude', false, { ...process.env, CHARM_CLAUDE: program.args[0] ?? program.command });
+      const input = { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: type, data: photo.toString('base64') } },
+        { type: 'text', text: claudeRedrawPrompt(spec, rules) },
+      ] } };
+      const output = await new Promise<string>((done, fail) => {
+        const child = spawn(program.command, [...args, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+          { cwd: dir, env, windowsHide: true, timeout: redrawStepTimeoutMs, stdio: ['pipe', 'pipe', 'ignore'] });
+        job.child = child;
+        let text = '';
+        child.stdout.setEncoding('utf8').on('data', chunk => {
+          if (text.length < redrawLimits.replyChars) text += chunk;
+          if (text.length >= redrawLimits.replyChars) child.kill();
+        });
+        child.once('error', fail);
+        child.once('close', code => code === 0 && text.length < redrawLimits.replyChars ? done(text) : fail(new Stop()));
+        child.stdin.on('error', () => {});
+        child.stdin.end(JSON.stringify(input) + '\n');
+      });
+      const result = JSON.parse(output.trim().split('\n').at(-1)!);
+      if (job.cancelled || result.type !== 'result' || result.is_error || typeof result.result !== 'string' ||
+          result.result.length > redrawLimits.svgChars) throw new Stop();
+      // Untrusted text only. The page filters it before any image is created.
+      job.done = { svg: result.result };
+    } catch {
+      job.error = job.cancelled ? 'Cancelled.' : 'Claude could not draw this. Check your sign-in or try a smaller photo.';
+    } finally {
+      job.child = null;
+      job.finished = Date.now();
+      if (active === job) active = null;
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   async function work(job: Job, codex: Codex, spec: RedrawSpec, dir: string, images: string[]) {
@@ -196,25 +251,47 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
         if (job.done) return res.end(JSON.stringify({ state: 'done', ...job.done }));
         return res.end(JSON.stringify({ state: 'running', item: job.item, items: job.items, round: job.round, rounds: redrawRounds, stage: job.stage }));
       }
+      if (data.action === 'finish') {
+        const job = typeof data.job === 'string' ? jobs.get(data.job) : undefined;
+        if (!job?.done || !('svg' in job.done)) return fail(404, 'No such drawing.');
+        const png = typeof data.image === 'string' ? Buffer.from(data.image, 'base64') : Buffer.alloc(0);
+        const side = (at: number) => png.readUInt32BE(at);
+        if (png.length < 33 || !PNG.every((b, i) => png[i] === b) || Math.max(side(16), side(20)) > redrawLimits.pixels) return fail(400, 'Check the drawing.');
+        // Asked twice, it is still kept once.
+        job.finish ??= finishDrawing(png, job.spec);
+        try { return res.end(JSON.stringify(await job.finish)); } catch { return fail(500, 'The drawing could not be kept.'); }
+      }
       if (data.action !== 'start') return fail(400, 'Unknown action.');
       if (active) return fail(409, 'A redraw is already running.');
-      const codex = codexCommand();
-      if (!codex) return fail(503, 'Codex is not installed.');
+      // Older pages disclose ChatGPT. Never silently send a photo to another service.
+      const provider = data.provider ?? 'ChatGPT';
+      if (provider !== 'ChatGPT' && provider !== 'Claude') return fail(400, 'Choose a helper.');
+      const claude = provider === 'Claude';
+      if (claude && data.reference != null) return fail(400, 'Claude takes one photo.');
+      const program = claude ? claudeProgram() : codexCommand();
+      if (!program) return fail(503, 'The selected helper is not installed.');
       const spec = checkSpec(data);
-      const ext = TYPES[data.type], refExt = data.reference == null ? null : TYPES[data.referenceType];
-      if (!ext || typeof data.image !== 'string' || !spec || (data.reference != null && (!refExt || typeof data.reference !== 'string'))) {
+      const ext = typeof data.type === 'string' && TYPES[data.type];
+      const refExt = data.reference == null ? null : typeof data.referenceType === 'string' && TYPES[data.referenceType];
+      if (typeof ext !== 'string' || typeof data.image !== 'string' || !spec || (data.reference != null && (typeof refExt !== 'string' || typeof data.reference !== 'string'))) {
         return fail(400, 'Check the photo, the request and the size.');
       }
       const photo = Buffer.from(data.image, 'base64'), ref = refExt ? Buffer.from(data.reference, 'base64') : null;
       if (!photo.length || photo.length > redrawLimits.imageBytes || (ref && (!ref.length || ref.length > redrawLimits.imageBytes))) return fail(400, 'Check the photos.');
-      const job: Job = { id: randomUUID(), item: 0, items: 0, round: 0, stage: 'planning', child: null, cancelled: false, finished: 0, failed: [] };
+      const job: Job = { id: randomUUID(), spec, item: 0, items: 0, round: 0, stage: 'planning', child: null, cancelled: false, finished: 0, failed: [] };
       active = job;
       jobs.set(job.id, job);
       const dir = await mkdtemp(join(tmpdir(), 'charm-redraw-'));
+      if (claude) {
+        job.stage = 'drawing';
+        job.round = job.item = job.items = 1;
+        void drawSvg(job, program, dir, spec, data.type, photo);
+        return res.end(JSON.stringify({ job: job.id }));
+      }
       const images = ['photo.' + ext];
       await writeFile(join(dir, images[0]!), photo);
       if (ref) { images.push('reference.' + refExt); await writeFile(join(dir, images[1]!), ref); }
-      void work(job, codex, spec, dir, images);
+      void work(job, program, spec, dir, images);
       res.end(JSON.stringify({ job: job.id }));
     } catch {
       if (active && !active.round && !active.finished) { active.finished = Date.now(); active.error = 'Could not start.'; active = null; }

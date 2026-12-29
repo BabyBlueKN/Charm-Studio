@@ -62,6 +62,7 @@ import { takeOffWords, tooSmallForOurs } from './holdWords';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import { braceBetter } from './holdWords';
 import { bestDome, domeCost, domeFor, laidCost, type Goal, type GoalCost } from './goals';
+import { EDITOR_NAME } from '../state/uiMode';
 
 export interface ModelPart {
   key: string;
@@ -403,7 +404,7 @@ let closedSaid = false;
 export function closedWhileWorking(): string | null {
   if (closedOn === null || closedSaid) return null;
   closedSaid = true;
-  return `The page was closed or reloaded while the Splitter was working on “${closedOn}”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.`;
+  return `The page was closed or reloaded while the app was working on “${closedOn}”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.`;
 }
 /** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
 // The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
@@ -725,7 +726,7 @@ export async function resizeModel(tallMm: number, turns: number, again: readonly
       if (again.length) await ask((a) => a.unshelve(false));
       if (me !== session) return;
       lastGood = null;
-      if (was.spared) toast(again.length ? 'The protected places were let go, as the cuts were made again.' : `The protected places were let go, as the model ${shape ? 'was turned or stretched in the 3D Editor' : 'has another size now'}.`, 'info');
+      if (was.spared) toast(again.length ? 'The protected places were let go, as the cuts were made again.' : `The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
       set({ busy: null, spared: null, ...(places && (shape || tallMm !== was.tallMm || turns !== was.turns) && { tidyColours: tidy }) });
@@ -3323,7 +3324,7 @@ async function holdsReady(keys: readonly string[], gone = (): boolean => false):
   const s = get(), bad = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && !goalOf(s, p.key) && holdsNow(s)[p.key]?.[domeOf(s, p.key) ?? 'tilt']?.problem && s.lay.tilt?.[p.key]);
   if (bad) throw new Error(`The support of ${partNamed(s, bad)} could not be worked out. Under “On the plate”, choose the usual way up for it.`);
   const lost = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && goalOf(s, p.key) && holdsNow(s)[p.key]?.goals === null);
-  if (lost) throw new Error(`How ${partNamed(s, lost)} should lie could not be worked out. Under “How should the parts lie?”, choose “As in 3D Splitter” for this part.`);
+  if (lost) throw new Error(`How ${partNamed(s, lost)} should lie could not be worked out. Under “How should the parts lie?”, choose “As in ${EDITOR_NAME}” for this part.`);
   const unsure = s.now.parts.find((p) => keys.includes(p.key) && s.lay.props && standsNow(s, p.key)?.problem);
   if (unsure) throw new Error(`Whether ${partNamed(s, unsure)} stands while it prints could not be worked out. Under “On the plate”, switch off “Keep parts from falling over” to save without that.`);
   return true;

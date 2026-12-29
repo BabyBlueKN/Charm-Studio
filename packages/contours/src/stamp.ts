@@ -10,7 +10,7 @@
  *
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
-import { bounds, difference, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
+import { bounds, difference, fillPockets, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
 import { backingDefaults, stampDefaults } from '@charm-studio/defaults';
 import { bridgePoints, joinTouching } from './seams';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
@@ -353,7 +353,8 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // separately against an overlapping neighbour never finished.
   const detail = mergeOverlaps(mirror(detailIn));
   // The area the backing must cover: the design grown by the detail's full flare and the edge clearance.
-  const need = offset(union(mirror(silhouetteIn), detail), backingMarginMm(p), 0.005);
+  const design = union(mirror(silhouetteIn), detail);
+  const need = offset(design, backingMarginMm(p), 0.005);
   if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
   const issues: Issue[] = [];
   const shape = p.backingShape;
@@ -366,7 +367,12 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
     const c = connectBacking(need);
     if (c.bridgedMm > 0)
       issues.push({ severity: 'info', code: 'backing-bridged', message: `Separate parts of the design were joined into one backing (gaps bridged with a ${c.bridgedMm.toFixed(1)} mm closing).` });
-    backing = c.backing;
+    // A bay sealed by the backing margin must not leave a hole in the plate.
+    // Preserve holes already drawn in the design, including their islands.
+    const drawn = design.flatMap((g) => g.holes);
+    backing = drawn.length ? c.backing.map((g) => ({
+      outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))),
+    })) : fillPockets(c.backing);
     // Pockets enclosed between a pad and the design (a C-shaped design around the pad) are filled:
     // holes the backing did not have before would leave thin, useless rims.
     const before = backing;

@@ -10,8 +10,8 @@ const COOKIE = ['cookie', 'simple-start', 'flow', 'first-set'];
 
 export const AREAS = {
   checks: { files: [/^\.github\//, /^tools\/ci-/, /^apps\/web\/playwright/], specs: ['copy-set', 'view-cube', 'shared-folder'] },
-  start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|workspace|uiMode|pages|ribbon)/],
-    specs: ['tabs', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
+  start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|TileRail|tiles|openFiles|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|workspace|uiMode|pages|ribbon)/],
+    specs: ['tabs', 'one-editor', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
   cookie: { files: [/ui\/(Cookie|cookie|SetCard|SetParts|setParts|StampType|stampActions|useStamp|FlowBar|FromPictures|SeveralNames|MoreSizes|PieceSliders|PartHead|Simple[EI]|simpleParts|properties|finish)/, /ai\/makeCookie/, /state\/(cookie|flow|setSizes|setScale|carryPlan)/, /packages\/kernel\/src\/.*(cutter|stamp|cookie)/i],
     specs: [...COOKIE, 'copy-set', 'simple-properties', 'simple-finish', 'sizes', 'names', 'jumpsuit', 'will-it-cut', 'cookie-edit.perf', 'create.perf'] },
   picture: { files: [/^packages\/contours\//, /src\/contours\//, /ui\/(Artwork|artwork|ImportArtwork|importEdits|PieceRows|DesignPieces|DetailPanel|picturePaths|besidePicture|PictureLooks|pieceLook|pieceView|lineControls|LineGhost|ArrangePieces|GroupButtons|plainIssues|ImportedSize)/, /state\/(art|line|thinLines|ungroup|pictureLines|marks)/, /^fixtures\/artwork/],
@@ -22,9 +22,9 @@ export const AREAS = {
   sketch: { files: [/^packages\/sketch\//, /src\/sketch\//, /ui\/(Sketch|sketch)/, /state\/(drawings|sketchSnap)/], specs: ['sketch', 'draw-page', 'draw-curves', 'draw-rules', 'draw-keys', 'draw-hand', 'remembers', 'advanced'] },
   modelling: { files: [/^packages\/(kernel|document|core|io)\//, /state\/(app|actions|design|model)\.ts$/, /ui\/(Inspector|FeatureInspector|SceneTree|Toolbar|NumberField|expr|PartTools|DocTabs|Overlays|MeasurePanel|Rulers|rulerScale|MainButton|SnapSettings|ToolPanel|ToolSize)/],
     specs: ['app', 'inspector', 'advanced', 'export', 'cookie', 'detail', 'open-step', 'hardening', 'smoke', 'perf', 'edit-work.perf'] },
-  editor: { files: [/ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
-    specs: ['editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'shared-safe', 'menu'] },
-  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
+  editor: { files: [/ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|chosenParts|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
+    specs: ['one-editor', 'editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'shared-safe', 'menu'] },
+  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'free', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room)/i], specs: ['join-sliders', 'magnets', 'fit-test', 'loose-pegs'] },
@@ -40,7 +40,7 @@ export const AREAS = {
   phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'phone-print', 'shared-folder'] },
   designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
   settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
-  assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'inventory-assistant'] },
+  assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'simple-start', 'inventory-assistant'] },
   generate: { files: [/src\/generate\//, /generateServer|image-to-3d|defaults\/src\/generate/], specs: ['generate'] },
   stickers: { files: [/src\/stickers\//, /^tools\/sticker/], specs: ['stickers', 'sticker-border'] },
 };

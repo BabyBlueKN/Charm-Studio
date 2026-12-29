@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { sphere } from '../../../packages/mesh/test/shapes';
+import { toSplit } from './places';
 import { side } from './side';
 
 /** A ball with a brown cap whose edge goes up and down. OBJ has y up. */
@@ -16,7 +17,7 @@ function cappedObj(): string {
 for (const asked of ['peg', 'none'] as const) test(`a cap comes off flat${asked === 'none' ? ' with nothing on it' : ''}, and gets one, two or three holes for loose pegs`, async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'cap.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(cappedObj()) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-busy')).toHaveCount(0);

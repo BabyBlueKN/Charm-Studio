@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { contourDefaults, stampDefaults } from '@charm-studio/defaults';
+import { contourDefaults, photoDefaults, stampDefaults } from '@charm-studio/defaults';
 import { pairingCode } from '../ai/pairing';
 import { openImport } from '../state/pages';
 import { NumberField } from './NumberField';
 import { useSimple } from '../state/uiMode';
 import { SizePicker } from './StartParts';
+import { drawingPng } from '../ai/redrawSvg';
+import { readyPhoto, toBase64 } from '../ai/sendPhoto';
 
-/**
- * Redraw with ChatGPT: a photo of a real cookie plus a sentence ("the bear on the bottom left,
- * smaller tie") becomes flat line art in the house style (docs/ARTWORK_STYLE.md) at the printable
- * minimums of the standard, then opens in the picture import like a chosen file. Runs on the local
- * companion (`npm run mcp`), which uses the user's own Codex sign-in. What it needs, where the photo
- * goes, how long it takes and how many tries it makes are always on the page, in both modes.
- */
-type Report = { rounds: number; checked: boolean; pass: boolean; hard: string[]; soft: string[] };
+type Provider = 'ChatGPT' | 'Claude';
+const preference = 'charm.redraw.provider';
+function preferred(): Provider {
+  try { return localStorage.getItem(preference) === 'ChatGPT' ? 'ChatGPT' : 'Claude'; }
+  catch { return 'Claude'; }
+}
+type Report = { rounds: number; checked: boolean; measured?: boolean; pass: boolean; hard: string[]; soft: string[] };
 /** One redrawn cookie. */
 type Item = { name: string; raw: Blob; angle: number; saved: string; report: Report | null };
 type Busy = { since: number; item: number; items: number; round: number; rounds: number; stage: 'planning' | 'drawing' | 'checking' };
@@ -29,12 +30,13 @@ let kept: Extract<State, { kind: 'done' }> | null = null;
 const post = (body: unknown, signal?: AbortSignal) => fetch('/__charm_redraw', {
   method: 'POST', signal, headers: { Authorization: 'Bearer ' + pairingCode(), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
-const base64 = (f: File) => new Promise<string>((done, fail) => {
-  const r = new FileReader();
-  r.onload = () => done(String(r.result).split(',')[1] ?? '');
-  r.onerror = () => fail(r.error);
-  r.readAsDataURL(f);
-});
+/** Claude's drawing is kept and measured by the helper. When that fails the drawing is still there, and says it was not checked. */
+async function finishDrawing(job: string, raw: Blob, signal: AbortSignal): Promise<Item> {
+  const unchecked: Report = { rounds: 1, checked: false, pass: false, hard: [], soft: [] };
+  const kept = await toBase64(raw).then((image) => post({ action: 'finish', job, image }, signal)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  signal.throwIfAborted();
+  return { name: '', raw, angle: 0, saved: typeof kept?.saved === 'string' ? kept.saved : '', report: kept?.report ?? unchecked };
+}
 const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /**
@@ -60,7 +62,8 @@ export async function rotatePng(blob: Blob, deg: number): Promise<Blob> {
 
 export function RedrawPhoto() {
   const simple = useSimple();
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [choice, setChoice] = useState(preferred);
   const [photo, setPhoto] = useState<File | null>(null);
   const [reference, setReference] = useState<File | null>(null);
   const [request, setRequest] = useState('');
@@ -72,7 +75,11 @@ export function RedrawPhoto() {
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    fetch('/__charm_status').then((r) => (r.ok ? r.json() : null)).then((s) => setAvailable(!!s?.redraw && !!pairingCode()), () => setAvailable(false));
+    fetch('/__charm_status').then((r) => (r.ok ? r.json() : null)).then((s) => {
+      const list = s?.redrawProviders ?? ['ChatGPT'];
+      setProviders(s?.redraw && pairingCode() && Array.isArray(list)
+        ? (['ChatGPT', 'Claude'] as const).filter(p => list.includes(p)) : []);
+    }, () => setProviders([]));
     return () => abort.current?.abort();
   }, []);
   useEffect(() => {
@@ -81,28 +88,35 @@ export function RedrawPhoto() {
     return () => clearInterval(t);
   }, [state.kind]);
 
-  if (available === null) return null;
-  if (!available) {
+  if (providers === null) return null;
+  const provider = providers.includes(choice) ? choice : providers[0];
+  if (!provider) {
     return (
       <div className="redraw" data-testid="redraw-unavailable">
-        <p>This needs the Charm Studio helper, a small program that is not running on this computer right now.</p>
-        <p className="hint">To start it, run <code>npm run mcp</code> in the Charm Studio folder and sign in to Codex with your ChatGPT account. Then reload this page. A drawing works without it.</p>
+        <p>No photo helper found.</p>
+        <details><summary aria-label="How to set up photo redraw">?</summary>
+          Install Codex or Claude Code on this computer and sign in. Then run <code>npm run mcp</code> in the Charm Studio folder and reload.
+        </details>
       </div>
     );
   }
 
+  const claude = provider === 'Claude';
+  const extra = claude ? null : reference;
   const run = async () => {
     if (!photo || !request.trim()) return;
-    if (!PHOTO_TYPES.includes(photo.type) || (reference && !PHOTO_TYPES.includes(reference.type))) { setState({ kind: 'error', message: 'Use PNG, JPG or WebP photos.' }); return; }
+    if (!PHOTO_TYPES.includes(photo.type) || (extra && !PHOTO_TYPES.includes(extra.type))) { setState({ kind: 'error', message: 'Use PNG, JPG or WebP photos.' }); return; }
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
     const since = Date.now();
     kept = null;
-    setState({ kind: 'busy', since, item: 0, items: 0, round: 0, rounds: 3, stage: 'planning' });
+    setState({ kind: 'busy', since, item: 0, items: 0, round: 0, rounds: claude ? 1 : photoDefaults.rounds, stage: 'planning' });
     let job: string | null = null;
     try {
-      const r = await post({ action: 'start', image: await base64(photo), type: photo.type, ...(reference ? { reference: await base64(reference), referenceType: reference.type } : {}),
+      const ready = await readyPhoto(photo), stamp = extra && await readyPhoto(extra);
+      ctrl.signal.throwIfAborted();
+      const r = await post({ action: 'start', provider, ...ready, ...(stamp ? { reference: stamp.image, referenceType: stamp.type } : {}),
         request, longestMm, minLineMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm }, ctrl.signal);
       const started = await r.json().catch(() => ({}));
       if (!r.ok || typeof started.job !== 'string') throw new Error(started.reason || (r.status === 403 ? 'Not paired: restart npm run mcp.' : 'The redraw could not start.'));
@@ -113,6 +127,12 @@ export function RedrawPhoto() {
         if (ctrl.signal.aborted) throw new DOMException('aborted', 'AbortError');
         const s = await (await post({ action: 'status', job }, ctrl.signal)).json();
         if (s.state === 'running') { setState({ kind: 'busy', since, item: s.item, items: s.items, round: s.round, rounds: s.rounds, stage: s.stage }); continue; }
+        if (claude && s.state === 'done') {
+          const item = await finishDrawing(job!, await drawingPng(s.svg), ctrl.signal);
+          setState({ kind: 'done', items: [item], failed: [],
+            photoName: photo.name.replace(/\.[^.]+$/, '') || 'redraw', longestMm, basis });
+          return;
+        }
         if (s.state === 'error' || !Array.isArray(s.items)) throw new Error(s.reason || 'The redraw failed.');
         const items: Item[] = s.items.map((it: { name: string; image: string; angle: number; saved: string; report: Report }) => ({
           name: it.name, raw: new Blob([Uint8Array.from(atob(it.image), (c) => c.charCodeAt(0))], { type: 'image/png' }),
@@ -132,7 +152,7 @@ export function RedrawPhoto() {
   };
 
   const busy = state.kind === 'busy';
-  const progress = (b: Busy) => b.stage === 'planning' ? 'Finding the cookies to make'
+  const progress = (b: Busy) => claude ? 'Drawing' : b.stage === 'planning' ? 'Finding the cookies to make'
     : `${b.items > 1 ? `Cookie ${b.item} of ${b.items}, round` : 'Round'} ${b.round} of ${b.rounds}: ${b.stage === 'checking' ? 'checking against the photo' : b.round > 1 ? 'redrawing with fixes' : 'drawing'}`;
   const referenceField = (
     <label className="stack-field"><span>A printed stamp to match, if you have one</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-reference" disabled={busy}
@@ -140,12 +160,23 @@ export function RedrawPhoto() {
   );
   return (
     <div className="redraw" data-testid="redraw">
-      <p>Pick a photo and say which cookie you want. You see the drawing before anything is made.</p>
-      <p className="hint">Your photo goes to ChatGPT with your own ChatGPT sign-in (through Codex) and uses your ChatGPT allowance. It takes a few minutes for each cookie. Each drawing is checked against the photo and measured, and redrawn if something is wrong, up to 3 rounds.</p>
+      {providers.length > 1 && <label className="field"><span className="field-label">Draw with</span>
+        <select data-testid="redraw-provider" disabled={busy} value={provider} onChange={e => {
+          const next = e.target.value === 'Claude' ? 'Claude' : 'ChatGPT';
+          setChoice(next);
+          try { localStorage.setItem(preference, next); } catch { /* Keep the choice for this page. */ }
+        }}>{providers.map(p => <option key={p}>{p}</option>)}</select>
+      </label>}
+      <p>{extra ? 'Both photos go' : 'Your photo goes'} to {provider} with your own {provider} sign-in. Each drawing uses some of your {provider} allowance.</p>
+      {claude && <p className="hint" data-testid="redraw-untried">Drawings by Claude have not been tried with a real photo yet.</p>}
+      <details><summary aria-label="How photo redraw works">?</summary>
+        {claude ? 'Claude Code reads one photo and writes one line drawing. It is measured for lines that are too close together. Check it against your photo before you use it.'
+          : <>ChatGPT uses your Codex sign-in. It takes a few minutes for each cookie. Each drawing is checked and measured, with up to {photoDefaults.rounds} rounds.</>}
+      </details>
       <label className="stack-field"><span>Your photo</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-photo" disabled={busy}
         onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
-      <label className="stack-field"><span>Which cookie do you want?</span><textarea rows={2} maxLength={600} data-testid="redraw-request" disabled={busy} value={request}
-        placeholder="The brown bear on the bottom left, with a smaller tie. Or: the sleigh and the plaque, as two cutters" onChange={(e) => setRequest(e.target.value)} /></label>
+      <label className="stack-field"><span>Which cookie do you want?</span><textarea rows={2} maxLength={photoDefaults.request} data-testid="redraw-request" disabled={busy} value={request}
+        placeholder="The bear on the left, with a smaller tie" onChange={(e) => setRequest(e.target.value)} /></label>
       {simple
         ? <SizePicker label="Cookie size" note={basis === 'bore' ? 'inside the cutter' : 'longest side'} value={longestMm} min={10} max={400} disabled={busy} onChange={setLongestMm} testId="redraw-size" />
         : <NumberField label="Size" value={longestMm} min={10} max={400} disabled={busy} testId="redraw-size" onCommit={setLongestMm} />}
@@ -155,7 +186,7 @@ export function RedrawPhoto() {
           <option value="bore">Cutter inside</option>
         </select></label>
       )}
-      {(!simple || reference) ? referenceField : <details className="more-options disclosure"><summary>More options</summary>{referenceField}</details>}
+      {!claude && ((!simple || reference) ? referenceField : <details className="more-options disclosure"><summary>More options</summary>{referenceField}</details>)}
       <div className="redraw-actions">
         {state.kind === 'busy'
           ? <><span role="status" data-testid="redraw-status">{progress(state)}… {Math.round((Date.now() - state.since) / 1000)} s</span>
@@ -172,7 +203,7 @@ export function RedrawPhoto() {
             const name = (it.name || state.photoName) + ' redraw';
             openImport({ file: new File([blob], name + '.png', { type: 'image/png' }), longestMm: state.longestMm, basis: state.basis, name });
           }} />)}
-        <p className="hint">Next you see the finished cookie and cutter at their real size, with anything we had to change so it prints. Nothing is made until you press the button there.{state.items.length > 1 ? ' The other cookies stay here for when you come back.' : ''}</p>
+        <p className="hint">Check the size and shape on the next page.</p>
       </>}
     </div>
   );
@@ -201,7 +232,10 @@ function RedrawResult({ item, index, several, onAngle, onUse }: { item: Item; in
       <label className="field"><span className="field-label">Turn it (degrees to the right)</span><input type="number" min={-90} max={90} step={0.5} data-testid={id('redraw-angle')} value={item.angle}
         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) onAngle(v); }} /></label>
       {r && <div className="redraw-report" data-testid={id('redraw-report')}>
-        {!r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
+        {r.measured ? (r.pass
+          ? <p className="hint">Only the gaps between the lines were judged. They are wide enough to print.{r.soft.length > 0 && ' Look at the style notes too.'} Please compare the drawing with the photo yourself.</p>
+          : <><p role="alert">Not right yet. You can draw it again:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>)
+          : !r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
           : r.pass ? <p className="hint">Checked against the photo: every part present, nothing extra, separate parts apart{r.rounds > 1 ? ` (after ${r.rounds} rounds)` : ''}.</p>
             : <><p role="alert">Still not right after {r.rounds} rounds:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
         {r.soft.length > 0 && <details><summary>Style notes ({r.soft.length})</summary><ul>{r.soft.map((h, i) => <li key={i}>{h}</li>)}</ul></details>}

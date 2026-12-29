@@ -69,6 +69,8 @@ export interface PartInput {
   kind?: string;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
   strip?: boolean;
+  /** A part of its own that shares the object with others of its colour, not something printed with a part: only the estimate asks. */
+  own?: true;
 }
 
 export interface PlateInput {
