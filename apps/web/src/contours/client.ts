@@ -179,6 +179,10 @@ export class ContourClient {
     return this.api.thinPieces(design);
   }
 
+  hasLinesUnder(regions: Region[], widthMm: number) {
+    return this.api.hasLinesUnder(regions, widthMm);
+  }
+
   hasNarrowGaps(regions: Region[]) {
     return this.api.hasNarrowGaps(regions);
   }
