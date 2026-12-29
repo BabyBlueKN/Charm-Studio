@@ -1,22 +1,27 @@
 /** The plates of the list of parts from several files, worked out beside the page after every change. */
 import { useEffect, useMemo, useState } from 'react';
-import { colourByCode, filamentById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
+import { colourByCode, filamentById, printerById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
+import { tinyFileDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
 import type { Clash, Stay } from '@charm-studio/bambu3mf';
-import { sheetLookInWorker } from '../export/client';
+import { sheetCostInWorker, sheetLookInWorker } from '../export/client';
+import type { ArrangeBy } from '../export/sheetRuns';
+import type { PrintCost } from '../export/shownPart';
 import type { SheetItem, SheetJob, SheetLook } from '../export/worker';
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type InkPlan } from '../printing/spools';
 import { plateOf, useSplitPrinter, useSplitWay, splitWayFor } from '../split/plates';
+import { useCosts } from './costs';
 import type { PlatesShown } from './plates';
-import { hexesOf, itemKey, itemsOf, useSheet, type Sheet } from './sheet';
+import { hexesOf, itemKey, itemsOf, useSheet, waysFor, type Sheet } from './sheet';
 import { platesOf } from './useSplitPlates';
 
-/** Where each part is now, for keeping it there. Not for one in several colours, which gets its place by itself. */
-export function placesNow({ look }: SheetLook, items: readonly SheetItem[]): Record<string, Stay> {
-  if (!look.ok) return {};
+/** Where each part is now, for keeping it there. Not for one in several colours, which gets its place by itself; and not when there are several files. */
+export function placesNow({ runs }: Pick<SheetLook, 'runs'>, items: readonly SheetItem[]): Record<string, Stay> {
+  const run = runs[0], look = run?.look;
+  if (!look?.ok || runs.length > 1) return {};
   return Object.fromEntries(look.parts.flatMap((p, i) => {
-    const item = items[i];
+    const item = items[run!.items[i]!];
     if (!item || p.filaments.length > 1) return [];
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let k = 0; k < p.shape.positions.length; k += 3) { const x = p.shape.positions[k]!, y = p.shape.positions[k + 1]!; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -28,18 +33,30 @@ export const clashWords = ({ parts: [a, b], why }: Clash, nameOf: (i: number) =>
   why === 'room' ? `${nameOf(a)} has no room on that plate. It got another one.` : why === 'load' ? 'A plate has more filaments than can be loaded at once. Move a part to another plate.' : why === 'tall' ? `${nameOf(a)} and ${nameOf(b)} are both tall: the printer would hit one while it prints the other. Move one to another plate.` : `${nameOf(a)} and ${nameOf(b)} are too close to each other. Move one of them.`;
 
 interface Known { of: readonly unknown[]; items: readonly SheetItem[]; hexes: readonly string[]; seen: SheetLook }
+/** One file, as it is named on the page. */
+export interface SheetSide { name: string; printerId: string; cost: PrintCost }
 /** `ready`: `seen` is of the choices as they are now. */
-export interface SheetPlates { plan: readonly InkPlan[]; to: ReturnType<typeof spoolsToPrint>; job: SheetJob | null; items: readonly SheetItem[]; seen: SheetLook | null; seenItems: readonly SheetItem[]; ready: boolean; shown: PlatesShown | null; problem: string | null; of: readonly unknown[]; printer: string | null; strategy: StrategyKind }
-export function useSheetPlates(catalog: BambuCatalog | null): SheetPlates {
-  const sheet: Sheet = useSheet(), { files, choices, stays, chosen, support } = sheet, owned = useOwned((o) => o.list), printer = useSplitPrinter((p) => p.id), picked = useSplitWay(), [known, setKnown] = useState<Known | null>(null), [failed, setFailed] = useState<{ of: readonly unknown[]; text: string } | null>(null);
-  const items = useMemo(() => itemsOf({ files, choices, stays }), [files, choices, stays]), hexes = useMemo(() => hexesOf({ files, choices }), [files, choices]);
+export interface SheetPlates {
+  plan: readonly InkPlan[]; to: ReturnType<typeof spoolsToPrint>; job: SheetJob | null; items: readonly SheetItem[]; seen: SheetLook | null; seenItems: readonly SheetItem[]; ready: boolean; shown: PlatesShown | null; problem: string | null; of: readonly unknown[]; printer: string | null; strategy: StrategyKind;
+  /** Of each part that is seen, its place among all plates. */ plateAt: ReadonlyMap<number, number>;
+  /** The files, one after the other. */ sides: readonly SheetSide[];
+  /** The ways to arrange that make sense for these parts, and what each takes. */ ways: readonly ArrangeBy[]; costs: Readonly<Record<string, PrintCost>>;
+}
+const NO_SIDES: readonly SheetSide[] = [], NO_PLATES: ReadonlyMap<number, number> = new Map();
+/** `held`: the parts that stay where they are whatever way is taken. */
+export function useSheetPlates(catalog: BambuCatalog | null, held: ReadonlySet<string>): SheetPlates {
+  const sheet: Sheet = useSheet(), { files, choices, stays, chosen, support, other, sent } = sheet, owned = useOwned((o) => o.list), printer = useSplitPrinter((p) => p.id), picked = useSplitWay(), [known, setKnown] = useState<Known | null>(null), [failed, setFailed] = useState<{ of: readonly unknown[]; text: string } | null>(null);
+  const items = useMemo(() => itemsOf({ files, choices, stays }), [files, choices, stays]), hexes = useMemo(() => hexesOf({ files, choices }), [files, choices]), ways = useMemo(() => waysFor({ files, choices }), [files, choices]), arrange = ways.includes(sheet.arrange) ? sheet.arrange : 'plates';
   const plan = useMemo(() => (catalog ? planInks(hexes, owned, catalog, null, chosen) : []), [catalog, hexes, owned, chosen]), to = useMemo(() => spoolsToPrint(plan), [plan]), way = useMemo(() => splitWayFor(catalog, printer, picked), [catalog, printer, picked]);
-  const job = useMemo((): SheetJob | null => {
+  /** All but the way to arrange them. */
+  const base = useMemo((): SheetJob | null => {
     if (!catalog || !printer || !items.length || to.to.some((f) => !f)) return null;
     const filaments = to.spools.map((s) => { const product = filamentById(catalog, s.productId)!; return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null); });
-    return { title: 'Several files', catalog, printerId: printer, filaments, items, filamentOf: Object.fromEntries(hexes.map((h, i) => [h, to.to[i]!])), byColour: true, contactOnly: true, ...way, ...(!support && { bare: true }) };
-  }, [catalog, printer, items, hexes, to, way, support]);
-  const of = useMemo(() => [job], [job]), ready = !!job && known?.of === of;
+    const second = other && other !== printer ? { printerId: other, ...splitWayFor(catalog, other, picked) } : null, small = second ?? { printerId: printer, ...way }, finer = small.nozzleMm > tinyFileDefaults.nozzleMm && printerById(catalog, small.printerId)?.presets.some((p) => p.nozzleMm === tinyFileDefaults.nozzleMm);
+    const by = Object.fromEntries(items.flatMap((i, k) => (sent[i.id] === undefined ? [] : [[k, sent[i.id]!]])));
+    return { title: 'Several files', catalog, printerId: printer, filaments, items, filamentOf: Object.fromEntries(hexes.map((h, i) => [h, to.to[i]!])), byColour: true, contactOnly: true, arrange: 'plates', ...way, ...(!support && { bare: true }), ...(second && { other: second, sent: by }), ...(finer && { fine: { ...small, nozzleMm: tinyFileDefaults.nozzleMm } }) };
+  }, [catalog, printer, items, hexes, to, way, picked, support, other, sent]);
+  const job = useMemo(() => base && { ...base, arrange }, [base, arrange]), of = useMemo(() => [job], [job]), ready = !!job && known?.of === of;
   useEffect(() => {
     if (!job) return;
     let gone = false;
@@ -49,7 +66,23 @@ export function useSheetPlates(catalog: BambuCatalog | null): SheetPlates {
     }, 250);
     return () => { gone = true; clearTimeout(soon); };
   }, [job, of]);
-  const seen = items.length ? known?.seen ?? null : null, plate = plateOf(catalog, printer), look = seen?.look;
-  const shown = useMemo(() => (look?.ok && known ? platesOf(look, { keys: known.items.map((_, i) => String(i)), hexes: known.hexes, places: {}, widthMm: plate.widthMm, depthMm: plate.depthMm }) : null), [look, known, plate.widthMm, plate.depthMm]);
-  return { plan, to, job, items, seen, seenItems: known?.items ?? [], ready, shown, problem: failed?.of === of ? failed.text : ready && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, of, printer, strategy: way.strategy };
+  const seen = items.length ? known?.seen ?? null : null;
+  const { shown, plateAt, sides } = useMemo((): Pick<SheetPlates, 'shown' | 'plateAt' | 'sides'> => {
+    if (!seen || !known || seen.runs.some((r) => !r.look.ok)) return { shown: null, plateAt: NO_PLATES, sides: NO_SIDES };
+    const several = seen.runs.length > 1, two = new Set(seen.runs.map((r) => r.printerId)).size > 1, at = new Map<number, number>(), sides: SheetSide[] = [], all = seen.runs.flatMap((r, k): PlatesShown[] => {
+      if (!r.look.ok) return [];
+      const { widthMm, depthMm } = plateOf(catalog, r.printerId), name = two ? shortPrinter(catalog, r.printerId) : r.nozzleMm ? `${r.nozzleMm} mm nozzle` : `${way.nozzleMm} mm nozzle`, made = platesOf(r.look, { keys: known.items.map((_, i) => String(i)), hexes: known.hexes, places: {}, widthMm, depthMm, only: r.items });
+      sides.push({ name, printerId: r.printerId, cost: r.cost });
+      return [several ? { ...made, plates: made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k, name: `${name}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } })) } : made];
+    }), plates = all.flatMap((p) => p.plates);
+    let before = 0;
+    for (const r of seen.runs) if (r.look.ok) { r.look.parts.forEach((p, i) => at.set(r.items[i]!, before + p.plate)); before += r.look.plates.length; }
+    return { shown: { ...all[0]!, plates }, plateAt: at, sides };
+  }, [seen, known, catalog, way.nozzleMm]);
+  // What each way would take, with only what is held in its place.
+  const asked = useMemo(() => (base ? { ...base, items: base.items.map(({ stay, ...i }) => (stay && held.has(itemKey(i)) ? { ...i, stay } : i)) } : null), [base, held]), basis = useMemo(() => [catalog, asked && JSON.stringify({ ...asked, catalog: null }), JSON.stringify(files.map((f) => f.parts.map((p) => [p.id, p.sizeMm, p.flat])))], [catalog, asked, files]);
+  const costs = useCosts({ basis, ways: items.length > 1 ? ways : [], now: arrange, of: null, cost: (w) => sheetCostInWorker({ ...asked!, arrange: w as ArrangeBy }), ready: ready && !!asked });
+  const wrong = seen?.runs.flatMap((r) => (r.look.ok ? [] : r.look.issues)).find((i) => i.severity === 'error')?.message ?? (seen?.runs.some((r) => !r.look.ok) ? 'The plates could not be laid out.' : null);
+  return { plan, to, job, items, seen, seenItems: known?.items ?? [], ready, shown, problem: failed?.of === of ? failed.text : ready ? wrong : null, of, printer, strategy: way.strategy, plateAt, sides, ways, costs };
 }
+export const shortPrinter = (catalog: BambuCatalog | null, id: string): string => ((catalog && printerById(catalog, id)?.name) ?? 'Printer').replace(/^Bambu Lab /, '');

@@ -239,6 +239,24 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
 - Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
 
+### Arrange by (W-83 b, 2026-12-28)
+
+`print/ArrangeWays.tsx`, `export/sheetRuns.ts`, `packages/bambu3mf/src/arrange.ts`. Every way keeps the rules of "Plates by colour"; it only says which parts may share a plate, and within that there are as few plates as can be.
+
+| Way | Which parts share a plate |
+| --- | --- |
+| Fewest plates (usual) | any |
+| By colour | one filament |
+| Small parts together | those up to 15 mm by themselves; where the printer has a 0.2 mm nozzle, in a file of their own for it |
+| By height | up to 12 mm, up to 30 mm, taller (`arrangeDefaults`, lead choice) |
+| By figure | those of one file |
+| Fastest | takes the one of these with the least hours; the usual one unless a minute is saved |
+
+- Each way shows plates, changes, waste, time and grams before it is taken; what was placed by hand has a line of its own beside them. One Undo goes back, until something else is changed. What is held stays, whatever way is taken. A way that would give nothing of its own is not offered.
+- **A second printer.** Each part gets its share of the time of its plate, by volume, on both printers; `shareParts` divides them. Each printer has a file, and the longer of the two times counts. Held parts stay on the first printer; any other can be sent to the other one in the list. With "Small parts together" the small ones go to the second printer. With several files, places are not changed by hand.
+- **The estimate counted wrong before.** Parts of a colour are volumes of one object, and all but the first counted as waste and only up to the height of the first. They now count as parts (`PartInput.own`).
+- Not compared with prints. The times are estimates, for choosing between ways.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.

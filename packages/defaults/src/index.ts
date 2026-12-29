@@ -1701,6 +1701,8 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  * a real print where the brim kept its usual gap (2026-12-27). The area itself is a careful guess. The other numbers only say how hard the program looks for room.
  */
 export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, smallFootMm2: 100, brimMm: 4 } as const;
+/** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
+export const arrangeDefaults = { heightsMm: [12, 30], smallMm: secondNozzleDefaults.smallPartMm } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 

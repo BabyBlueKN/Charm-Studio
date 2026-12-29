@@ -3,13 +3,14 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { byColourDefaults, cradleDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { arrangeDefaults, byColourDefaults, cradleDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
 import { outsideNozzle } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
-import { colourPlates, hullOf, joinedColour, SETTLED, spunPoints, type ColourPlate, type Joining } from './byColour';
+import { platemates, platesApart, type Arrange } from './arrange';
+import { hullOf, joinedColour, SETTLED, spunPoints, type ColourPlate, type Joining } from './byColour';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, type Cradled, type CradleSaid } from './cradle';
 import { endAt, finalBox, isPrinted, printedWith } from './finalJob';
@@ -22,7 +23,7 @@ import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED, type PartInput } from './writer';
 
-export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is hidden once the parts are together: our own support goes there (`own_cradle`). */ hidden?: ArrayLike<number>; /** What was changed for this part alone. */ own?: OwnValues; /** Printed by colour: it stays there, with the middle of its box at x and y from the middle of the plate. Only a part of one filament. */ stay?: Stay };
+export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is hidden once the parts are together: our own support goes there (`own_cradle`). */ hidden?: ArrayLike<number>; /** What was changed for this part alone. */ own?: OwnValues; /** Printed by colour: it stays there, with the middle of its box at x and y from the middle of the plate. Only a part of one filament. */ stay?: Stay; /** The file or figure it belongs to, for `arrange`. */ from?: string };
 /** How a figure is printed, where it is not as `splitterDefaults.project` says. */
 export interface FigureWay { strategy?: StrategyKind; nozzleMm?: number; /** The plate; without: the usual one of the printer. */ bedType?: string | undefined; /** What was changed for all parts. */ own?: OwnValues }
 export interface FigureInput extends FigureWay {
@@ -43,6 +44,8 @@ export interface FigureInput extends FigureWay {
    * last. What stands on little gets a brim that touches it. Not with `touch`.
    */
   byColour?: boolean;
+  /** With `byColour`: which parts of one filament may share a plate. Without: any, so there are the fewest plates. */
+  arrange?: Arrange;
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
   /** Of `filaments`, the one for the layers of Bambu Studio's support that a part lies on: of another material, so that no gap is needed. Not for parts printed one after another. */
@@ -162,7 +165,7 @@ export function buildFigureProject(input: FigureInput): FigureResult {
   }
 }
 /** `even`: parts whose layers stay even. `crowded`: others that share a plate with the contact filament. */
-function figureWith({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, touch, contactOnly, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
+function figureWith({ title, catalog, presets, vendorPresets, printerId, filaments, parts: asked, inTurn, alone: apart, byColour: wanted, arrange = 'plates', touch, contactOnly, purgeMm3, shape, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput, even: ReadonlySet<number>): FigureResult & { crowded?: number[] } {
   const hexes = filaments.map((f) => f.hex), given = asked.map((p) => withHiddenColours(p, hexes, hiddenColourDefaults));
   const byColour = !!wanted && !inTurn && !apart;
   const own = given.map((p) => cradled(standsAlone(inTurn || byColour || way.own?.follow_layers === '1' ? inside(p) : p))), parts = own.map((o) => (byColour ? ringedSmall(o.part, way.own) : o.part)), model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
@@ -246,8 +249,9 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
       const p = list[i]!, filament = usedBy[i]![0]!;
       return { object: `${filament} ${whole(plan.objects.find((o) => o.id === boxes[i]!.id)!)}`, filament, outline: hullOf(printedWith(p).flatMap((m) => { const xy: number[] = []; for (let k = 0; k < m.positions.length; k += 3) xy.push(m.positions[k]!, m.positions[k + 1]!); return hullOf(xy).flat(); })).flat(), heightMm: boxes[i]!.max[2] - boxes[i]!.min[2], brimMm: brimOf(p) };
     });
+    const groups = platemates(one.map((i, k) => ({ filament: items[k]!.filament, heightMm: items[k]!.heightMm, longMm: Math.max(...sizesOf(list[i]!.positions)), from: list[i]!.from })), arrange, arrangeDefaults);
     // What stays is told from the middle of the plate.
-    const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), r: ReturnType<typeof platesAround> = stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults) : withoutClash(colourPlates(items, space, room, loaded, byColourDefaults));
+    const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), r: ReturnType<typeof platesAround> = stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults, groups) : withoutClash(platesApart(items, groups, space, room, loaded, byColourDefaults));
     return r.plates ? { plates: r.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: one[m.part]! })))), ...(r.clashes.length && { clashes: r.clashes.map((c) => ({ ...c, parts: [one[c.parts[0]]!, one[c.parts[1]]!] as [number, number] })) }) } : { plates: null, large: r.large.map((k) => one[k]!) };
   };
   const tooLarge = (names: readonly string[]): FigureResult => fail(`${names.join(', ')} ${names.length === 1 ? 'does' : 'do'} not fit on the plate of the ${model.name}. Cut ${names.length === 1 ? 'it' : 'them'} smaller first.`);

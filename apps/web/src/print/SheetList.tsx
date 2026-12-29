@@ -38,25 +38,27 @@ function NumberField({ label, quiet, value, most, unit, testId, onSet }: { label
   return <label className="sheet-number">{!quiet && <span>{label}</span>}<input type="number" {...(quiet && { 'aria-label': label })} min={0} max={most} step="any" value={text ?? mm(value)} data-testid={testId} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />{unit && <span>{unit}</span>}</label>;
 }
 
-export interface PlaceOf { /** Its plate, from 0; null: on several, or not known yet. */ plate: number | null; held: boolean }
-export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHold, onArrange, placed }: {
+export interface PlaceOf { /** Its plate, from 0; null: on several, or not known yet. */ plate: number | null; /** What that plate is called. */ name: string | null; held: boolean }
+export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHold, onArrange, placed, sides, hand: byHand, onSend }: {
   sheet: Sheet; /** How many plates there are. */ plates: number; placeOf: (id: string) => PlaceOf; open: string | null; onOpen: (id: string | null) => void;
   onPlate: (id: string, plate: number) => void; onHold: (id: string, on: boolean) => void; /** Arranges all again that is not held. */ onArrange: () => void; /** Something was put by hand. */ placed: boolean;
+  /** The two printers that share the parts. */ sides: readonly string[] | null; /** Parts can be put by hand: all are in one file. */ hand: boolean; onSend: (id: string, to: 0 | 1) => void;
 }) {
   const { files, choices, reading, problems } = sheet, all = files.flatMap((f) => f.parts), out = all.filter((p) => choiceOf(choices, p.id).done).length;
   const row = (f: SheetFile, p: SheetPartSaid): ReactNode => {
-    const { copies, done } = choiceOf(choices, p.id), at = placeOf(p.id), here = open === p.id, hand = !p.painted && !done;
+    const { copies, done } = choiceOf(choices, p.id), at = placeOf(p.id), here = open === p.id, hand = !p.painted && !done && byHand;
     return (
       <li key={p.id} className={here ? 'on' : ''} data-testid="sheet-part">
         <div className="sheet-line" draggable={hand} onDragStart={(e) => { e.dataTransfer.setData(PART_MIME, p.id); e.dataTransfer.effectAllowed = 'move'; }}>
           <input type="checkbox" checked={!done} aria-label={`Print ${p.name}`} data-testid="sheet-print" onChange={(e) => choose(p.id, { done: !e.target.checked })} />
           <span className="print-dots" aria-hidden>{p.hexes.slice(0, 4).map((h) => <i key={h} style={{ background: h }} />)}</span>
           <button type="button" className="sheet-name" aria-expanded={here} data-testid="sheet-name" onClick={() => onOpen(here ? null : p.id)}>{p.name}</button>
-          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.plate !== null && `plate ${at.plate + 1}`, at.held && 'held'].filter(Boolean).join(', ')}</span>
+          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.name && (sides ? at.name : at.name.toLowerCase()), at.held && 'held'].filter(Boolean).join(', ')}</span>
         </div>
         {here && !done && (
           <div className="sheet-more">
             <NumberField label="Copies" value={copies} most={sheetDefaults.mostCopies} testId="sheet-copies" onSet={(v) => choose(p.id, { copies: v })} />
+            {sides && <label className="sheet-number"><span>Printer</span><select value={sides.findIndex((s) => at.name?.startsWith(`${s},`))} disabled={at.held} data-testid="sheet-printer" onChange={(e) => onSend(p.id, Number(e.target.value) as 0 | 1)}>{at.name === null && <option value={-1}>Both</option>}{sides.map((s, k) => <option key={s} value={k}>{s}</option>)}</select></label>}
             {hand && <label className="sheet-number"><span>Plate</span><select value={at.plate ?? ''} data-testid="sheet-plate" onChange={(e) => onPlate(p.id, Number(e.target.value))}>{at.plate === null && <option value="">…</option>}{Array.from({ length: plates }, (_, k) => <option key={k} value={k}>{k + 1}</option>)}<option value={plates}>New plate</option></select></label>}
             {hand && <label className="check"><input type="checkbox" checked={at.held} data-testid="sheet-hold" onChange={(e) => onHold(p.id, e.target.checked)} /> Hold it here</label>}
             {p.flat !== null && <label className="check"><input type="checkbox" checked={p.flat} data-testid="sheet-flat" onChange={(e) => void turnPart(p.id, e.target.checked)} /> Best way up</label>}

@@ -4,8 +4,9 @@
  */
 import { create } from 'zustand';
 import type { Stay } from '@charm-studio/bambu3mf';
-import { sheetDefaults } from '@charm-studio/defaults';
+import { arrangeDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetTurnInWorker } from '../export/client';
+import type { ArrangeBy } from '../export/sheetRuns';
 import type { SheetAdded, SheetItem } from '../export/worker';
 import type { SheetPartSaid } from '../export/sheetParts';
 
@@ -21,10 +22,14 @@ export interface Sheet {
   /** The filament that was chosen for a colour. */
   chosen: Readonly<Record<string, Spool>>;
   support: boolean;
+  arrange: ArrangeBy;
+  /** Another printer takes some of the parts: its id. */ other: string | null;
+  /** Parts that somebody sent to the first or the other printer, by their ids. */ sent: Readonly<Record<string, 0 | 1>>;
+  /** How it was before the last way was taken, for one Undo. Gone once something else changed. */ before: Pick<Sheet, 'arrange' | 'other' | 'sent' | 'stays'> | null;
   /** What is being read. */ reading: string | null;
   problems: readonly string[];
 }
-export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, stays: {}, chosen: {}, support: true, reading: null, problems: [] };
+export const NO_SHEET: Sheet = { on: false, files: [], choices: {}, stays: {}, chosen: {}, support: true, arrange: 'plates', other: null, sent: {}, before: null, reading: null, problems: [] };
 export const useSheet = create<Sheet>(() => NO_SHEET);
 const set = useSheet.setState, get = useSheet.getState;
 const ONE: SheetChoice = { copies: 1, done: false };
@@ -47,7 +52,7 @@ export function sortFiles<F extends { name: string }>(files: readonly F[]): { mo
 }
 let made = 0;
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const take = (id: string, name: string, a: SheetAdded): void => set((s) => ({ files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, parts: a.parts }] }));
+const take = (id: string, name: string, a: SheetAdded): void => set((s) => ({ before: null, files: [...s.files, { id, name, heightMm: a.heightMm, guess: a.guess, ignored: a.ignored, parts: a.parts }] }));
 let work: Promise<void> = Promise.resolve();
 /** One after another, in the order they were given. One that cannot be read does not keep the others out. */
 export function addFiles(list: readonly File[]): Promise<void> {
@@ -81,15 +86,15 @@ export const openSheet = (on: boolean): void => set({ on });
 export function loseFile(id: string): void {
   const f = get().files.find((q) => q.id === id), gone = new Set(f?.parts.map((p) => p.id));
   sheetDropInWorker([...gone]);
-  set((s) => ({ files: s.files.filter((q) => q.id !== id), choices: Object.fromEntries(Object.entries(s.choices).filter(([k]) => !gone.has(k))), stays: staysOf(s.stays, (k) => !gone.has(k)) }));
+  set((s) => ({ before: null, files: s.files.filter((q) => q.id !== id), sent: Object.fromEntries(Object.entries(s.sent).filter(([k]) => !gone.has(k))), choices: Object.fromEntries(Object.entries(s.choices).filter(([k]) => !gone.has(k))), stays: staysOf(s.stays, (k) => !gone.has(k)) }));
 }
 export function choose(id: string, change: Partial<SheetChoice>): void {
   set((s) => {
     const next = { ...choiceOf(s.choices, id), ...change }, copies = Math.max(1, Math.min(sheetDefaults.mostCopies, Math.round(next.copies) || 1));
-    return { choices: { ...s.choices, [id]: { ...next, copies } }, stays: staysOf(s.stays, (k, copy) => k !== id || (!next.done && copy <= copies)) };
+    return { before: null, choices: { ...s.choices, [id]: { ...next, copies } }, stays: staysOf(s.stays, (k, copy) => k !== id || (!next.done && copy <= copies)) };
   });
 }
-const changed = (list: readonly SheetPartSaid[]): void => { const by = new Map(list.map((p) => [p.id, p])); set((s) => ({ files: s.files.map((f) => (f.parts.some((p) => by.has(p.id)) ? { ...f, parts: f.parts.map((p) => by.get(p.id) ?? p) } : f)), stays: staysOf(s.stays, (k) => !by.has(k)) })); };
+const changed = (list: readonly SheetPartSaid[]): void => { const by = new Map(list.map((p) => [p.id, p])); set((s) => ({ before: null, files: s.files.map((f) => (f.parts.some((p) => by.has(p.id)) ? { ...f, parts: f.parts.map((p) => by.get(p.id) ?? p) } : f)), stays: staysOf(s.stays, (k) => !by.has(k)) })); };
 export async function setHeight(id: string, heightMm: number): Promise<void> {
   const f = get().files.find((q) => q.id === id);
   if (!f || !(f.heightMm > 0) || !(heightMm > 0) || !Number.isFinite(heightMm)) return;
@@ -101,4 +106,12 @@ export async function turnPart(id: string, flat: boolean): Promise<void> { const
 export const giveSpool = (hex: string, spool: Spool): void => set((s) => ({ chosen: { ...s.chosen, [hex]: spool } }));
 export const setSupport = (support: boolean): void => set({ support });
 /** Each of these stays there; null: it may go anywhere again. */
-export const stay = (list: Readonly<Record<string, Stay | null>>): void => set((s) => ({ stays: Object.fromEntries(Object.entries({ ...s.stays, ...list }).flatMap(([k, v]) => (v ? [[k, v]] : []))) }));
+export const stay = (list: Readonly<Record<string, Stay | null>>): void => set((s) => ({ before: null, stays: Object.fromEntries(Object.entries({ ...s.stays, ...list }).flatMap(([k, v]) => (v ? [[k, v]] : []))) }));
+/** Another way to arrange them. `held`: what stays where it is; all else that was put by hand is arranged too. */
+export const rearrange = (change: Partial<Pick<Sheet, 'arrange' | 'other' | 'sent'>>, held: ReadonlySet<string>): void => set((s) => ({ ...change, ...(change.other !== undefined && change.other !== s.other && { sent: {} }), stays: staysOf(s.stays, (id, copy) => held.has(itemKey({ id, copy }))), before: { arrange: s.arrange, other: s.other, sent: s.sent, stays: s.stays } }));
+export const undoArrange = (): void => set((s) => (s.before ? { ...s.before, before: null } : {}));
+/** The ways that give something of their own. */
+export function waysFor({ files, choices }: Pick<Sheet, 'files' | 'choices'>): ArrangeBy[] {
+  const parts = files.flatMap((f) => f.parts.flatMap((p) => (choiceOf(choices, p.id).done ? [] : [{ file: f.id, small: Math.max(...p.sizeMm) <= arrangeDefaults.smallMm }])));
+  return ['plates', 'colour', ...(new Set(parts.map((p) => p.small)).size > 1 ? ['small' as const] : []), 'height', ...(new Set(parts.map((p) => p.file)).size > 1 ? ['figure' as const] : []), 'fast'];
+}

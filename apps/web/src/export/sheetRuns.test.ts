@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FigureInput, FigureResult } from '@charm-studio/bambu3mf';
+import { costOf, layRuns, runsFor, shareItems, type RunPlan, type RunsAsk } from './sheetRuns';
+
+type Part = FigureInput['parts'][number];
+const block = (name: string, [w, d, h]: [number, number, number], filament: number, more: Partial<Part> = {}): Part => ({
+  name, filament, from: name[0]!, positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h],
+  indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], ...more,
+});
+const PARTS = [block('a1', [40, 40, 20], 1), block('a2', [5, 5, 5], 2), block('b1', [40, 40, 20], 2), block('b2', [40, 40, 20], 3)];
+const OTHER = { printerId: 'N2S' }, FINE = { printerId: 'N6', nozzleMm: 0.2 };
+/** A plate for each filament; so many seconds for each cm3, and as many again as `extra` says for a way. */
+const maker = (per: Record<string, number> = {}, extra: Partial<Record<string, number>> = {}) => vi.fn((r: RunPlan): FigureResult => {
+  const parts = r.items.map((i) => PARTS[i]!), colours = [...new Set(parts.map((p) => p.filament))], cm3 = (p: Part): number => (p.positions[6]! * p.positions[7]! * p.positions[14]!) / 1000;
+  return { ok: true, places: parts.map((p) => ({ plate: colours.indexOf(p.filament), by: [0, 0, 0] })), estimate: colours.map((c) => ({ seconds: parts.filter((p) => p.filament === c).reduce((n, p) => n + cm3(p) * (per[r.at?.printerId ?? 'N6'] ?? 100), extra[r.arrange] ?? 0), grams: 1, binGrams: 0, changes: 0 })), needs: [] } as unknown as FigureResult;
+});
+const items = (runs: readonly RunPlan[]): [string | null, number[]][] => runs.map((r) => [r.at && `${r.at.printerId} ${r.at.nozzleMm ?? ''}`.trim(), r.items]);
+
+describe('the parts of a list over files and printers', () => {
+  it('needs one file for one printer', () => {
+    expect(items(runsFor(PARTS, {}, 'colour', null))).toEqual([[null, [0, 1, 2, 3]]]);
+    expect(items(runsFor(PARTS, {}, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
+  });
+  it('gives small parts a file of their own for a finer nozzle, but not one that is held or when all are small', () => {
+    expect(items(runsFor(PARTS, { fine: FINE }, 'small', null))).toEqual([[null, [0, 2, 3]], ['N6 0.2', [1]]]);
+    expect(items(runsFor(PARTS, { fine: FINE }, 'colour', null))).toEqual([[null, [0, 1, 2, 3]]]);
+    expect(items(runsFor([PARTS[1]!, PARTS[1]!], { fine: FINE }, 'small', null))).toEqual([[null, [0, 1]]]);
+    expect(items(runsFor(PARTS.map((p) => ({ ...p, stay: { plate: 0 } })), { fine: FINE }, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
+    expect(items(runsFor(PARTS, { other: OTHER }, 'small', null))).toEqual([[null, [0, 2, 3]], ['N2S', [1]]]);
+  });
+  it('shares the parts so that two printers are done at about the same time', () => {
+    const r = layRuns(PARTS, { arrange: 'plates', other: OTHER }, 'N6', maker());
+    expect(r.runs).toHaveLength(2);
+    expect(r.runs.flatMap((q) => q.items).sort()).toEqual([0, 1, 2, 3]);
+    const seconds = r.runs.map((q) => ('problem' in q.cost ? NaN : q.cost.seconds));
+    // Three large blocks: two on one, one on the other. They print at the same time, so the longer one counts.
+    expect(Math.max(...seconds)).toBeCloseTo(2 * 3200, -2);
+    expect('problem' in r.cost ? null : r.cost).toMatchObject({ seconds: Math.max(...seconds), grams: 3 });
+  });
+  it('keeps what is held on the first printer, and sends a part where somebody wants it', () => {
+    const at = (parts: readonly Part[], sent?: RunsAsk['sent']): number[] => shareItems(parts, { other: OTHER, ...(sent && { sent }) }, maker({ N6: 1000, N2S: 10 }));
+    expect(at(PARTS)).toEqual([1, 1, 1, 1]);
+    expect(at(PARTS.map((p, i) => (i === 3 ? { ...p, stay: { plate: 0 } } : p)))).toEqual([1, 1, 1, 0]);
+    expect(at(PARTS, { 0: 0 })).toEqual([0, 1, 1, 1]);
+  });
+  it('takes the way with the least hours for "fastest", and does not lay out a way twice', () => {
+    const build = maker({}, { plates: 500, colour: 300, height: 100, figure: 400 }), keep = new Map<string, unknown>();
+    expect(costOf(PARTS, { arrange: 'colour' }, 'N6', build, keep).way).toBe('colour');
+    expect(costOf(PARTS, { arrange: 'fast' }, 'N6', build, keep).way).toBe('height');
+    expect(build).toHaveBeenCalledTimes(4);
+    expect(layRuns(PARTS, { arrange: 'fast' }, 'N6', build, keep).way).toBe('height');
+    expect(build).toHaveBeenCalledTimes(5);
+    // Less than a minute is no reason to leave the usual way.
+    expect(costOf(PARTS, { arrange: 'fast' }, 'N6', maker({}, { plates: 20 })).way).toBe('plates');
+  });
+  it('says why it cannot be done', () => {
+    const no = vi.fn((): FigureResult => ({ ok: false, issues: [{ severity: 'error', message: 'wall does not fit.' }] }));
+    expect(costOf(PARTS, { arrange: 'plates' }, 'N6', no).cost).toEqual({ problem: 'wall does not fit.' });
+    expect(() => layRuns(PARTS, { arrange: 'plates', other: OTHER }, 'N6', no)).toThrow('wall does not fit.');
+  });
+});
