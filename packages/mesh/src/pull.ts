@@ -554,15 +554,16 @@ export interface PullPlan {
 }
 /** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg, or with the largest flat face to print on. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. `counts`: those that count in full when the ways are weighed, where that is others. */
 export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null, counts: Uint8Array | null = seen): ((along: boolean) => PullPlan | null)[] {
-  const list: { score: number; make: (swells: boolean) => PullPlan }[] = [];
+  const list: { score: number; make: (swells: boolean) => PullPlan }[] = [], once = <T,>(make: () => T): (() => T) => { let made: T | undefined; return () => (made ??= make()); };
   for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, counts)) {
     const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, told: { flat?: number } = {}, sheet = sheetOf(rough, sizes, false, told);
     // With a flat face there is no peg on it: then it is worth how much of the joint lies flat, as both parts print lying on that.
     const worth = sizes.flat && told.flat ? sizes.flat.worth * told.flat : sizes.pegWorth * Math.min(1, (pegsOn(rough, sheet, sizes)[0]?.widthMm ?? 0) / sizes.goodPegMm);
-    list.push({ score: cost / areaMm2 - worth, make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
+    const columns = once(() => columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm));
+    list.push({ score: cost / areaMm2 - worth, make: (swells) => planAlong(columns(), frame, wrongMm2, sizes, swells) });
   }
   // First what leaves the rest in one piece: flat, and else swollen. Then the same ways as they are, for the cut itself to tell.
-  const best = list.sort((a, b) => a.score - b.score).slice(0, sizes.tries), once = <T,>(make: () => T): (() => T) => { let made: T | undefined; return () => (made ??= make()); };
+  const best = list.sort((a, b) => a.score - b.score).slice(0, sizes.tries);
   return best.map((l) => {
     const flat = once(() => l.make(false)), swollen = once(() => l.make(true)), whole = once(() => wholeOf(mesh, on, flat().frame, sizes)), holds = (plan: PullPlan, along: boolean): boolean => !fallsApart(mesh, on, whole(), plan, sizes, seen, along);
     return (along) => (holds(flat(), along) ? flat() : holds(swollen(), along) ? swollen() : null);
@@ -629,8 +630,8 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
   // Counted in little squares, a slanting face is about half as large again as it is.
   return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
-function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid;
+function planAlong({ grid, from }: ReturnType<typeof columnsOf>, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
+  const told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid;
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);
