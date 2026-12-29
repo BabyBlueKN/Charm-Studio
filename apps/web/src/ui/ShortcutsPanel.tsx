@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
 import { useApp } from '../state/app';
-import { useSimple } from '../state/uiMode';
+import { useSimple, EDITOR_NAME } from '../state/uiMode';
 import { resetAllKeys, resetKey, setKey, useKeyBindings } from '../state/keyBindings';
 import {
   actionOf, alsoUsedBy, chordLabel, chordOf, conflictOf, CONTEXT_LABELS, GESTURES, keysFor, refuseChord, SHORTCUTS,
@@ -62,7 +62,7 @@ function Guide() {
           </section>
         </div>
         <p className="hint">In the parts list, use the up and down arrows to choose a part. Press Enter to change it or Tab to reach its buttons. Escape takes you back.</p>
-        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => goToTab('editor')}>See and change every key in the 3D Editor</button></p>
+        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => goToTab('editor')}>See and change every key in {EDITOR_NAME}</button></p>
       </div>
     </div>
   );

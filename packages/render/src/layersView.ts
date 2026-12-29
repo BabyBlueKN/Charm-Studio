@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
-import { GROUND } from './themeColours';
+import { viewColours } from '@charm-studio/defaults';
 
 export interface LinesShown {
   /** x and y of the start and the end of each line, mm. */
@@ -111,7 +111,7 @@ export class LayersView {
 
   setTheme(theme: 'light' | 'dark'): void {
     this.theme = theme;
-    const ground = GROUND[theme];
+    const { ground } = viewColours[theme];
     this.scene.background = new THREE.Color(ground);
     this.shared.ground.value.copy(shown(ground));
     this.drawPlate();
@@ -342,7 +342,7 @@ export class LayersView {
   };
 
   private drawPlate(): void {
-    const [w = 0, d = 0] = this.size.split(' ').map(Number), points: number[] = [], tints: number[] = [], dark = this.theme === 'dark', thin = new THREE.Color(dark ? '#2b2e30' : '#c5ccd8'), thick = new THREE.Color(dark ? '#85898c' : '#5b6577');
+    const [w = 0, d = 0] = this.size.split(' ').map(Number), points: number[] = [], tints: number[] = [], { laid } = viewColours[this.theme], thin = new THREE.Color(laid.thin), thick = new THREE.Color(laid.thick);
     const line = (x0: number, y0: number, x1: number, y1: number, c: THREE.Color): void => {
       points.push(x0, y0, -0.05, x1, y1, -0.05);
       tints.push(c.r, c.g, c.b, c.r, c.g, c.b);

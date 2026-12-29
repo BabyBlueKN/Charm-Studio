@@ -11,6 +11,7 @@ import {
   checkWidened,
   crowdedGaps,
   importSvgArtwork,
+  inkAtLeast,
   removeThinParts,
   settleFootprint,
   totalArea,
@@ -240,6 +241,8 @@ const api = {
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
         ...(hint ? { onGrown: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
       };
+      // Where the outer edge will most likely be: the next size can be begun with at once.
+      hint?.postMessage({ detail: artwork.drawing ? inkAtLeast(artwork.drawing, w.minFeatureWidthMm) : detail, silhouette: artwork.silhouette });
       const r = widen(detail, o);
       detail = r.regions;
       added = r.added;

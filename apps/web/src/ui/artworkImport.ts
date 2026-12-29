@@ -179,11 +179,12 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     return result && { result, size: null };
   }
   const settings = stampSettings ?? stampSettingsForMount(s.create, mountOf(s.withHole, s.withLock), undefined, s.handleSizeMm);
-  // The outer edge often settles before the last thin strokes do. Start the likely
-  // second trial in parallel, but only solveSize can choose the actual next size.
+  // Where the outer edge will be is known almost from the start, and better once the lines have grown. Start the
+  // likely second trial in parallel, but only solveSize can choose the actual next size.
   let spare: ContourClient | undefined;
   let channel: MessageChannel | undefined;
   let predicted: { mm: number; result: Promise<ProcessResult | null> } | undefined;
+  const near = (t: { mm: number } | undefined, mm: number) => !!t && Math.abs(mm / t.mm - 1) < SAME_TRACE;
   const stop = () => {
     channel?.port1.close();
     spare?.dispose();
@@ -198,7 +199,8 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
       if (!live()) return;
       void kernel.stampSpan(data, settings).then((span) => {
         const mm = s.longestMm - (span - s.longestMm);
-        if (!live() || !firstPending || mm <= 0 || mm === s.longestMm) return;
+        if (!live() || !firstPending || mm <= 0 || mm === s.longestMm || near(predicted, mm)) return;
+        // A better answer than the one that is worked on: the second worker starts over.
         const result = ready.then((ok) => ok && live() && spare === worker ? trace(mm, false, worker, undefined, true) : null);
         predicted = { mm, result: result.catch(() => null) };
       }).catch(() => { /* A hint can fail. The ordinary trial still checks the finished artwork. */ });
@@ -215,12 +217,11 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     const pending = predicted, first = !last;
     predicted = undefined;
     if (!first) onStep?.('fit');
-    const near = (t: { mm: number } | undefined) => !!t && Math.abs(mm / t.mm - 1) < SAME_TRACE;
-    if (pending && !near(pending)) stop();
-    const hit = near(pending) ? await pending!.result : null;
+    if (pending && !near(pending, mm)) stop();
+    const hit = near(pending, mm) ? await pending!.result : null;
     if (!live()) return null;
     // What the second worker made, or the last trial, may be a hair off the size that is wanted now.
-    const made = hit ? { mm: pending!.mm, result: hit } : near(last) ? last : undefined;
+    const made = hit ? { mm: pending!.mm, result: hit } : near(last, mm) ? last : undefined;
     const r = made ? (made.mm === mm ? made.result : rescaled(made.result, mm / made.mm)) : await trace(mm, false, client, firstPending ? channel?.port2 : undefined, true);
     firstPending = false;
     if (!live() || !r) return null;

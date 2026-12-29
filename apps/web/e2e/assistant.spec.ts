@@ -3,6 +3,8 @@ import { chatBridge, runChat } from '../chatServer';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { pictureSet } from './cookiePages';
+import { toSplit } from './places';
+import { EDITOR_NAME } from '../src/state/uiMode';
 
 test('assistant previews exact geometry, applies, undoes and switches providers', async ({ page, baseURL }) => {
   test.skip(baseURL !== 'http://127.0.0.1:4173', 'Local preview only');
@@ -307,7 +309,7 @@ test('assistant exchanges a one-time code and reviews a fake CLI edit with undo'
   await id('open-assistant').click();
   await expect(chat).toContainText('Check the new height.');
   await ask('Where am I?');
-  await expect(chat).toContainText(/3D Editor \/ .+ \/ 2/);
+  await expect(chat).toContainText(new RegExp(`${EDITOR_NAME} / .+ / 2`));
   await chat.getByText('Claude and Codex settings').click();
   await page.getByLabel('Chat with', { exact: false }).selectOption('Claude');
   await page.keyboard.press('Escape');
@@ -321,7 +323,7 @@ test('assistant exchanges a one-time code and reviews a fake CLI edit with undo'
 test('assistant stays available on the empty Cookie Cutter, Editor and Splitter screens', async ({ page }) => {
   await page.goto('/');
   for (const tab of ['cookie', 'editor', 'splitter']) {
-    await page.getByTestId('tab-' + tab).click();
+    if (tab === 'splitter') await toSplit(page); else await page.getByTestId('tab-' + tab).click();
     const bubble = page.getByTestId('open-assistant');
     await bubble.click();
     const chat = page.getByRole('dialog', { name: 'Charm design assistant' });

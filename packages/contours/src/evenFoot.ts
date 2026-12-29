@@ -218,7 +218,7 @@ function simpler(rs: Region[], eps: number): Region[] {
 const NO_HEIGHT = 1e-8;
 
 /** Triangles between an outline and the ones inside it. Edges between two points of one height are turned to rise where they can. */
-function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3[][] | null {
+export function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3[][] | null {
   const pts = [outer, ...inner].flat(), holes: number[] = [];
   let at = outer.length;
   for (const h of inner) { holes.push(at); at += h.length; }
@@ -252,7 +252,9 @@ function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3
     const c = tri[next(next(i))]!, d = tri[next(next(j))]!, A = pts[a]!, B = pts[b]!, C = pts[c]!, D = pts[d]!;
     const flat = one(a, b), level = one(c, d);
     // Seen so, there may be a triangle of no height on such a line. No body can be cut that has one.
-    if (!again || Math.min(turn(A, B, C), turn(B, A, D)) > least) {
+    // One folded back by a hair is never wanted: the two triangles take the other way across, and lie flat.
+    const thin = Math.min(turn(A, B, C), turn(B, A, D));
+    if (thin >= 0 && (!again || thin > least)) {
       if (level && !flat) continue;
       if (flat === level && far(C, D) >= far(A, B) - 1e-10) continue;
     }
@@ -282,8 +284,8 @@ function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3
   }
   for (let i = 0; i < tri.length; i += 3) {
     if (used[i]) continue;
-    const f = [pts[tri[i]!]!, pts[tri[i + 1]!]!, pts[tri[i + 2]!]!];
-    out.push(turn(f[0]!, f[1]!, f[2]!) < 0 ? f.reverse() : f);
+    // As it is, also a fold that stays: turned over by itself it would not go with the ones beside it.
+    out.push([pts[tri[i]!]!, pts[tri[i + 1]!]!, pts[tri[i + 2]!]!]);
   }
   return out;
 }

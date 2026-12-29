@@ -239,6 +239,36 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
 - Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
 
+### Arrange by (W-83 b, 2026-12-28)
+
+`print/ArrangeWays.tsx`, `export/sheetRuns.ts`, `packages/bambu3mf/src/arrange.ts`. Every way keeps the rules of "Plates by colour"; it only says which parts may share a plate, and within that there are as few plates as can be.
+
+| Way | Which parts share a plate |
+| --- | --- |
+| Fewest plates (usual) | any |
+| By colour | one filament |
+| Small parts together | those up to 15 mm by themselves; where the printer has a 0.2 mm nozzle, in a file of their own for it, also when all parts are small |
+| By height | up to 12 mm, up to 30 mm, taller (`arrangeDefaults`, lead choice) |
+| By figure | those of one file |
+| Fastest | takes the one of these with the least hours; the usual one unless a minute is saved |
+
+- Each way shows plates, changes, waste, time and grams before it is taken; what was placed by hand has a line of its own beside them. One Undo goes back, until something else is changed. What is held stays, whatever way is taken. A way that would give nothing of its own is not offered.
+- **A second printer.** Each part gets its share of the time of its plate, by volume, on both printers; `shareParts` divides them. Each printer has a file, and the longer of the two times counts. Held parts stay on the printer they are on (`SheetStay.file`); any other can be sent to the other one in the list. With "Small parts together" the small ones go to the second printer. A part that fits only one of the two goes there; it does not keep the others from being shared (`timesOn`). Parts are moved, dragged and held in any of the files. A place says which file it is in (chosen printer, second printer, finer nozzle), not which printer, so another choice above keeps it; without the second printer its parts are free again.
+- **Names** (`runNames`): file, plates and page head say the printer as soon as there is a second one, and the nozzle as soon as one differs from the chosen one, for every file.
+- **PETG** is never picked by itself for a colour (`filaments.paint.byHand`), only when it is chosen.
+- **The estimate counted wrong before.** Parts of a colour are volumes of one object, and all but the first counted as waste and only up to the height of the first. They now count as parts (`PartInput.own`).
+- Not compared with prints. The times are estimates for choosing between ways: 1 to 16 % below the slicer on three real plates.
+
+### What else helps (W-83 d, 2026-12-29)
+
+- **Support right at the part** (`print/SupportStage.tsx`, `export/painting.ts`, `export/supportPaint.ts`, `packages/io/src/brushPaint.ts`). It is the one brush for every page: a page begins a `Painting` in the export worker with the part, the way it lies, its hidden faces and earlier marks, gives `SupportStage` its name and costs, and keeps the marks; `withPainted` puts them on the part for the file. "Paint support" opens the part as it lies on the plate, seen from below. Brown hangs over and gets support by itself; red keeps it away, green adds some. Where the hidden faces are known, one click leaves support only there. The time of that part alone is shown at once, against the same part unpainted; the grams are not, as the estimate counts support about twice. While one paints, nothing in the list can turn, resize or remove the part, Ctrl+Z takes back a stroke and not a step of the design, Escape asks before strokes are lost, and leaving the page keeps them. The model is not changed: the paint is the slicer's own support painting, in the saved file only. It stays with the part when plates are arranged again; a part that was turned says "look at it once more".
+- **One part another way** (`print/SheetList.tsx`, `print/partHow.ts`): no support, walls, smooth flat tops, and the seam on hidden faces where they are known. With "no support", a place that was painted green still gets it. After saving, the choices are kept in this browser by name and size of the part, and offered the next time as "Last time: ... Use it again". Of two parts with the same name and size the last one counts.
+- **Compare two side by side** (`print/CompareWays.tsx`): two ways with their plates, time, filament, waste and changes; the lower figure has a tick.
+- **At the printer**: which filament goes in which slot of each printer, and one picture of all plates with names and parts.
+- **Seen in sliced files** (Bambu Studio's command line, plain test shapes, 2026-12-29): support comes only where it was painted green and leaves out what was painted red; own walls and smooth tops are on that part alone, also when it is joined with others of its colour; the outer wall starts on the hidden side, tried on all four sides of a block.
+- **Left out:** a pause for magnets. Bambu Studio keeps it on a plate with one object and drops it without a word on a plate with two that print one after the other, which is how plates are made here. A brim for one part is in the check that a part holds (W-83 c).
+- Not tested in print. Places without support can sag.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.

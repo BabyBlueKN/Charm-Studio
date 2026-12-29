@@ -1,7 +1,8 @@
-/** Even out wide surfaces in the 3D Splitter: the slider, before and after, and keeping it. On a made-up ball with waves. SHOTS=<folder> saves pictures. */
+/** Even out wide surfaces in the tile Prepare: the slider, before and after, and keeping it. On a made-up ball with waves. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { pictureBall } from './pictureBall';
+import { toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
@@ -17,7 +18,7 @@ const waves = (high: number): number => (Math.abs(high) < 9 ? 0.1 * Math.sin((2 
 async function open(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(() => [70, 120, 200], waves) });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('even-start')).toBeEnabled({ timeout: 60_000 });
