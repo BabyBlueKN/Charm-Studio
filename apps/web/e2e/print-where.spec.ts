@@ -350,6 +350,11 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
     page.off('download', on);
     return Promise.all(all.map(async (d) => { const z = unzipSync(readFileSync((await d.path())!)), cfg = strFromU8(z['Metadata/model_settings.config']!), project = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }; return { name: d.suggestedFilename(), printer: project.printer_settings_id, parts: cfg.split('<object ').length - 1, maps: [...cfg.matchAll(/filament_maps" value="([^"]+)"/g)].map((m) => m[1]!) }; }));
   };
+  // On by itself (owner, 2026-12-28), and off with one click.
+  await expect(id(page, 'tiny-on')).toBeChecked();
+  await id(page, 'tiny-on').uncheck();
+  await laid(page);
+  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
   const whole = await files(1);
   await id(page, 'tiny-on').check();
   await expect(id(page, 'tiny-side')).toHaveCount(2, { timeout: 120_000 });
@@ -373,7 +378,7 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   await id(page, 'two-on').check();
   await expect(id(page, 'tiny-on')).not.toBeChecked();
   await id(page, 'two-on').uncheck();
-  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
+  await expect(id(page, 'print-save')).toHaveText('Save both files');
 });
 
 for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-dark', 1440, 900, true], ['768', 768, 1024, false], ['768-dark', 768, 1024, true]] as const) test(`the whole panel, ${name}`, async ({ page }) => {

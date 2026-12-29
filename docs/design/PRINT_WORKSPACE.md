@@ -214,6 +214,20 @@ Owner, 2026-12-23: printed one after another the prime tower goes, and the colou
 
 **Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value. When a peg or a pin of the design stands up in such a filament, the line says that it can snap; it is advice and changes nothing. "Test how tight it fits" under "Order and support" opens the test piece ([SPLIT_SIZES](SPLIT_SIZES.md)).
 
+## Plates by colour (owner, 2026-12-28)
+
+What one wants of a plate, and what the page does by itself with "One colour each":
+
+- **Each colour is one object** (`bambu3mf/src/byColour.ts`, `FigureInput.byColour`): the parts of a filament are volumes of one object, so the slicer prints them together and changes filament once for each colour. Settings that Bambu Studio keeps for a volume stay with the part. A part changed in a way that only an object can have is an object by itself.
+- **As few plates as possible:** each colour's parts are turned in steps of 5 degrees and packed; the outlines of the colours are then set beside or behind each other with the room of `clearArea`. Up to 12 colours every division over plates is tried, above that the largest go first. Of what lies side by side one colour at most may be higher than the rod, and on a plate one at most higher than the lid.
+- **Lowest first, tallest last**, by the tallest part of each colour.
+- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, never upside down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits. The Print page turns it on where nobody chose how the parts lie, and does not save that.
+- **Support** is that of Bambu Studio in the part's own filament. A contact roll, the second nozzle and holders of our own are used only when chosen.
+- **Tiny parts** have their own file for the 0.2 mm nozzle unless that is unticked. A foot below `smallFootMm2` gets a brim that touches it (gap 0) and no elephant foot correction.
+- **Parts to print** (`print/PartsToPrint.tsx`): what is printed already is unticked and kept for each model in this browser (`printing/printedAlready.ts`). Pegs are off until ticked. "Print together with another figure" keeps the parts in the export worker (`export/figureSet.ts`) until the page is closed.
+
+A painted figure keeps its other three orders as they were. Not tested in print.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.
