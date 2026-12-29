@@ -9,7 +9,8 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
+import { BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
+import { KeepCut } from './KeepCut';
 import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
@@ -55,11 +56,11 @@ const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   const s = useModel(), every = useEvery((e) => e.on), { busy, health, splitting, plan } = s, { mostRange } = splitterDefaults.autoSplit;
-  if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto"><ReadyFirst /></Section>;
+  if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title={splitting || plan || s.dots?.plan ? 'The plan' : 'Printer and parts'} id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
-    <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto" one="cut" force={!!splitting || !!plan || !!s.dots?.plan} help={helpLines('Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
+    <Section kind="shape" icon={WandSparkles} title={splitting || plan || s.dots?.plan ? 'The plan' : 'Printer and parts'} id="model-auto" one="cut" force={!!splitting || !!plan || !!s.dots?.plan || unfinished(s)} help={helpLines('Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
       {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button> : s.dots?.plan ? (
         <>
           <p className="hint" data-testid="plan-line-hint">{s.dots.plan.index < 0 ? <>Draw round what should be <strong>a part of its own</strong>.</> : <>Changing where <strong>{s.dots.plan.state.items[s.dots.plan.index]!.name || 'this part'}</strong> is cut off.</>} Nothing is cut yet.</p>
@@ -74,8 +75,9 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
           <PrinterField testId="auto-printer" />
           <WhichParts disabled={!!busy || s.choosing} />
           {!every && <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />}
+          <KeepCut />
           {cutPlanOf(s) && <div className="simple-line"><button type="button" className="btn btn-main" data-testid="walk-cut" onClick={() => void walkCut()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows the model whole again with its parts in colour, to put right what is wrong. Only the parts you change are cut again; the others stay exactly as they are.</HelpMark></div>}
-          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health} data-testid="auto-plan" onClick={async () => planParts(most, await plate(), every)}><WandSparkles aria-hidden /> Plan the parts</button>
+          <button type="button" className="btn btn-main" disabled={!!busy || !health} data-testid="auto-plan" onClick={async () => planParts(most, await plate(), every)}><WandSparkles aria-hidden /> Plan the parts</button>
           <button type="button" className="btn" disabled={!!busy || !health} data-testid="auto-go" onClick={() => void go()}>Only cut it to fit the printer</button>
           {!health && <p className="hint" data-testid="auto-go-why">The model is still being checked…</p>}
         </>

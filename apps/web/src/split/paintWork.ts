@@ -81,20 +81,30 @@ export const coatsOnRoomy = (base: Mesh, of: Uint8Array | null, roomy: Mesh): Ui
 const like = (s: number): number => Math.max(s, likeOf(s));
 /** The filaments of the few colours of the model (`filamentOf`, 0: none) and of the coats. */
 export interface Filaments { palette: Palette; filamentOf: readonly number[]; coat?: { of: Uint8Array; to: readonly number[] } | null }
+/** What each triangle was given, the smallest patch too. `own`: by its color in the file, 0 for none; `by`: by hand, 0 for none; `filament`: the one that covers most, on `mm2`. */
+function given(mesh: Mesh, { palette, filamentOf, coat }: Filaments): { own: Uint8Array; by: (t: number) => number; filament: number; mm2: number; hand: boolean } {
+  const n = mesh.source.length, own = new Uint8Array(n), area = new Map<number, number>(), hand = coat && coat.to.some(Boolean) ? coat : null, by = (t: number): number => (hand && hand.of[t] ? hand.to[hand.of[t]! - 1] ?? 0 : 0);
+  for (let t = 0; t < n; t++) {
+    const s = like(mesh.source[t]!);
+    if (s < 0) continue;
+    own[t] = filamentOf[palette.of[s]!]!;
+    const f = by(t) || own[t]!;
+    if (f) area.set(f, (area.get(f) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
+  }
+  const [filament, mm2] = [...area].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [1, 0];
+  return { own, by, filament, mm2, hand: !!hand };
+}
+/** The filament of each triangle, from 1, before patches too small to print are cleaned away. */
+export function inkOn(mesh: Mesh, from: Filaments): Uint8Array {
+  const { own, by, filament } = given(mesh, from);
+  return own.map((f, t) => by(t) || f || filament);
+}
 /**
  * The filament of each triangle, from 1, and the one that covers most of the part (`filament`, on `mm2` of it). `painted` false: only the latter.
  * Patches too small to print take the colour round them, but never one that was put on by hand.
  */
-export function filamentsOn(mesh: Mesh, { palette, filamentOf, coat }: Filaments, painted: boolean, leastMm2: number): { filament: number; mm2: number; paint: Uint8Array | null } {
-  const n = mesh.source.length, paint = new Uint8Array(n), area = new Map<number, number>(), hand = coat && coat.to.some(Boolean) ? coat : null, by = (t: number): number => (hand && hand.of[t] ? hand.to[hand.of[t]! - 1] ?? 0 : 0);
-  for (let t = 0; t < n; t++) {
-    const s = like(mesh.source[t]!);
-    if (s < 0) continue;
-    const own = filamentOf[palette.of[s]!]!, f = by(t) || own;
-    paint[t] = own;
-    if (f) area.set(f, (area.get(f) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
-  }
-  const [filament, mm2] = [...area].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [1, 0];
+export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, leastMm2: number): { filament: number; mm2: number; paint: Uint8Array | null } {
+  const { own: paint, by, filament, mm2, hand } = given(mesh, from);
   if (!painted) return { filament, mm2, paint: null };
   paint.forEach((f, t) => { if (!f) paint[t] = filament; });
   withoutSpecks(mesh, paint, leastMm2);

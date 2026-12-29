@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { planCut, side } from './side';
 import { openToy } from './toy';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
 test.setTimeout(400_000);
@@ -29,7 +30,7 @@ const quiet = (page: Page) => expect(id(page, 'peg-joints')).toHaveAttribute('ar
 /** A block cut in two, with the panel of its joint open. */
 async function two(page: Page) {
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(BLOCK) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible();
@@ -227,7 +228,7 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
   await expect(id(page, 'fit-save')).toBeEnabled();
   // The test there is, is for another filament: not offered, and the gap is the usual one.
   await page.keyboard.press('Escape');
-  await id(page, 'tab-splitter').click();
+  await id(page, 'tab-editor').click();
   await expect(id(page, 'gap-which')).toContainText('There is a test for PLA Tough+ on A1');
   await expect(id(page, 'gap-test')).toHaveCount(0);
   await expect(id(page, 'fit-mine')).toHaveCount(0);

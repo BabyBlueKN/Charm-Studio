@@ -54,6 +54,7 @@ Dependency direction (enforced by package.json deps and, since Phase 10, by `npm
 
     core <- defaults <- document <- kernel
             defaults <- learning (used by apps/web and tools)
+            defaults <- render (colours of the 3D views in the light and the dark theme, viewColours.ts)
                  contours ---------------^
                  contours <- typography (used by apps/web only)
        sketch <- document, kernel, apps/web

@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -52,7 +53,7 @@ async function fits(page: Page) {
 async function threeParts(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   const block = engine.Manifold.cylinder(60, 20, 16, 48, true);
   await page.getByTestId('model-input').setInputFiles({ name: 'block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(objOf(block)) });
   await side(page, 'ready', 'model-size');
@@ -137,7 +138,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Found again another day.
     await page.waitForTimeout(500);
     await page.reload();
-    await page.getByTestId('tab-splitter').click();
+    await toSplit(page);
     await page.getByTestId('kept-model').click();
     await side(page, 'join', 'model-pegs');
     await expect.poll(() => joint(page, 0).innerText().catch(() => ''), { timeout: 90_000 }).toBe(line);

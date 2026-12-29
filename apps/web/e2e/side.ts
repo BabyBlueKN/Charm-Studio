@@ -1,14 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 
 /**
- * Goes to a step on the right of the 3D Splitter, as a person does, and opens a folded card in it. Nothing is clicked when it shows
+ * Opens a tile of the 3D Editor for the model, as a person does, and opens a folded card in it. Nothing is clicked when it shows
  * already, nor while no model is open.
  */
 export async function side(page: Page, step: 'ready' | 'cut' | 'join' | 'save', card?: string) {
   // A page that is busy for longer than that says nothing, which is not the same as no model: count() waits for its answer.
   const model = page.getByTestId('model-split');
   if (!(await model.waitFor({ timeout: 2000 }).then(() => true, () => false)) && !(await model.count())) return;
-  const tab = page.getByTestId(`side-${step}`), top = card ? page.getByTestId(`section-${card}`) : null;
+  const tab = page.getByTestId(`tile-${{ ready: 'prepare', cut: 'split', join: 'join', save: 'print' }[step]}`), top = card ? page.getByTestId(`section-${card}`) : null;
   await tab.waitFor({ timeout: 60_000 });
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
   // On a slow computer the step shows seconds after the click, its cards with it; some cards a moment later.
