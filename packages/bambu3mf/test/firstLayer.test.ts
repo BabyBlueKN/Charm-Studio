@@ -82,6 +82,10 @@ describe('in the file', () => {
     const { config } = at([part('A'), part('B')], { free_edge: '1' }, { byColour: true }), names = [...config.matchAll(/subtype="(\w+)">\s*<metadata key="name" value="([^"]*)"/g)].map((m) => [m[1], m[2]]);
     expect(names).toEqual([['normal_part', 'A'], ['negative_part', 'A, room for the first layer'], ['normal_part', 'B'], ['negative_part', 'B, room for the first layer']]);
   });
+  it('nothing is taken from a part that is held up over the plate', () => {
+    const under = { name: 'Rib', filament: 1, settings: {}, mesh: { ...tower([[1, -5], [1, 0]]) } };
+    expect(cuts(at([part('A', { with: [under], own: { free_edge: '1' } })], {}).config)).toBe(0);
+  });
   it('a joined foot keeps its hold on the edge', () => {
     expect(cuts(at([part('A', { own: { joined_foot: '1', free_edge: '1' }, ...tower([[1.5, 0], [1.5, 20]]), hidden: new Uint8Array(12).fill(1) })], {}).config)).toBe(0);
   });

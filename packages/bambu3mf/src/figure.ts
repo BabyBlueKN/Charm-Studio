@@ -246,9 +246,9 @@ const wantsShape = (p: Pick<FigurePart, 'own'>, all: OwnValues | undefined): boo
 /** By which rules: chosen by themselves, or between finer and faster. */
 const layerRulesOf = (p: Pick<FigurePart, 'own'>, all: OwnValues | undefined): ShapeLayerRules => ((p.own?.follow_layers ?? all?.follow_layers) === '2' ? shapeLayerAuto : rulesAt(Number(p.own?.follow_fine ?? all?.follow_fine ?? shapeLayerEnds.usual), shapeLayerDefaults, shapeLayerEnds));
 const FIT = { ...splitterDefaults.jointRoom.firstLayer, ...fitEdgeDefaults }, edges = new WeakMap<object, { hidden: FigurePart['hidden']; edge: FitEdge }>();
-/** Its edge on the plate that must fit, where that was asked for. A joined foot lies against that edge, so there it stays. */
+/** Its edge on the plate that must fit, where that was asked for. A joined foot lies against that edge, so there it stays; on support of our own that holds it up it has no edge on the plate. */
 function freedEdge(p: FigurePart, all: OwnValues | undefined): FitEdge | null {
-  if ((p.own?.free_edge ?? all?.free_edge) !== '1' || p.foot || p.fanAnyway) return null;
+  if ((p.own?.free_edge ?? all?.free_edge) !== '1' || p.foot || p.fanAnyway || (p.with && boundsOf(printedWith(p)).lo[2]! < boundsOf([p]).lo[2]! - 1e-3)) return null;
   let known = edges.get(p.positions);
   if (!known || known.hidden !== p.hidden) edges.set(p.positions, (known = { hidden: p.hidden, edge: fitEdge(p, p.hidden, FIT) }));
   return known.edge;
