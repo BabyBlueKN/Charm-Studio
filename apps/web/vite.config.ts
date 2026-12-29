@@ -24,6 +24,8 @@ function productionCsp(): Plugin {
 const devPort = Number(process.env.CHARM_DEV_PORT ?? process.env.PORT) || 5173;
 
 export default defineConfig({
+  // Two servers of one checkout at the same time (tools/ci-lanes.mjs) prepare their libraries in a folder each.
+  cacheDir: process.env.CHARM_DEV_CACHE,
   plugins: [react(), productionCsp(), assistantServer(), splitCode()],
   server: { port: devPort, strictPort: true },
   preview: { port: 4173, strictPort: true },

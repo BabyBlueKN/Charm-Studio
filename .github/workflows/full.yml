@@ -47,7 +47,7 @@ jobs:
         env:
           FILES: ${{ steps.plan.outputs.unit }}
 
-  # THE FULL RUN. Twenty machines share the work, so that two runs fit side by side in the forty jobs the account may have at once.
+  # THE FULL RUN. Thirteen machines share the work: three full runs fit side by side in the forty jobs the account may have at once.
   # tools/ci-share.mjs gives each about the same number of minutes, by the times in tools/ci-times.json; its test checks that every file runs
   # on exactly one of them. When it cannot be told what changed, everything runs.
   test:
@@ -137,8 +137,8 @@ jobs:
           path: dist
           retention-days: 90
 
-  # Every browser test, a file at a time; only the longest file, 26 minutes, is cut into three parts, whose tests stand alone (`--fully-parallel`;
-  # still one at a time on each machine). The files shared-folder and shared-lists need the finished build: they run with it above.
+  # Every browser test, a file at a time; only the longest file, 26 minutes, is cut into three parts, whose tests stand alone (`--fully-parallel`).
+  # Each machine has two lanes with a server each, and one test at a time in each lane. The files shared-folder and shared-lists need the finished build: they run with it above.
   browser:
     needs: kind
     if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}
@@ -147,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser-part: [1/15, 2/15, 3/15, 4/15, 5/15, 6/15, 7/15, 8/15, 9/15, 10/15, 11/15, 12/15, 13/15, 14/15, 15/15]
+        browser-part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -158,17 +158,8 @@ jobs:
       - name: Install Google Chrome for the browser tests (the owner's browser)
         run: npx playwright install --with-deps chrome
         working-directory: apps/web
-      - name: Browser tests (development server)
-        run: npx playwright test $(node ../../tools/ci-share.mjs browser ${{ matrix.browser-part }}) --trace off
-        working-directory: apps/web
-        env:
-          PW_CHANNEL: chrome
-      - name: A part of the longest file
-        if: ${{ !cancelled() }}
-        run: |
-          part=$(node ../../tools/ci-share.mjs long ${{ matrix.browser-part }})
-          if [ -n "$part" ]; then npx playwright test e2e/model-split --fully-parallel --trace off --shard=$part --output=test-results/long; fi
-        working-directory: apps/web
+      - name: Browser tests (development server), two lanes side by side
+        run: node tools/ci-lanes.mjs ${{ matrix.browser-part }}
         env:
           PW_CHANNEL: chrome
       - name: Keep what the page showed when a test failed

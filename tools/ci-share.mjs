@@ -1,8 +1,7 @@
 /**
  * Shares the test files out over the machines of the CI by how long they take, so that all of them finish at about the same time.
  *   node tools/ci-share.mjs unit 1/3      the unit tests of the first of three machines
- *   node tools/ci-share.mjs browser 2/15  the browser tests of the second of fifteen
- *   node tools/ci-share.mjs long 2/15     the part of the longest file that machine takes, "3/3", or nothing
+ *   node tools/ci-share.mjs browser 2/16  the browser tests of the second of sixteen lanes (tools/ci-lanes.mjs runs them, two on a machine)
  * ci-times.json has the seconds measured in real runs; `node tools/ci-times.mjs <run>` renews it. A file it does not know counts as a middling
  * one: it runs all the same, and the shares only become less even with time. The files come from git, so a new one takes part by itself.
  */
@@ -41,11 +40,12 @@ export function share(files, times, parts) {
   return out;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [what, part = ''] = process.argv.slice(2), kind = what === 'long' ? 'browser' : what, [n, of] = part.split('/').map(Number);
-  if (!Object.hasOwn(KINDS, kind) || !(n >= 1 && n <= of)) throw new Error('Usage: ci-share.mjs unit|browser|long <part>/<parts>');
-  const files = share(piecesOf(kind), JSON.parse(readFileSync(new URL('ci-times.json', import.meta.url), 'utf8')), of)[n - 1].files;
-  // Playwright runs in apps/web and looks for these in the whole path.
-  if (what === 'long') console.log(files.find((f) => f.startsWith(PART))?.slice(PART.length) ?? '');
-  else console.log(files.filter((f) => !f.startsWith(PART)).map((f) => (kind === 'browser' ? f.replace('apps/web/', '') : f)).join(' '));
+/** The files of one share, "2/16", and the part of the longest file it takes, "3/3". */
+export function shareOf(kind, part) {
+  const [n, of] = part.split('/').map(Number);
+  if (!Object.hasOwn(KINDS, kind) || !(n >= 1 && n <= of)) throw new Error('Usage: ci-share.mjs unit|browser <part>/<parts>');
+  const { files } = share(piecesOf(kind), JSON.parse(readFileSync(new URL('ci-times.json', import.meta.url), 'utf8')), of)[n - 1];
+  return { files: files.filter((f) => !f.startsWith(PART)), part: files.find((f) => f.startsWith(PART))?.slice(PART.length) };
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(shareOf(process.argv[2], process.argv[3] ?? '').files.join(' '));
