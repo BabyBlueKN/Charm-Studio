@@ -5,7 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { openToy } from './toy';
-import { toEdit, toSplit } from './places';
+import { tile, toEdit, toSplit } from './places';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 interface Node { name: string; transform: { position: number[]; mirror: boolean[] } }
@@ -41,6 +41,7 @@ const toSplitter = async (page: Page) => {
   await calm(page);
 };
 const height = async (page: Page, mm: number) => {
+  await tile(page, 'prepare');
   await id(page, 'model-height').fill(String(mm));
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-size-note')).toContainText(`${mm} mm`, { timeout: 60_000 });
