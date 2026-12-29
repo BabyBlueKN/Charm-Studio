@@ -124,5 +124,8 @@
 .print-place > .print-tab { grid-area: 1 / 1; }
 .app.app.tab-print:not(.with-tiles) { --docs-h: 36px; }
 .tab-print .doc-tab { height: 33px; }
-.print-halves { flex: none; align-self: center; margin-left: auto; }
-.print-halves button { min-height: 28px; padding-inline: var(--sp-3); }
+.segmented.print-halves { flex: none; align-self: center; margin: 0 0 0 auto; }
+.segmented.print-halves button { flex: 1 0 auto; min-height: 28px; padding-inline: var(--sp-3); }
+/* The tiles take some width: with large letters the two stand under each other sooner than cut off. */
+.with-tiles .layers-key > .segmented { flex-wrap: wrap; }
+.with-tiles .layers-key > .segmented button { flex: 1 0 auto; }

@@ -56,6 +56,8 @@ test('a 3D model: the plates and the parts are two halves of one tile, and the i
   await id(page, 'tile-print').click();
   await expect(id(page, 'print-tab')).toBeVisible();
   await expect(id(page, 'print-half-plates')).toHaveAttribute('aria-checked', 'true');
+  // Both words can be read whole.
+  expect(await id(page, 'print-halves').locator('button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent))).toEqual([]);
   await id(page, 'print-half-parts').click();
   await expect(id(page, 'section-model-before-print')).toBeVisible();
   await expect(id(page, 'tile-print')).toHaveAttribute('aria-selected', 'true');
@@ -75,7 +77,8 @@ test('a 3D model: the plates and the parts are two halves of one tile, and the i
   await toPrint(page);
   await id(page, 'undo').click();
   await side(page, 'save');
-  await expect(id(page, 'model-part')).toHaveCount(1, { timeout: 60_000 });
+  await expect(id(page, 'model-split')).toBeVisible();
+  await expect(id(page, 'model-part')).toHaveCount(0);
   // The model and a design beside it: each is printed when it is chosen above, and it stays Print.
   await id(page, 'doc-new').click();
   await box(page);
