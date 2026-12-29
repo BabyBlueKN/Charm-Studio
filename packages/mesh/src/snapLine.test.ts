@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { SEAM_SIZES, seamSkin, seamThrough } from './seam';
-import { edgeMarks, facing, snapLine, snapPlace, withoutSlips } from './snapLine';
+import { SEAM_SIZES, seamSkin, seamThrough, type KnownLegs } from './seam';
+import { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips } from './snapLine';
 import type { Vec3 } from './types';
 
 const S = splitterDefaults.snap, SEAM = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
@@ -71,6 +71,60 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
       expect(Math.max(...points.map((q) => q[0])) - Math.min(...points.map((q) => q[0])), `${w} x ${h}`).toBeGreaterThan(w - 1.5);
       for (const [x, y] of points) expect(Math.abs(Math.max(Math.abs(x - 30) - w / 2, Math.abs(y - 20) - h / 2)), `${w} x ${h}, at ${x.toFixed(1)}, ${y.toFixed(1)}`).toBeLessThan(1);
     }
+  });
+
+  /** Of the line, looked at every 0.1 mm, the share within `mm` of an edge, and how far the furthest of it lies from that. */
+  const share = (points: readonly Vec3[], off: (x: number, y: number) => number, mm = 0.2): { within: number; worst: number } => {
+    const all: number[] = [];
+    for (let i = 1; i < points.length; i++) { const a = points[i - 1]!, b = points[i]!, n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1)); for (let k = 0; k < n; k++) all.push(Math.abs(off(a[0] + (k / n) * (b[0] - a[0]), a[1] + (k / n) * (b[1] - a[1])))); }
+    return { within: all.filter((v) => v <= mm).length / all.length, worst: Math.max(...all) };
+  };
+  it('lies on the edge itself, not on the corners of the triangles beside it: 95 % within 0.2 mm', () => {
+    // Aslant over the squares, so that the border goes up and down along their sides; and a wave, for the bends.
+    for (const [name, edge] of [['aslant', (x: number): number => 14 + 0.21 * x], ['a wave', (x: number): number => 20 + 2.5 * Math.sin(x / 5)]] as const) {
+      const slope = (x: number): number => (edge(x + 0.01) - edge(x - 0.01)) / 0.02, off = (x: number, y: number): number => (y - edge(x)) / Math.hypot(1, slope(x)), dots = [6, 15, 24, 33, 42, 54].map((x, i): Vec3 => [x, edge(x) + [1.4, -1.2, 1, -1.5, 1.3, -1][i]!, 0]);
+      for (const [kind, on] of [['border', sheet(flat, (x, y) => (y < edge(x) ? 0 : 1))], ['groove', sheet((x, y) => -1.2 * Math.max(0, 1 - Math.abs(off(x, y))))]] as const) {
+        // Not where it comes in from the first dot and goes out to the last, which lie beside the edge.
+        const line = snap(on, dots, false).points.filter(([x]) => x > 8 && x < 52), { within, worst } = share(line, off);
+        expect(within, `${name}, ${kind}`).toBeGreaterThanOrEqual(0.95);
+        expect(worst, `${name}, ${kind}`).toBeLessThan(0.5);
+      }
+    }
+  });
+  it('follows an edge round a bend the straight way between two dots would cut across', () => {
+    // A tongue of colour 6 mm wide and 14 long: one dot at each side of its root.
+    const off = (x: number, y: number): number => (y <= 14 ? (y - 10 < 3 - Math.abs(Math.abs(x - 30) - 3) && Math.abs(x - 30) > 3 ? y - 10 : Math.abs(x - 30) - 3) : Math.hypot(x - 30, y - 24 + 3 > 0 && y > 21 ? y - 21 : 0) - 3);
+    const on = sheet(flat, (x, y) => (off(x, y) < 0 || y < 10 ? 1 : 0)), dots: Vec3[] = [[26, 10.8, 0], [34, 10.7, 0]], straight = seamThrough(on.skin, dots, false, SEAM).points;
+    expect(Math.max(...edgeLeg(on.skin, on.marks, straight, S).map((q) => q[1]))).toBeLessThan(12);
+    const top: Vec3[] = [[27.2, 14, 0], [32.9, 14, 0]], leg = edgeLeg(on.skin, on.marks, seamThrough(on.skin, top, false, SEAM).points, S);
+    expect(Math.max(...leg.map((q) => q[1]))).toBeGreaterThan(top[0]![1] - 0.1);
+    // Where no edge leads from one to the other the straight way stays, point for point.
+    const bare = sheet(flat), way = seamThrough(bare.skin, top, false, SEAM).points;
+    expect(edgeLeg(bare.skin, bare.marks, way, S)).toBe(way);
+  });
+  it('works out only what is new: with one more dot, and while the pointer moves', () => {
+    const on = sheet((_, y) => fold(y, 20)), dots = Array.from({ length: 10 }, (_, i): Vec3 => [4 + 5 * i, 20 + (i % 2 ? 1.2 : -1.2), 0]);
+    // Counted in places of the line whose edges were looked at, not in seconds: a slow computer counts the same.
+    snap(on, dots.slice(0, 9), false);
+    const nine = on.marks.ways.size, first = nine / 8;
+    snap(on, dots, false);
+    expect(on.marks.ways.size - nine).toBeLessThanOrEqual(2 * first);
+    const ten = on.marks.ways.size;
+    for (let k = 1; k <= 5; k++) snap(on, [...dots, [49 + k, 20.8, 0]], false);
+    expect((on.marks.ways.size - ten) / 5).toBeLessThanOrEqual(2 * first);
+    // What was kept does not change the line.
+    const fresh = sheet((_, y) => fold(y, 20)), again = snap(fresh, dots, false).points, kept = snap(on, dots, false).points;
+    expect(kept.length).toBe(again.length);
+    kept.forEach((q, i) => expect(Math.hypot(...q.map((v, k) => v - again[i]![k]!))).toBeLessThan(0.05));
+  });
+
+  it('a closed line drawn again with what was kept of it is the same to the last digit, and only two stretches of it are new when one dot moves', () => {
+    const { skin } = sheet((x, y) => Math.sin(x / 7) + Math.cos(y / 5)), dots: Vec3[] = [[10, 10, 0], [30, 8, 0], [48, 14, 0], [44, 30, 0], [24, 33, 0], [9, 26, 0]], known: KnownLegs = new Map();
+    seamThrough(skin, dots, true, SEAM, known);
+    expect(known.size).toBe(6);
+    const moved = dots.map((q, i): Vec3 => (i === 2 ? [46, 17, 0] : q));
+    expect(seamThrough(skin, moved, true, SEAM, known)).toEqual(seamThrough(skin, moved, true, SEAM));
+    expect(known.size).toBe(8);
   });
 
   it('moves one dot to the edge right beside it, and no other', () => {

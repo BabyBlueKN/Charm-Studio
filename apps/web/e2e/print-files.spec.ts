@@ -326,7 +326,7 @@ test('two ways are compared side by side, and a part goes to a plate of the seco
   await expect(id(page, 'compare')).toHaveCount(0);
   await expect(plates(page)).toHaveCount(3, { timeout: 60_000 });
   await ready(page);
-  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('summary').click(); await id(page, 'sheet-picture').click(); })()]);
+  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('> summary').click(); await id(page, 'sheet-picture').click(); })()]);
   expect(picture.suggestedFilename()).toBe('Several files, plates.png');
   await shot(page, 'at-printer');
 

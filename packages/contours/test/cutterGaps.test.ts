@@ -73,6 +73,21 @@ it.each([0.1, 0.3, 0.45])('says that the open space behind a closed neck of %f m
   expect(said).toMatchObject([{ severity: 'warning', code: 'cutter-space-closed' }]);
   expect(said[0]!.message).toContain('The open space behind it is not cut out.');
 });
+it.each([1, 1.45])('a neck of %f mm, open in the outline but solid at the cutting edge, gets a warning of its own', (mm) => {
+  const stamp = letterC(wall(mm)), plan = cutterContours(stamp, settings);
+  expect(plan.behindMm2).toBe(0);
+  expect(plan.pressedMm2).toBeGreaterThan(300);
+  expect(silhouetteCutter(stamp, settings).issues.filter((i) => /joined|closed|filled|pressed/.test(i.code))).toMatchObject([{ severity: 'warning', code: 'cutter-space-pressed' }]);
+  // Room for two walls and the gap between them: the space is open at the cutting edge.
+  const wide = letterC(wall(1.7));
+  expect(cutterContours(wide, settings).pressedMm2).toBe(0);
+  expect(silhouetteCutter(wide, settings).issues.some((i) => i.severity === 'warning')).toBe(false);
+});
+it('a neck that the clearance closes says the same as one with no room for a wall', () => {
+  const stamp = letterC(2 * clearanceMm - 0.1);
+  expect(cutterBore(stamp, settings).behindMm2).toBeGreaterThan(400);
+  expect(silhouetteCutter(stamp, settings).issues.filter((i) => /joined|closed|pressed/.test(i.code))).toMatchObject([{ severity: 'warning', code: 'cutter-space-closed' }]);
+});
 it('cuts the open space out as soon as a wall fits in the neck', () => {
   const { issues, inner } = silhouetteCutter(letterC(wall(0.55)), settings);
   expect(issues.some((i) => /gap-joined|space-closed/.test(i.code))).toBe(false);

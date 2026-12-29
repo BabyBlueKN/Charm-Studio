@@ -4,6 +4,8 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import { box } from '../src/purge';
 import { buildFigureProject, type FigurePart } from '../src';
+import { estimatePlates, type EstimateFilament } from '../src/estimate';
+import type { ObjectInput, PlateInput } from '../src/writer';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
 /** Blocks side by side in one part, each in its filament: a change on every layer for each. */
@@ -45,6 +47,46 @@ describe('what each filament gives', () => {
     // A plate without a change is nearer.
     const [one] = of(1, true).needs;
     expect(one!.most! - one!.grams).toBeCloseTo(Math.max(3, one!.grams / 4), 6);
+  });
+  it('flushes less than the file says by what an A1 pulls back before it cuts, and just that on two nozzles', () => {
+    // Read from the G-code: 620 mm3 in the file came out as 577, 900 as 858 and 255 as 212.
+    const box1 = { mesh: { positions: box(0, 0, 0, 10, 20, 0.4).positions, indices: box(0, 0, 0, 10, 20, 0.4).indices, paint: Uint8Array.from(Array.from({ length: 12 }, (_, i) => 1 + (i % 2))) }, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput;
+    const flush = (more: Record<string, string | string[]>): number => estimatePlates({ objects: [box1], plates: [{ objects: [0] } as unknown as PlateInput], filaments: ['#000000', '#ffffff'].map((hex) => ({ hex, gramsPerCm3: 1, flow: 12, coolSeconds: 0, primeMm3: 0 }) as unknown as EstimateFilament), settings: { enable_prime_tower: '0', flush_volumes_matrix: ['0', '620', '620', '0'], filament_diameter: ['1.75'], ...more } })[0]!.binGrams;
+    const back = { enable_long_retraction_when_cut: '2', filament_long_retractions_when_cut: ['1', '1'], filament_retraction_distances_when_cut: ['18', '18'] }, changes = flush({}) / 0.62;
+    expect(changes).toBeGreaterThan(0.9);
+    expect((1000 * flush(back)) / changes).toBeCloseTo(620 - 43.3, 0);
+    expect((1000 * flush({ ...back, filament_long_retractions_when_cut: ['0', '0'] })) / changes).toBeCloseTo(620, 0);
+  });
+  it('weighs shells that reach into each other as one solid, as the slicer does', () => {
+    const of = (...boxes: ReturnType<typeof box>[]): number => {
+      const positions: number[] = [], indices: number[] = [];
+      for (const b of boxes) { const n = positions.length / 3; positions.push(...Array.from(b.positions)); indices.push(...Array.from(b.indices, (i) => i + n)); }
+      const r = buildFigureProject({ title: 'Shells', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: filaments.slice(0, 1), parts: [{ name: 'Shells', positions, indices, filament: 1 }], layoutOnly: true, estimate: true });
+      if (!r.ok) throw new Error(r.issues[0]!.message);
+      return r.estimate![0]!.grams;
+    };
+    const whole = of(box(0, 0, 0, 30, 20, 20)), two = of(box(0, 0, 0, 20, 20, 20), box(10, 0, 0, 30, 20, 20));
+    expect(two / whole).toBeGreaterThan(0.93);
+    expect(two / whole).toBeLessThan(1.07);
+  });
+  it('counts the way to each thin wall that stands by itself, as in support made of ribs', () => {
+    // Sliced with 90 such walls on a layer: 21 s for it, 9 s with 16 of them.
+    const walls = (gap: number): number => {
+      const positions: number[] = [], indices: number[] = [];
+      for (let i = 0; i < 40; i++) { const b = box(i * gap, 0, 0, i * gap + 1.2, 0.6, 10), n = positions.length / 3; positions.push(...Array.from(b.positions)); indices.push(...Array.from(b.indices, (k) => k + n)); }
+      const settings = { enable_prime_tower: '0', filament_diameter: ['1.75'], layer_height: '0.2' };
+      return estimatePlates({ objects: [{ mesh: { positions, indices }, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament], settings })[0]!.seconds;
+    };
+    // 50 layers; walls that reach into each other are one.
+    expect(walls(3) - walls(1)).toBeGreaterThan(50 * 39 * 0.12);
+  });
+  it('prints slower with the second nozzle of an X2D, as its own speeds say', () => {
+    const at = (nozzle: number): number => {
+      const b = box(0, 0, 0, 40, 40, 20), mesh = { positions: b.positions, indices: b.indices };
+      const settings = { nozzle_diameter: ['0.4', '0.4'], print_extruder_id: ['1', '2'], outer_wall_speed: ['200', '50'], inner_wall_speed: ['300', '200'], default_acceleration: ['10000', '1000'], enable_prime_tower: '0', filament_diameter: ['1.75'] };
+      return estimatePlates({ objects: [{ mesh, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament], settings })[0]!.seconds;
+    };
+    expect(at(2)).toBeGreaterThan(at(1) + 100);
   });
   it('counts a purge piece once, for the filaments it is made of', () => {
     for (const printerId of ['N2S', 'N6']) {
