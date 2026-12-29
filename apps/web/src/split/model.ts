@@ -1244,11 +1244,11 @@ export function takeOther(k: number): void {
   });
 }
 /** The line to the pointer while an open line is drawn: one is worked out at a time, always for where the pointer is last. `part` empty: the pointer is not on it. */
-let aimedAt: { part: string; from: Vec3; way: Vec3 } | null = null, aiming = false;
+let aimedAt: { part: string; from: Vec3; way: Vec3 } | null = null, aiming = false, /** How often the pointer left: a line asked for before that is not shown any more. */ aimLeft = 0;
 export function aimDot(part: string, from: Vec3, way: Vec3): void {
   const d = get().dots, on = !!d?.part && part === d.part && !d.closed && d.points.length > 0 && !get().busy;
   aimedAt = on ? { part, from, way } : null;
-  if (!on) return void viewOfModel.view?.setAim(null);
+  if (!on) { aimLeft++; return void viewOfModel.view?.setAim(null); }
   if (!aiming) void followAim();
 }
 async function followAim(): Promise<void> {
@@ -1256,13 +1256,13 @@ async function followAim(): Promise<void> {
   const me = session;
   try {
     while (aimedAt) {
-      const { part, from, way } = aimedAt, d = get().dots;
+      const { part, from, way } = aimedAt, d = get().dots, left = aimLeft;
       aimedAt = null;
       if (!d || d.part !== part || d.closed) return;
       const line = await ask((a) => a.aimed(part, d.points, from, way, !!d.snap, d.groove, heldLegs(d.points, false))), now = get().dots;
       if (me !== session) return;
       // A dot was put down meanwhile: the next move draws it from there.
-      if (now?.points === d.points && !now.closed) viewOfModel.view?.setAim(line);
+      if (left === aimLeft && now?.points === d.points && !now.closed) viewOfModel.view?.setAim(line);
     }
   } catch { viewOfModel.view?.setAim(null); } finally { aiming = false; }
 }
