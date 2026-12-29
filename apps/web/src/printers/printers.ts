@@ -95,7 +95,7 @@ export function stateWords({ link, status }: Pick<Printer, 'link' | 'status'>): 
 /** What to do about it, where something is wrong. */
 export const LINK_HELP: Readonly<Partial<Record<LinkState, string>>> = {
   off: 'Is it switched on, and in the same home network as the computer with Charm Studio?',
-  code: 'The access code has changed. It is on the printer’s screen, in the network settings. Write the new one into the file of the printers on the computer.',
+  code: 'The access code has changed. It is on the printer’s screen, in the network settings. To enter the new one, run npm run printers:add on the computer with Charm Studio, then start Charm Studio again.',
   other: 'Another printer answers at this address. Check the address and the serial number in the file of the printers on the computer.',
   changed: 'It does not show the same certificate as the first time, so the access code was not sent. After a new mainboard this is normal; otherwise look at your home network first.',
   unsaved: 'The computer with Charm Studio cannot save the certificate that this printer shows, so nothing is read from it. It tries again by itself. If this stays, see whether its disk is full or the folder with the file of the printers is locked.',
