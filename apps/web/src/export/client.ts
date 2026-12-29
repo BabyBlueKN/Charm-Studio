@@ -48,6 +48,12 @@ export const sheetTurnInWorker = (id: string, flat: boolean) => exportWorker().s
 export const sheetDropInWorker = (ids: readonly string[]): void => void exportWorker().sheetDrop(ids);
 export const sheetLookInWorker = (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => exportWorker().sheetLook(job);
 export const sheetCostInWorker = async (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => (await exportWorker().sheetLook(job, true)).cost;
+export const sheetPaintInWorker = (id: string) => exportWorker().sheetPaint(id);
+/** On the part that is painted now, whichever page began it. */
+export const paintStrokeInWorker = (...ask: Parameters<ExportWorkerApi['paintStroke']>) => exportWorker().paintStroke(...ask);
+export const paintStepInWorker = (what: Parameters<ExportWorkerApi['paintStep']>[0]) => exportWorker().paintStep(what);
+export const sheetPaintCostInWorker = (job: Parameters<ExportWorkerApi['sheetPaintCost']>[0]) => exportWorker().sheetPaintCost(job);
+export const sheetPaintEndInWorker = (keep: boolean) => exportWorker().sheetPaintEnd(keep);
 export const sheetFileInWorker = (job: Parameters<ExportWorkerApi['sheetFile']>[0]) => exportWorker().sheetFile(job);
 export const dropFigureInWorker = (): void => void (api && api.dropFigure());
 export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);

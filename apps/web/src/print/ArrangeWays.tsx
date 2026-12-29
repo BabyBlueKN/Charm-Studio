@@ -30,11 +30,11 @@ const MEANS: Readonly<Record<ArrangeBy, string>> = {
   fast: 'The one of these with the least hours.',
 };
 
-export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, onChoose, onUndo, children }: {
+export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, onChoose, onUndo, onCompare, children }: {
   ways: readonly ArrangeBy[]; value: ArrangeBy; /** The way that "Fastest" took, when it is chosen. */ took: ArrangeBy | null;
   /** Missing: it is being worked out. */ costs: Readonly<Partial<Record<string, PrintCost>>>;
   /** Parts were moved by hand: what that takes; null: it is being worked out. Undefined: nothing was moved. */ hand: PrintCost | null | undefined;
-  undo: boolean; disabled: boolean; onChoose: (w: ArrangeBy) => void; onUndo: () => void; children?: ReactNode;
+  undo: boolean; disabled: boolean; onChoose: (w: ArrangeBy) => void; onUndo: () => void; /** Opens two ways beside each other. */ onCompare: () => void; children?: ReactNode;
 }) {
   const id = useId(), rows: readonly Row[] = hand === undefined ? ways : ['hand', ...ways], on: Row = hand === undefined ? value : 'hand';
   return (
@@ -54,6 +54,7 @@ export function ArrangeWays({ ways, value, took, costs, hand, undo, disabled, on
         })}
       </div>
       {undo && <p className="print-hint" role="status">Arranged. <button type="button" className="link-btn" disabled={disabled} data-testid="arrange-undo" onClick={onUndo}>Undo</button></p>}
+      <button type="button" className="link-btn arrange-compare" disabled={disabled} data-testid="arrange-compare" onClick={onCompare}>Compare two side by side</button>
       {children}
     </Group>
   );
@@ -64,7 +65,7 @@ export function ShareWith({ on, other, printers, sides, small, disabled, onChoos
   return (
     <div className="arrange-share" data-testid="share">
       <label className="check"><input type="checkbox" checked={on} disabled={disabled} data-testid="share-on" onChange={(e) => onChoose(e.target.checked ? other : null)} /> Share with a second printer</label>
-      <HelpMark name="How are they shared?">{helpLines(small ? 'The small parts go to the second printer, the others to the first.' : 'So that both are done early, each has room for its colours, and few colours are needed on both.', 'Each printer gets a file of its own. Open a part in the list to send it to the other one. Parts that you hold stay on the first.')}</HelpMark>
+      <HelpMark name="How are they shared?">{helpLines(small ? 'The small parts go to the second printer, the others to the first.' : 'So that both are done early, each has room for its colours, and few colours are needed on both.', 'Each printer gets a file of its own. Open a part in the list to send it to the other one, or drag it to a plate there. Parts that you hold stay on their printer.')}</HelpMark>
       {on && <Pick label="Second printer" value={other} options={printers} disabled={disabled} testId="share-other" onChoose={onChoose} />}
       {on && sides.length > 0 && <ul className="arrange-sides">{sides.map((s) => <li key={s.name} data-testid="share-side"><strong>{s.name}</strong> {'problem' in s.cost ? s.cost.problem : `${costTime(s.cost)}, ${s.cost.plates} ${s.cost.plates === 1 ? 'plate' : 'plates'}, ${costGrams(s.cost)}`}</li>)}</ul>}
     </div>

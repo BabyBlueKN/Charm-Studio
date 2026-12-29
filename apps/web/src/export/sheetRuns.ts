@@ -3,20 +3,27 @@
  * takes some of them. Each file is laid out for itself. Estimates to compare by, not from the slicer.
  */
 import { arrangeDefaults, shareDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { meshVolume, shareParts, type Arrange, type FigureInput, type FigureResult, type FigureWay } from '@charm-studio/bambu3mf';
+import { meshVolume, shareParts, type Arrange, type FigureInput, type FigureResult, type FigureWay, type Stay } from '@charm-studio/bambu3mf';
 import { allCosts, figuresOf, type PrintCost } from './shownPart';
 
 /** `fast`: of the ways that keep to one nozzle, the one that is done first. */
 export type ArrangeBy = Arrange | 'fast';
 export type SheetPlace = FigureWay & { printerId: string };
+/** Which file: for the printer and nozzle that are chosen (0), for the second printer (1), for the finer nozzle (2). */
+export type FileOf = 0 | 1 | 2;
+/** Where a part stays: its plate is counted in its file. Without `file` that is the first one. */
+export type SheetStay = Stay & { file?: 1 | 2 };
 export interface RunsAsk {
   arrange: ArrangeBy;
   /** Another printer that takes some of the parts. */ other?: SheetPlace;
   /** Where small parts are printed when they are by themselves: a finer nozzle, of this printer or the other one. */ fine?: SheetPlace;
   /** Parts that somebody sent to one of the two printers, by their places in the list. */ sent?: Readonly<Record<number, 0 | 1>>;
+  /** Parts that stay where they are, and in which file, by their places in the list. */ kept?: Readonly<Record<number, FileOf>>;
 }
+/** Whether there is such a file now: one that stayed on a printer that does not help any more goes anywhere. */
+export const hasFile = (file: FileOf, { other, fine }: Pick<RunsAsk, 'other' | 'fine'>): boolean => !file || !!(file === 1 ? other : fine);
 /** One file. `at`: null for the printer that is chosen. */
-export interface RunPlan { at: SheetPlace | null; items: number[]; arrange: Arrange }
+export interface RunPlan { file: FileOf; at: SheetPlace | null; items: number[]; arrange: Arrange }
 type Part = FigureInput['parts'][number];
 type Build = (run: RunPlan) => FigureResult;
 
@@ -32,7 +39,7 @@ const coloursOf = (p: Part): number[] => (p.paint ? [...new Set(Array.from(p.pai
 
 /** How long one printer takes for each of these parts, s: Infinity for one that does not fit there, and in `why` the reason. */
 function timesOn(at: SheetPlace | null, parts: readonly Part[], items: number[], build: Build): { seconds: number[]; why: Map<number, string> } {
-  const seconds = parts.map(() => Infinity), why = new Map<number, string>(), lay = (list: number[]): FigureResult => build({ at, items: list, arrange: 'colour' });
+  const seconds = parts.map(() => Infinity), why = new Map<number, string>(), lay = (list: number[]): FigureResult => build({ file: at ? 1 : 0, at, items: list, arrange: 'colour' });
   if (!items.length) return { seconds, why };
   let here = items, all = lay(items);
   if (!all.ok) {
@@ -44,24 +51,25 @@ function timesOn(at: SheetPlace | null, parts: readonly Part[], items: number[],
   secondsOf(all, here.map((i) => parts[i]!)).forEach((s, k) => { seconds[here[k]!] = s; });
   return { seconds, why };
 }
-/** Which of the two printers prints each part: both done at about the same time. What is held stays on the first; what fits only one of them goes there. */
-export function shareItems(parts: readonly Part[], ask: Pick<RunsAsk, 'other' | 'sent'>, build: Build): (0 | 1)[] {
-  const items = parts.map((_, i) => i), to = parts.map((p, i) => (p.stay ? 0 : ask.sent?.[i])), slots = splitterDefaults.project.amsSlots;
-  const both = [null, ask.other!].map((at, k) => timesOn(at, parts, items.filter((i) => to[i] === undefined || to[i] === k), build));
+/** Which of the two printers prints each part: both done at about the same time. What stays, stays on its printer; what fits only one of them goes there. One that stays in the third file is on neither, and says 0. */
+export function shareItems(parts: readonly Part[], { other, sent, kept }: Pick<RunsAsk, 'other' | 'sent' | 'kept'>, build: Build): (0 | 1)[] {
+  const items = parts.map((_, i) => i).filter((i) => kept?.[i] !== 2), to = parts.map((_, i) => (kept?.[i] as 0 | 1 | undefined) ?? sent?.[i]), out = parts.map((): 0 | 1 => 0), slots = splitterDefaults.project.amsSlots;
+  if (items.every((i) => to[i] !== undefined)) { for (const i of items) out[i] = to[i]!; return out; }
+  const both = [null, other!].map((at, k) => timesOn(at, parts, items.filter((i) => to[i] === undefined || to[i] === k), build));
   for (const i of items) if (both.every((b) => !Number.isFinite(b.seconds[i]!))) throw new Error(both.map((b) => b.why.get(i)).find(Boolean) ?? `${parts[i]!.name} does not fit.`);
-  const at = shareParts(parts.map((p, i) => ({ seconds: [both[0]!.seconds[i]!, both[1]!.seconds[i]!] as const, colours: coloursOf(p) })), [slots, slots], shareDefaults);
-  return (at ?? items.map(() => 0)) as (0 | 1)[];
+  const at = shareParts(items.map((i) => ({ seconds: [both[0]!.seconds[i]!, both[1]!.seconds[i]!] as const, colours: coloursOf(parts[i]!) })), [slots, slots], shareDefaults);
+  items.forEach((i, k) => { out[i] = (at?.[k] ?? 0) as 0 | 1; });
+  return out;
 }
 
 /** The files. `shared`: as `shareItems` gave it, when another printer helps. */
-export function runsFor(parts: readonly Part[], { other, fine }: Pick<RunsAsk, 'other' | 'fine'>, arrange: Arrange, shared: readonly (0 | 1)[] | null): RunPlan[] {
-  const items = parts.map((_, i) => i), small = arrange === 'small' ? parts.map((p) => !p.stay && longest(p) <= arrangeDefaults.smallMm + 1e-6) : null, to = small ? fine ?? other : other;
-  const second = small ? items.filter((i) => small[i]) : items.filter((i) => shared?.[i] === 1);
-  // All of them small: the finer nozzle prints them all, and there is one file.
-  if (small && fine && second.length === items.length) return [{ at: fine, items, arrange: 'plates' }];
-  if (!to || (small && (!second.length || second.length === items.length))) return [{ at: null, items, arrange }];
-  const by: Arrange = small ? 'plates' : arrange;
-  return [{ at: null, items: items.filter((i) => !second.includes(i)), arrange: by }, { at: to, items: second, arrange: by }].filter((r) => r.items.length > 0);
+export function runsFor(parts: readonly Part[], { other, fine, kept }: Pick<RunsAsk, 'other' | 'fine' | 'kept'>, arrange: Arrange, shared: readonly (0 | 1)[] | null): RunPlan[] {
+  const items = parts.map((_, i) => i), free = items.filter((i) => kept?.[i] === undefined), small = arrange === 'small' ? parts.map((p) => longest(p) <= arrangeDefaults.smallMm + 1e-6) : null, apart: FileOf = fine ? 2 : other ? 1 : 0;
+  // All of them small, and no finer nozzle: nothing is gained by sending them away.
+  const stays = !!small && apart !== 2 && items.every((i) => kept?.[i] === undefined && small[i]);
+  const file = parts.map((_, i): FileOf => kept?.[i] ?? (small ? (small[i] && !stays ? apart : 0) : shared?.[i] ?? 0)), places = [null, other ?? null, fine ?? null], files = ([0, 1, 2] as const).filter((f) => file.includes(f));
+  const by: Arrange = small && free.some((i) => file[i] !== 0) ? 'plates' : arrange;
+  return files.map((f) => ({ file: f, at: places[f]!, items: items.filter((i) => file[i] === f), arrange: by }));
 }
 /** All files together. Two printers work at the same time, so the one that takes longer counts. */
 export function runsCost(runs: readonly { at: { printerId: string } | null; cost: PrintCost }[], printerId: string): PrintCost {

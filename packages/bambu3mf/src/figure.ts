@@ -106,6 +106,8 @@ function inside({ beside, ...p }: FigurePart): FigurePart {
 }
 /** Where Bambu Studio's support comes beside ours, it is kept away from ours: else it also grows under the bars and slopes of a rib. */
 const unheld = (p: PartInput): PartInput => ({ ...p, mesh: { ...p.mesh, marks: new Map([['paint_supports', new Map(Array.from({ length: p.mesh.indices.length / 3 }, (_, t) => [t, '8'] as const))]]) } });
+/** What our own support holds gets none from the slicer. What was painted on the part elsewhere stays. */
+const keptOff = ({ marks }: FigurePart, held: readonly number[]): Map<string, ReadonlyMap<number, string>> => new Map([...(marks ?? []), ['paint_supports', new Map([...(marks?.get('paint_supports') ?? []), ...held.map((t) => [t, '8'] as const)])]]);
 /** Worked out once for each shape, as the plates are laid again after every choice. */
 const cradles = new WeakMap<object, { made: Cradled | null }>();
 const fans = new WeakMap<object, Map<string, Fan | null>>();
@@ -132,7 +134,7 @@ function fanned(p: FigurePart, hidden: ArrayLike<number>, weak: boolean, { layer
   // The slicer supports what the ribs do not reach, also a hidden face that hangs over the part itself, and what shows. It is kept away only from what lies over the ribs.
   const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = !p.fanAnyway && (fan.leftMm2 > cradleDefaults.leftMm2 || hangingHidden(p, shows, { hangDeg: cradleDefaults.showDeg }) > cradleDefaults.leftMm2);
   const ribs = [...beside, own('support', fan.mesh)];
-  return { part: { ...p, with: [...(p.with ?? []), ...(slicerToo ? ribs.map(unheld) : ribs)], ...(slicerToo ? { marks: new Map([['paint_supports', new Map(fan.held.map((t) => [t, '8']))]]) } : { support: false as const }) }, said: { ...said, fan: { ...cost, ...(slicerToo && { slicerToo: true as const }) } } };
+  return { part: { ...p, with: [...(p.with ?? []), ...(slicerToo ? ribs.map(unheld) : ribs)], ...(slicerToo ? { marks: keptOff(p, fan.held) } : { support: false as const }) }, said: { ...said, fan: { ...cost, ...(slicerToo && { slicerToo: true as const }) } } };
 }
 /** How the parts are printed, for the empty layer. */
 interface Printed { layerMm: number; material: string; density: number }
@@ -164,7 +166,7 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
     return { part: foot ? { ...p, foot, brimMm: p.brimMm ?? holdDefaults.brimMm } : p, said: { can, asked, ...small, made: null, ...(!hangs && { idle: foot ? 'foot' as const : 'none' as const }) } };
   }
   const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = made.leftMm2 > R.leftMm2 || hangingHidden(p, shows, { hangDeg: R.showDeg }) > R.leftMm2;
-  const part: FigurePart = { ...p, with: slicerToo ? made.parts.map(unheld) : made.parts, foot: made.foot, brimMm: p.brimMm ?? holdDefaults.brimMm, ...(slicerToo ? { marks: new Map([['paint_supports', new Map(made.held.map((t) => [t, '8']))]]) } : { support: false as const }) };
+  const part: FigurePart = { ...p, with: slicerToo ? made.parts.map(unheld) : made.parts, foot: made.foot, brimMm: p.brimMm ?? holdDefaults.brimMm, ...(slicerToo ? { marks: keptOff(p, made.held) } : { support: false as const }) };
   return { part, said: { can, asked, ...small, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
 }
 

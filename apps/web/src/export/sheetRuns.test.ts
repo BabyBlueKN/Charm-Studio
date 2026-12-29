@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FigureInput, FigureResult } from '@charm-studio/bambu3mf';
-import { costOf, layRuns, runsFor, shareItems, type RunPlan, type RunsAsk } from './sheetRuns';
+import { costOf, hasFile, layRuns, runsFor, shareItems, type RunPlan, type RunsAsk } from './sheetRuns';
 
 type Part = FigureInput['parts'][number];
 const block = (name: string, [w, d, h]: [number, number, number], filament: number, more: Partial<Part> = {}): Part => ({
@@ -27,8 +27,16 @@ describe('the parts of a list over files and printers', () => {
     expect(items(runsFor([PARTS[1]!, PARTS[1]!], { fine: FINE }, 'small', null))).toEqual([['N6 0.2', [0, 1]]]);
     // All small, and no finer nozzle: nothing to set apart.
     expect(items(runsFor([PARTS[1]!, PARTS[1]!], { other: OTHER }, 'small', null))).toEqual([[null, [0, 1]]]);
-    expect(items(runsFor(PARTS.map((p) => ({ ...p, stay: { plate: 0 } })), { fine: FINE }, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
+    expect(items(runsFor(PARTS, { fine: FINE, kept: { 0: 0, 1: 0, 2: 0, 3: 0 } }, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
     expect(items(runsFor(PARTS, { other: OTHER }, 'small', null))).toEqual([[null, [0, 2, 3]], ['N2S', [1]]]);
+  });
+  it('leaves what stays in its own file, whatever way is taken, and the rest finds its place', () => {
+    // On the second printer, and in the file for the finer nozzle: three files.
+    expect(items(runsFor(PARTS, { other: OTHER, fine: FINE, kept: { 1: 2, 2: 1 } }, 'colour', [0, 0, 0, 1]))).toEqual([[null, [0]], ['N2S', [2, 3]], ['N6 0.2', [1]]]);
+    // The small one stays with the large ones: nothing goes to the finer nozzle.
+    expect(items(runsFor(PARTS, { fine: FINE, kept: { 1: 0 } }, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
+    expect(runsFor(PARTS, { fine: FINE }, 'small', null).map((r) => [r.file, r.arrange])).toEqual([[0, 'plates'], [2, 'plates']]);
+    expect([hasFile(0, {}), hasFile(1, {}), hasFile(1, { other: OTHER }), hasFile(2, { other: OTHER }), hasFile(2, { fine: FINE })]).toEqual([true, false, true, false, true]);
   });
   it('shares the parts so that two printers are done at about the same time', () => {
     const r = layRuns(PARTS, { arrange: 'plates', other: OTHER }, 'N6', maker());
@@ -39,11 +47,17 @@ describe('the parts of a list over files and printers', () => {
     expect(Math.max(...seconds)).toBeCloseTo(2 * 3200, -2);
     expect('problem' in r.cost ? null : r.cost).toMatchObject({ seconds: Math.max(...seconds), grams: 3 });
   });
-  it('keeps what is held on the first printer, and sends a part where somebody wants it', () => {
-    const at = (parts: readonly Part[], sent?: RunsAsk['sent']): number[] => shareItems(parts, { other: OTHER, ...(sent && { sent }) }, maker({ N6: 1000, N2S: 10 }));
-    expect(at(PARTS)).toEqual([1, 1, 1, 1]);
-    expect(at(PARTS.map((p, i) => (i === 3 ? { ...p, stay: { plate: 0 } } : p)))).toEqual([1, 1, 1, 0]);
-    expect(at(PARTS, { 0: 0 })).toEqual([0, 1, 1, 1]);
+  it('keeps what is held on its printer, and sends a part where somebody wants it', () => {
+    const build = maker({ N6: 1000, N2S: 10 }), at = (more: Pick<RunsAsk, 'sent' | 'kept'> = {}): number[] => shareItems(PARTS, { other: OTHER, ...more }, build);
+    expect(at()).toEqual([1, 1, 1, 1]);
+    expect(at({ kept: { 3: 0 } })).toEqual([1, 1, 1, 0]);
+    expect(at({ sent: { 0: 0 } })).toEqual([0, 1, 1, 1]);
+    // Where it stays counts more than where it was sent.
+    expect(at({ sent: { 0: 0 }, kept: { 0: 1 } })).toEqual([1, 1, 1, 1]);
+    // Everything has its printer: nothing has to be laid out to find that out.
+    build.mockClear();
+    expect(at({ kept: { 0: 0, 1: 2, 2: 1, 3: 0 } })).toEqual([0, 0, 1, 0]);
+    expect(build).not.toHaveBeenCalled();
   });
   it('shares also when a part fits only one of the two printers, and says so when it fits neither', () => {
     const fits = (no: Record<string, readonly string[]>) => { const make = maker(); return vi.fn((r: RunPlan): FigureResult => { const out = r.items.map((i) => PARTS[i]!.name).find((n) => no[r.at?.printerId ?? 'N6']?.includes(n)); return out ? { ok: false, issues: [{ severity: 'error', message: `${out} is larger than the plate.` }] } : make(r); }); };
