@@ -2034,7 +2034,7 @@ const api = {
     const D = splitterDefaults, engine = await ready();
     const make = () => {
       if (lying) {
-        const { block, filament, peg, pin } = lyingFitPiece(engine, D.pegs.testGapsMm, D.fitTest);
+        const { block, filament, peg, pin } = lyingFitPiece(engine, D.pegs.testGapsMm, D.pegs, D.fitTest);
         return [block, filament, peg, pin];
       }
       const { block, plugs } = fitPiece(engine, D.pegs.testGapsMm, D.pegs, D.fitTest);
