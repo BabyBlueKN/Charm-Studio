@@ -2,8 +2,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { FilamentRoom } from './filamentPins';
-import { cutWays } from './cutWays';
-import { askModel, placesIn, useModel } from './model';
+import { askModel, cutWaysOf, placesIn, useModel } from './model';
 
 interface Kept { parts: readonly [string, string]; gapMm: number; room: FilamentRoom | null }
 export const useRooms = create<{ of: Record<string, Kept> }>(() => ({ of: {} }));
@@ -17,7 +16,7 @@ export async function lookForRoom(parts: readonly [string, string]): Promise<voi
   if (two.length !== 2) return;
   useRooms.setState((r) => ({ of: { ...r.of, [key]: mine } }));
   try {
-    const room = await askModel((a) => a.filamentFits(parts[0], parts[1], gapMm, { places: placesIn(two), ways: cutWays([...past, now], [...parts]) }) as Promise<FilamentRoom>);
+    const room = await askModel((a) => a.filamentFits(parts[0], parts[1], gapMm, { places: placesIn(two), ways: cutWaysOf({ past, now }, parts) }) as Promise<FilamentRoom>);
     useRooms.setState((r) => (r.of[key] === mine ? { of: { ...r.of, [key]: { ...mine, room } } } : r));
   } catch (e) {
     console.warn('The room for filament could not be measured:', e);

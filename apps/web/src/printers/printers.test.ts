@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadLists } from '@charm-studio/bambu3mf/load';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { named, placeLists, placeRows, rollName, sameRoll, slotName } from './place';
-import { LINK_HELP, askPrinters, chooseWhich, minutesWords, printerOf, readWhich, saidUnder, stateWords, stopAsking, usePrinters, type Printer } from './printers';
+import { LINK_HELP, askPrinters, chooseWhich, heatWords, inShort, lookForPrinters, minutesWords, mostToTell, printerOf, readWhich, saidUnder, stateWords, stopAsking, tempsOf, usePrinters, type Printer } from './printers';
 import { Reports, type Roll } from './status';
 
 const roll = (ams: number | null, slot: number, hex: string | null = null, line = '', type = hex ? 'PLA' : ''): Roll => ({ ams, slot, filled: !!type, type, line, code: '', hex, left: null });
@@ -38,6 +38,28 @@ describe('the state of a printer', () => {
     expect(r.read().rolls.map((q) => q.hex)).toEqual([null, '#ff0000']);
     r.take({ print: { ams: { ams_exist_bits: '1' } } });
     expect(r.read().rolls).toHaveLength(1);
+  });
+});
+
+describe('the temperatures', () => {
+  const temps = (print: object) => said(print).temps;
+  it('come one by one, and stay when only another one changes', () => {
+    const r = new Reports();
+    r.take({ print: { nozzle_temper: 219.6, nozzle_target_temper: 220, bed_temper: '55.2', bed_target_temper: 0 } });
+    r.take({ print: { nozzle_temper: 221 } });
+    expect(r.read().temps).toEqual({ nozzles: [{ now: 221, to: 220 }], bed: { now: 55, to: null }, chamber: null });
+    // They alone do not say how the printer is.
+    expect(new Reports().take({ print: { bed_temper: 55 } })).toBe(false);
+  });
+  it('of two nozzles: each its own, the left one first; the single number is only that of the one at work', () => {
+    const two = (a: number, b: number) => a * 0x10000 + b, r = new Reports();
+    r.take({ print: { nozzle_temper: 88, device: { extruder: { info: [{ id: 0, temp: two(220, 92) }, { id: 1, temp: two(0, 31) }] }, bed: { info: { temp: two(100, 100) } }, ctc: { info: { temp: 43 } } } } });
+    expect(r.read().temps).toEqual({ nozzles: [{ now: 31, to: null }, { now: 92, to: 220 }], bed: { now: 100, to: 100 }, chamber: { now: 43, to: null } });
+    r.take({ print: { device: { extruder: { info: [{ id: 0, temp: two(220, 219) }] } } } });
+    expect(r.read().temps.nozzles).toEqual([{ now: 31, to: null }, { now: 219, to: 220 }]);
+  });
+  it('that are none are left out', () => {
+    expect([temps({}), temps({ nozzle_temper: 9000, bed_temper: 'hot', device: 7 }), temps({ device: { extruder: { info: [null, { id: 7, temp: 20 }, { id: 0 }] }, bed: { info: [] }, ctc: { info: { temp: -3 } } } })]).toEqual(Array(3).fill({ nozzles: [], bed: null, chamber: null }));
   });
 });
 
@@ -89,7 +111,7 @@ describe('what goes where, with what is in the printer', () => {
 });
 
 describe('the page', () => {
-  afterEach(() => usePrinters.setState({ there: null, list: [], lost: false, which: {} }));
+  afterEach(() => usePrinters.setState({ there: null, list: [], lost: false, which: {}, added: false }));
   const one = (over: Partial<Printer> = {}): Printer => ({ id: 'p1', name: 'Workshop', model: 'A1', link: 'on', status: said({ gcode_state: 'RUNNING', mc_percent: 43, mc_remaining_time: 80 }).status, rolls: [], ...over });
   it('says how a printer is in a few words', () => {
     expect(stateWords(one())).toBe('Printing 43 %, 1 h 20 min left');
@@ -113,7 +135,30 @@ describe('the page', () => {
     await askPrinters(answer(true));
     expect(usePrinters.getState().list[0]!.status!.percent).toBe(43);
     await askPrinters(answer(true, false));
-    expect(usePrinters.getState()).toEqual({ there: true, lost: true, which: {}, list: [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' }] });
+    expect(usePrinters.getState()).toEqual({ there: true, lost: true, which: {}, added: true, list: [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' }] });
+  });
+  it('the tab is there where printers were added, also while the computer does not answer, and goes after a no', async () => {
+    const asked: string[] = [], status = (printers: boolean, code = 200) => (async (url: string) => { asked.push(url); return Response.json(printers ? { printers } : {}, { status: code }); }) as typeof fetch, none = (async () => { throw new Error('no answer'); }) as typeof fetch;
+    const opened = async (get: typeof fetch): Promise<boolean> => { usePrinters.setState({ there: null }); await lookForPrinters(get); return usePrinters.getState().added; };
+    expect([await opened(none), await opened(status(false)), await opened(status(true)), await opened(none), await opened(status(false, 502))]).toEqual([false, false, true, true, true]);
+    // Only whether there are any: no printer is asked because the app was opened.
+    expect(new Set(asked)).toEqual(new Set(['/__charm_status']));
+    // Then the tab goes on asking.
+    usePrinters.setState({ there: null });
+    await askPrinters(none);
+    expect(usePrinters.getState()).toMatchObject({ there: true, lost: true });
+    expect(await opened(status(false))).toBe(false);
+  });
+  it('in one short line: the one that waits for somebody, then one that prints; one that is off last', () => {
+    const s = one().status!, off = one({ id: 'p1', link: 'off' }), ready = one({ id: 'p2', status: { ...s, phase: 'idle', percent: null } }), busy = one({ id: 'p3' }), paused = one({ id: 'p4', status: { ...s, phase: 'paused' } }), fault = one({ status: { ...s, fault: true } });
+    expect([[off, ready], [off, ready, busy], [busy, paused, off], []].map((l) => mostToTell(l)?.id)).toEqual(['p2', 'p3', 'p4', undefined]);
+    expect([busy, paused, fault, ready, off].map(inShort)).toEqual(['printing, 43 %', 'paused, 43 %', 'problem, 43 %', 'ready', 'not reachable']);
+  });
+  it('the temperatures that it has, and where it is heating to', () => {
+    const temps = { nozzles: [{ now: 198, to: 220 }], bed: { now: 64, to: 65 }, chamber: { now: 5, to: null } };
+    expect(tempsOf({ temps, model: 'A1' }).map((t) => `${t.name} ${heatWords(t)}`)).toEqual(['Nozzle 198 °C, heating to 220 °C', 'Plate 64 °C']);
+    expect(tempsOf({ temps: { ...temps, nozzles: [{ now: 30, to: null }, { now: 221, to: 220 }] }, model: 'X2D' }).map((t) => t.name)).toEqual(['Left nozzle', 'Right nozzle', 'Plate', 'Chamber']);
+    expect(tempsOf({ model: 'X2D' })).toEqual([]);
   });
   it('knows of several of a model also while nothing answers, by their numbers alone', async () => {
     const box = new Map<string, string>(), answers = (printers: Printer[]) => (async () => Response.json({ printers })) as typeof fetch, none = (async () => { throw new Error('no answer'); }) as typeof fetch;
@@ -128,11 +173,11 @@ describe('the page', () => {
       await askPrinters(answers(two));
       expect(under()).toBeNull();
       await again(none);
-      expect([usePrinters.getState().there, under()]).toEqual([false, null]);
+      expect([usePrinters.getState().there, under()]).toEqual([true, null]);
       chooseWhich('A1', 'p2');
       await again(none);
       expect(under()).toBe('A1: p2');
-      expect([...box.values()].join()).toBe('{"a1":"p2"}');
+      expect([...box]).toEqual([['charm-studio:printers-added', 'yes'], ['charm-studio:which-printer', '{"a1":"p2"}']]);
       // It stays chosen when they answer; one that is gone does not.
       usePrinters.setState({ there: true });
       await askPrinters(answers(two));
@@ -140,12 +185,12 @@ describe('the page', () => {
       await askPrinters(answers([two[0]!, one({ id: 'p3', name: 'Attic' })]));
       expect(under()).toBeNull();
       await askPrinters(answers([two[0]!]));
-      expect([under(), box.size]).toEqual(['A1', 0]);
+      expect([under(), [...box.keys()]]).toEqual(['A1', ['charm-studio:printers-added']]);
       // Nothing of it stays after a no, nor when the server has no printers any more.
       for (const [there, get] of [[true, (async () => new Response('{}', { status: 403 })) as typeof fetch], [null, (async () => Response.json({ printers: false })) as typeof fetch]] as const) {
         usePrinters.setState({ there: true });
         await askPrinters(answers(two));
-        expect(box.size).toBe(1);
+        expect(box.size).toBe(2);
         usePrinters.setState({ there });
         await askPrinters(get);
         expect(box.size).toBe(0);
@@ -157,7 +202,7 @@ describe('the page', () => {
     usePrinters.setState({ there: true, list: [one()], which: { a1: 'p1' } });
     for (const status of [403, 401]) {
       await askPrinters((async () => new Response('{}', { status })) as typeof fetch);
-      expect(usePrinters.getState()).toEqual({ there: false, lost: false, list: [], which: {} });
+      expect(usePrinters.getState()).toEqual({ there: false, lost: false, list: [], which: {}, added: false });
       usePrinters.setState({ there: true, list: [one()] });
     }
     await askPrinters((async () => new Response('{}', { status: 429 })) as typeof fetch);

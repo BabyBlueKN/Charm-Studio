@@ -41,6 +41,8 @@ export class Painting {
   }
   /** Null: it met nothing. */
   stroke(eye: [number, number, number], ways: [number, number, number][], radiusMm: number, how: SupportBrush): PaintedShape | null { return this.on.stroke(eye, ways, radiusMm, how) ? this.on.shape() : null; }
+  /** The whole face under a click. Null: it met nothing. */
+  area(eye: [number, number, number], way: [number, number, number], how: SupportBrush): PaintedShape | null { return this.on.area(eye, way, how, this.hidden) ? this.on.shape() : null; }
   /** `hidden`: no support on faces that show. */
   step(what: PaintStep): PaintedShape {
     if (what === 'undo') this.on.undo(); else if (what === 'clear') this.on.clear(); else if (this.hidden) this.on.onlyHidden(this.hidden);
