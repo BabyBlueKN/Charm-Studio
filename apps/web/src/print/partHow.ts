@@ -7,7 +7,7 @@ export function howWords({ support, walls, smooth, seam }: PartHow): string {
   const t = [support && 'no support', walls && `${walls} walls`, smooth && 'smooth top', seam && 'seam on hidden faces'].filter(Boolean).join(', ');
   return t && t[0]!.toUpperCase() + t.slice(1);
 }
-/** Of the same name and size, however it lies. */
+/** Of the same name and size, whichever side it lies on. One that lies tilted has another size; of two alike in one list the last one counts. */
 const alike = ({ name, sizeMm }: Pick<SheetPartSaid, 'name' | 'sizeMm'>): string => `${name.toLowerCase()} ${sizeMm.map((v) => Math.round(v)).sort((a, b) => a - b).join('x')}`;
 function kept(): Record<string, PartHow> {
   try { const all: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return all && typeof all === 'object' && !Array.isArray(all) ? all as Record<string, PartHow> : {}; } catch { return {}; }

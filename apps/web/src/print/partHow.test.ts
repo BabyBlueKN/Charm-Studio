@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrintCost } from '../export/shownPart';
-import { lessWords } from './paintWords';
+import { timeWords } from './paintWords';
 import { howWords, keepHows, lastHow } from './partHow';
 import { partLines } from './platesPicture';
 
@@ -29,12 +29,11 @@ describe('how a part prints', () => {
   it('does not trust what the browser kept', () => {
     for (const text of ['{', '[]', 'null', '{"wheel 10x20x30":5}', '{"wheel 10x20x30":{"walls":99,"support":"all","smooth":"yes"}}']) { store.set('charm-studio:print-part-how', text); expect(lastHow(part('a', 'Wheel', [10, 20, 30]), undefined), text).toBeNull(); }
   });
-  it('tells what painting saves or takes', () => {
-    expect(lessWords(cost(50, 10), cost(60, 12.1))).toBe('About 10 min and 2.1 g less than without painting.');
-    expect(lessWords(cost(62, 11), cost(60, 12))).toBe('About 2 min more, 1 g less than without painting.');
-    expect(lessWords(cost(60, 13), cost(60, 12))).toBe('About 1 g more than without painting.');
-    expect(lessWords(cost(60, 12), cost(60, 12))).toBe('As much as without painting.');
-    expect(lessWords({ problem: 'no' }, cost(1, 1))).toBe('');
+  it('tells what painting saves or takes, in time only', () => {
+    expect(timeWords(cost(50, 10), cost(60, 12.1))).toBe('About 10 min less than without painting.');
+    expect(timeWords(cost(62, 11), cost(60, 12))).toBe('About 2 min more than without painting.');
+    expect(timeWords(cost(60, 13), cost(60, 12))).toBe('About as long as without painting.');
+    expect(timeWords({ problem: 'no' }, cost(1, 1))).toBe('');
   });
   it('lists the parts of a plate once each', () => {
     expect(partLines(['Wheel', 'Wheel 2', 'Wheel 3', 'Door', 'Room 101'])).toEqual(['3 × Wheel', 'Door', 'Room 101']);

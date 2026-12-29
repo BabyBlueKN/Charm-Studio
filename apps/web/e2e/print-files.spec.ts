@@ -191,7 +191,8 @@ test('each way to arrange says what it takes before it is taken, one Undo goes b
   // A held part keeps its printer, and the list says why.
   await expect(id(page, 'sheet-printer')).toBeDisabled();
   await expect(id(page, 'sheet-printer-why')).toContainText('Hold it here');
-  await id(page, 'sheet-hold').uncheck();
+  // With two printers the box is there only while the part is held, so it goes with the click.
+  await id(page, 'sheet-hold').click();
   await expect(id(page, 'sheet-printer')).toBeEnabled();
   await expect(id(page, 'sheet-printer-why')).toHaveCount(0);
   await ready(page);
@@ -243,13 +244,29 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'support-undo').click();
   await expect.poll(painted).toBe(0);
   await expect(id(page, 'support-undo')).toBeDisabled();
-  // Cancel keeps nothing.
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Nothing in the list can take the part away meanwhile, and Escape asks before the strokes are lost.
+  for (const what of [id(page, 'sheet-flat'), id(page, 'sheet-height').first(), page.getByRole('button', { name: 'Remove Red table.obj' })]) await expect(what).toBeDisabled();
+  await id(page, 'support-clear').press('Escape');
+  await expect(id(page, 'support-ask')).toBeVisible();
+  await expect(id(page, 'support-go-on')).toBeFocused();
+  await id(page, 'support-go-on').click();
+  await expect.poll(painted).toBeGreaterThan(0);
+  // Cancel keeps nothing.
   await id(page, 'support-cancel').click();
   await expect(id(page, 'support-stage')).toHaveCount(0);
   await expect(row(page, 'Red table')).not.toContainText('painted support');
   expect(await marks()).toBe(0);
+  // Another page in the middle of it: the strokes are kept.
+  await id(page, 'sheet-paint').click();
+  await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
+  await stroke();
+  await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
+  await id(page, 'print-back').click();
+  await id(page, 'sheet-open').click();
+  await expect(row(page, 'Red table')).toContainText('painted support');
+  await row(page, 'Red table').getByTestId('sheet-name').click();
   await id(page, 'sheet-paint').click();
   await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
   await stroke();

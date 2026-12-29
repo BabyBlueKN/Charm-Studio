@@ -158,7 +158,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     chooseHold({ on: true, props: 'large', ...(!lay.goal && { tilt: Object.fromEntries(Object.entries(holdsNow(s)).flatMap(([k, h]) => { const way = ownWay(h), part = now.parts.find((p) => p.key === k); return way && part && !tooSmallForOurs(part) ? [[k, way]] : []; })) }) });
     setInks({ noSupport: false });
   };
-  const opening = phase !== 'open' || !health, fixed = saving || opening, off = !!busy || fixed;
+  const opening = phase !== 'open' || !health, /** While support is painted, nothing may turn, change or take away the part. */ fixed = saving || opening || paint.painting, off = !!busy || fixed;
   const stuck = plates.stuck.filter((k) => !joinOk.includes(k)), nameOf = (key: string): string => { const p = now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'a part'; };
   const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : opening || !catalog ? 'Getting the model ready…' : !printer ? 'Choose your printer first.' : found?.failed ? 'The colours could not be read.' : !plan ? 'Looking at the colours…' : !neededOf(plan, left).length ? 'Choose a filament for one colour at least.' : missing.length ? missingWords(plan, missing, (i) => lines.find((c) => c.at === i)?.where) : plates.problem ? 'Something needs fixing first, see above.' : stuck.length ? 'Choose first how it is held.' : sharing.on ? (sharing.problem ? 'The parts could not be shared, see above.' : sharing.ready ? busy ?? null : sharing.fine ? 'Making both files ready…' : 'Sharing the parts over two printers…') : busy ?? null;
   const host: SettingsHost = { ...known, own, wanted: changes, disabled: fixed, change: (part, key, value) => changeOwn(subject, part, key, value), setAll: (next) => setOwn(subject, next) };
@@ -237,7 +237,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     );
   };
   const shades = to ? spoolNames(to.spools) : [], alikeRows = alikes.flatMap((o) => { const from = to?.spools[o.from - 1], into = to?.spools[o.into - 1], costOf = (id: string) => costs[`${wayId(row, way.strategy)} alike ${id}`], words = { from: shades[o.from - 1]!, to: shades[o.into - 1]! }; return from && into ? [{ key: `${o.from}>${o.into}`, from: words.from, into: words.to, hexes: [from.hex, into.hex] as const, saving: sharing.on || !printer ? LESS : alikeSaving(costOf('-'), costOf(`${o.from}>${o.into}`)), use: () => printAlike({ hexes: o.hexes, into, ...words }) }] : []; });
-  const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
+  const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} disabled={paint.painting} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name, model = catalog && printer ? printerById(catalog, printer) : undefined;
   const products = rows.flatMap(([c]) => (c?.now?.productId && !left.includes(c.key) ? [c.now.productId] : []));
   // Pegs and pins that stand up while they are printed, by the filament that their part has most of.

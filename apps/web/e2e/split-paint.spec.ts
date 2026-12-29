@@ -57,6 +57,9 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
   await expect(id(page, 'split-paint-colours')).toContainText('hidden later');
   await expect(id(page, 'print-save')).toBeDisabled();
+  // Nothing turns or changes the part meanwhile, and Undo takes back no cut.
+  for (const t of ['print-flat', 'print-support', 'print-printer', 'print-nozzle']) await expect(id(page, t).first()).toBeDisabled();
+  await page.keyboard.press('Control+z');
   await settle(page);
   await shot(page, 'split-paint-begin');
   const stroke = async () => { const box = (await id(page, 'support-view').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x - 12, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 4 }); await page.mouse.move(x + 12, y, { steps: 4 }); await page.mouse.up(); };
@@ -75,7 +78,11 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   await expect(id(page, 'split-paint-seen')).toBeEmpty();
-  await id(page, 'support-done').click();
+  // Another page in the middle of it: what was painted is there afterwards.
+  await id(page, 'tab-splitter').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await id(page, 'tab-print').click();
+  await laid(page);
   await expect(id(page, 'support-stage')).toHaveCount(0);
   const kept = id(page, 'split-paint-row');
   await expect(kept).toHaveCount(1);

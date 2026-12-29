@@ -25,7 +25,7 @@ import { keepHows } from './partHow';
 import { savePlatesPicture } from './platesPicture';
 import { SupportStage } from './SupportStage';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
-import { choiceOf, giveSpool, itemKey, openSheet, painted, rearrange, runNames, setSupport, stay, undoArrange, useSheet } from './sheet';
+import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setSupport, stay, undoArrange, useSheet } from './sheet';
 import { clashWords, drawnOf, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
 import { shortSpool } from './words';
 
@@ -35,13 +35,10 @@ const SUBJECT = 'several files', FILE = 'Several files.3mf';
 export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | null; failed: boolean; /** Where one came from. */ back: string }) {
   const sheet = useSheet(), printer = useSplitPrinter((s) => s.id), owned = useOwned((o) => o.list);
   const [open, setOpen] = useState<string | null>(null), [colour, setColour] = useState<string | null>(null), [saving, setSaving] = useState(false), [saved, setSaved] = useState<{ of: readonly unknown[]; text: string } | null>(null), [over, drop] = useFileDrop();
-  /** The parts that stay when the rest is arranged again. The others that were only not moved are in `sheet.stays` too. */
-  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const { held, full } = sheet;
   const p = useSheetPlates(catalog, held), { items, seenItems, seen, ready, shown, plateAt } = p, second = sheet.other && sheet.other !== printer ? sheet.other : null, { sides } = p;
   /** The part whose support is painted, and whether two ways are compared. */
   const [paint, setPaint] = useState<string | null>(null), [compare, setCompare] = useState(false);
-  /** Those whose whole plate is held: nothing else comes onto it by itself. */
-  const [full, setFull] = useState<ReadonlySet<string>>(new Set());
   useOwnedData();
   const parts = useMemo(() => new Map(sheet.files.flatMap((f) => f.parts).map((q) => [q.id, q])), [sheet.files]), nameAt = (i: number): string => { const item = seenItems[i], name = item && parts.get(item.id)?.name; return name ? (item.copy > 1 ? `${name} ${item.copy}` : name) : 'A part'; };
   const now = useMemo(() => Object.fromEntries(Object.entries(seen ? placesNow(seen, seenItems) : {}).map(([k, s]) => [k, full.has(k) ? { ...s, full: true as const } : s])), [seen, seenItems, full]), placed = Object.keys(sheet.stays).length > 0;
@@ -60,9 +57,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const move = (part: string, by: readonly [number, number]): void => { const item = seenItems[Number(part)], key = item && itemKey(item), at = key ? now[key] : undefined; if (key && at?.at) put({ [key]: { ...at, at: { ...at.at, x: at.at.x + by[0], y: at.at.y + by[1] } } }); };
   const toPlate = (id: string, plate: number): void => put(Object.fromEntries(keysOf(id).flatMap((k) => { const s = now[k], to = s && inFile(plate, s.file ?? 0); return !s || !to || isOn(s, to) ? [] : [[k, { plate: to.plate, ...(to.file && { file: to.file as 1 | 2 }) }]]; })));
   const hold = (keys: readonly string[], on: boolean, plate = false): void => {
-    const change = (h: ReadonlySet<string>): ReadonlySet<string> => new Set(on ? [...h, ...keys] : [...h].filter((k) => !keys.includes(k)));
-    setHeld(change);
-    if (plate || !on) setFull(change);
+    holdParts(keys, on, plate);
     // What is held stays; so does the rest, until it is arranged again.
     if (on) put(plate ? Object.fromEntries(keys.flatMap((k) => (now[k] ? [[k, { ...now[k], full: true as const }]] : []))) : {});
   };
@@ -71,7 +66,6 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const take = (change: Parameters<typeof rearrange>[0]): void => {
     // Without the second printer, or with another one, nothing stays there.
     const stays = change.other === undefined ? held : new Set([...held].filter((k) => (now[k] ?? sheet.stays[k])?.file !== 1));
-    setHeld(stays);
     rearrange(change, stays);
   };
   const plateKeys = (plate: number): string[] => { const on = inFile(plate, 0); return Object.entries(now).filter(([, s]) => isOn(s, on)).map(([k]) => k); };
