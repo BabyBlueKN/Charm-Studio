@@ -12,7 +12,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 // The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
-const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockPlanItem, modelLibrary, openModelFile, partsOf, pauseCorrecting, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, toRecut, workerForTest, holdsBeforeCut, openKeptModel, partNamed, shownObjects, stopSplitting } = await import('./model');
+const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockAsked, lockPart, unlockParts, lockPlanItem, modelLibrary, openModelFile, partsOf, pauseCorrecting, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, toRecut, workerForTest, holdsBeforeCut, openKeptModel, partNamed, shownObjects, stopSplitting } = await import('./model');
 const { inOneColour } = await import('./partColour');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
@@ -329,6 +329,25 @@ describe('names, connectors and locks', () => {
     expect(s().plan!.items.filter((i) => i.on).map((i) => i.name).sort()).toEqual(['Nose', 'Paw', three!].sort());
     dropPlan();
   }, 300_000);
+  it('does not cut a part again that was locked after it was cut', async () => {
+    const [one] = await cutBall(), was = looks(), key = Object.entries(s().names).find(([, n]) => n === one)![0];
+    await lockPart(key, true);
+    expect(Object.keys(s().locks)).toEqual([key]);
+    reopenPlan();
+    expect(s().plan!.items[at(one!)]!.locked).toBe(true);
+    // The plan lets it be changed only once it is let go there; and the part itself is still locked.
+    lockPlanItem(id(one!), false);
+    await wider(one!);
+    await recutPlan();
+    expect(s().problem).toContain('is locked, so nothing was changed.');
+    expect(lockAsked(s())).toEqual([key]);
+    expect(looks()).toEqual(was);
+    unlockParts([key]);
+    reopenPlan();
+    await recutPlan();
+    expect(s()).toMatchObject({ busy: null, problem: null, locks: {} });
+    expect(looks()).not.toEqual(was);
+  }, 120_000);
   it('does not let a locked part come out otherwise, whatever the way, and changes nothing then', async () => {
     const [one, two] = await cutBall(), was = looks();
     reopenPlan();
