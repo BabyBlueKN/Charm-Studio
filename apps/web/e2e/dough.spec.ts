@@ -227,12 +227,15 @@ async function rich(page: Page) {
 }
 for (const place of ['computer', 'phone'] as const) {
   test.describe(`pressed twice, ${place}`, () => {
-    test.use(place === 'computer' ? { viewport: { width: 1280, height: 800 } } : { viewport: { width: 390, height: 844 } });
+    test.use(place === 'computer' ? { viewport: { width: 1280, height: 800 } } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     test('the size asked for, not a larger one', async ({ page }) => {
-      await rich(page);
-      if (place === 'phone') await expect(id(page, 'phone-dough')).toBeVisible({ timeout: 60_000 });
+      if (place === 'phone') {
+        await page.goto('/');
+        await id(page, 'phone-shapes').getByRole('button', { name: 'Pumpkin', exact: true }).tap();
+        await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+      } else await rich(page);
       const undo = (await stampMm(page), await steps(page));
-      await id(page, place === 'phone' ? 'phone-dough' : 'section-simple-dough').click();
+      await (place === 'phone' ? id(page, 'phone-dough').locator('summary') : id(page, 'section-simple-dough')).click();
       await id(page, 'dough-baking-on').check();
       await type(page, 'dough-before', '70');
       await type(page, 'dough-after', '83');
