@@ -99,7 +99,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   const all = new Float64Array(256);
   for (let t = 0; t < n; t++) all[kind[t]!]! += area[t]!;
   const main = new Map([...by].map(([a, { of }]) => [a, [...of].reduce((m, q) => (q[1] > m[1] ? q : m))[0]]));
-  const { near: eye, rim } = roundEyes(mesh, kind, lab, near, sizes.eyeMm), skin = rimColour(kind, rim), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n), islands: { is: number; to: number; mm2: number; dim: number }[] = [];
+  const { near: eye, rim } = roundEyes(mesh, kind, lab, near, sizes.eyeMm), skin = rimColour(kind, rim), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n), islands: { is: number; to: number; mm2: number; dim: number }[] = [], island = new Int32Array(n).fill(-1);
   // Skin that is no narrow blend beside something: the colour round a place is read from it.
   const large = new Uint8Array(n), wide = new Uint8Array(n);
   for (let t = 0; t < n; t++) if (!seen[t]) {
@@ -140,7 +140,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
     if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge || 2 * mm2 < sizes.lineMm * (edge + beyond.same))) return;
     // It lies beside the colour its area has, or a blend of the two, not beside a third one.
     if (over && [...border].reduce((sum, [c, l]) => sum + (c === to || blend(c, is, to) ? l : 0), 0) < BESIDE * [...border.values()].reduce((a, b) => a + b, 0)) return;
-    if (!over) islands.push({ is, to, mm2, dim: mm2 / edge });
+    if (!over) { for (const t of list) island[t] = islands.length; islands.push({ is, to, mm2, dim: mm2 / edge }); }
     const d = differs(is, to), mean = deepest / mm2, spilled = all[is]! - mm2 >= sizes.elsewhereMm2, hollow = spilled && mean >= sizes.shapedMm, sum = (of: typeof edges): number => of.reduce((s, [, l]) => s + l, 0);
     // The black of a lash on the hair beside it: black is nowhere but at the eyes, and the side toward the face lies in the hairline.
     const lash = !over && skin >= 0 && d >= sizes.strong && lab[3 * is]! < DARK && all[is]! < sizes.elsewhereMm2 && sum(hair) > ON_HAIR * edge && byEye(list), judged = lash ? hair : edges, follows = judged.reduce((s, [e, l]) => s + ((hollow ? Math.min(Math.abs(e), Math.abs(e - mean)) : Math.abs(e)) >= sizes.shapedMm ? l : 0), 0) / sum(judged);
@@ -155,7 +155,11 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   seen.fill(0);
   for (let t = 0; t < n; t++) if (!seen[t] && kind[t] !== 255 && !patches.has(t) && main.get(plate[t]!) !== kind[t]) place(t, true);
   const like = (a: number, b: number): boolean => Math.max(a, b) <= sizes.twinTimes * Math.min(a, b), twin = (a: typeof out[number], b: typeof out[number]): boolean => a !== b && a.is === b.is && like(a.mm2, b.mm2) && like(a.dim, b.dim) && Math.abs(a.high - b.high) <= sizes.twinMm;
-  const times = (a: number, b: number): number => Math.max(a, b) / Math.min(a, b), pattern = (f: typeof out[number]): boolean => f.kind === 'patch' && islands.filter((o) => o.is === f.is && o.to === f.to0 && times(o.mm2, f.mm2) <= sizes.patternTimes && times(o.dim, f.dim) <= sizes.patternTimes).length > sizes.pattern;
+  const times = (a: number, b: number): number => Math.max(a, b) / Math.min(a, b), pattern = (f: typeof out[number]): boolean => {
+    // Of what runs over a groove the whole patch counts: a drop that a fold goes through is still one of the drops.
+    const own = islands[island[f.triangles[0]!]!];
+    return !!own && islands.filter((o) => o.is === own.is && o.to === own.to && times(o.mm2, own.mm2) <= sizes.patternTimes && times(o.dim, own.dim) <= sizes.patternTimes).length > sizes.pattern;
+  };
   const tree = new TriTree(p, x), named: Fault[] = [];
   // Shades of one smudge lie beside each other: the largest of them stands for it, as a click takes the others along.
   const owner = new Int32Array(n).fill(-1);

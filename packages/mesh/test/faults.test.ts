@@ -54,6 +54,14 @@ describe('places whose colour looks wrong', () => {
     expect(look(drops(5)).found).toEqual([]);
     expect(look((c) => round(A, 1.2, YELLOW)(c) ?? round(spot(3, 0.1), 2.2, YELLOW)(c) ?? round(spot(5, 1.1), 3, YELLOW)(c)).found).toHaveLength(3);
   });
+  it('names no part of a drop of a pattern that a groove goes through', () => {
+    // Drops of yellow on brown, each in a groove of its own; the colour of the first runs over its groove on one side.
+    const at = (i: number): Vec3 => spot(1.2 * i, 0.6), ball = connect(sphere(R, 110)), p = ball.positions.slice();
+    for (let v = 0; v < p.length; v += 3) { const d = Math.min(...[0, 1, 2, 3, 4].map((i) => from([p[v]!, p[v + 1]!, p[v + 2]!], at(i)))), s = 1 - (0.6 / R) * Math.exp(-(((d - 3.5) / 0.5) ** 2)); for (let k = 0; k < 3; k++) p[v + k]! *= s; }
+    const over = (count: number) => look((c) => { for (let i = 0; i < count; i++) if (from(c, at(i)) < (i || c[2] < at(0)[2] || Math.abs(c[1]) > 1.3 ? 3.5 : 6.5)) return YELLOW; return null; }, { ...ball, positions: p }).found.filter((q) => q.kind === 'over');
+    expect(over(1).length).toBeGreaterThan(0);
+    expect(over(5)).toEqual([]);
+  });
   it('names the worse one first', () => {
     const { found } = look((c) => round(A, 1.3, YELLOW)(c) ?? round(spot(3, 0.3), 3, YELLOW)(c));
     expect(found).toHaveLength(2);
