@@ -9,7 +9,7 @@ import type { PartInput } from './writer';
 
 type Vec3 = SolidZone['at'];
 type Mesh = { positions: ArrayLike<number>; indices: ArrayLike<number> };
-/** Sides of the round helper shape; walls beside a hole or an outside in which there is no filling anyway, mm. */
+/** Sides of the round helper shape; walls beside a hole or an outside in which there is no filling anyway; and what the walls of the part round the helper shape take, mm. */
 const SIDES = 48, WALLS_MM = 0.9;
 /** What such a shape is called in the file; the layer view and the tests know it by this. */
 export const SOLID_NAME = 'solid round the thread';
@@ -36,8 +36,8 @@ function crossings({ positions: p, indices: t }: Mesh, z: SolidZone, x: Vec3, y:
   return out;
 }
 
-/** The helper shape of one zone, in the coordinates of the mesh; null where the part has no hole there any more. `full`: how full the part is elsewhere, %. */
-export function solidPart(mesh: Mesh, z: SolidZone, full: number): PartInput | null {
+/** The helper shape of one zone, in the coordinates of the mesh; null where the part has no hole there any more. `full`: how full the part is elsewhere, %. `walls`: how many it has. */
+export function solidPart(mesh: Mesh, z: SolidZone, full: number, walls: number): PartInput | null {
   const S = mechanicalDefaults.solid, side: Vec3 = Math.abs(z.n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], x = unit(cross(side, z.n)), y = cross(z.n, x), r = z.wideMm / 2, hole = z.holeMm / 2;
   // Not quite through the middle, so that no line runs along an edge.
   const rings = [0.2, 0.5, 0.8].map((s) => hole + s * (r - hole)), beside: [number, number][] = rings.flatMap((q) => Array.from({ length: 8 }, (_, i): [number, number] => { const a = 0.013 + (i * Math.PI) / 4; return [q * Math.cos(a), q * Math.sin(a)]; }));
@@ -50,19 +50,21 @@ export function solidPart(mesh: Mesh, z: SolidZone, full: number): PartInput | n
   // Only where the hole itself is in this part, with plastic round it at some depth: after a cut it can be in one of the two parts.
   const within = (list: readonly number[], h: number): boolean => list.filter((v) => v < h).length % 2 === 1, from = z.depthMm === null ? low : Math.max(low, shift - z.depthMm);
   if (![0.1, 0.3, 0.5, 0.7, 0.9].some((s) => { const h = from + s * (top - from); return !within(axis!, h) && near.filter((l) => within(l, h)).length >= 3; })) return null;
-  // The room for filling in it: what of the ring lies in the part, less the walls on both sides of it.
+  // The room for filling in it: what of the ring lies in the part, less the walls of the hole, and with those the part gets round the ring.
   const inside = round!.reduce((sum, list) => { let mm = 0; for (let i = 0; i + 1 < list.length; i += 2) mm += Math.max(0, Math.min(list[i + 1]!, top) - Math.max(list[i]!, low)); return sum + mm; }, 0) / round!.length;
-  const filled = Math.max(0, r - WALLS_MM) ** 2 - (hole + WALLS_MM) ** 2, positions = new Float64Array(6 * SIDES), indices: number[] = [];
+  const filled = (r + WALLS_MM) ** 2 - (hole + WALLS_MM) ** 2, positions = new Float64Array(6 * SIDES), indices: number[] = [];
   for (let i = 0; i < SIDES; i++) {
     const a = (2 * Math.PI * i) / SIDES, j = (i + 1) % SIDES;
     [low, top].forEach((h, k) => { for (let d = 0; d < 3; d++) positions[3 * (i + k * SIDES) + d] = z.at[d]! + r * Math.cos(a) * x[d]! + r * Math.sin(a) * y[d]! + h * z.n[d]!; });
     indices.push(i, j, SIDES + j, i, SIDES + j, SIDES + i);
     if (i > 0 && i + 1 < SIDES) indices.push(0, i + 1, i, SIDES, SIDES + i, SIDES + i + 1);
   }
-  return { name: SOLID_NAME, kind: 'modifier_part', filament: 0, settings: { ...S.settings }, mesh: { positions, indices }, fills: { mm3: Math.max(0, Math.PI * filled * inside), over: Math.min(100, full) } };
+  return { name: SOLID_NAME, kind: 'modifier_part', filament: 0, settings: { ...S.settings, wall_loops: String(Math.max(S.walls, walls)) }, mesh: { positions, indices }, fills: { mm3: Math.max(0, Math.PI * filled * inside), over: Math.min(100, full), turnMm: (hole + r) / 2 } };
 }
+/** How full a part is, %, and how many walls it has. */
+export interface Filling { full: number; walls: number }
 /** All of a part; none where it is solid anyway. */
-export const solidParts = (mesh: Mesh, zones: readonly SolidZone[] | undefined, full: number): PartInput[] => (full >= 100 ? [] : zones?.flatMap((z) => solidPart(mesh, z, full) ?? []) ?? []);
+export const solidParts = (mesh: Mesh, zones: readonly SolidZone[] | undefined, { full, walls }: Filling): PartInput[] => (full >= 100 ? [] : zones?.flatMap((z) => solidPart(mesh, z, full, walls) ?? []) ?? []);
 
 /** Moved by the way `move` moves a point; a turn counts too. */
 export const movedZones = (zones: readonly SolidZone[], move: (p: Vec3) => Vec3): SolidZone[] => zones.map((z) => {
@@ -70,5 +72,8 @@ export const movedZones = (zones: readonly SolidZone[], move: (p: Vec3) => Vec3)
   return { ...z, at, n: unit([end[0] - at[0], end[1] - at[1], end[2] - at[2]]) };
 });
 
-/** How full the plan makes a part, %. */
-export const fillingOf = (plan: PrintPlan, id: string): number => Number.parseFloat(String([plan.objects.find((o) => o.id === id)?.settings.sparse_infill_density ?? plan.globalSettings.sparse_infill_density ?? plan.process.settings.sparse_infill_density ?? 15].flat()[0]));
+/** What the plan gives a part. */
+export function fillingOf(plan: PrintPlan, id: string): Filling {
+  const own = plan.objects.find((o) => o.id === id)?.settings, get = (key: string, or: number): number => { const v = Number.parseFloat(String([own?.[key] ?? plan.globalSettings[key] ?? plan.process.settings[key] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; };
+  return { full: get('sparse_infill_density', 15), walls: get('wall_loops', 2) };
+}

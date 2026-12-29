@@ -1,7 +1,7 @@
 /** Holes for hardware in opened models: every size closed, right in size, the colours and the rest of the model as they were, and back out again. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
-import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
+import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, seatDeep, serializeProject, takeHolesOut, triangles, withoutHoles, soundHoles, threadsTurned, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
 import { checkMesh, loadEngine, volume, wallsRound, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { holePart, NOT_CLOSED, ontoSurface, wallAsk } from './onMesh';
 
@@ -89,6 +89,22 @@ describe('holes for hardware in an opened model', () => {
     expect(opened.holes).toBeUndefined();
     expect(opened.positions).toBe(n.positions);
   });
+  it('cuts a thread the other way round in a model that is mirrored, and notices when that has changed', () => {
+    const h = hole({ type: 'threaded', size: 'M8' }), m = plainOf(box()), node = (mirrored: boolean): MeshNode => ({ id: 'm', name: 'm', kind: 'mesh', role: 'solid', visible: true, parentId: null, transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [mirrored, false, false] }, ...holePart(engine, m, [h], body, mirrored).holed! }) as unknown as MeshNode;
+    // Which way the points in the middle of the thread go round, seen on the plate.
+    const way = (n: MeshNode): number => {
+      const { positions: v } = meshOf(n), flip = n.transform.mirror[0] ? -1 : 1, r = Math.max(...Array.from({ length: v.length / 3 }, (_, i) => (v[3 * i + 2]! > 8 && v[3 * i + 2]! < 14 ? Math.hypot(v[3 * i]!, v[3 * i + 1]!) : 0)).filter((x) => x < 6));
+      const at = (z: number): number => { let a = 0, best = Infinity; for (let i = 0; i < v.length; i += 3) { const d = Math.abs(v[i + 2]! - z) + 20 * Math.abs(Math.hypot(v[i]!, v[i + 1]!) - r); if (d < best) { best = d; a = Math.atan2(v[i + 1]!, flip * v[i]!); } } return a; };
+      let sum = 0;
+      for (let k = 0; k < 10; k++) { const d = at(10 + (k + 1) * 0.125) - at(10 + k * 0.125); sum += Math.atan2(Math.sin(d), Math.cos(d)); }
+      return Math.round(sum / (2 * Math.PI));
+    };
+    expect([way(node(false)), way(node(true))]).toEqual([1, 1]);
+    expect([node(false).holes!.left, node(true).holes!.left]).toEqual([undefined, true]);
+    const turned = { ...node(false), transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [true, false, false] } } as unknown as MeshNode;
+    expect([node(false), node(true), turned].map((n) => threadsTurned({ m: n }, n))).toEqual([false, false, true]);
+    expect(soundHoles(node(true))).toBe(true);
+  });
   it('a place that was typed comes to lie on the face the hole opens to, never on the one behind it', () => {
     const m = plainOf(box()), ball = plainOf(shape((e) => e.Manifold.sphere(20, 200)));
     for (const z of [20, 23, 17, 4]) expect(ontoSurface(m, hole({ type: 'insert' }, { point: [3, 1, z] })).point).toEqual([3, 1, 20]);
@@ -118,6 +134,11 @@ describe('holes for hardware in an opened model', () => {
     for (const type of HOLE_TYPES) for (const size of HOLE_SIZES[type]) for (const nutFrom of type === 'nut' ? ['face', 'side'] as const : ['face'] as const) for (const at of [0, 0.7]) {
       const h = hole({ type, size, nutFrom }, { point: [at, at / 3, 20] });
       expect([wallsRound(m, wallAsk(h, false)), wallsRound(meshOf(cut(m, [h])), wallAsk(h, true))], `${type} ${size} ${nutFrom} ${at}`).toEqual(Array(2).fill({ besideMm: null, underMm: null }));
+    }
+    // What a head, a nut or a bearing rests on: a plate too thin for it is said, cut or not, and by how much.
+    for (const c of [{ type: 'counterbored', size: 'M4' }, { type: 'countersunk', size: 'M5' }, { type: 'nut', size: 'M4' }, { type: 'nut', size: 'M4', nutFrom: 'side' }, { type: 'bearing', size: '608' }, { type: 'bearing', size: '625' }] as const) for (const more of [-1.5, 0, 0.4, 2]) {
+      const thick = seatDeep(hole(c)) + more, slab = box(60, 60, thick), h = hole(c, { point: [0, 0, thick] }), says = [wallsRound(slab, wallAsk(h, false)), wallsRound(meshOf(cut(slab, [h])), wallAsk(h, true))];
+      for (const s of says) expect(s, `${c.type} ${c.size} ${more}`).toEqual({ besideMm: null, underMm: more === 2 ? null : expect.closeTo(more, 1) });
     }
     // A thin plate, and one with a slanted underside: the hole goes on below it, and nothing is wrong with that.
     for (const slab of [box(40, 40, 6), shape((e) => e.Manifold.cube([40, 40, 12]).translate([-20, -20, -6]).trimByPlane([0.3, 0, 1], -1))]) for (const type of ['through', 'countersunk'] as const) {

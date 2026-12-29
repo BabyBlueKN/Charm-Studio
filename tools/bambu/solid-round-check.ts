@@ -64,9 +64,9 @@ function covered(lines: readonly Line[], cx: number, cy: number, from: number, t
 type Settings = PartInput['settings'];
 function slice(name: string, settings: Settings | null): void {
   // The app has one way; the others are only tried here.
-  (mechanicalDefaults as { solid: object }).solid = { ...mechanicalDefaults.solid, settings: settings ?? {} };
+  (mechanicalDefaults as { solid: object }).solid = { ...mechanicalDefaults.solid, settings: settings ?? {}, walls: Number(settings?.wall_loops ?? 0) };
   const part: FigurePart = { name: 'Block', filament: 1, ...mesh, own: { sparse_infill_density: '15%' }, ...(settings && { solid: zones }) };
-  const r = buildFigureProject({ title: 'check', catalog, presets, printerId, filaments, parts: [part] });
+  const r = buildFigureProject({ title: 'check', estimate: true, catalog, presets, printerId, filaments, parts: [part] });
   if (!r.ok) { console.log(name, r.issues.map((i) => i.message).join('; ')); return; }
   const folder = mkdtempSync(join(tmpdir(), 'charm-solid-'));
   try {

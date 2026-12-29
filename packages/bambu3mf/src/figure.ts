@@ -376,14 +376,14 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
     const highOf = (id: string): number => { const { lo, hi } = boundsOf([meshes.get(id)!, ...(extra.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)]); return hi[2]! - lo[2]!; };
     const profiles = new Map(boxes.flatMap(({ id }, i) => { const s = shapedOf(i); return s ? [[id, endAt(s.profile, highOf(id))] as const] : []; }));
     // Helper shapes with a filling of their own, where a part is weak. They go with their part, also into the object of its colour.
-    const dense = turned.map((p, i) => densely(stood[i]!, way.own, spins.get(i) ?? 0, p)), full = boxes.map(({ id }) => fillingOf(plan, id));
+    const dense = turned.map((p, i) => densely(stood[i]!, way.own, spins.get(i) ?? 0, p)), filled = boxes.map(({ id }) => fillingOf(plan, id)), full = filled.map((f) => f.full);
     dense.forEach((list, i) => {
       const { id } = boxes[i]!, p = turned[i]!, by = [0, 1, 2].map((k) => meshes.get(id)!.positions[k]! - p.positions[k]!), made = list.flatMap(({ lo, hi, mm3, percent }): PartInput[] => {
         const m = prismIn(p, { lo, hi });
         return m ? [{ name: `${parts[i]!.name}, filling ${percent} %`, kind: 'modifier_part', filament: 0, settings: { sparse_infill_density: `${percent}%`, ...(percent >= 100 && { sparse_infill_pattern: ownPrintDefaults.solidPatterns[0] }) }, mesh: { positions: m.positions.map((v, k) => v + by[k % 3]!), indices: m.indices }, fills: { mm3, over: full[i]! } }] : [];
       });
       // Round a thread it is always solid, so that comes last and wins.
-      if (p.solid?.length) made.push(...solidParts(meshes.get(id)!, movedZones(p.solid, (q) => [q[0] + by[0]!, q[1] + by[1]!, q[2] + by[2]!]), full[i]!));
+      if (p.solid?.length) made.push(...solidParts(meshes.get(id)!, movedZones(p.solid, (q) => [q[0] + by[0]!, q[1] + by[1]!, q[2] + by[2]!]), filled[i]!));
       if (made.length) extra.set(id, [...(extra.get(id) ?? []), ...made]);
     });
     // Printed one after another, the parts go in the order of the project.

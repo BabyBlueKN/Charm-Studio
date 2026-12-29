@@ -8,7 +8,7 @@ General hardware only. Cookie parts, their handles and locks keep their own stan
 
 **Own numbers** is folded: hole, depth, head, slope. Typed numbers stay until a size is chosen or "The usual numbers" is pressed.
 
-After each change the plastic round the hole is measured. When there is too little, or the hole comes out at the side or below, the panel says so and offers the shorter insert or the largest smaller size that fits.
+After each change the plastic round the hole is measured. When there is too little, or the hole comes out at the side or below, the panel says so and offers the shorter insert or the largest smaller size that fits. In a hole that goes through, the plastic under the head, the nut or the bearing is measured too (`seatDeep`): in a plate thinner than that nothing would hold it.
 
 **Parts of their own** has bolt, nut, washer and threaded rod. Press one and it lands on the plate; the panel has its size, head and length, and "Add a nut that fits" (or a bolt). Its name follows its size until it is named by hand. **Prints lying down** lays a bolt on its side, cut flat a little underneath: the layers then run along it and it is much harder to break. A low head and a rod always start that way, the others stand on their head.
 
@@ -32,6 +32,7 @@ A hole keeps the numbers it was made with; the size and the fit only say what th
 - **Which sizes:** M6 to M12. Beside that room an M5 pair would overlap by 0.1 mm only, and M3 and M4 by nothing. For small ones the app says: metal screw and metal insert.
 - **Exact:** the kernel turns one cross-section once per pitch and sews equal turns together (`threadSolid`). Only the end turns are joined to head, tip or mouth. Joining a long thread in one go was slow and sometimes left an open solid.
 - **Threaded hole:** a mouth with a flat step half a pitch deep, then the thread. The step keeps the first layer from closing the thread, and a cone that met the thread was slow to cut.
+- **Mirrored parts:** a thread takes an ordinary bolt or nut whichever way its part is mirrored, by itself or with a group. The kernel makes it the other way round first (`isMirrored`), and an opened model gets its holes cut again in the same undo step (`MeshHoles.left`).
 - **Outer size:** `mechPoints` gives the points that reach furthest, so a turned bolt knows its size without asking the engine, whose exact answer takes seconds on a thread.
 - **Triangles:** threads are drawn and written a little coarser than other parts (`bolts.ts`, `mesh`). An M8 x 20 bolt at the usual fineness for files has half a million triangles.
 - A design is written as schema 33 only when it has such a part, a threaded hole, or a hole of M8 and up.
@@ -40,6 +41,7 @@ A hole keeps the numbers it was made with; the size and the fit only say what th
 
 - **For the person:** one button, **Gear**. The panel has the kind (wheel, ring with teeth inside, straight bar), teeth, tooth size (the module), thickness, which way the teeth run, and the hole for the shaft: round, with a flat side, or with a key, and a collar with a screw. **A gear that fits** makes the second one, says how much slower or faster it turns and how far apart the shafts stand, and puts it apart for printing or where the two turn together.
 - **Shape of the teeth:** `gearOutline` in `packages/document/src/gears.ts` is the one description. It is what the rack of ISO 53 leaves when it rolls along the gear: an involute, and at the foot the curve of the rack's rounded corner. The pieces follow both to 0.002 mm at module 2.
+- **In a group or mirrored:** the second gear gets its place from where the first really is, with all groups round it. Beside a mirrored gear it is mirrored too, so slanted teeth still fit.
 - **Few teeth:** under 17 the teeth move outward by (17 - teeth) / 17 modules, so that their feet are not cut thin. The distance of the shafts follows from that. When a design has thin feet, the panel says so and offers the usual number.
 - **Rings** need at least 10 teeth more than the wheel in them, and their teeth end where the feet of the smallest wheel begin to be involutes. A ring for a wheel of under 17 teeth is made for that wheel.
 - **Slanted teeth** keep module and pressure angle square to the tooth, so such a gear is a little wider than a straight one.

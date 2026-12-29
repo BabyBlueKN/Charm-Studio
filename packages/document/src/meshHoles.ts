@@ -11,6 +11,7 @@ import { validateHole, type HardwareHole } from './mechanical';
 import { bakeTexts, meshSum, plainMesh, type CutTexts, type Ink, type Plain, type PlainMesh } from './modelText';
 import { fromBase64 } from './imported';
 import type { DocumentStore } from './store';
+import { isMirrored } from './transform';
 import type { Vec3 } from '@charm-studio/core';
 import type { MeshNode, NodeId, SceneNode } from './types';
 
@@ -20,6 +21,8 @@ export interface MeshHoles {
   plain: PlainMesh;
   /** The part was made larger or smaller: a hole for an M3 screw is to be one again. */
   stretched?: true;
+  /** Its threads run the other way round, because the model is mirrored: seen on the plate they are ordinary ones. */
+  left?: true;
 }
 export type Holed = Pick<MeshNode, 'positions' | 'indices' | 'paint' | 'holes'>;
 
@@ -40,9 +43,14 @@ export function holesOf(n: SceneNode | undefined): MeshHole[] {
 const living = new WeakMap<MeshNode, MeshHole[]>();
 
 /** Model and holes in one. `cut`: what `cutHoles` of packages/mesh gave. */
-export function bakeHoles(plain: Plain, cut: CutTexts, list: readonly MeshHole[], body: Ink): Holed {
+export function bakeHoles(plain: Plain, cut: CutTexts, list: readonly MeshHole[], body: Ink, left = false): Holed {
   const { texts, ...shape } = bakeTexts(plain, cut, [], body);
-  return { ...shape, holes: { list: list.map((h) => ({ ...h })), plain: texts!.plain } };
+  return { ...shape, holes: { list: list.map((h) => ({ ...h })), plain: texts!.plain, ...(left && { left: true as const }) } };
+}
+
+/** Whether the model was mirrored, by itself or with its group, after its threads were cut: they are to be made again, or no ordinary bolt goes in. */
+export function threadsTurned(nodes: Readonly<Record<NodeId, SceneNode>>, n: SceneNode): n is MeshNode & { holes: MeshHoles } {
+  return n.kind === 'mesh' && !!n.holes?.list.some((h) => h.type === 'threaded') && !!n.holes.left !== isMirrored(nodes, n.id);
 }
 
 /** Puts the triangles with the holes in place of what the model was. */
@@ -71,18 +79,18 @@ export function takeHolesOut(store: DocumentStore, id: NodeId, label = 'Delete h
 
 /** The holes of a mesh that is made larger or smaller: they move along and are to be made again in their own size. Null when they are part of the model. */
 export function resizedHoles(node: MeshNode, f: readonly [number, number, number], shape: Pick<MeshNode, 'positions' | 'indices'>): MeshHoles | null {
-  const { list, plain } = node.holes!;
+  const { list, plain, left } = node.holes!;
   if (meshSum(node) !== plain.sum) return null;
   return {
     list: list.map((h) => { const way = h.normal.map((v, d) => v / f[d]!), l = Math.hypot(...way); return { ...h, point: h.point.map((v, d) => v * f[d]!) as Vec3, normal: way.map((v) => v / l) as Vec3 }; }),
-    plain: { ...plain, sum: meshSum(shape) }, stretched: true,
+    plain: { ...plain, sum: meshSum(shape) }, stretched: true, ...(left && { left }),
   };
 }
 
 /** Whether what a file says about the holes of a mesh can be used. Without it the model is the same, its holes are part of it. */
 export function soundHoles(node: MeshNode): boolean {
   const h = node.holes as unknown as MeshHoles;
-  if (typeof h !== 'object' || h === null || !Array.isArray(h.list) || !h.list.length || h.list.length > 1000 || typeof h.plain !== 'object' || h.plain === null || (h.stretched !== undefined && h.stretched !== true)) return false;
+  if (typeof h !== 'object' || h === null || !Array.isArray(h.list) || !h.list.length || h.list.length > 1000 || typeof h.plain !== 'object' || h.plain === null || (h.stretched !== undefined && h.stretched !== true) || (h.left !== undefined && h.left !== true)) return false;
   const p = h.plain, whole = (v: unknown, hi: number): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= hi, count = node.indices.length / 16;
   if (!whole(p.points, node.positions.length / 16) || !whole(p.triangles, count) || !whole(p.colours, node.paint?.colours.length ?? 0) || !whole(p.sum, 0xffffffff) || typeof p.drop !== 'string' || p.was !== undefined) return false;
   let gone: Uint32Array;

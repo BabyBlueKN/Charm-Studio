@@ -16,6 +16,10 @@ export interface WallAsk {
   depthMm: number | null;
   /** Radius at its end. */
   endMm: number;
+  /** Radius of all of it, a slot toward `x` left out. */
+  outMm: number;
+  /** A hole that goes through everything, with a step in it that a head, a nut or a bearing rests on: how deep, and a radius on that step. The mesh is open `openMm` above it. */
+  seat?: { deepMm: number; r: number; openMm: number } | null;
   /** Wanted beside it, and under its end, mm. No need to look further. */
   wantMm: number;
   floorMm: number;
@@ -25,7 +29,7 @@ export interface WallAsk {
 export interface HoleWalls {
   /** Least wall beside it; null when it is at least what was asked for. Negative or 0: it comes out at the side. */
   besideMm: number | null;
-  /** Least that stays under its end, in the same way. */
+  /** Least that stays under its end, or under the step where something rests, in the same way. */
   underMm: number | null;
 }
 const TURNS = 48, LEVELS = 6;
@@ -34,7 +38,7 @@ const SAME_FACE = 0.5;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
-  const { positions: p, indices: x } = mesh, wide = Math.max(...ask.rings.map((r) => r.r)) + ask.wantMm + 0.2, low = -Math.max(...ask.rings.map((r) => r.to), (ask.depthMm ?? 0) + ask.floorMm + 0.2);
+  const { positions: p, indices: x } = mesh, wide = Math.max(ask.outMm, ...ask.rings.map((r) => r.r)) + ask.wantMm + 0.2, low = -Math.max(...ask.rings.map((r) => r.to), (ask.depthMm ?? ask.seat?.deepMm ?? 0) + ask.floorMm + 0.2);
   // Triangles near the hole, in its own frame.
   const near: number[] = [], q = new Float64Array(9);
   for (let i = 0; i < x.length; i += 3) {
@@ -66,12 +70,14 @@ export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
   };
   /** How deep the plastic goes right beside a hole that goes through everything: below that there is no wall to look at. */
   const leaves = ({ r, from, to }: WallAsk['rings'][number]): number => {
-    let end = to;
+    let end = to, met = false;
     for (let i = 0; i < 16; i++) {
       const a = ((i + 0.31) * 2 * Math.PI) / 16, first = along([(r + 0.03) * Math.cos(a), (r + 0.03) * Math.sin(a), -from - 0.01], [0, 0, -1])[0];
+      if (first) met = true;
       if (first?.leaves && first.faces < -SAME_FACE) end = Math.min(end, from + 0.01 + first.far);
     }
-    return end;
+    // The part ends above it: that is said by what is left under the step.
+    return met ? end : from;
   };
   let beside = Infinity, under = Infinity;
   for (const ring of ask.rings) for (let l = 0, ends = ask.depthMm === null ? leaves(ring) : ring.to; l < LEVELS; l++) {
@@ -90,16 +96,24 @@ export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
       if (out && out.faces < SAME_FACE) beside = Math.min(beside, out.far - ring.r);
     }
   }
-  if (ask.depthMm !== null) for (const [r, many] of [[0, 1], [ask.endMm * 0.98, 16]] as const) for (let i = 0; i < many; i++) {
-    const a = ((i + 0.31) * 2 * Math.PI) / many, start = ask.cut ? ask.depthMm * 0.5 : 0.02, hits = along([r * Math.cos(a), r * Math.sin(a), -start], [0, 0, -1]).map((h) => ({ ...h, far: h.far + start }));
+  const end = ask.depthMm !== null ? { deep: ask.depthMm, open: ask.depthMm * 0.5, at: [[0, 1], [ask.endMm * 0.98, 16]] } : ask.seat ? { deep: ask.seat.deepMm, open: ask.seat.openMm, at: [[ask.seat.r, 16]] } : null;
+  /** Cut already and open below: how thick the part is right beside the hole, less what the hole needs, looked at on the side away from `x`. 0 when that cannot be seen. */
+  const missing = (deep: number): number => {
+    const r = ask.outMm + 0.05;
+    let least = 0;
+    for (let i = 0; i < 16; i++) { const a = Math.PI * (0.5 + (i + 0.31) / 16), out = along([r * Math.cos(a), r * Math.sin(a), -0.02], [0, 0, -1])[0]; if (out?.leaves && out.faces < -SAME_FACE) least = Math.min(least, out.far + 0.02 - deep); }
+    return least;
+  };
+  if (end) for (const [r, many] of end.at as [number, number][]) for (let i = 0; i < many; i++) {
+    const a = ((i + 0.31) * 2 * Math.PI) / many, start = ask.cut ? end.deep - end.open : 0.02, hits = along([r * Math.cos(a), r * Math.sin(a), -start], [0, 0, -1]).map((h) => ({ ...h, far: h.far + start }));
     let k = 0;
     if (ask.cut) {
       const floor = hits[0];
-      if (!floor || floor.leaves || floor.far > ask.depthMm + 0.3) { under = Math.min(under, 0); continue; }
+      if (!floor || floor.leaves || floor.far > end.deep + 0.3) { under = Math.min(under, missing(end.deep)); break; }
       k = 1;
     }
     const out = hits.slice(k).find((h) => h.leaves);
-    if (out) under = Math.min(under, out.far - ask.depthMm);
+    if (out) under = Math.min(under, out.far - end.deep);
   }
   const told = (v: number, want: number): number | null => (v < want - 1e-3 ? v : null);
   // Open to the side, its end is open there too: that is said once.

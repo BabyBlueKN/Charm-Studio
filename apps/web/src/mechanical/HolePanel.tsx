@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Crosshair, Trash2 } from 'lucide-react';
 import { boltDefaults, fittingDefaults as F, HARDWARE_SOURCES, mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
-import { chosen, HOLE_LABELS, HOLE_SIZES, insertOf, solidRound, wallWanted, type HardwareHole, type HoleType } from '@charm-studio/document';
+import { chosen, HOLE_LABELS, HOLE_SIZES, insertOf, seated, solidRound, wallWanted, type HardwareHole, type HoleType } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import { useAppTab } from '../state/uiMode';
 import { useLengths } from '../state/units';
@@ -54,7 +54,7 @@ export function HolePanel() {
         <div className={`notice issue ${Math.min(walls.besideMm ?? 9, walls.underMm ?? 9) <= 0 ? 'issue-error' : 'issue-warning'}`} role="alert" data-testid="hole-walls">
           <p>
             {walls.besideMm !== null && (walls.besideMm <= 0 ? 'The hole comes out at the side of the part. ' : `Only ${L.len(Math.round(10 * walls.besideMm) / 10)} of plastic is left beside the hole. ${h.type === 'insert' ? `An ${h.size} insert needs ${L.len(wallWanted(h))}` : `${L.len(wallWanted(h))} is safer`}. `)}
-            {walls.underMm !== null && (walls.underMm <= 0 ? 'The hole comes out on the other side. ' : `Only ${L.len(Math.round(10 * walls.underMm) / 10)} is left under the hole. ${L.len(D.print.floorMm)} is safer. `)}
+            {walls.underMm !== null && (walls.underMm > 0 ? `Only ${L.len(Math.round(10 * walls.underMm) / 10)} is left under the ${h.depthMm === null ? seated(h.type) : 'hole'}. ${L.len(D.print.floorMm)} is safer. ` : h.depthMm === null ? `The part is too thin here: nothing is left under the ${seated(h.type)} to hold it. ` : 'The hole comes out on the other side. ')}
             {other ? '' : 'Move it, or make the part thicker there.'}
           </p>
           {other && <button type="button" className="btn btn-small" data-testid="hole-smaller" onClick={() => choose(other.patch)}>{other.words}</button>}

@@ -20,16 +20,18 @@ const heights = (p: { mesh: { positions: ArrayLike<number> } }): [number, number
 
 describe('solid plastic round a hole', () => {
   it('goes from the face to a little under the end of the hole, as wide as asked', () => {
-    const made = solidPart(block(2, 6), zone(2, 6), 15)!, [low, high] = heights(made);
+    const made = solidPart(block(2, 6), zone(2, 6), 15, 2)!, [low, high] = heights(made);
     expect(low).toBeCloseTo(20 - 6 - D.solid.underMm, 5);
     expect(high).toBeCloseTo(20, 1);
     expect(Math.max(...Array.from(made.mesh.positions))).toBeCloseTo(20, 1);
     expect(Math.max(...Array.from(made.mesh.positions).filter((_, i) => i % 3 === 0))).toBeCloseTo(4.6, 5);
-    expect(made).toMatchObject({ kind: 'modifier_part', filament: 0, settings: { sparse_infill_density: '100%' }, fills: { over: 15 } });
+    expect(made).toMatchObject({ kind: 'modifier_part', filament: 0, settings: { sparse_infill_density: '100%', wall_loops: '6' }, fills: { over: 15 } });
+    // Never fewer walls than the part has.
+    expect(solidPart(block(2, 6), zone(2, 6), 15, 8)!.settings.wall_loops).toBe('8');
     expect(made.fills!.mm3).toBeGreaterThan(50);
   });
   it('is a closed shape that faces outward', () => {
-    const { positions: p, indices: t } = solidPart(block(2, 6), zone(2, 6), 15)!.mesh, edges = new Map<string, number>();
+    const { positions: p, indices: t } = solidPart(block(2, 6), zone(2, 6), 15, 2)!.mesh, edges = new Map<string, number>();
     let volume = 0;
     for (let i = 0; i < t.length; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => p[3 * t[i + k]! + d]!)) as [number[], number[], number[]];
@@ -40,13 +42,13 @@ describe('solid plastic round a hole', () => {
     expect(volume).toBeCloseTo(Math.PI * 4.6 ** 2 * (6 + D.solid.underMm), -1);
   });
   it('goes through with a hole that goes through, and ends with a thin part', () => {
-    expect(heights(solidPart(block(2, 20), zone(2, null), 15)!).map((v) => Math.abs(Math.round(v)))).toEqual([0, 20]);
-    expect(heights(solidPart(block(2, 19.5), zone(2, 19.5), 15)!)[0]).toBeCloseTo(0, 5);
+    expect(heights(solidPart(block(2, 20), zone(2, null), 15, 2)!).map((v) => Math.abs(Math.round(v)))).toEqual([0, 20]);
+    expect(heights(solidPart(block(2, 19.5), zone(2, 19.5), 15, 2)!)[0]).toBeCloseTo(0, 5);
   });
   it('is only in the part that has the hole after a cut, also when the cut goes across the hole', () => {
-    expect(solidPart(block(2, 6, 0, 10), zone(2, 6), 15)).toBeNull();
-    expect(heights(solidPart(block(2, 6, 8, 20), zone(2, 6), 15)!)[0]).toBeCloseTo(12.8, 5);
-    const upper = solidPart(block(2, 6, 17, 20), zone(2, 6), 15)!;
+    expect(solidPart(block(2, 6, 0, 10), zone(2, 6), 15, 2)).toBeNull();
+    expect(heights(solidPart(block(2, 6, 8, 20), zone(2, 6), 15, 2)!)[0]).toBeCloseTo(12.8, 5);
+    const upper = solidPart(block(2, 6, 17, 20), zone(2, 6), 15, 2)!;
     expect(heights(upper)[0]).toBeCloseTo(17, 5);
   });
 });

@@ -105,9 +105,12 @@ const print = {
  *   twice as wide as its knurl, and it holds more the denser the filling is.
  * - `screwWall`: round a thread as thick as the screw is wide (Hubs, FDM design guide).
  * - `underMm`: so much of it also under the end of the hole, this project's own value: six layers of 0.2 mm.
- * - `settings`: how the slicer fills it. `solid-round-check.ts` in tools/bambu slices a block with them.
+ * - `settings`: how the slicer fills it, `walls` the fewest walls in it. `solid-round-check.ts` in tools/bambu slices a block of 15 % filling with them.
+ *   Measured on 2026-12-29 in an M3 and an M4 pocket: the filling alone leaves one layer near the top at 80 %, six walls alone leave gaps under
+ *   the hole; both together are full in every layer, for 1.7 g and 4 minutes more. Walls round the hole also matter most in Sovol's tests of
+ *   heat-set inserts (4 to 6 of them).
  */
-const solid = { insertWide: 2, screwWall: 1, underMm: 1.2, settings: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } } as const;
+const solid = { insertWide: 2, screwWall: 1, underMm: 1.2, settings: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' }, walls: 6 } as const;
 
 export const mechanicalDefaults = {
   size: 'M3' as HardwareSize,

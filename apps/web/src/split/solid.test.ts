@@ -41,11 +41,11 @@ describe('solid places in a file of ours', () => {
     expect(one!.solid).toHaveLength(1);
     expect(one!.solid![0]!.holeMm).toBeCloseTo(8, 4);
     one!.solid![0]!.at.forEach((v, k) => expect(v).toBeCloseTo([40, 0, 20][k]!, 3));
-    const made = solidPart(one!, one!.solid![0]!, 15)!, z = Array.from(made.mesh.positions).filter((_, i) => i % 3 === 2);
+    const made = solidPart(one!, one!.solid![0]!, 15, 2)!, z = Array.from(made.mesh.positions).filter((_, i) => i % 3 === 2);
     expect(Math.max(...z)).toBeCloseTo(20, 1);
     // Cut in the middle, and the right half laid on its other end: x is up there.
     const cut = (await api.cut('0', { normal: [1, 0, 0], point: [0, 0, 0] }, null, CLEANUP)).parts!, lay = { turn: [[0, 0, -1], [0, 1, 0], [1, 0, 0]], move: [0, 0, 0] } as unknown as NonNullable<ToSave['lay']>;
-    const two = await parts(cut.map((p) => ({ key: p.key, name: p.key, lay }))), there = two.map((p) => p.solid!.map((s) => solidPart(p, s, 15)));
+    const two = await parts(cut.map((p) => ({ key: p.key, name: p.key, lay }))), there = two.map((p) => p.solid!.map((s) => solidPart(p, s, 15, 2)));
     expect(cut).toHaveLength(2);
     cut.forEach((p, i) => expect(there[i]!.filter(Boolean)).toHaveLength(p.max[0]! > 1 ? 1 : 0));
     const height = Array.from(there.flat().find(Boolean)!.mesh.positions).filter((_, i) => i % 3 === 2);

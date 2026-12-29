@@ -133,6 +133,21 @@ test('an opened 3D model takes holes too, keeps them when saved, and is whole ag
   await expect.poll(() => page.evaluate(() => (Object.values(window.__charmStudio!.docStore!.project.nodes)[0] as unknown as { positions: string }).positions)).toBe(plain);
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await holes(page)).length).toBe(1);
+
+  // A thread in a model that is mirrored is cut the other way round in the same step, so that an ordinary bolt still goes in; undo takes both back.
+  await page.evaluate(() => { const a = window.__charmStudio as unknown as { docStore: { project: { nodes: Record<string, object> } }; useApp: { setState(s: object): void } }; a.useApp.setState({ selection: Object.keys(a.docStore.project.nodes) }); });
+  await page.keyboard.press('Escape');
+  await openTools(page, 'mechanical', 'rb-hole-threaded');
+  await id(page, 'rb-hole-threaded').click();
+  await page.mouse.click(...await seen(page, [(box.min[0]! + box.max[0]!) / 2 + 12, (box.min[1]! + box.max[1]!) / 2 + 12, box.max[2]!]));
+  await expect.poll(async () => (await holes(page)).length, { timeout: 30_000 }).toBe(2);
+  await page.keyboard.press('Escape');
+  const left = () => page.evaluate(() => { const n = Object.values(window.__charmStudio!.docStore!.project.nodes)[0] as unknown as { transform: { mirror: boolean[] }; holes: { left?: true } }; return [n.transform.mirror.filter(Boolean).length % 2 === 1, n.holes.left ?? false]; });
+  expect(await left()).toEqual([false, false]);
+  await page.evaluate(() => { const a = window.__charmStudio as unknown as { docStore: { project: { nodes: Record<string, object> } }; actions: { mirrorSelection(axis: number): Promise<void> }; useApp: { setState(s: object): void } }; a.useApp.setState({ selection: Object.keys(a.docStore.project.nodes) }); void a.actions.mirrorSelection(0); });
+  await expect.poll(left, { timeout: 30_000 }).toEqual([true, true]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(left).toEqual([false, false]);
 });
 
 test('a bolt lands on the plate, gets another head and size, and the nut that fits comes with it', async ({ page }) => {

@@ -11,9 +11,9 @@ const engine = (): Promise<Engine> => (loading ??= loadEngine(wasmUrl).catch((e:
 
 const api = {
   /** `node`: the model as it is, with the holes it has. Holes that were changed over by something else are part of it now. */
-  async make(node: MeshNode, list: readonly MeshHole[], body: Ink): Promise<HoledPart> {
+  async make(node: MeshNode, list: readonly MeshHole[], body: Ink, mirrored: boolean): Promise<HoledPart> {
     const { holes: _, ...bare } = node, plain: Plain = withoutHoles(node) ?? withoutHoles(bare)!, placed = list.map((h) => ontoSurface(plain, h));
-    return holePart(await engine(), plain, placed, body);
+    return holePart(await engine(), plain, placed, body, mirrored);
   },
 };
 export type HoleApi = typeof api;
