@@ -901,6 +901,12 @@ export const splitterDefaults = {
    */
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
   /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
+  /**
+   * Move a part (packages/mesh/src/softMove.ts): the brush that chooses it is `wideMm` wide to begin with; the edge is as soft as `softMm`, or `softShare`
+   * of how far the furthest point is from it when that is less; it goes `rangeMm` at most each way. `gripMm`: the ring round the pointer while it is
+   * dragged. NOT TESTED in print.
+   */
+  shift: { wideMm: 8, wideRangeMm: [1, 40] as const, wideStepMm: 0.5, strokeMost: 200, softMm: 12, softShare: 0.6, softRangeMm: [1, 60] as const, softStepMm: 0.5, rangeMm: 20, stepMm: 0.1, gripMm: 2, undoMost: 50 },
   free: {
     gapMm: 0.4, gapRangeMm: [0.2, 0.8], gapStepMm: 0.05,
     /** Only what touches something larger for at least this long is named by "Find them for me", mm. */
@@ -2437,6 +2443,40 @@ export const smallGapDefaults = {
   /** Every other point of a longer outline is joined by itself first, since the time for the fill grows with the third power; and the most points of one fill. NOT TESTED in print. */
   mostRim: 800,
   mostPatch: 100000,
+} as const;
+
+/**
+ * A gap opened by a thin slit along the contact (packages/mesh/src/slit.ts), where the thing cannot be lifted off: nothing that is seen moves. How the
+ * contact is found and spanned is as for `smallGapDefaults`.
+ */
+export const slitDefaults = {
+  /** The room is made this much wider than the gap, so that rounding does not make it narrower, mm. NOT TESTED in print. */
+  marginMm: 0.04,
+  /** The thing gives this much of its own hidden side; the rest comes off what it lies on, so that a thin arm stays as thick as it was, mm. NOT TESTED in print. */
+  giveMm: 0.05,
+  /** The room keeps this far from the skin of the thing that is seen, mm; up to `rampMm` from the crease it goes just under it, so that no film stays there, and over as much again it comes out. */
+  clearMm: 0.05,
+  rampMm: 0.3,
+  /** Beside the crease the gap is kept this far, mm: beyond that the two run side by side, and stay as they were. NOT TESTED in print. */
+  reachMm: 6,
+  /** Towards where the two stay joined the gap runs out over this length, mm. NOT TESTED in print. */
+  joinMm: 1.2,
+  /** It ends bluntly at this share of its width: any thinner the two sides would touch. NOT TESTED in print. */
+  bluntShare: 0.4,
+  /** The room is worked out in steps this long, mm, or longer ones where that would be more than `mostCells` cells. */
+  stepMm: 0.2,
+  mostCells: 8e6,
+  /** Dust that comes loose goes; a loose piece larger than this means that the thing came off, mm³. */
+  crumbMm3: 0.5,
+  /** New skin takes its colour from this far beside the crease, mm. */
+  colourMm: 0.6,
+  /** Up to this far from the crease what is left goes with the side of the gap it is on, whatever its colour, mm. */
+  strayMm: 1.5,
+  /** Right at the crease and on its sheet the skin is judged by all of it within this far, as its small triangles are ragged there, mm. */
+  evenMm: 0.4,
+  /** Material behind the new skin is measured up to this depth, mm, and only this far from the crease, where it runs out by itself, mm. */
+  lookMm: 5,
+  brinkMm: 1,
 } as const;
 
 /** What the two line sliders of a picture can be set to, and so what can be learned of them (W-72a): thickness in mm, smoothing in %. */
