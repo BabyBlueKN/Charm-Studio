@@ -22,16 +22,16 @@ const pegged = (parts: Local[], with_: typeof small = sizes): { parts: Local[]; 
 const gap = (peg: TriMesh, part: TriMesh): number => solidOf(peg).minGap(solidOf(part), 2);
 
 describe('pegs', () => {
-  it('drills a leaning flat joint along its known pull even when its normal is 45 degrees away', () => {
+  it('holes for loose pegs go the way a part comes off, also where its flat face leans 45 degrees from that', () => {
     const parts = halves(engine.Manifold.cube([48, 48, 48], true), 0);
     const way = Math.SQRT1_2;
-    const made = pegParts(engine, parts, sizes, [], { loose: () => [way, 0, way], pullFirst: () => true, joints: () => ({ mode: 'on', count: 2 }) });
+    const made = pegParts(engine, parts, sizes, [], { loose: () => [way, 0, way], pulled: () => true, joints: () => ({ mode: 'on', count: 2 }) });
     expect(made.joints[0]!.pegs).toHaveLength(2);
     for (const peg of made.joints[0]!.pegs) expect(Math.abs(peg.way[0])).toBeCloseTo(way, 6);
     for (const [i, m] of made.parts.entries()) expect(volume(m)).toBeLessThan(volume(parts[i]!));
   });
 
-  it('fits requested loose pegs before the unpegged seats on the far sides of both halves', () => {
+  it('an eye in its seat goes with the half it sits in, so that loose pegs between the halves lock nothing', () => {
     const { Manifold: M } = engine;
     const local = (q: Manifold): Local => {
       const m = meshOf(q);
@@ -42,8 +42,8 @@ describe('pegs', () => {
       return [local(box(44, 24, 12).subtract(box(28.3, 12.8, 20))), local(box(28, 10, 19).add(box(40, 6, 27)))];
     });
     const parts = [pair[0]![0]!, pair[1]![0]!, pair[0]![1]!, pair[1]![1]!];
-    const joint = (pullFirst: boolean, count: 1 | 2 | 3) => pegParts(engine, parts, sizes, [], {
-      loose: () => [0, 0, 1], pullFirst: () => pullFirst,
+    const joint = (pulled: boolean, count: 1 | 2 | 3) => pegParts(engine, parts, sizes, [], {
+      loose: () => [0, 0, 1], pulled: () => pulled,
       joints: (a, b) => a + b === 1 ? { mode: 'on', count } : undefined,
     }).joints.find((j) => j.parts[0] + j.parts[1] === 1)!;
     expect(joint(false, 2).why).toBe('lock');
