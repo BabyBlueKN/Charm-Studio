@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { filesOf, share } from './ci-share.mjs';
 
 const times = JSON.parse(readFileSync(new URL('ci-times.json', import.meta.url), 'utf8')) as Record<string, number>;
-const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const workflow = readFileSync(new URL('../.github/workflows/full.yml', import.meta.url), 'utf8');
 /** The parts named in the workflow for a job, "1/3, 2/3, 3/3". */
 const partsOf = (name: string): string[] => new RegExp(`${name}: \\[([^\\]]+)\\]`).exec(workflow)![1]!.split(',').map((s) => s.trim());
 
