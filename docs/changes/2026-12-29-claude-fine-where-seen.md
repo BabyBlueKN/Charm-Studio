@@ -10,3 +10,16 @@
 ### 2026-12-29 - Print chooses layer heights by itself, and sets back edges that must fit
 
 - `firstLayer.test.ts`: which edges count, how much is taken away at each height, sides that show, a foot that is too small, one part or all, and the order of the shapes in the object of a color. `shapeLayers.test.ts`: thin on the gentle top, thick on the wall and where nothing shows. Not seen on a print.
+- Six real parts of figures sliced with the command line of Bambu Studio (A1, 0.4 mm nozzle, PLA Basic), layer heights and first layer read from the G-code. "Steps": share of the skin that shows with steps over 0.08 mm.
+
+| Part | 0.12 mm: time, weight, steps | Automatic | 0.08 mm |
+|---|---|---|---|
+| Hair | 81 min, 12.6 g, 36 % | 114 min, 12.8 g, 0.4 % | 114 min, 12.6 g, 0.2 % |
+| Face | 27 min, 2.5 g, 35 % | 35 min, 2.5 g, 0.8 % | 36 min, 2.5 g, 0 % |
+| Dress | 94 min, 22.5 g, 3.3 % | 95 min, 22.9 g, 0.4 % | 135 min, 22.4 g, 0.3 % |
+| Eye | 9 min, 0.2 g, 74 % | 10 min, 0.2 g, 0.4 % | 11 min, 0.2 g, 0 % |
+| Sleeve | 17 min, 0.8 g, 32 % | 21 min, 0.8 g, 0.2 % | 22 min, 0.8 g, 0 % |
+| Flower | 13 min, 0.3 g, 28 % | 16 min, 0.3 g, 3 % | 16 min, 0.3 g, 2.2 % |
+
+- What it gains: on the dress the look of 0.08 mm in the time of 0.12 mm. On round parts all over it is as slow as 0.08 mm, since a gentle slope shows at almost every height.
+- Edges that fit, face and eye: the outside line of the first layer ends 0.32 to 0.42 mm inside the edge, against 0 to 0.04 mm as drawn. Grid steps make it up to 0.1 mm more than the 0.3 mm asked for. The first layer of the face covers 213 instead of 223 mm², of the eye 29 instead of 39 mm²; both kept their brim. How far plastic is really pressed out was not measured.
