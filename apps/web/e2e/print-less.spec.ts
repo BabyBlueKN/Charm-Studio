@@ -46,7 +46,7 @@ test('says that another way up saves changes of color, and lays the parts so wit
   await expect(turn).toContainText(/another way up\. Saves about \d+ changes, .*(min|h)/, { timeout: 60_000 });
   // The time and the filament stand beside it, and the "?" says how sure that is.
   await expect(turn).toContainText(/\d+ g\./);
-  if (process.env['CHARM_SHOTS']) { await turn.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env['CHARM_SHOTS']}/less-1.png` }); }
+  if (process.env['CHARM_SHOTS']) { await turn.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: `${process.env['CHARM_SHOTS']}/less-1.png` }); }
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   const words = await turn.innerText();
   await id(page, 'less-use-turn').press('Enter');
