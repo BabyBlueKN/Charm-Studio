@@ -92,18 +92,31 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   const { wide } = plain, sizes: PullSizes = wide ? { ...plain, ...wide } : plain, model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
+  // A part that waits for another one is asked for again and again: what had no way then has none now.
+  const same = known(mesh, chosen, sizes), takesOf = along ? (failed ? [true] : [false, true]) : [false];
+  if (same.held) throw heldFast();
+  if (takesOf.every((takes) => same.apart[Number(takes)])) throw fallenApart();
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
   if (seen) withHidden(model, mine, seen);
   // Looked at once, and only when something is in the way or it is to count.
   let shown: Uint8Array | undefined;
   const seenNow = (): Uint8Array => (shown ??= seenFrom(model, sizes.sight));
   const plans = planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
-  if (!plans.length) throw new MeshError('held', 'What you chose cannot be pulled straight off.');
+  if (!plans.length) {
+    same.held = true;
+    throw heldFast();
+  }
+  const noWay = (takes: boolean): boolean => (same.apart[Number(takes)] ||= plans.every((plan) => !plan(takes)));
+  // Where nothing may go along and there is no way, whoever asks will want to know next whether there is one with that: with the ways at hand it is soon told.
+  if (takesOf.every(noWay)) {
+    noWay(true);
+    throw fallenApart();
+  }
   // Retain only the two unmodified cutters per way. Loose pieces, catching and clearance checks are per attempt.
   const pairs: { plan: PullPlan; sizes: PullSizes; body: number; pair: ReturnType<typeof pulled> }[] = [];
   let last: MeshError | undefined, apart = false;
   const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut | null }[] = [], unfit = (): MeshError => new MeshError('cut-failed', 'Cut so, too much of the skin would be missing.');
-  for (const takes of along ? (failed ? [true] : [false, true]) : [false]) for (const [i, plan] of plans.entries()) {
+  for (const takes of takesOf) for (const [i, plan] of plans.entries()) {
     if (tried.has(i)) continue;
     onStage('shaping', i + 1);
     const pull = plan(takes);
@@ -177,7 +190,32 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
     if (e.code === 'falls-apart') apart = true;
   }
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
-  throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
+  throw apart ? fallenApart() : last!;
+}
+const heldFast = (): MeshError => new MeshError('held', 'What you chose cannot be pulled straight off.'), fallenApart = (): MeshError => new MeshError('falls-apart', 'Cut so, the rest would fall apart.');
+/** What is known of a choice before anything is cut. `apart`: no way leaves the rest in one piece, first with nothing going along with the part, then with a small piece. */
+interface Known { held: boolean; apart: [boolean, boolean] }
+const knownOf = new Map<string, Known>(), KNOWN_MOST = 200;
+/** By a print of all that the ways are worked out from. */
+function known({ positions, indices, source }: TriMesh, chosen: Uint8Array, sizes: PullSizes): Known {
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  const add = (list: Uint32Array | Uint8Array): void => {
+    a = Math.imul(a ^ list.length, 0x01000193);
+    for (let i = 0; i < list.length; i++) {
+      a = Math.imul(a ^ list[i]!, 0x01000193);
+      b = Math.imul((b << 13) | (b >>> 19), 5) + (list[i]! ^ a) | 0;
+    }
+  }, words = (q: Float32Array | Uint32Array | Int32Array): Uint32Array => new Uint32Array(q.buffer, q.byteOffset, q.length);
+  add(words(positions));
+  add(words(indices));
+  if (source) add(words(source));
+  add(chosen);
+  const key = `${a}/${b}/${positions.length}/${indices.length}/${source?.length}/${JSON.stringify(sizes)}`, was = knownOf.get(key) ?? { held: false, apart: [false, false] };
+  // The one asked for last goes last, and the oldest goes out.
+  knownOf.delete(key);
+  knownOf.set(key, was);
+  if (knownOf.size > KNOWN_MOST) knownOf.delete(knownOf.keys().next().value!);
+  return was;
 }
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;
