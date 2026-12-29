@@ -10,8 +10,6 @@ import { riskAs } from './saferWay';
 /** `down`: the side that points to the plate, in the part as it lies now; `turn`: from that to how it would lie. Changes of the part alone. */
 export interface FewerWay { down: Vec3; turn: Turn; now: number; then: number }
 const SIZES = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay };
-/** Two volumes that differ by less are the same one, mm³. */
-const SAME_MM3 = 0.5;
 
 export function fewestChanges(part: Pick<PartMesh, 'positions' | 'indices' | 'paint'> & { filament: number; hidden?: Uint8Array; with?: readonly unknown[]; beside?: unknown }, layerMm: number): FewerWay | null {
   // With support of our own under it, it lies for that.
@@ -21,7 +19,7 @@ export function fewestChanges(part: Pick<PartMesh, 'positions' | 'indices' | 'pa
   const mesh: TriMesh = { positions: Float32Array.from(part.positions), indices: Uint32Array.from(part.indices) }, { all, more } = waysAround(mesh, SIZES, part.hidden ?? null), [lies] = more([[0, 0, -1]]);
   const found: { down: Vec3; then: number }[] = [];
   for (const w of all) {
-    if (w.contactMm2 < D.contactMm2 || w.heightMm > D.tallTimes * Math.sqrt(w.contactMm2) || w.shutInMm3 > lies!.shutInMm3 || w.skinTouchedMm2 > lies!.skinTouchedMm2 + D.marksMm2 || w.supportMm3 > lies!.supportMm3 + SAME_MM3) continue;
+    if (w.contactMm2 < D.contactMm2 || w.heightMm > D.tallTimes * Math.sqrt(w.contactMm2) || w.shutInMm3 > lies!.shutInMm3 || w.skinTouchedMm2 > lies!.skinTouchedMm2 + D.marksMm2 || w.supportMm3 > lies!.supportMm3 + D.sameMm3) continue;
     const [x, y, z] = w.down, then = changesOf(part, layerMm, [[1, 0, 0], [0, 1, 0], [-x, -y, -z]]);
     if (now - then >= D.leastChanges) found.push({ down: w.down, then });
   }

@@ -12,7 +12,7 @@ const OTHER = { printerId: 'N2S' }, FINE = { printerId: 'N6', nozzleMm: 0.2 };
 /** A plate for each filament; so many seconds for each cm3, and as many again as `extra` says for a way. */
 const maker = (per: Record<string, number> = {}, extra: Partial<Record<string, number>> = {}) => vi.fn((r: RunPlan): FigureResult => {
   const parts = r.items.map((i) => PARTS[i]!), colours = [...new Set(parts.map((p) => p.filament))], cm3 = (p: Part): number => (p.positions[6]! * p.positions[7]! * p.positions[14]!) / 1000;
-  return { ok: true, places: parts.map((p) => ({ plate: colours.indexOf(p.filament), by: [0, 0, 0] })), estimate: colours.map((c) => ({ seconds: parts.filter((p) => p.filament === c).reduce((n, p) => n + cm3(p) * (per[r.at?.printerId ?? 'N6'] ?? 100), extra[r.arrange] ?? 0), grams: 1, waste: { seconds: 0, grams: 0 }, causes: [], binGrams: 0, changes: 0 })), needs: [] } as unknown as FigureResult;
+  return { ok: true, places: parts.map((p) => ({ plate: colours.indexOf(p.filament), by: [0, 0, 0] })), estimate: colours.map((c) => ({ seconds: parts.filter((p) => p.filament === c).reduce((n, p) => n + cm3(p) * (per[r.at?.printerId ?? 'N6'] ?? 100), extra[r.arrange] ?? 0), grams: 1, each: [1], support: false, waste: { seconds: 0, grams: 0 }, causes: [], binGrams: 0, changes: 0 })), needs: [] } as unknown as FigureResult;
 });
 const items = (runs: readonly RunPlan[]): [string | null, number[]][] => runs.map((r) => [r.at && `${r.at.printerId} ${r.at.nozzleMm ?? ''}`.trim(), r.items]);
 

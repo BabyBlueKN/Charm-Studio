@@ -116,7 +116,10 @@ test('sliced figures go when the contact is switched on or off, layers that foll
   await slice();
   await pick.selectOption({ index: 1 });
   await expect(note).toContainText('≈', { timeout: 90_000 });
-  await expect(id(page, 'set-follow_layers-note')).toHaveText('not with contact layers');
+  await id(page, 'how-layers-1').click();
+  await expect(id(page, 'how-even')).toHaveText('With contact layers all layers stay even.');
+  await id(page, 'how-layers-0').click();
+  await expect(note).toContainText('≈', { timeout: 90_000 });
   await slice();
   await pick.selectOption('');
   await expect(note).toContainText('≈', { timeout: 90_000 });

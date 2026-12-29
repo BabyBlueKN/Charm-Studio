@@ -1512,6 +1512,25 @@ export const doughAdvice = {
 } as const;
 
 /**
+ * The dough helper (W-34). Advice only, not manufacturing values: habits of bakers and first guesses, to be corrected
+ * after the first real cookies (C4). Nothing here changes a cutter, a stamp or a handle.
+ */
+export const doughHelp = {
+  /** How thick dough is rolled. The usual one is the dough of the cookie preview. */
+  thicknesses: [{ id: 'thin', name: 'Thin', mm: 3 }, { id: 'usual', name: 'Usual', mm: cookiePreviewDefaults.doughThicknessMm }, { id: 'thick', name: 'Thick', mm: 10 }],
+  /** Dough that should stay under the pressed picture, or be there to fill a raised one: a first guess. */
+  spareMm: 2,
+  /** Lines thinner than this share of the dough may fade in the oven: a first guess. */
+  lineShare: 1 / 8,
+  /** What can be typed for a test cookie, and how much one can grow or shrink before the two sizes look like a mistake. */
+  testMm: [10, 400], growth: [0.5, 2],
+  /** A test cookie this many times larger or smaller than the cookie says little about it: a first guess. */
+  farFactor: 1.5,
+  nameMax: 40, recipesMax: 100,
+} as const;
+export type DoughId = (typeof doughHelp)['thicknesses'][number]['id'];
+
+/**
  * When the shapes of one picture are cookies of their own (advice, not a manufacturing value): at least this wide and
  * deep, and at least this share of the largest one. Smaller ones, such as a heart beside a bear, belong to a cookie.
  */
@@ -1668,6 +1687,10 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29. */
+  version: 3,
+  /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
+  leastSupportMm3: 50,
   /**
    * How far below the slicer the grams of one filament can be (Bambu Studio's command line, 99 plates of figures, 2026-12-26, tools/bambu/estimate-sliced.ts): the
    * share of what it really takes, and at least so many g more. `one`: a plate without a change of filament; 30.5 g for 35.2 with much support. `several`: with
@@ -1689,9 +1712,10 @@ export const printEstimateDefaults = {
  * `turns`: how many choices of another way up are worked out in full: all parts that change less often so at once, then each alone, the ones that save most changes first. Such a way has at least `contactMm2` on the plate, is at
  * most `tallTimes` as high as that is wide (its root), and marks at most `marksMm2` more of the skin that shows. NOT TESTED in print.
  * `aways`: how many colors are tried on a plate of their own, those on the fewest parts first. `most`: one part is named when so much of the time for all changes is for it.
+ * `sameMm3`: that much more support counts as the same. `named`: so many parts are listed with their changes, the others are counted.
  * `band`: a height is named when `bandShare` of that time lies in `bandOfHeight` of it, in a part of at least `leastMm`. Choices of words, not measured.
  */
-export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, shown: 2, contactMm2: 60, tallTimes: 5, marksMm2: 10, aways: 3, most: 0.6, band: { bandShare: 0.7, bandOfHeight: 0.4, leastMm: 8 } } as const;
+export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, shown: 2, contactMm2: 60, tallTimes: 5, marksMm2: 10, sameMm3: 0.5, aways: 3, named: 6, most: 0.6, band: { bandShare: 0.7, bandOfHeight: 0.4, leastMm: 8 } } as const;
 
 /**
  * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
@@ -1844,6 +1868,25 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
  * layer anyway. `changeMm`: from one slab of `slabMm` to the next at most. Sizes of one file made by hand that sliced well; how it looks has not been seen on a print.
  */
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
+/**
+ * From finer to faster (`follow_fine`, 0 to 100): at `usual` the sizes above, towards each end these. The thickest layer of the fast end is what a 0.4 mm nozzle may print, 0.28 mm.
+ * Lead choices; how the ends look has not been seen on a print.
+ */
+export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
+/** Parts of one object with layers of their own: so near above the end of one the others go on by themselves, and ends closer to each other than this count as one, mm. */
+export const layerEndDefaults = { justAboveMm: 0.001 } as const;
+/** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
+export const placeColourDefaults = { underMm: 0.02 } as const;
+/**
+ * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
+ * have. Lead choices: how much stronger a part gets has not been measured.
+ */
+export const fillPlaceDefaults = {
+  levels: { light: { base: 10, dense: 25 }, normal: { base: 15, dense: 40 }, strong: { base: 25, dense: 70 } },
+  find: { cellMm: 1, mostCells: 96, thinMm2: 80, longMm: 3, rootMm: 2, flatNz: 0.97, topMm2: 60, leastMm: 4, topMm: 3, shellMm: 1, most: 12, inOther: 0.8 },
+  /** A place of one's own: how full at first, its steps, and the least height, mm. */
+  own: { percent: 50, stepMm: 0.5, leastMm: 1 },
+} as const;
 
 /**
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.

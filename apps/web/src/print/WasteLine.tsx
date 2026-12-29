@@ -6,8 +6,6 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { aboutTime } from './costs';
 import { aboutChanges, plain, takes } from './savings';
 
-/** So many parts are named behind the "?". */
-const NAMED = 6;
 /** Null: nothing changes, or it is not known what it costs. `nameOf`: of a part by its place among the held ones. */
 export function wasteWords(cost: PrintCost | undefined, nameOf: (part: number) => string, mm: (v: number) => string): { line: string; parts: string[] } | null {
   if (!cost || 'problem' in cost || !cost.changes || !cost.waste) return null;
@@ -17,7 +15,7 @@ export function wasteWords(cost: PrintCost | undefined, nameOf: (part: number) =
   const most = one ? band && `mostly ${band}` : first.share >= D.most ? `mostly for ${nameOf(first.part)}${band ? `, ${band}` : ''}` : `spread over ${w.parts.length} parts`;
   return {
     line: `About ${n} color ${n === 1 ? 'change costs' : 'changes cost'} ${takes(lost)}${most ? `, ${most}` : ''}.`,
-    parts: one ? [] : [...w.parts.slice(0, NAMED).map((p) => `${nameOf(p.part)}: about ${aboutChanges(Math.max(1, p.changes))} ${p.changes < 1.5 ? 'change' : 'changes'}, ${plain(aboutTime(p.share * lost.seconds))}.`), ...(w.parts.length > NAMED ? [`${w.parts.length - NAMED} more need fewer.`] : [])],
+    parts: one ? [] : [...w.parts.slice(0, D.named).map((p) => `${nameOf(p.part)}: about ${aboutChanges(Math.max(1, p.changes))} ${p.changes < 1.5 ? 'change' : 'changes'}, ${plain(aboutTime(p.share * lost.seconds))}.`), ...(w.parts.length > D.named ? [`${w.parts.length - D.named} more need fewer.`] : [])],
   };
 }
 export function WasteLine({ cost, nameOf }: { cost: PrintCost | undefined; nameOf: (part: number) => string }) {
