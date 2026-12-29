@@ -2,7 +2,7 @@
 
 ### Stop a cut made by hand in the 3D Splitter
 
-Press Stop beside the working note or press Escape to keep the model, marks and undo history as they were. The note shows the current step and elapsed time. You can adjust the marks and cut again.
+A cut along a whole edge now says that it can take ten minutes or more (it said one to three: a head of hair took 11.6 minutes in the browser on a busy computer). Press Stop beside the working note or press Escape to keep the model, marks and undo history as they were. The note shows the current step and elapsed time. You can adjust the marks and cut again.
 
 ## Test results
 
