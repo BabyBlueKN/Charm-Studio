@@ -1006,6 +1006,16 @@ function seamNear(part: TriMesh, on: Uint8Array, reach: number): (v: Vec3) => nu
   };
 }
 
+/**
+ * How far a place lies to the part's side of the seam, across it, from how far it is from the part's skin (`a`) and from the rest's (`b`), mm.
+ * Their difference says so on the skin; over and under the skin it is all but flat beside the seam (0.3 over the skin and 0.05 beside
+ * the seam it is 0.004), so a cutter made on a grid from it crosses the skin up to its mesh width beside the seam. This grows evenly across
+ * the seam at any height over flat skin, and is the same on the skin.
+ */
+export function acrossSkins(a: number, b: number): number {
+  return Math.sign(b - a) * Math.sqrt(Math.abs(b * b - a * a));
+}
+
 /** `pull`: the way out is the third axis, and the inside is cut along one sheet across it (`sheetOf`), `roomMm` lower away from the seam. */
 function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void, pull?: Pull & { roomMm: number }): Manifold {
   const { positions: p, indices: x } = part, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -1131,8 +1141,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       // The sheet is held by the seam: the skin decides only beside the seam, and there not where it hangs over what has to come out past it.
       const off = beside!(v), far1 = off >= 0.5 && sheet && !still ? awayAt(v, sum) : sum + pull.roomMm;
       if (off >= 1) return far1;
-      const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
-      const close = (b - a) * (1 - t) + sum * t + (pull.roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
+      const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, lineMm = pull.sizes.lineMm ?? 0, held = lineMm ? Math.max(0, Math.min(1, (off * (pull.sizes.bandMm + pull.sheetMm)) / lineMm - 1)) : 1, t = Math.max(far, held * Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
+      const skins = pull.sizes.evenAcross ? acrossSkins(a, b) : b - a;
+      const close = skins * (1 - t) + sum * t + (pull.roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
       return close * (1 - w) + far1 * w;
     }
     const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
