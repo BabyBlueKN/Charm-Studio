@@ -182,6 +182,21 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
   await expect(undo).toBeEnabled();
   await undo.click();
   await expect(undo).toBeDisabled();
+  // One that is right as it is goes from the list, the model stays, and it is not named again.
+  await page.getByTestId('stray-find').click();
+  await expect(fixes).toHaveCount(3, { timeout: 30_000 });
+  await page.getByTestId('stray-leave').nth(2).press('Enter');
+  await expect(fixes).toHaveCount(2);
+  await expect(page.getByTestId('stray-says')).toBeFocused();
+  await expect(undo).toBeDisabled();
+  await page.getByTestId('stray-find').click();
+  await expect(page.getByTestId('stray-says')).toContainText('2 places look wrong', { timeout: 30_000 });
+  // Changed by hand, a place is no longer on the list, and there may be others: it can be looked over once more.
+  await fixes.first().click();
+  await expect(page.getByTestId('stray-says')).toContainText('1 place looks wrong', { timeout: 15_000 });
+  await page.getByTestId('stray-again').click();
+  await expect(page.getByTestId('stray-again')).toHaveCount(0);
+  await expect(fixes).toHaveCount(1, { timeout: 30_000 });
 });
 
 test('the parts and their files have the new colours', async ({ page }) => {

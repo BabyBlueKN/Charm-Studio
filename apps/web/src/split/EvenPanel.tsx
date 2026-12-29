@@ -14,7 +14,7 @@ let back = false;
 export function EvenStart() {
   const off = useModel((s) => !!s.busy || !canSculpt(s)), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!back || off) return; back = false; if (!document.activeElement || document.activeElement === document.body) button.current?.focus(); }, [off]);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="even-start" onClick={openEven}><Waves aria-hidden /> Even out wide surfaces</button><HelpMark what="Even out wide surfaces">For a skirt or a back that is a little wavy. Folds, hems, the face, hands and hair stay as they are. You choose how much, and see it before you keep it. For one deep dent, use Brush the shape.</HelpMark></div>;
+  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={off} data-testid="even-start" onClick={openEven}><Waves aria-hidden /> Even out wide surfaces</button><HelpMark what="Even out wide surfaces">For a skirt or a back that is a little wavy. Folds, hems and hands stay as they are, and so do the face and hair where they have colors of their own. You choose how much, and see it before you keep it. For one deep dent, use Brush the shape.</HelpMark></div>;
 }
 
 export function EvenPanel() {
@@ -26,6 +26,7 @@ export function EvenPanel() {
       </p>
       {some && (
         <>
+          {t.oneColour && <p className="hint" data-testid="even-one-color">One color: hair and face may change too. <HelpMark name="Why may hair and face change?">Hair and face are found by their colors, and this model has only one. Compare Before and After. To keep them as they are, leave this, open Brush the shape and brush over them with Protect.</HelpMark></p>}
           <NumberField label="How much" unit="%" value={Math.round(100 * t.share)} disabled={off} min={0} max={100} step={5} integer slider={[0, 100]} testId="even-share" onSlide={(v) => setShare(v / 100)} onCommit={(v) => setShare(v / 100)} />
           <div className="ready-both" role="group" aria-label="Before and after">
             <button type="button" aria-pressed={t.was} className={t.was ? 'btn on' : 'btn'} disabled={off} data-testid="even-before" onClick={() => showEvenBefore(true)}>Before</button>
@@ -39,12 +40,10 @@ export function EvenPanel() {
   );
 }
 
-/** What the tool needs of the 3D view: the points that move with the slider. */
+/** What the tool needs of the 3D view: it shows the share of the slider. */
 export function useEvenView(view: RefObject<PartsView | null>): void {
-  const shape = useEven((t) => t.shape), key = useModel((s) => s.now.parts[0]?.key);
   useEffect(() => {
-    if (!shape || !key) return;
-    evenView.move = (p) => view.current?.movePoints(key, p);
-    return () => { evenView.move = null; };
-  }, [shape, key, view]);
+    evenView.show = (shape, share) => view.current?.setShare(shape, share);
+    return () => { evenView.show = null; };
+  }, [view]);
 }

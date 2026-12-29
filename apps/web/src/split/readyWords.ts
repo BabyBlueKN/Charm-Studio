@@ -102,7 +102,7 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
     if (!look.smooth) return none;
     return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
   }
-  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : count(look.colours.specks, 'speck')) : none;
+  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : count(look.colours.specks, 'speck')) : none;
   if (id === 'loose') return look.loose ? rest(count(look.loose.crumbs + look.loose.hollows, 'bit')) : none;
   if (simplified(cuts)) return { text: 'Done', todo: false };
   return look.simplify ? { text: count(look.simplify.triangles, 'triangle'), todo: true } : none;

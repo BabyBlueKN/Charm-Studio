@@ -11,6 +11,7 @@
  */
 import type { Local } from './cut';
 import type { HealMark, HealPaint } from './heal';
+import { middleAt, onlyMark } from './onlyThese';
 import { groovesOf, platesOf, type PlateSizes } from './plates';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
@@ -46,8 +47,8 @@ export interface FaultSizes extends Pick<PlateSizes, 'grooveMm' | 'aroundMm' | '
   eyeMm: number;
 }
 export type FaultKind = 'patch' | 'over';
-/** `at`: a point on it, for a click, that is seen from outside. `way`: from where it is seen. `rgb`: its colour; `to`: the one round it. `weight`: how wrong it looks. */
-export interface Fault { kind: FaultKind; at: Vec3; way: Vec3; rgb: Vec3; to: Vec3; mm2: number; weight: number; triangles: number[]; /** Any triangle of the original with the colour round it. */ like: number; /** Of `over`: how large the area is that it runs into, mm2. */ areaMm2: number }
+/** `at`: a point on it, for a click, that is seen from outside. `way`: from where it is seen. `rgb`: its colour; `to`: the one round it, that of the triangle `like`. `weight`: how wrong it looks. */
+export interface Fault { kind: FaultKind; at: Vec3; way: Vec3; rgb: Vec3; to: Vec3; mm2: number; weight: number; triangles: number[]; /** A triangle of the original that has the colour round it: it takes just that. */ like: number; /** Of `over`: how large the area is that it runs into, mm2. */ areaMm2: number }
 
 const model = (s: number): number => Math.max(s, likeOf(s));
 /** Lightness counts so much beside the hue: pictures have light and shade painted in. */
@@ -64,6 +65,10 @@ const WHITE_MM2 = 3;
 const BLEND = 28;
 /** Of the edge of such a place this share lies beside the colour it would take. */
 const BESIDE = 0.5;
+/** The soft edge of a picture beside a place: so wide at most, mm, so far on the way to its colour, and so near to that way (red, green, blue). */
+const RIM_MM = 0.5, TINT = 0.15, ASIDE = 40;
+/** The colour a place takes is read this far round it, mm. */
+const RING_MM = 1.5;
 /** So many points of a place are looked at from outside, and at least this share of them has to be seen. */
 const TRIES = 24, OPEN = 0.3, FAR = 1000;
 /** Ways to look from, evenly round a ball. */
@@ -143,9 +148,9 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   const owner = new Int32Array(n).fill(-1);
   out.forEach((f, i) => { if (f.kind === 'patch') for (const t of f.triangles) owner[t] = i; });
   const part = (f: typeof out[number], i: number): boolean => f.kind === 'patch' && f.triangles.some((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]! < 0 ? -1 : owner[near[3 * t + k]!]!; return o >= 0 && o !== i && out[o]!.mm2 > f.mm2; }));
-  for (const { is: _i, to0: _t, high: _h, dim: _d, centre, ...f } of out.filter((q, i) => !part(q, i) && !out.some((o) => twin(q, o))).sort((a, b) => b.weight - a.weight)) {
+  for (const { is: _i, to0, high: _h, dim: _d, centre, ...f } of out.filter((q, i) => !part(q, i) && !out.some((o) => twin(q, o))).sort((a, b) => b.weight - a.weight)) {
     const seen = inView(tree, f.triangles, centre);
-    if (seen) named.push({ ...f, ...seen });
+    if (seen) named.push({ ...f, ...seen, ...asFixed(mesh, paint, near, f.triangles, to0, (t, o) => !eye[o] && (f.kind === 'patch' || plate[o] === plate[t])) });
     if (named.length >= sizes.most) break;
   }
   return named;
@@ -220,14 +225,34 @@ export function faceOf(mesh: Local, paint: HealPaint, eyeMm: number, inMm2: numb
 }
 
 /**
- * The mark that puts a place right, as a click or a brush would, so that it is kept and undone like one. A patch takes the colour round it. What runs
- * over a groove is brushed over: inside its area, or with a brush half as wide where the area is larger than `mostMm2`, as a stroke stays in no larger one.
+ * What Fix changes, which is what is shown: a place with the soft edge that the picture has beside it, or that would be left as a line, and the colour
+ * it takes, that of a triangle right beside it. `of`: the filament colour it is to have, else that of most of its border. `may`: from one triangle on to the next.
  */
-export function faultMark(mesh: Local, { kind, at, way, like, triangles, areaMm2 }: Pick<Fault, 'kind' | 'at' | 'way' | 'like' | 'triangles' | 'areaMm2'>, leastMm: number, by: { radiusMm: number; stay: number }, mostMm2: number): HealMark {
-  const { positions: p, indices: x } = mesh, round = (v: number): number => Math.round(1000 * v) / 1000, spot = (v: Vec3): Vec3 => [round(v[0]), round(v[1]), round(v[2])];
-  if (kind === 'patch') return { lines: [[spot(at)]], to: like };
-  const inside = areaMm2 <= mostMm2, radiusMm = inside ? by.radiusMm : by.radiusMm / 2, dots: Vec3[] = [], near = (0.75 * radiusMm) ** 2, add = (q: Vec3): void => { if (!dots.some((d) => (d[0] - q[0]) ** 2 + (d[1] - q[1]) ** 2 + (d[2] - q[2]) ** 2 < near)) dots.push(q); };
-  add(at);
-  for (const t of triangles) add([0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3);
-  return { lines: dots.map((d) => [spot(d)]), radiusMm, eye: spot([0, 1, 2].map((k) => at[k]! + FAR * way[k]!) as Vec3), to: like, ...(inside && { fill: leastMm, stay: by.stay }) };
+export function asFixed(mesh: Local, paint: HealPaint, near: Int32Array, list: readonly number[], of?: number, may: (t: number, o: number) => boolean = () => true): Pick<Fault, 'triangles' | 'like' | 'to'> {
+  const { positions: p, indices: x, source } = mesh, rgbOf = (t: number): Uint8Array => paint.rgb.subarray(3 * model(source[t]!), 3 * model(source[t]!) + 3), kindAt = (t: number): number => { const c = rgbOf(t); return source[t] === -1 ? -1 : paint.kind(c[0]!, c[1]!, c[2]!); };
+  const go = (off: Map<number, number>, mm: number, takes: (t: number, o: number) => boolean): number[] => {
+    const all = [...off.keys()];
+    for (const t of all) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0 || off.has(o) || source[o] === -1) continue;
+      const a = middleAt(mesh, t), b = middleAt(mesh, o), d = off.get(t)! + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (d <= mm && takes(t, o)) { off.set(o, d); all.push(o); }
+    }
+    return all;
+  };
+  const start = (l: readonly number[]): Map<number, number> => new Map(l.map((t) => [t, 0])), its = new Set(list.map(kindAt)), is = [0, 0, 0], border = new Map<number, number>();
+  let mm2 = 0;
+  for (const t of list) { const a = triangleArea(p, x, t); mm2 += a; rgbOf(t).forEach((v, k) => { is[k]! += a * v; }); }
+  const beside = (l: readonly number[]): number[] => go(start(l), RING_MM, () => true).slice(l.length);
+  if (of === undefined) { for (const t of beside(list)) { const k = kindAt(t); if (!its.has(k)) border.set(k, (border.get(k) ?? 0) + triangleArea(p, x, t)); } of = [...border].reduce((m, q) => (q[1] > m[1] ? q : m), [kindAt(list[0]!), 0])[0]; }
+  const to = paint.colours[of]!.rgb, way = is.map((v, k) => v / mm2 - to[k]!), l = way.reduce((q, v) => q + v * v, 0) || 1;
+  const triangles = go(start(list), RIM_MM, (t, o) => { const v = [...rgbOf(o)].map((c, k) => c - to[k]!), share = v.reduce((q, u, i) => q + u * way[i]!, 0) / l; return may(t, o) && share >= TINT && Math.hypot(...v.map((u, i) => u - share * way[i]!)) <= ASIDE; });
+  // The shade that skin of this colour mostly has here.
+  const ring = beside(triangles).filter((t) => kindAt(t) === of), mean = [0, 0, 0];
+  let all = 0, like = paint.colours[of]!.triangle, off = Infinity;
+  for (const t of ring) { const a = triangleArea(p, x, t); all += a; rgbOf(t).forEach((v, k) => { mean[k]! += a * v; }); }
+  for (const t of ring) { const d = Math.hypot(...[...rgbOf(t)].map((v, k) => v - mean[k]! / all)); if (d < off) { off = d; like = model(source[t]!); } }
+  return { triangles, like, to: Array.from(paint.rgb.subarray(3 * like, 3 * like + 3)) as unknown as Vec3 };
 }
+/** The mark that puts a place right, so that it is kept and undone like a click: just the triangles that are shown. */
+export const faultMark = (mesh: Local, { like, triangles }: Pick<Fault, 'like' | 'triangles'>): HealMark => onlyMark(mesh, triangles, like);

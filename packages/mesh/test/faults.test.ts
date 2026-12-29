@@ -1,7 +1,7 @@
 /** Places whose colour looks wrong, and what puts them right (CX-81), on balls painted here by the triangle. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
-import { brushWithin, connect, faultMark, findFaults, groovesOf, heal, healPaint, platesOf, type HealSizes, type TriMesh, type Vec3 } from '../src/index';
+import { connect, faultMark, findFaults, healPaint, paintOnly, triangleArea, type HealSizes, type TriMesh, type Vec3 } from '../src/index';
 import { sphere } from './shapes';
 
 type Local = TriMesh & { source: Int32Array };
@@ -34,24 +34,42 @@ describe('places whose colour looks wrong', () => {
     const f = found[0]!;
     expect(from(f.at, A)).toBeLessThan(2.6);
     expect((f.way[0] * f.at[0] + f.way[1] * f.at[1] + f.way[2] * f.at[2]) / R).toBeGreaterThan(0.8);
-    const r = heal(mesh, paint, faultMark(mesh, f, DEEP, D.faults, SIZES.mostMm2), SIZES);
+    const r = paintOnly(mesh, faultMark(mesh, f));
     if (!r.ok) throw new Error(r.why);
     expect(findFaults(r.mesh, paint, D.faults, DEEP)).toEqual([]);
+  });
+  it('takes the soft edge of a patch along, in the shade of the skin right beside it', () => {
+    // Yellow that fades into a brown that gets darker toward the top.
+    const brown = (c: Vec3): Rgb => { const w = c[2] / R; return [92 + 20 * w, 45 + 10 * w, 32 + 6 * w]; }, on = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (from(c, A) - 2.3) / 0.8)), b = brown(c); return c[2] < -5 ? YELLOW : ([0, 1, 2].map((k) => YELLOW[k]! + w * (b[k]! - YELLOW[k]!)) as unknown as Rgb); };
+    const { mesh, rgb, found } = look(on, connect(sphere(R, 140))), f = found[0]!, r = paintOnly(mesh, faultMark(mesh, f));
+    if (!r.ok) throw new Error(r.why);
+    expect(found).toHaveLength(1);
+    const off = (m: Local): number => Math.max(...[...m.source.keys()].filter((t) => from(middle(m, t), A) < 5).map((t) => { const s = m.source[t]!, o = 3 * (s < -1 ? -2 - s : s), b = brown(middle(m, t)); return Math.hypot(...[0, 1, 2].map((k) => rgb[o + k]! - b[k]!)); }));
+    expect(off(mesh)).toBeGreaterThan(200);
+    expect(off(r.mesh)).toBeLessThan(40);
+    expect([...rgb.subarray(3 * f.like, 3 * f.like + 3)]).toEqual(f.to);
   });
   it('names the worse one first', () => {
     const { found } = look((c) => round(A, 1.3, YELLOW)(c) ?? round(spot(3, 0.3), 3, YELLOW)(c));
     expect(found).toHaveLength(2);
     expect(found[0]!.mm2).toBeGreaterThan(found[1]!.mm2);
   });
-  it.each([['inside its area', 1e4], ['with a narrow brush where the area is large', 300]])('names what runs over a groove, and it is taken off %s without the colour beyond', (_, most) => {
+  it('names what runs over a groove, and just that is taken off', () => {
     // Yellow up to the groove, and in one place over it.
-    const { mesh, paint, rgb, found } = look((c) => (c[2] < 4 ? YELLOW : c[2] < 7 && Math.abs(Math.atan2(c[1], c[0]) - 1) < 0.2 ? YELLOW : BROWN), grooved(4));
+    const { mesh, rgb, found } = look((c) => (c[2] < 4 ? YELLOW : c[2] < 7 && Math.abs(Math.atan2(c[1], c[0]) - 1) < 0.2 ? YELLOW : BROWN), grooved(4));
     expect(found.map((f) => f.kind)).toEqual(['over']);
-    const mark = faultMark(mesh, found[0]!, DEEP, D.faults, most), plates = platesOf(groovesOf(mesh, D.fill), DEEP, D.fill), r = mark.fill === undefined ? heal(mesh, paint, mark, SIZES) : brushWithin(mesh, paint, mark, plates, D.fill, SIZES.lines, SIZES.picture.stepMm, most);
+    const r = paintOnly(mesh, faultMark(mesh, found[0]!)), named = new Set(found[0]!.triangles);
     if (!r.ok) throw new Error(r.why);
     const yellow = (m: Local, test: (c: Vec3) => boolean): number => m.source.reduce((n, s, t) => { const o = s < -1 ? -2 - s : s; return n + (rgb[3 * o]! > 200 && test(middle(m, t)) ? 1 : 0); }, 0);
     expect(yellow(r.mesh, (c) => c[2] > 5)).toBeLessThan(0.1 * yellow(mesh, (c) => c[2] > 5));
-    expect(yellow(r.mesh, (c) => c[2] < 3)).toBeGreaterThanOrEqual(yellow(mesh, (c) => c[2] < 3) - 2);
+    expect(yellow(r.mesh, (c) => c[2] < 3)).toBe(yellow(mesh, (c) => c[2] < 3));
+    // The triangles that are shown, all of them and none beside them, in the colour that is shown.
+    r.mesh.source.forEach((q, t) => expect(q).toBe(named.has(t) ? -2 - found[0]!.like : mesh.source[t]));
+    expect([...rgb.subarray(3 * found[0]!.like, 3 * found[0]!.like + 3)]).toEqual(found[0]!.to);
+    expect(r.mm2).toBeCloseTo(found[0]!.triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), 6);
+    expect(r.mesh.positions).toBe(mesh.positions);
+    // Made once more, as from a kept design: the very same.
+    expect(paintOnly(mesh, JSON.parse(JSON.stringify(faultMark(mesh, found[0]!))) as never)).toEqual(r);
   });
   it.each([
     ['a shade of the same colour', round(A, 2.5, SHADE)],

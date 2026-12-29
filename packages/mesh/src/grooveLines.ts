@@ -6,6 +6,8 @@
  * Near each line between two colours the cheapest other line is looked for (minCut.ts): the bottom of a groove costs next to nothing, flat
  * skin its full length, and going further away a little more. What would change sides is taken one place at a time, and only where the
  * line comes to lie in a groove and did not lie in one before. So a line on flat skin, as round an iris, a highlight, a cheek or a printed pattern, stays.
+ * An edge that goes along several colours, as a skirt along the light shades of a shoe, is one line: judged by its stretches a wedge of it stayed (2026-12-29).
+ * And a stripe with a groove at one of its edges only keeps both as they are: nobody can tell whether the groove or the paint is right (review, 2026-12-28).
  */
 import type { Local } from './cut';
 import { groupsOf } from './colourLines';
@@ -32,11 +34,16 @@ export interface GrooveLineSizes {
   darkLight: number;
   /** A patch that would lose more than this share of its skin keeps all of it. */
   mostLost: number;
+  /** A stripe is painted as wide as it is meant to be: it gets narrower or wider by at most this share, unless its other edge lies in a groove as well. */
+  stripeShare: number;
   /** Beside a line in a groove the soft edge of the picture is made clean so far, mm: two parts meet there. On flat skin, as round a cheek, it stays. */
   edgeMm: number;
 }
+type Vec = readonly [number, number, number];
 /** A line in a groove may be so many times as long as the one it was. */
 const LONGER = 1.15;
+/** The other edge of a stripe faces the other way (cosine), and lies across from this one: no further to the side than this share of the way there. A line goes along triangles in steps, so its way is the mean of so much of it to each side, mm. */
+const ACROSS = -0.5, ASIDE = 0.35, ALONG_MM = 1;
 
 /** How deep each point of a surface lies in a groove, for one that was divided since `deep` was looked up: its first points are those of that one, the others lie between them. */
 export function depthsOn(mesh: TriMesh, deep: Float32Array): Float32Array {
@@ -81,6 +88,28 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
   }
   // No groove anywhere near: nothing to do there, and most lines of a face are so.
   const list = [...band].sort((a, b) => a - b), pairOf = (t: number): number => (paint[t]! < other[t]! ? 256 * paint[t]! + other[t]! : 256 * other[t]! + paint[t]!), seen = new Uint8Array(n), was = paint.slice(), flipped = new Uint8Array(n), place = new Int32Array(n).fill(-1);
+  /** Which side of the cheapest line each triangle of a piece near an old one is on. */
+  const sidesOf = (part: readonly number[], joins: number, isIn: (t: number) => boolean, against?: number): ReturnType<SmallestCut['run']> => {
+    part.forEach((t, i) => { place[t] = i; });
+    const cut = new SmallestCut(part.length, joins);
+    part.forEach((t, i) => {
+      let held = false;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0) continue;
+        // Where the skin near this line ends the colour stays as it is.
+        const cost = long(3 * t + k) * (0.05 + Math.exp(-Math.max(0, low(3 * t + k)) / sizes.lowMm));
+        // Skin of another colour beside it, which is nearer to a third one: the line goes along there.
+        if (place[o]! < 0 && free[t] && against !== undefined && was[t] === against && was[o] !== against) { cut.tie(i, 0, cost); continue; }
+        if (place[o]! < 0 || !free[t]) { held = true; continue; }
+        if (o > t) cut.join(i, place[o]!, cost, cost);
+      }
+      const tie = held ? 1e6 : 0.05 * triangleArea(p, x, t) * (off[t]! / sizes.reachMm) ** 2;
+      if (isIn(t)) cut.tie(i, tie, 0); else cut.tie(i, 0, tie);
+    });
+    for (const t of part) place[t] = -1;
+    return cut.run();
+  };
   for (const start of list) {
     if (seen[start]) continue;
     const part = [start], pair = pairOf(start), a = pair >> 8;
@@ -94,28 +123,16 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
       if (!seen[o]) { seen[o] = 1; part.push(o); }
     }
     if (!grooved) continue;
-    part.forEach((t, i) => { place[t] = i; });
-    const cut = new SmallestCut(part.length, joins);
-    part.forEach((t, i) => {
-      let held = false;
-      for (let k = 0; k < 3; k++) {
-        const o = near[3 * t + k]!;
-        if (o < 0) continue;
-        // Where the skin near this line ends the colour stays as it is.
-        if (place[o]! < 0 || !free[t]) { held = true; continue; }
-        if (o > t) { const cost = long(3 * t + k) * (0.05 + Math.exp(-Math.max(0, low(3 * t + k)) / sizes.lowMm)); cut.join(i, place[o]!, cost, cost); }
-      }
-      const tie = held ? 1e6 : 0.05 * triangleArea(p, x, t) * (off[t]! / sizes.reachMm) ** 2;
-      if (paint[t] === a) cut.tie(i, tie, 0); else cut.tie(i, 0, tie);
-    });
-    const inside = cut.run();
+    const inside = sidesOf(part, joins, (t) => paint[t] === a);
     part.forEach((t, i) => { if ((inside[i] === 1) !== (paint[t] === a)) flipped[t] = 1; });
-    for (const t of part) place[t] = -1;
   }
   // One place after the other: only what comes to lie in a groove and did not lie in one.
   const places: number[] = [];
   let mm2 = 0;
-  const patch = new Int32Array(n).fill(-1), size: number[] = [], lost: number[] = [], taken: number[][] = [];
+  const patch = new Int32Array(n).fill(-1), size: number[] = [], lost: number[] = [];
+  const taken: number[][] = [];
+  // A stripe that would go to both sides leaves next to no new line. A line that gets longer gets more uneven.
+  const good = (old: number, oldCost: number, fresh: number, freshIn: number, freshCost: number): boolean => old > 0 && fresh >= 0.25 * old && fresh <= LONGER * old && freshIn >= sizes.inGroove * fresh && freshCost <= sizes.cheaper * oldCost;
   groupsOf(was, near, (c) => c !== none).forEach((g, i) => { for (const t of g) patch[t] = i; size.push(g.reduce((s, t) => s + triangleArea(p, x, t), 0)); lost.push(0); });
   for (const g of groupsOf(Uint8Array.from(flipped, (v, t) => (v ? was[t]! : none)), near, (c) => c !== none)) {
     let third = 0, old = 0, oldCost = 0, fresh = 0, freshIn = 0, freshCost = 0;
@@ -127,16 +144,126 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
       const l = long(3 * t + k), d = low(3 * t + k), c = l * Math.exp(-Math.max(0, d) / sizes.lowMm);
       if (was[o] === was[t]) { fresh += l; freshCost += c; if (d >= sizes.leastMm) freshIn += l; } else { old += l; oldCost += c; }
     }
-    // A stripe that would go to both sides leaves next to no new line.
-    // One that reaches a third colour is a rim, as of a lip, and would go. A line that gets longer gets more uneven.
-    if (!old || fresh < 0.25 * old || fresh > LONGER * old || third > 0.1 * (old + fresh) || freshIn < sizes.inGroove * fresh || freshCost > sizes.cheaper * oldCost) continue;
-    lost[patch[g[0]!]!]! += g.reduce((s, t) => s + triangleArea(p, x, t), 0);
-    taken.push(g);
+    // One that reaches a third colour is a rim, as of a lip, and would go.
+    if (third <= 0.1 * (old + fresh) && good(old, oldCost, fresh, freshIn, freshCost)) taken.push(g);
   }
-  for (const g of taken) {
-    const i = patch[g[0]!]!;
-    if (lost[i]! > sizes.mostLost * size[i]!) continue;
-    for (const t of g) { paint[t] = other[t]!; mm2 += triangleArea(p, x, t); }
+  // One edge can go along several colours, as a skirt along the light shades of a shoe. Each stretch of it was looked at by itself, and what was
+  // left between them would be a wedge: here a colour against all others is one line.
+  const whole: number[][] = [], within = new Uint8Array(n), to = other.slice();
+  for (const c of new Set(list.map((t) => was[t]!))) {
+    const has = (t: number): boolean => band.has(t) && (was[t] === c || other[t] === c), done = new Set<number>();
+    for (const start of list) {
+      if (done.has(start) || !has(start)) continue;
+      const part = [start], beyond = new Set<number>();
+      let grooved = false, joins = 0;
+      done.add(start);
+      for (const t of part) {
+        beyond.add(was[t] === c ? other[t]! : was[t]!);
+        for (let k = 0; k < 3; k++) {
+          const o = near[3 * t + k]!;
+          if (low(3 * t + k) >= sizes.leastMm) grooved = true;
+          if (o < 0 || !has(o)) continue;
+          joins++;
+          if (!done.has(o)) { done.add(o); part.push(o); }
+        }
+      }
+      if (!grooved || beyond.size < 2) continue;
+      const inside = sidesOf(part, joins, (t) => was[t] === c, c), goesOver = new Uint8Array(n);
+      part.forEach((t, i) => { if ((inside[i] === 1) !== (was[t] === c)) goesOver[t] = was[t] === c ? 1 : 2; });
+      for (const g of groupsOf(goesOver, near, (v) => v !== 0)) {
+        let old = 0, oldCost = 0, fresh = 0, freshIn = 0, freshCost = 0;
+        const mine = goesOver[g[0]!]!, colours = new Set(g.map((t) => (mine === 1 ? other[t]! : was[t]!)));
+        if (colours.size < 2 || g.some((t) => within[t])) continue;
+        for (const t of g) for (let k = 0; k < 3; k++) {
+          const o = near[3 * t + k]!;
+          if (o < 0 || goesOver[o] === mine) continue;
+          const l = long(3 * t + k), d = low(3 * t + k), e = l * Math.exp(-Math.max(0, d) / sizes.lowMm);
+          if ((was[o] === c) === (mine === 1)) { fresh += l; freshCost += e; if (d >= sizes.leastMm) freshIn += l; } else { old += l; oldCost += e; }
+        }
+        if (!good(old, oldCost, fresh, freshIn, freshCost)) continue;
+        for (const t of g) { within[t] = 1; if (mine === 2) to[t] = c; }
+        whole.push(g);
+      }
+    }
+  }
+  /**
+   * The edges of a patch across from this place, on a stripe narrow enough that the move would show: how wide it is there, and whether that edge lies in a
+   * groove, or comes to lie in one. Seen from the old line, over the skin of the patch.
+   */
+  const goes = new Int32Array(n).fill(-1), inward = (i: number): Vec => {
+    const t = Math.floor(i / 3), [a, b] = side(i), e = [0, 1, 2].map((k) => p[3 * b + k]! - p[3 * a + k]!), l = Math.hypot(...e) || 1, m = [0, 1, 2].map((k) => middle[3 * t + k]! - p[3 * a + k]!), s = m.reduce((v, q, k) => v + (q * e[k]!) / l, 0), w = m.map((q, k) => q - (s * e[k]!) / l), h = Math.hypot(...w) || 1;
+    return [w[0]! / h, w[1]! / h, w[2]! / h];
+  }, mid = (i: number): Vec => { const [a, b] = side(i); return [0, 1, 2].map((k) => (p[3 * a + k]! + p[3 * b + k]!) / 2) as unknown as Vec; };
+  /** The way into the patch at each of these sides, and the way the line goes there, without its steps. */
+  const evenly = (sides: readonly number[]): Map<number, { to: Vec; on: Vec }> => {
+    const at = new Map<number, number[]>(), out = new Map<number, { to: Vec; on: Vec }>(), unit = (v: number[]): Vec => { const h = Math.hypot(...v) || 1; return [v[0]! / h, v[1]! / h, v[2]! / h]; };
+    for (const i of sides) for (const v of side(i)) { const l = at.get(v); if (l) l.push(i); else at.set(v, [i]); }
+    for (const i of sides) {
+      const far = new Map<number, number>([[i, 0]]), to = [0, 0, 0], on = [0, 0, 0];
+      for (const [j, d] of far) { const u = inward(j), l = long(j), [a, b] = side(j); for (let k = 0; k < 3; k++) { to[k]! += l * u[k]!; on[k]! += p[3 * b + k]! - p[3 * a + k]!; } if (d <= ALONG_MM) for (const v of side(j)) for (const o of at.get(v)!) if (!far.has(o)) far.set(o, d + long(o)); }
+      out.set(i, { to: unit(to), on: unit(on) });
+    }
+    return out;
+  };
+  let moves: { g: number[]; mm: number; mine: number[]; theirs: number[] }[] = [];
+  const narrows = (from: readonly number[], mm: number, less: boolean): boolean => {
+    const most = mm / sizes.stripeShare, start = from.map((i) => Math.floor(i / 3)), way = new Map<number, number>(start.map((t) => [t, 0])), list = [...way.keys()], found: number[] = [];
+    for (const t of list) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0) continue;
+      if (was[o] !== was[t]) { found.push(3 * t + k); continue; }
+      const d = way.get(t)! + across(t, o);
+      if (d <= 1.5 * most && d < (way.get(o) ?? Infinity) - 1e-9) { way.set(o, d); list.push(o); }
+    }
+    const to = evenly(found), ways = evenly(from), ends = found.map((i) => { const t = Math.floor(i / 3); return { at: mid(i), to: to.get(i)!.to, held: low(i) >= sizes.leastMm, less: goes[t]!, more: goes[near[i]!]! }; });
+    // Some places along the line are enough.
+    let all = 0, narrow = 0, held = 0;
+    for (let i = 0; i < from.length; i += Math.max(1, Math.floor(from.length / 24))) {
+      const a = mid(from[i]!), { to: u, on: along } = ways.get(from[i]!)!;
+      let wide = most, is: boolean | null = null;
+      for (const e of ends) {
+        if (e.to[0] * u[0] + e.to[1] * u[1] + e.to[2] * u[2] > ACROSS) continue;
+        const v = [e.at[0] - a[0], e.at[1] - a[1], e.at[2] - a[2]] as const, aside = v[0] * along[0] + v[1] * along[1] + v[2] * along[2], on = Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - aside ** 2));
+        // Across: the skin between may go down into the groove and up again.
+        if (on > 0 && on < wide && Math.abs(aside) <= ASIDE * on && v[0] * u[0] + v[1] * u[1] + v[2] * u[2] > 0) {
+          wide = on;
+          // When that edge comes in as well, both may go to the same groove, and the stripe with them.
+          is = e.less >= 0 ? (less ? mm : 0) + moves[e.less]!.mm <= sizes.mostLost * on : e.held || e.more >= 0;
+        }
+      }
+      all++;
+      if (is !== null) { narrow++; if (is) held++; }
+    }
+    return narrow > 0.5 * all && held < sizes.inGroove * narrow;
+  };
+  /** Those of these places that may move. */
+  const settled = (some: readonly number[][]): number[][] => {
+    goes.fill(-1);
+    lost.fill(0);
+    // The old line of each place, seen from both of its sides, and how far it goes.
+    moves = some.map((g, at) => {
+      const mine = new Set(g), sides: number[] = [];
+      for (const t of g) { goes[t] = at; lost[patch[t]!]! += triangleArea(p, x, t); for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !mine.has(o) && was[o] !== was[t]) sides.push(3 * t + k); } }
+      const ways = evenly(sides), area = g.reduce((s, t) => s + triangleArea(p, x, t), 0), line = sides.reduce((s, i) => { const u = inward(i), w = ways.get(i)!.to; return s + long(i) * Math.max(0, u[0] * w[0] + u[1] * w[1] + u[2] * w[2]); }, 0);
+      return { g, mm: line ? area / line : 0, mine: sides, theirs: sides.map((i) => { const o = near[i]!; return 3 * o + [0, 1, 2].findIndex((k) => near[3 * o + k] === Math.floor(i / 3)); }) };
+    });
+    // One that stays can keep the one across from it as well.
+    let left = moves;
+    for (let size = Infinity; left.length < size;) {
+      size = left.length;
+      left = left.filter((m) => {
+        if (!narrows(m.mine, m.mm, true) && !narrows(m.theirs, m.mm, false)) return true;
+        for (const t of m.g) { goes[t] = -1; lost[patch[t]!]! -= triangleArea(p, x, t); }
+        return false;
+      });
+    }
+    return left.map((m) => m.g).filter((g) => !g.some((t) => lost[patch[t]!]! > sizes.mostLost * size[patch[t]!]!));
+  };
+  // Two edges of one stripe can be one line round its end: when that may not move, each of its stretches is asked by itself.
+  const kept = new Set(settled([...taken.filter((g) => !g.some((t) => within[t])), ...whole]).filter((g) => whole.includes(g)));
+  for (const g of whole) if (!kept.has(g)) for (const t of g) { within[t] = 0; to[t] = other[t]!; }
+  for (const g of settled([...taken.filter((g) => !g.some((t) => within[t])), ...kept])) {
+    for (const t of g) { paint[t] = to[t]!; mm2 += triangleArea(p, x, t); }
     places.push(g[g.length >> 1]!);
   }
   return { mm2, places };

@@ -65,6 +65,7 @@ describe('the words', () => {
     const l = look({ smooth: { places: 3, facets: false }, colours: { lines: 0, specks: 5 }, simplify: { triangles: 90000 } });
     expect(buttonState('smooth', l, [])).toEqual({ text: '3 rough places', todo: true });
     expect(buttonState('colours', l, [])).toEqual({ text: '5 specks', todo: true });
+    expect(buttonState('colours', look({ colours: { lines: 0, specks: 5, grooves: 2 } }), [])).toEqual({ text: '2 lines beside a groove', todo: true });
     expect(buttonState('loose', l, [])).toEqual({ text: 'Not needed', todo: false });
     expect(buttonState('simplify', l, [step({ simplify })])).toEqual({ text: 'Done', todo: false });
     expect(readyToDo(l, [step({ simplify })])).toEqual(['smooth', 'colours']);

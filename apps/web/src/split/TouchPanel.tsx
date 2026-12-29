@@ -9,7 +9,7 @@ import { KeptLine } from './KeptLine';
 import { useModel } from './model';
 import { modelBefore, showBefore, useReady } from './ready';
 import { Either } from './ToolFrame';
-import { findStrays, healStray, leaveTouch, openTouch, setTouch, showStray, useTouch } from './touch';
+import { findStrays, healStray, leaveStray, leaveTouch, openTouch, setTouch, showStray, useTouch } from './touch';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -21,8 +21,8 @@ export function TouchStart() {
 
 /** Places whose colour looks wrong: named worst first, looked at one by one, and each put right only when it is asked for. */
 function Strays() {
-  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0;
-  const help = <HelpMark name="What are wrong places?">Small patches and streaks that have the colour of something else, such as yellow on brown hair or a dress that runs onto the arm. The worst come first. Click one to see it on the model. The two dots show its colour now and the colour Fix gives it. This is a guess: a painted detail can be named too, and a wrong place can be missed. So nothing changes until you press Fix, and Undo takes it back.</HelpMark>;
+  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown, since } = useTouch(), n = strays?.length ?? 0;
+  const help = <HelpMark name="What are wrong places?">Small patches and streaks that have the colour of something else, such as yellow on brown hair or a dress that runs onto the arm. The worst come first. Click one to see it on the model. The two dots show its colour now and the colour Fix gives it. This is a guess: a painted detail can be named too, and a wrong place can be missed. So nothing changes until you press Fix, and Undo takes it back. Fix changes just the skin that is lit up. Leave keeps a place as it is and takes it off the list.</HelpMark>;
   // The button goes when the list comes, and a line when it is fixed: the keyboard goes on from what was found.
   useEffect(() => { if (strays && looked.current && (!document.activeElement || document.activeElement === document.body)) says.current?.focus(); if (strays && !waiting) looked.current = false; }, [strays, waiting]);
   if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong colours'}</button>{help}</div>;
@@ -33,8 +33,10 @@ function Strays() {
         <li key={s.at.join()}>
           <button type="button" className={on ? 'btn stray-show on' : 'btn stray-show'} aria-pressed={on} aria-label={`Show place ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><i style={{ background: s.hex }} aria-hidden /><MoveRight aria-hidden /><i style={{ background: s.to }} aria-hidden /> Place {i + 1}</button>
           <button type="button" className="btn" disabled={waiting > 0} aria-label={`Fix place ${i + 1}`} data-testid="stray-fix" onClick={() => { looked.current = true; healStray(i); }}><Bandage aria-hidden /> Fix</button>
+          <button type="button" className="btn" disabled={waiting > 0} title="Leave it as it is" aria-label={`Leave place ${i + 1} as it is`} data-testid="stray-leave" onClick={() => { looked.current = true; leaveStray(i); }}>Leave</button>
         </li>
       ); })}</ul>}
+      {since && <button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-again" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> Look again</button>}
     </div>
   );
 }

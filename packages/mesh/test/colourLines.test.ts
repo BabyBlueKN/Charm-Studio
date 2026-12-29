@@ -1,7 +1,7 @@
 /** The lines between two colours inside a part (CX-61), on balls painted triangle by triangle. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, colourLines, connect, likeOf, liesUpon, loadEngine, triangleArea, volume, type ColourLines, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { checkMesh, colourLines, connect, likeOf, liesUpon, loadEngine, triangleArea, unevenColours, volume, type ColourLines, type Engine, type TriMesh, type Vec3 } from '../src/index';
 import { neighboursOf } from '../src/regions';
 import { sphere } from './shapes';
 
@@ -169,6 +169,38 @@ describe('lines brought into the groove beside them (CX-80)', () => {
   it('a stripe that lies over a groove stays, and so does a rim beside a third colour', () => {
     const over = sheet((c) => (Math.abs(c[0] - 12) < 1.1 ? PURPLE : PINK), groove), rim = sheet((c) => (c[0] < 12 ? ORANGE : c[0] < 12.9 ? BLUE : PINK), groove);
     for (const [s, colour] of [[over, PURPLE], [rim, BLUE]] as const) expect(patch(lines(s.mesh, s.rgb)?.mesh ?? s.mesh, s.rgb, colour).mm2 / patch(s.mesh, s.rgb, colour).mm2).toBeGreaterThan(0.85);
+  });
+  it.each([0.6, 1, 1.6, 2.4])('leaves no wedge where a short stretch of %f mm of the edge goes along another colour: a skirt on a shoe of several shades', (long) => {
+    const { mesh, rgb } = sheet((c) => (c[2] < 5 ? BLUE : c[0] < 12.9 + 0.1 * Math.sin(2 * c[1]) ? PINK : c[1] < 10 ? PURPLE : c[1] < 10 + long ? ORANGE : WHITE), groove), made = lines(mesh, rgb)!;
+    expect(Math.max(...offs(mesh, rgb, PINK))).toBeGreaterThan(0.8);
+    expect(Math.max(...offs(made.mesh, rgb, PINK))).toBeLessThan(0.45);
+    expect(checkMesh(engine, made.mesh).ready).toBe(true);
+  });
+  it.each([[1.5, 'inside', 1], [2.5, 'inside', 1], [3.5, 'inside', 1], [2.5, 'inside', 0.6], [1.5, 'outside', 0.9], [2.5, 'outside', 0.9]])('a stripe of %f mm keeps its width where only one of its edges has a groove %s it, %f mm off (review of CX-80)', (wide, where, off) => {
+    // Its one edge lies so far from the groove at 12, the other on flat skin.
+    const from = where === 'inside' ? 12 - off : 12 + off;
+    // With one colour on both sides of it, with two, and the same seen from the other side.
+    for (const beyond of [PINK, ORANGE]) for (const at of [(x: number): number => x, (x: number): number => 24 - x]) {
+      const s = sheet((c) => (c[2] < 5 ? BLUE : at(c[0]) < from ? PINK : at(c[0]) < from + wide ? PURPLE : beyond), groove), was = patch(s.mesh, s.rgb, PURPLE).mm2, now = patch(lines(s.mesh, s.rgb)?.mesh ?? s.mesh, s.rgb, PURPLE).mm2;
+      expect(now / was).toBeGreaterThan(0.85);
+      expect(now / was).toBeLessThan(1.15);
+    }
+  });
+  it('a stripe between two grooves is brought into both, and one that lies in one of them already into the other', () => {
+    const two = (x: number): number => groove(x + 1.5) + groove(x - 1.5);
+    for (const [a, b] of [[-0.8, 0.8], [0.8, -0.8], [0, 0.8]] as const) {
+      const { mesh, rgb } = sheet((c) => (c[2] < 5 ? BLUE : c[0] < 10.5 + a ? PINK : c[0] < 13.5 + b ? PURPLE : ORANGE), two), made = lines(mesh, rgb)!;
+      expect(made.toGrooves).toBeGreaterThan(0);
+      for (const q of patch(made.mesh, rgb, PURPLE).edge) if (q[1] > 3 && q[1] < 21) expect(Math.min(Math.abs(q[0] - 10.5), Math.abs(q[0] - 13.5))).toBeLessThan(0.35);
+    }
+  });
+  it('a straight line beside its straight groove is something to do (review of CX-80)', () => {
+    const { mesh, rgb } = sheet((c) => (c[2] < 5 || c[0] < 11.1 ? PINK : PURPLE), groove), found = unevenColours(mesh, rgb, null, splitterDefaults.filaments.most, D), done = lines(mesh, rgb)!;
+    expect(found.toGrooves).toBeGreaterThan(0);
+    expect(found.places.length).toBeGreaterThan(0);
+    // And once it is done there is nothing left.
+    const again = Uint8Array.from({ length: 3 * done.mesh.source.length }, (_, i) => { const s = done.mesh.source[Math.floor(i / 3)]!; return rgb[3 * Math.max(s, likeOf(s)) + (i % 3)]!; });
+    expect(unevenColours({ ...done.mesh, source: done.mesh.source.map((_, t) => t) }, again, null, splitterDefaults.filaments.most, D).toGrooves).toBe(0);
   });
   it('green between black and white is no blend of the two', () => {
     // A ring of single triangles in several shades each, as an iris along its picture.

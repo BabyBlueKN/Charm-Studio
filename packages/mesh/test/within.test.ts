@@ -84,6 +84,16 @@ describe('a ribbon with a ragged colour edge', () => {
   });
 });
 
+/** A sheet of even triangles, as made models have them, as high as told and closed below. */
+function sheetOf(height: (x: number, y: number) => number, step: number, n = 90): Local {
+  const half = (n * step) / 2;
+  const p: number[] = [], x: number[] = [], id = (i: number, j: number, low: number): number => low * (n + 1) ** 2 + i * (n + 1) + j;
+  for (const low of [0, 1]) for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const a = i * step - half, b = j * step - half; p.push(a, b, low ? -3 : height(a, b)); }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const [a, b, c, d] = [id(i, j, 0), id(i + 1, j, 0), id(i + 1, j + 1, 0), id(i, j + 1, 0)], u = (n + 1) ** 2; x.push(...((i + j) % 2 ? [a, b, c, a, c, d] : [a, b, d, b, c, d]), ...[a, c, b, a, d, c].map((v) => v + u)); }
+  for (let i = 0; i < n; i++) for (const [a, b] of [[id(i, 0, 0), id(i + 1, 0, 0)], [id(i + 1, n, 0), id(i, n, 0)], [id(0, i + 1, 0), id(0, i, 0)], [id(n, i, 0), id(n, i + 1, 0)]] as const) { const u = (n + 1) ** 2; x.push(a, a + u, b, b, a + u, b + u); }
+  return connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) }) as Local;
+}
+
 describe('crossed ribbons painted beside where they are (CX-83)', () => {
   // One of 1.1 mm goes over another, both in a shallow bed, and the paint of both lies 0.35 mm too high.
   const A = 0.55, turn = Math.PI / 5, along = (s: number): [number, number] => [Math.cos(s * turn), Math.sin(s * turn)], off = (s: number, x: number, y: number): number => Math.abs(-along(s)[1] * x + along(s)[0] * y), far = (s: number, x: number, y: number): number => Math.abs(along(s)[0] * x + along(s)[1] * y);
@@ -96,13 +106,9 @@ describe('crossed ribbons painted beside where they are (CX-83)', () => {
   const over: Vec3 = [0, 0, 0.95], right: Vec3 = [2.2 * Math.cos(turn), -2.2 * Math.sin(turn), 0.55];
   const own = (m: Local, mark: HealMark): Local => { const r = mark.radiusMm ? brushWithin(m, its, mark, platesOn(mark, by), sizesFor(F, mark), D.colourLines, D.alongPicture.stepMm, D.heal.mostMm2) : fill(m, its, mark, platesOn(mark, by), sizesFor(F, mark), D.colourLines); if (!r.ok) throw new Error(r.why); return r.mesh; };
   beforeAll(() => {
-    // Even triangles, as made models have them: a sheet with the ribbons on it, closed below.
-    const step = 0.16, n = 90, half = (n * step) / 2, height = (x: number, y: number): number => Math.max(0, ...[1, -1].map((s) => (off(s, x, y) < A && far(s, x, y) < 3.6 ? Math.sqrt(A * A - off(s, x, y) ** 2) + (s > 0 ? 0.4 : 0) : 0)));
-    const p: number[] = [], x: number[] = [], id = (i: number, j: number, low: number): number => low * (n + 1) ** 2 + i * (n + 1) + j;
-    for (const low of [0, 1]) for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const a = i * step - half, b = j * step - half; p.push(a, b, low ? -3 : height(a, b)); }
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const [a, b, c, d] = [id(i, j, 0), id(i + 1, j, 0), id(i + 1, j + 1, 0), id(i, j + 1, 0)], u = (n + 1) ** 2; x.push(...((i + j) % 2 ? [a, b, c, a, c, d] : [a, b, d, b, c, d]), ...[a, c, b, a, d, c].map((v) => v + u)); }
-    for (let i = 0; i < n; i++) for (const [a, b] of [[id(i, 0, 0), id(i + 1, 0, 0)], [id(i + 1, n, 0), id(i, n, 0)], [id(0, i + 1, 0), id(0, i, 0)], [id(n, i, 0), id(n, i + 1, 0)]] as const) { const u = (n + 1) ** 2; x.push(a, a + u, b, b, a + u, b + u); }
-    lace = connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) }) as Local;
+    // A sheet with the ribbons on it.
+    const height = (x: number, y: number): number => Math.max(0, ...[1, -1].map((s) => (off(s, x, y) < A && far(s, x, y) < 3.6 ? Math.sqrt(A * A - off(s, x, y) ** 2) + (s > 0 ? 0.4 : 0) : 0)));
+    lace = sheetOf(height, 0.16);
     dots = new Uint8Array(3 * lace.source.length);
     for (let t = 0; t < lace.source.length; t++) { const [x, y, z] = middle(lace, t); dots.set(z > -0.5 && [1, -1].some((s) => off(s, x, y - 0.35) < A && far(s, x, y - 0.35) < 3.5) ? PINK : PURPLE, 3 * t); }
     its = healPaint(lace, { rgb: dots, mixed: null }, sizes);
@@ -126,11 +132,38 @@ describe('crossed ribbons painted beside where they are (CX-83)', () => {
     // A patch that is no larger than the shape it is on is a spot, and goes as before.
     expect(inPattern(lace, its, click, { ...r, mm2: 3 }, LEAST, by, F, T)).toBeNull();
   });
+  it('Patch: a ribbon beside others that were cleaned before is cleaned as well, and the lacing stays', () => {
+    let m = lace;
+    for (const spot of [right, [-right[0], -right[1], right[2]] as Vec3, over]) {
+      const click: HealMark = { lines: [[spot]] }, r = healFind(m, its, click, sizes), mark = r.ok ? inPattern(m, its, click, r, LEAST, by, F, T) : onShape(m, its, click, LEAST, by, F, T, D.heal.mostMm2);
+      expect(mark).toMatchObject({ raised: T.raised });
+      m = own(m, mark!);
+    }
+    const c = count(m);
+    for (const w of [1, 2, 3]) expect(c[w]!.pink / c[w]!.all).toBeGreaterThan(0.98);
+  });
   it('Brush: a stroke along the middle paints the ribbon to its edge', () => {
     const line = [-3, -1.5, 0, 1.5, 3].map((d): Vec3 => [d * along(1)[0], d * along(1)[1], 0.95]), pink = its.colours.find((c) => Math.abs(c.rgb[1]! - PINK[1]!) < 12)!.triangle;
     const mark = staying(lace, { lines: [line], radiusMm: 0.7, eye: [0, 0, 100], to: pink }, LEAST, by, F, T, D.heal.mostMm2)!, c = count(own(lace, mark));
     expect(mark.raised).toEqual(T.raised);
     expect(c[1]!.pink / c[1]!.all).toBeGreaterThan(0.99);
     expect(c[0]!.pink).toBeCloseTo(count(lace)[0]!.pink, 1);
+  });
+});
+
+describe('a smudge over short strands (review of CX-83)', () => {
+  const YELLOW = [240, 200, 60], BROWN = [90, 50, 30], W = 1.6;
+  it.each([[4, 2.14, 0, 1], [4, 1.8, 0.12, 1], [6, 3.2, 0, 1], [6, 2.6, 0.15, 1], [10, 3.2, 0, 1], [30, 2.6, 0, 1], [6, 2, 0, 2]])('strands of %f mm, a smudge of %f mm: Patch takes it off and fills no strand', (long, r, ragged, tall) => {
+    const height = (x: number, y: number): number => { const v = y - Math.round(y / W) * W, end = 1 - Math.min(1, (long / 2 - Math.abs(x - Math.round(x / long) * long)) / 0.4); return Math.sqrt(Math.max(0, (W / 2) ** 2 - v * v)) * Math.sqrt(Math.max(0, 1 - end * end)); };
+    const m = sheetOf(height, 0.2), c = new Uint8Array(3 * m.source.length), yellow = (n: Local): number => { let mm2 = 0; n.source.forEach((s, t) => { if (c[3 * Math.max(s, likeOf(s)) + 1]! > 150) mm2 += triangleArea(n.positions, n.indices, t); }); return mm2; };
+    m.source.forEach((_, t) => { const [x, y, z] = middle(m, t); c.set(z > -0.5 && Math.hypot(x * Math.sqrt(tall), y / Math.sqrt(tall)) < r * (1 + ragged * Math.sin(5 * Math.atan2(y, x))) ? YELLOW : BROWN, 3 * t); });
+    const p = healPaint(m, { rgb: c, mixed: null }, sizes), by = new Map<string, Plates>(), of = (least: number, fine = 1, raised = false): Plates => { const k = `${least}/${fine}/${raised}`; if (!by.has(k)) { const g = groovesOf(m, finer(F, fine)); by.set(k, raised ? shapesOf(g, least) : platesOf(g, least, F)); } return by.get(k)!; };
+    const click: HealMark = { lines: [[[0, 0, height(0, 0)]]] }, found = healFind(m, p, click, sizes);
+    if (!found.ok) throw new Error(found.why);
+    expect(inPattern(m, p, click, found, LEAST, of, F, T)).toBeNull();
+    const now = heal(m, p, click, sizes);
+    if (!now.ok) throw new Error(now.why);
+    expect(yellow(m)).toBeGreaterThan(9);
+    expect(yellow(now.mesh)).toBeLessThan(0.02 * yellow(m));
   });
 });

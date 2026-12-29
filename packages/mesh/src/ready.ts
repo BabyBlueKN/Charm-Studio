@@ -65,7 +65,7 @@ export interface ReadyLook {
   smooth?: { places: number; facets: boolean };
   /** The colours are fixed along the picture of the model. */
   picture?: { stepMm: number };
-  colours?: { lines: number; specks: number };
+  colours?: { lines: number; specks: number; /** Lines that lie beside their groove. */ grooves?: number };
   simplify?: { triangles: number };
   /** Where to look, for each job, and the skin of loose bits. */
   places: Partial<Record<ReadyJob, Vec3[]>>;
@@ -119,8 +119,8 @@ export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, 
     out.places.smooth = rough.map((r) => r.centre);
   }
   const along = paint && alongOf(paint, sizes, true), uneven = paint && unevenColours(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
-  if (uneven && (uneven.lines || uneven.specks)) {
-    out.colours = { lines: uneven.lines, specks: uneven.specks };
+  if (uneven && (uneven.lines || uneven.specks || uneven.toGrooves)) {
+    out.colours = { lines: uneven.lines, specks: uneven.specks, ...(uneven.toGrooves && { grooves: uneven.toGrooves }) };
     out.places.colours = uneven.places;
     if (along) out.picture = { stepMm: along.sizes.stepMm };
   }

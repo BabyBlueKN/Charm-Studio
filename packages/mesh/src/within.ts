@@ -27,6 +27,8 @@ export interface ThinSizes {
   /** Shapes that stand out: see `HealMark.raised`. A patch so many times as large as the paint on the one it was clicked on is a painted pattern. */
   raised: { edgeMm: number; evenMm: number; restMm: number; ownShare: number };
   patternTimes: number;
+  /** How round such a patch is at most, a disc being 1: a lacing is long and narrow, a smudge over some strands is not. */
+  roundMost: number;
   /** One of which less of the edge lies in a groove half as deep as asked for is none, but a piece of something larger. */
   heldShare: number;
 }
@@ -67,11 +69,13 @@ export function onShape(mesh: Local, paint: HealPaint, mark: HealMark, leastMm: 
 
 /**
  * A click on a small shape that stands out and is painted as a part of a pattern, as one ribbon of a lacing: the shape, to be filled with its own colour up
- * to its grooves. For a click the whole lacing is one patch on the dress, and it would be gone. Null for a patch that keeps to no shapes, or only to one.
+ * to its grooves. For a click the whole lacing is one patch on the dress, and it would be gone. Null for a patch that keeps to no shapes, or only to one: a smudge
+ * that lies over some strands goes as before, and does not fill one of them.
  */
-export function inPattern(mesh: Local, paint: HealPaint, mark: HealMark, { mm2 }: HealFound, leastMm: number, platesFor: PlatesFor, sizes: FillSizes, thin: ThinSizes): HealMark | null {
-  const spot = mark.lines[0]?.[0], at = spot && mark.to === undefined ? nearestTo(mesh, spot) : -1;
-  if (at < 0) return null;
+export function inPattern(mesh: Local, paint: HealPaint, mark: HealMark, found: HealFound, leastMm: number, platesFor: PlatesFor, sizes: FillSizes, thin: ThinSizes): HealMark | null {
+  const spot = mark.lines[0]?.[0], at = spot && mark.to === undefined ? nearestTo(mesh, spot) : -1, { mm2 } = found;
+  // Four pi times the area by the square of its edge.
+  if (at < 0 || (Math.PI * wideOf(found) ** 2) / mm2 > thin.roundMost) return null;
   const next = fitted(mesh, { lines: mark.lines, fill: leastMm }, platesFor, sizes, thin);
   if (!next.raised) return null;
   const { positions: p, indices: x } = mesh, { on, near } = plateAt(mesh, platesOn(next, platesFor), at, sizesFor(sizes, next)), own = ownColour(mesh, paint, on, near, thin.raised.ownShare);

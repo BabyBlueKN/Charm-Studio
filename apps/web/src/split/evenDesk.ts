@@ -12,8 +12,8 @@ import type { PartData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
 type Step = EvenStep['even'];
-/** The points of the picture that move: where they are, how far they go, and the way the surface faces before and after, three numbers each. */
-export interface EvenShown { picture: PartPicture; at: Uint32Array; from: Float32Array; by: Float32Array; was: Float32Array; then: Float32Array; mm2: number; furthestMm: number }
+/** For each point of the picture how far it goes, and what is added to the way the surface faces there: three numbers each, ready for the graphics card. */
+export interface EvenShown { picture: PartPicture; by: Float32Array; turn: Float32Array; mm2: number; furthestMm: number; /** The model has one colour, or none: the face and the hair are found by theirs, so here they may move too. */ oneColour: boolean }
 interface Tools {
   part: (key: string) => Mesh;
   paint: () => Promise<HealPaint | null>;
@@ -24,6 +24,8 @@ interface Tools {
   buffers: (d: PartData) => Transferable[];
   kept: KeptDesk;
 }
+/** Whether all of it is of one colour. */
+export const oneColour = (kinds: ArrayLike<number> | null): boolean => { let one = -1; if (kinds) for (let t = 0; t < kinds.length; t++) { const k = kinds[t]!; if (k < 0 || k === one) continue; if (one >= 0) return false; one = k; } return true; };
 /** The way the surface faces at each point. */
 function facing(p: Float32Array, x: ArrayLike<number>): Float32Array {
   const n = new Float32Array(p.length);
@@ -58,16 +60,14 @@ export function evenDesk({ part, paint, picture, keep, sound, buffers, kept }: T
     async evenOpen(key: string): Promise<EvenShown | null> {
       const mesh = part(key), way = await wayOf(mesh, stepOf(key, 1));
       if (!way) return null;
-      const shape = picture(mesh, key), { positions: p, indices: x, source } = mesh, n = facing(p, x), m = facing(evened(p, way.by, 1), x), of = new Int32Array(shape.positions.length / 3).fill(-1);
+      const shape = picture(mesh, key), { positions: p, indices: x, source } = mesh, n = facing(p, x), m = facing(evened(p, way.by, 1), x), by = new Float32Array(shape.positions.length), turn = new Float32Array(by.length);
       // Corner after corner the picture has the triangles of the model, but without faces of a cut. Points beside one that moves turn, too.
       for (let t = 0, i = 0; t < source.length; t++) {
         if (source[t] === -1) continue;
         const goes = [0, 1, 2].some((k) => { const v = 3 * x[3 * t + k]!; return !!(way.by[v] || way.by[v + 1] || way.by[v + 2]); });
-        for (let k = 0; k < 3; k++, i++) if (goes) of[shape.indices[i]!] = x[3 * t + k]!;
+        for (let k = 0; k < 3; k++, i++) if (goes) for (let a = 0; a < 3; a++) { const q = 3 * shape.indices[i]! + a, v = 3 * x[3 * t + k]! + a; by[q] = way.by[v]!; turn[q] = m[v]! - n[v]!; }
       }
-      const at = Uint32Array.from([...of.keys()].filter((q) => of[q]! >= 0)), pick = (a: Float32Array): Float32Array => { const out = new Float32Array(3 * at.length); at.forEach((q, i) => { for (let k = 0; k < 3; k++) out[3 * i + k] = a[3 * of[q]! + k]!; }); return out; };
-      const shown = { picture: shape, at, from: pick(p), by: pick(way.by), was: pick(n), then: pick(m) };
-      return Comlink.transfer({ ...shown, mm2: way.mm2, furthestMm: way.furthestMm }, [shape.positions, shape.normals, shape.indices, shape.cut.positions, shape.cut.indices, ...(shape.colours ? [shape.colours] : []), ...(shape.uv ? [shape.uv] : []), at, shown.from, shown.by, shown.was, shown.then].map((a) => a.buffer as ArrayBuffer));
+      return Comlink.transfer({ picture: shape, by, turn, mm2: way.mm2, furthestMm: way.furthestMm, oneColour: oneColour(kindsOf(mesh, await paint())) }, [shape.positions, shape.normals, shape.indices, shape.cut.positions, shape.cut.indices, ...(shape.colours ? [shape.colours] : []), ...(shape.uv ? [shape.uv] : []), by, turn].map((a) => a.buffer as ArrayBuffer));
     },
     /** The step. It is called like the first part of a cut. */
     async evenOut(key: string, step: Step): Promise<{ part: PartData; movedMm: number }> {
