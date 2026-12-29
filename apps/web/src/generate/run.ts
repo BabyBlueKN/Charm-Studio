@@ -1,7 +1,7 @@
 /** The steps of a run (W-74): one after the other, watched, stopped and taken up again. Without the app around it, so that all of it can be tested. */
 import { generateDefaults } from '@charm-studio/defaults/generate';
-import { Fault, LimitReached, StillThere, Stopped, Unanswered, type Ask, type Cost, type Result, type Run, type Seen, type Service, type Step, type StepId, type StepState, type Work } from './types';
-import { dollars } from './money';
+import { Fault, LimitReached, noComputer, StillThere, Stopped, Unanswered, type Ask, type Cost, type Result, type Run, type Seen, type Service, type Step, type StepId, type StepState, type Work } from './types';
+import { dollars, mostOf, mostOfLine } from './money';
 import { SIDES, type Figure, type Side } from './wishes';
 
 export interface Changed { pictures: Partial<Record<Side, Uint8Array>>; wishes: boolean[]; unsure: string[] }
@@ -46,15 +46,26 @@ export function newRun(id: string, ask: Ask, service: Service, now: number): Run
   return { version: 1, id, madeAt: now, ask, state: 'stopped', steps, problem: null, atLimit: false, named: true, computerOn: false, spentUsd: null, since: null, spentAt: null, needs: null, earlier: null, held: {}, wishes: ask.wishes.map(() => null), seen: ask.wishes.map(() => null), unsure: [], costs: [], result: null, modelId: null, parts: null, endedAt: null };
 }
 export const paid = (run: Run): number => run.costs.reduce((n, c) => n + (c.usd ?? 0), 0);
-/** Whether a line cost money that nobody knows. */
-export const notKnown = (c: Cost): boolean => c.usd === null && !!(c.unknown || c.stillOn || c.atLeast);
+/** Whether a line cost money, and nobody knows how much at the most. */
+export const notKnown = (c: Cost): boolean => !!c.atLeast || (c.usd === null && !!(c.unknown || c.stillOn));
 /** What may still be spent. The computer that is on counts itself: a line that it already has does not count beside that. */
 export const left = (run: Run): number => run.ask.limitUsd - paid({ ...run, costs: run.costs.filter((c) => !(run.computerOn && c.stillOn && c.of && c.of === run.since)) });
-/** A sum of which a part is not known is at least the rest of it, and with nothing else not known. */
-const sum = (usd: number, unknown: boolean, atLeast: boolean): string => (unknown && !usd ? 'not known' : `${unknown || atLeast ? 'at least ' : ''}${dollars(usd)}`);
-export const inAll = (costs: Run['costs']): string => sum(costs.reduce((n, c) => n + (c.usd ?? 0), 0), costs.some(notKnown), costs.some((c) => c.stillOn || c.atLeast));
+/** Why no computer may be rented for this run, or null: going on gets what is left of the amount that was named, never the whole of it again. */
+export function usedUp(run: Run): string | null {
+  const unknown = run.costs.some((c) => notKnown(c) && !c.passed), limit = dollars(run.ask.limitUsd);
+  if (unknown) return `What an earlier computer cost is not known, so neither is what is left of your ${limit}. Name an amount to go on: it counts beside what is not known.`;
+  return left(run) < generateDefaults.limitUsd.step - 1e-9 ? `Your limit of ${limit} is used up.` : null;
+}
+/** A sum of which a part is not known is at least the rest of it, and with nothing else not known. One with a part that was counted at its most is at most that. */
+const sum = (usd: number, unknown: boolean, costs: Run['costs']): string => {
+  const more = unknown || costs.some((c) => c.stillOn || c.atLeast), most = costs.some((c) => c.atMost);
+  return unknown && !usd ? 'not known' : `${more && most ? 'about ' : more ? 'at least ' : most ? 'at most ' : ''}${dollars(usd)}`;
+};
+/** A line of the receipt in words. */
+export const lineCost = (c: Cost): string => (c.usd === null ? (notKnown(c) ? 'not known' : '') : `${c.stillOn || c.atLeast ? 'at least ' : c.atMost ? 'at most ' : ''}${dollars(c.usd)}`);
+export const inAll = (costs: Run['costs']): string => sum(costs.reduce((n, c) => n + (c.usd ?? 0), 0), costs.some(notKnown), costs);
 /** What was paid, and what the computer that is on has cost until now. */
-export const spentSoFar = (run: Run): string => sum(run.ask.limitUsd - left(run) + (run.computerOn ? run.spentUsd ?? 0 : 0), run.costs.some(notKnown) || (run.computerOn && run.spentUsd === null), run.costs.some((c) => c.atLeast));
+export const spentSoFar = (run: Run): string => sum(run.ask.limitUsd - left(run) + (run.computerOn ? run.spentUsd ?? 0 : 0), run.costs.some(notKnown) || (run.computerOn && run.spentUsd === null), run.costs.filter((c) => !(run.computerOn && c.stillOn && c.of === run.since)));
 export const isRun = (v: unknown): v is Run => { const r = v as Run | null; return !!r && r.version === 1 && typeof r.id === 'string' && !!r.ask && Array.isArray(r.steps) && Array.isArray(r.costs); };
 /** A run as it was stored while the page was closed: nobody works on it now. */
 export function reopened(run: Run): Run {
@@ -119,16 +130,14 @@ export class Runner {
     const { signal } = (this.stopping = new AbortController());
     // Without a model, a computer that was ended has to be there again.
     if (this.open('model') && this.run.steps.some((s) => s.id === 'end' && s.state !== 'waiting')) for (const id of ['computer', 'end'] as const) this.step(id, { state: 'waiting' });
-    this.set({ state: 'running', problem: null, atLimit: false, endedAt: null, ...(this.open('model') && { mustEnd: false }) });
+    this.set({ state: 'running', problem: null, atLimit: false, endedAt: null });
     let opened = false; // by this very call: then it is on the screen, and the page is closed
     try {
       if (service.cost && this.open('model')) {
-        // Going on gets what is left of the amount that was named, never the whole of it again.
-        const unknown = this.run.costs.some((c) => notKnown(c) && !c.passed), { limitUsd } = this.run.ask;
-        if (unknown || left(this.run) < generateDefaults.limitUsd.step) {
-          this.set({ state: 'failed', atLimit: true, endedAt: this.kit.now(), problem: unknown ? `What an earlier computer cost is not known, so neither is what is left of your ${dollars(limitUsd)}. Name an amount to go on: it counts beside what is not known.` : `Your limit of ${dollars(limitUsd)} is used up.` });
-          return this.run;
-        }
+        const problem = usedUp(this.run);
+        if (problem) { this.set({ state: 'failed', atLimit: true, endedAt: this.kit.now(), problem }); return this.run; }
+        // Only now it really goes on, with the computer that may still be there: refused, that one still has to go.
+        this.set({ mustEnd: false });
       }
       for (const { id } of this.run.steps) {
         if (!this.open(id)) continue;
@@ -231,7 +240,7 @@ export class Runner {
       gone = !cost?.stillOn;
     } catch { /* Not known to be gone. */ }
     this.spent(cost);
-    this.set({ computerOn: !gone, mustEnd: !gone, ...(gone && { spentUsd: null, since: null, spentAt: null, computerId: null, heardAt: null, held: {} }) });
+    this.set({ computerOn: !gone, mustEnd: !gone, ...(gone && { ...noComputer, held: {} }) });
     this.finish('end', gone ? 'done' : 'failed');
     await this.keep();
   }
@@ -330,32 +339,31 @@ export class Runner {
       await this.keep().catch(() => undefined);
     }
   }
-  /** There is none that had to go. */
-  async nothingToEnd(): Promise<void> { if (!this.working) { this.set({ mustEnd: false }); await this.keep(); } }
-  /** The person has looked: the computer that may have been running is not there any more. */
+  /** The person has looked: the computer that may have been running is not there any more. Nobody knows since when, so it counts with the most it can have cost. */
   async sawGone(): Promise<void> {
-    const service = this.kit.service(this.run.ask.service), { earlier, computerOn, since, spentAt, spentUsd } = this.run, startedAt = earlier ?? since, its = computerOn && startedAt === since;
-    // What it had cost when it was last heard of belongs on the receipt.
-    if (its && since && spentAt && !this.run.costs.some((c) => c.stillOn && (!c.of || c.of === since))) this.spent({ what: 'RunPod', of: since, seconds: Math.max(0, (spentAt - Date.parse(since)) / 1000), usd: spentUsd, ...(spentUsd === null && { unknown: true }), stillOn: true });
-    if (startedAt) await service?.forget?.(startedAt);
+    const startedAt = this.run.earlier ?? this.run.since;
+    if (startedAt) await this.kit.service(this.run.ask.service)?.forget?.(startedAt);
+    const { run } = this, now = this.kit.now(), its = run.computerOn && startedAt === run.since, most = its ? mostOf(run, now) : null;
     this.set({
       earlier: null,
-      costs: this.run.costs.map(({ stillOn, ...c }) => (stillOn && (!c.of || c.of === startedAt) ? { ...c, atLeast: true } : { ...c, ...(stillOn && { stillOn }) })),
+      costs: [...run.costs.flatMap((c) => (!c.stillOn || (c.of && c.of !== startedAt) ? [c] : its ? [] : [mostOfLine(c, now)])), ...(most ? [most] : [])],
       ...(its && {
-        computerOn: false, mustEnd: false, spentUsd: null, since: null, spentAt: null, computerId: null, heardAt: null, held: this.run.held['fileName'] ? { fileName: this.run.held['fileName'] } : {},
+        ...noComputer, mustEnd: false, held: run.held['fileName'] ? { fileName: run.held['fileName'] } : {},
         // While the run goes on it will have another one, which has to be ended too.
-        ...(!this.working && { steps: this.run.steps.map((s) => (s.id === 'end' ? { ...s, state: 'done' as const } : s)) }),
+        ...(!this.working && { steps: run.steps.map((s) => (s.id === 'end' ? { ...s, state: 'done' as const } : s)) }),
       }),
     });
     await this.keep();
   }
-  /** What is known of a computer that is on, for another run that will use it. One that may have a model of this run stays with it. */
+  /** Whether another run may have the computer that was rented for this one. One that may have a model of this run stays with it. */
+  get mayGive(): boolean { return !this.working && !this.run.held['job'] && !this.run.costs.some((c) => c.stillOn); }
+  /** What is known of a computer that is on, for another run that will use it: its record names that one already. One that has to go still has to until that run really goes on. */
   async handOver(): Promise<Partial<Run> | null> {
-    const { computerOn, since, spentUsd, spentAt, computerId, heardAt, earlier, mustEnd, held, costs, steps } = this.run;
-    if (this.working || held['job'] || costs.some((c) => c.stillOn) || (!computerOn && !earlier && !mustEnd)) return null;
-    this.set({ computerOn: false, mustEnd: false, since: null, spentUsd: null, spentAt: null, computerId: null, heardAt: null, earlier: null, steps: steps.map((s) => (s.id === 'end' && s.state === 'failed' ? { ...s, state: 'waiting' as const } : s)) });
+    const { computerOn, since, spentUsd, spentAt, computerId, heardAt, connected = null, pricePerHour = null, stopAt = null, earlier, mustEnd, steps } = this.run;
+    if (!this.mayGive || (!computerOn && !earlier && !mustEnd)) return null;
+    this.set({ ...noComputer, mustEnd: false, earlier: null, steps: steps.map((s) => (s.id === 'end' && s.state === 'failed' ? { ...s, state: 'waiting' as const } : s)) });
     await this.keep();
-    return { ...(computerOn && { computerOn, since, spentUsd, spentAt, computerId, heardAt }), ...(earlier && { earlier }) };
+    return { ...(computerOn && { computerOn, since, spentUsd, spentAt, computerId, heardAt, connected, pricePerHour, stopAt }), ...(earlier && { earlier }), ...(mustEnd && { mustEnd }) };
   }
   takeOver(computer: Partial<Run>): void { if (!this.working && !this.run.computerOn) this.set(computer); }
   /** A computer that was connected after the run had stopped, and removed again: it was asked for by this run. */

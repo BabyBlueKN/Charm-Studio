@@ -28,7 +28,7 @@ export interface Ask {
   limitUsd: number;
 }
 /** A line of the receipt: measured, never estimated. `usd` null: no money, or a price that nobody told. */
-export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean; /** It was gone some time after this, nobody knows when. */ atLeast?: boolean; /** It cost money, and nobody knows how much. */ unknown?: boolean; /** The person has named a new amount since, on top of what is not known. */ passed?: boolean; /** When the computer was started that this is for. */ of?: string }
+export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean; /** It was gone some time after this, nobody knows when. Only in runs of before: now the most is counted. */ atLeast?: boolean; /** It is gone, nobody knows since when: this is the most it can have cost. */ atMost?: boolean; /** It cost money, and nobody knows how much. */ unknown?: boolean; /** The person has named a new amount since, on top of what is not known. */ passed?: boolean; /** When the computer was started that this is for, and when RunPod stops it at the latest. */ of?: string; stopAt?: string }
 export interface Result { tallMm: number; size: [number, number, number]; triangles: number; closed: boolean; done: string[]; left: string | null; /** The width or depth that was asked for would have made it taller than the app takes. */ capped?: boolean }
 export interface Run {
   version: 1;
@@ -50,12 +50,16 @@ export interface Run {
   /** Its own name, and when it last answered. Missing in runs of before. */
   computerId?: string | null;
   heardAt?: number | null;
+  /** False while it is not known whether it was created at all. Its price, and when RunPod stops it at the latest. */
+  connected?: boolean | null;
+  pricePerHour?: number | null;
+  stopAt?: string | null;
   /** A computer has to go that is not known to be gone: the app goes on trying. */
   mustEnd?: boolean;
   /** The person has named an amount that no computer was told yet. Only that may move its limit later. */
   named?: boolean;
-  /** The service has to have a computer started first; what to ask for. */
-  needs: 'computer' | 'earlier' | null;
+  /** The service has to have a computer started first; what to ask for. `other`: one is on for another run, and only one is rented at a time. */
+  needs: 'computer' | 'earlier' | 'other' | null;
   /** When a computer was started that does not answer and is not known to be gone: it may still be running and cost money. */
   earlier: string | null;
   /** What the service wants to find again when the run is taken up. */
@@ -76,6 +80,9 @@ export interface Run {
   endedAt: number | null;
 }
 
+/** What a run knows of a computer when it has none. */
+export const noComputer = { computerOn: false, spentUsd: null, since: null, spentAt: null, computerId: null, heardAt: null, connected: null, pricePerHour: null, stopAt: null } as const;
+
 /** What a service gets to work with. */
 export interface Work {
   readonly run: Run;
@@ -84,7 +91,7 @@ export interface Work {
   readonly limitUsd: number;
   picture(side: Side): Promise<{ data: Uint8Array; type: string } | null>;
   /** Changes what is known of the run, and stores it. */
-  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'computerId' | 'heardAt' | 'named' | 'needs' | 'earlier' | 'costs'>>): Promise<void>;
+  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'computerId' | 'heardAt' | 'connected' | 'pricePerHour' | 'stopAt' | 'named' | 'needs' | 'earlier' | 'costs'>>): Promise<void>;
   say(note: string): void;
   /** Ends at once when the run is stopped. */
   pause(seconds: number): Promise<void>;

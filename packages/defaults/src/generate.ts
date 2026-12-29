@@ -5,9 +5,10 @@
  * 12 minutes until a new computer is ready and about 5 for the model; the whole test with 22 minutes cost 0.21 dollars. An estimate, never a receipt.
  * `limitUsd`: the most a run may cost. `reserveSeconds`: so long before the limit the computer is removed, as that takes a moment too.
  * `staleMinutes`: a computer that was started longer ago and does not answer is one of before. `silentMinutes`: one that worked and says nothing for so long is given up.
- * `idleMinutes`: after so long without work the computer removes itself (CHARM_IDLE_MINUTES in workers/image-to-3d).
+ * `idleMinutes`: after so long without work the computer removes itself (CHARM_IDLE_MINUTES in workers/image-to-3d), counted from when its models are loaded.
+ * `loadMinutes`: so long it may take until then at most, from its start; `modelMinutes`: and never so long that no model with its removal fits into the amount any more (tools/image-to-3d.mjs has the same two).
  * `pollSeconds.missing`: so often the app looks again where it has no server of its own to ask.
- * `lateMinutes`: a computer that was started so long after a run had stopped was not asked for by it. `lookHours`: so long after that the app looks for one without its page.
+ * `lookHours`: so long after a run has stopped the app looks for one without its page.
  * `described`: the most parts and pieces of text that a look at the pictures gives back, and how long each may be.
  * `wishStepMinutes`: the longest one picture may take to be changed. `pictureSide`: larger pictures are made smaller, the worker takes 4096 points.
  */
@@ -19,7 +20,8 @@ export const generateDefaults = {
   staleMinutes: 45,
   silentMinutes: 5,
   idleMinutes: 20,
-  lateMinutes: 60,
+  loadMinutes: 45,
+  modelMinutes: 7,
   lookHours: 24,
   pollSeconds: { computer: 10, model: 3, wishes: 2, missing: 60 },
   wishStepMinutes: 6,

@@ -337,6 +337,49 @@ class Gateway(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual((tries, exits), ([1], []))
 
+    def test_the_idle_minutes_begin_when_the_models_are_loaded(self):
+        tries = []
+        state, exits = self.watcher(lambda: tries.append(1) or True, load_seconds=60)
+        # Far more than the idle time goes by while the weights are loading.
+        state.idle_seconds, state.last_seen = 0.2, time.monotonic() - 10
+        time.sleep(0.1)
+        self.assertEqual(tries, [])
+        state.loaded()
+        time.sleep(0.05)
+        self.assertEqual(tries, [])
+        for _ in range(500):
+            if tries:
+                break
+            time.sleep(0.01)
+        self.assertEqual((tries, exits), ([1], []))
+
+    def test_models_that_do_not_load_in_time_remove_the_pod(self):
+        tries = []
+        self.watcher(lambda: tries.append(1) or True, load_seconds=0.05)
+        for _ in range(500):
+            if tries:
+                break
+            time.sleep(0.01)
+        self.assertEqual(tries, [1])
+
+    def test_the_loading_ends_also_when_it_fails_and_its_limit_comes_from_the_rental(self):
+        class Broken(StandIn):
+            def load(self):
+                raise RuntimeError("no room")
+
+        state, _ = self.watcher(lambda: True, load_seconds=60)
+        server.load_ahead(Broken(), state)
+        self.assertIsNone(state.ready_by)
+        for by, least, most in (("2020-01-01T00:00:00.000Z", 0, 0), (None, 45 * 60, 45 * 60),
+                                (time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + 600)), 590, 601)):
+            os.environ.pop("CHARM_READY_BY", None)
+            if by:
+                os.environ["CHARM_READY_BY"] = by
+            try:
+                self.assertTrue(least <= server.load_seconds() <= most)
+            finally:
+                os.environ.pop("CHARM_READY_BY", None)
+
     def test_idle_pod_removes_itself_but_not_while_busy(self):
         self.state.idle_seconds = 0.01
         self.state.last_seen = time.monotonic() - 1

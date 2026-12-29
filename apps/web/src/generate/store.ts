@@ -75,49 +75,58 @@ export const usingRun = (runs: readonly Run[]): Run | undefined => runs.find((r)
 type Gone = { gone: boolean; computer: Omit<Found, 'state' | 'told'> | null };
 /** Without its model yet, by a service that rents a computer: one may still be connected for it. */
 export const mayGetOne = (r: Run): boolean => r.state !== 'running' && !!serviceOf(r.ask.service)?.look && !r.modelId && r.steps.some((s) => s.id === 'model' && s.state !== 'done');
-/** The run a computer belongs to: the one that knows it, else the last one when it has no model yet and the computer was started for it, as far as the time tells. */
-export const runOf = (c: Pick<Found, 'startedAt'>, runs: readonly Run[]): Run | undefined => {
-  const last = runs.find((r) => serviceOf(r.ask.service)?.look);
-  const at = Date.parse(c.startedAt), its = !!last && mayGetOne(last) && at >= last.madeAt && at <= (last.endedAt ?? last.madeAt) + generateDefaults.lateMinutes * 60_000;
-  return runs.find((r) => r.computerOn && r.since === c.startedAt) ?? (its ? last : undefined);
-};
+/** The run a computer was rented for, which its record names. One without a number is only shown, unless a run of before knows it already. */
+export const runOf = (c: Pick<Found, 'startedAt' | 'run'>, runs: readonly Run[]): Run | undefined => runs.find((r) => (c.run ? r.id === c.run : r.computerOn && r.since === c.startedAt));
 let pages = 0, looking = false, next: ReturnType<typeof setTimeout> | undefined, told: string | null = null, said: string | null = null;
 export function lookForComputer(): void {
   clearTimeout(next);
   void look().then((seconds) => { if (seconds) { clearTimeout(next); next = setTimeout(lookForComputer, 1000 * seconds); } });
 }
 /**
- * Has a computer removed that should be gone already and is not known to be: nobody could be asked then, or it could not be done. Only one that was
- * there when the run ended: a later one is only shown. Whether there was anything to do.
+ * Has a computer removed that should be gone already and is not known to be: nobody could be asked then, or it could not be done. Each run asks only
+ * for its own. Whether there was anything to do.
  */
-async function endWhatIsDue(on: Found | null): Promise<boolean> {
-  const { ending } = useComputer.getState(), due = useRuns.getState().runs.filter((r) => r.mustEnd);
+async function endOfRuns(): Promise<boolean> {
+  const due = useRuns.getState().runs.filter((r) => r.mustEnd && r.state !== 'running');
   // Each of them: one that never answers must not keep the others on.
-  for (const run of due) {
-    const its = run.computerOn || !on || Date.parse(on.startedAt) <= (run.endedAt ?? Infinity);
-    await meanwhile(() => (its ? runnerOf(run).endComputer() : runnerOf(run).nothingToEnd()), true);
-  }
-  if (!ending) return due.length > 0;
+  for (const run of due) await meanwhile(() => runnerOf(run).endComputer(), true);
+  return due.length > 0;
+}
+async function endWhatIsDue(on: Found | null): Promise<boolean> {
+  const { ending } = useComputer.getState(), due = await endOfRuns();
+  if (!ending) return due;
   const { gone } = on?.startedAt === ending ? await askHelper<Gone>('remove', { id: on.id, startedAt: ending }) : { gone: true };
   if (gone) useComputer.setState({ ending: null });
   return true;
+}
+/** What was rented for a run of before on this device, and is not used there, is used by this run and paid on its receipt. The record has to name this one first: without that it could neither use nor end it. */
+async function giveTo(id: string): Promise<void> {
+  const others = useRuns.getState().runs.filter((r) => r.id !== id && serviceOf(r.ask.service)?.look && runnerOf(r).mayGive);
+  if (!others.length || !(await askHelper('give', { from: others.map((r) => r.id), to: id }).then(() => true, () => false))) return;
+  for (const r of others) { const c = await runnerOf(r).handOver(); if (c) runners.get(id)?.takeOver(c); }
 }
 /** In how many seconds to look again; 0: not any more. */
 async function look(): Promise<number> {
   const { computer: soon, missing } = generateDefaults.pollSeconds;
   const { runs, elsewhere } = useRuns.getState(), wanted = pages > 0 || !!useComputer.getState().ending || runs.some((r) => r.computerOn || r.mustEnd || !!r.earlier || (mayGetOne(r) && Date.now() - (r.endedAt ?? r.madeAt) < generateDefaults.lookHours * 3_600_000));
   if (!wanted || looking) return wanted ? soon : 0;
-  if (elsewhere || usingRun(runs) || useComputer.getState().removing) return soon;
+  const using = usingRun(runs);
+  // One that came for a run of before while this one waits: it takes that over, or has it removed when it has to go.
+  if (using?.needs === 'other' && !elsewhere) {
+    looking = true;
+    try { await endOfRuns(); await giveTo(using.id); } finally { looking = false; }
+  }
+  if (elsewhere || using || useComputer.getState().removing) return soon;
   looking = true;
   try {
-    let on = await askOn(null);
+    let on = await askOn(null, null);
     // Without a run that asked for it nobody has named a limit.
     const run = on ? runOf(on, runs) : undefined, limit = run ? left(run) : null, key = `${on?.startedAt} ${limit}`;
-    if (on?.state === 'on' && limit !== null && limit > 0 && told !== key) { on = await askOn(limit); if (on?.told) told = key; }
+    if (on?.state === 'on' && limit !== null && limit > 0 && told !== key) { on = await askOn(run!.id, limit); if (on?.told) told = key; }
     // A run that has begun meanwhile looks after it.
     if (usingRun(useRuns.getState().runs) || useComputer.getState().removing) return soon;
     useComputer.setState({ on, unknown: false });
-    if (await endWhatIsDue(on)) { if (on) on = await askOn(null); if (!usingRun(useRuns.getState().runs)) useComputer.setState({ on }); }
+    if (await endWhatIsDue(on)) { if (on) on = await askOn(null, null); if (!usingRun(useRuns.getState().runs)) useComputer.setState({ on }); }
     if (!on) told = said = null;
     else {
       if (on.state === 'on' && limit !== null && on.pricePerHour !== null && secondsLeft(on, limit, Date.now()) <= 0) await removeComputer();
@@ -144,10 +153,10 @@ export async function removeComputer(): Promise<void> {
   try {
     const { on } = useComputer.getState(), { runs } = useRuns.getState(), run = on ? runOf(on, runs) : runs.find((r) => r.computerOn);
     if (run?.computerOn) await meanwhile(() => runnerOf(run).endComputer());
-    else await meanwhile(async () => {
+    else if (on) await meanwhile(async () => {
       // Until it is confirmed the app goes on trying, whatever becomes of this one try.
-      if (on) useComputer.setState({ ending: on.startedAt });
-      const { gone, computer: c } = await askHelper<Gone>('remove', on ? { id: on.id, startedAt: on.startedAt } : {});
+      useComputer.setState({ ending: on.startedAt });
+      const { gone, computer: c } = await askHelper<Gone>('remove', { id: on.id, startedAt: on.startedAt });
       if (!gone) return toast('The graphics computer is not known to be gone. The app goes on trying to remove it. You can also look in RunPod under Pods.', 'warning', 20_000);
       useComputer.setState({ ending: null });
       if (!c) return;
@@ -255,8 +264,7 @@ export async function goOn(id: string, how: { without?: StepId; limitUsd?: numbe
       const runner = runnerOf(run), now = useRuns.getState().runs;
       if (busyRun(now)) return;
       if (how.limitUsd !== undefined) runner.allow(how.limitUsd);
-      // One that a run before had found is used by this one, and paid on its receipt.
-      if (mayGetOne(runner.now)) for (const r of now) if (r.id !== id) { const c = await runnerOf(r).handOver(); if (c) runner.takeOver(c); }
+      if (mayGetOne(runner.now)) await giveTo(id);
       if (runner.now.state === 'ready' || runner.now.steps.every((s) => s.id === 'form' || s.id === 'end' || AFTER.includes(s.id) || s.state === 'done' || s.state === 'skipped')) asked = id;
       tell(await (how.without ? runner.skip(how.without) : runner.go()));
     });
@@ -265,9 +273,9 @@ export async function goOn(id: string, how: { without?: StepId; limitUsd?: numbe
 export const stopRun = (id: string): void => runners.get(id)?.stop();
 /** The person has looked in RunPod. Also while a run waits for just that. */
 export async function computerIsGone(id: string | null, startedAt: string): Promise<void> {
-  const run = useRuns.getState().runs.find((r) => r.id === id);
+  const { runs } = useRuns.getState(), run = runs.find((r) => r.id === id && (r.earlier || r.computerOn)) ?? runs.find((r) => r.computerOn && r.since === startedAt);
   try {
-    if (run && (run.earlier || run.computerOn)) await runnerOf(run).sawGone();
+    if (run) await runnerOf(run).sawGone();
     else await askHelper('forget', { startedAt });
   } catch (e) { toast(e instanceof Fault ? e.message : 'This could not be done.', 'warning', 8000); }
   lookForComputer();

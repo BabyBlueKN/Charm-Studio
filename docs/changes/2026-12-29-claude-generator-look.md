@@ -12,6 +12,10 @@
 - The box of a computer that is on stays while a model from a file is made. A cost that is not known says "not known", never $0.00.
 - Each rental has a record of its own on this PC before the computer is created (`tools/image-to-3d.mjs rent`, `connect`, `rentals`, `forget`), so a lost answer is found again and removing one computer never touches another. No key and no address is printed.
 - The computer's own limit only moves earlier, unless a new amount was named. An open page no longer keeps an idle computer on. A computer that only stopped costs nothing: it is rented without a volume.
+- A computer that is gone since nobody knows when, also one that never answered, counts on the receipt with the most it can have cost, and only the rest of the amount is asked for again.
+- Only the model that a computer was rented for uses and removes it. A phone and a PC no longer take each other's computer; the page says when one is on for another model.
+- The computer removes itself after 20 minutes without work counted from when it is ready, not while it is still loading. Loading has a limit of its own that leaves time for a model within the amount.
+- When RunPod names a higher price at the start, the tool prints the earlier stop that the computer has to get.
 - After a stop because of the pictures the main button is "Go on with these pictures"; the warning stays under "Not sure about". A part that a wish took away is "Left out, as you wished". A model is finished also when nobody could look at it at the end.
 
 ## Test results
@@ -21,4 +25,5 @@
 - New unit tests in `apps/web/src/generate` (`parts`, `run`, `server`): good and bad pictures, a left side that may be the right one, answers in a wrong form, nothing rented before the check, going on all the same, no allowance, a silent server, parts looked for with and without wishes. All tests of the folder passed.
 - Every way a run can end with a computer on: stopped while the pictures are checked and while it waits, connected at that moment or later, started before the button, pictures that are no good, limit reached, no price, removal refused, page closed and opened again, no answer, a second run after the first (`run.test.ts`, `store.test.ts`, `server.test.ts`, and in the browser).
 - The review of the money: a computer connected while another is removed, a resumed run with 0.30 of 0.50 dollars spent, a stop while nobody answers, a run from a file beside a computer that is on, a second window with a larger allowance, output without key and address, a lost answer to the creation (`run`, `store`, `server`, `tools/image-to-3d.test.ts`, `workers/image-to-3d/test_server.py`). Each of these fails with the code before.
+- The second review of the money: a computer that never answered, one that fell silent and ran on to its limit, a phone beside a PC, a run that is refused while a computer still has to go, a record that cannot be read while a run waits, a higher price at the start, weights that load slowly or never (the same files).
 - The browser test `generate` now begins with a picture of the wrong side. ChatGPT is played in all tests: no real picture has been checked this way, and no real model has been made with the page.

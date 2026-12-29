@@ -1,8 +1,8 @@
 /**
  * Stands in for the graphics computer of workers/image-to-3d (W-74): it answers like server.py, costs nothing and gives back a stored model.
  * For the tests, and to look at "Make a 3D model from pictures" without renting anything:
- *   node tools/fixtures/image-to-3d-stand-in.mjs <model.glb> <settings.json>
- * writes the address into the settings file; start the app with CHARM_I23D_SETTINGS set to that file.
+ *   node tools/fixtures/image-to-3d-stand-in.mjs <model.glb> <settings.json> [run]
+ * writes the address into the settings file. `run`: the number behind --for in the request of the app, as only that run uses it. Start the app with CHARM_I23D_SETTINGS set to that file.
  */
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -38,7 +38,7 @@ export async function standIn({ model, loadMs = 0, workMs = 0, fail = '', old = 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [model, file] = process.argv.slice(2), { settings } = await standIn({ model: readFileSync(model), loadMs: 20_000, workMs: 20_000 });
-  writeFileSync(file, JSON.stringify(settings), { mode: 0o600 });
+  const [model, file, run] = process.argv.slice(2), { settings } = await standIn({ model: readFileSync(model), loadMs: 20_000, workMs: 20_000 });
+  writeFileSync(file, JSON.stringify({ ...settings, run }), { mode: 0o600 });
   console.log(`Stands in at ${settings.url}. Start the app with CHARM_I23D_SETTINGS=${file}`);
 }

@@ -21,16 +21,18 @@ vi.mock('@charm-studio/persistence', () => ({ RunLibrary: class {
 } }));
 
 const ask: Ask = { name: 'Bear', service: 'own-computer', pictures: [{ side: 'front', type: 'image/png' }], fileName: null, measure: 'height', sizeMm: 100, upTo: 1, wishes: [], changePictures: false, describe: true, split: false, limitUsd: 0.5 };
-let box: { startedAt: number; until: number | null; silent: boolean } | null, asked: string[], trouble: string | null;
-const start = (): void => { box = { startedAt: Date.now(), until: null, silent: false }; };
-const facts = () => ({ gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.startedAt).toISOString(), spentUsd: ((Date.now() - box!.startedAt) / 3_600_000) * 0.6 });
+let box: { startedAt: number; until: number | null; silent: boolean; run: string | null } | null, asked: string[], trouble: string | null;
+/** Rented for the last run, as its request names that. */
+const start = (run: string | null = [...kept.keys()].at(-1) ?? null): void => { box = { startedAt: Date.now(), until: null, silent: false, run }; };
+const facts = () => ({ run: box!.run, gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.startedAt).toISOString(), spentUsd: ((Date.now() - box!.startedAt) / 3_600_000) * 0.6 });
 const answers: Record<string, (d: Record<string, unknown>) => unknown> = {
-  on: ({ limitUsd }) => { const on = !!box && !box.silent; if (on && limitUsd) box!.until = Number(limitUsd); return { computer: box && { ...facts(), state: on ? 'on' : 'away', told: on && !!limitUsd } }; },
-  status: () => ({ computer: box && { ...facts(), state: 'loading' } }),
+  on: ({ limitUsd, run }) => { const its = !!box && (!run || box.run === run), on = its && !box!.silent, tell = on && !!run && !!limitUsd; if (tell) box!.until = Number(limitUsd); return { computer: its ? { ...facts(), state: on ? 'on' : 'away', told: tell } : null }; },
+  status: ({ run }) => { const c = box && { ...facts(), state: box.silent ? 'away' : 'loading' }, its = !run || box?.run === run; return { computer: its ? c : null, other: its ? null : c }; },
+  give: ({ from, to }) => { if (box?.run && (from as string[]).includes(box.run)) box.run = String(to); return {}; },
   limit: ({ limitUsd }) => { box!.until = Number(limitUsd); return {}; },
   figure: () => ({}), forget: () => { box = null; return {}; },
   drawn: () => ({ state: 'done', figure: { about: 'A bear.', parts: [], hidden: [], trouble } }),
-  remove: () => { const c = box && facts(); box = null; return { gone: true, computer: c }; },
+  remove: ({ run }) => { if (run && box?.run !== run) return { gone: true, computer: null }; const c = box && facts(); box = null; return { gone: true, computer: c }; },
 };
 const load = () => import('./store');
 const pass = (seconds: number) => vi.advanceTimersByTimeAsync(1000 * seconds);
@@ -106,7 +108,7 @@ it('removes one that comes late when the limit of its run is reached', async () 
   expect(asked.filter((a) => a === 'remove')).toHaveLength(2); // at the stop, and now
 });
 
-it('shows one that was started before the button, without a limit that nobody named, and the run then uses it', async () => {
+it('only shows one that was rented for no run or for one of another device: no run uses it, tells it a limit or removes it', async () => {
   const store = await load();
   start();
   page.open = 'generate';
@@ -114,7 +116,28 @@ it('shows one that was started before the button, without a limit that nobody na
   await pass(1);
   expect(store.useComputer.getState().on).toMatchObject({ state: 'on' });
   expect(box!.until).toBeNull();
+  expect(await shown()).toContain('It was not started for a model on this list');
+  void store.makeModel(ask, {});
+  await pass(60);
+  expect(store.useRuns.getState().runs[0]).toMatchObject({ needs: 'other', computerOn: false });
+  expect(await shown()).toContain('A graphics computer is on for another model');
+  store.stopRun(store.useRuns.getState().runs[0]!.id);
+  await pass(3600);
+  expect(box).toMatchObject({ until: null });
+  expect(store.useComputer.getState().on).toMatchObject({ state: 'on' });
+  // Only the person has it removed.
+  await store.removeComputer();
+  expect(box).toBeNull();
+  close();
+});
+
+it('goes over from a run whose pictures were no good to the next one, and nothing goes on warning of it', async () => {
+  const store = await load();
+  page.open = 'generate';
+  const close = store.pageOpen();
+  await pass(1);
   trouble = 'The picture of the front shows more than one figure.';
+  helper.ask = ((before) => async (a, d) => { if (a === 'figure') start(); return before(a, d); })(helper.ask);
   void store.makeModel(ask, {});
   await pass(20);
   const [first] = store.useRuns.getState().runs;
@@ -122,8 +145,10 @@ it('shows one that was started before the button, without a limit that nobody na
   expect(box!.until).toBe(0.5);
   // Other pictures: the new run takes the computer over, and nothing goes on warning of it.
   trouble = null;
+  helper.ask = async (a, d) => { asked.push(a); return answers[a]!(d); };
   void store.makeModel(ask, {});
   await pass(20);
+  expect(box!.run).toBe(store.useRuns.getState().runs[0]!.id);
   expect(store.useRuns.getState().runs.map((r) => [r.state, r.computerOn, r.earlier])).toEqual([['running', true, null], ['failed', false, null]]);
   store.stopRun(store.useRuns.getState().runs[0]!.id);
   await pass(1);
@@ -146,7 +171,7 @@ it('finds one that is on when the app is opened again, whatever the run knew of 
 it('does not give a new computer the rest of an old run', async () => {
   const run: Run = { ...newRun('gen-1', { ...ask, limitUsd: 0.25 }, serviceOf('own-computer')!, Date.now() - 20 * 3_600_000), state: 'failed', endedAt: Date.now() - 19 * 3_600_000 };
   kept.set(run.id, run);
-  start();
+  start(null);
   const store = await load();
   await store.loadRuns();
   await pass(3600);
@@ -198,9 +223,9 @@ it('goes on trying to remove a computer when the helper was away at the stop, sa
   const close = store.pageOpen();
   // Nobody answers. It is stopped while the pictures are looked at, and one had been started for it.
   helper.ask = async () => { throw new Unanswered('silent'); };
-  start();
   void store.makeModel(ask, {});
   await pass(3);
+  start();
   store.stopRun(store.useRuns.getState().runs[0]!.id);
   await pass(30);
   expect(store.useRuns.getState().runs[0]).toMatchObject({ state: 'stopped', mustEnd: true });
@@ -222,16 +247,16 @@ it('goes on trying to remove a computer when the helper was away at the stop, sa
   close();
 });
 
-it('goes on trying after the app was opened anew, but leaves one that came after the stop to the person', async () => {
+it('goes on trying after the app was opened anew, but leaves one that is not its own to the person', async () => {
   const at = Date.now(), run: Run = { ...newRun('gen-1', ask, serviceOf('own-computer')!, at - 120_000), state: 'stopped', endedAt: at - 60_000, mustEnd: true };
   kept.set(run.id, run);
-  box = { startedAt: at - 90_000, until: null, silent: false };
+  box = { startedAt: at - 90_000, until: null, silent: false, run: 'gen-1' };
   await (await load()).loadRuns();
   await pass(5);
   expect(box).toBeNull();
   vi.resetModules();
   kept.set(run.id, run);
-  start();
+  start('gen-9');
   const store = await load();
   await store.loadRuns();
   await pass(30);
@@ -244,7 +269,7 @@ it('one that never answers does not keep another one on that has to go', async (
   const at = Date.now(), silent: Run = { ...newRun('gen-1', ask, serviceOf('own-computer')!, at - 7_200_000), state: 'stopped', endedAt: at - 7_000_000, mustEnd: true, computerOn: true, since: new Date(at - 7_100_000).toISOString() };
   const other: Run = { ...newRun('gen-2', ask, serviceOf('own-computer')!, at - 100_000), state: 'stopped', endedAt: at - 60_000, mustEnd: true };
   kept.set(silent.id, silent); kept.set(other.id, other);
-  box = { startedAt: at - 90_000, until: null, silent: false };
+  box = { startedAt: at - 90_000, until: null, silent: false, run: 'gen-2' };
   const before = helper.ask;
   helper.ask = async (a, d) => (a === 'remove' && d['startedAt'] === silent.since ? { gone: false, computer: { ...facts(), startedAt: silent.since } } : before(a, d));
   const store = await load();
@@ -287,7 +312,7 @@ it('shows a computer that is on also while a model from a file is made, and can 
   await pass(1);
   expect(box).toBeNull();
   expect(await shown()).not.toContain('generate-computer-on');
-  start();
+  start(null);
   await pass(15);
   expect(await shown()).toContain('A graphics computer is on and costs money');
   done();
@@ -299,8 +324,9 @@ it('names the computer that a run works with on every other face of the page, an
   page.open = 'generate';
   await store.loadRuns();
   const close = store.pageOpen();
-  start();
   void store.makeModel({ ...ask, describe: false }, {});
+  await pass(5);
+  start();
   await pass(15);
   // The run itself says what it has cost.
   expect(await shown()).toMatch(/\$0\.01 of at most \$0\.50/);
@@ -328,4 +354,46 @@ it('changes no run while another window works on one', async () => {
     expect(kept.get('gen-2')).toMatchObject({ computerOn: false, ask: { limitUsd: 0.5 } });
     expect(store.useRuns.getState().elsewhere).toBe(true);
   } finally { free(); await pass(1); vi.unstubAllGlobals(); }
+});
+
+it('leaves the computer alone that another device started for its own run, whatever this one had stopped before', async () => {
+  const { store } = await stopped();
+  await pass(300);
+  start('the run of the PC');
+  // The PC names two dollars; its model may take longer than the half dollar of here lasts.
+  box!.until = 2;
+  await pass(90 * 60);
+  expect(box).toMatchObject({ until: 2 });
+  expect(asked.filter((a) => a === 'remove')).toHaveLength(1); // at the stop, for its own
+  expect(store.useRuns.getState().runs[0]!.costs.filter((c) => c.what === 'RunPod')).toEqual([]);
+  // It is shown here all the same.
+  expect(store.useComputer.getState().on).toMatchObject({ state: 'on', run: 'the run of the PC' });
+});
+
+it('one that comes for the run before while the next one waits is used by that one', async () => {
+  const { store, id } = await stopped();
+  void store.makeModel(ask, {});
+  await pass(30);
+  const next = store.useRuns.getState().runs[0]!;
+  expect(next).toMatchObject({ needs: 'computer' });
+  start(id);
+  await pass(40);
+  expect(box).toMatchObject({ run: next.id, until: 0.5 });
+  expect(store.useRuns.getState().runs[0]).toMatchObject({ needs: null, computerOn: true });
+  store.stopRun(next.id);
+  await pass(1);
+  expect(box).toBeNull();
+});
+
+it('one that has to go still has to when the next run is refused for its amount', async () => {
+  const at = Date.now(), first: Run = { ...newRun('gen-1', ask, serviceOf('own-computer')!, at - 120_000), state: 'stopped', endedAt: at - 60_000, mustEnd: true };
+  const second: Run = { ...newRun('gen-2', ask, serviceOf('own-computer')!, at - 100_000), state: 'stopped', endedAt: at - 90_000, costs: [{ what: 'RunPod', seconds: 9, usd: null, unknown: true }] };
+  const store = await load();
+  await store.loadRuns();
+  store.useRuns.setState({ runs: [second, first] });
+  start('gen-1');
+  await store.goOn('gen-2');
+  await pass(30);
+  expect(box).toBeNull();
+  expect(store.useRuns.getState().runs.map((r) => !!r.mustEnd)).toEqual([false, false]);
 });

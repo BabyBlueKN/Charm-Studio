@@ -41,10 +41,10 @@ afterAll(() => {
 });
 const rent = async (o: Partial<Parameters<typeof standIn>[0]> = {}, change: object = {}): Promise<StandIn> => {
   computer = await standIn({ model: box, ...o });
-  writeFileSync(settings, JSON.stringify({ ...computer.settings, ...change }));
+  writeFileSync(settings, JSON.stringify({ ...computer.settings, run: 'gen_a', ...change }));
   return computer;
 };
-const send = (action: string, data: object = {}, auth = secret): Promise<Response> => fetch(url, { method: 'POST', body: JSON.stringify({ action, ...data }), headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' } });
+const send = (action: string, data: object = {}, auth = secret): Promise<Response> => fetch(url, { method: 'POST', body: JSON.stringify({ action, run: 'gen_a', ...data }), headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' } });
 const ask = async (action: string, data: object = {}) => { const r = await send(action, data); return { code: r.status, ...(await r.json()) }; };
 
 it('takes the pictures to a model and has the computer removed, without telling the page its address', async () => {
@@ -86,10 +86,49 @@ it('says that the computer is gone only after RunPod said so', async () => {
   expect(existsSync(settings)).toBe(false);
 });
 
+it('lets only the run that rented a computer use it, tell it a limit and remove it', async () => {
+  const c = await rent(), other = { run: 'gen_b' }, { computer: own } = await ask('status');
+  expect(own).toMatchObject({ run: 'gen_a', state: 'ready' });
+  // Another run is told that there is one, and nothing more.
+  expect(await ask('status', other)).toMatchObject({ computer: null, other: { run: 'gen_a', state: 'ready' } });
+  expect(await ask('on', { ...other, limitUsd: 0.1 })).toMatchObject({ computer: null });
+  for (const by of [other, { ...other, id: own.id }]) {
+    expect((await ask('limit', { ...by, limitUsd: 0.1 })).code).toBe(409);
+    expect((await ask('start', { ...by, pictures: { front } })).code).toBe(409);
+    expect(await ask('remove', by)).toMatchObject({ gone: true, computer: null });
+  }
+  // Nobody's page may show it, but not tell it a limit; nothing said removes nothing.
+  expect(await ask('on', { run: undefined, limitUsd: 0.1 })).toMatchObject({ computer: { state: 'on', told: false } });
+  expect(await ask('remove', { run: undefined })).toMatchObject({ computer: null });
+  expect(c.how).toMatchObject({ gone: false, until: null });
+  // Given on by the device that has both runs.
+  await ask('give', { from: ['gen_z'], to: 'gen_b' });
+  expect(await ask('status', other)).toMatchObject({ computer: null });
+  await ask('give', { from: ['gen_z', 'gen_a'], to: 'gen_b' });
+  expect(await ask('status')).toMatchObject({ computer: null });
+  expect(await ask('remove', other)).toMatchObject({ gone: true, computer: { run: 'gen_b' } });
+  expect(c.how.gone).toBe(true);
+});
+
+it('gives one without a number to no run, unless that knows it by name, and the person can remove it', async () => {
+  const c = await rent({}, { run: undefined });
+  expect(await ask('status')).toMatchObject({ computer: null, other: { run: null } });
+  expect(await ask('remove')).toMatchObject({ computer: null });
+  expect(c.how.gone).toBe(false);
+  const { computer: seen } = await ask('on', { run: undefined });
+  expect(await ask('limit', { id: seen.id, limitUsd: 0.5 })).toMatchObject({ code: 200 });
+  expect(await ask('remove', { run: undefined, id: seen.id })).toMatchObject({ gone: true, computer: { id: seen.id } });
+});
+
+it('says while a run waits that a record cannot be read, which is not "none"', async () => {
+  writeFileSync(settings, '{');
+  expect(await ask('status')).toMatchObject({ computer: null, unsure: true });
+});
+
 it('removes only the computer that is meant, also when another one is connected while it goes', async () => {
   const a = await rent(), { computer: first } = await ask('on'), b = await standIn({ model: box });
   try {
-    a.how.meanwhile = () => writeFileSync(settings, JSON.stringify(b.settings));
+    a.how.meanwhile = () => writeFileSync(settings, JSON.stringify({ ...b.settings, run: 'gen_a' }));
     expect(await ask('remove', { id: first.id, startedAt: first.startedAt })).toMatchObject({ gone: true, computer: { startedAt: a.settings.startedAt } });
     // The record of the second one is still there, and it is still on.
     expect(JSON.parse(readFileSync(settings, 'utf8'))).toMatchObject({ url: b.settings.url });
@@ -105,8 +144,8 @@ it('keeps two rentals apart, names the older one, and knows one whose answer was
   mkdirSync(folder);
   try {
     // Kept before it was created: nobody knows its Pod yet.
-    writeFileSync(join(folder, 'charm-3d-abc123.json'), JSON.stringify({ id: 'charm-3d-abc123', token: 'b'.repeat(48), pricePerHour: 0.6, limitUsd: 0.5, startedAt: later }));
-    expect(await ask('on')).toMatchObject({ computer: { id: 'charm-3d-abc123', connected: false, state: 'away', older: a.settings.startedAt } });
+    writeFileSync(join(folder, 'charm-3d-abc123.json'), JSON.stringify({ id: 'charm-3d-abc123', run: 'gen_a', token: 'b'.repeat(48), pricePerHour: 0.6, limitUsd: 0.5, startedAt: later }));
+    expect(await ask('on', { run: undefined })).toMatchObject({ computer: { id: 'charm-3d-abc123', connected: false, state: 'away', older: a.settings.startedAt } });
     expect(await ask('remove', { id: 'charm-3d-abc123' })).toMatchObject({ gone: false });
     expect((await ask('forget', { startedAt: later })).code).toBe(200);
     expect(await ask('on')).toMatchObject({ computer: { state: 'on', older: null, startedAt: a.settings.startedAt } });
@@ -123,10 +162,10 @@ it('moves a limit only earlier, unless a new amount was named, and never beyond 
   expect(c.how.until).toBe(first);
   await ask('limit', { limitUsd: 0.5, more: true });
   expect(c.how.until).toBeGreaterThan(first + 600);
-  writeFileSync(settings, JSON.stringify({ ...c.settings, stopAt: new Date(Date.now() + 600_000).toISOString() }));
+  writeFileSync(settings, JSON.stringify({ ...c.settings, run: 'gen_a', stopAt: new Date(Date.now() + 600_000).toISOString() }));
   await ask('limit', { limitUsd: 3, more: true });
   expect(c.how.until).toBeLessThanOrEqual(510);
-  writeFileSync(settings, JSON.stringify({ ...c.settings, limitUsd: 0.1 }));
+  writeFileSync(settings, JSON.stringify({ ...c.settings, run: 'gen_a', limitUsd: 0.1 }));
   await ask('limit', { limitUsd: 3, more: true });
   expect(c.how.until).toBeLessThanOrEqual(521);
 });

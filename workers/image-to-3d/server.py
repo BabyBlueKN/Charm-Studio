@@ -25,6 +25,9 @@ Every request needs "Authorization: Bearer <key>". The Pod knows only the key's 
 Pictures and models live only in memory, are never logged, and are dropped when the client deletes
 the job or after RESULT_TTL seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. After
 CHARM_IDLE_MINUTES without work, or when a job hangs, the Pod removes itself, so it stops billing.
+Those minutes begin when the models are loaded, not before: on a slow line they would be over before the
+first picture. Loading has a limit of its own, CHARM_READY_BY (a time, from tools/image-to-3d.mjs rent):
+later no model fits into the rented amount any more. Without it that is CHARM_LOAD_MINUTES from the start.
 Work is sending a picture, and asking for, fetching or dropping a job that is there. A question about
 the Pod itself (/health, /until, a job that is not there) is not: a page that is left open would
 otherwise keep it on. If RunPod will not remove it, the gateway exits: a Pod created with restarts
@@ -46,6 +49,7 @@ import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 4 * 21_000_000  # up to four 15 MB pictures as base64 plus room for options
@@ -68,10 +72,11 @@ def fingerprint(key: str) -> str:
 
 
 class State:
-    """`key`: the fingerprint of the key that every request has to bring."""
+    """`key`: the fingerprint of the key that every request has to bring. `load_seconds`: the models are
+    being loaded, and may take so long; `loaded` says that this is over. None: nothing is loaded ahead."""
 
     def __init__(self, generator, key: str, idle_minutes: float, remove_pod=None, job_minutes: float = 30,
-                 exit=None, tick: float = 30):
+                 exit=None, tick: float = 30, load_seconds: float | None = None):
         self.generator = generator
         self.key = key
         self.jobs: dict[str, dict] = {}
@@ -79,6 +84,7 @@ class State:
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
         self.idle_seconds = idle_minutes * 60
+        self.ready_by = None if load_seconds is None else self.last_seen + load_seconds
         self.job_seconds = job_minutes * 60
         self.remove_pod = remove_pod or remove_this_pod
         self.exit = exit or os._exit
@@ -92,6 +98,16 @@ class State:
 
     def touch(self):
         self.last_seen = time.monotonic()
+
+    def loaded(self):
+        """The models are there, or cannot be loaded ahead: from now on it is idle without work."""
+        with self.lock:
+            self.last_seen, self.ready_by = time.monotonic(), None
+
+    def late(self) -> bool:
+        """Whether the models took longer to load than they may."""
+        with self.lock:
+            return self.ready_by is not None and time.monotonic() > self.ready_by
 
     def allowed(self, header: str | None) -> bool:
         given = fingerprint((header or "").removeprefix("Bearer "))
@@ -175,7 +191,10 @@ class State:
             if self.hung():
                 print("job: over the time limit, removing this Pod", flush=True)
                 return self.remove_or_exit(3)
-            if self.idle_seconds > 0 and not self.busy() and time.monotonic() - self.last_seen > self.idle_seconds:
+            if self.late():
+                print("models: not loaded in time, removing this Pod", flush=True)
+                return self.remove_or_exit(5)
+            if self.idle_seconds > 0 and self.ready_by is None and not self.busy() and time.monotonic() - self.last_seen > self.idle_seconds:
                 print("idle: removing this Pod", flush=True)
                 return self.remove_or_exit(4)
 
@@ -410,6 +429,23 @@ def make_handler(state: State):
     return Handler
 
 
+def load_seconds() -> float:
+    """How long the models may take from now. A time that is over already gives 0: the Pod goes at once."""
+    by = os.environ.get("CHARM_READY_BY")
+    if by:
+        return max(0.0, datetime.fromisoformat(by.replace("Z", "+00:00")).timestamp() - time.time())
+    return 60 * float(os.environ.get("CHARM_LOAD_MINUTES", "45"))
+
+
+def load_ahead(generator, state: State):
+    try:
+        generator.load()
+    except Exception as error:  # noqa: BLE001 - the first job tries again and reports it
+        print("models could not be loaded ahead:", type(error).__name__, str(error)[:300], file=sys.stderr, flush=True)
+    finally:
+        state.loaded()
+
+
 def main():
     key = os.environ.get("CHARM_GATEWAY_KEY_SHA256", "")
     if not FINGERPRINT.fullmatch(key):
@@ -417,12 +453,13 @@ def main():
     from pipeline import Generator
 
     generator = Generator()
-    state = State(generator, key, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
-                  job_minutes=float(os.environ.get("CHARM_JOB_MINUTES", "30")))
     # Load the models now, so the first picture does not wait for them. CHARM_PRELOAD=0 keeps the
     # GPU free for the model comparison scripts in compare/.
-    if os.environ.get("CHARM_PRELOAD", "1") != "0":
-        threading.Thread(target=generator.load, daemon=True).start()
+    ahead = os.environ.get("CHARM_PRELOAD", "1") != "0"
+    state = State(generator, key, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
+                  job_minutes=float(os.environ.get("CHARM_JOB_MINUTES", "30")), load_seconds=load_seconds() if ahead else None)
+    if ahead:
+        threading.Thread(target=load_ahead, args=(generator, state), daemon=True).start()
     port = int(os.environ.get("CHARM_PORT", "8000"))
     print(f"charm image-to-3d gateway on port {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), make_handler(state)).serve_forever()

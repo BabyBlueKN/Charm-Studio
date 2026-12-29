@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readModel } from '@charm-studio/io';
 import { describe, expect, it } from 'vitest';
-import { checkGateway, fetchModel, fingerprint, forgetJob, makeModel, newToken, podUrl, readOptions, readRent } from './image-to-3d.mjs';
+import { checkGateway, fetchModel, fingerprint, forgetJob, makeModel, newToken, podUrl, readOptions, readRent, LOAD_MINUTES, MODEL_MINUTES } from './image-to-3d.mjs';
+import { generateDefaults } from '@charm-studio/defaults/generate';
 
 const token = 'a'.repeat(40);
 const gateway = { url: 'https://abc123xyz-8000.proxy.runpod.net', token };
@@ -38,8 +39,12 @@ function fakeGateway(script: { done?: boolean; fail?: string; model?: Uint8Array
 describe('image-to-3d client', () => {
   it('works out until when an amount lasts, and rents nothing without a price, an amount and a card', () => {
     const now = Date.parse('2026-12-28T10:00:00Z');
-    expect(readRent(['--price', '0.60', '--limit', '0.30', '--gpu', 'A40'], now)).toEqual({ pricePerHour: 0.6, limitUsd: 0.3, gpu: 'A40', startedAt: '2026-12-28T10:00:00.000Z', stopAt: '2026-12-28T10:30:00.000Z' });
-    for (const bad of [[], ['--price', '0.6', '--gpu', 'A40'], ['--price', 'free', '--limit', '1', '--gpu', 'A40'], ['--price', '0', '--limit', '1', '--gpu', 'A40'], ['--price', '1', '--limit', '1', '--gpu', '<b>'], ['--price', '1', '--limit', '1'], [token]]) expect(() => readRent(bad, now)).toThrow();
+    expect(readRent(['--price', '0.60', '--limit', '0.30', '--gpu', 'A40', '--for', 'gen_1'], now)).toEqual({ run: 'gen_1', pricePerHour: 0.6, limitUsd: 0.3, gpu: 'A40', startedAt: '2026-12-28T10:00:00.000Z', stopAt: '2026-12-28T10:30:00.000Z', readyBy: '2026-12-28T10:23:00.000Z' });
+    // The weights never take so long that no model fits into the amount any more, and with a large one not longer than they may.
+    expect(readRent(['--price', '0.60', '--limit', '3', '--gpu', 'A40'], now)).toMatchObject({ run: null, readyBy: '2026-12-28T10:45:00.000Z' });
+    expect(() => readRent(['--price', '0.60', '--limit', '0.05', '--gpu', 'A40'], now)).toThrow(/too short for a model/);
+    expect([LOAD_MINUTES, MODEL_MINUTES]).toEqual([generateDefaults.loadMinutes, generateDefaults.modelMinutes]);
+    for (const bad of [[], ['--price', '0.6', '--gpu', 'A40'], ['--price', 'free', '--limit', '1', '--gpu', 'A40'], ['--price', '0', '--limit', '1', '--gpu', 'A40'], ['--price', '1', '--limit', '1', '--gpu', '<b>'], ['--price', '1', '--limit', '1'], ['--price', '1', '--limit', '1', '--gpu', 'A40', '--for', '../x'], [token]]) expect(() => readRent(bad, now)).toThrow();
   });
 
   it('keeps a rental before its Pod is there, finds it again, and prints no key and no address', () => {
@@ -48,21 +53,27 @@ describe('image-to-3d client', () => {
     const run = (...args: string[]): string => {
       try { return (printed += execFileSync(process.execPath, [fileURLToPath(new URL('./image-to-3d.mjs', import.meta.url)), ...args], { env: { ...process.env, CHARM_I23D_SETTINGS: join(dir, 'computer.json') }, stdio: ['ignore', 'pipe', 'pipe'] }).toString()); } catch (e) { const said = String((e as { stderr: Buffer }).stderr); printed += said; throw new Error(said, { cause: e }); }
     };
-    const kept = () => readdirSync(folder).map((f) => JSON.parse(readFileSync(join(folder, f), 'utf8')) as { id: string; token: string; url?: string; pricePerHour: number });
+    const kept = () => readdirSync(folder).map((f) => JSON.parse(readFileSync(join(folder, f), 'utf8')) as { id: string; token: string; url?: string; pricePerHour: number; run: string; startedAt: string; stopAt: string });
     try {
       expect(run('rentals')).toContain('None.');
       expect(() => run('connect', 'abc123xyz')).toThrow(/"rent" comes first/);
-      const out = run('rent', '--price', '0.59', '--limit', '0.50', '--gpu', 'A40'), [r] = kept();
+      const out = run('rent', '--price', '0.59', '--limit', '0.50', '--gpu', 'A40', '--for', 'gen_abc'), [r] = kept();
+      expect([r!.run, out.includes('for no run')]).toEqual(['gen_abc', false]);
       // The answer of RunPod is lost now: its name is here, and it is the name there too.
       const { body, 'Idempotency-Key': once } = JSON.parse(out.slice(out.indexOf('{'))) as { body: { name: string; env: object; restarts: object; mounts?: object }; 'Idempotency-Key': string };
       expect([body.name, once]).toEqual([r!.id, r!.id]);
-      expect(body.env).toEqual({ CHARM_GATEWAY_KEY_SHA256: fingerprint(r!.token) });
+      expect(body.env).toEqual({ CHARM_GATEWAY_KEY_SHA256: fingerprint(r!.token), CHARM_READY_BY: expect.stringMatching(/^\d{4}-.*Z$/) });
       // Nothing of it goes on costing money when it has only stopped.
       expect([body.restarts, body.mounts]).toEqual([{ policy: 'NEVER', terminateOnExit: true }, undefined]);
       expect(run('rentals')).toContain(`${r!.id}: A40, $0.59 an hour`);
       expect(() => run('rent', '--price', '0.59', '--limit', '0.50', '--gpu', 'A40')).toThrow(/not known to be gone/);
       expect(kept()).toHaveLength(1);
-      expect(run('connect', 'abc123xyz', '--price', '0.61')).toContain('tell the owner');
+      const dearer = run('connect', 'abc123xyz', '--price', '0.61');
+      expect(dearer).toContain('tell the owner');
+      // The Pod was created with the stop of the lower price: it has to come earlier there, so that the amount still holds.
+      const { body: change } = JSON.parse(dearer.slice(dearer.lastIndexOf('{\n  "body"'))) as { body: { stopAt: string } };
+      expect((Date.parse(change.stopAt) - Date.parse(r!.startedAt)) / 3_600_000).toBeCloseTo(0.5 / 0.61);
+      expect(Date.parse(change.stopAt)).toBeLessThan(Date.parse(r!.stopAt));
       expect(kept()).toEqual([expect.objectContaining({ id: r!.id, token: r!.token, url: 'https://abc123xyz-8000.proxy.runpod.net', pricePerHour: 0.61 })]);
       run('rentals');
       expect(printed).not.toContain(r!.token);

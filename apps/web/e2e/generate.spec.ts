@@ -11,12 +11,13 @@ import { bare } from './bare';
 const settings = process.env.CHARM_I23D_SETTINGS!;
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1366, height: 768 } });
 test.setTimeout(240_000);
-let computer: StandIn | null = null, model: Buffer;
+let computer: StandIn | null = null, model: Buffer, asking = '';
 const errors: string[] = [];
 test.beforeAll(async () => { model = asGenerated(paintedFigure(await loadEngine(), 3)); });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('charm-studio:computer-layout', 'yes'));
   errors.length = 0;
+  asking = '';
   rmSync(settings, { force: true });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -27,7 +28,10 @@ test.afterEach(async () => {
   rmSync(settings, { force: true });
   expect(errors, 'console errors').toEqual([]);
 });
-const rent = async (o: { loadMs?: number; workMs?: number }): Promise<StandIn> => { computer = await standIn({ model, ...o }); writeFileSync(settings, JSON.stringify(computer.settings)); return computer; };
+const record = (more: object = {}): void => writeFileSync(settings, JSON.stringify({ ...computer!.settings, ...(asking && { run: asking }), ...more }));
+const rent = async (o: { loadMs?: number; workMs?: number }): Promise<StandIn> => { computer = await standIn({ model, ...o }); record(); return computer; };
+/** The run that asks has a number, and a computer is used only by the run it was rented for: the stand-in is for the one that asks first. */
+const forRun = (data: { run?: string }): void => { if (data.run && !asking) { asking = data.run; if (computer) record(); } };
 
 /** Both window sizes and the computer layout on a phone, in light and dark, each looked at and checked for what stands out of it. */
 async function look(page: Page, name: string) {
@@ -74,6 +78,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   const trouble = 'The picture of the back seems to show it from the front.';
   await page.route('**/__charm_generate', async (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
+    forRun(route.request().postDataJSON() as { run?: string });
     if (action === 'look') parts = (route.request().postDataJSON() as { parts: string[] }).parts;
     if (action === 'wishes' || action === 'look' || action === 'figure') { played = action; if (action === 'look') looked = Object.keys((route.request().postDataJSON() as { model: object }).model); return route.fulfill({ json: { drawing: 'played' } }); }
     if (action === 'drawn' && played === 'figure') return route.fulfill({ json: { state: 'done', figure: { about: 'A small bear.', parts: [{ name: 'body', color: 'blue' }, { name: 'shoes', color: 'green' }, { name: 'belly', color: 'cream' }], hidden: ['The soles of its shoes'], trouble } } });
@@ -148,7 +153,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-earlier').click();
   // An earlier computer that does not answer is named, and no other one is asked for until somebody has looked.
-  writeFileSync(settings, JSON.stringify({ ...c.settings, startedAt: new Date(Date.now() - 7_200_000).toISOString() }));
+  record({ startedAt: new Date(Date.now() - 7_200_000).toISOString(), stopAt: new Date(Date.now() - 7_200_000 + 60_000).toISOString() });
   await page.getByTestId('generate-go-on').click();
   await expect(page.getByTestId('generate-computer-on')).toContainText('It may still be running and cost money.');
   await expect(page.getByTestId('generate-needs')).toHaveCount(0);
@@ -162,6 +167,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   const request = await page.evaluate(() => (window as { copied?: string }).copied ?? '');
   expect(request).toMatch(/It may cost at most \$0\.4\d in all/);
   expect(request).not.toContain('$0.50');
+  expect(request).toContain(`--for ${asking}`);
   await look(page, 'needs');
   await rent({ workMs: 1000 });
   // As soon as the model is here it opens, and says that it did.
@@ -173,7 +179,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await expect(page.getByTestId('generate-result')).toContainText('80 mm to your line');
   await expect(page.getByTestId('generate-result')).toContainText('Closed');
   await expect(page.getByTestId('generate-wish-list').locator('li')).toHaveText([/White shoes.*On the model/, /No hat.*Not on the model/]);
-  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(7); // ChatGPT three times, two computers, this computer, the sum
+  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(8); // ChatGPT three times, three computers, this computer, the sum
   expect(looked).toEqual(['front', 'back', 'left', 'right']);
   expect(parts).toEqual(['blue body', 'green shoes', 'cream belly']);
   await expect(page.getByTestId('generate-figure').locator('li')).toHaveText([/body.*On the model/, /shoes.*On the model/, /belly.*Not on the model/]);
@@ -190,6 +196,7 @@ test('shows a computer that is connected after the run has stopped, and removes 
   const picture = await drawing(page);
   await page.route('**/__charm_generate', async (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
+    forRun(route.request().postDataJSON() as { run?: string });
     if (action === 'figure') return route.fulfill({ json: { drawing: 'played' } });
     if (action === 'drawn') return route.fulfill({ json: { state: 'done', figure: { about: 'Two bears.', parts: [], hidden: [], trouble: 'The picture of the front shows more than one figure.' } } });
     if (action !== 'status') return route.continue();

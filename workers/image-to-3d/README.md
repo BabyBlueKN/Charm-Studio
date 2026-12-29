@@ -5,7 +5,7 @@ A picture becomes a coloured GLB (metres, Y up, standing on the ground, as tall 
 | File | What it is |
 |---|---|
 | `pipeline.py` | Loads the shape and paint models once per quality; picture to GLB |
-| `server.py` | Private gateway for a Pod: bearer key of which it knows only the fingerprint, one job at a time, nothing kept or logged, removes its Pod after a while without work, when it is asked to (`POST /remove`) and when the money is used up (`POST /until`) |
+| `server.py` | Private gateway for a Pod: bearer key of which it knows only the fingerprint, one job at a time, nothing kept or logged, removes its Pod after a while without work (counted from when the models are loaded), when they do not load in time (`CHARM_READY_BY`), when it is asked to (`POST /remove`) and when the money is used up (`POST /until`) |
 | `project.py` | Lays the owner's own picture (and optional back, left and right pictures) onto the painted model's colours; CPU only, about 20 to 50 s. Also a command: `python project.py model.glb front.png out.glb [--back b.png] [--left l.png] [--right r.png]` |
 | `handler.py` | The same pipeline as a RunPod Serverless queue worker (for a hosted proxy later) |
 | `install.sh` | Installs Hunyuan3D-2 and TripoSG at pinned commits and builds their CUDA parts |

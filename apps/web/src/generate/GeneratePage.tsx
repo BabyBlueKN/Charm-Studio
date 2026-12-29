@@ -18,10 +18,10 @@ import { askHelper } from './helper';
 import { dollars, lasted, spentUsd } from './money';
 import { computerRequest, earlierRequest, isOld } from './ownComputer';
 import { readPicture, shareAt, type Ready } from './pictures';
-import { AFTER, inAll, left, notKnown, paid, spentSoFar } from './run';
+import { AFTER, inAll, left, lineCost, paid, spentSoFar } from './run';
 import { wholeHeight } from './size';
 import { SERVICES, serviceOf } from './services';
-import { busyRun, computerIsGone, goOn, heardOf, loadRuns, makeModel, mayGetOne, pageOpen, removeComputer, removeRun, showRun, stopRun, useComputer, useRuns, usingRun } from './store';
+import { busyRun, computerIsGone, goOn, heardOf, loadRuns, makeModel, mayGetOne, pageOpen, removeComputer, removeRun, runOf, showRun, stopRun, useComputer, useRuns, usingRun } from './store';
 import { Fault, type Measure, type Run, type Step, type StepId } from './types';
 import { SIDES, type Side } from './wishes';
 import './generate.css';
@@ -63,6 +63,8 @@ function ComputerOn({ run }: { run: Run | undefined }) {
   );
   if (using && !(own && earlier)) return null;
   const live = !going && c && c.state !== 'away' ? c : null, since = earlier ?? (run?.computerOn ? run.since : null) ?? c?.startedAt ?? null, starting = !live && !earlier && !!c && c.startedAt === since && !isOld(c, now, heardOf(c));
+  // Not rented for a run on this device: it may be at work for another one.
+  const foreign = !!live && !runOf(live, runs);
   // It should be gone already.
   const due = runs.some((r) => r.mustEnd) || !!ending, trying = due && !earlier ? <> <strong>It has to go, and that is not confirmed yet. The app goes on trying to remove it.</strong></> : null;
   const known = live ?? (starting ? c : null), usd = known ? (known.pricePerHour === null ? null : spentUsd(known, now)) : run?.computerOn && !earlier ? run.spentUsd : null;
@@ -70,15 +72,15 @@ function ComputerOn({ run }: { run: Run | undefined }) {
   const price = known && known.pricePerHour !== null ? `, ${dollars(known.pricePerHour)} an hour` : '';
   return (
     <section className="gen-needs bad gen-on" role="alert" data-testid="generate-computer-on" data-state={live ? 'on' : since ? 'silent' : 'unknown'}>
-      <p>{live ? <><strong>A graphics computer is on and costs money</strong>{usd !== null ? <>: <span data-testid="generate-on-spent">{dollars(usd)}</span> so far{price}.</> : '. Its price is not known.'}{trying} <HelpMark name="What can I do?">{helpLines('“Make the model” or “Take it up again” uses this computer.', 'If you do not need it, remove it here.')}</HelpMark></>
+      <p>{live ? <><strong>A graphics computer is on and costs money</strong>{usd !== null ? <>: <span data-testid="generate-on-spent">{dollars(usd)}</span> so far{price}.</> : '. Its price is not known.'}{foreign && ' It was not started for a model on this list.'}{trying} <HelpMark name="What can I do?">{helpLines(foreign ? 'Nothing here uses it. It may be at work for your phone or another computer.' : '“Make the model” or “Take it up again” uses this computer.', 'If nobody needs it, remove it here.')}</HelpMark></>
         : starting && c.connected === false ? <><strong>A graphics computer was asked for, and it may cost money</strong>{usd !== null ? <>: <span data-testid="generate-on-spent">{dollars(usd)}</span> so far{price}, if it was started</> : ''}. Which one it is, is not known yet.{trying}</>
         : starting ? <><strong>A graphics computer was started and costs money</strong>{usd !== null ? <>: <span data-testid="generate-on-spent">{dollars(usd)}</span> so far{price}</> : ''}. It does not answer yet: that takes some minutes.{trying}</>
-        : since ? <>{earlier ? `An earlier computer, started ${when(earlier)}, does not answer.` : 'The rented computer is not known to be gone.'} It may still be running and cost money{usd ? `: ${dollars(usd)} when it was last heard of` : ''}.{trying} <HelpMark name="What to do?">{helpLines('Look in RunPod under Pods, or copy the request and let Claude Code or Codex look.', `A computer removes itself after ${generateDefaults.idleMinutes} minutes without work, and when its amount is used up. So it may be gone, but only RunPod shows that.`, run?.needs === 'earlier' && 'No other computer is asked for until this is known.', 'When it is no longer in the list there, press “It is gone”.')}</HelpMark></>
+        : since ? <>{earlier ? `An earlier computer, started ${when(earlier)}, does not answer.` : 'The rented computer is not known to be gone.'} It may still be running and cost money{usd ? `: up to ${dollars(usd)} so far` : ''}.{trying} <HelpMark name="What to do?">{helpLines('Look in RunPod under Pods, or copy the request and let Claude Code or Codex look.', `A computer removes itself after ${generateDefaults.idleMinutes} minutes without work, and when its amount is used up. So it may be gone, but only RunPod shows that.`, run?.needs === 'earlier' && 'No other computer is asked for until this is known.', 'When it is no longer in the list there, press “It is gone”.')}</HelpMark></>
         : due ? <strong>A graphics computer may be on and cost money. It has to go, but nobody could be asked yet. The app goes on trying to remove it.</strong>
         : 'It could not be asked whether a graphics computer is on. The app goes on trying.'}</p>
       {!live && since && <button type="button" className="btn" onClick={() => copy(earlierRequest(since))} data-testid="generate-copy-look"><Copy aria-hidden /> Copy the request</button>}
       {!live && since && !elsewhere && <button type="button" className="btn" onClick={() => { if (confirm('Have you seen in RunPod that this computer is no longer there? The warning goes away with this.')) void computerIsGone(run?.id ?? null, since); }} data-testid="generate-gone">It is gone</button>}
-      {!going && !elsewhere && (live || since) && !earlier && <button type="button" className="btn" disabled={removing} onClick={() => void removeComputer()} data-testid="generate-end-computer">{removing ? 'Removing…' : 'Remove the computer'}</button>}
+      {!going && !elsewhere && (live || since) && !earlier && <button type="button" className="btn" disabled={removing} onClick={() => { if (!foreign || confirm('This computer was not started for a model on this list. If it is making one for another device, that is lost. Remove it?')) void removeComputer(); }} data-testid="generate-end-computer">{removing ? 'Removing…' : 'Remove the computer'}</button>}
     </section>
   );
 }
@@ -296,7 +298,10 @@ function RunView({ run }: { run: Run }) {
           {run.needs === 'computer' && on && <section className="gen-needs" data-testid="generate-needs">
             <p>Ask Claude Code or Codex to start the computer. It names the price first and waits for your yes. <HelpMark name="Why not by itself?">{helpLines('Only your signed-in RunPod connection can start a computer, and the app has no key for it.', 'As soon as the computer is there, this goes on by itself.')}</HelpMark></p>
             <p className="gen-note" data-testid="generate-holds">Say yes there only to a price and an amount that you see. <HelpMark name="What does the app hold to?">{helpLines('From when the computer is connected the app counts its cost, and has it removed before your amount is used up. The computer keeps to that by itself too, also with the app closed.', 'The app does not start the computer. It cannot check which price you were told, that you said yes, or what else is running at RunPod.')}</HelpMark></p>
-            <button type="button" className="btn btn-primary" onClick={() => copy(computerRequest(left(run)))} data-testid="generate-copy"><Copy aria-hidden /> Copy the request</button>
+            <button type="button" className="btn btn-primary" onClick={() => copy(computerRequest(left(run), run.id))} data-testid="generate-copy"><Copy aria-hidden /> Copy the request</button>
+          </section>}
+          {run.needs === 'other' && on && <section className="gen-needs" role="status" data-testid="generate-needs-other">
+            <p>A graphics computer is on for another model, and only one is rented at a time. This goes on when that one is gone. <HelpMark name="Which one is it?">{helpLines('It was asked for by another model on this list, on your phone, or on another computer.', 'Stop this one to see what it costs, and to remove it.')}</HelpMark></p>
           </section>}
           {run.atLimit && <div className="gen-limit"><label htmlFor="gen-more">At most, in all</label><input id="gen-more" type="range" {...rangeOf} min={least} value={Math.max(limit, least)} aria-valuetext={dollars(Math.max(limit, least))} onChange={(e) => setLimit(Number(e.target.value))} data-testid="generate-more" /><output htmlFor="gen-more">{dollars(Math.max(limit, least))}</output></div>}
         </div>
@@ -322,7 +327,7 @@ function RunView({ run }: { run: Run }) {
           {!!run.unsure.length && <section><h3>Not sure about</h3><ul className="gen-list">{run.unsure.map((u) => <li key={u}>{u}</li>)}</ul></section>}
           {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
             <table className="gen-receipt"><tbody>
-              {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{c.usd !== null ? `${c.stillOn || c.atLeast ? 'at least ' : ''}${dollars(c.usd)}` : notKnown(c) ? 'not known' : ''}</td></tr>)}
+              {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{lineCost(c)}</td></tr>)}
               {/* While it goes on, "So far" says it, with the computer that is on. */}
               {!on && <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{inAll(run.costs)}</td></tr>}
             </tbody></table>

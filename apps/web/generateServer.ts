@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connect } from 'vite';
 import { generateDefaults } from '@charm-studio/defaults/generate';
-import { dropRental, forgetJob, readRentals, type Rental } from '../../tools/image-to-3d.mjs';
+import { dropRental, forgetJob, giveRental, readRentals, type Rental } from '../../tools/image-to-3d.mjs';
 import { readJson } from './mcpBridge.ts';
 import { codexCommand } from './redrawServer.ts';
 import { rentedFor, secondsLeft, spentUsd } from './src/generate/money.ts';
@@ -27,8 +27,11 @@ class Say extends Error { constructor(message: string, readonly code = 400) { su
 
 /** The last graphics computer that `tools/image-to-3d.mjs` keeps a record of and that is not known to be gone. */
 const connected = (): Rental | null => readRentals().rentals[0] ?? null;
-/** The one that is meant, by its own name or by when it was started; without either the last one. */
-const meant = ({ id, startedAt }: Record<string, unknown>): Rental | null => (id || startedAt ? readRentals().rentals.find((c) => (id ? c.id === id : c.startedAt === startedAt)) ?? null : connected());
+/**
+ * The one that is meant: by its own name, by when it was started, or as the one of a run. Said by a run it is never one that was rented for another
+ * run; one without a number only when that run knows it by name. Nothing said is none.
+ */
+const meant = ({ id, startedAt, run }: Record<string, unknown>): Rental | null => (id || startedAt || run ? readRentals().rentals.find((c) => (id ? c.id === id : startedAt ? c.startedAt === startedAt : c.run === run) && (!run || c.run === run || (c.run === null && !!(id || startedAt)))) ?? null : null);
 const ask = async (c: Rental, path: string, body?: object, ms = 15_000): Promise<Response> => fetch(new URL(path, c.url ?? undefined), {
   redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(ms), headers: { Authorization: 'Bearer ' + c.token, ...(body && { 'Content-Type': 'application/json' }) },
   ...(body && { method: 'POST', body: JSON.stringify(body) }),
@@ -43,8 +46,8 @@ async function healthOf(c: Rental): Promise<Health> {
     return { state: h.loaded ? 'ready' : 'loading', ...(typeof h.model === 'string' && { model: h.model }) };
   } catch { return { state: 'away' }; }
 }
-/** What the page is told. `connected`: false while it is not known whether it was created. `older`: when another one was started that is not known to be gone either. */
-const facts = (c: Rental) => ({ id: c.id, connected: !!c.url, gpu: c.gpu, pricePerHour: c.pricePerHour, startedAt: c.startedAt, stopAt: c.stopAt, spentUsd: spentUsd(c, Date.now()), older: readRentals().rentals.find((r) => r.id !== c.id)?.startedAt ?? null });
+/** What the page is told. `run`: the one it was rented for. `connected`: false while it is not known whether it was created. `older`: when another one was started that is not known to be gone either. */
+const facts = (c: Rental) => ({ id: c.id, run: c.run, connected: !!c.url, gpu: c.gpu, pricePerHour: c.pricePerHour, startedAt: c.startedAt, stopAt: c.stopAt, spentUsd: spentUsd(c, Date.now()), older: readRentals().rentals.find((r) => r.id !== c.id)?.startedAt ?? null });
 /** How long it may still run for this limit. Never longer than what it was rented for, nor than the time it was rented for. */
 const lasts = (c: Rental, limitUsd: unknown): number => Math.min(86400, rentedFor(c, Date.now()), secondsLeft(c, Math.min(Number(limitUsd), c.limitUsd ?? Infinity), Date.now()));
 /** Its own limit can only be moved earlier, unless `more`: the owner has named a new amount. */
@@ -174,25 +177,32 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
   };
 
   const actions: Record<string, (data: Record<string, unknown>) => Promise<object | Uint8Array>> = {
-    async status() {
-      const c = connected();
-      return { wishes: !!codexCommand(), computer: c && { ...facts(c), ...(await healthOf(c)) } };
+    /** With a run: the computer of that run, and `other`: one that was rented for another one. `unsure`: there may be one, but its record cannot be read. */
+    async status({ run }) {
+      const told = async (c: Rental | null) => c && { ...facts(c), ...(await healthOf(c)) }, own = run ? meant({ run }) : connected();
+      return { wishes: !!codexCommand(), unsure: readRentals().unsure, computer: await told(own), other: run && !own ? await told(connected()) : null };
     },
     /**
      * Whether a computer is on, asked again and again while nobody uses one. That does not count as use there, or it would never remove itself.
-     * With a limit it is told when that is reached, as soon as it listens. `unsure`: there may be one, but its record cannot be read.
+     * With a run only its own, which is told its limit as soon as it listens; without one whichever is on, and that is told nothing. `unsure`: there may be one, but its record cannot be read.
      */
-    async on({ limitUsd, more }) {
-      const { rentals: [c], unsure } = readRentals();
+    async on({ limitUsd, more, run }) {
+      const c = run ? meant({ run }) : connected(), { unsure } = readRentals();
       if (!c) return { computer: null, unsure };
       const r = await ask(c, `/jobs/${NO_JOB}`).catch(() => null), ours = r?.status === 404 && (await r.json().catch(() => null))?.error === 'no such job';
-      const seconds = ours && limitUsd ? lasts(c, limitUsd) : -1;
+      const seconds = ours && run && limitUsd ? lasts(c, limitUsd) : -1;
       const told = seconds >= 0 && await tell(c, seconds, more).then((u) => u.ok, () => false);
       return { computer: { ...facts(c), state: ours ? 'on' : r?.status === 401 ? 'refused' : 'away', told } };
     },
+    /** The records of the computers that were rented for the runs `from` name the run `to` instead, on the word of the device that has all of them. */
+    async give({ from, to }) {
+      const of = Array.isArray(from) ? from : [];
+      for (const c of readRentals().rentals) if (c.run && of.includes(c.run)) giveRental(c, String(to));
+      return {};
+    },
     /** Tells the computer when its money is used up, before anything is sent to it. */
-    async limit({ limitUsd, more, id }) {
-      const c = meant({ id });
+    async limit({ limitUsd, more, id, run }) {
+      const c = run ? meant({ id, run }) : null;
       if (!c) throw new Say('No graphics computer is connected.', 409);
       if (c.pricePerHour === null) throw new Say('The price of the graphics computer is not known, so your limit could not be kept. It has to be removed.', 409);
       const seconds = lasts(c, limitUsd);
@@ -202,16 +212,16 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       return { seconds };
     },
     /** `key`: the same one again gives the same model, when the answer was lost on its way. */
-    async start({ pictures: given, heightMm, key, id: of }) {
-      const c = meant({ id: of }), { front, ...views } = pictures(given);
+    async start({ pictures: given, heightMm, key, id: of, run }) {
+      const c = run ? meant({ id: of, run }) : null, { front, ...views } = pictures(given);
       if (!c) throw new Say('No graphics computer is connected.', 409);
       const r = await ask(c, '/jobs', { image: front!.data.toString('base64'), options: { heightMm: Math.min(500, Math.max(5, Number(heightMm) || 60)) }, ...(Object.keys(views).length && { views: Object.fromEntries(Object.entries(views).map(([s, p]) => [s, p.data.toString('base64')])) }), ...(JOB.test(String(key)) && { key }) }, 120_000);
       const { id, error } = await r.json();
       if (r.status !== 202 || !JOB.test(id)) throw new Say(typeof error === 'string' ? error : 'The graphics computer did not take the pictures.');
       return { job: id };
     },
-    async check({ job, id }) {
-      const c = meant({ id });
+    async check({ job, id, run }) {
+      const c = meant({ id, run });
       if (!c || !JOB.test(String(job))) return { state: 'gone' };
       const r = await ask(c, `/jobs/${job}`).catch(() => null);
       if (r?.status === 404) return { state: (await r.json().catch(() => null))?.error === 'no such job' ? 'gone' : 'away', ...facts(c) };
@@ -219,20 +229,20 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       const { status, seconds, error, info } = await r.json();
       return { state: status, ...facts(c), ...(seconds !== undefined && { seconds }), ...(error && { error: String(error) }), ...(info && { info }) };
     },
-    async model({ job, id }) {
-      const c = meant({ id });
+    async model({ job, id, run }) {
+      const c = meant({ id, run });
       if (!c || !JOB.test(String(job))) throw new Say('The model is no longer on the graphics computer.', 409);
       const r = await ask(c, `/jobs/${job}/model.glb`, undefined, 15 * 60_000), glb = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
       if (!glb || new TextDecoder().decode(glb.subarray(0, 4)) !== 'glTF') throw new Say('The model could not be fetched.', 502);
       return glb;
     },
     /** The model is stored in the app: the computer may forget it. */
-    async drop({ job, id }) {
-      const c = meant({ id });
+    async drop({ job, id, run }) {
+      const c = meant({ id, run });
       return { dropped: !!c?.url && JOB.test(String(job)) && await forgetJob({ url: c.url, token: c.token }, job as string).catch(() => false) };
     },
     /**
-     * Has the computer removed that is meant. `gone` only when RunPod said yes to that: one that is silent may still be running and cost money.
+     * Has the computer removed that is meant: by a run its own, by the person the one that is named. `gone` only when RunPod said yes to that: one that is silent may still be running and cost money.
      * Only its own record goes: another one may have been connected while this one was asked.
      */
     async remove(which) {
