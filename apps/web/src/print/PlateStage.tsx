@@ -17,7 +17,7 @@ const NEAR = 0.2;
 const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [], NO_TAGS: ReturnType<HowShown['tags']> = [];
 
 /** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. `onLost`: this browser draws nothing. */
-export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost }: { /** What is chosen for single parts: a click chooses one. */ how?: Pick<HowShown, 'picked' | 'onPart' | 'tags'> | undefined; shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; /** Parts that can be moved by hand. */ hand?: Pick<ByHand, 'pick' | 'movable' | 'disabled' | 'move'>; seen?: { part: string } | null; onLost?: () => void }) {
+export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost }: { /** What is chosen for single parts: a click chooses one. */ how?: Pick<HowShown, 'picked' | 'onPart' | 'tags'> | undefined; shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; /** Parts that can be moved by hand. */ hand?: Pick<ByHand, 'pick' | 'movable' | 'disabled' | 'move' | 'choose'>; seen?: { part: string } | null; onLost?: () => void }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false);
   const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES, posts = NO_POSTS, feet = NO_POSTS } = plate;
   /** A piece that is dragged, or was and waits for the plates to be laid out with it. */
@@ -31,8 +31,10 @@ export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost
       v = new PartsView(host.current!, { onPart: (id) => { const { key, parts, how } = now.current, on = id === null ? null : parts.find((p) => id === `${key} ${p.id}`)?.id; if (on !== undefined) how?.onPart(on); }, onPlace: nothing, onLine: nothing, onSpot: nothing, onPartDrag: (id, by, done) => {
         const { pieces: list, purge: host, key, parts, hand, onLost: _, how: _how, ...room } = now.current, part = hand && parts.find((p) => id === `${key} ${p.id}`), piece = list.find((p) => id.endsWith(`${PIECE}${p.id}`));
         if (part) {
-          if (hand.disabled || !hand.movable(part.id)) return;
           const moved = Math.hypot(by[0], by[1]) >= 0.5;
+          // Only touched: that chooses it, as for a part that cannot be moved.
+          if (done && !moved) hand.choose(part.id);
+          if (hand.disabled || !hand.movable(part.id)) return;
           setDrawn(done && !moved ? null : { id: part.id, by: [by[0], by[1], 0] });
           if (done && moved) hand.move(part.id, [by[0], by[1]]);
           return;

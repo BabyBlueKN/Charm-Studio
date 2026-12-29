@@ -74,7 +74,13 @@ export function AllPlates({ shown, takes, hand, onto, taking, onOpen }: { shown:
   const host = useRef<HTMLDivElement>(null), follow = useRef<string | null>(null);
   const move = (part: PlatePart, to: number): void => { follow.current = part.id; setSaid(`${part.name} goes to ${plates[to]?.name ?? 'a new plate'}.`); hand.to(part.id, to); };
   // It is drawn anew on its other plate: the keys stay with it.
-  useLayoutEffect(() => { const id = follow.current; if (id === null) return; follow.current = null; [...host.current?.querySelectorAll<HTMLElement>('.plate-part') ?? []].find((e) => e.dataset.part === id)?.focus(); }, [shown]);
+  // The plates may be drawn more than once until that is done, so this holds until the person goes on to something else.
+  useLayoutEffect(() => {
+    const id = follow.current, at = document.activeElement;
+    if (id === null) return;
+    if (at && at !== document.body && !(at instanceof HTMLElement && at.dataset.part === id)) follow.current = null;
+    else [...host.current?.querySelectorAll<HTMLElement>('.plate-part') ?? []].find((e) => e.dataset.part === id)?.focus({ preventScroll: true });
+  }, [shown]);
   return (
     <div className="all-plates" ref={host} data-testid="all-plates" data-busy={hand.disabled}>
       <div className="all-plates-top"><p id="all-plates-keys">Drag a part to another plate.</p>
