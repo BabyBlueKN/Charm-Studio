@@ -40,6 +40,8 @@ export interface FaultSizes extends Pick<PlateSizes, 'grooveMm' | 'aroundMm' | '
   overShare: number;
   /** And it is no sliver along a line: its area over the length of its edge, mm. */
   wideMm: number;
+  /** Nor thinner than a printed line, mm: its area over half of its whole outline, where it ends in the groove as well. Nobody sees it, and its new edge is no better. */
+  lineMm: number;
   /** Twins: within so many mm of the same height, and at most so many times as large. */
   twinMm: number;
   twinTimes: number;
@@ -126,7 +128,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
     }
     if (blocked || !edge || mm2 < sizes.leastMm2 || mm2 > sizes.mostMm2) return;
     const whole = by.get(plate[start]!)!, to = over ? main.get(plate[start]!)! : [...border].reduce((m, q) => (q[1] > m[1] ? q : m))[0];
-    if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge)) return;
+    if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge || 2 * mm2 < sizes.lineMm * (edge + beyond.same))) return;
     // It lies beside the colour its area has, or a blend of the two, not beside a third one.
     if (over && [...border].reduce((sum, [c, l]) => sum + (c === to || blend(c, is, to) ? l : 0), 0) < BESIDE * [...border.values()].reduce((a, b) => a + b, 0)) return;
     const d = differs(is, to), mean = deepest / mm2, spilled = all[is]! - mm2 >= sizes.elsewhereMm2, hollow = spilled && mean >= sizes.shapedMm, follows = edges.reduce((sum, [e, l]) => sum + ((hollow ? Math.min(Math.abs(e), Math.abs(e - mean)) : Math.abs(e)) >= sizes.shapedMm ? l : 0), 0) / edge;
