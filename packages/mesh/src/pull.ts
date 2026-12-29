@@ -331,7 +331,8 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     let best = { score: 0, flat: 0, lean: 0, by: 0 };
     for (const lean of [0, 0.5, 1]) for (let by = 0; by <= high + sizes.beyondMm / step; by++) {
       if (rim.some((c) => plane(c, lean, by) < sheet[c]! - 0.5)) continue;
-      const flat = cells.reduce((sum, c) => sum + Number(top[c]! > plane(c, lean, by) - 0.05), 0) / cells.length, score = flat - 0.02 * lean - 0.002 * by;
+      // What stands above the plane already stays there, so it is no part of the flat face.
+      const flat = cells.reduce((sum, c) => { const at = plane(c, lean, by); return sum + Number(top[c]! > at - 0.05 && sheet[c]! < at + 0.5); }, 0) / cells.length, score = flat - 0.02 * lean - 0.002 * by;
       // As good as each other: the one that leans less, and lies nearer to the seam.
       if (score > best.score && thins(lean, by) <= sizes.mostThin) best = { score, flat, lean, by };
     }

@@ -3,6 +3,10 @@
 ### A taper from the edge, then one flat face
 Hair and other parts that come straight off now have a clean joint behind the seam: it tapers in from the very edge and then goes flat, instead of a curved face that followed every bend. Both parts lie flat against each other there, and the room between them is on the taper, 0.2 mm, with 0.1 mm at the flat face. Splits saved earlier are made again as they were. No peg is built on that face. It stays plain, or gets 1, 2 or 3 holes for loose pegs, in both parts and well apart (Connectors, "Add holes for loose pegs", then the joint). That stays so when one of the two is cut again later. Where the part would become a thin shell, such as a long lock beside the head, or where nothing becomes flat, the cut and its peg are as before. Of several ways for a part to come off that are about as clean, the one with the most flat face is taken. No joint of this kind has been printed yet.
 
+### No connector stays without one
+
+- Asked for no connector, a part that gets no flat face is cut as before instead of coming with a peg built on. What stood above the plane of a flat face is no longer counted as flat.
+
 ## Test results
 
 ### Taper and flat face
@@ -15,3 +19,7 @@ Hair and other parts that come straight off now have a clean joint behind the se
 * Behind the flat face the hair of six real figures, 150 mm tall, is at least 2 mm thick on 99 % of it, from 2.5 mm beside the seam on.
 * A split saved with cleanup 23 is cut again as it was: the same parts, checked against the version before. `packages/mesh/test/pull.test.ts`, `apps/web/src/split/worker.pull.test.ts`.
 * Real figures: see the pull request. Nothing printed.
+
+### No connector stays without one
+
+- `worker.pull.test.ts` and `pull.test.ts`: 50 tests pass, with a new one for a part without a flat face, once with Automatic (one peg) and once with None (no connector). Types and lint pass.
