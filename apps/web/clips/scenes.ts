@@ -26,6 +26,8 @@ const start = (button: string) => async (page: Page): Promise<void> => { await p
 
 /** Of the view, for the whole figure, and for a close look. */
 const NEAR = 0.86, CLOSE = 0.42;
+/** ...and with a tool open, which has the whole window. */
+const OPEN = 0.857;
 /** Where a place on the front of the figure (mm to the right and up, as in figure.ts) is in that view, as shares of it. */
 const inView = (x: number, z: number): [number, number] => [0.5 + 0.002867 * x, 0.5057 - 0.004587 * (z - 6)];
 /** A close look at a place, and where another one is in it. */
@@ -36,6 +38,7 @@ const write = async (page: Page, testId: string, value: string): Promise<void> =
 
 export const SCENES: Record<string, Scene> = {
   click: {
+    near: OPEN,
     before: tool('click'),
     film: async (film, page) => {
       await film.hold(300);
@@ -49,6 +52,7 @@ export const SCENES: Record<string, Scene> = {
     },
   },
   draw: {
+    near: OPEN,
     before: tool('draw'),
     film: async (film, page) => {
       await film.hold(300);
@@ -64,6 +68,7 @@ export const SCENES: Record<string, Scene> = {
     },
   },
   straight: {
+    near: OPEN,
     before: tool('straight'),
     film: async (film) => {
       await film.hold(300);
