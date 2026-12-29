@@ -279,9 +279,9 @@ function roundEdge(work: Work): { eye: Local; head: Local } | No {
     const k = bodyFor(work), body = head.bodies[k]!.solid(), fill = own(roomOf(work, body).room.intersect(wall));
     const rounded = wholeOf(own, own(own(body.subtract(own(cut.subtract(eye.solid)))).simplify(1e-4))), fuller = wholeOf(own, own(own(eye.solid.add(fill)).simplify(1e-4)));
     if (!rounded || !fuller) return { why: 'narrow', text: 'The edge of this eye cannot be rounded here: something thin would come loose.' };
-    // What is seen in the round looks like the skin beside it: on the head like the head, on the eye like the eye.
+    // What is seen in the round looks like the skin beside it: on the head like the head, on the eye like the eye, all the way down its side.
     const nearest = (of: 'eye' | 'head') => { const list = even.flatMap((p, i) => { const a = even[(i + even.length - 1) % even.length]!, b = even[(i + 1) % even.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (const d of of === 'head' ? [s.rimMm + 0.15, s.rimMm + 0.5, 0.1] : [-0.15, -0.4, -0.8]) { const q = skinAt(p[0] + (d * (b[1] - a[1])) / l, p[1] - (d * (b[0] - a[0])) / l); if (q && q.eye === (of === 'eye')) return [{ p, z: calm[i]![0], source: like(q.source) }]; } return []; });
-      return ([x, y, z]: Vec3): number => { let best = Infinity, is = -1; for (const q of list) { const d = (q.p[0] - x) ** 2 + (q.p[1] - y) ** 2; if (d < best) [best, is] = [d, z > q.z - s.rimMm - SHOWN_MM && d < 1 ? q.source : -1]; } return is; }; };
+      return ([x, y, z]: Vec3, out: Vec3): number => { let best = Infinity, is = -1; for (const q of list) { const d = (q.p[0] - x) ** 2 + (q.p[1] - y) ** 2; if (d < best) [best, is] = [d, d < 1 && (of === 'eye' ? z > q.z - s.rimMm - s.touchMm - 0.02 && out[2] > -0.5 : z > q.z - s.rimMm - SHOWN_MM) ? q.source : -1]; } return is; }; };
     const others = othersOf(work, k);
     return { eye: sound(engine, readBack(fuller, eye, frame, nearest('eye'))), head: sound(engine, concat([readBack(rounded, head, frame, nearest('head')), ...others])) };
   } finally {
