@@ -4587,7 +4587,7 @@ export async function groupPlanItems(also: readonly string[] = []): Promise<void
     set({ finding: null });
     if (now?.items !== plan.items) return;
     if (r.between.length) {
-      const between = r.between.map((k) => plan.items[k]!), held = heldFast(between);
+      const between = r.between.map((k) => plan.items[k]!), held = boundFast(between);
       if (held) return void set({ problem: `${named(between)} between them. ${held}` });
       return void set({ plan: { ...now, between: { of: ids.join(), items: plan.items, take: between.map((i) => i.id) } } });
     }
