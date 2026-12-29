@@ -227,6 +227,8 @@ const LEAN_WALLS_MM = [1, 0.84];
 const NEAR_PINS_MM = 25;
 /** What a bit may still meet in front of its hole, mm³: the edge of the hole itself. */
 const BIT_MM3 = 0.5;
+/** So much of a part is kept round a tool, for the next tools there. */
+const ROUND_MM = 6;
 /** How often another place is tried when the exact check refuses one. */
 const TRIES = 6;
 /** Several loose pegs that do not fit where they are furthest apart are tried this much further from the edge each time, mm. */
@@ -324,6 +326,19 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       m.delete();
       return v;
     };
+    /**
+     * A body where a tool is: only what lies round the tool, kept for the next ones there. Many places and sizes are tried in one joint, and
+     * against the whole of a large part each took a quarter of a second. What a tool has in common with the body is the same either way.
+     */
+    const pieces = new Map<object, { box: readonly number[]; solid: Manifold }[]>();
+    const round = (q: { solid: () => Manifold }, tool: Manifold): Manifold => {
+      if (layout < LOOSE_FROM) return q.solid();
+      const { min, max } = tool.boundingBox(), list = pieces.get(q) ?? [], has = list.find(({ box: b }) => [0, 1, 2].every((k) => b[k]! < min[k]! && b[k + 3]! > max[k]!));
+      if (has) return has.solid;
+      const low = min.map((v) => v - ROUND_MM), size = max.map((v, k) => v + ROUND_MM - low[k]!), solid = own(q.solid().intersect(own(own(engine.Manifold.cube(size as Vec3)).translate(low as Vec3))));
+      pieces.set(q, [{ box: [...low, ...low.map((v, k) => v + size[k]!)], solid }, ...list].slice(0, 8));
+      return solid;
+    };
     const holes = parts.map((): { peg: Peg; solid: Manifold; /** Not a hole: a pin or a taper, made onto the part. */ add?: true }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i), tied = [...group];
     const unite = (all: number[], a: number, b: number): void => { const from = all[b]!, to = all[a]!; all.forEach((g, i) => { if (g === from) all[i] = to; }); };
     // `group`: joined by pegs. `tied`: that, and what else holds parts together.
@@ -331,7 +346,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     for (const [a, b] of options.held ?? []) unite(tied, a, b);
     /** All of a solid lies in a part, clear of what was made in it before. */
     const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6)
-      && bodies(i).bodies.reduce((s, q) => s + (near(q.part, solid) ? both(q.solid(), solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
+      && bodies(i).bodies.reduce((s, q) => s + (near(q.part, solid) ? both(round(q, solid), solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
     /** Whether two parts, with all that hung on them in the cut, move apart along `way` and run into nothing, also further on where no faces touch. */
     const clears = (a: number, b: number, way: Vec3): boolean => {
       const [stay, go] = options.sides?.(a, b) ?? [[a], [b]], solids = (l: readonly number[]): Manifold[] => l.flatMap((i) => bodies(i).bodies.map((q) => q.solid())), rest = solids(stay), off = solids(go);
@@ -353,7 +368,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         const by = apartMm + TOUCH_MM, on = floor.map((n) => n * by) as Vec3, back = floor.map((n) => -n * by) as Vec3;
         const [there, here] = [on, back].map((t) => room.translate(t)), reach = engine.Manifold.hull([there!, here!]);
         const [first, second] = [a, b].map((i) => {
-          const pieces = bodies(i).bodies.filter((q) => near(q.part, reach)).map((q) => q.solid().intersect(reach)), all = engine.Manifold.union(pieces);
+          const pieces = bodies(i).bodies.filter((q) => near(q.part, reach)).map((q) => round(q, reach).intersect(reach)), all = engine.Manifold.union(pieces);
           pieces.forEach((q) => q.delete());
           return all;
         });
@@ -361,7 +376,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         for (const m of [there!, here!, reach, first!, second!, ...moved, between, all]) m.delete();
         return filled >= room.volume() * (1 - 1e-4);
       }
-      const inside = [a, b].reduce((sum, i) => bodies(i).bodies.reduce((s, q) => s + (near(q.part, room) ? both(q.solid(), room) : 0), sum), 0);
+      const inside = [a, b].reduce((sum, i) => bodies(i).bodies.reduce((s, q) => s + (near(q.part, room) ? both(round(q, room), room) : 0), sum), 0);
       return inside >= room.volume() * (1 - 1e-4);
     };
     const sizesFor = (gapMm: number | undefined): PegSizes => (gapMm === undefined ? sizes : { ...sizes, gapMm, endGapMm: Math.max(given.endGapMm, gapMm) });
@@ -523,7 +538,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const out = i === pair[0] ? p.way : back(p.way), from = (p.apartMm ?? 0) / 2 + TOUCH_MM;
       const bit = own(roundOf(engine, p.at, out, p.side, p.widthMm / 2 + asideMm, from, from + reachMm));
       // Beside a hole in a face that slopes the bit meets the higher edge, which it cuts.
-      return bodies(i).bodies.reduce((s, q) => s + (near(q.part, bit) ? both(q.solid(), bit) : 0), 0) <= BIT_MM3;
+      return bodies(i).bodies.reduce((s, q) => s + (near(q.part, bit) ? both(round(q, bit), bit) : 0), 0) <= BIT_MM3;
     });
     /**
      * The peg of a joint, one for each piece of it (layout 11): in the middle, else as near to it as there is room, else where the cut found
@@ -1260,8 +1275,10 @@ const meet = (a: Manifold, b: Manifold): boolean => {
   const p = a.boundingBox(), q = b.boundingBox();
   return [0, 1, 2].every((k) => p.min[k]! <= q.max[k]! && q.min[k]! <= p.max[k]!);
 };
+const boxes = new WeakMap<TriMesh, number[]>();
 const near = (part: TriMesh, tool: Manifold): boolean => {
-  const b = tool.boundingBox(), p = boxOf(part, part.indices);
+  const b = tool.boundingBox(), p = boxes.get(part) ?? boxOf(part, part.indices);
+  boxes.set(part, p);
   return [0, 1, 2].every((k) => p[k]! <= b.max[k]! && b.min[k]! <= p[k + 3]!);
 };
 

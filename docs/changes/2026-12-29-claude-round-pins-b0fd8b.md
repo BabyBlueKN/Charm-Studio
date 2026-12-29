@@ -12,6 +12,7 @@ Asked for by the owner: a round hole can be cleaned, or made wider, with an ordi
 - **Two pins where there is room.** With one the part can turn; the joint says so and offers the square peg.
 - **Sliders at once:** how many (1 to 3), drill size, depth and room.
 - **What goes in the holes** is chosen under Round pin: two halves, 1.75 mm filament (2 mm holes), or the built-in pins there were. The connectors of splits kept before stay as they were.
+- **Pegs, pins and filament are fitted in half the time:** the many sizes and places tried in a joint are held against the part round that joint, not against all of it. On a joint between parts of 170,000 and 400,000 triangles 79 s became 39 s for a round pin.
 - **A test piece for the pins:** a small block with holes and pins of three snugness steps; the longer a pin, the tighter it is.
 - Small parts still get no pin by themselves.
 - The sliders of connectors were only 20 px long; they have room again.
