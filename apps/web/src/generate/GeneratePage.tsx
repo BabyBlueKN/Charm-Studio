@@ -233,6 +233,7 @@ function useNow(on: boolean): number {
   return now;
 }
 const when = (at: string): string => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const tenth = (mm: number): number => Math.round(mm * 10) / 10;
 const took = (s: Step, now: number): number => s.seconds + (s.state === 'running' && s.beganAt !== undefined ? Math.max(0, now - s.beganAt) / 1000 : 0);
 
 function RunView({ run }: { run: Run }) {
@@ -271,8 +272,8 @@ function RunView({ run }: { run: Run }) {
           {cost && on && <dl className="gen-facts"><div><dt>So far</dt><dd data-testid="generate-spent">{dollars(paid(run) + (run.spentUsd ?? 0))} of at most {dollars(run.ask.limitUsd)}</dd></div></dl>}
           {run.result && <section data-testid="generate-result"><h3>The model</h3>
             <dl className="gen-facts">
-              <div><dt>Height</dt><dd>{L.len(run.result.tallMm)}{run.ask.upTo < 1 && `, ${L.len(run.ask.sizeMm)} to your line`}</dd></div>
-              <div><dt>Width and depth</dt><dd>{L.len(run.result.size[0])}, {L.len(run.result.size[1])}</dd></div>
+              <div><dt>Height</dt><dd>{L.len(tenth(run.result.tallMm))}{run.ask.upTo < 1 && `, ${L.len(run.ask.sizeMm)} to your line`}</dd></div>
+              <div><dt>Width and depth</dt><dd>{L.len(tenth(run.result.size[0]))}, {L.len(tenth(run.result.size[1]))}</dd></div>
               {run.parts !== null && <div><dt>Parts proposed</dt><dd data-testid="generate-parts">{run.parts || 'none'}</dd></div>}
               <div><dt>Surface</dt><dd>{run.result.closed ? 'Closed' : 'Not closed: it has to be repaired before it can be split'}</dd></div>
             </dl>
