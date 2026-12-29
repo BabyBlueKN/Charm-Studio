@@ -1604,6 +1604,14 @@ export const printEstimateDefaults = {
 } as const;
 
 /**
+ * When the Print page says that another order, or another way up, saves changes of color (W-70d): at least so many changes and seconds, and that share of the
+ * whole time, as both sides of it are estimates; `slicedShare` where one side is the figure of the slicer. It never takes more than `moreGrams` more.
+ * `turns`: how many choices of another way up are worked out in full: all parts that change less often so at once, then each alone, the ones that save most changes first. Such a way has at least `contactMm2` on the plate, is at
+ * most `tallTimes` as high as that is wide (its root), and marks at most `marksMm2` more of the skin that shows. NOT TESTED in print.
+ */
+export const lessChangingDefaults = { leastChanges: 10, leastSeconds: 600, leastShare: 0.1, slicedShare: 0.2, moreGrams: 0.5, turns: 3, contactMm2: 60, tallTimes: 5, marksMm2: 10 } as const;
+
+/**
  * How much of the last colour is pushed out before the next one, as written into a print file (packages/bambu3mf/src/purgeAmounts.ts). A file without
  * these amounts opens in Bambu Studio with 0 and the warning "Partial purging volume set to 0" (owner, 2026-12-28). It is the estimate above
  * (`flush`) with room to spare, since too little shows as a wrong colour: compared with what Bambu Studio itself worked out for five plates

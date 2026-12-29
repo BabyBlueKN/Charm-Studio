@@ -13,6 +13,7 @@ export { type Clash, type Stay } from './stay';
 export { meshVolume, pieceForm, type PieceForm, type PieceShape, type PieceShapeRules } from './pieceShape';
 export { postSize, thinPost, type PostRules, type ThinPost } from './post';
 export { type PlateEstimate } from './estimate';
+export { changesOf, turnedPoints, turnFrom, type Turn } from './fewerChanges';
 export type { FilamentNeed } from './needs';
 export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
 export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
