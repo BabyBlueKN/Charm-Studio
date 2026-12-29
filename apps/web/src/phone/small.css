@@ -98,6 +98,8 @@
 .on-phone .tool-slim .rb-btn:not(.rb-pop *) { width: 48px; height: 44px; }
 .on-phone .tool-slim .rb-btn:not(.rb-pop *) > span { display: none; }
 .app.app.on-phone .tool-rail.simple .tb-btn { width: 100%; height: 46px; }
+/* "Ungroup" is as wide as the column where the letters of a device are wider. */
+.on-phone .tool-rail.simple .tb-label { font-size: 12px; }
 .on-phone .tool-slim .rb-pop { max-width: calc(100vw - 76px); }
 .on-phone .tool-slim .rb-pop-tools { flex-wrap: wrap; }
 .on-phone .viewport > .plate-bar, .on-phone.with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { inset: auto 74px 6px 6px; }
