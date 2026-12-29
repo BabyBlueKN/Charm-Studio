@@ -143,10 +143,12 @@ export const PEG_LAYOUT = 8;
 export const recipeVersion = (pegs: PegChoice | undefined, pose?: Pose | null): Recipe['version'] => (pose ? 3 : pegs && (pegs.shape || pegs.joints || pegs.all || (pegs.on && (pegs.layout ?? 1) >= 2)) ? 2 : 1);
 /** The same for both ways round. */
 export const jointKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+/** The most that can be stored of a connector set by hand: how far two pins stand apart, and how far one sits from the middle of its joint. */
+export const TUNE_MOST = { betweenMm: 100, atMm: 200 } as const;
 /** What was chosen by hand for a joint, if it can be understood. */
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
-  const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100);
+  const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= TUNE_MOST.betweenMm);
   if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
   return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
@@ -154,7 +156,7 @@ const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper'], TAPER_KEYS = ['
 /** The gap, turn, count and place of a connector: each missing, or one its sliders can set. */
 function tuned({ gapMm, turnDeg, count, at, tiltDeg, towardDeg }: HandChoice): boolean {
   const { gapRangeMm, hand } = splitterDefaults.pegs, within = (v: unknown, [least, most]: readonly [number, number]): boolean => v === undefined || (typeof v === 'number' && v >= least && v <= most);
-  return within(gapMm, gapRangeMm) && within(turnDeg, hand.turnDeg) && within(tiltDeg, hand.tiltDeg) && within(towardDeg, hand.towardDeg) && (count === undefined || count === 1 || count === 2) && (at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= 200)));
+  return within(gapMm, gapRangeMm) && within(turnDeg, hand.turnDeg) && within(tiltDeg, hand.tiltDeg) && within(towardDeg, hand.towardDeg) && (count === undefined || count === 1 || count === 2) && (at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= TUNE_MOST.atMm)));
 }
 const HOLDS = ['two', 'peg', 'one'] as const;
 /** A magnet of a size that can be made (`magnetDefaults.customMm`), and which hold. Nothing is guessed: one that cannot be understood is refused. */
@@ -266,7 +268,7 @@ function alike(v: unknown, like: object): boolean {
   });
 }
 /** Whether the model can still be made lighter after these steps: only when they left it whole and it was not made lighter yet. The button and the reader both go by this. */
-export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) => 'enhance' in c || 'smooth' in c || 'ready' in c || 'touch' in c || 'sculpt' in c || 'even' in c || 'free' in c);
+export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) => 'enhance' in c || 'smooth' in c || 'ready' in c || 'touch' in c || 'sculpt' in c || 'even' in c || 'free' in c || 'size' in c);
 /**
  * Colours of the whole model touched up by hand (CX-66): what was clicked and brushed, in the order it was done, each on what the ones before
  * it left. One step for all that was done in a row; each can still be undone by itself.
@@ -301,11 +303,16 @@ const REJOIN_SIZES = ['hairMm', 'onMm', 'filmRoundings', 'offMm3', 'offMm2', 'sa
  * cut that stays took out of it (`gaps`: the part it was made in, and what was left of that). `sizes`: what is too little to be a part of it (`rejoin.ts`). All other parts stay to the last bit.
  */
 export interface RejoinStep { part: string; rejoin: { whole: string; gone: string[]; gaps: string[][]; sizes: RejoinSizes } }
+/**
+ * The whole model made another size after it was made ready at the one it had (`newSize.ts`). The part keeps its name. Without such steps before the cuts a new size is
+ * only another `tallMm`. Builds from before refuse a recipe with it.
+ */
+export interface SizeStep { part: string; size: { factor: number } }
 /** A part taken away for good, such as a lock of hair nobody wants to print: all others stay as they are (owner, 2026-12-28). Never the last one. */
 export interface DropStep { part: string; drop: true }
 /** The parts that were deleted, by their keys. */
 export const deletedOf = (cuts: readonly { part: string }[]): string[] => cuts.flatMap((c) => ('drop' in c ? [c.part] : []));
-export type CutStep = (DropStep | FreeStep | TouchStep | SculptStep | EvenStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
+export type CutStep = (SizeStep | DropStep | FreeStep | TouchStep | SculptStep | EvenStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
    * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
@@ -482,7 +489,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const spared = (s: Spared | undefined): boolean => s === undefined || (!!s && typeof s === 'object' && (s.fineMm === undefined || num(s.fineMm, 0.05, 1000)) && (s.pieces === undefined ? list(s.faces) : pieces(s.pieces) && Array.isArray(s.faces) && (!s.faces.length || list(s.faces))));
   const pieces = (q: Pieces): boolean => !!q && typeof q === 'object' && Array.isArray(q.points) && Array.isArray(q.corners) && q.points.length % 3 === 0 && q.corners.length > 0 && q.corners.length % 3 === 0 && q.points.every((v) => num(v, -1e5, 1e5)) && q.corners.every((i) => whole(i, 0, q.points.length / 3 - 1));
   const list = (l: number[]): boolean => (Array.isArray(l) && l.length > 0 && l.length % 2 === 0 && l.every((v, i) => Number.isSafeInteger(v) && (i % 2 ? v > 0 && v <= 1e9 : v >= (i ? l[i - 2]! + l[i - 1]! : 0) && v <= 1e9)));
-  const smooth = (c: SmoothStep): boolean => spared(c.smooth?.protect) && stops(c.smooth?.stops) && (c.smooth?.fresh === undefined || (alike(c.smooth.fresh, splitterDefaults.rebuild) && !!c.smooth.area)) && typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && (c.smooth.even === undefined || (!!c.smooth.triangles && limit(c.smooth.even))) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
+  const smooth = (c: SmoothStep): boolean => spared(c.smooth?.protect) && stops(c.smooth?.stops) && (c.smooth?.fresh === undefined || (alike(c.smooth.fresh, splitterDefaults.rebuild) && !!c.smooth.area)) && typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && (listed(c.smooth.triangles) || (!!c.smooth.even && Array.isArray(c.smooth.triangles) && !c.smooth.triangles.length)) && (c.smooth.even === undefined || (!!c.smooth.triangles && limit(c.smooth.even))) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   const whole = (v: unknown, lo: number, hi: number): boolean => num(v, lo, hi) && Number.isInteger(v);
   const enhance = (c: EnhanceStep): boolean => {
@@ -558,13 +565,13 @@ export function readRecipe(raw: unknown): Recipe | null {
   // All of them, or it is refused: no released version ever joined parts without, and with others than it was made with it would come out otherwise unseen.
   const rejoinSized = (z: Partial<RejoinSizes> | undefined): boolean => !!z && typeof z === 'object' && REJOIN_SIZES.every((k) => Number.isFinite(z[k]) && z[k]! >= 0);
   const rejoined = (c: RejoinStep): boolean => !!c.rejoin && rejoinSized(c.rejoin.sizes) && key(c.rejoin.whole) && Array.isArray(c.rejoin.gone) && c.rejoin.gone.every(key) && Array.isArray(c.rejoin.gaps) && c.rejoin.gaps.every((g) => Array.isArray(g) && g.length > 0 && g.every(key));
-  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'sculpt', 'even', 'divide', 'outline', 'band', 'free', 'rejoin', 'drop'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'sculpt', 'even', 'divide', 'outline', 'band', 'free', 'rejoin', 'drop', 'size'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
     if ('seams' in c && !((c.seams === true || (Number.isInteger(c.seams) && (c.seams as number) > 12 && (c.seams as number) <= CLEANUP)) && ['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'band'].some((k) => k in c))) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
-    return 'drop' in c ? c.drop === true && key(c.part) : 'free' in c ? free(c) : 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'sculpt' in c ? sculpt(c) : 'even' in c ? even(c) : 'divide' in c ? divide(c) : straight(c);
+    return 'size' in c ? num(c.size?.factor, 1e-3, 1e3) : 'drop' in c ? c.drop === true && key(c.part) : 'free' in c ? free(c) : 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'sculpt' in c ? sculpt(c) : 'even' in c ? even(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.

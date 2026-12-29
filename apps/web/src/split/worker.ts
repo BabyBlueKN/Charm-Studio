@@ -40,7 +40,7 @@ import { evenDesk } from './evenDesk';
 import { sculptDesk } from './sculptDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { type FoldSizes, type FaultSizes, faultMark, findFaults, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
-import { nearestTo, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
+import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, placesOf, putOn, sharesOf, type Coated } from './paintWork';
 import type { TouchSizes } from './recipe';
@@ -1096,6 +1096,44 @@ const api = {
     return Comlink.transfer(d, buffersOf(d));
   },
 
+  /** The whole model another size, after it was made ready at the one it had (`SizeStep`). It keeps its name, and all that is known of it but for places. */
+  resize(key: string, factor: number): PartData {
+    const mesh = part(key), at = (m: TriMesh): Float32Array => m.positions.map((v) => v * factor), as = (m: Mesh): Mesh => { const made = { ...m, positions: at(m) }; if (fixed.has(m)) fixed.add(made); return made; };
+    if (mesh.source.includes(-1) || !placed) throw new Error('Only the whole model can be made another size.');
+    dropCutter();
+    objects = touchPaint = null;
+    const made = as(mesh), under = planned.get(mesh), health = checked.get(mesh);
+    if (under) planned.set(made, as(under));
+    if (health) checked.set(made, { ...health, volumeMm3: health.volumeMm3 * factor ** 3, issues: health.issues.map((i) => ({ ...i, at: i.at.map((q) => q.map((v) => v * factor) as Vec3) })) });
+    placed = { positions: at(placed), indices: placed.indices };
+    found = new Map([...found].map(([k, l]) => [k, l.map((q) => q.map((v) => v * factor) as Vec3)]));
+    parts.set(key, made);
+    const d = dataOf(key);
+    return Comlink.transfer(d, buffersOf(d));
+  },
+  /** Scale a copy of the exact painted skin. The original stays available for Cancel and Undo. */
+  paintSkin(key: string, factor: number): Mesh | null {
+    const m = parts.get(key);
+    return m ? { positions: m.positions.map((v) => v * factor), indices: m.indices, source: m.source } : null;
+  },
+  paintAtSize(key: string, mesh: Mesh, paint: HandPaint): HandPaint {
+    const to = part(key), of = coatsOn(paint, mesh.source.length);
+    if (!of) throw new Error('The paint could not be read at the previous size.');
+    if (!paint.coats.length || (paint.coats.length === 1 && paint.coats[0]!.on === undefined)) return { ...paint, triangles: to.source.length };
+    const next = packCoats<FilamentCoat>(carryCoats([{ mesh, of }], to, Infinity), paint.coats);
+    if (next.coats.length !== paint.coats.length) throw new Error('Some paint could not be placed at this size.');
+    return next;
+  },
+  /** Where these triangles of a part are, in its middle. */
+  middles(key: string, triangles: number[]): Vec3[] {
+    const { positions: p, indices: x } = part(key);
+    return triangles.map((t) => [0, 1, 2].map((c) => (p[3 * x[3 * t]! + c]! + p[3 * x[3 * t + 1]! + c]! + p[3 * x[3 * t + 2]! + c]!) / 3) as Vec3);
+  },
+  /** The triangles of a part at these places, each once; -1 where there is none within `farMm`. */
+  trianglesAt(key: string, at: Vec3[], farMm: number): number[] {
+    const m = part(key), tree = new TriTree(m.positions, m.indices);
+    return at.map((q) => tree.nearestTriangle(...q, farMm));
+  },
   /** How large the file is with what the 3D Editor did to it, in its own units. */
   sizeWith(pose: Pose): Vec3 {
     if (!file) throw new Error('No model is open.');
@@ -1811,7 +1849,8 @@ const api = {
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
     const had = keepColours && lastEven?.mesh === mesh && lastEven.triangles.length === triangles?.length && lastEven.triangles.every((t, i) => t === triangles[i]) ? lastEven.made : null;
     lastEven = null;
-    const r = had ?? (fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours, ...(limit && guard && { stay: guard.faces(mesh) }) }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare, ...(kept && { kept }) }, colours));
+    // Nothing was rough at this size: the part is as it was, under the name that the steps after it know (`resizeSplit`).
+    const r = had ?? (triangles && !triangles.length ? { mesh: { ...mesh }, addedMm3: 0 } : fresh && area ? rebuildArea(engine, mesh, { loop: area, sizes: fresh, stay: spare, ...(kept && { kept }), ...(stops && { folded: foldedFor(mesh, paint, stops) }) }, colours, paint && kindOf(paint)) : chosen ? smoothArea(engine, mesh, { chosen, keepColours, ...(limit && guard && { stay: guard.faces(mesh) }) }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours, stay: spare, ...(kept && { kept }) }, colours) : smoothSpots(engine, mesh, { spots, keepColours, stay: spare, ...(kept && { kept }) }, colours));
     if (fixed.has(mesh)) fixed.add(r.mesh);
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;

@@ -431,6 +431,14 @@
 @media (pointer: coarse) { .walk .icon-btn { width: 44px; height: 44px; } }
 .too-large { color: var(--warn-text); font-weight: 600; }
 .walk-size { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A new size after a split: width and depth side by side, and the question before it is made again. */
+.size-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); --field-w: 5.75rem; }
+.size-two .field-input input { padding-inline: 4px; }
+.segmented.size-to { flex: 1 1 auto; }
+.segmented.size-to button { flex: 1 0 auto; padding-inline: var(--sp-2); }
+.size-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.size-ask .hint { flex: 1 0 100%; margin: 0; }
+
 /* On a phone in the computer layout: the model above, the tools in one row under it, what is chosen below. */
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }

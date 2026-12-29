@@ -142,7 +142,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await side(page, 'ready', 'model-size');
-    await expect(page.getByTestId('model-height')).toHaveCount(0); // its size belongs to the cuts now
+    await expect(page.getByTestId('model-height')).toHaveValue('100'); // another size makes the split again (new-size.spec.ts)
 
     // The slider.
     const slider = page.getByTestId('apart');
