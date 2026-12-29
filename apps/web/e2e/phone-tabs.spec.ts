@@ -1,0 +1,133 @@
+/**
+ * The computer layout on a phone (phone/small.css): 3D Imagine, Print, the Inventory and Settings with one finger, on the two usual sizes of a phone
+ * and on its side. Nothing lies on a button or hangs out of the window, everything is large enough for a finger, and a part can be cut off by tapping it.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { axe, reach } from './reach';
+import { spot, toy } from './toy';
+
+test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1, storageState: { cookies: [], origins: [] } });
+test.setTimeout(240_000);
+
+const id = (page: Page, name: string) => page.getByTestId(name);
+const PHONES = [{ width: 375, height: 812 }, { width: 430, height: 932 }], SIDE = { width: 812, height: 375 };
+
+/** What is smaller than a finger. The sides of the turning cube are as large as they are seen; the button under it does the same. */
+const small = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, input:not([type="hidden"]), select, summary, a[href]')]
+  .filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert], .view-cube, .sr-only') && !e.classList.contains('sr-only'))
+  .flatMap((e) => {
+    // The words of a check box or a switch work as well as its box.
+    const line = e.closest('label, .check, .field-input') ?? (e as HTMLInputElement).labels?.[0]?.closest('.print-row, .set-row, .field') ?? e, { x, y, width, height } = line.getBoundingClientRect();
+    // A switch also takes a finger a little beside it.
+    const round = () => [-21, 21].every((d) => document.elementFromPoint(x + width / 2, y + height / 2 + d) === e && document.elementFromPoint(x + width / 2 + d, y + height / 2) === e);
+    return width > 2 && (width < 43.5 || height < 43.5) && !(e.matches('.set-switch') && (y < 20 || y > innerHeight - 60 || round())) ? [`${e.dataset['testid'] ?? ''} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30)}" ${Math.round(width)} x ${Math.round(height)}`] : [];
+  }));
+async function good(page: Page, where: string) {
+  await page.waitForTimeout(400);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${where.replaceAll(' ', '-')}-${page.viewportSize()!.width}.png` });
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), where).toEqual([]);
+  expect(await small(page), where).toEqual([]);
+}
+/** From the phone page, through its menu. */
+async function start(page: Page, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+  await page.goto('/');
+  await id(page, 'phone-menu').tap();
+  await page.getByRole('menu').getByText('3D Imagine', { exact: true }).tap();
+  await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'welcome-open')).toBeVisible();
+}
+async function open(page: Page) {
+  await id(page, 'tile-split').tap();
+  await id(page, 'model-input').setInputFiles({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await toy(3)) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+}
+
+for (const [k, size] of PHONES.entries()) {
+  test(`every tab and page fits a phone of ${size.width} x ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await start(page, k ? 'dark' : 'light');
+    await good(page, 'start 3d');
+    for (const tab of ['cookie', 'print', 'inventory']) { await id(page, `tab-${tab}`).tap(); await good(page, `start ${tab}`); }
+    expect(await axe(page)).toEqual([]);
+    await id(page, 'open-settings').tap();
+    await good(page, 'settings');
+    await page.getByRole('button', { name: 'Done', exact: true }).tap();
+    await id(page, 'help').tap();
+    // No mouse and no keys here.
+    await expect(id(page, 'shortcuts-panel')).toContainText('One finger');
+    await expect(page.getByText('With the mouse')).toBeHidden();
+    await good(page, 'help');
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    // A shape: what is chosen is below the view, not over it.
+    await id(page, 'tab-editor').tap();
+    await id(page, 'start-box').tap();
+    await expect(id(page, 'part-name')).toBeVisible({ timeout: 60_000 });
+    await good(page, 'a box');
+    const [view, props] = [(await page.locator('.viewport').boundingBox())!, (await id(page, 'parts-window').boundingBox())!];
+    expect(props.y).toBeGreaterThanOrEqual(view.y + view.height - 1);
+    expect(props.width).toBeCloseTo(size.width, 0);
+    // The way back covers nothing, and leads to the phone page.
+    await page.getByRole('button', { name: 'Phone layout' }).tap();
+    await expect(id(page, 'phone')).toBeVisible();
+  });
+}
+
+test('a 3D file is opened, an arm is cut off by tapping it, and Print has it, on a phone', async ({ page }) => {
+  await page.setViewportSize(PHONES[0]!);
+  await start(page);
+  await open(page);
+  for (const tile of ['prepare', 'paint', 'join', 'print', 'split']) { await id(page, `tile-${tile}`).tap(); await good(page, `tile ${tile}`); }
+  // The model has the whole width.
+  expect((await id(page, 'parts-view').boundingBox())!.width).toBeCloseTo(375, 0);
+  await expect(id(page, 'tool-click')).toBeEnabled({ timeout: 60_000 });
+  await id(page, 'tool-click').tap();
+  const arm = await spot(page, 0.71, 0.465);
+  await page.touchscreen.tap(arm.x, arm.y);
+  await expect(id(page, 'tool-go')).toBeEnabled({ timeout: 60_000 });
+  await good(page, 'cut chosen');
+  await id(page, 'tool-go').tap();
+  await expect(page.getByRole('button', { name: 'Cut it off' })).toBeEnabled({ timeout: 60_000 });
+  await good(page, 'cut checked');
+  await id(page, 'tool-go').tap();
+  await id(page, 'tool-finish').tap({ timeout: 90_000 });
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await good(page, 'cut done');
+  await id(page, 'tab-print').tap();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  const save = id(page, 'print-save');
+  await expect(save).toBeEnabled({ timeout: 90_000 });
+  expect((await page.locator('.print-stage').boundingBox())!.width).toBeCloseTo(375, 0);
+  // One page to scroll; the button to save is always there.
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await id(page, 'print-tab').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await good(page, 'print');
+  const file = page.waitForEvent('download', { timeout: 120_000 });
+  await save.tap();
+  expect((await file).suggestedFilename()).toMatch(/\.3mf$/);
+});
+
+test('on its side the model and its tools are beside each other', async ({ page }) => {
+  await page.setViewportSize(SIDE);
+  await start(page);
+  await good(page, 'side start');
+  await open(page);
+  for (const tile of ['split', 'paint', 'edit']) { await id(page, `tile-${tile}`).tap(); await good(page, `side ${tile}`); }
+  await id(page, 'tile-split').tap();
+  const [view, tools] = [(await id(page, 'parts-view').boundingBox())!, (await page.locator('.model-side:not(.parts-side)').boundingBox())!];
+  expect(tools.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+  expect(view.height).toBeGreaterThan(220);
+});
+
+test.describe('a computer', () => {
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1024, height: 768 } });
+  test('has none of it', async ({ page }) => {
+    await page.goto('/');
+    await expect(id(page, 'tab-editor')).toBeVisible();
+    await expect(page.locator('.on-phone')).toHaveCount(0);
+    await expect(page.locator('.app-tab .lucide').first()).toBeHidden();
+    expect((await page.locator('.app-tabs').boundingBox())!.y).toBeLessThan(10);
+  });
+});
