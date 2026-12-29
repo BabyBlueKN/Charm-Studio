@@ -15,7 +15,7 @@ import { groovesOf, platesOf, type PlateSizes } from './plates';
 import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
-import { likeOf, type Vec3 } from './types';
+import { likeOf, type TriMesh, type Vec3 } from './types';
 
 export interface FaultSizes extends Pick<PlateSizes, 'grooveMm' | 'aroundMm' | 'neck' | 'middle' | 'through'> {
   /** A place is between these, mm2, and at most so many are named. */
@@ -87,7 +87,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   const all = new Float64Array(256);
   for (let t = 0; t < n; t++) all[kind[t]!]! += area[t]!;
   const main = new Map([...by].map(([a, { of }]) => [a, [...of].reduce((m, q) => (q[1] > m[1] ? q : m))[0]]));
-  const eye = eyes(), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n);
+  const eye = roundEyes(mesh, kind, lab, near, sizes.eyeMm).near, out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n);
   // Skin that is no narrow blend beside something: the colour round a place is read from it.
   const large = new Uint8Array(n);
   for (let t = 0; t < n; t++) if (!seen[t]) {
@@ -172,27 +172,51 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   function facing(t: number): Vec3 {
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), n: Vec3 = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n) || 1;
     return [n[0] / l, n[1] / l, n[2] / l];
+  }}
+
+/** Where a dark colour touches a white patch as large as the white of an eye, with what lies round it: `near`, up to so many mm; `rim`: the triangles right beside that. */
+function roundEyes({ positions: p, indices: x }: TriMesh, kind: Uint8Array, lab: ArrayLike<number>, beside: Int32Array, mm: number): { near: Uint8Array; rim: number[] } {
+  const n = kind.length, near = new Uint8Array(n), list: number[] = [], rim: number[] = [], off = new Float32Array(n).fill(Infinity), whole = new Uint8Array(n), done = new Uint8Array(n), middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  const is = (t: number): number => (kind[t] === 255 ? -1 : kind[t]!), dark = (c: number): boolean => c >= 0 && lab[3 * c]! < DARK, white = (c: number): boolean => c >= 0 && lab[3 * c]! > 85 && Math.hypot(lab[3 * c + 1]!, lab[3 * c + 2]!) < 10;
+  for (let t = 0; t < n; t++) if (!done[t] && white(is(t))) {
+    const part = [t];
+    let mm2 = 0;
+    done[t] = 1;
+    for (const u of part) { mm2 += triangleArea(p, x, u); for (let k = 0; k < 3; k++) { const o = beside[3 * u + k]!; if (o >= 0 && !done[o] && white(is(o))) { done[o] = 1; part.push(o); } } }
+    if (mm2 >= WHITE_MM2) for (const u of part) whole[u] = 1;
   }
-  /** 1 near an eye: where a dark colour touches a white patch as large as the white of an eye, and what lies round it. */
-  function eyes(): Uint8Array {
-    const near0 = new Uint8Array(n), list: number[] = [], off = new Float32Array(n).fill(Infinity), dark = paint.colours.map((_, c) => lab[3 * c]! < DARK), white = paint.colours.map((_, c) => lab[3 * c]! > 85 && Math.hypot(lab[3 * c + 1]!, lab[3 * c + 2]!) < 10);
-    const whole = new Uint8Array(n), done = new Uint8Array(n);
-    for (let t = 0; t < n; t++) if (!done[t] && white[kind[t]!]) {
-      const part = [t];
-      let mm2 = 0;
-      done[t] = 1;
-      for (const u of part) { mm2 += area[u]!; for (let k = 0; k < 3; k++) { const o = near[3 * u + k]!; if (o >= 0 && !done[o] && white[kind[o]!]) { done[o] = 1; part.push(o); } } }
-      if (mm2 >= WHITE_MM2) for (const u of part) whole[u] = 1;
-    }
-    for (let t = 0; t < n; t++) if (dark[kind[t]!]) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && whole[o]) { off[t] = 0; near0[t] = 1; list.push(t); break; } }
-    for (const t of list) for (let k = 0; k < 3; k++) {
-      const o = near[3 * t + k]!;
-      if (o < 0) continue;
-      const a = middle(t), b = middle(o), d = off[t]! + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-      if (d <= sizes.eyeMm && d < off[o]!) { off[o] = d; near0[o] = 1; list.push(o); }
-    }
-    return near0;
+  for (let t = 0; t < n; t++) if (dark(is(t))) for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!; if (o >= 0 && whole[o]) { off[t] = 0; near[t] = 1; list.push(t); break; } }
+  for (const t of list) for (let k = 0; k < 3; k++) {
+    const o = beside[3 * t + k]!;
+    if (o < 0) continue;
+    const d = off[t]! + Math.hypot(middle(t, 0) - middle(o, 0), middle(t, 1) - middle(o, 1), middle(t, 2) - middle(o, 2));
+    if (d > mm) rim.push(o); else if (d < off[o]!) { off[o] = d; near[o] = 1; list.push(o); }
   }
+  return { near, rim: rim.filter((t) => !near[t]) };
+}
+
+/**
+ * The face of a figure, a 1 for each triangle: the eyes, the skin of one colour round them as far as it goes, and what lies in that, such as the lips. All 0
+ * without eyes. The rest of that skin, such as the neck, goes with it.
+ */
+export function faceOf(mesh: Local, paint: HealPaint, eyeMm: number, inMm2: number): Uint8Array {
+  const { positions: p, indices: x, source } = mesh, n = source.length, beside = neighboursOf(x, p.length / 3), kind = Uint8Array.from(source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); });
+  const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), by = new Map<number, number>();
+  for (const t of rim) if (kind[t] !== 255) by.set(kind[t]!, (by.get(kind[t]!) ?? 0) + 1);
+  if (!by.size) return near;
+  const skin = [...by].reduce((m, q) => (q[1] > m[1] ? q : m))[0], face = near.slice(), list = rim.filter((t) => kind[t] === skin);
+  for (const t of list) face[t] = 1;
+  for (const t of list) for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!; if (o >= 0 && !face[o] && kind[o] === skin) { face[o] = 1; list.push(o); } }
+  // What lies in it, and is no larger than a mouth.
+  const seen = face.slice();
+  for (let t = 0; t < n; t++) if (!seen[t]) {
+    const part = [t];
+    let mm2 = 0;
+    seen[t] = 1;
+    for (const u of part) { mm2 += triangleArea(p, x, u); for (let k = 0; k < 3; k++) { const o = beside[3 * u + k]!; if (o >= 0 && !seen[o]) { seen[o] = 1; part.push(o); } } }
+    if (mm2 <= inMm2) for (const u of part) face[u] = 1;
+  }
+  return face;
 }
 
 /**

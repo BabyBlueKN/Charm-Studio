@@ -36,6 +36,8 @@ import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
+import { useEven } from './even';
+import { useEvenView } from './EvenPanel';
 import { sculptStroke, useSculpt } from './sculpt';
 import { useSculptView } from './SculptPanel';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
@@ -147,7 +149,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), aside = useRef<string[]>([]), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brushed = useSculpt((t) => (t.was ? null : t.shape)), painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brush = useSculpt((t) => (t.was ? null : t.shape)), evenShape = useEven((t) => (t.was ? null : t.shape)), brushed = brush ?? evenShape, painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -317,6 +319,7 @@ function View() {
   usePaintView(view);
   useFreeView(view);
   useSculptView(view);
+  useEvenView(view);
   useWalkView(view);
   const inPaint = useInks((i) => i.panel);
   useSizesView(view, !!dots || !!plane || !!tool || touching || !!dividing || drawing || !!plan?.edit || inPaint);

@@ -613,6 +613,11 @@ export const splitterDefaults = {
    * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
    */
   faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, twinMm: 6, twinTimes: 1.6, eyeMm: 5, radiusMm: 0.8, stay: 0.2 },
+  /**
+   * Even out wide surfaces (packages/mesh/src/evenWide.ts explains each; CX-82). Chosen on six figures of 90 to 150 mm: skirts and backs move by up to
+   * 0.2 mm, faces, hair, hands and folds do not. `eyeMm`, `inMm2`: the skin so near an eye is the face, with what lies in it up to this size. NOT TESTED on prints.
+   */
+  evenWide: { waveMm: 10, nearMm: 0.6, freeMm: 3, mostMm: 0.2, roundMm: 3, wideMm: 3, flatMm: 14, thinMm: 7, leastMm2: 25, wideShare: 0.45, turnCos: 0.5, eyeMm: 5, inMm2: 200 },
   /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
   fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, lowMm: 0.04, islandShare: 0.02, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1, /** All stripes of a ring by turns (CX-69, `stripes.ts`): chosen on the two sleeves of one figure. */ stripes: { alike: 6, shares: 0.34, painted: 1, ours: 0.7, offBy: 32, most: 24 } },
   /**

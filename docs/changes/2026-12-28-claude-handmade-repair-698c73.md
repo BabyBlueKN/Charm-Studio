@@ -11,6 +11,11 @@
 - "Find wrong colours" names patches, smudges and colours that run over a groove onto the part beside them, worst first. A click on one shows it on the model, two dots show its colour now and after, and Fix puts that one place right. Undo takes it back. Nothing is changed before Fix is pressed. Places nobody can see are not named.
 - It is still a guess: a painted detail can be named, and a wrong place can be missed.
 
+### Get your model ready: Even out wide surfaces
+
+- New button for a skirt or a back that is a little wavy. A slider sets how much, the model changes while it is dragged, Before and After compare, and Keep it makes one step to undo. It moves the surface by at most 0.2 mm.
+- Folds, hems, the face, protected places, thin and round things, and colors that are mostly folds (hair, lace) stay. One deep dent is not evened out: Brush the shape is for that.
+
 ## Test results
 
 ### 2026-12-28, colors in their grooves
@@ -20,3 +25,7 @@
 ### 2026-12-28, finder of wrong colours
 
 - New unit tests `faults.test.ts`: a patch is named and gone once fixed; the worse one comes first; what runs over a groove is taken off without the colour beyond; not named: shades, pairs, large areas, a pupil, a button in its groove, skin of a hollow inside. Each named place of seven private figures was fixed and looked at in close-ups; most were right, some were not.
+
+### 2026-12-28, wide surfaces made even
+
+- New tests: waves lose at least 65 % of their height; a nose and a groove stay to 0.05 mm; protected skin, thin things and a half with strands do not move at all; the same twice; in the app the slider, Keep it, opening the design again and Undo. On seven private figures 3,800 to 9,900 mm2 of cloth moved, at most 0.20 mm, in 13 to 28 s each on a busy computer, and no hair in the pictures looked at. The change is small to the eye. Not printed.
