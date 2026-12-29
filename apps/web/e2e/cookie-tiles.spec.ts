@@ -100,6 +100,99 @@ test('the switch brings one tab, the tiles of a cookie, one row of designs and o
   await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
 });
 
+/** What stands in the bar over every design. */
+const BAR = ['tab-editor', 'tab-inventory', 'new-project', 'open', 'save', 'project-menu', 'undo', 'redo', 'export-menu', 'help', 'theme-toggle', 'open-settings'];
+const bar = (page: Page) => page.evaluate((names) => Object.fromEntries(names.map((n) => { const r = document.querySelector(`.toolbar [data-testid="${n}"]`)?.getBoundingClientRect(); return [n, r ? [r.x, r.y, r.width, r.height].map(Math.round).join(' ') : 'not there']; })), BAR);
+for (const width of [1366, 1024]) {
+  test(`one bar over a cookie and a 3D model, and no text names a tab that is not there, ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/');
+    await ready(page);
+    await joined(page, true);
+    const plain = async (where: string) => expect(await page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('[title],[aria-label]')].map((e) => `${e.getAttribute('title') ?? ''} ${e.getAttribute('aria-label') ?? ''}`)].join('\n')), where).not.toMatch(/Cookie Cutter\b(?! Studio)/);
+    await plain('first page');
+    await id(page, 'flow-print').click();
+    await expect(id(page, 'print-nothing')).toContainText('Make a cookie first');
+    await plain('nothing to print');
+    await id(page, 'print-nothing').getByRole('button').click();
+    await heart(page);
+    const first = await bar(page);
+    expect(first['export-menu']).not.toBe('not there');
+    for (const step of ['flow-artwork', 'flow-cutter', 'flow-print']) {
+      await id(page, step).click();
+      await page.waitForTimeout(400);
+      expect(await bar(page), step).toEqual(first);
+      await plain(step);
+    }
+    // The way back from Print, and the page that saves, over Print too.
+    await expect(id(page, 'print-back')).toHaveText('Change the cookie');
+    await id(page, 'export-menu').click();
+    await expect(id(page, 'export-dialog')).toBeVisible();
+    await plain('Save for printing');
+    await page.keyboard.press('Escape');
+    await expect(id(page, 'export-dialog')).toHaveCount(0);
+    await id(page, 'print-back').click();
+    await expect(id(page, 'view-switch')).toBeVisible();
+    await expect(id(page, 'new-menu')).toBeVisible();
+    await id(page, 'help').click();
+    await plain('Help');
+    await id(page, 'learn-open').click();
+    await expect(id(page, 'learn-panel')).toContainText('Cookie cutters');
+    await plain('Lessons');
+    await page.keyboard.press('Escape');
+    // A 3D design: every button is where it was.
+    await id(page, 'doc-new').click();
+    await id(page, 'kind-editor').click();
+    await id(page, 'start-box').click();
+    await expect(id(page, 'tile-edit')).toBeVisible();
+    await idle(page);
+    expect(await bar(page)).toEqual(first);
+    await plain('a 3D design');
+  });
+}
+
+/** A tetrahedron, 30 mm high. */
+const STL = `solid t\n${[[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${[[0, 0, 0], [0, 20, 0], [20, 0, 0], [5, 5, 30]][i]!.join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid t\n`;
+const letGo = (page: Page, name: string, type: string, text: string) => page.evaluate(([name, type, text]) => {
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File([text!], name!, { type: type! }));
+  for (const what of ['dragover', 'drop']) (document.querySelector('[data-testid="welcome"]') ?? document.body).dispatchEvent(new DragEvent(what, { dataTransfer, bubbles: true, cancelable: true }));
+}, [name, type, text]);
+
+test('a file let go on the first page of a cookie opens as what it is', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+  await page.goto('/');
+  await ready(page);
+  await joined(page, true);
+  // Exact shapes, made here: a 3D design with its own tiles.
+  await id(page, 'kind-editor').click();
+  await id(page, 'start-box').click();
+  await idle(page);
+  const wait = page.waitForEvent('download', { timeout: 120_000 });
+  await page.evaluate(() => (window as unknown as Hook).__charmStudio.actions.exportStep(false));
+  const step = readFileSync(await (await wait).path(), 'utf8');
+  const cookiePage = async () => { await id(page, 'doc-new').click(); if (await id(page, 'kind-cookie').getAttribute('aria-checked') !== 'true') await id(page, 'kind-cookie').click(); await expect(id(page, 'flow-start')).toBeVisible(); };
+  await cookiePage();
+  await letGo(page, 'Block.step', '', step);
+  await id(page, 'open-shapes').click({ timeout: 90_000 });
+  await expect(id(page, 'tile-edit')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'flowbar')).toHaveCount(0);
+  await expect(id(page, 'doc-tab')).toHaveCount(2);
+  // A picture is the picture of a cookie.
+  await cookiePage();
+  await letGo(page, 'Square.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M0 0H20V20H0Z"/></svg>');
+  await expect(id(page, 'import-add')).toBeEnabled({ timeout: 90_000 });
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'flow-start')).toBeVisible();
+  // A 3D model opens at Prepare, with the tiles of a model. The first page it was let go on is not left behind as a design.
+  await letGo(page, 'Tetra.stl', '', STL);
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 90_000 });
+  await expect(id(page, 'tile-prepare')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'flowbar')).toHaveCount(0);
+  await expect(id(page, 'model-tab')).toHaveCount(1);
+  await expect(id(page, 'doc-tab')).toHaveCount(2);
+});
+
 type Hook = { __charmStudio: { actions: Record<'exportStl' | 'exportStep', (some: boolean) => Promise<void>> } };
 const file = (at: string) => fileURLToPath(new URL(`../../../fixtures/${at}`, import.meta.url));
 

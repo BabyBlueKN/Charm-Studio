@@ -1,8 +1,9 @@
 /**
  * The top bar of the 3D Editor (W-82): the same buttons in the same places in every tile, whatever is open. What only one tile has is in that tile;
- * the view of Edit is at the end of the row of open designs (`EditView`).
+ * the view of Edit is at the end of the row of open designs (`EditView`). With cookies in the same tab it is their bar too, and what only a cookie
+ * has is in the same place as the view of Edit (`CookieView`).
  */
-import { Box, ChevronDown, CircleHelp, Download, FilePlus, FolderOpen, ListTree, PanelRight, Printer, Redo2, Save, Triangle, Undo2 } from 'lucide-react';
+import { Box, ChevronDown, CircleHelp, Download, FilePlus, FolderOpen, ListTree, PanelRight, Plus, Printer, Redo2, Save, Triangle, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
@@ -12,12 +13,14 @@ import { cutsWait } from '../state/sharedModel';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, dropAt, hollowed, modelInView, saveParts, useModel } from '../split/model';
 import { useAppTab, useWorkspaceId } from '../state/uiMode';
+import { useJoined } from '../state/joined';
 import { useHasStamp } from '../state/shownView';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton, type MenuEntries } from './ContextMenu';
 import { Gear, ThemeSwitch, ViewSwitch } from './Toolbar';
+import { createEntries } from './partMenus';
 import { ViewTools } from './ToolPanel';
 import { fitClass, useFit } from './useFit';
 import { useOpenProject } from './Welcome';
@@ -68,10 +71,21 @@ function useExports(): () => MenuEntries {
   ];
 }
 
-export function EditorBar() {
+/** A cookie has only its own steps, as in its tab of its own. */
+function useCookieSteps(): ReturnType<typeof useSteps> {
+  const { tip } = useKeyLabels(), steps = useSteps(), drawing = usePage() === 'draw', { canUndo, canRedo, undoLabel, redoLabel } = useApp();
+  if (drawing) return steps;
+  return { undo: { can: canUndo, run: A.undo, title: tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo') }, redo: { can: canRedo, run: A.redo, title: tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo') } };
+}
+
+/** `cookie`: the design is a cookie. Everything stands where it does for a 3D model, and the main button opens the one page that saves a cookie. */
+export function EditorBar({ cookie = false }: { cookie?: boolean }) {
   const { tip } = useKeyLabels(), model = useModelShown();
-  const steps = useSteps(), exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, 'editor');
-  const kept = 'Kept on this computer by itself. To save files for printing, press Export', save = model ? kept : tip('Save the project as a file', 'save');
+  const steps3d = useSteps(), stepsCookie = useCookieSteps(), steps = cookie ? stepsCookie : steps3d, empty = useApp((s) => s.project.rootIds.length === 0);
+  const exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, 'editor');
+  // One word for both kinds in one tab, the plain one (docs/design/FRIENDLY_UI.md).
+  const joined = useJoined(), main = joined ? 'Save for printing' : 'Export';
+  const kept = joined ? 'Kept on this computer by itself. For files, press Save for printing' : 'Kept on this computer by itself. To save files for printing, press Export', save = model ? kept : tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple editor-bar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
@@ -95,11 +109,23 @@ export function EditorBar() {
         <Btn title={steps.redo.title} onClick={steps.redo.run} disabled={!steps.redo.can} testId="redo"><Redo2 /></Btn>
       </div>
       <div className="tb-spacer" />
-      <MenuButton title="Export: save files for printing" menu="Export" className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>Export</span></>} testId="export-menu" entries={exports} />
+      {cookie
+        ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{main}</span></button>
+        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Export: save files for printing'} menu={main} className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>{main}</span></>} testId="export-menu" entries={exports} />}
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
       <ThemeSwitch />
       <Gear />
     </header>
+  );
+}
+
+/** For a cookie, where a 3D model has the view of Edit: what to add, and the picture, the parts or both. */
+export function CookieView() {
+  return (
+    <div className="edit-view">
+      <MenuButton className="btn view-create" title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />
+      <ViewSwitch />
+    </div>
   );
 }
 

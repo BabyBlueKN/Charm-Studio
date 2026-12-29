@@ -2,9 +2,11 @@
 import { isModelFile, SHAPE_FILE } from '../state/fileKinds';
 import * as A from '../state/actions';
 import { docStore } from '../state/app';
-import { closePages } from '../state/pages';
-import { enterWorkspace, goToPlace, ownTab } from '../state/tabs';
-import { placeNow } from '../state/uiMode';
+import { hasDrawing } from '../state/drawings';
+import { askForCookie } from '../state/joined';
+import { closePages, openImport } from '../state/pages';
+import { enterWorkspace, goToPlace, onlyIn, ownTab, useTabs } from '../state/tabs';
+import { isJoined, placeNow } from '../state/uiMode';
 import { useCutTool } from '../split/cutTool';
 import { openModelFile } from '../split/model';
 
@@ -12,8 +14,16 @@ import { openModelFile } from '../split/model';
 export function roomForModel(): void {
   if (placeNow() === 'splitter') return goToPlace('splitter');
   closePages();
+  // The empty first page of a cookie becomes the place of the model (W-82).
+  if (isJoined() && placeNow() === 'cookie' && !docStore.project.rootIds.length && !hasDrawing(useTabs.getState().active)) { onlyIn('splitter'); return goToPlace('splitter'); }
   goToPlace('splitter');
   (docStore.project.rootIds.length ? ownTab : enterWorkspace)('splitter');
+}
+
+/** One tab for everything (W-82): on the first page of a cookie a picture is its picture. Anywhere else it is asked about. */
+export function pictureFile(file: File): void {
+  if (placeNow() === 'cookie' && !docStore.project.rootIds.length) openImport({ file });
+  else askForCookie(file);
 }
 
 /**
@@ -29,6 +39,7 @@ export function openFiles(files: readonly File[], toEdit = false): void {
     if (shapes.length) return void A.openProjectFile(design).then(() => { window.dispatchEvent(new CustomEvent('open-shapes', { detail: shapes })); });
     return void A.openProjectFile(design);
   }
+  if (isJoined() && !shapes.length && files[0]?.type.startsWith('image/')) return pictureFile(files[0]);
   if (!toEdit && files.length === 1 && isModelFile(files[0]!.name)) {
     roomForModel();
     closePages();

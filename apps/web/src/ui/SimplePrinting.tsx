@@ -16,7 +16,7 @@ import { COMMON_PRINTERS, plateSize, printerShape, setupForModel } from './print
 import { Problem } from './Problem';
 import { HandleNozzle } from './save/HandleNotes';
 import { ToPrint } from './ToPrint';
-import { EDITOR_NAME } from '../state/uiMode';
+import { allToolsWords, useJoined } from '../state/joined';
 
 const shortName = (name: string) => name.replace('Bambu Lab ', '');
 
@@ -28,7 +28,7 @@ function bedSize(m: PrinterModel): string {
 function Choices({ cat }: { cat: BambuCatalog }) {
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
-  const saved = usePrinting((s) => s.savedPrinters);
+  const saved = usePrinting((s) => s.savedPrinters), all = allToolsWords(useJoined());
   const [refused, setRefused] = useState<CatalogIssue[]>([]);
   const current = project.printing.printer;
   const model = current ? printerById(cat, current.modelId) : undefined;
@@ -112,8 +112,8 @@ function Choices({ cat }: { cat: BambuCatalog }) {
           </label>
         )}
         <div className="more-row">
-          <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the tab {EDITOR_NAME}. Your design stays the same.</span></span>
-          <button type="button" className="btn" onClick={showAllTools} data-testid="printing-all-tools">Open {EDITOR_NAME}</button>
+          <span className="more-text"><strong>Filaments, plates and print quality</strong><span>{all.where} Your design stays the same.</span></span>
+          <button type="button" className="btn" onClick={showAllTools} data-testid="printing-all-tools">{all.open}</button>
         </div>
       </details>
     </>

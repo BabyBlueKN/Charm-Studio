@@ -132,6 +132,9 @@
 .edit-view { display: flex; align-items: center; align-self: center; gap: 2px; flex: none; margin-left: auto; --ctl-h: 28px; }
 .edit-view .tb-btn { min-height: 0; height: 28px; }
 .edit-view .view-switch { margin: 0 var(--sp-2) 0 0; }
+/* For a cookie: Create, then the views, which end the row. */
+.edit-view .btn.view-create { min-height: 28px; height: 28px; padding-block: 0; }
+.edit-view .view-create + .view-switch { margin: 0 0 0 var(--sp-2); }
 .add-file { width: 100%; justify-content: center; margin: var(--sp-2) 0; }
 
 /* Print (W-82): the whole Print page in the room of the open tile, or under the steps of the Cookie Cutter. */

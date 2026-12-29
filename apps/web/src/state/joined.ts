@@ -3,10 +3,11 @@
  * everything that is stored; here is only which of them a design is shown in: a cookie in 'cookie', anything else in the 3D places.
  */
 import type { Project } from '@charm-studio/document';
-import { docStore } from './app';
-import { closePages } from './pages';
+import { docStore, toast } from './app';
+import { newProject } from './actions';
+import { closePages, openImport } from './pages';
 import { goToPlace, onlyIn, useTabs, type DocTab } from './tabs';
-import { inEditor, isBeside, isJoined, useUiMode, workspaceOf, type WorkspaceId } from './uiMode';
+import { APP_TABS, EDITOR_NAME, inEditor, isBeside, isJoined, useUiMode, workspaceOf, type WorkspaceId } from './uiMode';
 import { useWorkspace } from './workspace';
 
 export type Kind = 'cookie' | 'editor';
@@ -50,3 +51,17 @@ export function startAs(kind: Kind): void {
   onlyIn(kind);
   goToPlace(kind);
 }
+
+/** A picture that was brought to a 3D design or beside a cookie: it can become a cookie of its own, but only when that is wanted. */
+export function askForCookie(file: File): void {
+  toast(`“${file.name}” is a picture. It can become a cookie cutter.`, 'info', 12000, { label: 'Make a cookie from it', run: () => { newProject(); startAs('cookie'); openImport({ file }); } });
+}
+
+/** What a place is called in a text, and how one goes back to it. With one tab there is none called Cookie Cutter to name. */
+export function placeWords(space: WorkspaceId, joined: boolean): { name: string; go: string; back: string; change: string; make: string } {
+  if (joined && space === 'cookie') return { name: 'the cookie', go: 'Make a cookie', back: 'Back to the cookie', change: 'Change the cookie', make: 'Make a cookie first, then come back here.' };
+  const name = APP_TABS.find((t) => t.id === space)!.label;
+  return { name, go: `Go to ${name}`, back: `Back to ${name}`, change: `Change it in ${name}`, make: space === 'splitter' ? `Open a model in ${name} first, then come back here.` : `Make something in ${name} first, then come back here.` };
+}
+/** The way from a cookie to every tool, for its button and for the line above that. */
+export const allToolsWords = (joined: boolean): { where: string; open: string } => (joined ? { where: 'With all tools open.', open: 'Show all tools' } : { where: `In the tab ${EDITOR_NAME}.`, open: `Open ${EDITOR_NAME}` });

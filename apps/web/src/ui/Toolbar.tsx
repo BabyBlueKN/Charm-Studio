@@ -8,6 +8,7 @@ import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
+import { useJoined } from '../state/joined';
 import { openPage, usePage } from '../state/pages';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
@@ -55,7 +56,9 @@ export function ThemeSwitch() {
 }
 
 export function Toolbar() {
-  const tab = useAppTab(), space = useWorkspaceId();
+  const tab = useAppTab(), space = useWorkspaceId(), joined = useJoined();
+  // One tab for everything (W-82): one bar too, in every tile.
+  if (joined && !inEditor(space) && (tab === 'print' || !isBeside(tab))) return <EditorBar cookie />;
   return tab === 'print' && inEditor(space) ? <EditorBar /> : isBeside(tab) ? <PrintToolbar /> : inEditor(tab) || tab === 'sketch' ? <EditorBar /> : <SimpleToolbar />;
 }
 

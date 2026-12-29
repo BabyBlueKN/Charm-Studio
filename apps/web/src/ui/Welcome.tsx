@@ -68,7 +68,7 @@ export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'na
 /** A hidden file field for saved projects, and for 3D models where they can be used, and the function that opens it. */
 export function useOpenProject(testId: string): [React.ReactNode, () => void] {
   const input = useRef<HTMLInputElement>(null);
-  const editor = inEditor(useAppTab());
+  const joined = useJoined(), editor = inEditor(useAppTab()) || joined;
   return [
     <input
       key="open-project"
@@ -210,7 +210,7 @@ export function Welcome() {
   const booted = useWelcomeState((s) => s.booted);
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
-  const cards = useDesigns(booted);
+  const cards = useDesigns(booted), joined = useJoined();
   const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
 
   const drop = (e: React.DragEvent) => {
@@ -228,7 +228,7 @@ export function Welcome() {
       className={`welcome${over ? ' over' : ''}`}
       aria-labelledby="welcome-title"
       data-testid="welcome"
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(!joined || Array.from(e.dataTransfer.items).every((i) => i.type.startsWith('image/'))); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={drop}
     >

@@ -5,22 +5,24 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { hasDrawing, leaveDrawing } from '../state/drawings';
 import { isCookieTab, useJoined } from '../state/joined';
-import { closePages } from '../state/pages';
+import { closePages, usePage } from '../state/pages';
 import { isModel, tabOfModel, useShared } from '../state/sharedModel';
 import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { bringModel, goToTab, showOpenModel } from './AppTabs';
-import { EditView } from './EditorBar';
+import { CookieView, EditView } from './EditorBar';
 import { showMenu } from './ContextMenu';
 import { PrintHalves } from './PrintPlace';
 import { modelToPrint } from './TileRail';
+import { useWelcome } from './Welcome';
 
 export function DocTabs() {
   const space = useWorkspaceId(), place = useAppTab(), simple = useSimple(), joined = useJoined();
   const all = useTabs((s) => s.tabs), active = useTabs((s) => s.active);
   const name = useApp((s) => s.project.name), dirty = useApp((s) => s.dirty);
   const [renaming, setRenaming] = useState(false);
+  const welcome = useWelcome(), drawing = usePage() === 'draw';
   // A 3D model is open beside the designs of the 3D Editor. With its design from the tile Edit it is one entry: the design while that is on screen.
   const opened = useModel((s) => s.phase !== 'none'), modelName = useModel((s) => s.name), inView = useModel((s) => s.inView);
   useShared((s) => s.links);
@@ -117,6 +119,7 @@ export function DocTabs() {
       </ul>
       <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { if (!inEditor(space) || printing) goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
       {place === 'editor' && <EditView />}
+      {joined && place === 'cookie' && !welcome && !drawing && <CookieView />}
       <PrintHalves />
     </nav>
   );

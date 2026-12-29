@@ -193,7 +193,7 @@ export function App() {
       <MoreSizesPage />
       <MyDesignsPage />
       <GeneratePage />
-      {(editor || splitter) && <OpenShapes />}
+      {(editor || splitter || (joined && cookie)) && <OpenShapes />}
       <SharedModel />
       <PrintingDialog />
       <ExportDialog />

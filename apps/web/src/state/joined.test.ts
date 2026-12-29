@@ -25,6 +25,13 @@ describe('cookies and 3D models in one tab', () => {
     box = design((d) => commands.addPrimitive(d, 'box'));
   });
 
+  it('names no tab that is not there', () => {
+    const words = (on: boolean): string => JSON.stringify([...(['cookie', 'editor', 'splitter'] as const).map((s) => joined.placeWords(s, on)), joined.allToolsWords(on)]);
+    expect(words(true)).not.toContain('Cookie Cutter');
+    expect(joined.placeWords('cookie', false)).toMatchObject({ change: 'Change it in Cookie Cutter', go: 'Go to Cookie Cutter', make: 'Make something in Cookie Cutter first, then come back here.' });
+    expect(joined.allToolsWords(false).open).toBe('Open 3D Imagine');
+  });
+
   it('says what a design is by what is in it', () => {
     expect([cookie, box, empty()].map(joined.kindOf)).toEqual(['cookie', 'editor', null]);
   });
