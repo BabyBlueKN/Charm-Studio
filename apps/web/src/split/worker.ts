@@ -1964,7 +1964,7 @@ const api = {
   /** The closed line of a seam that is dragged: beside the points that were moved it goes along the grooves and the borders of colours near it. */
   async followed(key: string, dots: Vec3[], moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
     const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }, { skin, marks } = await edgesOf(key), even = seamThrough(skin, dots, true, sizes, threadsOf(skin));
-    const seam = !even.closed || !moved.includes('yes') ? even : closedSeam(followedLine(even.points, dots, moved, (...leg) => { const { points } = snapLine(skin, marks, leg, false, splitterDefaults.snap, legsOf(skin, marks, leg)); return { points, on: points.map((q) => liesOnEdge(skin, marks, q, splitterDefaults.snap)) }; }, (p) => placeOnSkin(skin, p).at, splitterDefaults.seamDrag.easeMm, splitterDefaults.seamDrag.asideMm), sizes);
+    const seam = !even.closed || !moved.includes('yes') ? even : closedSeam(followedLine(even.points, dots, moved, (...leg) => { const { points } = snapLine(skin, marks, leg, false, splitterDefaults.snap, legsOf(skin, marks, leg)); return { points, on: points.map((q) => liesOnEdge(skin, marks, q, splitterDefaults.snap)) }; }, (p) => placeOnSkin(skin, p).at, facing(skin), splitterDefaults.seamDrag), sizes);
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */
