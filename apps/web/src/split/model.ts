@@ -5716,8 +5716,8 @@ export async function handPlan(j: HandJoint & { at: Vec3 }): Promise<PlanCut> {
   const look = ({ number, tint }: ModelPart): Pick<ModelPart, 'number' | 'tint'> => ({ number, ...(tint && { tint }) });
   const item: PlanItem = { id: planId(), name: s.names[piece.key] ?? '', kind: 'colour', chosen: true, on: true, connector: 'auto', why: 'support', object, rgb: [200, 200, 200], suggested: 'peg', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, ...line, hand: { step, mids, names: [s.names[piece.key], s.names[body.key]], looks: [look(piece), look(body)] } };
   const shown = await ask((a) => a.planShow(j.root, [object])), sides = piece.key === j.two[0] ? j.sides : [j.sides[1], j.sides[0]];
-  // A crumb that this very cut took off is joined with the others: hardly anything to it, it is not told apart from the rounding of the cut beside it. One that was named, locked or deleted stays as it is.
-  const crumb = (k: string): boolean => { const own = now.parts.filter((p) => under(p.key, k)); return own.length === 1 && own[0]!.volumeMm3 < splitterDefaults.strayPiece.leastMm3 && !s.names[own[0]!.key] && !(own[0]!.key in s.locks); };
+  // A crumb that this very cut took off is joined with the others: so little that it could not be printed, it is not told apart from the rounding of the cut beside it. One that was named, locked or deleted stays as it is.
+  const crumb = (k: string): boolean => { const own = now.parts.filter((p) => under(p.key, k)); return own.length === 1 && own[0]!.volumeMm3 < splitterDefaults.seamDrag.crumbMm3 && !s.names[own[0]!.key] && !(own[0]!.key in s.locks); };
   const kept = j.stays.flatMap((q) => { if (q.at !== j.cut.at) return [q]; const pieces = q.pieces.filter((k) => !crumb(k)); return pieces.length ? [{ ...q, pieces }] : []; });
   return {
     plan: { part: j.root, items: [item], shown, edit: null, straight: false, smoothed: 0, after: null, most: now.parts.length + splitterDefaults.planFix.undoMost, plate: { name: '', widthMm: Infinity, depthMm: Infinity, heightMm: Infinity } },
@@ -5965,6 +5965,6 @@ export async function recutPlan(/** What the part is called whose seam was dragg
   keep();
   // Beside the joint that was moved: what was cut again with it, and what had not come off before.
   const beside = (before: boolean): string[] => fixed.items.filter((i) => i.on && out.has(i.id) && i.id !== moved && cut.steps.some((q) => q.id === i.id) === before && !open.some((o) => o.id === i.id)).map((i) => i.name || 'a part');
-  toast(seam !== undefined ? movedSeamWords(seam, beside(true), beside(false)) : all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${fixed.items.filter((i) => i.on && out.has(i.id)).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
+  toast(seam !== undefined ? movedSeamWords(seam, beside(true), beside(false), cut.hand ? now.parts.length - get().now.parts.length : 0) : all ? 'Cut again from the start, as the other parts could not be left as they are.' : `Cut ${fixed.items.filter((i) => i.on && out.has(i.id)).length} of ${fixed.items.filter((i) => i.on).length} parts again. The others are as they were.`, 'success');
   if (fallen.length) toast(`${fallen.map((n) => `“${n}”`).join(' and ')} cannot lie on the side you chose any more, as that side was changed. Look at how ${fallen.length > 1 ? 'they lie' : 'it lies'} in Print.`, 'warning', 10000);
 }
