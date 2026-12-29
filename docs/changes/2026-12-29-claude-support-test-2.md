@@ -13,5 +13,5 @@
 
 ### 2026-12-29, support test with nine samples
 
-- `letGoPiece.test.ts`: each sample is one body; what stands below is one body too, goes into the sample at exactly four teeth and nowhere else, and ends one whole layer of 0.12 mm below it. `letGo.test.ts`: other ways do not count for the ribs, the best of each shape.
+- `letGoPiece.test.ts`: each sample is one body; what stands below is one body too, never goes into the sample, touches it at exactly four teeth, on all three strands, and ends one whole layer of 0.12 mm below it elsewhere. `letGo.test.ts`: other ways do not count for the ribs, the best of each shape.
 - `samplePart.test.ts`, A1 and X2D: in the written file flow 1.5 and 10 mm/s stand at samples 6 and 7 alone, ironing at 9, support of the slicer at 1 alone.

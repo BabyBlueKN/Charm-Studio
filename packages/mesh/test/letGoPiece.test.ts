@@ -22,14 +22,14 @@ describe('the test of supports that let go', () => {
     expect(made.map((s) => s.way)).toEqual(['teeth', 'wave', 'touch', 'bridge', 'lid']);
     for (const s of made) {
       const solid = (m: TriMesh) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices })), a = solid(s), b = solid(s.below!), both = a.intersect(b);
-      // In one piece, so that it comes off whole, and in the sample only where it is to hold.
+      // In one piece, so that it comes off whole, and never in the sample: it would cut its lines there.
       expect(b.decompose(), s.way).toHaveLength(1);
       expect(b.boundingBox().min[2]).toBeCloseTo(0);
-      expect(both.volume() > 0.01, s.way).toBe(s.way === 'teeth');
-      if (s.way === 'teeth') expect(both.decompose()).toHaveLength(D.wall.teeth);
+      expect(both.volume(), s.way).toBeLessThan(0.001);
+      if (s.way === 'teeth') { const tips = b.trimByPlane([0, 0, 1], D.highMm - D.wall.gapMm / 2), each = tips.decompose(); expect(each).toHaveLength(D.wall.teeth); expect(new Set(each.map((t) => t.boundingBox().min[1].toFixed(1))).size).toBe(D.strands.count); for (const t of [tips, ...each]) t.delete(); }
       const gap = D.highMm - high(s.below!);
-      if (s.way === 'touch') expect(gap).toBeCloseTo(0);
-      else if (s.way !== 'teeth') expect(gap).toBeCloseTo(D.wall.gapMm);
+      if (s.way === 'touch' || s.way === 'teeth') expect(gap).toBeCloseTo(0);
+      else expect(gap).toBeCloseTo(D.wall.gapMm);
       for (const m of [a, b, both]) m.delete();
     }
   });

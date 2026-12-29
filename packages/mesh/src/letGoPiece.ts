@@ -29,8 +29,8 @@ export interface LetGoSizes {
   strands: { count: number; radiusMm: number; overlapMm: number; longMm: number; legMm: number; thickMm: number };
   /** A ceiling between two legs; ribs below it stand `everyMm` apart, tied by a wall `tieMm` high; a lid keeps `lidAwayMm` from the legs. */
   flat: { spanMm: number; wideMm: number; legMm: number; thickMm: number; everyMm: number; tieMm: number; lidAwayMm: number };
-  /** The walls: their foot, how far they keep from the leg, how often the wave goes to and fro, and the teeth that go into the sample. */
-  wall: { thickMm: number; gapMm: number; footMm: number; footHighMm: number; awayMm: number; waves: number; stepsPerWave: number; teeth: number; toothLongMm: number; toothThickMm: number; toothIntoMm: number };
+  /** The walls: their foot, how far they keep from the leg, how often the wave goes to and fro, and the teeth that touch the sample. The foot follows every `footSteps`th step only: it is wide, and short pieces of it would stand out at the bends. */
+  wall: { thickMm: number; gapMm: number; footMm: number; footHighMm: number; awayMm: number; waves: number; stepsPerWave: number; footSteps: number; teeth: number; toothLongMm: number; toothThickMm: number };
 }
 
 const meshOf = (m: Manifold): TriMesh => { const g = m.getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }; };
@@ -52,14 +52,18 @@ export function letGoPiece(engine: Engine, D: LetGoSizes): LetGoSample[] {
       const p = line[k]!, long = Math.hypot(q[0] - p[0], q[1] - p[1]);
       return own(own(own(M.cube([long + 0.04, wide, high])).translate([-0.02, -wide / 2, 0])).rotate([0, 0, (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI])).translate([p[0], p[1], 0]);
     }).map(own);
-    const standing = (line: readonly (readonly [number, number])[], high: number): Manifold[] => [...strip(line, W.thickMm, high), ...strip(line, W.footMm, W.footHighMm)];
+    const standing = (line: readonly (readonly [number, number])[], high: number): Manifold[] => [...strip(line, W.thickMm, high), ...strip(line.filter((_, k) => line.length < 9 || k % W.footSteps === 0), W.footMm, W.footHighMm)];
     // One wave from edge to edge below the strands: it crosses each of them many times, at changing angles.
     const from = S.legMm + W.awayMm, to = S.longMm - 1, steps = W.waves * W.stepsPerWave, wave = Array.from({ length: steps + 1 }, (_, k): [number, number] => [from + (k / steps) * (to - from), wide / 2 - (wide / 2 - 0.3) * Math.cos((k / W.stepsPerWave) * 2 * Math.PI)]);
     let below: Manifold | null = null;
     if (way === 'teeth' || way === 'wave' || way === 'touch') {
       const high = way === 'touch' ? H : H - W.gapMm, teeth: Manifold[] = [];
-      // A tooth where the wave passes the lowest line of a strand: in turn on each strand, so that they break one after the other.
-      if (way === 'teeth') { const cross = wave.slice(1).flatMap((q, k) => middles.flatMap((y, s) => { const p = wave[k]!; return (p[1] - y) * (q[1] - y) <= 0 && p[1] !== q[1] ? [{ x: p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]), y, s }] : []; })); for (let t = 0; t < W.teeth; t++) { const c = cross[Math.round(((t + 0.5) / W.teeth) * (cross.length - 1))]!; teeth.push(box(c.x - W.toothLongMm / 2, c.y - W.toothThickMm / 2, H - W.gapMm - 0.5, c.x + W.toothLongMm / 2, c.y + W.toothThickMm / 2, H + W.toothIntoMm)); } }
+      // A tooth where the wave passes the lowest line of a strand: in turn on each strand, spread along it, so that they break one after the other.
+      if (way === 'teeth') for (let t = 0; t < W.teeth; t++) {
+        const y = middles[t % middles.length]!, want = from + ((t + 0.5) / W.teeth) * (to - from);
+        const at = wave.slice(1).flatMap((q, k) => { const p = wave[k]!; return (p[1] - y) * (q[1] - y) <= 0 && p[1] !== q[1] ? [p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0])] : []; }).reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+        teeth.push(box(at - W.toothLongMm / 2, y - W.toothThickMm / 2, H - W.gapMm - 0.5, at + W.toothLongMm / 2, y + W.toothThickMm / 2, H));
+      }
       below = own(M.union([...standing(wave, high), ...teeth]));
     } else if (way === 'bridge') {
       const n = Math.round(F.spanMm / F.everyMm) - 1, xs = Array.from({ length: n }, (_, k) => F.legMm + ((k + 1) * F.spanMm) / (n + 1)), y = F.wideMm / 2;
