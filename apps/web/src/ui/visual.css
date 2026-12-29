@@ -384,7 +384,22 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sketch-canvas .sk-pt { fill: var(--panel); stroke: var(--text); stroke-width: 1.5px; }
 .sketch-canvas .sk-pt.sel, .sketch-canvas .sk-pt.pending { fill: var(--accent); stroke: var(--accent); }
 .sketch-canvas .sk-preview { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 4 3; }
-.sketch-canvas .sk-cursor { fill: var(--accent); opacity: 0.6; }
+.sketch-canvas .sk-cursor { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5px; pointer-events: none; }
+.sketch-canvas .sk-pen { fill: none; stroke: var(--accent); stroke-width: 2.5px; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.sketch-canvas .sk-pt.first { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5px; }
+.sketch-canvas .sk-pt.first.closes { fill: var(--accent); stroke: var(--panel); }
+/* The picture to trace: pale paper in both themes, so its own lines are seen. */
+.sketch-canvas .sk-trace { pointer-events: none; }
+.sketch-canvas .sk-frame { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.sketch-canvas.tool-trace { cursor: default; }
+.sketch-canvas.tool-trace.over-handle { cursor: move; }
+.trace-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 5ch; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-md); }
+.trace-row > input { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.trace-row > output { text-align: right; font-variant-numeric: tabular-nums; }
+.trace-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
+.draw-side section > .trace-buttons > .btn { margin: 0; white-space: nowrap; }
+/* What the next click will do, beside the pointer. */
+.sk-word { position: absolute; z-index: 1; padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .sketch-canvas .sk-pt.loose { fill: var(--warn-text); stroke: var(--warn-text); }
 .sketch-state { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-h); }
 .sketch-steps { display: flex; gap: 4px; margin-left: auto; }

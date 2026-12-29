@@ -1627,6 +1627,13 @@ export const featureDefaults = {
   loftHeightMm: 20,
   /** Point snapping radius in the sketch editor, screen pixels. */
   sketchSnapPx: 8,
+  /**
+   * A line drawn by hand (packages/sketch/src/pencil.ts), in screen pixels, so that zooming in draws finer: trembling shorter than `smoothPx`
+   * is smoothed away, the curves lie within `fitPx` of the smoothed line, and ends within `closePx`, or that share of the length, are joined.
+   */
+  pencil: { smoothPx: 9, fitPx: 1.5, cornerDeg: 50, closePx: 24, closeShare: 0.1 },
+  /** A picture laid under a drawing: at most this many pixels long, saved as JPEG of this quality, and shown this strong at first. */
+  trace: { mostPx: 1400, quality: 0.82, strength: 0.5, mostBytes: 50_000_000 },
 } as const;
 
 /** Axial clearance relative to V7.1 in mm. Positive gives more room under the tabs.
