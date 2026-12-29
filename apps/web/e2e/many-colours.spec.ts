@@ -37,34 +37,29 @@ async function open(page: Page): Promise<void> {
 }
 const names = (page: Page) => page.locator('[data-testid="plan-item"] .plan-name').evaluateAll((l) => l.map((e) => (e as HTMLInputElement).value));
 
-test('plans hair, face, arms and sleeves by name, folds the small ones, lights up the row pointed at, and cuts', async ({ page }) => {
+test('plans hair, face, arms and sleeves by name, lights up the row pointed at, and cuts', async ({ page }) => {
   await open(page);
   await side(page, 'cut', 'model-auto');
   await id(page, 'auto-plan').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   const list = await names(page);
-  for (const n of ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
+  for (const n of ['Hair', 'Face', 'Bodice', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
+  // Its hands touch: the arms are one part, with no seam through the bare skin between them.
+  expect(list.filter((n) => /arm/i.test(n))).toEqual(['Arms']);
   expect(new Set(list).size).toBe(list.length);
   expect(list.join()).not.toMatch(/Area|Shell/);
   await expect(id(page, 'plan-list')).not.toContainText('Saves little');
-  // The small ones under one line, by mouse and by key.
-  const rest = id(page, 'plan-rest');
-  await expect(rest).toHaveText(/^\s*\d+ small ones$/);
-  await rest.focus();
-  await page.keyboard.press('Enter');
-  await expect(rest).toHaveAttribute('aria-expanded', 'true');
-  const all = await names(page);
-  expect(all.length).toBe(list.length + Number((await rest.innerText()).match(/\d+/)![0]));
-  expect(new Set(all).size).toBe(all.length);
+  // A row of buttons is trim of the skirt, not eight parts, and there is no line of small ones (owner, 2026-12-27).
+  expect(list.length).toBeLessThan(16);
+  await expect(id(page, 'plan-rest')).toHaveCount(0);
   // Nothing is cut off, at any width, with wide letters, in both themes.
   const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     for (const width of [768, 1024, 1152, 1440]) {
       await page.setViewportSize({ width, height: 800 });
-      await rest.scrollIntoViewIfNeeded();
-      expect(await rest.evaluate((e) => [e.scrollWidth - e.clientWidth, e.getBoundingClientRect().height < 48]), `${width}`).toEqual([0, true]);
+      await id(page, 'plan-list').scrollIntoViewIfNeeded();
       expect(await id(page, 'plan-list').locator('.plan-what').evaluateAll((l) => l.filter((e) => [...e.querySelectorAll('small, bdi')].some((t) => t.getBoundingClientRect().right > e.getBoundingClientRect().right + 1)).length), `${width}`).toBe(0);
       if (width === 1024) await shot(page, `list-${colorScheme}`);
     }
@@ -73,7 +68,6 @@ test('plans hair, face, arms and sleeves by name, folds the small ones, lights u
   await page.emulateMedia({ colorScheme: 'light' });
   await letters.evaluate((e) => (e as HTMLElement).remove());
   await page.setViewportSize({ width: 1280, height: 800 });
-  await rest.click();
   // Pointing at a row changes the picture of the model, and leaving it brings the plan back. The quick preview is put together and shown
   // whole first, so that the face is where the doll has it.
   await expect(id(page, 'quick-note')).toBeVisible({ timeout: 60_000 });
@@ -108,6 +102,49 @@ test('plans hair, face, arms and sleeves by name, folds the small ones, lights u
   for (const n of ['Hair', 'Face']) expect(parts.join('\n')).toContain(n);
   expect(parts.length).toBe(3);
   for (const p of parts) expect(Math.max(...p.match(/([\d.]+) × ([\d.]+) × ([\d.]+)/)!.slice(1).map(Number)), p).toBeGreaterThan(4);
+});
+
+test('with the plan by shape switched off, the plan there was: the small ones under one line', async ({ page, context }) => {
+  let off = 0;
+  await context.route(/packages\/defaults\/src\/index\.ts/, async (route) => {
+    const r = await route.fetch(), was = await r.text(), body = was.replace(/(shapeParts:\s*\{\s*on:\s*)true/, '$1false');
+    if (body !== was) off++;
+    await route.fulfill({ response: r, body });
+  });
+  await open(page);
+  expect(off).toBeGreaterThan(0);
+  await side(page, 'cut', 'model-auto');
+  await id(page, 'auto-plan').click();
+  await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  await expect(id(page, 'plan-parts')).toHaveCount(0);
+  const list = await names(page);
+  for (const n of ['Hair', 'Face', 'Arms', 'Left sleeve', 'Right sleeve', 'Left eye', 'Right eye']) expect(list).toContain(n);
+  // The small ones under one line, by mouse and by key.
+  const rest = id(page, 'plan-rest');
+  await expect(rest).toHaveText(/^\s*\d+ small ones$/);
+  await rest.focus();
+  await page.keyboard.press('Enter');
+  await expect(rest).toHaveAttribute('aria-expanded', 'true');
+  const all = await names(page);
+  expect(all.length).toBe(list.length + Number((await rest.innerText()).match(/\d+/)![0]));
+  expect(new Set(all).size).toBe(all.length);
+  // Nothing is cut off, at any width, with wide letters, in both themes.
+  const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [768, 1024, 1152, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await rest.scrollIntoViewIfNeeded();
+      expect(await rest.evaluate((e) => [e.scrollWidth - e.clientWidth, e.getBoundingClientRect().height < 48]), `${width}`).toEqual([0, true]);
+      if (width === 1024) await shot(page, `list-${colorScheme}`);
+    }
+    expect((await new AxeBuilder({ page }).include('[data-testid="plan-list"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await letters.evaluate((e) => (e as HTMLElement).remove());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await rest.click();
 });
 
 test('Click a part takes the area that is clicked: the dress itself too', async ({ page }) => {

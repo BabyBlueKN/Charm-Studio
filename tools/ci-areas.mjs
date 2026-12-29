@@ -5,7 +5,7 @@
  * ci-plan.test.ts checks that every name in the table is a browser test, that every row still has files, and that every source of the app leads
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
-const SPLIT = ['cut-tools', 'split-walk', 'clean-split', 'quick-preview', 'join-sliders', 'many-colours', 'model-split'];
+const SPLIT = ['cut-tools', 'group-parts', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
 const COOKIE = ['cookie', 'simple-start', 'flow', 'first-set'];
 
 export const AREAS = {
@@ -27,9 +27,11 @@ export const AREAS = {
   view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitLocks: { files: [/split\/(LockUi|lockParts)/], specs: ['lock-parts'] },
+  clips: { files: [/src\/clips\//, /^apps\/web\/clips\//], specs: ['clips', 'cut-tools'] },
   splitCompared: { files: [/split\/(CompareSplits|compareSplits|splitsKept)|plainSeams/], specs: ['compare-splits'] },
+  splitSeamMoved: { files: [/split\/([sS]eam(Drag|Move|Plan|Panel)|recut)/], specs: ['drag-seam'] },
   splitKeptCut: { files: [/split\/([kK]eepCut|recut)/], specs: ['keep-cut'] },
-  splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'free', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
+  splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|lookBehind|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'curve-edges', 'curve-behind', 'curve-over', 'free', 'clips', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|EyeSection|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room|ballEye)/i], specs: ['join-sliders', 'magnets', 'ball-eyes', 'fit-test'] },
   splitPaint: { files: [/split\/(Paint|paint|PartColours|part(Colour|Paint)|Touch|touch|Sculpt|sculpt|clean|ink|Filaments|asPrinted|BuyList)/, /mesh\/src\/(paint|colour|clean|touch|sculpt)/i], specs: ['clean-colors', 'touch', 'one-colour', 'sculpt', 'paint-filaments', 'stripe'] },
   splitReady: { files: [/split\/(Ready|ready|Rebuild|rebuilt|CheckParts|quick|kept|Kept|lighten|newSize|PlanSize|sizesView|shapeWork|plan|still|Still)/, /mesh\/src\/(repair|fill|check|lighten|simplif|rebuild|smooth)/i], specs: ['ready', 'parts-check', 'self-check', 'quick-preview', 'new-size', 'quick-reopen', 'quick-reopen-faults', 'quick-reopen.perf'] },
