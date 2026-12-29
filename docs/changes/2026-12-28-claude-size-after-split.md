@@ -15,3 +15,4 @@ A flat joint on a synthetic tapered cylinder measured 0.20 mm median interior cl
 - ESLint passed on the changed TypeScript files. The repository typecheck reported two errors in a local, untracked mesh test. Checking all 1,386 tracked TypeScript inputs with the same compiler options produced zero diagnostics.
 - The sandbox denied localhost connections. Playwright timed out waiting for the server before any browser assertions ran. Independent review and the browser run remain open.
 - An independent review found two faults, both fixed with a test each: two pins 70 mm apart became 140 mm at twice the size, which the app stored and could not read again; and after two sizes the second Undo took away a cut without a word. A split that could not be read again is now refused before the old size is let go.
+- The first step of the splitter is 248 px high, 163 before: width, depth and "Up to a point" are new there. The size of one part stands in the parts list only.

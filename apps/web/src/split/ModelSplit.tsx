@@ -27,7 +27,6 @@ import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
 import { PlanSize } from './PlanSize';
 import { useSizesView } from './sizesView';
-import { sizeOf, sizeText } from './partSize';
 import { heightSpot, lineAt, pointNow, useHeightPoint } from './heightPoint';
 import { lookingClose, useWalkView } from './WalkPanel';
 import { walkSpot, walkStroke } from './walk';
@@ -416,7 +415,7 @@ function Problem() {
 const waitWords = (seconds: number): string => (seconds < 50 ? 'less than a minute' : `about ${Math.ceil(seconds / 60)} min`);
 
 function SizeSection() {
-  const L = useLengths(), s = useModel(), { info, tallMm, turns, now, busy, plan, selected, joined, names } = s;
+  const L = useLengths(), s = useModel(), { info, tallMm, turns, now, busy, plan } = s;
   const pick = useHeightPoint(), point = pointNow(s, pick), [want, setWant] = useState<number | null>(null);
   // Another size or other parts: what was typed was for the ones before.
   useEffect(() => setWant(null), [now]);
@@ -424,7 +423,7 @@ function SizeSection() {
   const tall = tallShown(s), high = info.size[turns % 2 ? 1 : 2], deep = info.size[turns % 2 ? 2 : 1] * (tall / high), wide = info.size[0] * (tall / high), share = pick.on ? point?.share ?? null : 1;
   const only = now.cuts.length && now.parts.length === 1 ? now.parts[0]! : null; // a base makes it lower
   const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [wide, deep, tall], 1);
-  const cut = now.cuts.length > 0, off = !!busy || !!plan, [least, most] = splitterDefaults.heightRangeMm, one = now.parts.length > 1 ? now.parts.find((p) => p.key === selected) : undefined;
+  const cut = now.cuts.length > 0, off = !!busy || !!plan, [least, most] = splitterDefaults.heightRangeMm;
   const resize = (mm: number): void => {
     const to = Math.min(most, Math.max(least, mm));
     if (cut) setWant(Math.abs(to / tall - 1) < 1e-9 ? null : to);
@@ -448,15 +447,14 @@ function SizeSection() {
           <button type="button" className="btn" data-testid="size-no" onClick={() => setWant(null)}>Cancel</button>
         </div>
       )}
-      {one && <p className="hint" data-testid="part-size">{partNamed({ names, now }, one)}: {sizeText(L, sizeOf(finishedBox(joined?.now === now ? joined : null, one)))}</p>}
-      <div className="simple-line">
-        <p className="hint" data-testid="model-size-note">{size}{!cut && <> <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></>}</p>
-        {!cut && <button type="button" className="btn" disabled={off} data-testid="model-turn" onClick={() => {
+      {!cut && <div className="simple-line">
+        <p className="hint" data-testid="model-size-note">{size} <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></p>
+        <button type="button" className="btn" disabled={off} data-testid="model-turn" onClick={() => {
           // The same model on its side: its size stays, so its height is another one.
           const next = (turns + 1) % 4;
           void resizeModel(info.size[next % 2 ? 1 : 2] * (tall / high), next);
-        }}><RotateCw aria-hidden /> Turn it up</button>}
-      </div>
+        }}><RotateCw aria-hidden /> Turn it up</button>
+      </div>}
     </Section>
   );
 }
