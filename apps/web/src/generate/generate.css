@@ -102,6 +102,9 @@
   /* As tall as what is in it: else the settings lie over the pictures. */
   .gen-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; }
   .gen-needs { flex-wrap: wrap; }
+  .gen-body ~ .modal-actions { flex-wrap: wrap; padding-block: 11px; }
+  .gen-body ~ .modal-actions .hint:not(:empty) { flex: 1 1 120px; }
+  .gen-body ~ .modal-actions .btn { padding-inline: 12px; }
   .gen-needs p { flex-basis: 100%; }
   .gen-pictures { grid-template-rows: repeat(3, 110px); }
 }

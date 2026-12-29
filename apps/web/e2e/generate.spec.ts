@@ -39,6 +39,7 @@ async function look(page: Page, name: string) {
       expect(await page.locator('.gen-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
       // No word is cut off, and the settings do not lie over the pictures.
       expect(await page.locator('.gen-body .segmented button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent))).toEqual([]);
+      expect(await page.locator('.gen-body ~ .modal-actions .btn').evaluateAll((all) => all.filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map((b) => b.textContent))).toEqual([]);
       expect(await page.locator('.gen-body').evaluate((b) => { const [l, r] = [...b.children].map((c) => c.getBoundingClientRect()); return !l || !r?.height || l.right <= r.left || Math.max(l.bottom, ...[...b.children[0]!.children].map((c) => c.getBoundingClientRect().bottom)) <= r.top; })).toBe(true);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/generate-${name}-${theme}-${width}.png` });
       if (process.env.SHOTS && width === 390) {
