@@ -355,11 +355,16 @@
 .plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .plan-mixed-area .swatch { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border); }
 .plan-mixed-area small { flex: 1; min-width: 0; }
-.strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 190px; overflow-y: auto; }
+.strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 290px; overflow-y: auto; }
 .strays li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
 .strays .stray-show { flex: 1; justify-content: flex-start; }
 .strays .stray-show i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .strays .stray-show svg { width: 14px; height: 14px; }
+.strays .stray-part { flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.strays .stray-part .stray-show { flex-basis: 100%; justify-content: center; height: auto; padding: 6px; gap: 8px; }
+.strays .stray-part figure { margin: 0; font-size: 12px; text-align: center; }
+.strays .stray-part canvas { display: block; width: 108px; height: 84px; max-width: 100%; }
+.strays .stray-part > .btn[data-testid='stray-fix'] { flex: 1; }
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; min-height: 24px; }
