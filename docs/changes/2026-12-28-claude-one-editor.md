@@ -16,6 +16,7 @@
 ### 2026-12-28 - One tab with tiles (W-82, first part)
 
 - Type check and lint: clean.
-- Unit tests of `split`, `print`, `lessons`, `state` and `ui`: 1556 of 1559 passed in one run on a busy computer. The three others, two limits of time in `sharedModel.test.ts` and one in `keptResults.test.ts`, passed when they ran alone.
-- Browser tests of every file that was changed, Chrome: passed, some after a fix in the app or in the test. New: `one-editor.spec.ts` (9). `quick-reopen-faults`, `quick-reopen.perf` and the whole suite: on GitHub.
+- Unit tests of `split`, `print`, `lessons`, `state` and `ui`: 1556 of 1559 passed in one run on a busy computer. The three others, two limits of time in `sharedModel.test.ts` and one in `keptResults.test.ts`, passed when they ran again with less beside them.
+- Browser tests of the files that were changed, Chrome: passed, some after a fix in the app or in the test. New: `one-editor.spec.ts` (9). Not run here: `quick-reopen.perf` and `split-memory`, which skip themselves without their setting, and the whole suite.
+- Close to its limit of time: "a plan takes the gaps of the test for all its connectors" (`fit-test.spec.ts`, limit 200 s) ran out of time three times on a busy computer. Later, with less beside it, it passed in 3.3 minutes, and in 3.2 on main without this change.
 - Faults the tests found, now fixed: the tab did not lead back from the Sketch page; a click in the middle of a part's row hit "One color"; the word about the quick preview lay under the view cube at 768 px; a hint named a button that is in another tile.
