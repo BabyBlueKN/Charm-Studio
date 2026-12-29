@@ -79,6 +79,7 @@ export function PlanGaps({ on, usual, kinds, disabled }: { on: boolean; usual: n
         </>
       )}
       <Which fit={has.length ? fit : null} other={has.length ? null : fit ?? other} />
+      {active.has('peg-side') && fit?.gaps.peg !== undefined && fit.gaps.lying?.peg === undefined && <p className="hint">Square pegs were tested standing up. On their side they can come out tighter.</p>}
       {active.has('pin-side') && fit?.gaps.pin !== undefined && <p className="hint">Round pins were tested standing up. On their side they can come out tighter.</p>}
     </div>
   );
