@@ -255,6 +255,8 @@ function wholeOf(own: Own, solid: Manifold): Manifold | null {
   const [most, ...rest] = solid.decompose().map((q) => own(q)).sort((a, b) => b.volume() - a.volume());
   return !most || rest.some((q) => q.volume() > CRUMB_MM3) ? null : most;
 }
+/** Less than this is two faces that only touch. */
+const INTO_MM3 = 1e-3;
 const CRUMB_MM3 = 0.5, SHOWN_MM = 0.05, SLIT_MM = 0.06;
 type No = { why: NoEye; text: string };
 const isNo = (x: object): x is No => 'why' in x && !!x.why;
@@ -362,6 +364,15 @@ function asBall(work: Work, ask: EyeAsk, others: readonly Reach[]): { eye: Local
   };
 }
 
+/** True where the ball is in another part and the eye, as it was cut, was not. */
+function runsInto(engine: Engine, own: Own, ball: Local, eye: Local, other: Local): boolean {
+  const box = (m: TriMesh): number[] => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; m.positions.forEach((v, i) => { const k = i % 3; b[k] = Math.min(b[k]!, v); b[k + 3] = Math.max(b[k + 3]!, v); }); return b; };
+  const a = box(ball), b = box(other);
+  if ([0, 1, 2].some((k) => a[k]! > b[k + 3]! || b[k]! > a[k + 3]!)) return false;
+  const solids = (m: Local): Manifold[] => prepare(engine, painted(m) as Local, own).bodies.map((q) => q.solid()), others = solids(other), inOthers = (m: Local): number => solids(m).reduce((sum, p) => sum + others.reduce((v, q) => v + common(p, q), 0), 0);
+  return inOthers(ball) > inOthers(eye) + INTO_MM3;
+}
+
 /**
  * Makes the eyes that are asked for, joint by joint in the order of the parts. `asks`: by the numbers of two parts, the lower first. An
  * eye that cannot be made as asked stays as it was cut, and says why.
@@ -384,6 +395,11 @@ export function eyeParts(engine: Engine, given: readonly Local[], sizes: EyeSize
       if (!work || work.head.bodies[bodyFor(work)]!.solid().minGap(work.eye.solid, 1) > 0.5) continue;
       const done: { eye: Local; head: Local; joint?: Partial<EyeJoint> } | No = ask.eye === 'flat' ? roundEdge(work) : asBall(work, ask, [...reaches].flatMap(([k, q]) => (k === eye ? [] : [q])));
       if (isNo(done)) { Object.assign(joint, done); continue; }
+      // A ball stands out further than the eye did, so it can reach a part that only lay beside or in front of that, such as a strand of hair.
+      if (ask.eye !== 'flat' && parts.some((p, i) => i !== eye && i !== headAt && runsInto(engine, own, done.eye, eyeMesh, p))) {
+        Object.assign(joint, { why: 'in-the-way', text: `Another part is in the way of a ball of ${mm(done.joint!.ballMm!)} here. It stays flat.` });
+        continue;
+      }
       parts[eye] = done.eye;
       parts[headAt] = done.head;
       Object.assign(joint, { made: true, why: null, text: `The edge round it is rounded by ${mm(sizes.rimMm)}.` }, done.joint);

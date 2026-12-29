@@ -2119,6 +2119,8 @@ export const eyeDefaults = {
   easyMm: 0.1,
   insetMm: 0.3,
   fineMm: 0.12,
+  /** "Same for the other eye": it is at least so much as large as the first one, and no more than that much larger. */
+  alikeShare: 0.6,
   /** The size of ball the test plate starts from, mm. */
   testBallMm: 8,
 } as const;
