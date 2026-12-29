@@ -17,7 +17,7 @@ export function usePaintCost(catalog: BambuCatalog | null, plan: readonly InkPla
   const id = `${!painted ? 'plain' : isTurns(order) ? turnsId(order, shape) : order} ${strategy}`;
   const costs = useCosts({ basis: [...plates.basis, plates.roll], ways: [id], now: id, of: null, ready: ready && !!plates.key && !busy, cost: async () => {
     const job = catalog && plan && splitJob(catalog, plan);
-    return job && figureCostInWorker(wayOf(job, plates.key!, plates.keys));
+    return job && figureCostInWorker(wayOf(job, plates.key!, plates.held));
   } });
   return costs[id];
 }

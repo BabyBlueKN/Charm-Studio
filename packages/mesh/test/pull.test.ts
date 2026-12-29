@@ -3,7 +3,7 @@
  * by which skin is nearer, a cap on a ball, and what has no way out at all.
  */
 import type { Manifold } from 'manifold-3d';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { planPulls, pullWays, sheetOf } from '../src/pull';
@@ -341,6 +341,25 @@ describe('a lump of skin on the wrong part', () => {
     const second = cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40 }, undefined, false, undefined, ({ way }) => ways.push(way.join()) > 1);
     expect(new Set(ways).size).toBe(2);
     expect(second.way.join()).toBe(ways[1]);
+  });
+  it('builds only one pair of cutters for the same plan across both passes and the deferred fallback', () => {
+    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), one = { ...sizes, tries: 1, ways: 40, lumpMm2: -1 };
+    const levels = vi.spyOn(engine.Manifold, 'levelSet');
+    try {
+      const cut = cutPull(engine, ball, half, one, undefined, true);
+      expect(levels).toHaveBeenCalledTimes(2);
+      expect(cut.gates.passed).toBe(true);
+    } finally {
+      levels.mockRestore();
+    }
+  });
+  it('finishes a sole deferred way without repeating its first split or marking a rejected fallback as tried', () => {
+    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), one = { ...sizes, tries: 1, ways: 40, lumpMm2: -1 };
+    const failed = new Set<number>();
+    let splits = 0;
+    expect(codeOf(() => cutPull(engine, ball, half, one, (stage) => { if (stage === 'cutting') splits++; }, false, failed, () => false))).toBe('cut-failed');
+    expect(splits).toBe(2);
+    expect(failed.size).toBe(0);
   });
   // Also when every way was put off because of a lump (-1).
   it.each([undefined, -1])('and when no way will do it says so (lump %s)', (lumpMm2) => {
