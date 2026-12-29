@@ -321,6 +321,8 @@
 .model-side .plan-list li > .help { flex: none; }
 .model-side .taper-row .help { margin-block: -2px; }
 .model-side .taper-row .field.has-slider { grid-template-columns: max-content minmax(36px, 1fr) max(78px, 7.8ch); }
+/* Short names: the room is for the slider, which was 20 px long. */
+.model-side .taper-sliders .taper-row .field.has-slider > .field-label { min-width: 84px; }
 .model-side .magnet-safety { font-size: var(--fs-xs); }
 .model-side .magnet-sizes button { min-height: 36px; padding: 2px; font-size: var(--fs-sm); }
 .model-side .magnet-sizes small { font-size: var(--fs-xs); }
