@@ -33,6 +33,7 @@ export { joinShapes, type Joined, type JoinShape, type JoinWay } from './joinSha
 export { findScars, loopArea, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type LeftPlace, type PatchFacts, type WantedPlace } from './cleanColours';
 export { rejoin, type RejoinSizes } from './rejoin';
+export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';

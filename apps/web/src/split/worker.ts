@@ -48,7 +48,7 @@ import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type Co
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -116,7 +116,7 @@ export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /
 export interface Body { key: string; positions: Float32Array; indices: Uint32Array; rgb?: Uint8Array; /** The filament of each triangle, by its place in `InFilaments.hexes`; `rgb` has its colour then. */ of?: Uint8Array }
 /** What the parts are painted with, as for `paintLook`. `hexes`: the colour of each filament. */
 export interface InFilaments { most: number; to: number[]; colours: string[]; painted: boolean; hand: HandNow; hexes: string[] }
-export interface PartClean { /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
+export interface PartClean { /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; /** What was not chosen and went along, such as a band round the hair that held it: skin that shows, mm2. */ tookMm2?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -900,7 +900,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       parts ??= kept(cut);
       if (!parts) continue;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
-      return { from, parts, way: cut.way, keep: pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)) } };
+      return { from, parts, way: cut.way, keep: pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : 'no-room', supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } };
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
       if (e.code === 'falls-apart') waits = loose[i] = true;
@@ -923,6 +923,11 @@ function leftOn({ mesh, on }: { mesh: Mesh; on: Uint8Array }, parts: readonly { 
   mesh.source.forEach((s, t) => { if (!on[t] && mine.has(s)) both.add(s); });
   const mm2 = parts.reduce((sum, { mesh: { positions, indices, source }, chosen }) => (chosen ? sum : sum + source.reduce((a, s, t) => a + (mine.has(s) && !both.has(s) ? triangleArea(positions, indices, t) : 0), 0)), 0);
   return mm2 >= splitterDefaults.byHand.saidMm2 ? { leftMm2: mm2 } : null;
+}
+/** What goes round the chosen part and went along with it, where that is enough to be seen. */
+function tookOn({ mesh: { positions, indices }, on }: { mesh: Mesh; on: Uint8Array }, banded: Uint8Array, seen: Uint8Array): { tookMm2: number } | null {
+  const mm2 = banded.reduce((sum, yes, t) => sum + (yes && !on[t] && seen[t] ? triangleArea(positions, indices, t) : 0), 0);
+  return mm2 >= splitterDefaults.byHand.saidMm2 ? { tookMm2: mm2 } : null;
 }
 /** The line of a planned cut: the edge it follows, or round the place its plane goes through. */
 function lineOf(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): Vec3[] | undefined {
@@ -1601,6 +1606,18 @@ const api = {
     return p.colours.map((c, i) => ({ hex: hexOf(c.rgb), share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }))
       // A colour that was touched up everywhere is on no part any more: nobody has to buy it.
       .filter((ink) => Object.values(ink.parts).some((v) => v > splitterDefaults.heal.goneShare));
+  },
+
+  /** Which of the colours of `inks` meet on the figure, and which parts sit against each other: see `nearColours.ts`. With the colours as they are printed: clean, and what was put on by hand over them. Null when the file has no colours. */
+  async meeting(keys: string[], most: number, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<{ colours: [string, string][]; parts: [string, string][] } | null> {
+    const palette = await paletteNow(most);
+    if (!palette) return null;
+    const shown = await partPaint.over(clean), put = handInks(hand), own = palette.colours.length, hexes = [...palette.colours.map((c) => hexOf(c.rgb)), ...put.map((i) => i.id)];
+    const met = coloursThatMeet(keys.map((k) => {
+      const m = shown(k, part(k)), c = coated(k, hand), to = c && placesOf(c.coats, put);
+      return { positions: m.positions, indices: m.indices, of: Int32Array.from(m.source, (s, t) => { const q = Math.max(s, likeOf(s)), by = c && to && c.of[t] ? to[c.of[t]! - 1] ?? -1 : -1; return q < 0 ? -1 : by >= 0 ? own + by : palette.of[q]!; }) };
+    }), splitterDefaults.filaments.alike);
+    return { colours: met.colours.map(([a, b]) => [hexes[a]!, hexes[b]!]), parts: met.parts.map(([a, b]) => [keys[a]!, keys[b]!]) };
   },
 
   /** The parts with their colours clean: what is known of each, and pictures of those that then look otherwise. `holed`: parts to be shown with their holes. Null without colours. */

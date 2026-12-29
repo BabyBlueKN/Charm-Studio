@@ -730,7 +730,7 @@ export const splitterDefaults = {
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
-  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, brand: 'Bambu Lab', type: 'PLA',
+  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, /** Before slicing, two shades no further apart than `close` are offered as one filament, so many offers at most, unless they meet on the figure: surfaces within `reachMm` over at least `leastMm`. NOT TESTED in print. */ alike: { offers: 3, reachMm: 0.5, leastMm: 2 }, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
     products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[],
     /**
@@ -1688,6 +1688,10 @@ export const holdDefaults = {
 
 /** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
+/** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
+export const secondNozzleDefaults = { smallPartMm: 15 } as const;
+/** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
+export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;

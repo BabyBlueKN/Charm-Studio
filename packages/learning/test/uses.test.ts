@@ -53,30 +53,45 @@ describe('minutes and grams', () => {
 });
 
 describe('will it hold on the plate', () => {
-  const at = { printer: 'n2s', material: 'pla', brim: 'no' }, print = (grip: Record<string, number>, came: string, over: Partial<Decision> = {}) => fact(HELD, { ...at, ...grip }, 'said-nothing', came, { from: 'print', ...over });
-  it('one part that came loose without a warning raises the limit at once; one that was warned of does not', () => {
-    expect(holdLimit([], at, 10)).toEqual({ limit: 10, learned: false, loose: 0, held: 0, odd: 0 });
-    expect(holdLimit([print({ grip: 14 }, 'came-loose')], at, 10)).toMatchObject({ limit: 17.5, learned: true, loose: 1 });
-    expect(holdLimit([print({ grip: 5 }, 'came-loose')], at, 10)).toMatchObject({ limit: 10, learned: false, loose: 1 });
+  const at = { printer: 'a1', material: 'pla', brim: 'no' }, print = (s: Record<string, Value>, came: string, over: Partial<Decision> = {}) => fact(HELD, { ...at, ...s }, 'held', came, { from: 'print', ...over });
+  let n = 0;
+  const one = (lever: number, came: string, over: Record<string, Value> = {}) => print({ case: `p-${++n}`, lever, ...over }, came, { when: ++n });
+  it('tall thin arms without a brim came off, and with a brim they held: only the warning without a brim gets stricter', () => {
+    // 2.5 and 2.9 are the usual limits, without and with a brim. The usual rule had said nothing of these.
+    const all = [one(2.2, 'came-loose'), one(2.4, 'came-loose'), one(2.4, 'held', { brim: 'yes' }), one(2.8, 'held', { brim: 'yes' })];
+    expect(holdLimit(all, at, 2.5)).toEqual({ limit: 2.4, learned: true, looser: null, loose: 2, held: 0, odd: 0 });
+    expect(holdLimit(all, { ...at, brim: 'yes' }, 2.9)).toMatchObject({ limit: 2.9, learned: false, loose: 0, held: 2 });
+    // At 3.0, as on the real plate, the usual warning was right already.
+    expect(holdLimit([one(3, 'came-loose'), one(3, 'came-loose')], at, 2.5)).toMatchObject({ limit: 2.5, learned: false, loose: 2 });
   });
-  it('comes down only by several good prints it warned of, and never below the fixed limit', () => {
-    const bad = print({ grip: 14 }, 'came-loose'), good = (k: number, grip = 12) => Array.from({ length: k }, () => print({ grip }, 'held'));
-    expect(holdLimit([bad, ...good(2)], at, 10).limit).toBe(17.5);
-    expect(holdLimit([bad, ...good(3)], at, 10).limit).toBe(13.75);
-    // Wide feet say nothing about it.
-    expect(holdLimit([bad, ...good(20, 40)], at, 10).limit).toBe(17.5);
-    expect(holdLimit([bad, ...good(60, 10)], at, 10).limit).toBe(10);
-    expect(holdLimit(good(50, 2), at, 10)).toMatchObject({ limit: 10, learned: false, held: 50 });
+  it('needs several prints: one that came loose changes nothing, and one print counts once', () => {
+    expect(holdLimit([], at, 2.5)).toEqual({ limit: 2.5, learned: false, looser: null, loose: 0, held: 0, odd: 0 });
+    const first = one(2, 'came-loose');
+    expect(holdLimit([first], at, 2.5)).toMatchObject({ limit: 2.5, learned: false, loose: 1 });
+    expect(holdLimit([first, { ...first, when: first.when + 1, of: 'again' }], at, 2.5)).toMatchObject({ limit: 2.5, loose: 1 });
+    // A single very low one does not draw it down with it.
+    expect(holdLimit([one(1.2, 'came-loose'), first, one(2.3, 'came-loose')], at, 2.5).limit).toBe(2);
   });
-  it('goes by what is sure when the file is not known, and not by what no foot explains', () => {
-    expect(holdLimit([print({ gripLeast: 1, gripMost: 14 }, 'came-loose')], at, 10)).toMatchObject({ limit: 10, loose: 1 });
-    expect(holdLimit([print({ grip: 80 }, 'came-loose')], at, 10)).toMatchObject({ limit: 10, odd: 1 });
-    expect(holdLimit([print({}, 'came-loose')], at, 10)).toMatchObject({ limit: 10, loose: 1 });
+  it('never gets looser by itself: enough prints that held only make the usual limit an offer, and never a looser one', () => {
+    const bad = [one(2, 'came-loose'), one(2, 'came-loose')], good = (k: number, lever: number) => Array.from({ length: k }, () => one(lever, 'held'));
+    expect(holdLimit([...bad, ...good(2, 2.2)], at, 2.5)).toMatchObject({ limit: 2, looser: null });
+    expect(holdLimit([...bad, ...good(40, 2.2)], at, 2.5)).toMatchObject({ limit: 2, looser: 2.5 });
+    // Those that stand wider say nothing about it, and those over the usual limit do not move that.
+    expect(holdLimit([...bad, ...good(40, 1.5)], at, 2.5).looser).toBeNull();
+    expect(holdLimit(good(40, 4), at, 2.5)).toMatchObject({ limit: 2.5, learned: false, looser: null, held: 40 });
+    // After the yes only what came loose since then counts.
+    const yes = n;
+    expect(holdLimit([...bad, ...good(3, 2.2)], at, 2.5, yes + 100)).toMatchObject({ limit: 2.5, learned: false });
+    expect(holdLimit([...bad, one(2.1, 'came-loose'), one(2.2, 'came-loose')], at, 2.5, yes)).toMatchObject({ limit: 2.2, loose: 2 });
+  });
+  it('is not moved by what was kept in the old measure, nor by a part that stood wide', () => {
+    expect(holdLimit([print({ case: 'x', grip: 14 }, 'came-loose'), print({ case: 'y', gripLeast: 1, gripMost: 5 }, 'came-loose')], at, 2.5)).toMatchObject({ limit: 2.5, learned: false, loose: 2 });
+    expect(holdLimit([one(0.5, 'came-loose'), one(0.6, 'came-loose')], at, 2.5)).toMatchObject({ limit: 2.5, odd: 2 });
   });
   it('is for the same printer, filament and brim, and only by prints', () => {
-    const bad = print({ grip: 14 }, 'came-loose');
-    for (const other of [{ printer: 'x2d' }, { material: 'petg' }, { brim: 'yes' }]) expect(holdLimit([bad], { ...at, ...other }, 10).limit).toBe(10);
-    expect(holdLimit([{ ...bad, from: 'slice' }], at, 10).limit).toBe(10);
+    const bad = [one(2, 'came-loose'), one(2, 'came-loose')];
+    for (const other of [{ printer: 'x2d' }, { material: 'petg' }, { brim: 'yes' }]) expect(holdLimit(bad, { ...at, ...other }, 2.5).learned).toBe(false);
+    expect(holdLimit(bad.map((b) => ({ ...b, from: 'slice' as const })), at, 2.5).learned).toBe(false);
   });
 });
 

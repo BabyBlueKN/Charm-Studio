@@ -3,7 +3,7 @@
 ### Splitter: a whole head of hair comes off in one piece by hand
 
 - Clicked or drawn round and cut off in one piece, hair that reaches round a head on both sides came to an error after minutes, or came off without a peg. Now it comes straight off with a peg: what nobody sees behind it goes along with it, as "Split it for me" already does. Skin that shows is never taken along that way.
-- What goes round the hair and would hold it on the head goes along with it: a band in the hair, or a bun with its ribbon. Both can be split from it afterwards.
+- What goes round the hair and would hold it on the head goes along with it: a band in the hair, or a bun with its ribbon. The list of parts says so, and how much; both can be split from it afterwards. An ear that shows through the hair stays on the head: it has the color of a larger place beside the hair that stays, the face.
 - Where hair that nobody sees, such as a lock behind an ear, would hold all of it, that hair may stay on the head: it counts for a quarter when the way off is looked for. Before, an ear and skin under the hair went along instead.
 - The list of parts says when hair that shows had to stay on the other part, how much, and what to do: split it in two, such as front and back.
 - The tip of a lock that comes loose on the wrong side of the cut goes back to the hair, and a splinter of the hair next to the cut is no part of its own any more.
@@ -24,5 +24,6 @@
 - One of the six was cut with the smallest allowed lump of 8 mm2, after a strip of hair had stayed behind an ear with 15. The others were cut with 15: three of them left less than 8 and stay as they are, one left 11.9 and one was not measured.
 - A figure with a curled tail and a shell, both chosen by one click: the tail comes off with a peg in 1 minute, the bottom shell without one in 2.5 minutes.
 - Independent review (Codex): five faults fixed, each but the one about cost with a test. A cut that misses too much skin now goes on to the next way off instead of giving up all of them; when every way put off for a lump fails, it says why; a triangle that an earlier line divided counts right for missing and for wrong skin; something loose of another colour that touches nothing no longer goes along with a band; and cuts saved before do not look for lumps at all.
+- Second independent review: ears inside the hair went along with it like a band, and nothing said what went along. Both fixed, with tests for ears of 3, 4 and 6 mm radius with a band and without.
 - Known: a cut by hand cannot be stopped while it runs, as before. With minutes instead of seconds that matters more; it is not part of this change.
 - Not tested: nothing was sliced or printed.

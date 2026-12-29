@@ -62,7 +62,7 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 
 | Use | Learner | Used when |
 |---|---|---|
-| Hold on the plate (g) | `hold.ts`: the limit of first layer (mm2) for each mm of height | A print that came loose without a warning raises it at once, to 1.25 times what came loose. Three good prints below it bring it half the way back. Never below the fixed limit |
+| Hold on the plate (g) | `hold.ts`: from which height against the width it stands on (`lever`, as the plate warning of figures) the app warns, for each printer, filament, with and without a brim | Two prints that came loose where the usual rule (2.5 without a brim, 2.9 with one) said nothing make it stricter, to where that many had come loose. Prints that held never loosen it: after three, "Back to the usual warning" is offered. Never looser than the usual rule; cookie designs keep that |
 | Minutes, grams (c) | `ratio.ts`: a factor for each printer, one, two or more colours, and version of the estimate | At least 3 models, 10 % less error on models it has not seen, better for most of them |
 | Where to cut (e) | `parts.ts`: a vote over figures for each pair of parts | At least 3 figures agree, three quarters of all, and it guesses more unseen figures right than the plan |
 | Colours (f) | `colour.ts`: the nearest colour of an earlier model | At least 3 models with such a colour, and for that colour more guessed right than by the rule |
@@ -83,7 +83,7 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 
 A factor belongs to one version of the estimate, so `estimate` is part of the situation: when the estimate gets better, the old factor is not used with it.
 
-**What this does not show.** A sliced file is not a print: no real minutes or grams were measured. Three figures cut by one hand are few, and the names of the parts were matched by hand. The A1 has plates of one figure only. One part came loose, with 1 to 5 mm2 for each mm of height (which of two files was printed is not known); the limits of the Print tab (10 and 6) were chosen after that print and warn of it already, so it changes nothing and proves nothing. Filaments on today's plates were mostly picked by the assistant, so they do not count as choices.
+**What this does not show.** A sliced file is not a print: no real minutes or grams were measured. Three figures cut by one hand are few, and the names of the parts were matched by hand. The A1 has plates of one figure only. One part came loose, with 1 to 5 mm2 for each mm of height (which of two files was printed is not known); the limits of the Print tab (10 and 6) were chosen after that print and warn of it already, so it changes nothing and proves nothing. That measure, the first layer against the height (`grip`), was given up on 2026-12-27, as the warning goes by height against width since: what was kept in it stays and is used for nothing. Filaments on today's plates were mostly picked by the assistant, so they do not count as choices.
 
 **What the other tabs call** (`apps/web/src/state/learnedUse.ts`): `holdLimitFor`, `notePrintFacts`, `estimateFactor`, `noteCut`, `cutHabits`, `noteColour`, `filamentFor`. Each gives the fixed rule while learning is off or not better.
 
