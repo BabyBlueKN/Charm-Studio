@@ -97,6 +97,8 @@ The owner asked for several designs open as tabs under each workspace, "similar 
 | 3D Editor | One slim column: Add, Open, the change tools, shapes, Text, Sketch; the other groups open beside it | Nothing; the cookie cutter steps only for those who ask for them |
 | 3D Splitter | Cut, Move, Turn, Copy, Delete | Nothing |
 
+**Beside the workspaces.** Print (W-65), the Inventory (W-71) and, only where printers were added, Printers (W-85, [PRINTER_LINK.md](PRINTER_LINK.md)). They have no designs of their own.
+
 **Places inside a workspace.** Handles (Cookie Cutter) and Sketch (3D Editor) open from the tools, fill the window under the bars, and have a way back. The workspace's name and its design tabs also go back.
 
 **Design tabs** (`state/tabs.ts`, `ui/DocTabs.tsx`). Each workspace has its own row. A tab keeps its design, undo steps, selection, file and view. New and Open use a tab of their own, so they never ask about changes. Closing a tab leaves the design in My designs; only when the browser cannot keep it does the app ask. The row comes back after a reload, without the older undo steps. A workspace with nothing open takes along the design on screen; one design can be open in two workspaces, and it is the same design.

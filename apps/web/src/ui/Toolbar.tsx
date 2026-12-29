@@ -120,7 +120,7 @@ function SimpleToolbar() {
   );
 }
 
-/** The bar over the Print page and the Inventory: their one main button is on the page. Undo and Redo are of what is being printed. */
+/** The bar over the Print page, the Inventory and the Printers: their one main button is on the page. Undo and Redo are of what is being printed. */
 function PrintToolbar() {
   const print = useAppTab() === 'print';
   const { tip } = useKeyLabels();
