@@ -1108,6 +1108,43 @@ export const dotsAt = (d: NonNullable<ModelState['dots']>): Float32Array => {
   // While the line for one more dot is worked out, those it was shown for stay where they are on it.
   return Float32Array.from(d.points.flatMap((p) => { const i = was ? was.indexOf(p) : -1; return i < 0 ? p : [at![3 * i]!, at![3 * i + 1]!, at![3 * i + 2]!]; }));
 };
+/** Dots that came with a second edge taken by hand: between two of them the line stays on it. One that is moved is another dot. */
+const onSecond = new WeakSet<Vec3>();
+const heldLegs = (points: readonly Vec3[], closed: boolean): number[] => points.flatMap((p, i) => { const q = points[closed ? (i + 1) % points.length : i + 1]; return q && onSecond.has(p) && onSecond.has(q) ? [i] : []; });
+/** The line goes along the second edge shown beside it, number `k`: dots on that take the place of those beside it. One step to take back. */
+export function takeOther(k: number): void {
+  const shown = get().dots?.seam, o = shown?.others?.[k], of = shown && seamMade.get(shown)?.points;
+  if (o) editDots(() => {
+    const d = get().dots;
+    // Only one shown for the dots as they are.
+    if (!d || d.closed || d.points !== of) return;
+    for (const p of o.dots) onSecond.add(p);
+    changeDots({ ...loopOf(d), points: [...d.points.slice(0, o.from), ...o.dots, ...d.points.slice(o.to)] }, null);
+  });
+}
+/** The line to the pointer while an open line is drawn: one is worked out at a time, always for where the pointer is last. `part` empty: the pointer is not on it. */
+let aimedAt: { part: string; from: Vec3; way: Vec3 } | null = null, aiming = false;
+export function aimDot(part: string, from: Vec3, way: Vec3): void {
+  const d = get().dots, on = !!d?.part && part === d.part && !d.closed && d.points.length > 0 && !get().busy;
+  aimedAt = on ? { part, from, way } : null;
+  if (!on) return void viewOfModel.view?.setAim(null);
+  if (!aiming) void followAim();
+}
+async function followAim(): Promise<void> {
+  aiming = true;
+  const me = session;
+  try {
+    while (aimedAt) {
+      const { part, from, way } = aimedAt, d = get().dots;
+      aimedAt = null;
+      if (!d || d.part !== part || d.closed) return;
+      const line = await ask((a) => a.aimed(part, d.points, from, way, !!d.snap, d.groove, heldLegs(d.points, false))), now = get().dots;
+      if (me !== session) return;
+      // A dot was put down meanwhile: the next move draws it from there.
+      if (now?.points === d.points && !now.closed) viewOfModel.view?.setAim(line);
+    }
+  } catch { viewOfModel.view?.setAim(null); } finally { aiming = false; }
+}
 function redrawSeam(): void {
   if (seamWork) return void (seamAgain = true);
   const me = session;
@@ -1120,7 +1157,7 @@ function redrawSeam(): void {
       if (!d.part || d.points.length < 2) { set({ dots: { ...d, seam: null } }); continue; }
       const { part, points, closed, groove } = d, snap = snaps(d);
       try {
-        const seam = await ask((a) => (snap ? a.snapped(part, points) : a.seam(part, points, closed, groove)));
+        const seam = await ask((a) => (snap ? a.snapped(part, points, heldLegs(points, false)) : a.seam(part, points, closed, groove)));
         seamMade.set(seam, { part, points, closed, groove, snap });
         const now = get().dots;
         if (me !== session || !now) return;
@@ -1212,7 +1249,7 @@ async function tidied(next: DotLoop): Promise<void> {
   const part = next.part;
   let points = next.points;
   try {
-    points = (await ask((a) => a.tidyLoop(part, next.points))).dots;
+    points = (await ask((a) => a.tidyLoop(part, next.points, heldLegs(next.points, true)))).dots;
     // Made tidy once more, after it was turned off and on: still those that were put by hand.
     asDrawn.set(points, asDrawn.get(next.points) ?? next.points);
   } catch {
@@ -1334,7 +1371,9 @@ function goDrag(mine: Drag): void {
         firstPlace.set(at, mine.id);
         changeDots(moved(loopOf(then), i, at), chosenIn(mine, i), false, false);
         clearTimeout(resting);
-        resting = setTimeout(() => { if (mine.me === session) redrawSeam(); }, REST_MS);
+        // An open line follows the dot; one that is closed is checked as a cut each time, so that waits for a rest.
+        if (then.closed) resting = setTimeout(() => { if (mine.me === session) redrawSeam(); }, REST_MS);
+        else redrawSeam();
       }
     } finally {
       mine.going = false;
@@ -3408,7 +3447,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
 /** The view gives the picture for the list of models. */
-export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'standing' | 'pointIn' | 'showSpot' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
+export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'standing' | 'pointIn' | 'showSpot' | 'around' | 'held' | 'seeing' | 'dotsShown' | 'setAim'> | null } = { picture: null, view: null };
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {

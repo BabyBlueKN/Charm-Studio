@@ -103,9 +103,13 @@ export interface PartsViewEvents {
   onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean): void;
   /** While putting dots: a click on the line between dot `gap` and the next one, as a ray, for a dot there. */
   onSeamInsert?(gap: number, id: string, from: Vec3, way: Vec3): void;
+  /** While putting dots: a click on the second edge number `k` of those shown beside the line. */
+  onSeamOther?(k: number): void;
+  /** While putting dots, once one is there: where the pointer rests, for the line to it; `id` is empty off the parts, over a dot or the line, and when it left. */
+  onSeamAim?(id: string, from: Vec3, way: Vec3): void;
 }
 /** A seam drawn dot by dot, as `setSeam` shows it: in the part's own place, x, y, z one after the other. `chosen`: the dot lit up. */
-export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boolean; chosen?: number | null; /** The dots the line was worked out for, when those are no longer `dots`: gaps are told by them. */ through?: Float32Array; /** A click on the first dot closes the loop: it is larger, and grows when the pointer is near. */ closes?: boolean }
+export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boolean; chosen?: number | null; /** The dots the line was worked out for, when those are no longer `dots`: gaps are told by them. */ through?: Float32Array; /** A click on the first dot closes the loop: it is larger, and grows when the pointer is near. */ closes?: boolean; /** Second edges beside it, to choose by a click. */ others?: readonly Float32Array[]; /** Stretches of the line, by its points, shown in amber. */ amber?: readonly { from: number; to: number }[] }
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
@@ -743,6 +747,7 @@ export class PartsView implements TurnedView {
     if (this.brush) this.showRing(null);
     this.stopRest();
     if (this.hovering) this.events.onHover?.('', [0, 0, 0], [0, 0, 1]);
+    if (this.dotting) { this.stopHover(); this.events.onSeamAim?.('', [0, 0, 0], [0, 0, 1]); }
   };
   /** Asked for once the pointer has moved, a few times a second at most: each is a picture of the parts to read. */
   private rest(at: Px): void {
@@ -803,6 +808,9 @@ export class PartsView implements TurnedView {
       marks.renderOrder = 7;
       this.seam.add(marks);
       if (pairs.length) { const drawn = skinLine(pairs, LIT.cut, 3); drawn.renderOrder = 6; this.seam.add(drawn); }
+      const pairsOf = (l: Float32Array, from: number, count: number): number[] => Array.from({ length: Math.max(0, count) }, (_, i) => { const a = 3 * ((from + i) % (l.length / 3)), b = 3 * ((from + i + 1) % (l.length / 3)); return [...l.subarray(a, a + 3), ...l.subarray(b, b + 3)]; }).flat();
+      for (const { from, to } of seam.amber ?? []) { const some = pairsOf(seam.line, from, (to - from + n) % n); if (some.length) { const drawn = skinLine(some, LIT.unsure, 5); drawn.renderOrder = 6; this.seam.add(drawn); } }
+      for (const l of seam.others ?? []) { const some = pairsOf(l, 0, l.length / 3 - 1); if (some.length) { const drawn = skinLine(some, LIT.other, 3); drawn.material.opacity = 0.75; drawn.renderOrder = 6; this.seam.add(drawn); } }
       if (seam.closes && !seam.closed && seam.dots.length >= 9) {
         const one = new THREE.BufferGeometry(), big = new THREE.PointsMaterial({ map: dotPicture(), size: FIRST_PX.rest, sizeAttenuation: false, transparent: true, depthWrite: false });
         one.setAttribute('position', new THREE.BufferAttribute(seam.dots.slice(0, 3), 3));
@@ -839,13 +847,24 @@ export class PartsView implements TurnedView {
       c.material.dispose();
       c.removeFromParent();
     }
-    this.seamNow = this.seamPlaces = this.firstDot = null;
+    this.seamNow = this.seamPlaces = this.firstDot = this.aim = null;
   }
+  /** The line from the last dot to the pointer, thinner than the line itself, in the place of the part the dots are on; null: none. */
+  setAim(line: Float32Array | null): void {
+    if (this.aim) { this.aim.geometry.dispose(); this.aim.material.dispose(); this.aim.removeFromParent(); this.aim = null; } else if (!line) return;
+    if (line && this.seamNow && this.dotting) {
+      const pairs = Array.from({ length: Math.max(0, line.length / 3 - 1) }, (_, i) => [...line.subarray(3 * i, 3 * i + 6)]).flat();
+      if (pairs.length) { this.aim = skinLine(pairs, LIT.cut, 2); this.aim.material.opacity = 0.6; this.aim.renderOrder = 6; this.seam.add(this.aim); }
+    }
+    this.renderer.domElement.dataset['aim'] = this.aim ? 'on' : '';
+    this.draw();
+  }
+  private aim: ReturnType<typeof skinLine> | null = null;
 
   /** Where the dots and the line of the seam are on the screen now, pixels from the top left of the view (null when not in it), for tests. */
-  dotsShown(): { dots: (Px | null)[]; line: (Px | null)[] } {
-    const s = this.seamNow;
-    return s ? { dots: this.onScreen(s.dots).map((p) => p && [p[0], p[1]]), line: this.onScreen(s.line).map((p) => p && [p[0], p[1]]) } : { dots: [], line: [] };
+  dotsShown(): { dots: (Px | null)[]; line: (Px | null)[]; others: (Px | null)[][] } {
+    const s = this.seamNow, flat = (l: Float32Array): (Px | null)[] => this.onScreen(l).map((p) => p && [p[0], p[1]]);
+    return s ? { dots: flat(s.dots), line: flat(s.line), others: (s.others ?? []).map(flat) } : { dots: [], line: [], others: [] };
   }
 
   /** Lights up what is chosen on a part. */
@@ -1444,6 +1463,20 @@ export class PartsView implements TurnedView {
     }
     return hit ? gapOf((this.seamPlaces ??= dotsOnLine(s.line, dots, s.closed)), hit.index) : null;
   }
+  /** The second edge under the pointer that is not behind the skin, or -1; not where the line itself is nearer. */
+  private otherAt(at: Px, touch: boolean): number {
+    const s = this.seamNow;
+    if (!s?.others?.length || !this.seam.visible) return -1;
+    const reach = touch ? LINE_REACH.touch : LINE_REACH.mouse, flat = (l: Float32Array): (Px | null)[] => this.onScreen(l).map((p) => p && [p[0], p[1]]), own = piecesNear(flat(s.line), s.closed, at, reach)[0]?.off ?? Infinity;
+    let best = -1, least = own;
+    s.others.forEach((l, k) => {
+      const near = piecesNear(flat(l), false, at, reach)[0];
+      if (!near || near.off >= least) return;
+      const p = this.onScreen(l)[near.index]!;
+      if (p[2] <= reaches(this.depthAt(p[0], p[1]))) [best, least] = [k, near.off];
+    });
+    return best;
+  }
   /** How far from the eye the skin of a part is at a point of the view, mm; Infinity where there is none. Read from a picture of one pixel, as `pick`. */
   private depthAt(x: number, y: number): number {
     const counted = [...this.shown.values()].filter((s) => s.group.visible && !s.item.loose), meshes = counted.flatMap((s) => [s.skin, s.cut] as THREE.Mesh[]), own = meshes.map((m) => m.material);
@@ -1531,7 +1564,12 @@ export class PartsView implements TurnedView {
       this.hover = null;
       if (this.gone || !this.dotting || this.dragging || this.down) return;
       const dot = this.dotAt(h.at, false), near = dot === 0 && !!this.firstDot;
-      this.renderer.domElement.style.cursor = near ? 'pointer' : dot >= 0 ? 'grab' : this.gapAt(h.at, false) !== null ? 'copy' : this.dotBehind(h.at, false) >= 0 ? 'pointer' : 'crosshair';
+      const cursor = near ? 'pointer' : dot >= 0 ? 'grab' : this.otherAt(h.at, false) >= 0 ? 'pointer' : this.gapAt(h.at, false) !== null ? 'copy' : this.dotBehind(h.at, false) >= 0 ? 'pointer' : 'crosshair';
+      this.renderer.domElement.style.cursor = cursor;
+      if (this.events.onSeamAim && !this.seamNow?.closed) {
+        const hit = cursor === 'crosshair' ? this.pick(h.at[0], h.at[1]) : null, on = hit && 'part' in hit ? hit.part : '', { from, way } = on ? this.rayTo(on, h.at) : { from: [0, 0, 0] as Vec3, way: [0, 0, 1] as Vec3 };
+        this.events.onSeamAim(on, from, way);
+      }
       const size = near ? FIRST_PX.near : FIRST_PX.rest;
       if (this.firstDot && this.firstDot.size !== size) { this.firstDot.size = size; this.draw(); }
     }) });
@@ -1687,7 +1725,9 @@ export class PartsView implements TurnedView {
     }
     if (far > 4) return; // the view was turned
     if (this.dotting) {
-      const touch = e.pointerType === 'touch', gap = this.gapAt(to, touch), hit = gap !== null ? this.pick(to[0], to[1]) : null;
+      const touch = e.pointerType === 'touch', other = this.otherAt(to, touch);
+      if (other >= 0) return void this.events.onSeamOther?.(other);
+      const gap = this.gapAt(to, touch), hit = gap !== null ? this.pick(to[0], to[1]) : null;
       if (gap !== null && hit && 'part' in hit && hit.part === this.seamOf) {
         const { from, way } = this.rayTo(hit.part, to);
         return void this.events.onSeamInsert?.(gap, hit.part, from, way);

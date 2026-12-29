@@ -117,8 +117,10 @@ function edgeAt(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes): 
   return (known[v] = edge < sizes.leastEdge ? 0 : edge);
 }
 
+/** A stretch that was put on an edge by hand moves no further than this, mm. */
+const HELD_MM = 0.5;
 /** Points along a line about `stepMm` apart, with how far each may move: further in the middle of a long way between two dots than beside a dot. */
-function sampled(dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[]): { points: Vec3[]; reach: number[] } {
+function sampled(dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[], held?: (i: number) => boolean): { points: Vec3[]; reach: number[] } {
   const points: Vec3[] = [], reach: number[] = [], legs = closed ? dots.length : dots.length - 1;
   for (let i = 0; i < legs; i++) {
     const leg = lineOf(i), at = [0];
@@ -128,10 +130,10 @@ function sampled(dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineO
       const f = s / steps, to = f * long;
       while (k < leg.length - 1 && at[k]! < to) k++;
       points.push(leg.length > 1 ? plus(leg[k - 1]!, (to - at[k - 1]!) / (at[k]! - at[k - 1]! || 1), sub(leg[k]!, leg[k - 1]!)) : leg[0]!);
-      reach.push(sizes.nearMm + (wide - sizes.nearMm) * 4 * f * (1 - f));
+      reach.push(held?.(i) ? HELD_MM : sizes.nearMm + (wide - sizes.nearMm) * 4 * f * (1 - f));
     }
   }
-  if (!closed) { points.push(legs ? lineOf(legs - 1).at(-1)! : dots[0]!); reach.push(sizes.nearMm); }
+  if (!closed) { points.push(legs ? lineOf(legs - 1).at(-1)! : dots[0]!); reach.push(legs && held?.(legs - 1) ? HELD_MM : sizes.nearMm); }
   return { points, reach };
 }
 
@@ -141,43 +143,45 @@ const MOST_WAYS = 28, WAYS_APART_MM = 0.35;
 const MOST_KNOWN = 4000;
 interface Way { at: Vec3; edge: number; cost: number }
 
+/** The ways to an edge from a place, no further away than `far`, the best first after the first of all: staying where it is. */
+function waysAt(skin: SeamSkin, marks: EdgeMarks, q: Vec3, far: number, sizes: SnapSizes): Way[] {
+  const p = skin.positions, place = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
+  const key = `${q.join()},${far}`, had = marks.ways.get(key);
+  if (had) return had;
+  const on = onSkin(skin, q), all: Way[] = [], here = round(skin, on.corner, on.at, far), costOf = (at: Vec3, edge: number): number => 1 - edge + sizes.awayWeight * (apart(at, on.at) / far) ** 2;
+  const add = (at: Vec3, edge: number): void => void all.push({ at, edge, cost: costOf(at, edge) });
+  for (const v of here) {
+    const edge = edgeAt(skin, marks, v, sizes);
+    if (edge) add(place(v), edge);
+  }
+  // Between large triangles an edge runs on where no point of the skin is near: the place on it that is nearest.
+  const { from: first, to } = walksOf(skin), wide = (v: number): void => {
+    for (let k = first[v]!; k < first[v + 1]!; k++) {
+      const o = to[k]!, x = p[3 * o]! - p[3 * v]!, y = p[3 * o + 1]! - p[3 * v + 1]!, z = p[3 * o + 2]! - p[3 * v + 2]!, long = x * x + y * y + z * z;
+      if (long <= sizes.hollowMm ** 2) continue;
+      const a = place(v), u: Vec3 = [x, y, z], f = Math.max(0, Math.min(1, dot(sub(on.at, a), u) / long)), at = plus(a, f, u);
+      if (apart(at, on.at) > far) continue;
+      const edge = Math.min(edgeAt(skin, marks, v, sizes), edgeAt(skin, marks, o, sizes));
+      if (edge) add(at, edge);
+    }
+  };
+  here.forEach(wide);
+  if (on.triangle >= 0) for (let k = 0; k < 3; k++) { const v = skin.indices[3 * on.triangle + k]!; if (!here.includes(v)) wide(v); }
+  all.sort((a, b) => a.cost - b.cost);
+  const kept: Way[] = [{ at: on.at, edge: 0, cost: 1 }];
+  for (const w of all) {
+    if (kept.length >= MOST_WAYS) break;
+    let free = true;
+    for (let k = 1; k < kept.length && free; k++) free = apart(kept[k]!.at, w.at) >= WAYS_APART_MM;
+    if (free) kept.push(w);
+  }
+  if (marks.ways.size >= MOST_KNOWN) marks.ways.clear();
+  marks.ways.set(key, kept);
+  return kept;
+}
 /** The best of all lines past `points`, each no further away than its `reach`. */
 function besides(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], reach: readonly number[], closed: boolean, sizes: SnapSizes): Way[] {
-  const p = skin.positions, n = points.length, place = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
-  const ways = points.map((q, i): Way[] => {
-    const key = `${q.join()},${reach[i]!}`, had = marks.ways.get(key);
-    if (had) return had;
-    const on = onSkin(skin, q), all: Way[] = [], far = reach[i]!, here = round(skin, on.corner, on.at, far), costOf = (at: Vec3, edge: number): number => 1 - edge + sizes.awayWeight * (apart(at, on.at) / far) ** 2;
-    const add = (at: Vec3, edge: number): void => void all.push({ at, edge, cost: costOf(at, edge) });
-    for (const v of here) {
-      const edge = edgeAt(skin, marks, v, sizes);
-      if (edge) add(place(v), edge);
-    }
-    // Between large triangles an edge runs on where no point of the skin is near: the place on it that is nearest.
-    const { from: first, to } = walksOf(skin), wide = (v: number): void => {
-      for (let k = first[v]!; k < first[v + 1]!; k++) {
-        const o = to[k]!, x = p[3 * o]! - p[3 * v]!, y = p[3 * o + 1]! - p[3 * v + 1]!, z = p[3 * o + 2]! - p[3 * v + 2]!, long = x * x + y * y + z * z;
-        if (long <= sizes.hollowMm ** 2) continue;
-        const a = place(v), u: Vec3 = [x, y, z], f = Math.max(0, Math.min(1, dot(sub(on.at, a), u) / long)), at = plus(a, f, u);
-        if (apart(at, on.at) > far) continue;
-        const edge = Math.min(edgeAt(skin, marks, v, sizes), edgeAt(skin, marks, o, sizes));
-        if (edge) add(at, edge);
-      }
-    };
-    here.forEach(wide);
-    if (on.triangle >= 0) for (let k = 0; k < 3; k++) { const v = skin.indices[3 * on.triangle + k]!; if (!here.includes(v)) wide(v); }
-    all.sort((a, b) => a.cost - b.cost);
-    const kept: Way[] = [{ at: on.at, edge: 0, cost: 1 }];
-    for (const w of all) {
-      if (kept.length >= MOST_WAYS) break;
-      let free = true;
-      for (let k = 1; k < kept.length && free; k++) free = apart(kept[k]!.at, w.at) >= WAYS_APART_MM;
-      if (free) kept.push(w);
-    }
-    if (marks.ways.size >= MOST_KNOWN) marks.ways.clear();
-    marks.ways.set(key, kept);
-    return kept;
-  });
+  const n = points.length, ways = points.map((q, i) => waysAt(skin, marks, q, reach[i]!, sizes));
   // Of a closed line the best is found by going round three times and keeping the round in the middle.
   const rounds = closed ? 3 : 1, all = rounds * n, from: Int32Array[] = [];
   let sum = ways[0]!.map((w) => w.cost);
@@ -252,10 +256,10 @@ const REACHES = 8;
  * has its weight there, the border of two colours or, where there is none, the deepest of the groove. The weight is taken over a little more than
  * a triangle along the line, so that the corners of the triangles do not show in it.
  */
-function centred(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], closed: boolean, sizes: SnapSizes): Vec3[] {
+function centred(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], closed: boolean, sizes: SnapSizes, keep = true): Vec3[] {
   const p = skin.positions, n = line.length, place = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   // With one more dot, or while the last one is moved, a line begins as it did: only from there on it is new.
-  const was = marks.last;
+  const was = keep ? marks.last : undefined;
   let same = 0;
   if (!closed && was) while (same < n && same < was.given.length && was.given[same]!.every((v, k) => v === line[same]![k])) same++;
   const from = Math.max(0, same - REACHES), start = from ? Math.max(0, from - REACHES) : 0;
@@ -299,7 +303,7 @@ function centred(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], closed
     });
   }
   const made = from ? [...was!.made.slice(0, from), ...now.slice(from - start)] : now;
-  if (!closed) marks.last = { given: line, made };
+  if (!closed && keep) marks.last = { given: line, made };
   return made;
 }
 /** A loop that is this much shorter once it follows the edges has closed up on itself. */
@@ -504,14 +508,20 @@ export interface Snapped {
   at: number[];
   /** The share of the line that lies on an edge. */
   onEdge: number;
+  /** Where a second edge beside the line is as good, that one, and which stretch of `points` it could take the place of (past the start of a closed line `to` is the smaller). */
+  others: { points: Vec3[]; from: number; to: number }[];
+  /** Stretches of `points` that go to and fro, so that a cut along them would come out ragged. */
+  ragged: { from: number; to: number }[];
 }
+/** What `snapLine` is asked for: `held`: the way from dot i to the next lies on the edge that was chosen by hand, and stays there. `others`: look for second edges and ragged stretches as well. */
+export interface SnapAsked { held?: (i: number) => boolean; others?: boolean }
 
 /**
  * The line through `dots`, on the edges near it. `lineOf(i)`: the way over the skin from dot `i` to the next. A second look from where the line
  * lies then goes no further than a step: it settles on the middle of the edge it found.
  */
-export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[]): Snapped {
-  const { points, reach } = sampled(dots, closed, sizes, lineOf), at: number[] = [];
+export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[], { held, others = false }: SnapAsked = {}): Snapped {
+  const { points, reach } = sampled(dots, closed, sizes, lineOf, held), at: number[] = [];
   for (let i = 0, k = 0; i < dots.length; i++) {
     at.push(Math.min(k, points.length - 1));
     if (i < (closed ? dots.length : dots.length - 1)) {
@@ -528,7 +538,95 @@ export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]
   // Out along an edge and back along the same: no loop any more. Then it stays as it was found.
   if (closed && long(edge.points) < LEAST_LEFT * long(even)) edge = { points: even, own: even.map((_, i) => i) };
   const fine = finer(edge.points, closed);
-  return { points: centred(skin, marks, fine.points, closed, sizes), at: at.map((i) => fine.own[edge.own[i]!]!), onEdge: line.filter((w) => w.edge > 0).length / line.length };
+  const made = centred(skin, marks, fine.points, closed, sizes);
+  return {
+    points: made, at: at.map((i) => fine.own[edge.own[i]!]!), onEdge: line.filter((w) => w.edge > 0).length / line.length,
+    others: others ? secondEdges(skin, marks, points, reach, first, closed, sizes).map((o) => ({ points: o, from: nearestOf(made, o[0]!), to: nearestOf(made, o.at(-1)!) })) : [],
+    ragged: others ? raggedOf(made, closed) : [],
+  };
+}
+const nearestOf = (line: readonly Vec3[], q: Vec3): number => line.reduce((b, p, i) => (apart(p, q) < apart(line[b]!, q) ? i : b), 0);
+
+/** A second edge counts when it is so much of the first one, lies at least so far from it all along, mm, and the way there costs no more than this above. */
+const SECOND_SHARE = 0.8, SECOND_APART_MM = 0.7, SECOND_COST = 0.25;
+/** It is shown when it goes on for so many places of the line, and no more than so many of them. */
+const SECOND_PLACES = 4, MOST_SECONDS = 4;
+/** Between two places it may come so much nearer or go so much further, as a share of the step: else it is another edge again. */
+const SECOND_TURN = 0.8;
+/** Edges beside the line that are as good as the one it took. */
+function secondEdges(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], reach: readonly number[], first: readonly Way[], closed: boolean, sizes: SnapSizes): Vec3[][] {
+  const n = points.length, off = (q: Vec3, i: number): number => {
+    let least = Infinity;
+    for (let k = -SECOND_PLACES; k < SECOND_PLACES; k++) {
+      const a = first[closed ? (i + k + n) % n : Math.max(0, Math.min(n - 1, i + k))]!.at, b = first[closed ? (i + k + 1 + n) % n : Math.max(0, Math.min(n - 1, i + k + 1))]!.at, d = sub(b, a), l = dot(d, d);
+      least = Math.min(least, apart(q, plus(a, l ? Math.max(0, Math.min(1, dot(sub(q, a), d) / l)) : 0, d)));
+    }
+    return least;
+  };
+  const found: { way: Way[]; at: number }[] = [];
+  let run: { ways: Way[]; sum: number[]; back: number[][] } | null = null, chain: Way[][] = [], from = 0;
+  const end = (): void => {
+    if (run && chain.length >= SECOND_PLACES) {
+      let k = run.sum.indexOf(Math.min(...run.sum));
+      const way: Way[] = [];
+      for (let s = chain.length - 1; s >= 0; s--) { way.push(chain[s]![k]!); if (s) k = run.back[s - 1]![k]!; }
+      found.push({ way: way.reverse(), at: from });
+    }
+    run = null;
+    chain = [];
+  };
+  for (let i = 0; i < n; i++) {
+    const own = first[i]!, good = own.edge > 0 ? waysAt(skin, marks, points[i]!, reach[i]!, sizes).filter((w) => w.edge >= SECOND_SHARE * own.edge && w.cost <= own.cost + SECOND_COST && off(w.at, i) >= SECOND_APART_MM) : [];
+    const step = i ? sub(points[i]!, points[i - 1]!) : null, long = step ? Math.max(sizes.stepMm / 2, Math.hypot(...step)) : 1;
+    const sum: number[] = [], back: number[] = [], ways: Way[] = [];
+    if (run && step) for (const w of good) {
+      let least = Infinity, best = -1;
+      run.ways.forEach((v, k) => { const d = sub(sub(w.at, v.at), step), c = Math.hypot(...d) / long; if (c <= SECOND_TURN && run!.sum[k]! + c * c * sizes.turnWeight < least) { least = run!.sum[k]! + c * c * sizes.turnWeight; best = k; } });
+      if (best >= 0) { ways.push(w); sum.push(least + w.cost); back.push(best); }
+    }
+    if (ways.length) { run!.ways = ways; run!.sum = sum; run!.back.push(back); chain.push(ways); continue; }
+    end();
+    if (!good.length) continue;
+    run = { ways: good, sum: good.map((w) => w.cost), back: [] };
+    chain = [good];
+    from = i;
+  }
+  end();
+  return found.sort((a, b) => b.way.length - a.way.length).slice(0, MOST_SECONDS).map(({ way }) => {
+    const { points: line } = along(skin, marks, way, false, sizes);
+    return centred(skin, marks, finer(line, false).points, false, sizes, false);
+  });
+}
+
+/** A line is compared with itself evened out over so much of it, mm: three turns to either side by turns, each this far from that, mm, and no further apart than this, mm, are ragged. */
+const RAGGED_OVER_MM = 4, RAGGED_OFF_MM = 0.25, RAGGED_NEXT_MM = 6;
+/** Where a line goes to and fro, by its points. */
+export function raggedOf(line: readonly Vec3[], closed: boolean): { from: number; to: number }[] {
+  const n = line.length, far = [0], at = (i: number): Vec3 => line[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]!;
+  for (let i = 1; i < n; i++) far.push(far[i - 1]! + apart(line[i]!, line[i - 1]!));
+  const step = far[n - 1]! / Math.max(1, n - 1), half = Math.max(1, Math.round(RAGGED_OVER_MM / 2 / step));
+  if (n < 4 * half) return [];
+  const off = line.map((q, i): Vec3 => {
+    if (!closed && (i < half || i >= n - half)) return [0, 0, 0];
+    let sum: Vec3 = [0, 0, 0];
+    for (let k = -half; k <= half; k++) sum = plus(sum, 1 / (2 * half + 1), at(i + k));
+    // Only how far it lies to the side: the points are not evenly far apart along the line.
+    const way = sub(at(i + half), at(i - half)), l = Math.hypot(...way) || 1, d = sub(q, sum);
+    return plus(d, -dot(d, way) / l / l, way);
+  });
+  // The furthest place of each turn to one side.
+  const peaks: number[] = [];
+  for (let i = 0; i < n; i++) if (Math.hypot(...off[i]!) >= RAGGED_OFF_MM) {
+    const last = peaks.at(-1);
+    if (last !== undefined && dot(off[last]!, off[i]!) > 0) { if (Math.hypot(...off[i]!) > Math.hypot(...off[last]!)) peaks[peaks.length - 1] = i; } else peaks.push(i);
+  }
+  const found: { from: number; to: number; turns: number }[] = [];
+  peaks.forEach((k, j) => {
+    const last = found.at(-1);
+    if (last && far[k]! - far[peaks[j - 1]!]! <= RAGGED_NEXT_MM && dot(off[k]!, off[peaks[j - 1]!]!) < 0) { last.to = k; last.turns++; } else found.push({ from: k, to: k, turns: 1 });
+  });
+  // One bend and the next the other way are the shape of the edge; three turns in a row are not.
+  return found.filter((f) => f.turns >= 3).map(({ from, to }) => ({ from, to }));
 }
 
 /** One place moved onto the edge near it, if there is one within `mm`: the nearer the better. */

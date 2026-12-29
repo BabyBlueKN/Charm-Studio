@@ -12,7 +12,7 @@ export interface LitShape { positions: Float32Array; indices: Uint32Array; edge:
 /** A point put on a part: to be taken, or to be left out. */
 export interface LitPoint { at: readonly [number, number, number]; out: boolean; /** A place in the way of a cut, not a point that was put there. */ warn?: true }
 
-export const LIT = { light: '#8b2cf5', cut: '#ff3b6b', add: '#1a8f49', out: '#c2255c', warn: '#b45309', pointPx: 18 } as const;
+export const LIT = { light: '#8b2cf5', cut: '#ff3b6b', add: '#1a8f49', out: '#c2255c', warn: '#b45309', unsure: '#f59e0b', other: '#2f6bff', pointPx: 18 } as const;
 type Shader = { vertexShader: string; uniforms: Record<string, { value: unknown }> };
 /** The flat view looks from far away (`PartsView.setFlat`): there a share of the way to the eye is this much smaller. Set before each drawing. */
 export const PULL = { value: 1 };

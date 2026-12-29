@@ -134,6 +134,39 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
   });
 });
 
+describe('Where the line is not sure', () => {
+  const asked = ({ skin, marks }: Sheet, dots: Vec3[], held?: (i: number) => boolean) => snapLine(skin, marks, dots, false, S, (i) => seamThrough(skin, [dots[i]!, dots[i + 1]!], false, SEAM).points, { others: true, ...(held && { held }) });
+  const middle = (points: readonly Vec3[]): number => points.reduce((s, q) => s + q[1], 0) / points.length;
+  it('shows the second of two edges that are as good, and stays on it once it is chosen', () => {
+    const on = sheet((_, y) => fold(y, 19) + fold(y, 21.5)), dots: Vec3[] = [[8, 20.1, 0], [25, 20.2, 0], [40, 20.1, 0], [52, 20.2, 0]], { points, others } = asked(on, dots);
+    const first = Math.round(2 * middle(points)) / 2, second = first === 19 ? 21.5 : 19;
+    expect([19, 21.5]).toContain(first);
+    expect(others).toHaveLength(1);
+    expect(middle(others[0]!.points)).toBeCloseTo(second, 0);
+    expect(others[0]!.to - others[0]!.from).toBeGreaterThan(0.8 * points.length);
+    // Dots on the second edge, held there: the line goes along it, though the first one is as near to where it was drawn.
+    const taken = others[0]!.points.filter((_, i, all) => i % 12 === 0 || i === all.length - 1), now = asked(on, taken, () => true);
+    for (const [, y] of now.points) expect(Math.abs(y - second)).toBeLessThan(0.4);
+  });
+  it('shows none where one edge is clearly the better one, or there is only one', () => {
+    const dots: Vec3[] = [[8, 20.6, 0], [30, 19.6, 0], [52, 20.4, 0]];
+    expect(asked(sheet((_, y) => fold(y, 20)), dots).others).toEqual([]);
+    expect(asked(sheet(flat, (_, y) => (y < 20 ? 0 : y < 22.5 ? 1 : 2), (a, b) => (Math.min(a, b) === 0 ? 1 : 0.35)), dots).others).toEqual([]);
+    expect(asked(sheet(flat), dots).others).toEqual([]);
+  });
+  it('tells where a cut would come out ragged, and only there', () => {
+    // A border that goes to and fro like a saw in the middle, and is even at both ends.
+    const edge = (x: number): number => 20 + (x > 22 && x < 40 ? 1.4 * Math.abs(((x - 22) / 3) % 2 - 1) - 0.7 : 0), dots: Vec3[] = [[6, 20.8, 0], [18, 19.4, 0], [30, 20.5, 0], [42, 19.5, 0], [54, 20.6, 0]];
+    const { points, ragged } = asked(sheet(flat, (x, y) => (y < edge(x) ? 0 : 1)), dots);
+    expect(ragged).toHaveLength(1);
+    expect(points[ragged[0]!.from]![0]).toBeGreaterThan(18);
+    expect(points[ragged[0]!.to]![0]).toBeLessThan(44);
+    expect(points[ragged[0]!.to]![0] - points[ragged[0]!.from]![0]).toBeGreaterThan(8);
+    // A gentle wave is the shape of the edge.
+    expect(asked(sheet(flat, (x, y) => (y < 20 + 1.5 * Math.sin(x / 5) ? 0 : 1)), dots).ragged).toEqual([]);
+  });
+});
+
 describe('Slips of the hand', () => {
   const ring = (n: number, r = 10): Vec3[] => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), 0]);
   it('leaves a good loop as it is, dot for dot', () => {

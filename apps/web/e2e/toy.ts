@@ -21,8 +21,9 @@ export async function toy(edge = 1.6): Promise<string> {
   }
   return [...out, ...f].join('\n');
 }
-export async function openToy(page: Page, edge?: number): Promise<void> {
-  const file = await toy(edge);
+export async function openToy(page: Page, edge?: number): Promise<void> { await openObj(page, await toy(edge)); }
+/** Opens a made-up model in the splitter. */
+export async function openObj(page: Page, file: string): Promise<void> {
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('model-input').setInputFiles({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
