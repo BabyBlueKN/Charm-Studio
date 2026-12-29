@@ -37,18 +37,19 @@ for (const theme of ['light', 'dark'] as const) test(`two edges as good: the lin
   await id(page, 'tool-draw').click();
   await look(page, 'front');
   const canvas = page.locator('.parts-canvas'), click = async (x: number, y: number) => { const at = await spot(page, x, y); await page.mouse.click(at.x, at.y); };
-  await click(0.42, 0.5);
-  const to = await spot(page, 0.5, 0.505);
+  const other0 = id(page, 'tool-panel').getByTestId('dots-other-0');
+  await click(0.42, 0.512);
+  const to = await spot(page, 0.5, 0.515);
   await page.mouse.move(to.x, to.y, { steps: 4 });
   // The line to the pointer, before there is a dot.
   await expect(canvas).toHaveAttribute('data-aim', 'on');
   expect(await points(page)).toHaveLength(1);
   await shot(page, `aim-${theme}`);
-  await click(0.5, 0.505);
-  await click(0.58, 0.5);
+  await click(0.5, 0.515);
+  await click(0.58, 0.512);
   await expect(id(page, 'tool-dots')).toHaveText('3 dots');
-  await expect(id(page, 'seam-doubts')).toContainText('another edge');
-  await expect(id(page, 'dots-other-0')).toBeVisible();
+  await expect(id(page, 'tool-panel').getByTestId('seam-doubts')).toContainText('another edge');
+  await expect(other0).toBeVisible();
   await shot(page, `second-${theme}`);
   const { violations } = await new AxeBuilder({ page }).exclude('.view-cube').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
@@ -57,12 +58,15 @@ for (const theme of ['light', 'dark'] as const) test(`two edges as good: the lin
   // A click on the blue line.
   await page.mouse.click(box.x + mid[0], box.y + mid[1]);
   await expect.poll(async () => { const { line } = await hook<{ line: Px[] }>(page, 'dotsShown'); return Math.abs(line[Math.floor(line.length / 2)]![1] - mid[1]); }).toBeLessThan(3);
-  expect(await points(page)).not.toEqual(was);
+  const taken = await points(page);
+  expect(taken).not.toEqual(was);
+  // None of the old dots is left beside the new ones.
+  for (const [i, p] of taken.entries()) for (const q of taken.slice(i + 1)) expect(Math.hypot(...p.map((v, k) => v - q[k]!))).toBeGreaterThan(2);
   await shot(page, `taken-${theme}`);
   // Taken back in one step; and the same by its button.
   await id(page, 'tool-undo').click();
   await expect.poll(() => points(page)).toEqual(was);
-  await id(page, 'dots-other-0').click();
+  await other0.click();
   await expect.poll(() => points(page)).not.toEqual(was);
   // Off the model there is no line to the pointer.
   await page.mouse.move(box.x + 330, box.y + box.height - 60);

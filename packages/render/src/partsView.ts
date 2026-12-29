@@ -848,6 +848,7 @@ export class PartsView implements TurnedView {
       c.removeFromParent();
     }
     this.seamNow = this.seamPlaces = this.firstDot = this.aim = null;
+    this.renderer.domElement.dataset['aim'] = '';
   }
   /** The line from the last dot to the pointer, thinner than the line itself, in the place of the part the dots are on; null: none. */
   setAim(line: Float32Array | null): void {

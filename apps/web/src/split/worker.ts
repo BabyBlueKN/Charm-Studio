@@ -342,18 +342,19 @@ async function paintOn(mesh: Mesh): Promise<Uint8Array | null> {
   return paint;
 }
 /** The ways over the skin of a part from one dot to the next, along an edge where one leads there, by where the two lie: with one more dot only one of them is new. */
-const legsKnown = new WeakMap<SeamSkin, Map<string, readonly Vec3[]>>();
-function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]): (i: number) => readonly Vec3[] {
-  const legs = legsKnown.get(skin) ?? new Map<string, readonly Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
+const legsKnown = new WeakMap<SeamSkin, Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>>();
+function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], as: 'drawn' | 'led' = 'led'): (i: number) => readonly Vec3[] {
+  const legs = legsKnown.get(skin) ?? new Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
   legsKnown.set(skin, legs);
   return (i) => {
     const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
     let leg = legs.get(key);
     if (!leg) {
       if (legs.size >= 500) legs.clear();
-      legs.set(key, (leg = edgeLeg(skin, marks, seamThrough(skin, ends, false, sizes).points, splitterDefaults.snap)));
+      const drawn = seamThrough(skin, ends, false, sizes).points;
+      legs.set(key, (leg = { drawn, led: edgeLeg(skin, marks, drawn, splitterDefaults.snap) }));
     }
-    return leg;
+    return leg[as];
   };
 }
 /** What `seamThrough` drew between two dots of a part before: while one dot of a closed loop is moved only the two beside it are new. */
@@ -1781,11 +1782,12 @@ const api = {
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */
   async snapped(key: string, dots: Vec3[], held: number[] = []): Promise<SeamData> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults.snap, s = snapLine(skin, marks, dots, false, D, legsOf(skin, marks, dots), { held: (i) => held.includes(i), others: true });
-    const others = s.others.map((o): OtherEdge => {
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults.snap, s = snapLine(skin, marks, dots, false, D, legsOf(skin, marks, dots), { held: (i) => held.includes(i), others: legsOf(skin, marks, dots, 'drawn') });
+    // A dot right at an end of the other edge goes too, or the line would come back to it: so many points of the line, half a millimetre each.
+    const NEXT = 4, others = s.others.map((o): OtherEdge => {
       const far = [0];
       for (let i = 1; i < o.points.length; i++) far.push(far[i - 1]! + Math.hypot(...o.points[i]!.map((v, k) => v - o.points[i - 1]![k]!)));
-      const long = far.at(-1)!, n = Math.max(1, Math.round(long / D.takenMm)), at = s.at.map((k) => k >= o.from && k <= o.to), from = at.indexOf(true);
+      const long = far.at(-1)!, n = Math.max(1, Math.round(long / D.takenMm)), at = s.at.map((k) => k >= o.from - NEXT && k <= o.to + NEXT), from = at.indexOf(true);
       return { line: Float32Array.from(o.points.flat()), dots: Array.from({ length: n + 1 }, (_, i) => o.points[far.findIndex((v) => v >= (i * long) / n - 1e-6)]!), from: from < 0 ? s.at.filter((k) => k < o.from).length : from, to: from < 0 ? s.at.filter((k) => k < o.from).length : at.lastIndexOf(true) + 1 };
     });
     return { others, unsure: [...s.others.map(({ from, to }) => ({ from, to, ragged: false })), ...s.ragged.map((r) => ({ ...r, ragged: true }))], line: Float32Array.from(s.points.flat()), closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: s.points.reduce((a, q, i) => (i ? a + Math.hypot(...q.map((v, k) => v - s.points[i - 1]![k]!)) : 0), 0), at: Float32Array.from(s.at.flatMap((i) => s.points[i]!)) };

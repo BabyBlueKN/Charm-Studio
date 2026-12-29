@@ -135,7 +135,11 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
 });
 
 describe('Where the line is not sure', () => {
-  const asked = ({ skin, marks }: Sheet, dots: Vec3[], held?: (i: number) => boolean) => snapLine(skin, marks, dots, false, S, (i) => seamThrough(skin, [dots[i]!, dots[i + 1]!], false, SEAM).points, { others: true, ...(held && { held }) });
+  // As the app asks for it: led along an edge from dot to dot, and looked for from the ways as they were drawn.
+  const asked = ({ skin, marks }: Sheet, dots: Vec3[], held?: (i: number) => boolean) => {
+    const drawn = (i: number): Vec3[] => seamThrough(skin, [dots[i]!, dots[i + 1]!], false, SEAM).points;
+    return snapLine(skin, marks, dots, false, S, (i) => edgeLeg(skin, marks, drawn(i), S), { others: drawn, ...(held && { held }) });
+  };
   const middle = (points: readonly Vec3[]): number => points.reduce((s, q) => s + q[1], 0) / points.length;
   it('shows the second of two edges that are as good, and stays on it once it is chosen', () => {
     const on = sheet((_, y) => fold(y, 19) + fold(y, 21.5)), dots: Vec3[] = [[8, 20.1, 0], [25, 20.2, 0], [40, 20.1, 0], [52, 20.2, 0]], { points, others } = asked(on, dots);
@@ -147,6 +151,10 @@ describe('Where the line is not sure', () => {
     // Dots on the second edge, held there: the line goes along it, though the first one is as near to where it was drawn.
     const taken = others[0]!.points.filter((_, i, all) => i % 12 === 0 || i === all.length - 1), now = asked(on, taken, () => true);
     for (const [, y] of now.points) expect(Math.abs(y - second)).toBeLessThan(0.4);
+  });
+  it('shows it also where the two lie as far apart as a dot may lie from an edge', () => {
+    const { others } = asked(sheet(flat, (_, y) => (y < 18.5 || y > 21.5 ? 0 : 1)), [[8, 20, 0], [30, 20.1, 0], [52, 19.9, 0]]);
+    expect(others).toHaveLength(1);
   });
   it('shows none where one edge is clearly the better one, or there is only one', () => {
     const dots: Vec3[] = [[8, 20.6, 0], [30, 19.6, 0], [52, 20.4, 0]];

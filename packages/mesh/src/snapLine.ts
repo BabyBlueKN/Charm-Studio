@@ -513,14 +513,14 @@ export interface Snapped {
   /** Stretches of `points` that go to and fro, so that a cut along them would come out ragged. */
   ragged: { from: number; to: number }[];
 }
-/** What `snapLine` is asked for: `held`: the way from dot i to the next lies on the edge that was chosen by hand, and stays there. `others`: look for second edges and ragged stretches as well. */
-export interface SnapAsked { held?: (i: number) => boolean; others?: boolean }
+/** What `snapLine` is asked for: `held`: the way from dot i to the next lies on the edge that was chosen by hand, and stays there. `others`: look for second edges and ragged stretches as well, beside these ways from dot to dot: those that were drawn, not led along an edge. */
+export interface SnapAsked { held?: (i: number) => boolean; others?: (i: number) => readonly Vec3[] }
 
 /**
  * The line through `dots`, on the edges near it. `lineOf(i)`: the way over the skin from dot `i` to the next. A second look from where the line
  * lies then goes no further than a step: it settles on the middle of the edge it found.
  */
-export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[], { held, others = false }: SnapAsked = {}): Snapped {
+export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], closed: boolean, sizes: SnapSizes, lineOf: (i: number) => readonly Vec3[], { held, others }: SnapAsked = {}): Snapped {
   const { points, reach } = sampled(dots, closed, sizes, lineOf, held), at: number[] = [];
   for (let i = 0, k = 0; i < dots.length; i++) {
     at.push(Math.min(k, points.length - 1));
@@ -541,7 +541,7 @@ export function snapLine(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]
   const made = centred(skin, marks, fine.points, closed, sizes);
   return {
     points: made, at: at.map((i) => fine.own[edge.own[i]!]!), onEdge: line.filter((w) => w.edge > 0).length / line.length,
-    others: others ? secondEdges(skin, marks, points, reach, first, closed, sizes).map((o) => ({ points: o, from: nearestOf(made, o[0]!), to: nearestOf(made, o.at(-1)!) })) : [],
+    others: others ? secondEdges(skin, marks, sampled(dots, closed, sizes, others, held), line, closed, sizes).map((o) => ({ points: o, from: nearestOf(made, o[0]!), to: nearestOf(made, o.at(-1)!) })) : [],
     ragged: others ? raggedOf(made, closed) : [],
   };
 }
@@ -553,12 +553,12 @@ const SECOND_SHARE = 0.8, SECOND_APART_MM = 0.7, SECOND_COST = 0.25;
 const SECOND_PLACES = 4, MOST_SECONDS = 4;
 /** Between two places it may come so much nearer or go so much further, as a share of the step: else it is another edge again. */
 const SECOND_TURN = 0.8;
-/** Edges beside the line that are as good as the one it took. */
-function secondEdges(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], reach: readonly number[], first: readonly Way[], closed: boolean, sizes: SnapSizes): Vec3[][] {
-  const n = points.length, off = (q: Vec3, i: number): number => {
+/** Edges as good as the one the line took, seen from where it was drawn (`points`). */
+function secondEdges(skin: SeamSkin, marks: EdgeMarks, { points, reach }: { points: readonly Vec3[]; reach: readonly number[] }, line: readonly Way[], closed: boolean, sizes: SnapSizes): Vec3[][] {
+  const n = points.length, m = line.length, off = (q: Vec3, i: number): number => {
     let least = Infinity;
     for (let k = -SECOND_PLACES; k < SECOND_PLACES; k++) {
-      const a = first[closed ? (i + k + n) % n : Math.max(0, Math.min(n - 1, i + k))]!.at, b = first[closed ? (i + k + 1 + n) % n : Math.max(0, Math.min(n - 1, i + k + 1))]!.at, d = sub(b, a), l = dot(d, d);
+      const a = line[closed ? (i + k + m) % m : Math.max(0, Math.min(m - 1, i + k))]!.at, b = line[closed ? (i + k + 1 + m) % m : Math.max(0, Math.min(m - 1, i + k + 1))]!.at, d = sub(b, a), l = dot(d, d);
       least = Math.min(least, apart(q, plus(a, l ? Math.max(0, Math.min(1, dot(sub(q, a), d) / l)) : 0, d)));
     }
     return least;
@@ -576,7 +576,8 @@ function secondEdges(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], 
     chain = [];
   };
   for (let i = 0; i < n; i++) {
-    const own = first[i]!, good = own.edge > 0 ? waysAt(skin, marks, points[i]!, reach[i]!, sizes).filter((w) => w.edge >= SECOND_SHARE * own.edge && w.cost <= own.cost + SECOND_COST && off(w.at, i) >= SECOND_APART_MM) : [];
+    const q = points[i]!, near = line.reduce((b, w, k) => (apart(w.at, q) < apart(line[b]!.at, q) ? k : b), 0), own = line[near]!, cost = 1 - own.edge + sizes.awayWeight * Math.min(1, apart(own.at, q) / reach[i]!) ** 2;
+    const good = own.edge > 0 ? waysAt(skin, marks, q, reach[i]!, sizes).filter((w) => w.edge >= SECOND_SHARE * own.edge && w.cost <= cost + SECOND_COST && off(w.at, near) >= SECOND_APART_MM) : [];
     const step = i ? sub(points[i]!, points[i - 1]!) : null, long = step ? Math.max(sizes.stepMm / 2, Math.hypot(...step)) : 1;
     const sum: number[] = [], back: number[] = [], ways: Way[] = [];
     if (run && step) for (const w of good) {
@@ -593,8 +594,8 @@ function secondEdges(skin: SeamSkin, marks: EdgeMarks, points: readonly Vec3[], 
   }
   end();
   return found.sort((a, b) => b.way.length - a.way.length).slice(0, MOST_SECONDS).map(({ way }) => {
-    const { points: line } = along(skin, marks, way, false, sizes);
-    return centred(skin, marks, finer(line, false).points, false, sizes, false);
+    const edge = along(skin, marks, way, false, sizes);
+    return centred(skin, marks, finer(edge.points, false).points, false, sizes, false);
   });
 }
 
