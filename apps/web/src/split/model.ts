@@ -100,7 +100,7 @@ export interface Joined {
   roomsMm3: Record<string, number | null>;
 }
 /** How the parts in view would stand on the plate. */
-export interface Ways { now: Shown; joined: Joined | null; /** Laid on a flat side first (`LayChoice.flat`). */ flat: boolean; parts: Record<string, PartWay>; /** Parts that are each other's mirror image, such as two eyes. */ twins: [string, string][] }
+export interface Ways { now: Shown; joined: Joined | null; /** Laid on a flat side first (`LayChoice.flat`). */ flat: boolean; /** Parts with a side down of their own (`LayChoice.down`). */ down?: LayChoice['down']; parts: Record<string, PartWay>; /** Parts that are each other's mirror image, such as two eyes. */ twins: [string, string][] }
 /** What was worked out to hold a part while it prints, for the ways in view. `problem`: it could not be worked out. */
 export interface PartHolds { tilt?: Tilted & { problem?: string }; /** A dome on its edge with a brace. */ brace?: Tilted & { problem?: string }; /** Whether it stands as it is turned, and as it stands when it is left so. */ turned?: Steady & { problem?: string }; stays?: Steady & { problem?: string }; /** How it lies to look best, to be simple and to be strong. `null`: that could not be worked out, `goalProblem` says why. */ goals?: Goals | null; goalProblem?: string }
 /** `with`: its mirror image, laid with it. 'lean': the support of a part that leans for a purpose. */
@@ -2825,14 +2825,15 @@ function done(part: string, busyStill = false): void {
       if (names[k]) names[onto(k)] = names[k];
       if (hidden.includes(k)) hidden.push(onto(k));
     }
-    const stay = n.lay.stay.flatMap((k) => (same.includes(k) ? [k, onto(k)] : changed.some((c) => k.startsWith(`${c}.`)) ? [] : [k])), tilt = n.lay.tilt && others(n.lay.tilt), hand = n.lay.hand && others(n.lay.hand);
+    const stay = n.lay.stay.flatMap((k) => (same.includes(k) ? [k, onto(k)] : changed.some((c) => k.startsWith(`${c}.`)) ? [] : [k])), tilt = n.lay.tilt && others(n.lay.tilt), hand = n.lay.hand && others(n.lay.hand), down = n.lay.down && others(n.lay.down);
     for (const k of same) {
       if (tilt && k in tilt) tilt[onto(k)] = tilt[k]!;
       if (hand && k in hand) hand[onto(k)] = hand[k]!;
+      if (down && k in down) down[onto(k)] = down[k]!;
     }
     // What holds a joint goes on with the parts that came of its two.
     const pegs = goOn(n.pegs, pieces, new Set(was.map((p) => p.key)));
-    return { busy: busyStill ? n.busy : null, rest: [], ...(n.spared && n.spared.cuts >= now.cuts.length && { spared: null }), names, hollow: others(n.hollow), ...(n.paint.hand && { paint: tidyPaint({ ...n.paint, hand: others(n.paint.hand) }) }), hidden, lay: { ...n.lay, stay, ...(tilt && { tilt }), ...(hand && { hand }) }, ...(pegs !== n.pegs && { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p, pegs: { there: n.pegs, here: pegs } } : p)) }) };
+    return { busy: busyStill ? n.busy : null, rest: [], ...(n.spared && n.spared.cuts >= now.cuts.length && { spared: null }), names, hollow: others(n.hollow), ...(n.paint.hand && { paint: tidyPaint({ ...n.paint, hand: others(n.paint.hand) }) }), hidden, lay: { ...n.lay, stay, ...(tilt && { tilt }), ...(hand && { hand }), ...(down && { down }) }, ...(pegs !== n.pegs && { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p, pegs: { there: n.pegs, here: pegs } } : p)) }) };
   });
   keep();
 }
@@ -2998,7 +2999,7 @@ export function setLay(on: boolean): void {
 /** Leaves one part as it stands, or turns it after all. */
 export function setStay(key: string, stays: boolean): void {
   const { lay } = get(), stay = [...lay.stay.filter((k) => k !== key), ...(stays ? [key] : [])];
-  if (lay.goal || lay.hand) return holdStep({ stay, hand: { ...lay.hand, [key]: 'own' } });
+  if (lay.goal || lay.hand) return holdStep({ stay, hand: { ...lay.hand, [key]: 'own' }, ...(lay.down?.[key] && { down: withoutDown(lay, key) }) });
   set({ lay: { ...lay, stay } });
   keep();
 }
@@ -3011,7 +3012,7 @@ export function showOnPlate(on: boolean): void {
   set({ ...IDLE, onPlate: on });
 }
 /** They belong to the shapes in view, with their holes and rooms. */
-export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined && s.ways.flat === !!s.lay.flat ? s.ways : null);
+export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined && s.ways.flat === !!s.lay.flat && s.ways.down === s.lay.down ? s.ways : null);
 /** Also when the parts are not turned, as long as the Print page asks what turning them would cost. */
 const mayLay = (s: ModelState): boolean => (s.lay.on || s.comparing) && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session && (!asks(s) || !!s.joined || !!s.pegProblem);
 /** Waits until nothing is being worked out any more. */
@@ -3029,7 +3030,7 @@ export async function quiet(): Promise<void> {
 }
 let laying: Promise<void> = Promise.resolve(), laySoon = 0;
 useModel.subscribe((s, was) => {
-  if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.lay.flat === was.lay.flat && s.comparing === was.comparing && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;
+  if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.lay.flat === was.lay.flat && s.lay.down === was.lay.down && s.comparing === was.comparing && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;
   if (s.wayProblem) return set({ wayProblem: null });
   layLater();
 });
@@ -3039,12 +3040,12 @@ function layLater(): void {
 }
 function findWays(): Promise<void> {
   clearTimeout(laySoon);
-  const { now, joined } = get(), flat = !!get().lay.flat, me = session, still = (): boolean => me === session && get().now === now && get().joined === joined && !!get().lay.flat === flat;
+  const { now, joined } = get(), flat = !!get().lay.flat, { down } = get().lay, me = session, still = (): boolean => me === session && get().now === now && get().joined === joined && !!get().lay.flat === flat && get().lay.down === down;
   return (laying = laying.then(async () => {
     if (!still() || !mayLay(get()) || waysNow(get())) return;
     try {
-      const keys = now.parts.map((p) => p.key), [list, twins] = await ask((a) => Promise.all([a.ways(keys, !!joined, flat), a.twins(keys, !!joined)]));
-      if (still()) set({ wayProblem: null, ways: { now, joined, flat, twins, parts: Object.fromEntries(keys.map((k, i) => [k, list[i]!])) } });
+      const keys = now.parts.map((p) => p.key), [list, twins] = await ask((a) => Promise.all([a.ways(keys, !!joined, flat, down ?? {}), a.twins(keys, !!joined)]));
+      if (still()) set({ wayProblem: null, ways: { now, joined, flat, ...(down && { down }), twins, parts: Object.fromEntries(keys.map((k, i) => [k, list[i]!])) } });
     } catch (e) {
       if (still()) set({ wayProblem: words(e) });
     }
@@ -3270,7 +3271,7 @@ function holdStep(change: LayHold): void {
   keep();
 }
 /** `and`: a step that also changed these gives them back too. */
-const holdOf = ({ on, stay, tilt, props, goal, hand, necks }: LayChoice, and: LayHold = {}): LayHold => ({ ...(and.on !== undefined && { on }), ...(and.stay && { stay }), ...(tilt && { tilt }), ...(props !== undefined && { props }), ...(goal && { goal }), ...(hand && { hand }), ...(necks && { necks }) });
+const holdOf = ({ on, stay, tilt, props, goal, hand, down, necks }: LayChoice, and: LayHold = {}): LayHold => ({ ...(and.on !== undefined && { on }), ...(and.stay && { stay }), ...(tilt && { tilt }), ...(props !== undefined && { props }), ...(goal && { goal }), ...(hand && { hand }), ...(down && { down }), ...(necks && { necks }) });
 /** For all parts that would fall over: another side or a brim ('steady'), with props of ours too but for small ones ('large'), or nothing. */
 export const setProps = (on: Props): void => chooseHold({ props: on });
 /**
@@ -3306,8 +3307,14 @@ export function setGoal(goal: Goal): void {
 /** Lays one part otherwise than all, by hand; null gives it back. */
 export function setPartWay(key: string, way: ByHandWay | null): void {
   const { lay } = get(), { [key]: was, ...others } = lay.hand ?? {};
-  if ((was ?? null) === way) return;
-  holdStep({ hand: way ? { ...others, [key]: way } : others, ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
+  if ((was ?? null) === way && !lay.down?.[key]) return;
+  holdStep({ hand: way ? { ...others, [key]: way } : others, ...(lay.down?.[key] && { down: withoutDown(lay, key) }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
+}
+const withoutDown = ({ down = {} }: LayChoice, key: string): LayChoice['down'] => { const { [key]: _, ...rest } = down; return Object.keys(rest).length ? rest : undefined; };
+/** Lays parts with these sides down, by hand, whatever they would lie like: one step to undo. */
+export function setPartsDown(down: Readonly<Record<string, Vec3>>): void {
+  const { lay } = get(), others = Object.entries(lay.tilt ?? {}).filter(([k]) => !down[k]);
+  holdStep({ hand: { ...lay.hand, ...Object.fromEntries(Object.keys(down).map((k) => [k, 'own' as const])) }, down: { ...lay.down, ...down }, stay: lay.stay.filter((k) => !down[k]), ...(lay.tilt && { tilt: others.length ? Object.fromEntries(others) : undefined }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
 }
 /** Whether the Print page is open, which says what each purpose costs. */
 export const compareGoals = (comparing: boolean): void => { if (get().comparing !== comparing) set({ comparing }); };
@@ -3402,7 +3409,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   }
   if (back.lay) {
     // What holds the parts while they print: the parts, and what else was chosen for them, stay as they are.
-    const { tilt: _, props: __, goal: _goal, hand: _hand, necks: _necks, ...rest } = s.lay;
+    const { tilt: _, props: __, goal: _goal, hand: _hand, down: _down, necks: _necks, ...rest } = s.lay;
     (from === 'past' ? future : past).push({ ...s.now, lay: holdOf(s.lay, back.lay) });
     set({ lay: { ...rest, ...back.lay }, past, future });
     // A choice from before the better way of a dome was known: it may be known by now, with nothing left to work out.
