@@ -1,0 +1,27 @@
+/** Small pictures of mechanical parts: seen from the side, a nut and a washer from above. */
+import type { BoltHead, MechanicalPart } from '@charm-studio/document';
+
+export type MechKind = 'bolt' | 'rod' | 'nut' | 'washer';
+export const mechKind = (p: MechanicalPart): MechKind => (p.type === 'bolt' && p.head === 'none' ? 'rod' : p.type);
+
+const THREAD = 'M9 10v9.5l1 1.5h4l1-1.5V10M9 12.5l6 1M9 15l6 1M9 17.5l6 1';
+const HEAD: Record<BoltHead, string> = {
+  hex: 'M5.5 4h13v6h-13zM9.5 4v6M14.5 4v6',
+  socket: 'M6.5 3h11v7h-11zM10 3v3.5h4V3',
+  button: 'M5.5 10c0-4 3-6 6.5-6s6.5 2 6.5 6zM10.5 4.2V7h3V4.2',
+  flat: 'M4 4h16l-5 6H9zM10.5 4v2.5h3V4',
+  thumb: 'M3.5 5h17v5h-17zM6.5 5v5M9.5 5v5M14.5 5v5M17.5 5v5',
+  none: '',
+};
+const KIND: Record<MechKind, string> = {
+  bolt: `${HEAD.hex}${THREAD}`,
+  rod: 'M9 4v16l1 1h4l1-1V4l-1-1h-4zM9 6l6 1M9 9l6 1M9 12l6 1M9 15l6 1M9 18l6 1',
+  nut: 'M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M7 12a5 5 0 0 1 5-5',
+  washer: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+};
+
+function Icon({ d, size }: { d: string; size: number }) {
+  return <svg className="lucide" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+}
+export const MechIcon = ({ kind, size = 24 }: { kind: MechKind; size?: number }) => <Icon d={KIND[kind]} size={size} />;
+export const HeadIcon = ({ head, size = 24 }: { head: BoltHead; size?: number }) => <Icon d={head === 'none' ? KIND.rod : HEAD[head] + THREAD} size={size} />;

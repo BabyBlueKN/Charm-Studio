@@ -1,8 +1,8 @@
 /** Holes for hardware in exact parts (W-86): every size, on flat, slanted and round faces, measured on the solid that comes out. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Shape3D } from 'replicad';
-import { HARDWARE_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_TYPES, holeNumbers, matrixToTransform, sinkDeep, type HardwareHole, type HoleChoice } from '@charm-studio/document';
+import { INSERT_SIZES, mechanicalDefaults as D, THREAD_SIZES } from '@charm-studio/defaults';
+import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holeNumbers, holeThread, matrixToTransform, sinkDeep, threadArea, threadMouth, type HardwareHole, type HoleChoice } from '@charm-studio/document';
 import { exactBounds } from '../src/occt/bounds';
 import { Evaluator } from '../src/occt/evaluator';
 import { cutHardware, HOLE_BESIDE } from '../src/occt/hardware';
@@ -29,8 +29,8 @@ const rounds = (s: Shape3D): string[] => s.faces.map((f) => { const g = f.geomTy
 
 describe('holes for hardware', () => {
   it('every kind in every size takes out exactly its own shape and leaves one sound solid', () => {
-    for (const type of HOLE_TYPES) for (const size of HARDWARE_SIZES) for (const fit of ['close', 'normal'] as const) for (const nut of type === 'nut' ? (['hex', 'square'] as const) : (['hex'] as const)) {
-      if (fit === 'close' && (type === 'insert' || type === 'tapped')) continue;
+    for (const type of HOLE_TYPES) if (type !== 'threaded') for (const size of HOLE_SIZES[type]) for (const fit of ['close', 'normal'] as const) for (const nut of type === 'nut' ? (['hex', 'square'] as const) : (['hex'] as const)) {
+      if ((fit === 'close' && (type === 'insert' || type === 'tapped')) || (nut === 'square' && !D.nuts[size].square)) continue;
       const part = box(40, 40, 20), h = hole({ type, size, fit, nut }), out = cutHardware(part, h), name = `${type} ${size} ${fit} ${nut}`;
       expect(volumeOf(part) - volumeOf(out), name).toBeCloseTo(takes(h, 20), 3);
       expect(isSound(out), name).toBe(true);
@@ -39,11 +39,21 @@ describe('holes for hardware', () => {
     }
   });
   it('a hole is as wide as its table says, measured across the solid, with a true cylinder for a wall', () => {
-    for (const size of HARDWARE_SIZES) {
+    for (const size of INSERT_SIZES) {
       const part = box(40, 40, 20), out = cutHardware(part, hole({ type: 'insert', size })), slab = box(40, 40, 1).translate([0, 0, 18]) as Shape3D, tall = box(40, 40, 1).translate([0, 0, 18]) as Shape3D, cut = joined(slab, out, 'common', false), inside = joined(tall, cut, 'cut'), b = exactBounds(inside.wrapped);
       expect(b.max[0] - b.min[0], size).toBeCloseTo(D.inserts[size].hole, 5);
       expect(rounds(out)).toContain('CYLINDRE');
       free(part, out, slab, tall, cut, inside);
+    }
+  });
+  it.each(THREAD_SIZES)('a threaded hole is one sound solid with a whole thread in it, through and with a floor, upright and to every side: %s', (size) => {
+    for (const [depthMm, normal, point] of [[null, [0, 0, 1], [0, 0, 20]], [12, [0, 0, 1], [0, 0, 20]], [12, [1, 0, 0], [20, 0, 10]], [12, [0, 0, -1], [0, 0, 0]]] as [number | null, V3, V3][]) {
+      const part = box(40, 40, 20), h = hole({ type: 'threaded', size }, { depthMm, normal, point }), out = cutHardware(part, h), t = holeThread(h)!, name = `${size} ${depthMm} ${normal}`, m = threadMouth(h)!, deep = depthMm ?? 20;
+      expect(isSound(out), name).toBe(true);
+      expect(out.solids.length, name).toBe(1);
+      // The thread cut across, times its length, and the mouth over it.
+      expect((volumeOf(part) - volumeOf(out)) / (threadArea(t) * (deep - m.stepDeep) + cone(m.wide, m.step, m.stepDeep)), name).toBeCloseTo(1, 3);
+      free(part, out);
     }
   });
   it('sits square to a slanted face and to a round one, whole all round', () => {

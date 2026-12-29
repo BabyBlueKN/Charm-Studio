@@ -1,7 +1,7 @@
 /** Holes for hardware in opened models: every size closed, right in size, the colours and the rest of the model as they were, and back out again. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HARDWARE_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
+import { mechanicalDefaults as D } from '@charm-studio/defaults';
+import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
 import { checkMesh, loadEngine, volume, wallsRound, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { holePart, NOT_CLOSED, ontoSurface, wallAsk } from './onMesh';
 
@@ -24,8 +24,9 @@ const node = (s: DocumentStore, id: string): MeshNode => s.project.nodes[id] as 
 describe('holes for hardware in an opened model', () => {
   it('every kind in every size leaves one closed body', () => {
     const m = box();
-    for (const type of HOLE_TYPES) for (const size of HARDWARE_SIZES) for (const nut of ['hex', 'square'] as const) for (const nutFrom of ['face', 'side'] as const) {
+    for (const type of HOLE_TYPES) for (const size of HOLE_SIZES[type]) for (const nut of ['hex', 'square'] as const) for (const nutFrom of ['face', 'side'] as const) {
       if (type !== 'nut' && (nut === 'square' || nutFrom === 'side')) continue;
+      if (nut === 'square' && !D.nuts[size].square) continue;
       const got = meshOf(cut(m, [hole({ type, size, nut, nutFrom })]));
       sound(got);
       if (type === 'insert') { const { holeMm: w, depthMm: d, leadMm: l } = chosen(firstChoice(type), { size }), r = w / 2, want = Math.PI * r * r * (d! - l) + (Math.PI * l * ((r + l) ** 2 + (r + l) * r + r * r)) / 3, took = volume(m) - volume(got); expect(took / want, size).toBeGreaterThan(0.998); expect(took / want, size).toBeLessThan(1.0001); }
@@ -114,7 +115,7 @@ describe('holes for hardware in an opened model', () => {
       if (beside !== null && beside < 0) expect(after.besideMm).toBeLessThanOrEqual(0);
     }
     // No kind says that something is wrong in the middle of a thick block, cut or not, wherever the block lies.
-    for (const type of HOLE_TYPES) for (const size of HARDWARE_SIZES) for (const nutFrom of type === 'nut' ? ['face', 'side'] as const : ['face'] as const) for (const at of [0, 0.7]) {
+    for (const type of HOLE_TYPES) for (const size of HOLE_SIZES[type]) for (const nutFrom of type === 'nut' ? ['face', 'side'] as const : ['face'] as const) for (const at of [0, 0.7]) {
       const h = hole({ type, size, nutFrom }, { point: [at, at / 3, 20] });
       expect([wallsRound(m, wallAsk(h, false)), wallsRound(meshOf(cut(m, [h])), wallAsk(h, true))], `${type} ${size} ${nutFrom} ${at}`).toEqual(Array(2).fill({ besideMm: null, underMm: null }));
     }

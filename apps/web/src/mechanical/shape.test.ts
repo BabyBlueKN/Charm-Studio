@@ -1,14 +1,13 @@
 /** The hole as it is shown before it is cut, which hole a click is on, and what is offered instead when there is too little plastic. */
 import { expect, it } from 'vitest';
-import { HARDWARE_SIZES } from '@charm-studio/defaults';
-import { chosen, firstChoice, HOLE_TYPES, type HardwareHole, type HoleChoice } from '@charm-studio/document';
+import { chosen, firstChoice, HOLE_SIZES, HOLE_TYPES, type HardwareHole, type HoleChoice } from '@charm-studio/document';
 import { holeShape, inHole, instead } from './shape';
 
 const box = { min: [-20, -20, 0] as [number, number, number], max: [20, 20, 20] as [number, number, number] };
 const hole = (c: Partial<HoleChoice> & { type: HoleChoice['type'] }): HardwareHole => ({ ...chosen(firstChoice(c.type), c), own: false, point: [0, 0, 20], normal: [0, 0, 1], turnDeg: 0 });
 
 it('what is shown lies in the part, and ends where the hole does', () => {
-  for (const type of HOLE_TYPES) for (const size of HARDWARE_SIZES) for (const nutFrom of ['face', 'side'] as const) {
+  for (const type of HOLE_TYPES) for (const size of HOLE_SIZES[type]) for (const nutFrom of ['face', 'side'] as const) {
     const h = hole({ type, size, nutFrom }), { body: { positions: p, indices }, ring } = holeShape(h, box), z = [...p].filter((_, i) => i % 3 === 2), x = [...p].filter((_, i) => i % 3 === 0);
     expect(Math.max(...z)).toBeCloseTo(20, 4);
     expect(Math.min(...z)).toBeCloseTo(h.depthMm === null ? 0 : 20 - h.depthMm, 3);

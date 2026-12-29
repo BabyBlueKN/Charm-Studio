@@ -1,14 +1,14 @@
 /** Mechanical parts of their own (W-86, docs/design/MECHANICAL.md): what a bolt, a nut and a washer are. Each keeps the numbers it is made with; the size says what they were chosen by. */
-import { BOLT_SIZES, boltDefaults as D, type BoltSize } from '@charm-studio/defaults';
+import { BOLT_SIZES, boltDefaults as D, THREAD_SIZES, type BoltSize, type ThreadSize } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
-import { threadHolds, threadShape } from './thread';
+import { threadHolds, threadShape, type ThreadShape } from './thread';
 
 export type BoltHead = 'hex' | 'socket' | 'button' | 'flat' | 'thumb' | 'none';
 export type NutShape = 'hex' | 'square' | 'thumb';
 export interface BoltPart {
   type: 'bolt';
   /** Null: numbers of one's own. */
-  size: BoltSize | null;
+  size: ThreadSize | null;
   /** `none`: a threaded rod. */
   head: BoltHead;
   /** Under the head; a flat head counts, as in shops. */
@@ -30,7 +30,7 @@ export interface BoltPart {
 }
 export interface NutPart {
   type: 'nut';
-  size: BoltSize | null;
+  size: ThreadSize | null;
   shape: NutShape;
   wideMm: number;
   pitchMm: number;
@@ -52,13 +52,13 @@ export const HEADS: Record<BoltHead, string> = { hex: 'Six sides', socket: 'Roun
 export const NUT_SHAPES: Record<NutShape, string> = { hex: 'Six sides', square: 'Square', thumb: 'By hand' };
 
 /** A bolt of the table; a dome cannot stand on its head, so it lies. */
-export function boltOf(size: BoltSize, head: BoltHead, keep: Partial<Pick<BoltPart, 'lengthMm' | 'threadMm' | 'lying' | 'roomMm'>> = {}): BoltPart {
+export function boltOf(size: ThreadSize, head: BoltHead, keep: Partial<Pick<BoltPart, 'lengthMm' | 'threadMm' | 'lying' | 'roomMm'>> = {}): BoltPart {
   const h = D.heads[size], t = D.thumb[size], key = (k: { key: number; keyDeep: number }) => ({ keyMm: Math.round((k.key + D.print.keyRoomMm) * 100) / 100, keyDeepMm: k.keyDeep }), none = { keyMm: 0, keyDeepMm: 0 };
   const shape = head === 'hex' ? { headMm: h.hex.flats, headHighMm: h.hex.high, ...none } : head === 'thumb' ? { headMm: t.wide, headHighMm: t.high, ...none } : head === 'none' ? { headMm: 0, headHighMm: 0, ...none }
     : head === 'flat' ? { headMm: h.flat.wide, headHighMm: Math.round(((h.flat.wide - Number(size.slice(1))) / 2) * 1000) / 1000, ...key(h.flat) } : { headMm: h[head].wide, headHighMm: h[head].high, ...key(h[head]) };
   return { type: 'bolt', size, head, lengthMm: keep.lengthMm ?? (head === 'none' ? D.rodMm : D.lengthMm), threadMm: keep.threadMm ?? null, wideMm: Number(size.slice(1)), pitchMm: D.pitch[size], ...shape, roomMm: keep.roomMm ?? D.print.boltRoomMm, lying: keep.lying ?? (head === 'button' || head === 'none') };
 }
-export function nutOf(size: BoltSize, shape: NutShape, keep: Partial<Pick<NutPart, 'roomMm'>> = {}): NutPart {
+export function nutOf(size: ThreadSize, shape: NutShape, keep: Partial<Pick<NutPart, 'roomMm'>> = {}): NutPart {
   const s = shape === 'square' && !D.nuts[size].square ? 'hex' : shape, n = s === 'thumb' ? { flats: D.thumb[size].wide, high: D.nuts[size].hex.high } : D.nuts[size][s]!;
   return { type: 'nut', size, shape: s, wideMm: Number(size.slice(1)), pitchMm: D.pitch[size], acrossMm: n.flats, highMm: n.high, roomMm: keep.roomMm ?? D.print.nutRoomMm };
 }
@@ -75,13 +75,84 @@ export function mechName(p: MechanicalPart): string {
 
 /** Where the flat side of a lying bolt is, under its middle. */
 export const lyingAt = (p: BoltPart): number => D.print.lyingAt * p.wideMm;
+/** Height of the dome of a low head at this distance from its middle: part of a ball, as wide and as high as the head. */
+export function domeAt(p: BoltPart, r: number): number {
+  const w = p.headMm / 2, R = (w * w + p.headHighMm ** 2) / (2 * p.headHighMm);
+  return R - Math.sqrt(R * R - r * r);
+}
+/** Heights and widths along a bolt that stands on its head, for the solid and for its size alike. `from` to `end - tip` is the thread; over it a short plain tip as thin as its core, whose rim slopes. `under`: so far over 0 a dome begins, whose middle the key took away. */
+export function boltMeasures(p: BoltPart): { t: ThreadShape; plainMm: number; head: number; from: number; end: number; tip: number; slope: number; rod: boolean; under: number } {
+  const t = threadShape(p.wideMm, p.pitchMm, -p.roomMm), head = p.head === 'none' ? 0 : p.headHighMm, end = p.head === 'flat' ? p.lengthMm : head + p.lengthMm, from = p.threadMm === null ? head : Math.max(head, end - p.threadMm);
+  const tip = Math.min(0.8 * p.pitchMm, (end - from) / 4);
+  return { t, plainMm: p.wideMm / 2 - p.roomMm, head, from, end, tip, slope: Math.min(tip, t.inner) / 2, rod: p.head === 'none' && p.threadMm === null, under: p.head === 'button' ? domeAt(p, p.keyMm / 2) : 0 };
+}
+/** The hollows for the fingers in a round rim. */
+export function gripHollows(wideMm: number): { many: number; r: number; at: number } {
+  const r = Math.min(1.6, wideMm / 14);
+  return { many: Math.max(6, Math.round((Math.PI * wideMm) / 6)), r, at: wideMm / 2 + 0.35 * r };
+}
+
+const TAU = 2 * Math.PI, ROUND = 720;
+/** The corners of a hexagon, two flat sides across X: a lying bolt stands on one of them. */
+const hexRing = (flats: number): [number, number][] => Array.from({ length: 6 }, (_, i) => [(flats / Math.sqrt(3)) * Math.cos((TAU * (i + 0.5)) / 6), (flats / Math.sqrt(3)) * Math.sin((TAU * (i + 0.5)) / 6)]);
+/**
+ * Points that reach as far out as the part does on every side, to 0.0001 mm: its size in any position follows from them at once, where
+ * asking the solid takes seconds for a thread.
+ */
+export function mechPoints(p: MechanicalPart): Vec3[] {
+  const lying = p.type === 'bolt' && p.lying, low = lying ? lyingAt(p) : Infinity, out: Vec3[] = [];
+  const add = (x: number, y: number, z: number): void => { if (x <= low + 1e-9) out.push([x, y, z]); };
+  const at = (r: number, a: number, z: number): void => add(r * Math.cos(a), r * Math.sin(a), z);
+  /** Where the flat side cuts a line. */
+  const cut = (a: readonly [number, number], b: readonly [number, number], z: number): void => { if ((a[0] - low) * (b[0] - low) < 0) add(low, a[1] + ((low - a[0]) / (b[0] - a[0])) * (b[1] - a[1]), z); };
+  const circle = (r: number, z: number): void => { for (let i = 0; i < ROUND; i++) at(r, (TAU * i) / ROUND, z); if (r > low) for (const s of [-1, 1]) add(low, s * Math.sqrt(r * r - low * low), z); };
+  const ring = (points: readonly (readonly [number, number])[], z: number): void => points.forEach((q, i) => { add(q[0], q[1], z); cut(q, points[(i + 1) % points.length]!, z); });
+  const shape = (kind: 'hex' | 'square' | 'thumb', wide: number, z: number): void => {
+    const h = wide / 2;
+    if (kind === 'hex') ring(hexRing(wide), z);
+    else if (kind === 'square') ring([[-h, -h], [h, -h], [h, h], [-h, h]], z);
+    else {
+      const g = gripHollows(wide), half = Math.acos((h * h + g.at * g.at - g.r * g.r) / (2 * h * g.at)), step = TAU / g.many;
+      const rim: [number, number][] = [];
+      for (let i = 0; i < g.many; i++) for (let k = 0; k <= 60; k++) { const a = (i - 0.5) * step + half + ((step - 2 * half) * k) / 60; rim.push([h * Math.cos(a), h * Math.sin(a)]); }
+      ring(rim, z);
+    }
+  };
+  if (p.type === 'washer') for (const z of [0, p.highMm]) circle(p.outerMm / 2, z);
+  else if (p.type === 'nut') for (const z of [0, p.highMm]) shape(p.shape, p.acrossMm, z);
+  else {
+    const { t, plainMm, head, from, end, tip, slope, rod } = boltMeasures(p), w = p.headMm / 2, start = rod ? tip : from, stop = end - tip, P = p.pitchMm;
+    circle(t.inner, end - slope); circle(t.inner - slope, end);
+    if (rod) { circle(t.inner - slope, 0); circle(t.inner, slope); }
+    if (from > head + 1e-6) { circle(plainMm, head); circle(plainMm, from); }
+    if (p.head === 'hex' || p.head === 'thumb') for (const z of [0, head]) shape(p.head, p.headMm, z);
+    else if (p.head === 'socket') { circle(w - 0.4, 0); circle(w, 0.4); circle(w, head); }
+    else if (p.head === 'flat') { circle(w, 0); circle(p.wideMm / 2, head); }
+    else if (p.head === 'button') {
+      // From the corners of the key outward the dome is whole; nearer it begins at the sides of the key.
+      const key = hexRing(p.keyMm), least = p.keyMm / Math.sqrt(3), on = (x: number, y: number): void => { const z = domeAt(p, Math.hypot(x, y)); add(x, y, z); };
+      for (let i = 0; i <= 90; i++) { const r = least + ((w - least) * i) / 90; circle(r, domeAt(p, r)); }
+      key.forEach((a, i) => { const b = key[(i + 1) % 6]!; for (let k = 0; k <= 60; k++) on(a[0] + ((b[0] - a[0]) * k) / 60, a[1] + ((b[1] - a[1]) * k) / 60); });
+    }
+    // The ridge of the first and the last turn, along both its edges; those between reach no further.
+    const edge = (z: number, side: number): void => at(t.outer, TAU * ((z - start) / P + (side * t.crest) / 2), z), most = Math.min(P, stop - start);
+    for (let i = 0; i <= ROUND; i++) for (const z of [start + (most * i) / ROUND, stop - (most * i) / ROUND]) for (const side of [-1, 1]) edge(z, side);
+    for (const z of [start, stop]) for (let i = 0; i <= 60; i++) edge(z, (2 * i) / 60 - 1);
+    // Where the ridge runs into the flat side.
+    if (t.outer > low) for (const s of [-1, 1]) for (const side of [-1, 1]) {
+      const first = (s * Math.acos(low / t.outer)) / TAU - (side * t.crest) / 2, zs = Array.from({ length: Math.ceil((stop - start) / P) + 2 }, (_, k) => start + P * (first + k)).filter((z) => z >= start && z <= stop);
+      for (const z of [zs[0], zs[zs.length - 1]]) if (z !== undefined) add(low, s * Math.sqrt(t.outer ** 2 - low ** 2), z);
+    }
+  }
+  if (!lying) { const under = p.type === 'bolt' ? boltMeasures(p).under : 0; return under ? out.map(([x, y, z]) => [x, y, z - under]) : out; }
+  // On its side: what was up looks along X, and the flat side lies on the plate.
+  const long = boltMeasures(p).end;
+  return out.map(([x, y, z]) => [z - long / 2, y, low - x]);
+}
 /** Space it takes, mm. */
 export function mechSize(p: MechanicalPart): Vec3 {
-  const hex = 2 / Math.sqrt(3);
-  if (p.type === 'washer') return [p.outerMm, p.outerMm, p.highMm];
-  if (p.type === 'nut') return p.shape === 'hex' ? [p.acrossMm * hex, p.acrossMm, p.highMm] : [p.acrossMm, p.acrossMm, p.highMm];
-  const wide = Math.max(p.wideMm, p.headMm), long = p.lengthMm + (p.head === 'flat' ? 0 : p.headHighMm), high = p.head === 'hex' ? wide * hex : wide;
-  return p.lying ? [long, wide, lyingAt(p) + wide / 2] : [high, wide, long];
+  const at = mechPoints(p);
+  return [0, 1, 2].map((d) => { let lo = Infinity, hi = -Infinity; for (const q of at) { lo = Math.min(lo, q[d]!); hi = Math.max(hi, q[d]!); } return hi - lo; }) as Vec3;
 }
 
 const num = (v: unknown, [lo, hi]: readonly [number, number]): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -90,7 +161,7 @@ const L = D.limits, say = (what: string, [lo, hi]: readonly [number, number]): s
 export function validateMechanical(raw: unknown): string | null {
   if (typeof raw !== 'object' || raw === null) return 'A mechanical part is invalid.';
   const p = raw as MechanicalPart;
-  if (p.size !== null && !BOLT_SIZES.includes(p.size)) return 'A mechanical part is invalid.';
+  if (p.size !== null && !(p.type === 'washer' ? BOLT_SIZES : THREAD_SIZES as readonly BoltSize[]).includes(p.size)) return 'A mechanical part is invalid.';
   if (p.type === 'washer') {
     if (!num(p.innerMm, [1, 149])) return say('The hole', [1, 149]);
     if (!num(p.outerMm, L.acrossMm) || p.outerMm < p.innerMm + 1) return 'The washer must be at least 1 mm wider than its hole.';

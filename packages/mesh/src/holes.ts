@@ -18,6 +18,8 @@ export interface HoleTool {
   /** Radius and height from the axis over the face to the axis at the bottom; `up` over the face, `reach` for a hole through everything. */
   profile(up: number, reach: number): [number, number][];
   nut(up: number, slotMm: number): { ring: [number, number][]; top: number; bottom: number } | null;
+  /** A thread: cut across, turned round once for each pitch upward, from `topMm` under the face. `deepMm` null: through everything. */
+  thread?: { ring: [number, number][]; pitchMm: number; topMm: number; deepMm: number | null } | null;
 }
 
 /** The same as the cut of letters gives, so it goes into a design the same way. */
@@ -64,6 +66,10 @@ export function cutHoles(engine: Engine, base: TriMesh, tools: readonly HoleTool
         // A nut slides in from the nearest outside; what lies beyond that stays whole.
         const slot = reaches(prism(long.ring, long.top, long.bottom), 0, (lo) => lo[0] < m), n = t.nut(up, Number.isFinite(slot) ? slot + OUT_MM : m)!;
         tool = own(tool.add(prism(n.ring, n.top, n.bottom)));
+      }
+      if (t.thread) {
+        const low = t.thread.deepMm === null ? own(whole.transform(back)).boundingBox().min[2]! - OUT_MM : -t.thread.deepMm, long = -t.thread.topMm - low, turns = long / t.thread.pitchMm;
+        tool = own(tool.add(own(own(own(engine.Manifold.extrude([around(t.thread.ring)], long, Math.ceil(turns * t.thread.ring.length), 360 * turns)).translate([0, 0, low])).transform(there))));
       }
       tool = own(tool.asOriginal());
       holes.push(tool.originalID());

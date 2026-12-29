@@ -9,3 +9,12 @@
 /* The names stand in full beside their short fields. */
 .hole-place .field { grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
 .hole-place .field-label { white-space: nowrap; }
+/* The two kinds in the group of tools, and the fields of a bolt. */
+.mech-head { grid-column: 1 / -1; flex-basis: 100%; margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rg-mechanical .rb-pop-tools { flex-wrap: wrap; max-width: 520px; }
+.mech { display: flex; flex-direction: column; gap: 8px; }
+.mech-row { display: flex; align-items: center; gap: 6px; }
+.mech-row .segmented { flex: 1; min-width: 0; }
+.mech-heads { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.mech-heads button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--fs-xs); line-height: 1.2; }
+.mech-heads button.on { border-color: var(--accent); color: var(--accent); }

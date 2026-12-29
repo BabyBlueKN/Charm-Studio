@@ -22,6 +22,7 @@ export function plainKind(n: SceneNode): string {
     case 'profile': return 'Shape';
     case 'primitive': return primitiveDefs[n.primitive].label;
     case 'group': return isPiece(n) ? 'Cut piece' : 'Parts kept together';
+    case 'mechanical': return n.part.type === 'bolt' ? (n.part.head === 'none' ? 'Threaded rod' : 'Bolt') : n.part.type === 'nut' ? 'Nut' : 'Washer';
     default: return 'Part';
   }
 }

@@ -133,29 +133,26 @@ export function selectAll(): void {
   setSelection(project().rootIds.filter((id) => onShownSide(id) && project().nodes[id]?.visible && !project().nodes[id]?.locked));
 }
 
+/** A free place along +X for something of this size, so new objects don't overlap others. Null when another design was opened meanwhile. */
+export async function freePlace(size: Vec3): Promise<Vec3 | null> {
+  // Uses one snapshot: the bounds and the object list must describe the same document state.
+  const here = staysHere('Add');
+  const ok = await kernel.whenIdle();
+  if (!here()) return null;
+  const p = project();
+  const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
+  for (let i = 0; i < 40; i++) {
+    const x = i * (size[0] + 5);
+    const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
+    if (!boxes.some((b) => overlaps(b, candidate))) return [x, 0, 0];
+  }
+  return [0, 0, 0];
+}
+
 /** Place a new object in free space on the active workplane (or at a given plate point). */
 export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void> {
-  let offset: Vec3 = [0, 0, 0];
-  if (at) {
-    offset = snapVec(at);
-  } else if (!project().settings.workplane) {
-    // Find a free spot along +X so new objects don't overlap existing ones. Uses one snapshot:
-    // the bounds and the object list must describe the same document state.
-    const here = staysHere('Add');
-    const ok = await kernel.whenIdle();
-    if (!here()) return;
-    const p = project();
-    const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
-    const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
-    for (let i = 0; i < 40; i++) {
-      const x = i * (size[0] + 5);
-      const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
-      if (!boxes.some((b) => overlaps(b, candidate))) {
-        offset = [x, 0, 0];
-        break;
-      }
-    }
-  }
+  const offset = at ? snapVec(at) : project().settings.workplane ? ([0, 0, 0] as Vec3) : await freePlace(primitiveDefs[kind].size(primitiveDefs[kind].defaults));
+  if (!offset) return;
   run('Add', () => {
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);

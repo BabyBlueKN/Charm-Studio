@@ -4,9 +4,10 @@
  */
 import { basicFaceExtrusion, makeFace, makeLine, makePolygon, revolution, Vector, assembleWire, type Edge, type Shape3D } from 'replicad';
 import { vec3, type Vec3 } from '@charm-studio/core';
-import { holeFrame, holeProfile, mouthMm, nutShape, type HardwareHole } from '@charm-studio/document';
+import { holeFrame, holeProfile, holeThread, mouthMm, nutShape, threadMouth, type HardwareHole } from '@charm-studio/document';
 import { exactBounds } from './bounds';
 import { joined, volumeOf } from './joining';
+import { threadSolid } from './mechParts';
 
 /** So far the tool stands out of the face, and out of the side a nut slides in from, mm. */
 const OUT_MM = 0.05;
@@ -29,6 +30,15 @@ function turned(f: Frame, profile: readonly (readonly [number, number])[]): Shap
 /** A straight solid across the axis, from height `bottom` to `top`. */
 function prism(f: Frame, ring: readonly (readonly [number, number])[], top: number, bottom: number): Shape3D {
   return within(makePolygon(ring.map(([x, y]) => place(f, x, y, bottom))), (face) => within(new Vector(vec3.scale(f.n, top - bottom)), (v) => basicFaceExtrusion(face, v) as Shape3D));
+}
+
+/** A solid made round Z at the origin, put where the hole is. */
+function placed(s: Shape3D, f: Frame): Shape3D {
+  const [m, a] = [[f.x, f.y, f.n], [0, 1, 2]] as const, cos = Math.min(1, Math.max(-1, (m[0][0] + m[1][1] + m[2][2] - 1) / 2)), deg = (Math.acos(cos) * 180) / Math.PI;
+  let axis: Vec3 = [m[1][2] - m[2][1], m[2][0] - m[0][2], m[0][1] - m[1][0]];
+  // Turned right round, that says nothing; then the axis is the longest column of the turn plus itself.
+  if (Math.hypot(...axis) < 1e-9) axis = a.map((k) => a.map((d) => m[k]![d]! + (d === k ? 1 : 0)) as Vec3).sort((p, q) => Math.hypot(...q) - Math.hypot(...p))[0]!;
+  return (deg < 1e-9 ? s : (s.rotate(deg, [0, 0, 0], vec3.normalize(axis)) as Shape3D)).translate(f.at) as Shape3D;
 }
 
 /** What of the part a try-out solid meets, piece by piece: least and most along `axis`, measured from the point. */
@@ -67,7 +77,8 @@ export function cutHardware(shape: Shape3D, h: HardwareHole): Shape3D {
   const m = mouthMm(h);
   // On a hollow face the material rises beside the point; the tool reaches as far out as that, not into what is across a gap.
   const rises = within(turned(f, [[0, m], [m, m], [m, -SKIN_MM], [0, -SKIN_MM]]), (probe) => meets(shape, probe, f, f.n)), up = Math.max(0, ...rises.filter(([lo]) => lo < -SKIN_MM / 2).map(([, hi]) => hi)) + OUT_MM;
-  const tools = [turned(f, holeProfile(h, up, 2 * far))];
+  // Of a thread only its mouth: its core, bored as well, would nearly touch every turn, and that takes long.
+  const t = holeThread(h), profile = holeProfile(h, up, 2 * far), tools = [turned(f, t ? [...profile.slice(0, 4), [0, profile[3]![1]]] : profile)];
   try {
     const long = nutShape(h, up, 2 * far);
     if (long) {
@@ -75,12 +86,17 @@ export function cutHardware(shape: Shape3D, h: HardwareHole): Shape3D {
       const ends = h.nutFrom === 'side' ? within(prism(f, long.ring, long.top, long.bottom), (probe) => meets(shape, probe, f, f.x)).filter(([lo]) => lo < m).map(([, hi]) => hi) : [], n = nutShape(h, up, (ends.length ? Math.max(...ends) : m) + OUT_MM)!;
       tools.push(prism(f, n.ring, n.top, n.bottom));
     }
+    if (t) {
+      // As far as the hole goes, or out of the part on the other side.
+      const low = h.depthMm === null ? along(shape, f.n)[0] - vec3.dot(f.at, f.n) - OUT_MM : -h.depthMm;
+      tools.push(placed(threadSolid(t, h.pitchMm!, low, -threadMouth(h)!.stepDeep), f));
+    }
     const before = volumeOf(shape);
     let now = shape;
-    for (const t of tools) { const next = joined(now, t, 'cut'); if (now !== shape) now.delete(); now = next; }
+    for (const c of tools) { const next = joined(now, c, 'cut', !t); if (now !== shape) now.delete(); now = next; }
     if (!(before - volumeOf(now) > 1e-6)) { now.delete(); throw new Error(HOLE_BESIDE); }
     return now;
   } finally {
-    for (const t of tools) t.delete();
+    for (const c of tools) c.delete();
   }
 }

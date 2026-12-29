@@ -6,7 +6,9 @@
  * changed here later never changes a saved design.
  */
 
-export const HARDWARE_SIZES = ['M2', 'M2.5', 'M3', 'M4', 'M5', 'M6'] as const;
+export const INSERT_SIZES = ['M2', 'M2.5', 'M3', 'M4', 'M5', 'M6'] as const;
+export type InsertSize = (typeof INSERT_SIZES)[number];
+export const HARDWARE_SIZES = [...INSERT_SIZES, 'M8', 'M10', 'M12'] as const;
 export type HardwareSize = (typeof HARDWARE_SIZES)[number];
 type Sized<T> = Record<HardwareSize, T>;
 
@@ -19,7 +21,7 @@ export const threadMm = (size: HardwareSize): number => Number(size.slice(1));
  * M3, M5 and M6, so these are the sizes most makers share. Albany County Fasteners asks for less at M2.5, M4 and M6 (3.7, 5.3, 7.6).
  * Shorter lengths: Prusa's list of CNC Kitchen inserts (M3 3, M4 4, M5 5.8) and Albany's (M2 3, M2.5 4, M6 8).
  */
-const inserts: Sized<{ hole: number; outer: number; wall: number; lengths: readonly number[] }> = {
+const inserts: Record<InsertSize, { hole: number; outer: number; wall: number; lengths: readonly number[] }> = {
   M2: { hole: 3.2, outer: 3.6, wall: 1.3, lengths: [4, 3] },
   'M2.5': { hole: 4.0, outer: 4.6, wall: 1.6, lengths: [5.7, 4] },
   M3: { hole: 4.0, outer: 4.6, wall: 1.6, lengths: [5.7, 3] },
@@ -28,8 +30,8 @@ const inserts: Sized<{ hole: number; outer: number; wall: number; lengths: reado
   M6: { hole: 8.0, outer: 8.7, wall: 3.3, lengths: [12.7, 8] },
 };
 
-/** Thread pitch, coarse (table of DIN 562 nuts at fasten.it; the pitches of ISO 261). */
-const pitch: Sized<number> = { M2: 0.4, 'M2.5': 0.45, M3: 0.5, M4: 0.7, M5: 0.8, M6: 1 };
+/** Thread pitch, coarse (table of DIN 562 nuts at fasten.it; the pitches of ISO 261; from M8 up ISO 262). */
+const pitch: Sized<number> = { M2: 0.4, 'M2.5': 0.45, M3: 0.5, M4: 0.7, M5: 0.8, M6: 1, M8: 1.25, M10: 1.5, M12: 1.75 };
 
 /** Holes a screw goes through: ISO 273 (read in IS 1821:1987, which is identical), series fine ("close") and medium ("normal"). */
 const through: Sized<{ close: number; normal: number }> = {
@@ -39,6 +41,9 @@ const through: Sized<{ close: number; normal: number }> = {
   M4: { close: 4.3, normal: 4.5 },
   M5: { close: 5.3, normal: 5.5 },
   M6: { close: 6.4, normal: 6.6 },
+  M8: { close: 8.4, normal: 9 },
+  M10: { close: 10.5, normal: 11 },
+  M12: { close: 13, normal: 13.5 },
 };
 
 /** Heads. `socket`: ISO 4762, widest with knurling and highest (fasten.it). `flat`: ISO 10642, 90 degrees, widest at the sharp corner (Westfield; M2 and M2.5 are the maker's, the standard begins at M3). */
@@ -49,16 +54,22 @@ const heads: Sized<{ socket: { wide: number; high: number }; flat: { wide: numbe
   M4: { socket: { wide: 7.22, high: 4 }, flat: { wide: 8.96 } },
   M5: { socket: { wide: 8.72, high: 5 }, flat: { wide: 11.2 } },
   M6: { socket: { wide: 10.22, high: 6 }, flat: { wide: 13.44 } },
+  M8: { socket: { wide: 13.27, high: 8 }, flat: { wide: 17.92 } },
+  M10: { socket: { wide: 16.27, high: 10 }, flat: { wide: 22.4 } },
+  M12: { socket: { wide: 18.27, high: 12 }, flat: { wide: 26.88 } },
 };
 
-/** Nuts, widest across the flats and thickest. `hex`: ISO 4032 (wermac.org). `square`: thin square nuts, DIN 562 (fasten.it). */
-const nuts: Sized<{ hex: { flats: number; high: number }; square: { flats: number; high: number } }> = {
+/** Nuts, widest across the flats and thickest. `hex`: ISO 4032 (wermac.org). `square`: thin square nuts, DIN 562 (fasten.it), which ends at M10. */
+const nuts: Sized<{ hex: { flats: number; high: number }; square: { flats: number; high: number } | null }> = {
   M2: { hex: { flats: 4, high: 1.6 }, square: { flats: 4, high: 1.2 } },
   'M2.5': { hex: { flats: 5, high: 2 }, square: { flats: 5, high: 1.6 } },
   M3: { hex: { flats: 5.5, high: 2.4 }, square: { flats: 5.5, high: 1.8 } },
   M4: { hex: { flats: 7, high: 3.2 }, square: { flats: 7, high: 2.2 } },
   M5: { hex: { flats: 8, high: 4.7 }, square: { flats: 8, high: 2.7 } },
   M6: { hex: { flats: 10, high: 5.2 }, square: { flats: 10, high: 3.2 } },
+  M8: { hex: { flats: 13, high: 6.8 }, square: { flats: 13, high: 4 } },
+  M10: { hex: { flats: 16, high: 8.4 }, square: { flats: 16, high: 5 } },
+  M12: { hex: { flats: 18, high: 10.8 }, square: null },
 };
 
 /**
@@ -109,4 +120,5 @@ export const HARDWARE_SOURCES = {
   counterbored: 'ISO 4762',
   nut: 'ISO 4032 and DIN 562',
   tapped: 'ISO 724',
+  threaded: 'ISO 262 and ISO 68-1',
 } as const;

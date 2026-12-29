@@ -28,6 +28,7 @@ import { useModelText } from '../state/modelText';
 import { ModelTextPanel, TextsOnPart } from './ModelTextPanel';
 import { HolePanel, HolesOnPart } from '../mechanical/HolePanel';
 import { useHoles } from '../mechanical/holes';
+import { MechFields } from '../mechanical/MechFields';
 import { ArtworkSelection, PieceHead } from './ArtworkSelection';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { DesignPieces } from './DesignPieces';
@@ -177,6 +178,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       {n.kind === 'sketch' && <SketchSection n={n} locked={locked} />}
       {n.kind === 'loft' && <LoftSection n={n} locked={locked} />}
       {n.kind === 'sweep' && <SweepSection n={n} locked={locked} />}
+      {n.kind === 'mechanical' && <Section kind="size" title="Size"><MechFields n={n} locked={locked} /></Section>}
       {n.kind !== 'mesh' && <HistorySection n={n} locked={locked} />}
 
       {n.kind === 'primitive' && (

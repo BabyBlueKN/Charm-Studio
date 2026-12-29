@@ -1,7 +1,7 @@
 /** Holes for hardware in a design: the numbers a size stands for, what is refused, and saving. */
 import { describe, expect, it } from 'vitest';
-import { HARDWARE_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, createProject, CURRENT_SCHEMA_VERSION, defaultFeature, DocumentStore, firstChoice, holeProfile, HOLE_TYPES, migrations, nutShape, parseProject, serializeProject, sinkDeep, smaller, validateHole, type HardwareHole } from './index';
+import { HARDWARE_SIZES, INSERT_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';
+import { chosen, commands, createProject, CURRENT_SCHEMA_VERSION, defaultFeature, DocumentStore, firstChoice, holeProfile, HOLE_SIZES, HOLE_TYPES, migrations, nutShape, parseProject, serializeProject, sinkDeep, smaller, validateHole, type HardwareHole } from './index';
 
 const at = { own: false, point: [0, 0, 20] as [number, number, number], normal: [0, 0, 1] as [number, number, number], turnDeg: 0 };
 const hole = (more: Partial<HardwareHole> = {}): HardwareHole => ({ ...chosen(firstChoice('insert'), {}), ...at, ...more });
@@ -10,7 +10,7 @@ describe('the numbers of a hole', () => {
   it('every kind in every size is a sound hole, and grows with the size', () => {
     for (const type of HOLE_TYPES) {
       let was = 0;
-      for (const size of HARDWARE_SIZES) for (const fit of ['close', 'normal'] as const) for (const nut of ['hex', 'square'] as const) for (const nutFrom of ['face', 'side'] as const) {
+      for (const size of HOLE_SIZES[type]) for (const fit of ['close', 'normal'] as const) for (const nut of ['hex', 'square'] as const) for (const nutFrom of ['face', 'side'] as const) {
         const c = chosen(firstChoice(type, size), { fit, nut, nutFrom });
         expect(validateHole({ ...c, ...at }), `${type} ${size}`).toBeNull();
         const profile = holeProfile(c, 1, 50);
@@ -28,11 +28,14 @@ describe('the numbers of a hole', () => {
       expect(n('counterbored').topMm).toBeGreaterThan(D.heads[size].socket.wide);
       expect(n('counterbored').topDeepMm).toBeGreaterThan(D.heads[size].socket.high);
       expect(sinkDeep(n('countersunk'))).toBeCloseTo((n('countersunk').topMm - n('countersunk').holeMm) / 2, 6); // 90 degrees
+      expect(n('nut').topMm).toBeGreaterThan(D.nuts[size].hex.flats);
+    }
+    for (const size of INSERT_SIZES) {
+      const wide = Number(size.slice(1)), n = (type: (typeof HOLE_TYPES)[number]) => chosen(firstChoice(type, size), {});
       expect(n('tapped').holeMm).toBeLessThan(wide);
       expect(n('tapped').holeMm).toBeGreaterThan(wide - 1.0825 * D.pitch[size]);
       expect(n('insert').holeMm).toBeLessThan(D.inserts[size].outer); // the insert melts its way in
       expect(n('insert').depthMm! - n('insert').insertMm).toBeCloseTo(2 * D.pitch[size], 6);
-      expect(n('nut').topMm).toBeGreaterThan(D.nuts[size].hex.flats);
     }
   });
   it('another size keeps the kind of insert, and typed numbers go when a size is chosen', () => {
@@ -40,7 +43,11 @@ describe('the numbers of a hole', () => {
     expect(chosen(long, { size: 'M5' }).insertMm).toBe(D.inserts.M5.lengths[0]);
     expect(chosen(short, { size: 'M5' }).insertMm).toBe(D.inserts.M5.lengths[1]);
     expect(chosen({ ...long, holeMm: 9 } as HardwareHole, { size: 'M3' }).holeMm).toBe(D.inserts.M3.hole);
-    expect([smaller('M3'), smaller('M2')]).toEqual(['M2.5', null]);
+    expect([smaller('M3'), smaller('M2'), smaller('M8', 'threaded'), smaller('M6', 'threaded')]).toEqual(['M2.5', null, 'M6', null]);
+    // Each kind only in the sizes it comes in; a kind without M3 begins with its own.
+    for (const type of HOLE_TYPES) { expect(HOLE_SIZES[type]).toContain(firstChoice(type).size); for (const size of HOLE_SIZES[type]) expect(validateHole(hole(chosen(firstChoice(type, size), {}))), `${type} ${size}`).toBeNull(); }
+    expect(validateHole(hole({ ...chosen(firstChoice('threaded'), {}), roomMm: 0.6 }))).toMatch(/nothing left to hold/);
+    expect(validateHole(hole({ ...chosen(firstChoice('insert'), {}), size: 'M8' }))).toBe('A hole is invalid.');
   });
   it('the slot of a nut from the side is as wide as the nut and lies under the face', () => {
     const h = chosen(firstChoice('nut'), { nutFrom: 'side' }), { ring, top, bottom } = nutShape(h, 0, 30)!;
@@ -67,8 +74,14 @@ describe('a hole in a design', () => {
     expect(s.project.nodes[id]!.features![0]).toMatchObject({ kind: 'hardware', size: 'M4', holeMm: D.inserts.M4.hole });
     expect(() => commands.updateFeature(s, id, f, { holeMm: 500 })).toThrow(/mm wide/);
     const text = serializeProject(s.project);
-    expect(JSON.parse(text).schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(JSON.parse(text).schemaVersion).toBe(32);
     expect(parseProject(text).nodes[id]!.features).toEqual(s.project.nodes[id]!.features);
+    // An app that knows only the holes of before cannot read these two.
+    for (const late of [chosen(firstChoice('threaded'), {}), chosen(firstChoice('through', 'M10'), {})]) {
+      commands.updateFeature(s, id, f, late);
+      expect(JSON.parse(serializeProject(s.project)).schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+      s.undo();
+    }
     s.undo(); s.undo();
     expect(s.project.nodes[id]!.features ?? []).toEqual([]);
   });

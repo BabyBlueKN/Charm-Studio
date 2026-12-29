@@ -1,3 +1,4 @@
+import type { MechanicalPart } from './mechParts';
 import type { MeshHoles } from './meshHoles';
 import type { MeshTexts } from './modelText';
 import type { LockPartId } from '@charm-studio/defaults';
@@ -171,6 +172,12 @@ export interface SweepNode extends NodeBase {
   path: SketchData;
 }
 
+/** A bolt, a nut and the like (schema 33): made from the numbers it carries, standing the way it prints. */
+export interface MechanicalNode extends NodeBase {
+  kind: 'mechanical';
+  part: MechanicalPart;
+}
+
 /** Packed local millimetre coordinates and triangle indices. No B-rep. */
 export interface MeshNode extends NodeBase {
   kind: 'mesh';
@@ -195,7 +202,7 @@ export interface ImportedNode extends NodeBase {
   source: { fileName: string; unit: string | null };
 }
 
-export type SceneNode = ImportedNode | MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;
+export type SceneNode = ImportedNode | MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode | MechanicalNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

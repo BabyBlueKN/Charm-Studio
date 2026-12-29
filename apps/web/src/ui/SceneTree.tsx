@@ -16,6 +16,7 @@ import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesL
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
 import { PieceRows } from './PieceRows';
+import { MechIcon, mechKind } from '../mechanical/MechIcon';
 import { pieceName, plainKind } from './simpleParts';
 import { clearPieces, selectPieces, useWorkspace } from '../state/workspace';
 
@@ -242,7 +243,7 @@ function NodePicture({ n, nodes, simple }: { n: SceneNode; nodes: Record<NodeId,
   if (picture) return <span className="tree-icon picture" title={plainKind(n)}>{picture}</span>;
   return (
       <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
-        {n.kind === 'mesh' || n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : n.kind === 'group' ? <Scissors size={16} /> : n.kind === 'imported' ? <Shapes size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
+        {n.kind === 'mesh' || n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : n.kind === 'group' ? <Scissors size={16} /> : n.kind === 'imported' ? <Shapes size={16} /> : n.kind === 'mechanical' ? <MechIcon kind={mechKind(n.part)} size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
       </span>
   );
 }
