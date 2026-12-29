@@ -24,7 +24,7 @@ import type { LightenWorkerApi } from './lighten.worker';
 import { touchSizes, HELD, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor, ROUND, THIN } from './recipe';
 import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan, maskOf, near } from './planShape';
-import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
+import { areaFacts, colourWord, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { acrossObjects, Apart, byColour, groupObjects, ungroupObjects, type ByColour } from './groupJob';
 import { knowRows, mixedIn, planAt, planFurther, planTake, type HadPart, type Levels, type MixedArea, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { fitsStanding } from '@charm-studio/mesh';
@@ -2268,7 +2268,14 @@ const api = {
     const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && !ends.has(c.triangles!) && areaOf(c.triangles) < D.partPlan.smallShare * total;
     // An area on a limb: a hand in the colour of its arm goes with the arm; a glove, a boot or the end of a tail in another colour is offered,
     // and comes off where that pays. Compared with the limb without that area: a boot can cover more than half of a leg.
-    const onLimb = new Set<Uint8Array>(), hueOf = (on: (t: number) => boolean): number => { const by = new Map<number, number>(); for (let t = 0; t < n; t++) if (on(t) && paint![t] !== 255) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
+    const onLimb = new Set<Uint8Array>(), midLimb = new Set<Uint8Array>(), hueOf = (on: (t: number) => boolean): number => { const by = new Map<number, number>(); for (let t = 0; t < n; t++) if (on(t) && paint![t] !== 255) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
+    // Two socks that meet under the body are one area on two legs: each leg has its own.
+    if (paint && !many) for (let k = candidates.length - 1; k >= 0; k--) {
+      const c = candidates[k]!;
+      if (c.own || c.flat) continue;
+      const on = joints.filter((o) => !o.stays && /^(arm|leg)$/.test(o.kind)).map((o) => c.triangles.map((v, t) => (v && o.triangles[t] && paint![t] === c.slivers?.colour ? 1 : 0))).filter((q) => areaOf(q) >= D.partPlan.leastAreaMm2);
+      if (on.length > 1 && on.reduce((s, q) => s + areaOf(q), 0) >= D.partNames.limbSame * areaOf(c.triangles.map((v, t) => (v && paint![t] === c.slivers?.colour ? 1 : 0)))) candidates.splice(k, 1, ...on.map((triangles): PartCandidate => ({ kind: 'colour', name: '', triangles })));
+    }
     if (paint && !many) for (let k = candidates.length - 1; k >= 0; k--) {
       const c = candidates[k]!, mm2 = areaOf(c.triangles);
       if (c.own || c.flat) continue;
@@ -2281,8 +2288,10 @@ const api = {
       let far = Infinity;
       for (let t = 0; t < n; t++) if (c.triangles[t]) far = Math.min(far, Math.hypot(...[0, 1, 2].map((q) => [0, 1, 2].reduce((m, w) => m + mesh.positions[3 * mesh.indices[3 * t + w]! + q]! / 3, 0) - l.tip[q]!)));
       const what = { arm: 'hand', leg: 'foot', tail: 'tip' }[l.kind as string];
-      if (!what || far > N.endShare * Math.hypot(...l.tip.map((v, q) => v - l.plane.point[q]!))) continue;
+      if (!what) continue;
       onLimb.add(c.triangles);
+      // Further up it is a sock or a sleeve: only offered, by the limb it is on and its colour, as the ring it leaves in the limb is for the person to choose.
+      if (far > N.endShare * Math.hypot(...l.tip.map((v, q) => v - l.plane.point[q]!))) { Object.assign(c, { name: `${l.name}, ${colourWord(colours[hueOf((t) => !!c.triangles[t])] ?? [200, 200, 200]).toLowerCase()}`, pays: true }); midLimb.add(c.triangles); continue; }
       Object.assign(c, { name: l.kind === 'tail' ? 'Tail tip' : l.name.replace(/ (arm|leg)$/, ` ${what}`), pays: true, ...(what !== 'tip' && { pair: what }) });
     }
     // No flat cut goes through a small area that is a part of its own, an eye or a mouth on a head: those come off whole.
@@ -2439,7 +2448,7 @@ const api = {
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
     const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
     // A boot or a glove is in the plan when it clearly pays, as any cut has to; else it is only offered.
-    for (const i of ideas) if (i.chosen && onLimb.has(i.triangles!) && i.gainMm3 < D.autoSplit.leastSavedMm3) i.chosen = false;
+    for (const i of ideas) if (i.chosen && onLimb.has(i.triangles!) && (midLimb.has(i.triangles!) || i.gainMm3 < D.autoSplit.leastSavedMm3)) i.chosen = false;
     // The ones that pay, at most as many as allowed: limbs first, then the eyes and the mouth, then the ones that save most, a mirrored pair both or neither.
     const face = (i: PartIdea): boolean => /(^| )eye$|^Mouth$/.test(i.name) || ((!!many || (!!one && one.body >= 0)) && i.why === 'natural');
     // Of the things on a figure of several colours the largest first: with few parts allowed, hair and a dress before a flower.
@@ -2459,7 +2468,10 @@ const api = {
     if (!many) for (const i of [...taken].filter((q) => q.triangles).sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!)) {
       if (i.kind === 'colour' && free(i) < D.partNames.limbRest) { taken.delete(i); i.chosen = false; } else i.triangles!.forEach((v, t) => { if (v) inPlan[t] = 1; });
     }
-    const again = (i: PartIdea): boolean => !many && i.kind === 'colour' && !taken.has(i) && !onLimb.has(i.triangles!) && free(i) < 1 - D.partNames.sameShare;
+    // One left out only because there would be too many parts stays in the list without a tick, an eye above all; but not a second row for the same.
+    const both = (i: PartIdea, o: PartIdea): number => i.triangles!.reduce((s, v, t) => s + (v && o.triangles![t] ? skin.area[t]! : 0), 0);
+    const same = (i: PartIdea): boolean => [...taken].some((o) => o.triangles && both(i, o) >= Math.max(D.partNames.limbSame * areaOf(o.triangles), (1 - D.partNames.limbRest) * areaOf(i.triangles)));
+    const again = (i: PartIdea): boolean => !many && i.kind === 'colour' && !taken.has(i) && !onLimb.has(i.triangles!) && (i.chosen ? same(i) : free(i) < 1 - D.partNames.sameShare);
     const list = ideas.filter((i) => !again(i)).sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     if (many && near) {
       // The band under a bun waits until the bun is off, so that nothing comes loose on the way.

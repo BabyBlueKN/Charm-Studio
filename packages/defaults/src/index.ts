@@ -313,14 +313,15 @@ export const splitterDefaults = {
   /**
    * Names of the parts of a figure of one body colour (`nameAreas`). An eye has at most `eyeShare` of the skin of the figure and lies at most
    * `eyesApart` of its height from the other, their middle at most `eyesAside` of that beside the middle of the body; of two such pairs the higher are the eyes, if they have `browShare` of the area of the larger pair:
-   * the brows over the eyes have less. An area on a limb in the colour the rest of that limb has, a hand on an arm, is no part, nor one
+   * the brows over the eyes have less. Any two areas are a left and a right one when neither has more than `pairTimes` the skin of the other, they lie within
+   * `pairLevel` of the height of the figure of each other, up and to the front, and their middle at most `pairAside` of their distance beside the middle. An area on a limb in the colour the rest of that limb has, a hand on an arm, is no part, nor one
    * that leaves under `limbRest` of the skin of the limb (and lies for `limbSame` on it: a glove as long as the arm is the arm); a glove or a boot in another colour is offered, and in the plan where it pays.
-   * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end. A row
-   * that is not in the plan and lies for `sameShare` on parts that are is not offered. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
+   * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end; further up, a sock, it is
+   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
    * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
    * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
    */
-  partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
+  partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that

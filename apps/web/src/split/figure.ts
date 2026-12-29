@@ -68,13 +68,13 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
   for (let i = 0; i < areas.length; i++) for (let j = i + 1; j < areas.length; j++) {
     const a = facts[i]!, b = facts[j]!;
     if (named.has(i) || named.has(j) || a.front !== b.front) continue;
-    if (Math.max(a.area, b.area) > 1.6 * Math.min(a.area, b.area) || Math.abs(a.mid[2] - b.mid[2]) > 0.1 * tall || Math.abs(a.y - b.y) > 0.1 * tall) continue;
+    if (Math.max(a.area, b.area) > S.pairTimes * Math.min(a.area, b.area) || Math.abs(a.mid[2] - b.mid[2]) > S.pairLevel * tall || Math.abs(a.y - b.y) > S.pairLevel * tall) continue;
     // Eyes are small, close together, and on the front of the upper half: two hands held out are not. The middle of the body is known from its
     // limbs, so roughly: near it, a pair of eyes may lie a little to one side.
     const eyes = a.front && Math.min(a.mid[2], b.mid[2]) > zLo + tall / 2 && Math.max(a.area, b.area) < S.eyeShare * skin && Math.abs(a.x - b.x) < S.eyesApart * tall;
-    if (Math.abs(a.x + b.x) > (eyes ? S.eyesAside : 0.15) * Math.abs(a.x - b.x)) continue;
+    if (Math.abs(a.x + b.x) > (eyes ? S.eyesAside : S.pairAside) * Math.abs(a.x - b.x)) continue;
     // How far from a mirrored pair: not level, not of one size, not as far in front, not with the body in the middle; each up to about 1.
-    const off = Math.abs(a.mid[2] - b.mid[2]) / (0.1 * tall) + (Math.max(a.area, b.area) / Math.min(a.area, b.area) - 1) / 0.6 + Math.abs(a.y - b.y) / (0.1 * tall) + Math.abs(a.x + b.x) / (S.eyesAside * Math.abs(a.x - b.x));
+    const off = Math.abs(a.mid[2] - b.mid[2]) / (S.pairLevel * tall) + (Math.max(a.area, b.area) / Math.min(a.area, b.area) - 1) / (S.pairTimes - 1) + Math.abs(a.y - b.y) / (S.pairLevel * tall) + Math.abs(a.x + b.x) / (S.eyesAside * Math.abs(a.x - b.x));
     could.push({ i, j, z: (a.mid[2] + b.mid[2]) / 2, area: a.area + b.area, eyes, off });
   }
   const pairs = could.sort((a, b) => a.off - b.off).filter((q) => { if (named.has(q.i) || named.has(q.j)) return false; named.add(q.i).add(q.j); return true; });
