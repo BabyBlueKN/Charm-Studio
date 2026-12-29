@@ -23,6 +23,9 @@ export function flatBackWords(c: PartClean | undefined): string | null {
 }
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
+  // Said first: it shows, and it can be avoided.
+  if (c.leftMm2) return `About ${(c.leftMm2 / 100).toFixed(1)} cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · ${connectorLine({ ...c, leftMm2: undefined })}`;
+  if (c.tookMm2) return `What goes round it came off with it, such as a band or a ribbon (about ${(c.tookMm2 / 100).toFixed(1)} cm²). You can split it off afterwards · ${connectorLine({ ...c, tookMm2: undefined })}`;
   const back = flatBackWords(c);
   if (back) return `${back} · ${supportWords(c.supportMm3)}`;
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
