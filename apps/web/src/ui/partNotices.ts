@@ -5,16 +5,20 @@
  */
 export type Severity = 'info' | 'warning' | 'error';
 /** A change the panel can offer as a button. */
-export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'widen' | 'apart' | 'undo';
+export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'widen' | 'apart' | 'no-lock' | 'undo';
+/** What a small change of the picture should bring about: the part can be made, or the open space of the cookie is cut out. */
+export type WayOutGoal = 'made' | 'opens';
 export interface PlainNotice {
   severity: Severity;
   text: string;
   /** The engine's sentence with the measurements; absent when `text` already is that sentence. */
   detail?: string;
   fix?: NoticeFix;
+  /** Open space of the cookie is not cut out; a larger cookie may bring it back. */
+  opens?: true;
 }
 
-const PLAIN: Record<string, { text: string; fix?: NoticeFix }> = {
+const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true }> = {
   'backing-grown-for-recess': { text: 'The stamp was made a little wider so the handle fits.' },
   'backing-bridged': { text: 'Separate parts of the picture were joined into one stamp.' },
   'separate-cookies': { text: 'This picture has more than one cookie, and they were joined into one. You can also give each its own stamp and cutter. They keep their size. The drawing behind the picture and a handle you placed by hand go away then; Undo brings them back.', fix: 'apart' },
@@ -22,7 +26,8 @@ const PLAIN: Record<string, { text: string; fix?: NoticeFix }> = {
   'cutter-outer-only': { text: 'The cutter cuts the outside of the cookie only. Openings inside the shape are not cut out.' },
   'cutter-pocket-filled': { text: 'A narrow gap in the cookie shape is too tight to cut, so the cutter is solid there.' },
   'cutter-gap-joined': { text: 'Two sides of this cookie are so close together that no wall fits between them, so the cookie stays in one piece there. A bigger cookie gives them more room.' },
-  'cutter-space-closed': { text: 'Two sides of this cookie are so close together that no wall fits between them. The open space behind it is not cut out, so the cookie is solid there. A bigger cookie gives them more room.' },
+  'cutter-space-closed': { text: 'Two sides of this cookie are so close together that no wall fits between them. The open space behind it is not cut out, so the cookie is solid there. A bigger cookie gives them more room.', opens: true },
+  'cutter-space-pressed': { text: 'An open space in this cookie has a neck that is too narrow for the walls of the cutter. The cutter is solid over that space and presses the dough flat there, so it is not cut out cleanly. A bigger cookie gives it more room.', opens: true },
   'cutter-edge-corners': { text: 'In tight inside corners the cutting edge is a little thicker. The cookie shape has not changed.' },
   'thin-dough': { text: 'Part of this cookie is very thin, and the dough may tear there. It is red on the cookie beside the cutter. Make it wider, or make the cookie bigger.', fix: 'widen' },
   'delicate-engraving': { text: 'The picture has very fine lines, and dough can stick in them. Press one test cookie first, or make the picture less deep.' },
@@ -48,9 +53,15 @@ export function plainNotice(i: { severity: Severity; code: string; message: stri
       ? { severity: i.severity, text: 'There is no picture on this stamp. Add a shape, words or a picture.', detail: i.message }
       : { severity: i.severity, text: 'One piece of the picture is empty and was left out.', detail: i.message };
   }
+  // The lock has several reasons, each already said in plain words.
+  if (i.code === 'lock-fit') return { severity: i.severity, text: i.message, fix: 'no-lock' };
   const p = PLAIN[i.code];
   return p ? { severity: i.severity, ...p, detail: i.message } : { severity: i.severity, text: i.message };
 }
+
+/** The part cannot be made, or a large open space of the cookie is not cut out, and a small change of the picture may solve it: the panel looks for one (`state/wayOut.ts`). */
+export const mayHaveWayOut = (n: PlainNotice): WayOutGoal | null =>
+  n.severity === 'error' && (n.fix === 'undo' || n.fix === 'no-lock' || n.fix === 'no-handle') ? 'made' : n.severity === 'warning' && n.opens ? 'opens' : null;
 
 const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 

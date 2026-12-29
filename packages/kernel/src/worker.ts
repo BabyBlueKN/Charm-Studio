@@ -8,9 +8,9 @@ import { outlineTrial } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
 import { isWasmFault } from './occt/fault';
 import { readStep } from './occt/step';
-import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
+import { canMake, cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
 import type { Region } from '@charm-studio/contours';
-import type { CutterSettings, StampNode } from '@charm-studio/document';
+import type { CutterSettings, SceneNode, StampNode } from '@charm-studio/document';
 import type { CutQuery, EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();
@@ -85,6 +85,10 @@ const api = {
   /** The shape the cookie should follow so that the dough holds together (2D). */
   widenCookie(stamp: StampNode, settings: CutterSettings): Region[] {
     return widenedCookieShape(stamp, settings);
+  },
+  /** Whether changed parts could be made, before the change is offered. */
+  canMake(nodes: Record<string, SceneNode>): Promise<boolean> {
+    return guarded(() => canMake(nodes));
   },
   /** A STEP file as parts for the document (in a worker of its own, see stepReader.ts). */
   readStep(bytes: ArrayBuffer, fileName: string) {

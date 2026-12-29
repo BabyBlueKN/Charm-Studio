@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
+import { strFromU8, unzipSync } from 'fflate';
 import { buildFigureProject, type FigurePart } from '../src/index';
+import { estimatePlates, type EstimateFilament } from '../src/estimate';
+import { box } from '../src/purge';
+import type { Config, ObjectInput, PlateInput } from '../src/writer';
 import { loadedShare } from '../src/layers';
 
 /** A block with so many colours side by side on every layer, 10 mm high: the one of tools/bambu/change-time.ts. */
@@ -26,12 +30,21 @@ function change(printerId: string, nozzleMm: number, colours: number) {
   expect(one).toMatchObject({ changes: 0, swaps: 0, changeSeconds: 0 });
   return { minutes: (all.seconds - one.seconds) / all.changes / 60, said: all.changeSeconds / all.changes / 60, all };
 }
+/** How much longer the second nozzle prints one of the stripes than the first one does, minutes: that is no time for a change. */
+function slowerOnSecond(nozzleMm: number): number {
+  const r = buildFigureProject({ title: 't', catalog, presets, printerId: 'N6', nozzleMm, filaments, parts: [block(2)], estimate: true });
+  if (!r.ok) throw new Error(r.issues[0]!.message);
+  const settings = JSON.parse(strFromU8(unzipSync(r.bytes)['Metadata/project_settings.config']!)) as Config & Record<string, string[]>, { positions, indices } = box(0, 0, 0, 10, 16, 10);
+  const flow = (kind: string): number => Number(settings['filament_max_volumetric_speed']![settings['filament_extruder_variant']!.indexOf(kind)]);
+  const on = (nozzle: number): number => estimatePlates({ settings, objects: [{ mesh: { positions, indices }, name: 'stripe', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1.26, flow: flow('Direct Drive Standard'), secondFlow: flow('Bowden Standard'), coolSeconds: 0, primeMm3: 30 } satisfies EstimateFilament] })[0]!.seconds;
+  return (on(2) - on(1)) / 60;
+}
 describe('minutes for each change of colour', () => {
   // What Bambu Studio 02.09.02.65 said for the sliced block, prime tower included, with the purge amounts the file itself says (2026-12-28).
   it.each([['N2S', 0.4, 2, 2.18], ['N2S', 0.4, 3, 2], ['N2S', 0.2, 2, 6.63], ['N2S', 0.2, 3, 5.69], ['N6', 0.4, 2, 0.39], ['N6', 0.4, 3, 1.09], ['N6', 0.2, 2, 1.6], ['N6', 0.2, 3, 3.81]])('%s, %s mm, %s colours: about %s', (printer, nozzle, colours, sliced) => {
-    const { minutes, said } = change(printer, nozzle, colours);
+    const { minutes, said, all } = change(printer, nozzle, colours), slower = printer === 'N6' && colours === 2 ? slowerOnSecond(nozzle) / all.changes : 0;
     expect(Math.abs(minutes / sliced - 1)).toBeLessThan(0.25);
-    expect(Math.abs(said / minutes - 1)).toBeLessThan(0.1);
+    expect(Math.abs(said / (minutes - slower) - 1)).toBeLessThan(0.1);
   });
   it('flushes nothing between two nozzles with a colour each, and with a third only where one is loaded', () => {
     const two = change('N6', 0.4, 2).all, three = change('N6', 0.4, 3).all;

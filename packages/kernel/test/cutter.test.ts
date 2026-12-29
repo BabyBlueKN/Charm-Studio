@@ -175,7 +175,7 @@ describe('silhouette cutter', () => {
       expect(valid(buildPolySolid(r.solids[0]!.faces)), `clearance ${clearanceMm}`).toBe(true);
       expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(clearanceMm);
     }
-    expect(silhouetteCutter(c, params({ clearanceMm: 3 })).issues.map((i) => i.code)).toContain('cutter-pocket-filled');
+    expect(silhouetteCutter(c, params({ clearanceMm: 3 })).issues).toContainEqual(expect.objectContaining({ severity: 'warning', code: 'cutter-space-closed' }));
   });
 
   it('an island inside the pocket of another piece is covered, not given a nested opening', async () => {
