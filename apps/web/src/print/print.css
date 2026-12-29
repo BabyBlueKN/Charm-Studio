@@ -231,3 +231,6 @@
 .two-side { margin-top: var(--sp-3); }
 .two-side h3 { margin: 0; font-size: var(--fs-sm); }
 .hold-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }
+/* The parts that go on the plates: as many beside each other as there is room for. */
+.print-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 var(--space-3, 0.75rem); margin: 0; padding: 0; list-style: none; }
+.print-parts .check span { overflow-wrap: anywhere; }

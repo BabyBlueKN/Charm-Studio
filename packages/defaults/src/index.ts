@@ -1676,6 +1676,12 @@ export const holdDefaults = {
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
 /** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
 export const secondNozzleDefaults = { smallPartMm: 15 } as const;
+/**
+ * Plates printed one colour after another, all parts of a colour as one object (packages/bambu3mf/src/byColour.ts, owner, 2026-12-28). `gapMm`: between two parts of a colour, as on the
+ * plates made by hand that day. `smallFootMm2`: a part that touches the plate with less gets a brim of `brimMm`, without a gap and without a drawn-in first layer: small parts came off
+ * a real print where the brim kept its usual gap (2026-12-27). The area itself is a careful guess. The other numbers only say how hard the program looks for room.
+ */
+export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, smallFootMm2: 100, brimMm: 4 } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 

@@ -1,6 +1,6 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
-import type { BambuExportResult, FigureInput, FigureResult } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, FigureResult } from '@charm-studio/bambu3mf';
 import type { FigureLook } from './shownPart';
 import type { BuildResult, ExportJob, ExportWorkerApi } from './worker';
 
@@ -26,7 +26,7 @@ export function handlesInWorker(project: ExportJob['project'], catalog: ExportJo
 /** All values of a profile of Bambu Studio, by its name. */
 export const profileInWorker = (name: string) => exportWorker().profile(name);
 
-export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {
+export function figureInWorker(job: Parameters<ExportWorkerApi['figure']>[0]): Promise<FigureResult> {
   return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 
@@ -39,6 +39,8 @@ export const figureCostInWorker = (job: Parameters<ExportWorkerApi['figureCost']
 export const figureShareInWorker = (job: Parameters<ExportWorkerApi['figureShare']>[0]) => exportWorker().figureShare(job);
 export const holdInWorker = (mesh: Parameters<ExportWorkerApi['hold']>[0], supported: boolean) => exportWorker().hold(Comlink.transfer(mesh, [mesh.positions, mesh.indices].map((a) => (a as Float32Array).buffer as ArrayBuffer)), supported);
 export const figureColoursInWorker = (key: string, plain: boolean) => exportWorker().figureColours(key, plain);
+export const keepFigureInWorker = (job: Parameters<ExportWorkerApi['keepFigure']>[0]) => exportWorker().keepFigure(job);
+export const loseFigureInWorker = (subject: string) => exportWorker().loseFigure(subject);
 export const dropFigureInWorker = (): void => void (api && api.dropFigure());
 export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);
 
