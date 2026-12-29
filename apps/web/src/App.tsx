@@ -7,6 +7,8 @@ import { useCarry } from './state/carry';
 import { leavePage, startUp, wouldLose } from './state/startUp';
 import { startSharing } from './state/sharedDesigns';
 import { inEditor, useAppTab, useWorkspaceId } from './state/uiMode';
+import { isCookieTab, useJoined } from './state/joined';
+import { useTabs } from './state/tabs';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { EditorStart, SplitStart } from './ui/EditorStart';
@@ -86,10 +88,15 @@ export function App() {
   const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
   const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', printers = tab === 'printers', beside = print || inventory || printers;
+  // A 3D model in view covers the design, also its start page.
+  const model = useModel(modelInView) && splitter;
   // Print is the last tile of the 3D Editor and the last step of the Cookie Cutter.
   const in3d = inEditor(useWorkspaceId()), printCookie = print && !in3d;
   const flowPref = useWorkspace((s) => s.stepsOpen);
-  const flowOpen = opened !== 'draw' && (cookie || printCookie || (flowPref && editor));
+  // One tab for everything (W-82): a cookie has its steps as tiles, also with all tools or the cut open on it.
+  const joined = useJoined(), cookieTab = useTabs((s) => isCookieTab(s.tabs.find((t) => t.key === s.active)));
+  const cookieTiles = joined && !inventory && !printers && (!in3d || (cookieTab && !model));
+  const flowOpen = !cookieTiles && opened !== 'draw' && (cookie || printCookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
@@ -102,11 +109,9 @@ export function App() {
     }
     startButton.current = null;
   }, [page, welcome]);
-  // A 3D model in view covers the design, also its start page.
-  const model = useModel(modelInView) && splitter;
   const splitStart = useSplitStart() && !model;
   const start = (welcome && cookie) || splitStart || model;
-  const tiles = editor || splitter || sketch || (print && in3d);
+  const tiles = cookieTiles || editor || splitter || sketch || (print && in3d);
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
   const toolNames = useRibbon((s) => s.names), tools3d = editor || sketch, railWidth = !tools3d ? 56 : toolNames ? 160 : 52;
@@ -155,7 +160,7 @@ export function App() {
       <Toolbar />
       {(print || !beside) && <DocTabs />}
       {flowOpen && <FlowBar />}
-      {tiles && <TileRail inert={page} />}
+      {cookieTiles ? <FlowBar tiles inert={opened === 'draw'} /> : tiles && <TileRail inert={page} />}
       <div className="behind-page" inert={page || start || sketch || handles || beside}>
       {tools3d ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
@@ -191,7 +196,7 @@ export function App() {
       <MoreSizesPage />
       <MyDesignsPage />
       <GeneratePage />
-      {(editor || splitter) && <OpenShapes />}
+      {(editor || splitter || (joined && cookie)) && <OpenShapes />}
       <SharedModel />
       <PrintingDialog />
       <ExportDialog />

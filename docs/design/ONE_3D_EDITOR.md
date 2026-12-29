@@ -119,3 +119,32 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 - **A design of exact shapes prints as it is**, without becoming a 3D model first, as in the tab before. The tile is there with nothing open too: files of the computer are printed from it.
 - **Plates and Parts.** For a 3D model the tile has two halves (`PrintHalves`). Plates is the Print page and opens first. Parts is what the tile held before. They are two because both need the whole window: the plates and the model.
 - **Open:** some choices of Parts are on the Print page as well (how the parts lie, the printer, the filaments). To make them one, the inside of the page has to change; that waits for the work that is going on there. Parts of other open designs on one plate (step 4 of the order of work) is not built either; the page takes files for that today.
+
+## Step 5: the cookie cutter (2026-12-29, behind a switch)
+
+Settings, Look, "Cookies and 3D in one tab". Off until the owner has looked at pictures; off, nothing changes and the Cookie Cutter keeps its tab.
+
+**The tiles follow the design.** A cookie shows Cookie, Picture, Cutter, Check and Print in the column where a 3D model has its own tiles. Never both. They are the steps of the bar (`ui/FlowBar.tsx`), upright and without the row of their own: the same rules, the same names for tests.
+
+**Inside, the places stay.** `cookie`, `editor`, `splitter`, `print` and all that is stored keep their names (`state/uiMode.ts`). `state/joined.ts` only decides which one a design is shown in: with a stamp, a cutter, a handle or a lock in it, it is a cookie; else a 3D design. That is asked when a design is opened, never while it is worked on, so deleting a stamp does not change the tiles.
+
+| Today | With the switch on | Clicks |
+|---|---|---|
+| Tab Cookie Cutter | Any cookie in the row of open designs, or New | 1, as before |
+| Steps above the view: Choose a cookie, Picture, Cutter, Check, Print | Tiles Cookie, Picture, Cutter, Check, Print | 1, as before |
+| Step Save for printing | The button Save for printing at the top right, as today | 1, as before |
+| Parts list and settings at the right, tools at the left | The same, where they are | as before |
+| Create, and 3D, 2D or Both, in the top bar | At the end of the row of open designs, where a 3D model has its view | 1, as before |
+| Two rows of open designs, one for each tab | One row; a click changes the tiles with the design | 1, before 2 |
+| Start page of a cookie, start page of a 3D design | One start page with "A cookie cutter" and "A 3D model" at its top | 1 |
+| Show all tools, Split it in 3D Imagine (right click on the design) | Show all tools, Cut it into pieces, in the same menu. The cookie keeps its tiles, with one more for what is open; a press on another tile leads back | 2, as before |
+
+**Not touched:** the manufacturing standard, sizes, geometry, the saved project format, the phone page. `cookie-tiles.spec.ts` saves three designs (a shape, a picture, and a project of an older version) as project, STL, STEP and 3MF with the switch off and on and compares every byte but the time of saving.
+
+**One top bar.** With the switch on, a cookie has the bar of the 3D designs (`EditorBar`, `cookie`): the same buttons at the same places, measured in `cookie-tiles.spec.ts`. Undo and Redo are those of the cookie. The main button is called "Save for printing" over both, the plain word of FRIENDLY_UI.md. On a cookie it opens the page that saves, on a 3D design the list of what can be saved.
+
+**Files go by what they are** (`ui/openFiles.ts`). Let go on the first page of a cookie, a 3D file opens as a 3D model or a 3D design, a picture as the picture of a cookie, and a project as itself. A picture let go over the plate of a 3D design stays what it was: a raised shape there.
+
+**Texts** take the name of a place from `placeWords` and `allToolsWords` (`state/joined.ts`), so none names a tab that is not there.
+
+**Later:** the switch can become the default after the owner has said so, and then the old tab goes.

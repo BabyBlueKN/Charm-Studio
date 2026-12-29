@@ -7,9 +7,10 @@ import { viewportRef } from '../state/app';
 import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { isModel, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
+import { useJoined } from '../state/joined';
 import { modelInView, showModel, viewOfModel } from '../split/model';
 import { lookForPrinters, usePrinters } from '../printers/printers';
-import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, PRINTERS_TAB, sameTab, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, isJoined, PRINTERS_TAB, sameTab, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
 const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
@@ -65,15 +66,17 @@ export function goToTab(tab: AppTab): void {
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */
 let keepFocus = false;
 const ALL_TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), INVENTORY_TAB, PRINTERS_TAB];
+/** With one tab for all work: cookie cutters are in it too. */
+const JOINED = ALL_TABS.filter((t) => t.id !== 'cookie').map((t) => (t.id === 'editor' ? { ...t, hint: 'Make cookie cutters, and build, split and print 3D models' } : t));
 /** The tab 3D Editor leads back to the tile that was open, and from the inventory and the printers both lead back to their Print when that was open. */
 function press(id: (typeof ALL_TABS)[number]['id']): void {
   const { tab, from, printing } = useUiMode.getState();
-  goToTab(tab !== 'print' && isBeside(tab) && printing && sameTab(id, from) ? 'print' : id === 'editor' ? editorPlace() : id);
+  goToTab(tab !== 'print' && isBeside(tab) && printing && (isJoined() || sameTab(id, from)) ? 'print' : id === 'editor' ? (isJoined() && workspaceOf(tab) === 'cookie' ? 'cookie' : editorPlace()) : id);
 }
 
 export function AppTabs() {
-  const place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : inEditor(workspace) ? 'editor' : workspace;
-  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), TABS = ALL_TABS.filter((t) => t !== PRINTERS_TAB || printers);
+  const joined = useJoined(), place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : joined || inEditor(workspace) ? 'editor' : workspace;
+  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), all = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
   useEffect(() => { void lookForPrinters(); }, []);
   // There are none any more, or not for this person: back to where one was, but not to Print, which would ask for them again.
   useEffect(() => { if (place === 'printers' && !printers) goToTab(workspaceOf(place)); }, [place, printers]);
@@ -84,16 +87,16 @@ export function AppTabs() {
   return (
     <div className="app-tabs" role="tablist" aria-label="Workspaces" ref={host}
       onKeyDown={(e) => {
-        const i = TABS.findIndex((t) => t.id === space), n = TABS.length;
+        const i = all.findIndex((t) => t.id === space), n = all.length;
         const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
         if (to < 0) return;
         // Arrow keys also nudge the selected object: here they only choose a workspace.
         e.preventDefault();
         e.stopPropagation();
-        keepFocus = TABS[to]!.id !== space;
-        press(TABS[to]!.id);
+        keepFocus = all[to]!.id !== space;
+        press(all[to]!.id);
       }}>
-      {TABS.map((t) => (
+      {all.map((t) => (
         <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; if (t.id !== space || (t.id === 'editor' ? place !== 'print' : t.id === 'cookie')) press(t.id); }}>
           {t.label}
         </button>
