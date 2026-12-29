@@ -43,6 +43,14 @@ test('the slots of the A1 and the roll outside of the X2D are those of the saved
 
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
+  // Kept for the contact of the support until it is chosen for parts, and remembered.
+  await expect(id(page, 'second-nozzle')).toHaveValue('contact');
+  await expect(id(page, 'second-nozzle-idle')).toBeVisible();
+  expect((await rows(page)).map((r) => r.at)).toEqual(['Slot 1', 'Slot 2', 'Slot 3']);
+  expect((await saved(page)).plates[0]!.maps).toEqual([1, 1, 1]);
+  await shot(id(page, 'goes-where'), 'where-x2d-contact');
+  await id(page, 'second-nozzle').selectOption('parts');
+  await laid(page);
   await expect(id(page, 'goes-where')).toContainText('Roll outside');
   const x2d = await rows(page), two = await saved(page), out = x2d.filter((r) => r.at === 'Roll outside');
   expect(out).toHaveLength(1);
@@ -55,14 +63,14 @@ test('the slots of the A1 and the roll outside of the X2D are those of the saved
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
 });
 
-/** A post of 6 by 6 by 60 mm, its lower half blue and its upper half red. */
-function post(): string {
+/** A post of 6 by 6 by 60 mm, or another size, its lower half blue and its upper half red. */
+function post(W = 6, H = 60): string {
   const v: string[] = [], f: string[] = [], N = 6;
   const quad = (c: number[][], colour: string): void => { const o = v.length; for (const [x, y, z] of c) v.push(`v ${x} ${z} ${-y!} ${colour}`); f.push(`f ${o + 1} ${o + 2} ${o + 3}`, `f ${o + 1} ${o + 3} ${o + 4}`); };
-  const ring = [[0, 0], [6, 0], [6, 6], [0, 6]] as const;
-  for (let k = 0; k < N; k++) { const a = 10 * k, b = a + 10; ring.forEach(([x, y], i) => { const [u, w] = ring[(i + 1) % 4]!; quad([[x, y, a], [u, w, a], [u, w, b], [x, y, b]], k < N / 2 ? '0.2 0.3 0.8' : '0.9 0.1 0.1'); }); }
-  quad([[0, 6, 0], [6, 6, 0], [6, 0, 0], [0, 0, 0]], '0.2 0.3 0.8');
-  quad([[0, 0, 60], [6, 0, 60], [6, 6, 60], [0, 6, 60]], '0.9 0.1 0.1');
+  const ring = [[0, 0], [W, 0], [W, W], [0, W]] as const;
+  for (let k = 0; k < N; k++) { const a = (H / N) * k, b = a + H / N; ring.forEach(([x, y], i) => { const [u, w] = ring[(i + 1) % 4]!; quad([[x, y, a], [u, w, a], [u, w, b], [x, y, b]], k < N / 2 ? '0.2 0.3 0.8' : '0.9 0.1 0.1'); }); }
+  quad([[0, W, 0], [W, W, 0], [W, 0, 0], [0, 0, 0]], '0.2 0.3 0.8');
+  quad([[0, 0, H], [W, 0, H], [W, W, H], [0, W, H]], '0.9 0.1 0.1');
   return [...v, ...f].join('\n');
 }
 test('a part that is tall on little is named, and one button gives it a brim and a joined foot', async ({ page }) => {
@@ -258,6 +266,114 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await id(page, 'two-on').uncheck();
   await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
   await expect(id(page, 'goes-where')).toHaveCount(1);
+});
+
+test('prints that came loose bring the warning earlier on that printer, and it goes back only when asked', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const known = async (loose: number, held: number) => {
+    await page.evaluate(([l, h]) => {
+      const one = (n: number, kept: string) => ({ about: 'held-on-plate', of: `p-${n}`, when: 1000 + n, app: '1.0.0', from: 'print', situation: { case: `p-${n}`, printer: 'bambu-lab-a1', brim: 'no', lever: 2.1 }, usual: 'held', proposed: 'held', kept });
+      localStorage.setItem('charm-studio:learning', JSON.stringify({ version: 2, on: true, shared: false, forgotten: {}, decisions: [...Array.from({ length: l! }, (_, i) => one(i, 'came-loose')), ...Array.from({ length: h! }, (_, i) => one(50 + i, 'held'))] }));
+    }, [loose, held]);
+    await page.reload();
+    await id(page, 'tab-splitter').click();
+    await id(page, 'model-input').setInputFiles({ name: 'block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post(10, 23)) });
+    await side(page, 'ready', 'model-size');
+    await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+    await id(page, 'model-height').fill('23');
+    await id(page, 'model-height').press('Enter');
+    await expect(id(page, 'model-busy')).toHaveCount(0);
+    await id(page, 'tab-print').click();
+    await id(page, 'print-printer').first().selectOption('N2S');
+    await laid(page);
+    await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  };
+  await page.goto('/');
+  // 23 mm tall on 10 mm: the usual rule leaves it alone, and one print that came loose changes nothing.
+  const warning = id(page, 'hold-warning');
+  await known(1, 0);
+  await expect(warning).toHaveCount(0);
+  await known(2, 0);
+  await expect(warning).toContainText('may come off the plate');
+  await expect(id(page, 'hold-usual')).toHaveCount(0);
+  await id(page, 'hold-why').click();
+  await expect(id(page, 'help-text')).toContainText('This warning comes earlier than usual: 2 prints came loose on this printer.');
+  await page.keyboard.press('Escape');
+  // Many that held do not take it away. They make it an offer.
+  await known(2, 4);
+  await expect(warning).toContainText('may come off the plate');
+  await shot(warning, 'hold-usual');
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  // What came loose on the A1 says nothing about another printer.
+  await id(page, 'print-printer').first().selectOption('N6');
+  await laid(page);
+  await expect(warning).toHaveCount(0);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await id(page, 'hold-usual').click();
+  await expect(warning).toHaveCount(0);
+});
+
+test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to the second nozzle', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await id(page, 'tab-splitter').click();
+  await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('60');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  // 10 mm and 50 mm long.
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-cut-flat').click();
+  await id(page, 'model-cut-at').fill('10');
+  await id(page, 'model-cut-at').press('Enter');
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N6');
+  await laid(page);
+  // Also where the second nozzle may print parts.
+  await id(page, 'second-nozzle').selectOption('parts');
+  await laid(page);
+  const files = async (count: number) => {
+    const all: Download[] = [], on = (d: Download) => void all.push(d);
+    page.on('download', on);
+    await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+    await id(page, 'print-save').click();
+    await expect.poll(() => all.length, { timeout: 120_000 }).toBe(count);
+    page.off('download', on);
+    return Promise.all(all.map(async (d) => { const z = unzipSync(readFileSync((await d.path())!)), cfg = strFromU8(z['Metadata/model_settings.config']!), project = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }; return { name: d.suggestedFilename(), printer: project.printer_settings_id, parts: cfg.split('<object ').length - 1, maps: [...cfg.matchAll(/filament_maps" value="([^"]+)"/g)].map((m) => m[1]!) }; }));
+  };
+  const whole = await files(1);
+  await id(page, 'tiny-on').check();
+  await expect(id(page, 'tiny-side')).toHaveCount(2, { timeout: 120_000 });
+  await laid(page);
+  await expect(id(page, 'print-save')).toHaveText('Save both files');
+  await expect(id(page, 'print-plate').last()).toContainText('0.2 mm nozzle');
+  await shot(id(page, 'tiny-file'), 'tiny-file');
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  const both = await files(2);
+  expect(both.map((f) => f.printer)).toEqual(['Bambu Lab X2D 0.4 nozzle', 'Bambu Lab X2D 0.2 nozzle']);
+  expect(both.map((f) => f.parts)).toEqual([1, 1]);
+  expect(whole[0]!.parts).toBe(2);
+  expect(both[0]!.name).not.toBe(both[1]!.name);
+  for (const m of both[1]!.maps) expect(m).not.toContain('2');
+  // Both wait, each by its own name.
+  await expect(id(page, 'wait-one')).toHaveCount(2);
+  await expect(id(page, 'wait-one').filter({ hasText: 'X2D, 0.2 mm nozzle' })).toHaveCount(1);
+  // One or the other: over two printers they are not split by size.
+  await id(page, 'two-on').check();
+  await expect(id(page, 'tiny-on')).not.toBeChecked();
+  await id(page, 'two-on').uncheck();
+  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
 });
 
 for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-dark', 1440, 900, true], ['768', 768, 1024, false], ['768-dark', 768, 1024, true]] as const) test(`the whole panel, ${name}`, async ({ page }) => {

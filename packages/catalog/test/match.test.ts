@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog } from '../src/bambu';
-import { colourDistance, colourTurn, findSpool, labDistance, nearestSpools, plainSpools } from '../src/index';
+import { colourDistance, colourTurn, findSpool, hueTurn, labDistance, nearestSpools, plainSpools } from '../src/index';
 
 describe('colours and spools', () => {
   it('measures differences like the published examples of CIEDE2000', () => {
@@ -41,4 +41,14 @@ it('says in which way another colour looks different', () => {
   expect(colourTurn('#fbc9bd', '#f7ced7')).toBe('pinker');
   expect(colourTurn('#3344cc', '#6a3ccc')).toBe('more purple');
   expect(colourTurn('#7adac7', '#96dcb9')).toBe('greener');
+});
+
+it('says how far another hue is, and that a grey is none', () => {
+  // A blue is nearer to another blue than to a violet, a red nearer to a red than to an orange.
+  expect(hueTurn('#2040c0', '#0056b8')).toBeLessThan(hueTurn('#2040c0', '#5e43b7'));
+  expect(hueTurn('#ef1f2b', '#de4343')).toBeLessThan(hueTurn('#ef1f2b', '#dc3a27'));
+  expect(hueTurn('#ff3060', '#ff3040')).toBeLessThan(15);
+  expect(hueTurn('#808080', '#ff0000')).toBe(0);
+  expect(hueTurn('#ff00ff', '#a6a9aa')).toBe(90);
+  expect(hueTurn('#33aa55', '#33aa55')).toBe(0);
 });

@@ -1,6 +1,10 @@
 /** Phase 4: text tool, fonts, text stamps with backing shapes, 3D text. */
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { WITH_STEPS } from './ribbon';
+
+// With the cookie cutter steps on, the 3D Editor offers text for a stamp and 3D letters; without them and without a stamp only 3D letters (editor-tab.spec.ts).
+test.use({ storageState: WITH_STEPS });
 
 const dejavu = fileURLToPath(new URL('../public/fonts/dejavu-sans/DejaVuSans.ttf', import.meta.url));
 const errors: string[] = [];

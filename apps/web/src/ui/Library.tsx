@@ -1,7 +1,8 @@
 /**
  * The Add panel (W-14 S2): stamp artwork and basic shapes, opened over the left panel from the
  * object list's "+ Add" button or the top bar's Create menu. The left panel itself is the object
- * list. In simple mode: cookies first, then what can go on a stamp; basic solids are in all tools.
+ * list. In the Cookie Cutter: cookies first, then what can go on a stamp. In the 3D Editor: the basic solids, and the cookie shapes
+ * and artwork below them only in a design with a stamp (owner, 2026-12-28).
  * The panel closes after an add unless pinned, so the object list shows the new object.
  */
 import { useLayoutEffect, useRef } from 'react';
@@ -9,8 +10,8 @@ import { Image, Pin, PinOff, Shapes, Type, X } from 'lucide-react';
 import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
 import { clickToCarry, solidItem } from '../state/carry';
-import { useApp } from '../state/app';
 import { openPage, type PageId } from '../state/pages';
+import { useHasStamp } from '../state/shownView';
 import { useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { setArtDrag } from '../state/artDrag';
@@ -27,7 +28,7 @@ export function Library() {
   const open = useWorkspace((s) => s.addOpen);
   const pinned = useWorkspace((s) => s.addPinned);
   const simple = useSimple();
-  const stamps = useApp((s) => Object.values(s.project.nodes).some((n) => n.kind === 'stamp'));
+  const stamps = useHasStamp();
   const trigger = useRef<HTMLElement | null>(null);
   const close = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -51,7 +52,7 @@ export function Library() {
         </button>}
         <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" ref={close} data-testid="add-panel-close" onClick={dismiss}><X size={15} /></button>
       </div>
-      <CookieLibrary onPicked={addDone} />
+      {simple && <CookieLibrary onPicked={addDone} />}
       {simple && (
         <div className="add-ways">
           {([['studio', 'Simple shape', Shapes], ['picture', 'Your picture', Image], ['text', 'Words', Type]] as const).map(([page, label, Icon]) => (
@@ -59,8 +60,6 @@ export function Library() {
           ))}
         </div>
       )}
-      {/* Without a stamp there is nothing to put a shape on, so simple mode offers new cookies only. */}
-      {(!simple || stamps) && <ArtworkPalette onAdded={addDone} />}
       {!simple && <>
       <h2 className="panel-title">Basic shapes</h2>
       <div className="library-grid">
@@ -85,7 +84,10 @@ export function Library() {
           </button>
         ))}
       </div>
+      {stamps && <CookieLibrary onPicked={addDone} />}
       </>}
+      {/* Without a stamp there is nothing to put a shape on. */}
+      {stamps && <ArtworkPalette onAdded={addDone} />}
     </section>
   );
 }

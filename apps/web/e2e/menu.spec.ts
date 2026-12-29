@@ -20,8 +20,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await page.getByTestId('flow-start').click();
   await page.getByTestId('studio-shape-heart').click();
   await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId('studio-create').click();

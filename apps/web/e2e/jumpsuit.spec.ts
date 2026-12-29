@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { openStudio } from './cookiePages';
 
 const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 const errors: string[] = [];
@@ -143,8 +144,7 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
 
   // Import at the standard 65 mm stamp footprint and build the set.
   let t0 = Date.now();
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });

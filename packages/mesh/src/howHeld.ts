@@ -1,5 +1,5 @@
 /**
- * How a part is held on another: glued on flat, or with a connector (cleanup 19, peg layout 9; owner, 2026-12-27: "those parts are typically
+ * How a part is held on another: glued on flat, or with a connector (cleanup 20, peg layout 9; owner, 2026-12-27: "those parts are typically
  * between 10 to 15mm on a small figure. If that figure is 150cm tall, that part is no longer a small part, so software must understand the
  * context and size of the model"). It goes by the size the part is printed at, never by what kind of part it is. Up to `smallMm` across it is
  * glued on flat. From there to `betweenMm` it still is when it is light, low, and lies on the other with enough of what it covers. All else gets a connector.

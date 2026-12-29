@@ -1,5 +1,5 @@
 /**
- * A small part with a flat back (cleanup 19; owner, 2026-12-27: "the square peg should not have been under the flowers, the flowers should
+ * A small part with a flat back (cleanup 20; owner, 2026-12-27: "the square peg should not have been under the flowers, the flowers should
  * have been flat since it's small parts"). A flower, a button or a leaf that is cut off along its own edge has a hidden face that rises and
  * falls, often much smaller than the part itself, and a peg under it lifts it off the plate. Here its back becomes one plane under nearly
  * all of it: what of the rest lies between is given to the part, what of the part lies under the plane is given to the rest, and the hollow

@@ -105,6 +105,26 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
 
+## Room behind the seams: what a cut hands over
+
+A cut only cuts: snug, with nothing taken off for room. The room is made last, on the finished parts, by `withRoom` (packages/mesh/src/jointRoom.ts) through `apps/web/src/split/rooms.ts`. Any cut fits it, exact seams with a rim of gap 0 as well, when it gives this:
+
+| What | How it is given | Why |
+|---|---|---|
+| Hidden faces | `source` of each part: -1 for every triangle the cut made, the number of the old triangle for skin. No skin marked -1, and no cut face marked as skin. | Only faces marked -1 ever give way. |
+| Rim line | Nothing extra. It is read off as the edge between a triangle of -1 and one of skin, so these two have to share their corners exactly. A line that was worked out more exactly has to be in the mesh, not beside it. | Depth is measured from the skin that is seen: 0 at the rim. |
+| Inward direction | Nothing extra: it is the way deeper under the skin. A direction kept by the cut may be used to check, not instead. | One rule for all cuts. |
+| The joint | One `seatsOf(of, parts, cleanup, { way, withinMm, keep })` per cut. `of`: the part that was cut; `goes`: the piece that comes off; `way`: how it comes off, null when the cut has none. | Which side gives, and the check along its own way. |
+| Where the two meet | Both parts closed, in the same place as in the figure. Hidden faces that belong to the joint lie within `withinMm` of each other: 0.5 mm, or 0.05 when the cut already has a gap of its own that is to stay. | Further apart is no joint. |
+| Pegs of the cut | `keep`: a box for each peg that is part of a piece. | They keep their size and their own gap. |
+| The part before the cut | Kept under the key `of` while its cut is there. | Only by it is a flake made by the cut told from a thin sheet of the figure. |
+
+What this step then makes of a rim with gap 0: a flat joint goes on touching over the band (`bandMm`); a bent one touches at the seam itself (`ledgeMm`) and has `rimMm` behind it, also right through to the skin where the face runs along the way in, as there it would rub all the way. So `splitterDefaults.jointRoom.rimMm` decides the rim where the wall there is thick enough. Beside a seam that ends in a pointed edge the wall of `wallMm` leaves nothing to take within the first 1 to 1.3 mm, and the rim stays as the cut made it: 0.15 mm for a part pulled straight off (`cutPull` takes `rimMm` for a joint of 6 mm across or more, and `pull.gapMm`, 0.10, for a smaller one), and none at all after a cut with gap 0.
+
+A part is made hollow before it gets this room, so its wall is made thicker behind every hidden face by the most that may be taken (`behindOf` in rooms.ts, `behindMm` of `hollowPart`): the wall that was asked for is what stays.
+
+`rimMm` (0.15) and `bowlMm` (0.25, the room hidden in a large bowl) were chosen by the owner after one test print on an A1, one joint, three values (0.15, 0.25 and 0.38 mm inside), on 2026-12-27. That does not prove them for every joint, printer or filament. Walls that touch all round over the first 0.3 mm may bind.
+
 ## Prepare · Free what touches (small gaps, 2026-12-26)
 
 **In the app.** Prepare has the button **Free what touches**, for a whole model before cutting. A click takes a thing as **Click a part** does; **Find them for me** lists what lies against something else, with ticks. Only those where it is known how they hang on are ticked by themselves; for the others the likely place lights up, and **Yes, joined there** or one click at the right place says it; until then **Free it** waits. With a plan, its dots or cut parts gone over open, the button changes nothing and says what to finish first; saving waits while the result is only looked at. The result is checked against the model before: more holes, pieces or places where the surface goes through itself refuse it, older ones do not. **Gap** is in mm (0.4 at first, 0.2 to 0.8). **Free it** works in a worker of its own, one thing after the other; Cancel ends that worker. What comes out is only looked at, **Before** and **After**, until **Keep it** makes it one step to undo; **Put it back** leaves the model as it was, with the choice still there. A refusal stands beside its thing and the others go on.

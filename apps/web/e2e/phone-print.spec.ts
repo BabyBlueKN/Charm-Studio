@@ -210,6 +210,7 @@ test('without Bambu Studio the step is as it was, with one short line, and nothi
   await expect(id(page, 'phone-spool')).toHaveText([/^Stamp/, /^Cookie cutter/, /^Handle/, /^All parts/]);
   await close(page);
   await expect(id(page, 'phone-no-layers')).toContainText('No layers or print time here');
+  await expect(id(page, 'phone-not-looked')).toContainText('Not checked for parts that begin in the air');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   await fine(page);
   await scan(page);
@@ -219,6 +220,22 @@ test('without Bambu Studio the step is as it was, with one short line, and nothi
   await id(page, 'phone-save').tap();
   await expect(id(page, 'phone-ready')).toBeVisible({ timeout: 60_000 });
   expect(h.asked.filter((a) => a !== 'status')).toEqual([]);
+});
+
+test('what is not looked at says so, with the way to the Print page; with its layers there it does not', async ({ page }) => {
+  await host(page);
+  await toSave(page, 'Bunny');
+  await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'phone-not-looked').getByRole('button').tap();
+  await expect(id(page, 'print-save')).toBeVisible({ timeout: 30_000 });
+  // Back on the phone the design is still there.
+  await button(page, 'Phone layout').tap();
+  await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  await id(page, 'phone-next').tap();
+  await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'layers-show').tap();
+  await expect(id(page, 'phone-same-file')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'phone-not-looked')).toHaveCount(0);
 });
 
 test('it can be stopped, and what goes wrong is said', async ({ page }) => {

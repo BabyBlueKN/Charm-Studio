@@ -75,6 +75,23 @@ describe('saved prints that wait', () => {
     expect(await printed('model a')).toMatchObject({ grams: 7 });
     expect(waits()).toEqual({ 'Bunny, A1': 35 });
   });
+  it('keeps how each file stands on its plate under the name that is asked about', async () => {
+    const N6 = { id: 'N6', name: 'Bambu Lab X2D' }, facts = { printer: 'Bambu Lab X2D', lever: 2.2, heightMm: 30, brim: true, warned: false }, uses = [{ of: of(one), grams: 5 }];
+    await noteJob({ subject: 'model a', printer: N6, name: 'Bunny', about: true, uses, facts });
+    await noteJob({ subject: 'model a', printer: { id: 'N6 0.2 mm nozzle', name: 'Bambu Lab X2D, 0.2 mm nozzle' }, name: 'Bunny', about: true, uses, facts: { ...facts, lever: 1.1 } });
+    const kept = new Map(JSON.parse(localStorage.getItem('charm-studio:print-facts')!) as [string, typeof facts][]);
+    expect(useWaiting.getState().jobs.map((j) => kept.get(j.key)?.lever).sort()).toEqual([1.1, 2.2]);
+    expect(kept.get(jobId('model a', 'N6'))).toEqual(facts);
+  });
+  it('the tiny parts wait beside the rest for the same printer, and a file of all parts takes the place of both', async () => {
+    const N6 = { id: 'N6', name: 'Bambu Lab X2D' }, tiny = { id: 'N6 0.2 mm nozzle', name: 'Bambu Lab X2D, 0.2 mm nozzle' }, saveFor = (printer: { id: string; name: string }, grams: number) => noteJob({ subject: 'model a', printer, name: 'Bunny', about: true, uses: [{ of: of(one), grams }] });
+    const waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.item.name, j.item.uses[0]!.grams])), planned = (printers: string[]) => [...plannedFor(useWaiting.getState().jobs, bambuCatalog, { subject: 'model a', printers }).values()];
+    for (const _ of [1, 2]) { await saveFor(N6, 50); await saveFor(tiny, 3); }
+    expect(waits()).toEqual({ 'Bunny, X2D': 50, 'Bunny, X2D, 0.2 mm nozzle': 3 });
+    expect([planned(['N6']), planned(['N2S'])]).toEqual([[], [53]]);
+    await saveFor(N6, 54);
+    expect(waits()).toEqual({ 'Bunny, X2D': 54 });
+  });
   it('takes one filament that is used twice off in one sum', async () => {
     await save('design a', [use(one, 0.4), use(one, 0.4)]);
     const r = (await printed('design a'))!;
@@ -90,6 +107,15 @@ describe('saved prints that wait', () => {
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a']);
     await save('design a', [use(one, 30)], 'stamps');
     expect(useWaiting.getState().jobs.map((j) => j.key)).toEqual(['design a stamps']);
+  });
+  it('files for one printer that are noted late: the first one still waits, and does not take the newer tiny parts away', async () => {
+    const saveFor = (id: string, grams: number, at: number) => noteJob({ subject: 'model a', printer: { id, name: id }, name: 'Bunny', about: true, uses: [{ of: of(one), grams }] }, undefined, at), waits = () => Object.fromEntries(useWaiting.getState().jobs.map((j) => [j.key, j.item.uses[0]!.grams]));
+    const [first, second, third] = [savedNow(), savedNow(), savedNow()];
+    expect([await saveFor('N6 0.2', 3, second), await saveFor('N6', 50, first)]).toEqual([true, true]);
+    expect(waits()).toEqual({ 'model a N6': 50, 'model a N6 0.2': 3 });
+    // All of it saved again, and a file of tiny parts from before that comes in late.
+    expect([await saveFor('N6', 54, third), await saveFor('N6 0.2', 4, second)]).toEqual([true, false]);
+    expect(waits()).toEqual({ 'model a N6': 54 });
   });
   it('says what is not on the list, and takes nothing off for it', async () => {
     const other = { ...of(one), productId: null, name: 'PLA Elsewhere' };

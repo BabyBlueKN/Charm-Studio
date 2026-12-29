@@ -36,14 +36,14 @@ The text box and font samples on the text page are larger on purpose: they show 
 
 **Icons.** lucide only, stroke `--icon-stroke` 1.75. `--icon-sm` 14 px inside a button or row, `--icon-md` 16 px in tabs and menus, `--icon-lg` 18 px in the top bar, tool rail and page titles. The stylesheet sets the size from where the icon sits. Primitive shapes keep their own drawn icons (`ui/icons.tsx`).
 
-**Colour.** Neutral surfaces and one accent.
+**Colour.** Neutral surfaces and one accent: blue in the light theme, green on neutral near-black in the dark one (owner, 2026-12-28). The 3D views take their ground and accent from `packages/render/src/themeColours.ts`.
 
 | Group | Tokens |
 |---|---|
 | Surfaces | `--bg` (behind previews), `--panel`, `--panel-2`, `--field`, `--canvas`, `--overlay`, `--scrim` |
 | Lines and text | `--border`, `--border-strong`, `--text`, `--text-2`, `--text-3` |
-| Accent | `--accent`, `--accent-hover`, `--accent-2` (tint), `--accent-ring`, `--on-accent` |
-| Messages | `--info-*`, `--warn-*`, `--error-*`, `--ok` |
+| Accent | `--accent`, `--accent-hover`, `--accent-2` (tint), `--accent-ring`, `--on-accent`; `--chosen-bg` (a chosen row of filaments) |
+| Messages | `--info` and `--info-*` (blue in both themes), `--warn-*`, `--error-*`, `--ok`. Each comes with its own sign, never color alone |
 | Artwork | `--art`, `--art-off`, `--art-outline`, `--guide`, `--grid`; `--ink`, `--ink-added`, `--ink-thin`, `--ink-gap` for the import check |
 | Cookie | `--cookie-lip`, `--cookie-wall`, `--cookie-dough`, `--cookie-line`: the same in both themes, because they stand for dough and plastic |
 

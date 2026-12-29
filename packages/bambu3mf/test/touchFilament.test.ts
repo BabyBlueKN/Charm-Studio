@@ -62,6 +62,48 @@ describe('support whose contact is of another material', () => {
     expect(plain.text).toContain('key="filament_maps" value="1 2"');
     expect((painted.r as { outside: number[] }).outside[0]).not.toBe(3);
   });
+  it('prints no part from the roll outside when that is only for the contact', () => {
+    const parts = [block('Painted', 130, 1, { paint: two }), block('Plain', 130, 1, { support: false })], out = (more: Partial<FigureInput>) => make(parts, { printerId: 'N6', ...more }).r as { outside: (number | null)[]; plates: number[][] };
+    // Without contact nothing is loaded there, on any plate; with it, it is there also beside two colours.
+    expect(out({ contactOnly: true }).outside).toEqual([null, null]);
+    const both = out({ contactOnly: true, touch: 3 });
+    expect(both.plates.map((p, k) => [p.includes(3), both.outside[k]])).toEqual(expect.arrayContaining([[true, 3], [false, null]]));
+    const text = make([parts[0]!], { printerId: 'N6', contactOnly: true, touch: 3 }).text;
+    expect(text).toContain('key="filament_maps" value="1 1 2"');
+    // Chosen for parts too, it takes the colour that saves the most, as before.
+    expect(out({}).outside.some((f) => f === 1 || f === 2)).toBe(true);
+    // A printer with one nozzle does not know the setting.
+    expect((make(parts, { contactOnly: true }).r as { outside?: unknown }).outside).toBeUndefined();
+  });
+  it('puts painted parts on another plate when their colours cannot be loaded at once', () => {
+    const colours = [0, 1, 2, 3, 4, 5].map((k) => of('Bambu PLA Basic', k)), paint = (a: number, b: number) => two.map((c) => (c === 1 ? a : b));
+    const part = (name: string, a: number, b: number) => block(name, 30, a, { paint: paint(a, b) }), all = [part('A', 1, 2), part('B', 3, 4), part('C', 5, 1), part('D', 2, 5)];
+    const six = make(all, { filaments: colours }).r;
+    expect(six).toMatchObject({ parted: true });
+    for (const p of six.plates) expect(p.length).toBeLessThanOrEqual(4);
+    expect(six.plates).toHaveLength(2);
+    // Four fit, and stay together as before.
+    const four = make(all.slice(0, 2), { filaments: colours }).r;
+    expect([four.plates, four.parted]).toEqual([[[1, 2, 3, 4]], undefined]);
+    // The roll outside holds a fifth, unless it is kept for the contact; and the contact takes a slot where there is one nozzle.
+    expect(make(all, { filaments: colours, printerId: 'N6' }).r.plates).toHaveLength(1);
+    expect(make(all, { filaments: colours, printerId: 'N6', contactOnly: true }).r.plates).toHaveLength(2);
+    const withPetg = { filaments: [...colours, petg], touch: 7 };
+    expect(make(all.slice(0, 2), withPetg).r).toMatchObject({ parted: true });
+    expect(make(all.slice(0, 2), { ...withPetg, printerId: 'N6', contactOnly: true }).r.parted).toBeUndefined();
+    // Too many by itself: another plate does not help.
+    const five = block('Five', 30, 1, { paint: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 1] });
+    expect(make([five], { filaments: colours }).r.plates).toEqual([[1, 2, 3, 4, 5]]);
+  });
+  it('prints no small part and no thin colour from the roll outside, also when that may print parts', () => {
+    const outside = (...parts: FigurePart[]) => (make(parts, { printerId: 'N6' }).r as { outside: (number | null)[] }).outside;
+    expect(outside(block('Large', 40, 1, { paint: two }))[0]).not.toBeNull();
+    // As it is printed: 15 mm long is small, a little more is not.
+    expect(outside(block('Small', 15, 1, { paint: two }))).toEqual([null]);
+    expect(outside(block('Not small', 15.5, 1, { paint: two }))[0]).not.toBeNull();
+    // The small one lies on the plate of the large one and has both of its colours.
+    expect(outside(block('Large', 40, 1, { paint: two }), block('Small', 12, 1, { paint: two }))).toEqual([null]);
+  });
   it('keeps room for the prime tower, on a plate for each part where they fill one', () => {
     const { r } = make([block('A', 110), block('B', 110), block('C', 110), block('D', 110)], { touch: 3 });
     expect(r).toMatchObject({ given: [1, 3], plates: [[1, 2], [1, 2], [1, 2], [1, 2]] });
