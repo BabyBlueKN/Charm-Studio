@@ -59,6 +59,9 @@ describe('support only where it is hidden, in the file', () => {
     expect(make({ hidden: hidden(12, 13), seen: true })).toEqual({ bares: undefined, off: false, marked: 0 });
     expect(make({})).toEqual({ bares: undefined, off: false, marked: 0 });
   });
+  it('leaves a figure that was never cut as it was: it hides nothing', () => {
+    expect(make({ hidden: hidden() })).toEqual({ bares: undefined, off: false, marked: 0 });
+  });
   it('turns it off for a part of which nothing hidden hangs', () => {
     expect(make({ hidden: hidden(0, 1) })).toMatchObject({ bares: [{ mm2: expect.closeTo(420, 0) as number }], off: true });
     // Chosen off: that is no news.

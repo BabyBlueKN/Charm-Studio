@@ -7,7 +7,7 @@ import { Eraser, Undo2 } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { supportPaintDefaults as D } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
-import { paintAreaInWorker, paintStepInWorker, paintStrokeInWorker } from '../export/client';
+import { paintStepInWorker } from '../export/client';
 import type { PaintCosts, PaintOpened } from '../export/painting';
 import type { PaintedShape, SupportBrush } from '../export/supportPaint';
 import { useApp } from '../state/app';
@@ -21,6 +21,7 @@ import { useShownTheme } from '../ui/theme';
 import { costTime } from './costs';
 import { timeWords } from './paintWords';
 import { Segments } from './parts';
+import { strokesOf } from './strokes';
 
 const nothing = (): void => {}, ID = 'part', BELOW: Vec3 = [0.35, -1, -0.8], ABOVE: Vec3 = [0.35, -1, 0.8];
 const BRUSHES: readonly { id: SupportBrush; name: string }[] = [{ id: 'none', name: 'No support here' }, { id: 'here', name: 'Support here' }, { id: 'off', name: 'Rub out' }];
@@ -32,6 +33,8 @@ export interface SupportStageProps {
   name: string;
   /** It is known which of its faces are hidden. */
   hides: boolean;
+  /** It may have support where it shows too: that was chosen for it. */
+  seen?: boolean;
   /** It gets no support by itself, only where it is painted green. */
   off: boolean;
   /** Begins the painting, once. Null: the part is not there any more. */
@@ -42,7 +45,7 @@ export interface SupportStageProps {
   onEnd: (keep: boolean) => void;
 }
 /** For another part, give it another `key`. */
-export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportStageProps) {
+export function SupportStage({ name, hides, seen = false, off, begin, costs, onEnd }: SupportStageProps) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false), [open, setOpen] = useState(false);
   const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [tool, setTool] = useState<'brush' | 'area'>('brush'), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<PaintCosts | null>(null), [closing, setClosing] = useState(false), [asking, setAsking] = useState(false);
   /** One thing after another, so that a stroke never comes before the one it goes over. */
@@ -53,9 +56,10 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
   last.current = onEnd;
   const next = (does: () => Promise<PaintedShape | null>, step: number): void => { work.current = work.current.then(does).then((s) => { if (s) made.current += step; if (!view.current) return; if (s) { setShape(s); setSteps((left.current = Math.max(0, Math.min(D.undo, left.current + step)))); } view.current.endBrush(); }, nothing); };
   useLayoutEffect(() => {
+    const strokes = strokesOf(() => brush.current, (does) => next(does, 1));
     let v: PartsView;
     try {
-      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: (_, eye, way) => next(() => paintAreaInWorker(eye, way, brush.current.how), 1), onBrush: (_, eye, ways) => next(() => paintStrokeInWorker(eye, ways, brush.current.wide / 2, brush.current.how), 1) });
+      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: (_, eye, way) => strokes.area(eye, way), onBrush: (_, eye, ways) => strokes.stroke(eye, ways) });
     } catch {
       setLost(true); // no graphics in this browser
       return;
@@ -115,7 +119,7 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
       <div className="print-view" ref={host} role="img" aria-label={`${name} from ${below ? 'below' : 'above'}, with its painted support`} data-testid="support-view" data-painted={shape?.indices.length ?? 0}>{lost && <p className="print-note">This browser shows no 3D here, so support cannot be painted.</p>}</div>
       <div className="support-card" role="group" aria-label={`Support of ${name}`}>
         <div className="support-head"><strong title={name}>{name}</strong><HelpMark name="How do I paint support?" testId="support-help">{helpLines(
-          off ? 'This part gets support only where you paint it green.' : 'Brown places hang over: they get support by themselves. Paint them red to keep it away, or paint other places green to add some.',
+          off ? 'This part gets support only where you paint it green.' : hides && !seen ? 'Brown places hang over and are hidden later: they get support by themselves. Yellow ones show, so they get none until you paint them green.' : 'Brown places hang over: they get support by themselves. Paint them red to keep it away, or paint other places green to add some.',
           'Drag on the part to paint. Whole area paints a face up to its edges with one click. Drag beside it to turn the view, or use the right button.',
           'What you paint stays with the part when the plates are arranged again. If you turn the part, look at it once more.',
           'Places without support can sag. Whether they come out well shows only in a print.',
@@ -126,7 +130,7 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
         <div className="support-tools">
           <button type="button" className="btn" disabled={busy || !steps} data-testid="support-undo" onClick={undo}><Undo2 aria-hidden /> Undo</button>
           <button type="button" className="btn" disabled={busy || !shape?.indices.length} data-testid="support-clear" onClick={() => next(() => paintStepInWorker('clear'), 1)}><Eraser aria-hidden /> Clear all</button>
-          {hides && <button type="button" className="btn" disabled={busy} data-testid="support-hidden" onClick={() => next(() => paintStepInWorker('hidden'), 1)}>Only on hidden faces</button>}
+          {hides && seen && <button type="button" className="btn" disabled={busy} data-testid="support-hidden" onClick={() => next(() => paintStepInWorker('hidden'), 1)}>Only on hidden faces</button>}
         </div>
         <p className="support-cost" role="status" data-testid="support-cost">{now ? <>This part alone: {costTime(now)}.{!!shape?.indices.length && <strong> {timeWords(now, cost!.plain)}</strong>}</> : 'Working out what it takes…'}</p>
         {asking ? (

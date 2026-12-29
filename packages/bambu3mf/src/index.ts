@@ -26,4 +26,5 @@ export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hidd
 export { materialOf, mayTouch } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
 export { liesFlat } from './cradle';
+export { hiddenOnly, hidesSome, type Bare } from './hiddenOnly';
 export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
+import { split } from './balls';
 import { axe, reach, settle } from './reach';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
@@ -316,6 +317,41 @@ test('support is painted at the part, single parts print their own way, and it i
   expect(errors).toEqual([]);
 });
 
+test('support comes by itself only where it is hidden later; what shows and hangs is named, with two ways out', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [], named = id(page, 'print-problems').filter({ hasText: 'shows and gets no support' });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('charm-studio:splitter-printer', 'N2S'));
+  await page.goto('/');
+  // Two halves of a round body, as they stand in it: the lower one stands on its round side, which shows.
+  await split(page);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-flat').setChecked(false);
+  await expect(id(page, 'print-to-sheet')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'print-to-sheet').click();
+  await expect(id(page, 'sheet-part')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await expect(named).toBeVisible();
+  await id(page, 'sheet-bare-show').click();
+  await expect(id(page, 'sheet-bare')).toContainText('An overhang that shows gets no support');
+  await shot(page, 'bare');
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // Allowed there: nothing is left to say. Taken back, it is said again.
+  await id(page, 'sheet-allow').click();
+  await expect(id(page, 'sheet-support')).toHaveValue('all');
+  await expect(id(page, 'sheet-bare')).toHaveCount(0, { timeout: 90_000 });
+  await id(page, 'sheet-support').selectOption('');
+  await expect(id(page, 'sheet-bare')).toBeVisible({ timeout: 90_000 });
+  // Turned onto its cut face nothing hangs any more.
+  await id(page, 'sheet-away').click();
+  await expect(id(page, 'sheet-turned-away')).toBeVisible({ timeout: 60_000 });
+  await ready(page);
+  await expect(id(page, 'sheet-bare')).toHaveCount(0);
+  await shot(page, 'turned-away');
+  await id(page, 'sheet-as-before').click();
+  await expect(id(page, 'sheet-bare')).toBeVisible({ timeout: 90_000 });
+  expect(errors).toEqual([]);
+});
 test('two ways are compared side by side, and a part goes to a plate of the second printer and stays there', async ({ page }) => {
   test.setTimeout(400_000);
   const errors: string[] = [], where = async (name: string) => /X2D/.test(await row(page, name).locator('.sheet-at').innerText());

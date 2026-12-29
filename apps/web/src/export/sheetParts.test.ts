@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Shape } from '../state/read3mf';
-import { howOf, partsOfShapes, sizeOf, turnedTo } from './sheetParts';
+import { howOf, partsOfShapes, sizeOf, turnedAway, turnedTo, type SheetPart } from './sheetParts';
 
 const box = (name: string, [x, y, z]: [number, number, number], [w, d, h]: [number, number, number], rgb?: (t: number) => [number, number, number], from?: Partial<NonNullable<Shape['from']>>): Shape => ({
   name, positions: Float32Array.from([0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h].map((v, i) => v + [x, y, z][i % 3]!)),
@@ -46,5 +46,38 @@ describe('the parts of a file', () => {
     expect(some.support).toBeUndefined();
     expect([...some.marks!.get('paint_supports')!.values()]).toEqual(['4', ...Array.from({ length: 11 }, () => '8')]);
     expect(howOf(part, undefined, none, false).marks!.get('paint_supports')).toEqual(none);
+  });
+});
+
+describe('a part of which an overhang shows', () => {
+  /** A post of 20 mm with a wide top, one body: the underside of the top shows. Only the foot of the post, triangles 0 and 1, is hidden. */
+  const rings = [[10, 0], [10, 20], [25, 20], [25, 25]] as const, pin = box('', [-2, -2, 19], [4, 4, 4]);
+  const points = Float32Array.from(rings.flatMap(([r, h]) => [-r, -r, h, r, -r, h, r, r, h, -r, r, h])), corners = Uint32Array.from([0, 3, 2, 0, 2, 1, ...[0, 4, 8].flatMap((a) => [0, 1, 2, 3].flatMap((i) => { const j = (i + 1) % 4; return [a + i, a + j, a + j + 4, a + i, a + j + 4, a + i + 4]; })), 12, 13, 14, 12, 14, 15]);
+  const held = (more: Partial<SheetPart['part']> = {}): SheetPart => ({ name: 'table', hexes: ['#FF0000'], flat: false, part: { name: 'table', filament: 1, positions: points, indices: corners, hidden: Uint8Array.from({ length: corners.length / 3 }, (_, t) => Number(t < 2)), ...more } });
+  it('is turned so that it hangs no more, with what is printed with it, and can be laid as it was', () => {
+    const p = held({ with: [{ name: 'pin', filament: 1, settings: {}, mesh: { positions: pin.positions, indices: pin.indices } }] }), r = turnedAway(p, true)!, z = (q: ArrayLike<number>): number[] => Array.from(q).filter((_, i) => i % 3 === 2);
+    // The top lies on the plate now, and the pin turned with it.
+    expect([Math.min(...z(r.part.positions)), Math.max(...z(r.part.positions))]).toEqual([expect.closeTo(0, 3), expect.closeTo(25, 3)]);
+    expect(Math.max(...z(r.part.positions).slice(8))).toBeCloseTo(5, 3);
+    expect([Math.min(...z(r.part.with![0]!.mesh.positions)), Math.max(...z(r.part.with![0]!.mesh.positions))]).toEqual([expect.closeTo(2, 3), expect.closeTo(6, 3)]);
+    const back = turnedAway(r, false)!;
+    expect(back.part.positions).toEqual(p.part.positions);
+    expect(back.part.with![0]!.mesh.positions).toEqual(pin.positions);
+    expect(back.was).toBeUndefined();
+    // What was painted has to be looked at again.
+    expect(turnedAway({ ...p, support: { marks: new Map([[2, '4']]) } }, true)!.support).toMatchObject({ turned: true });
+  });
+  it('stays as it is where no way is better, where nothing is known of its hidden faces, and with a support made for the way it lies', () => {
+    expect(turnedAway(turnedAway(held(), true)!, true)).toBeNull();
+    const { hidden: _, ...plain } = held().part;
+    expect(turnedAway({ ...held(), part: plain }, true)).toBeNull();
+    expect(turnedAway(held({ beside: { positions: pin.positions, indices: pin.indices } }), true)).toBeNull();
+    expect(turnedAway(held(), false)).toBeNull();
+  });
+  it('may have support there too, once that was allowed', () => {
+    expect(howOf(held().part, { support: 'all' }, undefined, false).seen).toBe(true);
+    expect(howOf(held().part, undefined, undefined, false).seen).toBeUndefined();
+    const { hidden: _, ...plain } = held().part;
+    expect(howOf(plain, { support: 'all' }, undefined, false).seen).toBeUndefined();
   });
 });

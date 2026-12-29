@@ -6,15 +6,15 @@ import * as Comlink from 'comlink';
 import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
-import type { Clash } from '@charm-studio/bambu3mf';
+import type { Bare, Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
-import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
+import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, hidesSome, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
-import { howOf, partsOfShapes, sizeOf, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
+import { howOf, partsOfShapes, sizeOf, turnedAway, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
 import { asksSupport, type Marks, type PaintedShape } from './supportPaint';
 import { costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
@@ -57,12 +57,12 @@ export interface SheetItem { id: string; /** Its number, when there are several 
 /** `filamentOf`: the filament of each colour, from 1. */
 export type SheetJob = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'arrange'> & { items: readonly SheetItem[]; filamentOf: Readonly<Record<string, number>>; /** No support from the slicer. */ bare?: boolean; /** How single parts print, by their ids. */ hows?: Readonly<Record<string, PartHow>> } & Pick<RunsAsk, 'arrange' | 'other' | 'fine' | 'sent'>;
 /** One file: which items are in it, for which printer and nozzle, and how they lie. */
-export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; clashes: Clash[] }
+export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; clashes: Clash[]; /** Of which items something shows, hangs and gets no support. */ bares: (Bare & { item: number })[] }
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
 export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean }
-const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
+const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(hidesSome(p.part.hidden) && { hides: true as const }), ...(p.was && { away: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
 let painted = 0;
 /** The part whose support is being painted. */
 let painting: { id: string; on: Painting } | null = null;
@@ -242,11 +242,18 @@ const api = {
     sheet.set(id, next); known.clear();
     return saidOf(id, next);
   },
+  /** Turns a part so that less of what shows hangs, or lays it as it was. Null: no way is better. */
+  sheetAway(id: string, on: boolean): SheetPartSaid | null {
+    const p = sheet.get(id), next = p && turnedAway(p, on);
+    if (!next) return null;
+    sheet.set(id, next); known.clear();
+    return saidOf(id, next);
+  },
   /** Begins to paint support on a part, as it lies. `shape`: the part, with what hangs in another colour. Null: it is not there any more. */
-  sheetPaint(id: string): PaintOpened | null {
+  sheetPaint(id: string, seen = false): PaintOpened | null {
     const p = sheet.get(id);
     if (!p) return null;
-    painting = { id, on: new Painting({ positions: p.part.positions, indices: p.part.indices, ...(p.part.hidden && { hidden: p.part.hidden }), ...(p.support && { marks: p.support.marks }) }) };
+    painting = { id, on: new Painting({ positions: p.part.positions, indices: p.part.indices, ...(p.part.hidden && { hidden: p.part.hidden }), ...(p.support && { marks: p.support.marks }), seen }) };
     return painting.on.opened();
   },
   /** On the part that is painted now, whichever page began it. */
@@ -275,7 +282,7 @@ const api = {
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {
     const { runs, cost, way, parts } = await sheetRuns(job, brief ? 'cost' : 'look');
-    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
+    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || [], bares = (r.result.ok && r.result.bares) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })), bares: r.items.flatMap((item, k) => (bares[k] ? [{ ...bares[k]!, item }] : [])) }; });
     return Comlink.transfer({ runs: looks, cost, way }, looks.flatMap((l) => buffersOf(l.look)));
   },
   /** A file for each printer and nozzle. */

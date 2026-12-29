@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand';
 import { arrangeDefaults, sheetDefaults } from '@charm-studio/defaults';
-import { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetTurnInWorker } from '../export/client';
+import { sheetAddInWorker, sheetAwayInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker, sheetTurnInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import type { SheetAdded, SheetItem } from '../export/worker';
 import type { PartHow, SheetPartSaid } from '../export/sheetParts';
@@ -108,6 +108,8 @@ export async function setHeight(id: string, heightMm: number): Promise<void> {
   set((s) => ({ files: s.files.map((q) => (q.id === id ? { ...q, heightMm, guess: false } : q)) }));
 }
 export async function turnPart(id: string, flat: boolean): Promise<void> { const p = await sheetTurnInWorker(id, flat); if (p) changed([p]); }
+/** Turned so that less of what shows hangs, or as it was. False: no way is better. */
+export async function turnAway(id: string, on: boolean): Promise<boolean> { const p = await sheetAwayInWorker(id, on); if (p) changed([p]); return !!p; }
 /** Support was painted on it, or taken away: it stays where it is. */
 export const painted = (p: SheetPartSaid): void => set((s) => ({ files: s.files.map((f) => (f.parts.some((q) => q.id === p.id) ? { ...f, parts: f.parts.map((q) => (q.id === p.id ? p : q)) } : f)) }));
 /** How this part prints. `undefined` takes a choice back. */

@@ -14,6 +14,12 @@ describe('how a part prints', () => {
   it('says it in words', () => {
     expect(howWords({})).toBe('');
     expect(howWords({ support: 'none', walls: 4, smooth: true, seam: true })).toBe('No support, 4 walls, smooth top, seam on hidden faces');
+    expect(howWords({ support: 'all' })).toBe('Support where it shows');
+  });
+  it('offers support where it shows again only for a part whose hidden faces are known', () => {
+    keepHows([part('a 0', 'Hat', [10, 20, 30], true)], { 'a 0': { support: 'all' } });
+    expect(lastHow(part('b 0', 'Hat', [10, 20, 30], true), undefined)).toEqual({ support: 'all' });
+    expect(lastHow(part('b 0', 'Hat', [10, 20, 30]), undefined)).toBeNull();
   });
   it('knows what was used last for one of the same name and size, however it lies', () => {
     keepHows([part('a 0', 'Wheel', [10, 20, 30.2]), part('a 1', 'Door', [5, 5, 5])], { 'a 0': { walls: 4, seam: true } });

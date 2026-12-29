@@ -42,6 +42,8 @@ function looksOf({ positions: p, indices: x }: Pick<Mesh, 'positions' | 'indices
   known.set(p, looks);
   return looks;
 }
+/** A figure that was never cut hides nothing: it is all seen, so there is nothing to choose from, and it gets support as any other model. */
+export function hidesSome(hidden: ArrayLike<number> | undefined): boolean { if (hidden) for (let t = 0; t < hidden.length; t++) if (hidden[t]) return true; return false; }
 /** All of a triangle that was not painted is kept free of support as well. */
 const closed = (mark: string): string => mark.replace(/0/g, '8');
 

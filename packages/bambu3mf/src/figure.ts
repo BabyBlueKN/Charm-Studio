@@ -14,7 +14,7 @@ import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
-import { hiddenOnly, type Bare } from './hiddenOnly';
+import { hiddenOnly, hidesSome, type Bare } from './hiddenOnly';
 import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
 import { endAt, finalBox, isPrinted, printedWith } from './finalJob';
@@ -201,7 +201,7 @@ function standOf(p: FigurePart): Hold {
 }
 /** After our own support, as that must not take what is kept free here for red that a person painted. */
 function onlyHidden(p: FigurePart, all: OwnValues | undefined): { part: FigurePart; bare: Bare | null } {
-  if (!p.hidden || p.seen || p.support === false) return { part: p, bare: null };
+  if (!p.hidden || p.seen || p.support === false || !hidesSome(p.hidden)) return { part: p, bare: null };
   const r = hiddenOnly(p, p.hidden, p.marks?.get('paint_supports'), { ...hiddenOnlyDefaults, hangDeg: Number(p.own?.support_threshold_angle ?? all?.support_threshold_angle) || hiddenOnlyDefaults.hangDeg });
   if (!r) return { part: p, bare: null };
   return { part: r.support ? { ...p, marks: new Map([...(p.marks ?? []), ['paint_supports', r.marks]]) } : { ...p, support: false }, bare: r.bare };
