@@ -27,3 +27,4 @@ export { materialOf, mayTouch } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
 export { liesFlat } from './cradle';
 export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';
+export { safetyOf, type Risk, type SafeRules } from './safe';

@@ -1750,6 +1750,13 @@ export const standDefaults = {
 } as const;
 
 /**
+ * Whether a part can stand while it is printed, never counting on the slicer's support (packages/bambu3mf/src/safe.ts, where each number is explained; owner, 2026-12-29).
+ * FROM TWO PRINTS THAT FAILED (X2D, 0.4 mm nozzle, 0.12 mm layers, tree support): a part 99 mm high on 7 mm² with a neck of 9 x 7 mm at 20 mm, and a band 23 mm high on 12 mm² in two tips.
+ * The rest are CAREFUL GUESSES round them, NOT PROVEN BY A PRINT.
+ */
+export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, those that look steady first, and of these those with least that hangs. */ turnTries: 8 } as const;
+
+/**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
  * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin leaning parts 20 mm tall that meet only at the top came off the plate without a brim: 3.0 by this rule.
  * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:

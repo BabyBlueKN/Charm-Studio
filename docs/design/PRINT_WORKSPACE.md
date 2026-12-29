@@ -16,6 +16,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | **Alike shades as one filament** | Offered under "Colours" before slicing, with what it saves and its own Undo (`alike.ts`, `AlikeShades.tsx`), never for two that meet on the figure (`nearColours.ts`) | Judged on a screen, not on printed pieces |
 | **One object after another** where it saves flushing | Was there; our own support can now be printed that way too | Which order is best is shown, not chosen by itself |
 | **It stays on the plate.** Height against the width under the weight for every part, support included | "Will it hold on the plate?" (`hold.ts`, `HoldCheck.tsx`): said once beside Save, with one button for a brim or a joined foot; after slicing, whether the ring round a part is really there (`lookFor.ts`, "ring") | The limits come from **one** print that failed, and careful guesses |
+| **It can stand while it prints.** Named before saving: a part on a tip, a thin neck under a heavy top, a part too tall for its foot | `safe.ts`, `StandCheck.tsx`, `saferWay.ts`, `turnSafely.ts` (2026-12-29): "Turn the part", then "Our support", then "Cut it"; the first press on Save only says so. The slicer's support is never counted | The limits come from two prints that failed; no print has proven that a turned part succeeds |
 | **Every piece stands on the plate** | Checked for each file we make; it is not saved otherwise | |
 | **Own support under hidden faces**, never against one that shows | `cradle.ts`, `OwnSupport.tsx`, see below | Only when a person chooses it, for each part or all at once, and the page says that it was hard to take off so far (2026-12-28). Never chosen by the app, never offered as a fix for a part of 15 mm or less |
 | **Layers that follow the shape** | "Layers follow the shape" (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
@@ -32,7 +33,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 - **Where skin that shows is in the way below** a buttress leans in from the plate beside the part.
 - **Always** a joined foot 1.2 mm thick (0.4 mm where it also joins the part) and a brim of 6 mm without a gap. The rule of first layer against height is asked of part, support and foot together.
 - **A face that shows is touched only when the part would tip over without it:** at most four posts, as few as carry the weight, 2 mm from where two colours meet. They end 0.25 mm below the face, and a tip crosses that. The tips only touch (next section). They never count as holding: the page says that the part may let go early.
-- **What is left** hanging goes to Bambu Studio's support, which is kept off what the cradle holds. The page says so.
+- **What is left** hanging has no support, and the page says so. Only where somebody picked Bambu Studio's support does that hold it, kept off what the cradle holds.
 
 **Open:** cradles shaped by hand (tried outside the app, not printed either) hold more than these in places; a face or an eye is only kept clear by its colour border and by using few posts, the tab does not know what a face is; the first way up is not changed to avoid a post.
 
@@ -93,7 +94,7 @@ Cookie parts are left out: the standard says how they lie.
 
 *A bolt in place of the block?* Not at first. The piece must take a fixed amount of plastic in every layer with a change, in one closed area behind the part, or the wrong thing is printed first. A bolt is thin where the thread is, and a mix of colours, perhaps of materials, holds badly. What can work is a plain useful shape with a wide, even outline, such as a pen pot or a door wedge. That is slice 9, after a block has been printed.
 
-**Support.** Ours where we have one, Bambu Studio's, or none.
+**Support.** None, ours, or Bambu Studio's. Since 2026-12-29 the app never chooses Bambu Studio's by itself, for a split figure or for a list of files: two tall parts failed on it. Only a person picks it, and with ours it does not fill in what is left. Saved cookie sets and designs keep what they have.
 
 **The other settings** are below these, reached by scrolling and not behind a fold (owner, 2026-12-24), except two: "More about support", closed, which says how many were changed, and "Before you print", closed once it was read: see "The settings".
 

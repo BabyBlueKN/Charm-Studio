@@ -46,7 +46,7 @@ export function PartWays({ disabled }: { disabled: boolean }) {
       <p className="print-cost" role="status" data-testid="print-ways-note" data-known={left === 0}>
         {s.wayProblem ? `What it costs could not be worked out: ${s.wayProblem}` : lost.length > 0 ? `What it costs could not be worked out for ${lost.map((p) => partNamed(s, p)).join(', ')}.` : line ? line : `Working out what each costs: ${left} of ${parts.length} parts to go`}
       </p>
-      {falls.length > 0 && <p className="print-hint" role="status" data-testid="print-ways-falls">{listed(falls)} may fall over while {falls.length === 1 ? 'it prints' : 'they print'}. Leave the supports of Bambu Studio on.</p>}
+      {falls.length > 0 && <p className="print-hint" role="status" data-testid="print-ways-falls">{listed(falls)} may fall over while {falls.length === 1 ? 'it prints' : 'they print'}. Choose another way for {falls.length === 1 ? 'it' : 'them'}, our own support, or cut {falls.length === 1 ? 'it' : 'them'}.</p>}
       {byHand.length > 0 && <p className="print-hint" data-testid="print-by-hand">{listed(byHand.map((p) => partNamed(s, p)))} {byHand.length === 1 ? 'lies' : 'lie'} as chosen under “For one part only”.</p>}
     </Group>
   );

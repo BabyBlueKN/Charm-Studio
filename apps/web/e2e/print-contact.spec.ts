@@ -47,6 +47,9 @@ async function open(page: Page, rolls: readonly string[]) {
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
+  // Never by itself: it is picked here.
+  await expect(id(page, 'print-support')).toHaveValue('none');
+  await id(page, 'print-support').selectOption('studio');
   await laid(page);
 }
 const laid = (page: Page) => expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 90_000 });

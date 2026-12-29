@@ -74,6 +74,8 @@ export interface Saving {
   said: string | null;
   /** What to see to before it is saved. It never stops saving. */
   warn?: ReactNode;
+  /** Parts that cannot stand while they print, each in words: the first press on Save only says so. */
+  risky?: readonly string[] | undefined;
   /** `made`: the very file whose layers are shown, when there is one; else it is made now. */
   save: (made: Made | null) => void;
 }
@@ -113,7 +115,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
     onDrop: (e: React.DragEvent) => { const id = e.dataTransfer.getData(PART_MIME); setOnto(null); if (id) { e.preventDefault(); hand.drop(id, k); } },
   } : {});
   const show = (): void => { if (source) void showLayers(source); };
-  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
+  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, risky: saving.risky, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
   const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
   const before = <HelpMark name="What should I do before I print?" testId="print-before">{helpLines(fresh ? 'This file is the one whose layers you see.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.', 'The layers are worked out, not printed: nothing here says that a print will succeed.')}</HelpMark>;
   const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage;

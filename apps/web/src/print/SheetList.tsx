@@ -7,7 +7,7 @@ import { EDITOR_NAME } from '../state/uiMode';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { howWords, lastHow, WALLS } from './partHow';
-import { addFiles, choiceOf, choose, loseFile, setHeight, setHow, turnPart, type Sheet, type SheetFile } from './sheet';
+import { addFiles, choiceOf, choose, loseFile, setHeight, setHow, turnAway, turnPart, type Sheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
@@ -47,14 +47,16 @@ function HowRow({ p, how, disabled, onPaint }: { p: SheetPartSaid; how: PartHow 
     <>
       <label className="sheet-number"><span>Support</span><select value={how?.support ?? ''} disabled={disabled} data-testid="sheet-support" onChange={(e) => setHow(p.id, { support: e.target.value === 'none' ? 'none' : undefined })}><option value="">As for all</option><option value="none">None</option></select></label>
       <button type="button" className="btn sheet-paint" disabled={disabled} data-testid="sheet-paint" onClick={onPaint}><Brush aria-hidden /> {p.support ? 'Change painted support' : 'Paint support'}</button>
+      {p.away && <p className="print-hint" data-testid="sheet-turned-away">Turned so that it stands. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-as-before" onClick={() => void turnAway(p.id, false)}>Lay it as before</button></p>}
       {p.support?.turned && <p className="sheet-guess" role="status" data-testid="sheet-turned">It lies another way since its support was painted. Look at it once more.</p>}
-      {last && <p className="print-hint" data-testid="sheet-last">Last time: {howWords(last)}. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-last-use" onClick={() => setHow(p.id, { support: undefined, walls: undefined, smooth: undefined, seam: undefined, ...last })}>Use it again</button></p>}
+      {last && <p className="print-hint" data-testid="sheet-last">Last time: {howWords(last)}. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-last-use" onClick={() => setHow(p.id, { support: undefined, walls: undefined, smooth: undefined, seam: undefined, foot: undefined, ...last })}>Use it again</button></p>}
       <details className="sheet-how" data-testid="sheet-how">
         <summary>More</summary>
         <label className="sheet-number"><span>Walls</span><select value={how?.walls ?? ''} disabled={disabled} data-testid="sheet-walls" onChange={(e) => setHow(p.id, { walls: e.target.value ? Number(e.target.value) : undefined })}><option value="">As for all</option>{WALLS.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
         <label className="check"><input type="checkbox" checked={!!how?.smooth} disabled={disabled} data-testid="sheet-smooth" onChange={(e) => setHow(p.id, { smooth: e.target.checked ? true : undefined })} /> Smooth flat tops</label>
+        <label className="check"><input type="checkbox" checked={!!how?.foot} disabled={disabled} data-testid="sheet-foot" onChange={(e) => setHow(p.id, { foot: e.target.checked ? true : undefined })} /> Brim and joined foot</label>
         {p.hides && <label className="check"><input type="checkbox" checked={!!how?.seam} disabled={disabled} data-testid="sheet-seam" onChange={(e) => setHow(p.id, { seam: e.target.checked ? true : undefined })} /> Seam on hidden faces</label>}
-        <HelpMark name="What do these do?">{helpLines('Walls: more lines round each layer make a part stronger.', 'Smooth flat tops: the hot nozzle goes over them once more. It takes longer.', ...(p.hides ? ['Seam on hidden faces: each layer leaves a small mark where it starts. It goes where nobody sees it, on layers that have such a place.'] : []), 'What a part had last time is offered again by its name and size. Of two alike, the last one in the list counts.')}</HelpMark>
+        <HelpMark name="What do these do?">{helpLines('Walls: more lines round each layer make a part stronger.', 'Smooth flat tops: the hot nozzle goes over them once more. It takes longer.', 'Brim and joined foot: a thin sheet round all places where it stands, for a tall part. Peel or cut it off after printing.', ...(p.hides ? ['Seam on hidden faces: each layer leaves a small mark where it starts. It goes where nobody sees it, on layers that have such a place.'] : []), 'What a part had last time is offered again by its name and size. Of two alike, the last one in the list counts.')}</HelpMark>
       </details>
     </>
   );
