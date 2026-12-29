@@ -1577,7 +1577,8 @@ export class PartsView implements TurnedView {
     for (const o of hidden) o.visible = false;
     this.scene.background = null;
     const { clientWidth: w, clientHeight: h } = this.host, px = new Uint8Array(4);
-    this.camera.setViewOffset(w, h, x, y, 1, 1);
+    // The middle of the pixel is the point asked for: the ray for the worker goes through the same.
+    this.camera.setViewOffset(w, h, x - 0.5, y - 0.5, 1, 1);
     this.renderer.setRenderTarget(this.pickTarget);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.clear();
@@ -1666,6 +1667,17 @@ export class PartsView implements TurnedView {
       if (far <= reaches(this.depthAt(x, y))) hit = near[0];
     }
     return hit ? gapOf((this.seamPlaces ??= dotsOnLine(s.line, dots, s.closed)), hit.index) : null;
+  }
+  /** Whether what lies before a plane is faded, and clicks go through that (Look behind): only skin that faces the viewer is met there. */
+  looksBehind(): boolean { return !!this.behind; }
+  /** Whether a place of a part (in the part's own place) is seen now: not cut away, and with nothing before it. */
+  seesPlace(id: string, at: readonly [number, number, number]): boolean {
+    const shown = this.shown.get(id), off = this.offsetOf(id), on = new THREE.Object3D();
+    if (!shown?.group.visible) return false;
+    on.position.set(off[0]!, off[1]!, off[2]!);
+    if (this.behind && this.behind.distanceToPoint(new THREE.Vector3(...at).add(on.position)) < -AWAY_MM) return false;
+    const p = this.onScreen(at, on)[0];
+    return !!p && p[2] <= reaches(this.depthAt(p[0], p[1]));
   }
   /** The second edge under the pointer that is not behind the skin, or -1; not where the line itself is nearer. */
   private otherAt(at: Px, touch: boolean): number {

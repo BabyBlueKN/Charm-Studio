@@ -38,8 +38,9 @@ export function clickMeansFace(id: NodeId): boolean {
   return useUiMode.getState().tab === 'editor' && selection.length === 1 && selection[0] === id && !!n && n.kind !== 'mesh' && !n.locked;
 }
 
-/** Choose the side that was clicked. Nothing happens where there is no exact side: the part stays chosen. */
+/** Choose the side that was clicked. Nothing happens where there is no exact side, or on the face of a cut that is looked into: the part stays chosen. */
 export async function chooseFace(hit: PickHit): Promise<void> {
+  if (hit.inner) return;
   const mine = ++asked;
   const project = docStore.project, id = rootOf(project, hit.id);
   const loops = viewportRef.current?.faceOf(hit)?.loops ?? [], fill = viewportRef.current?.faceTriangles(hit) ?? null;
