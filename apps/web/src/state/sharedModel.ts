@@ -10,7 +10,7 @@ import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Pr
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel, withSizes, type Sized } from '../split/model';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
@@ -22,7 +22,7 @@ import { handPlaced } from './placement';
 import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, short, untouched, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
-import { stepsAhead, backTo } from './stepsAhead';
+import { backTo, sizesNow, stepsAhead, stepTime, type Line } from './stepsAhead';
 import { closeTab, onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, stepsOfTab, tabOfProject, useTabs } from './tabs';
 import { useUiMode } from './uiMode';
 import { withDetails } from './wording';
@@ -46,8 +46,10 @@ interface Both {
   paint?: string;
   /** The steps themselves, until the page closes: for when Undo in the 3D Editor brings the parts of then back. */
   steps?: Recipe;
+  /** The sizes it had before its first cut, for Undo; as long as the steps. */
+  sizes?: Sized[];
   /** With the steps that were taken back when its model made way for an earlier one: Redo brings them back too. */
-  later?: Recipe;
+  later?: Line;
   /** When both had this first, counted in steps (`stepTime`): its steps are not newer than that, also when they are opened again. */
   made?: number;
 }
@@ -99,6 +101,15 @@ export async function closeWithModel(key: number): Promise<void> {
   const { tabs, active } = useTabs.getState();
   if (key === pair && (!tabs.some((t) => t.key === key) || (active === key && !docStore.project.rootIds.length))) closeModel();
 }
+/** Closes all entries of the row but this one, each the way it goes alone, so that no model stays behind. `row`: the other designs in it. */
+export async function closeOthers(key: number, row: readonly number[]): Promise<void> {
+  if (useTabs.getState().active !== key) await showTab(key);
+  if (useTabs.getState().active !== key) return;
+  const pair = tabOfModel(), open = useModel.getState().phase !== 'none' && pair !== key;
+  // An entry of its own, or one with its design: that goes with it.
+  for (const o of new Set([...row, ...(open && pair !== null ? [pair] : [])])) await closeWithModel(o);
+  if (open && useModel.getState().phase !== 'none') closeModel();
+}
 /** The parts of the model that is open and of a design, each with its name on both sides. Null when they do not belong together. */
 export const partsOnBoth = (project: string): readonly { key: string; id: string }[] | null => links.find((l) => l.parts && l.opening === openingNow() && l.project === project)?.sent ?? null;
 function writeDown(link: Link): void {
@@ -138,8 +149,7 @@ const bringing = (label: string, change: Parameters<typeof docStore.transact>[1]
   handingOver.now = true;
   try { if (docStore.transact(label, change)) broughtSteps.add(docStore.historyMark()!); } finally { handingOver.now = false; }
 };
-/** The count of the steps on both sides (`oneUndo.ts`), and of when the steps are that are being opened again. */
-export const stepTime: { now: () => number; of: number | null } = { now: () => 0, of: null };
+export { stepTime };
 /** Which design shows the model that is open, in this window. */
 export const designOfModel = (): { project: string; tab: number | null } | null => (useModel.getState().phase === 'none' ? null : links.find((l) => l.opening === openingNow()) ?? null);
 const lastStep = (l: Link): object | undefined => (l.tab === null ? undefined : stepsOfTab(l.tab)?.undo.at(-1));
@@ -172,8 +182,8 @@ export function keptApart(): boolean {
   const left = links.find((l) => l.opening === openingNow())?.left?.deref();
   return !!left && useModel.getState().phase !== 'none' && openProjects().includes(left);
 }
-/** A new step on either side ends what could be done again, also what waits with a state of before. */
-export function nothingAhead(): void { for (const l of links) for (const b of [l, ...l.earlier]) delete b.later; }
+/** A new step on either side ends what could be done again there, also what waits with a state of before. What belongs to other designs stays. */
+export function nothingAhead(project: string): void { for (const l of links) if (l.project === project) for (const b of [l, ...l.earlier]) delete b.later; }
 /** The design is as it was when more was done to its model, which is not on screen in the tile Edit: it comes back in the others. */
 export function cutsWait(): boolean {
   const p = docStore.project, link = links.find((l) => l.project === p.id);
@@ -187,7 +197,7 @@ function same(at: Omit<Link, 'earlier' | 'left'>, was: Link | null): void {
   const mark = (b: Both): string => `${stateMark(b)} ${b.paint} ${JSON.stringify(b.sent)}`, me = mark(at), again = was && [was, ...was.earlier].find((b) => b.later && mark(b) === me);
   if (again && !at.later) at = { ...at, later: again.later };
   at = { ...at, made: at.made ?? stepTime.now() };
-  remember({ ...at, brought: at.brought ?? was?.brought, from: at.from ?? was?.from, earlier: was ? [{ paint: was.paint, source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps, later: was.later, made: was.made }, ...was.earlier].filter((b) => mark(b) !== me).slice(0, EARLIER) : [] });
+  remember({ ...at, brought: at.brought ?? was?.brought, from: at.from ?? was?.from, earlier: was ? [{ paint: was.paint, source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps, sizes: was.sizes, later: was.later, made: was.made }, ...was.earlier].filter((b) => mark(b) !== me).slice(0, EARLIER) : [] });
 }
 // Its place in the list is known once its file is written there, and is another one when another window changed the one it was.
 useModel.subscribe((s, was) => {
@@ -425,7 +435,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
       if (change === 'none' && base.stamp === stamp && base.source === source) {
         onlyIn('editor');
         useApp.setState({ selection: [] });
-        same({ project: link.project, tab: link.tab, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sent: base.sent, parts: base.parts, paint: paintMark(steps) }, link);
+        same({ project: link.project, tab: link.tab, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent: base.sent, parts: base.parts, paint: paintMark(steps) }, link);
         const view = beside(seen, base.sent[0], docStore.project);
         if (view) viewportRef.current?.setCameraView(view);
         return;
@@ -455,7 +465,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
   onlyIn('editor');
   // Another model was opened meanwhile: what came is what was shown when one left, and belongs to no model that is open.
   if (openingNow() === opening) {
-    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sent, parts: named.length > 1, paint: paintMark(steps), brought, ...(into ? {} : cameFrom(docStore.project.id)) }, into ? link : null);
+    same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent, parts: named.length > 1, paint: paintMark(steps), brought, ...(into ? {} : cameFrom(docStore.project.id)) }, into ? link : null);
     if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) renamePart(key, names[i]!); });
   }
   const view = into ? beside(seen, sent[0], docStore.project) : seen;
@@ -485,16 +495,23 @@ async function asThen(base: Both): Promise<number | null> {
   stepTime.of = base.made ?? null;
   try { return await openedAsThen(base); } finally { stepTime.of = null; }
 }
-async function openedAsThen({ source, model, steps, stamp, later }: Both): Promise<number | null> {
+async function openedAsThen(base: Both): Promise<number | null> {
+  const opened = await openedLine(base);
+  // Its sizes from before the first cut are steps again too.
+  if (opened !== null && !base.later) withSizes(base.sizes ?? []);
+  return opened;
+}
+async function openedLine({ source, model, steps, stamp, later, sizes }: Both): Promise<number | null> {
   if (!steps) return null;
   if (later) {
     const kept = model !== null ? await readKeptModel(model) : null, recipe = kept?.source === source && readRecipe(kept.recipe);
-    if (kept && recipe && stampOf(recipe) === stamp) await openAsRead(model!, { ...kept, recipe: later });
-    else if (source === sourceNow()) await openSteps(later);
-    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, () => later, source);
+    if (kept && recipe && stampOf(recipe) === stamp) await openAsRead(model!, { ...kept, recipe: later.steps });
+    else if (source === sourceNow()) await openSteps(later.steps);
+    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, () => later.steps, source);
     else return null;
     if (useModel.getState().phase !== 'open' || sourceNow() !== source) return null;
-    backTo((s) => stampOf(s) === stamp, steps.cuts.length);
+    withSizes(later.sizes);
+    await backTo((s) => stampOf(s) === stamp, steps.cuts.length, sizes?.length ?? 0);
     return openingNow();
   }
   if (source === sourceNow()) return openSteps(steps);
@@ -521,7 +538,7 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
       if (opening === null || opening !== openingNow() || useModel.getState().phase !== 'open') return;
       // With more in it than the design has, it goes there on the way back.
       const steps = (at?.later && at.steps) ?? stepsNow().steps;
-      same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sent, parts, paint: paintMark(steps), made: at?.made }, was);
+      same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sizes: (at?.later && at.sizes) ?? sizesNow(), sent, parts, paint: paintMark(steps), made: at?.made }, was);
     };
     const fresh = (): Sent[] => shownIn(p, own).map((n) => sentOf('0', n, p));
     /** Opens a file as a new model; the one before stays in the list. */

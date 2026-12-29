@@ -5,7 +5,7 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
-import { closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedModel';
+import { closeOthers, closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedModel';
 import { closeTab, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
@@ -55,7 +55,7 @@ export function DocTabs() {
       ...APP_TABS.filter((w) => !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? `Split it in ${w.label}` : w.id === 'cookie' ? `Open in the ${w.label}` : `Open in ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
       'separator',
       { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeWithModel(t.key) },
-      others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
+      (others.length > 0 || model) && { label: 'Close the others', testId: 'doc-menu-others', run: () => void closeOthers(t.key, others.map((o) => o.key)) },
     ]);
   };
 

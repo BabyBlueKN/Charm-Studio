@@ -6,18 +6,21 @@
 import { useSyncExternalStore } from 'react';
 import type { ParkedDocument } from '@charm-studio/document';
 import { useCutTool } from '../split/cutTool';
-import { modelInView, openingNow, redoModel, stepModel, undoModel, useModel, viewOfModel, type ModelState } from '../split/model';
+import { inStep, modelInView, openingNow, redoModel, stepOver, undoModel, useModel, viewOfModel, type ModelState } from '../split/model';
 import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
 import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared } from './sharedModel';
 import { showTab, stepsOfTab, useTabs } from './tabs';
-import { useUiMode } from './uiMode';
+import { useUiMode, workspaceOf } from './uiMode';
 
 type Way = 'undo' | 'redo';
 let count = 0, working = false;
-/** When the last new step was made: what was taken back before it is not done again. */
-let newest = 0;
+/** When the last new step was made, for each design and each opening of a model: what was taken back there before it is not done again. */
+const newest = new Map<string, number>();
+const ofModel = (): string => `model ${openingNow()}`;
+/** For the design and the model that belong together now. */
+const lastNew = (): number => Math.max(newest.get(ofModel()) ?? 0, newest.get(designOfModel()?.project ?? '') ?? 0);
 /** When each step was made (for Undo) or taken back (for Redo). */
 const when = new WeakMap<object, number>();
 const mark = (step: object | undefined): void => { if (step) when.set(step, ++count); };
@@ -26,17 +29,26 @@ const carried = new WeakSet<object>();
 const at = (step: object | undefined): number => (step ? when.get(step) ?? 0 : -1);
 
 stepTime.now = () => count;
+stepTime.at = (step) => when.get(step) ?? 0;
 useModel.subscribe((s, was) => {
+  const top = s.past.at(-1), side = top?.sized ?? top?.shelf;
   // Opened again: these are as old as they were then, not newer than what was done in Edit since.
-  if (stepTime.of !== null) { for (const p of s.past) if (!when.has(p)) when.set(p, stepTime.of); }
-  else if (s.past !== was.past && s.past.length >= was.past.length && s.past.at(-1) !== was.past.at(-1)) {
-    mark(s.past.at(-1));
-    if (handingOver.now) carried.add(s.past.at(-1)!);
-    else if (!working && !onTheWay() && !s.future.length) { newest = count; nothingAhead(); }
+  if (stepTime.of !== null) { for (const p of s.past) if (!when.has(p)) { when.set(p, p.sized?.at ?? stepTime.of); if (p.sized?.brought) carried.add(p); } }
+  // A new size can leave less behind it than there was: it is a step all the same.
+  else if (s.past !== was.past && top !== was.past.at(-1) && (s.past.length >= was.past.length || (top?.sized && !when.has(top)))) {
+    mark(top);
+    if (handingOver.now || side?.brought) carried.add(top!);
+    else if (!working && !inStep.now && !onTheWay() && !s.future.length) {
+      const project = designOfModel()?.project;
+      newest.set(ofModel(), count);
+      if (project) { newest.set(project, count); nothingAhead(project); }
+    }
   }
-  if (s.future !== was.future && s.future.length > was.future.length) mark(s.future.at(-1));
+  // The cuts beyond a size wait together with it: that is one entry for all of them.
+  const next = s.future.at(-1);
+  if (next && s.future !== was.future && (s.future.length > was.future.length || !when.has(next))) { mark(next); if ((next.sized ?? next.shelf)?.brought) carried.add(next); }
 });
-redoCounts.now = () => { const top = useModel.getState().future.at(-1); return !!top && at(top) > newest; };
+redoCounts.now = () => { const top = useModel.getState().future.at(-1); return !!top && at(top) > lastNew(); };
 /** A step that is still being added to, such as a drag, is as late as its last change. */
 const lastTime = new WeakMap<object, number>();
 docStore.subscribe((_, kind) => {
@@ -50,8 +62,8 @@ docStore.subscribe((_, kind) => {
   const { past, future } = useModel.getState(), before = at(undo.at(-2));
   if (handingOver.now && (at(past.at(-1)) > before || at(future.at(-1)) > before)) return;
   if (handingOver.now) personsSteps.add(top);
-  newest = count;
-  nothingAhead();
+  newest.set(docStore.project.id, count);
+  nothingAhead(docStore.project.id);
 });
 
 /** The last step of the person in a design, and how many there are up to it with those of hand-overs. */
@@ -61,7 +73,8 @@ function inDesign(steps: Pick<ParkedDocument, Way> | null, way: Way): { at: numb
 }
 /** The same for the model. */
 function inModel(s: ModelState, way: Way): { at: number; many: number } {
-  if (way === 'redo') return { at: at(s.future.at(-1)), many: 1 };
+  // What Edit did comes back with the step of the design.
+  if (way === 'redo') { const top = s.future.at(-1); return { at: top && carried.has(top) ? -1 : at(top), many: 1 }; }
   const i = s.past.map((e) => !carried.has(e)).lastIndexOf(true);
   return { at: at(s.past[i]), many: s.past.length - i };
 }
@@ -77,7 +90,7 @@ function next(way: Way): { side: 'design' | 'model' | 'none'; many: number; tab:
   if (place === 'splitter' ? !modelInView(s) || ownSteps(s) : here !== pair.tab || docStore.project.id !== pair.project) return null;
   // A design the model came from, or one that came from it, has steps of the same work.
   const d = [{ project: pair.project, tab: pair.tab }, ...designsBeside(way)].map((x) => ({ ...inDesign(stepsOfTab(x.tab), way), ...x })).reduce((a, b) => (b.at > a.at ? b : a)), m = inModel(s, way);
-  if (Math.max(d.at, m.at) < (way === 'redo' ? newest : 0)) return { side: 'none', many: 0, tab: pair.tab };
+  if (Math.max(d.at, m.at) < (way === 'redo' ? lastNew() : 0)) return { side: 'none', many: 0, tab: pair.tab };
   return d.at > m.at ? { side: 'design', many: d.many, tab: d.tab } : { side: 'model', many: m.many, tab: pair.tab };
 }
 
@@ -96,8 +109,8 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
   if (inEdit) {
     const project = docStore.project.id, link = linkedNow(project), opening = openingNow(), { past, now } = useModel.getState();
     closePages();
-    if (way === 'undo') { if (link) before = [...before.slice(-19), { opening, steps: past.length, now, doc: docStore.park(), link }]; for (let i = 0; i < to.many; i++) stepModel('past'); return toEditor(viewportRef.current?.cameraView() ?? null); }
-    stepModel('future');
+    if (way === 'undo') { if (link) before = [...before.slice(-19), { opening, steps: past.length, now, doc: docStore.park(), link }]; for (let i = 0; i < to.many; i++) await stepOver('past'); return toEditor(viewportRef.current?.cameraView() ?? null); }
+    await stepOver('future');
     const was = before.at(-1), s = useModel.getState();
     if (was?.opening === opening && was.doc.project.id === project && was.steps === s.past.length && was.now === s.now) {
       before.pop();
@@ -123,7 +136,8 @@ function go(way: Way): void {
   if (working || useShared.getState().busy) return;
   const to = next(way), inEdit = useUiMode.getState().tab === 'editor';
   if (to?.side === 'none') return;
-  if (!to) return inEdit || !modelInView() ? A[way]() : alone(way);
+  // Only what is on view: a model can wait behind the Cookie Cutter.
+  if (!to) return workspaceOf(useUiMode.getState().tab) === 'splitter' && modelInView() ? alone(way) : A[way]();
   if (to.side === 'design' && inEdit && to.tab === useTabs.getState().active) { for (let i = 0; i < to.many; i++) A[way](); return; }
   if (to.side === 'model' && !inEdit) return alone(way);
   if (useModel.getState().busy) return;

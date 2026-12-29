@@ -114,8 +114,13 @@ type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goa
  * they were in view, so that what was found for them is still known to be theirs. `lay`, of a step that is no cut either: what was chosen to hold
  * the parts while they print, on the other side of it.
  */
-interface Shown { shelf?: Shelf; /** A step to another split of the model, and the name its parts are put by under in the worker. */ split?: Waiting; /** Of a step that only locked or unlocked parts: the locks on its other side. */ locks?: Locks; /** A step to a size that is no longer kept, and how tall that was: Undo says so once, and goes back through the cuts after that. */ gone?: number; parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
+interface Shown { shelf?: Shelf; /** A step to another size, a turn or a stretch before the first cut: how the model stood on its other side. */ sized?: Sized; /** A step to another split of the model, and the name its parts are put by under in the worker. */ split?: Waiting; /** Of a step that only locked or unlocked parts: the locks on its other side. */ locks?: Locks; /** A step to a size that is no longer kept, and how tall that was: Undo says so once, and goes back through the cuts after that. */ gone?: number; parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
 type LayHold = Partial<LayChoice>;
+/**
+ * How the model stood before a step that changed its size. `was`: what was in view then; without it the model is measured anew. `brought`: the step
+ * was made in the tile Edit, whose design has it, so Undo goes there. `at`: when it was made (`state/oneUndo.ts`).
+ */
+export interface Sized { tallMm: number; turns: number; pose: Pose | null; size: Vec3; left: LeftPlace[]; places?: ModelState['tidyColours']['places']; lying: Pick<LayChoice, 'down' | 'hand'>; spared: Recipe['kept'] | null; was?: Shown; brought?: boolean; at?: number }
 
 export interface ModelState {
   /** Nothing open, a file being read, or a model to work on. */
@@ -660,7 +665,7 @@ const protectOf = (kept: (Spared & { id: number }) | null): { protect?: Spared }
 /** Without its number. */
 export const placesOf = ({ id: _, ...places }: Spared & { id: number }): Spared => places;
 /** Puts the model at its size. False when another model took over. */
-async function settle(tallMm: number, turns: number): Promise<boolean> {
+async function settle(tallMm: number, turns: number, steps: (now: Shown) => Partial<Pick<ModelState, 'now' | 'past' | 'future' | 'splits' | 'spared'>> = () => ({ past: [], future: [] })): Promise<boolean> {
   const info = get().info!, { pose } = get(), me = session, high = info.size[turns % 2 ? 1 : 2]!;
   if (!(high > 0)) throw new Error('This model is flat. Only models with a height can be split.');
   // From here on the model in view changes: a failure after this leaves it half changed.
@@ -676,7 +681,11 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   before = null;
   if (ended !== undefined) retire(ended);
   if (aside && aside.session !== session) aside = null;
-  set({ phase: 'open', tallMm, turns, now: { parts: [partOf(d, [0, 0, 0], 1)], cuts: [] }, past: [], future: [], hidden: [], selected: d.key, kept: [], busy: 'Looking for faults…' });
+  const now: Shown = { parts: [partOf(d, [0, 0, 0], 1)], cuts: [] };
+  const to = steps(now);
+  // A step back or on brings what was in view then.
+  inStep.now = !!to.now;
+  try { set({ phase: 'open', tallMm, turns, now, hidden: [], selected: d.key, kept: [], busy: 'Looking for faults…', ...to }); } finally { inStep.now = false; }
   const health = await ask((a) => a.check());
   if (me !== session) return false;
   openedHealth = health;
@@ -693,10 +702,13 @@ let roughLooked: Promise<void> = Promise.resolve();
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
-export async function resizeModel(tallMm: number, turns: number, shape?: { pose: Pose | null; size: Vec3 }): Promise<void> {
+export async function resizeModel(tallMm: number, turns: number, shape?: { pose: Pose | null; size: Vec3 }, how: 'new' | 'brought' | 'past' | 'future' = 'new'): Promise<void> {
   if (correcting()) return;
   if (get().busy || get().now.cuts.length || !desk) return;
-  const me = session, { spared } = get();
+  const me = session, { spared } = get(), back = how === 'past' || how === 'future' ? get()[how].at(-1)!.sized! : null;
+  // As it is: no step. A model that is not measured yet gets its first size.
+  const first = !get().now.parts.length;
+  if (!back && !first && tallMm === get().tallMm && turns === get().turns && (!shape || JSON.stringify(shape.pose) === JSON.stringify(get().pose))) return;
   lastGood = goodNow();
   settling = false;
   const before = { pose: get().pose, info: get().info }, turned = !!shape || turns !== get().turns, stood = { tallMm: get().tallMm, turns: get().turns, pose: get().pose };
@@ -705,18 +717,19 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   if (shape) set({ pose: shape.pose, info: { ...before.info!, size: shape.size } });
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
-    if (await settle(tallMm, turns)) {
+    if (await settle(tallMm, turns, first ? undefined : sizeStep(how, before.info!.size, stood))) {
       lastGood = null;
-      if (spared) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
+      if (spared && !back) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
       // A side that was chosen to lie down is another one now.
       const { down, hand, ...lay } = get().lay, byHand = Object.entries(hand ?? {}).filter(([k]) => !down?.[k]);
       const { splits } = get(), stay = splits.filter((k) => !splitAway(k, stood));
       // The worker let go of their parts. At another height their steps are made at that height; standing another way they wait as they are.
-      set({ rest: [], spared: null, leftAlone: left, ...(places && { tidyColours: tidy }), ...(turned && down && { lay: { ...lay, ...(byHand.length && { hand: Object.fromEntries(byHand) }) } }), splits: splits.map(({ live: _, ...k }) => (stay.some((q) => q.id === k.id) ? atHeight(k, stood) : k)) });
+      set({ rest: [], spared: back?.spared ?? null, leftAlone: left, ...(places && { tidyColours: tidy }), ...(turned && down && { lay: { ...lay, ...(byHand.length && { hand: Object.fromEntries(byHand) }) } }), ...(back && asItStood(back)), splits: splits.map(({ live: _, ...k }) => (stay.some((q) => q.id === k.id) ? atHeight(k, stood) : k)) });
       const wait = stay.filter((k) => splitAway(get().splits.find((q) => q.id === k.id)!)).map((k) => `“${k.name}”`);
       if (wait.length) toast(`${listed(wait)} ${wait.length === 1 ? 'was' : 'were'} cut from the model as it was before. ${wait.length === 1 ? 'It stays' : 'They stay'} kept, and Compare says how to use ${wait.length === 1 ? 'it' : 'them'}.`, 'info', 8000);
+      if (back && !(await sparedAgain(0))) return;
       keep();
     }
   } catch (e) {
@@ -732,8 +745,108 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   }
 }
 
+/* A size, a turn or a stretch before the first cut is a step like any other (W-82). It is made again on the model that is open. */
+/** True while such a step is being taken: it is no new one. */
+export const inStep = { now: false };
+function sizedNow({ tallMm, turns, pose, info, leftAlone, tidyColours: { places }, lay: { down, hand }, spared, now }: ModelState = get()): Sized {
+  return { tallMm, turns, pose, size: info!.size, left: leftAlone, ...(places && { places }), lying: { ...(down && { down }), ...(hand && { hand }) }, spared, was: now };
+}
+/** What such a step does to the steps before and after it. `size`, `stood`: how the model stood until now. */
+function sizeStep(how: 'new' | 'brought' | 'past' | 'future', size: Vec3, stood: Stands): (now: Shown) => Partial<ModelState> {
+  const s = get(), step = how === 'past' || how === 'future' ? s[how].at(-1)!.sized! : null, brought = how === 'brought' || !!step?.brought;
+  const from: Shown = { ...s.now, sized: { ...sizedNow(s), ...stood, size, ...(brought && { brought }) } };
+  if (how === 'past' || how === 'future') return (now) => ({ now: step!.was ?? now, [how]: s[how].slice(0, -1), [how === 'past' ? 'future' : 'past']: [...s[how === 'past' ? 'future' : 'past'], from] });
+  // Steps of parts that the worker lets go of now cannot be taken back.
+  const last = s.past.map((q) => inPieces(q) || q.gone !== undefined).lastIndexOf(true);
+  return () => ({ past: [...s.past.slice(last + 1), from], future: [] });
+}
+/** What lies on the model, as it was before it was turned or got another size. */
+const asItStood = ({ left, places, lying }: Sized): Partial<ModelState> => {
+  const { down: _, hand: __, ...lay } = get().lay, { places: ___, ...tidy } = get().tidyColours;
+  return { leftAlone: left, tidyColours: { ...tidy, ...(places && { places }) }, lay: { ...lay, ...lying } };
+};
+/** Its parts are in the worker of the model in view. */
+const inPieces = (q: Shown): boolean => !q.shelf && (q.cuts.length > 0 || !!q.split);
+/** One step over a size. The parts of cuts that Redo still has are of the model as it is now, so that waits with its worker, and another one takes its place. */
+async function otherStand(from: 'past' | 'future', to: Sized): Promise<void> {
+  if (!get().future.some(inPieces)) return resizeModel(to.tallMm, to.turns, to, from);
+  if (correcting() || resizing) return;
+  const first = session, was = get(), { id, future: _, ...plain } = was, past = was.past.slice(0, -1), old: Shelf = { ...shelf({ ...was, past }), stand: true, brought: !!to.brought };
+  set({ busy: 'Changing the size…', problem: null });
+  let file: { fileName: string; data: ArrayBuffer } | null | undefined;
+  try {
+    await adding;
+    await saving;
+    if (first !== session) return;
+    const at = get().id ?? id;
+    file = at ? await modelLibrary.open(at) : resizeFile && { fileName: resizeFile.fileName, data: await resizeFile.read() };
+  } catch { /* said below */ }
+  if (first !== session) return;
+  if (!file) return set({ busy: null, problem: 'The file of this model could not be read again, so its size stays as it is.' });
+  const good = goodNow(), s = get();
+  old.state = { ...old.state, past: was.past, id: s.id, unsaved: s.unsaved, keeping: s.keeping };
+  resizing = old;
+  try { desk = newDesk(); } catch (e) { resizing = null; return set({ busy: null, problem: words(e) }); }
+  const me = (session = ++lastSession);
+  lastGood = { ...good, session: me };
+  try {
+    const { fileName, data } = file;
+    await ask((a) => a.open(fileName, data));
+    if (me !== session) return;
+    set({ pose: to.pose, info: { ...was.info!, size: to.size } });
+    if (!(await settle(to.tallMm, to.turns, (now) => ({ now: to.was ?? now, past, future: [{ ...plain.now, shelf: old }] })))) return;
+    lastGood = null;
+    moveRecord(old.session, me);
+    old.state = { ...old.state, past };
+    resizing = null;
+    shelves.add(old);
+    set({ rest: [], spared: to.spared, splits: get().splits.map(({ live: __, ...k }) => k), ...asItStood(to) });
+    if (!(await sparedAgain(0))) return;
+    keep();
+    placeSoon();
+    layLater();
+  } catch (e) {
+    if (me !== session) return;
+    sameSize(`${words(e)} The model is as it was, at its old size.`);
+  }
+}
+let standing: Promise<void> = Promise.resolve();
+/** Done when a step to another size is. */
+export const stood = (): Promise<void> => standing;
+/** One step back or on, done when the model is as it was then. */
+export function stepOver(from: 'past' | 'future'): Promise<void> {
+  step(from);
+  return standing;
+}
+/** Once nothing waits for Redo beyond it, a size from before the first cut needs no worker of its own. */
+useModel.subscribe((s, was) => {
+  if (s.past === was.past || s.future.length || inStep.now) return;
+  for (const q of s.past) if (q.shelf?.stand && !q.shelf.state.future.length && q.shelf !== resizing) {
+    q.sized = { ...sizedNow(q.shelf.state), ...(q.shelf.brought && { brought: true }) };
+    delete q.shelf;
+  }
+});
+const withoutView = ({ was: _, ...to }: Sized, at: number): Sized => ({ ...to, at });
+/** Whether the next of these steps is another size, or a turn. */
+export const sizeAt = (steps: readonly Shown[]): boolean => { const q = steps.at(-1); return !!q?.sized || !!q?.shelf; };
+/** The steps since the model has the size that it has: only they have parts of it as it is. */
+export const sinceSize = <Q extends Shown>(past: readonly Q[]): readonly Q[] => past.slice(1 + past.map((q) => !!q.sized || !!q.shelf?.stand).lastIndexOf(true));
+/** The sizes that Undo leads back through, the first one first (`state/sharedModel.ts`). */
+export const sizesOf = (steps: readonly Shown[], time: (step: object) => number): Sized[] => steps.flatMap((q): Sized[] => {
+  const to = q.sized ?? (q.shelf?.stand ? { ...sizedNow(q.shelf.state), ...(q.shelf.brought && { brought: true }) } : null);
+  return to ? [withoutView(to, time(q))] : [];
+});
+/** A model that was opened again gets them back, before its cuts. */
+export function withSizes(sizes: readonly Sized[]): void {
+  if (sizes.length) set((s) => { const { parts, cuts } = s.past[0] ?? s.now; return { past: [...sizes.map((sized): Shown => ({ parts, cuts, sized })), ...s.past] }; });
+}
+/** The steps of a model that is put by. */
+export const recipeOf = (state: ModelState, of: number): Recipe => recipeNow(state, of);
+/** How the model stands, as such a step. */
+export const sizeNow = (): Sized => sizedNow();
+
 /** The model as it is, put by with its worker while it is at another size, so that one step takes it back whole. */
-interface Shelf { desk: Desk; session: number; state: ModelState; health: Health | null; checked: boolean; held: typeof held }
+interface Shelf { /** Of a step before the first cut, which Edit can have made (`Sized`). */ stand?: boolean; brought?: boolean; desk: Desk; session: number; state: ModelState; health: Health | null; checked: boolean; held: typeof held }
 const shelf = (state: ModelState): Shelf => ({ desk: desk!, session, state: { ...state, ...IDLE, busy: null, stoppable: false, holding: [], comparing: false }, health: openedHealth, checked: checkedBefore, held });
 /** The model as it was, while its split is made at another size. It comes back when that is stopped or fails. */
 let resizing: Shelf | null = null;
@@ -742,7 +855,8 @@ let readingSize: { problem: string | null } | null = null;
 const shelves = new Set<Shelf>();
 useModel.subscribe((s, was) => {
   if (!shelves.size || (s.past === was.past && s.future === was.future)) return;
-  const all = [s, before?.state, resizing?.state, aside?.kept].flatMap((q) => (q ? [...q.past, ...q.future] : [])), used = new Set(all.map((q) => q.shelf));
+  const used = new Set<Shelf | undefined>(), look = (q: Pick<ModelState, 'past' | 'future'> | undefined): void => { for (const { shelf: to } of q ? [...q.past, ...q.future] : []) if (to && !used.has(to)) { used.add(to); look(to.state); } };
+  for (const q of [s, before?.state, resizing?.state, aside?.kept]) look(q);
   for (const q of shelves) if (!used.has(q)) { shelves.delete(q); if (q !== resizing) q.desk.end(); }
 });
 /** Shows a model that was put by. What `more` holds stays as it is now; all else, such as the pegs and their gap, is as it was at that size. */
@@ -768,12 +882,14 @@ function moveRecord(from: number, to: number): void {
 }
 /** One step to the model at its other size, or back. */
 function otherSize(from: 'past' | 'future', to: Shelf): void {
-  const s = get(), mine = shelf({ ...s, [from]: s[from].slice(0, -1) }), other = from === 'past' ? 'future' : 'past';
+  const s = get(), mine: Shelf = { ...shelf({ ...s, [from]: s[from].slice(0, -1) }), ...(to.stand && { stand: true, brought: !!to.brought }) }, other = from === 'past' ? 'future' : 'past';
   moveRecord(session, to.session);
   shelves.delete(to);
   shelves.add(mine);
   const { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow } = s;
-  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }] });
+  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }],
+    // The steps before the first cut are the same on both sides, and were perhaps taken again since.
+    ...(to.stand && { past: from === 'past' ? s.past.slice(0, -1) : [...s.past, { ...to.state.now, shelf: mine }] }) });
   keep();
   placeSoon();
   layLater();
@@ -963,7 +1079,7 @@ export async function reshape(change: Pose): Promise<boolean> {
   if (get().busy || get().now.cuts.length || get().rest.length || !desk) return false;
   const me = session, to = await withChange(change);
   if (!readable(to) || me !== session || get().busy) return false;
-  await resizeModel(to.tallMm, to.turns, to);
+  await resizeModel(to.tallMm, to.turns, to, 'brought');
   return me === session && get().pose === to.pose;
 }
 /** The same for a size, a turn and filaments it had before. */
@@ -972,9 +1088,19 @@ export async function shapeAsBefore({ tallMm, turns, pose = null, paint = NO_PAI
   const s = get();
   // Only the filaments are others: its steps stay.
   if (s.tallMm === tallMm && s.turns === turns && JSON.stringify(s.pose) === JSON.stringify(pose)) { setPaint(paint); return true; }
+  // It stood so before a step that Edit made, or stands so after one: then it goes there by its own steps, and those of the person stay.
+  const is = (q: Stands): boolean => Math.abs(q.tallMm - tallMm) < 1e-9 && q.turns === turns && JSON.stringify(q.pose ?? null) === JSON.stringify(pose);
+  for (const way of ['past', 'future'] as const) {
+    const list = s[way].map((q) => (q.sized?.brought ? q.sized : q.shelf?.brought ? q.shelf.state : null)), at = list.map((q) => !!q && is(q)).lastIndexOf(true);
+    if (at < 0 || list.slice(at).some((q) => !q)) continue;
+    for (let i = at; i < list.length; i++) await stepOver(way);
+    if (!is(get())) return false;
+    setPaint(paint);
+    return true;
+  }
   const me = session, size = await ask((a) => a.sizeWith(pose ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]));
   if (!readable({ tallMm, turns, pose }) || me !== session || get().busy) return false;
-  await resizeModel(tallMm, turns, { pose, size });
+  await resizeModel(tallMm, turns, { pose, size }, 'brought');
   if (me !== session || get().pose !== pose) return false;
   setPaint(paint);
   return true;
@@ -3111,7 +3237,7 @@ function otherSplit(from: 'past' | 'future', to: Waiting): void {
 export async function wakeSplit(id: string): Promise<boolean> {
   const k = get().splits.find((q) => q.id === id), me = session;
   if (!k || liveOf(k) || correcting() || !splitsFree(get())) return !!liveOf(k);
-  const s = get(), r = k.recipe, way = [...s.past.filter((q) => !q.shelf && !q.split), s.now], first = way.filter((q) => q.cuts.length <= r.cuts.length && sameSplit({ ...r, cuts: q.cuts }, { ...r, cuts: r.cuts.slice(0, q.cuts.length) })).at(-1);
+  const s = get(), r = k.recipe, way = [...sinceSize(s.past).filter((q) => !q.shelf && !q.split), s.now], first = way.filter((q) => q.cuts.length <= r.cuts.length && sameSplit({ ...r, cuts: q.cuts }, { ...r, cuts: r.cuts.slice(0, q.cuts.length) })).at(-1);
   const away = splitAway(k, s);
   if (!first || away) { set({ problem: away ? `“${k.name}” could not be made again here. ${away}` : `“${k.name}” could not be made again here.` }); return false; }
   let live: KeptSplit['live'], why = '';
@@ -3744,6 +3870,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   if ((s.busy && !anyway) || !s[from].length) return;
   const size = s[from].at(-1)!.shelf, split = s[from].at(-1)!.split;
   if (size) return otherSize(from, size);
+  if (s[from].at(-1)!.sized) return void (standing = otherStand(from, s[from].at(-1)!.sized!));
   if (split) return otherSplit(from, split);
   const { gone } = s[from].at(-1)!;
   if (gone !== undefined) {
