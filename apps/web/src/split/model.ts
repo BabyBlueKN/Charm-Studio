@@ -3943,7 +3943,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   // Cut again, it is a step of `recutPlan`, which puts back what was there before and stores the end of it.
   const mine = recutting !== me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on', cutSoFar: { ready: {}, of: items.length, shown: shownOf(plan) } });
-  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], stayed: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], stayed: string[] = [], torn: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
   let pegged = false;
   seamsNow = undefined;
   const all = s.pegs.all;
@@ -4167,6 +4167,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         if (named && rest && !get().names[rest.key]) renamePart(rest.key, named);
         const off = fresh.filter((p) => p !== rest).map((p) => p.key);
         made.push(...off);
+        if (fresh.some((p) => p.clean?.torn)) torn.push(name);
         logged(stepOf(item, at, was, off));
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
         if ((item.connector === 'auto' || item.connector === 'peg') && fresh.some((p) => p !== rest && p.clean && (!p.clean.connectors.length || p.clean.connectors.some((c) => c.places)))) pegged = true;
@@ -4217,7 +4218,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     set((n) => ({ cutPlans: n.cutPlans + 1 }));
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => tooLarge(sizeOf(p), plan.plate));
-    if (!quiet || skipped.length || over.length || stayed.length) toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it' : 'they'} cannot come off cleanly: ${stayed.join(', ')}.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    if (!quiet || skipped.length || over.length || stayed.length || torn.length) toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${uneven ? ` ${uneven} rough ${uneven === 1 ? 'place' : 'places'} along the seams stayed as ${uneven === 1 ? 'it was' : 'they were'}, to keep the shape.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${stayed.length ? ` Left on, as ${stayed.length === 1 ? 'it' : 'they'} cannot come off cleanly: ${stayed.join(', ')}.` : ''}${torn.length ? ` Look at the seam of ${torn.join(', ')}: a patch there ended on the wrong part.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length || torn.length ? 'warning' : 'success', 10000);
     checkAfterPlan(cutOff);
     return cut;
   } catch (e) {

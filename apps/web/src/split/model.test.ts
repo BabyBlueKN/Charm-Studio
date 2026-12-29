@@ -285,6 +285,18 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts[0]!.way).toEqual([0, 0, 0]);
     expect(now().names).toEqual({ '0.1': 'Hair' });
   });
+  it('names a part whose seam left a patch on the wrong part', async () => {
+    open();
+    const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string) => ({ parts: [{ ...sized(`${key}.1`, 50, true), clean: { filled: false, connectors: [], why: null, supportMm3: null, torn: true } }, sized(`${key}.2`, 3000, false)], blocked: false }),
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', plane: undefined, edge: undefined } as PlanItem] } });
+    await cutPlan();
+    expect(toast.mock.calls.at(-1)![0]).toContain('Look at the seam of Hair: a patch there ended on the wrong part.');
+    expect(toast.mock.calls.at(-1)![1]).toBe('warning');
+  });
   it('cuts a sleeve off the body also when the bare arm on it came off before, and leaves the arm its name (CX-68)', async () => {
     open();
     const cutOff: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });

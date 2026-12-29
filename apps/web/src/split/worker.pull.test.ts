@@ -1,7 +1,7 @@
 /** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { cutObject, loadEngine, MeshError, neighboursOf, type Engine, type TriMesh } from '@charm-studio/mesh';
+import { cutObject, type cleanSplit, loadEngine, MeshError, neighboursOf, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import { cleanAsk, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
@@ -14,10 +14,13 @@ const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; wor
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 /** Set, the cut is made: it takes so many rounds of triangles round what was chosen along. */
 let wider: number | null = null;
+/** Not set, the cut along its own edge gets no connector: it cannot be made. */
+let cleanSplitMade = true;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
+  cleanSplit: (...a: Parameters<typeof cleanSplit>) => { if (!cleanSplitMade) throw new MeshError('cut-failed', 'not here'); return real.cleanSplit(...a); },
   cutPull: (e: Engine, m: Mesh, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; pegWorth: number; mostWrong: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, worth: sizes.pegWorth, mostWrong: sizes.mostWrong });
     if (wider === null) throw new MeshError(why, 'not here');
     const near = neighboursOf(m.indices, m.positions.length / 3), wide = on.slice();
@@ -25,6 +28,7 @@ vi.mock('@charm-studio/mesh', async (load) => ({
     return { ...cutObject(e, m, wide), way: [0, 0, 1], wrongMm2: 0, pegs: [], places: [] };
   },
 }));
+const real = await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh');
 await import('./worker');
 
 const kept = readRecipe(JSON.parse(readFileSync(new URL('./fixtures/planned-no-cleanup.json', import.meta.url), 'utf8')))!, strip = kept.cuts[0] as ObjectStep;
@@ -151,6 +155,9 @@ it('a cut that leaves a patch of what is seen on the wrong part is not made by a
     await expect(made('last')).rejects.toThrow(STAYS);
     // Asked for by hand, or made again from its steps, the first of them is taken; and splits kept before never looked.
     expect((await made(false)).parts).toHaveLength(2);
+    cleanSplitMade = false; // nothing with a connector instead
+    expect((await made(false)).parts.find((p) => p.chosen)?.clean?.torn).toBe(true);
+    cleanSplitMade = true;
     expect(calls.length).toBeGreaterThan(1);
     expect((await made('last', 20)).parts).toHaveLength(2);
   } finally {
