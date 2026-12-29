@@ -1,0 +1,100 @@
+/** Lines drawn by hand (W-63, the pencil). */
+import { describe, expect, it } from 'vitest';
+import { addEntity, addPoint, addStroke, closesItself, emptySketch, smoothStroke, sketchProfile, solveDrawing, type PencilOptions, type Piece, type SketchData } from '../src';
+
+type P = [number, number];
+const O: PencilOptions = { smoothMm: 1.5, fitMm: 0.3, cornerDeg: 50, closeMm: 3, closeShare: 0.1 };
+/** A hand that trembles by up to `by`, the same every time. */
+const shaky = (p: P[], by = 0.35): P[] => { let k = 7; const r = () => ((k = (k * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * by; return p.map(([x, y]) => [x + r(), y + r()]); };
+const ring = (r: number, from = 0, to = 360, n = 160): P[] => Array.from({ length: n + 1 }, (_, i) => { const a = ((from + ((to - from) * i) / n) * Math.PI) / 180; return [r * Math.cos(a), r * Math.sin(a)]; });
+const walk = (...c: P[]): P[] => c.slice(1).flatMap((b, i) => Array.from({ length: 40 }, (_, k): P => [c[i]![0] + ((b[0] - c[i]![0]) * k) / 40, c[i]![1] + ((b[1] - c[i]![1]) * k) / 40])).concat([c.at(-1)!]);
+
+/** The direction of a piece where it begins or ends. */
+const way = (p: Piece, end: boolean): P => {
+  if (p.kind === 'line') { const d = Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]); return [(p.to[0] - p.from[0]) / d, (p.to[1] - p.from[1]) / d]; }
+  const q = end ? p.to : p.from, r = Math.hypot(q[0] - p.centre[0], q[1] - p.centre[1]), k = p.ccw ? 1 : -1;
+  return [(-k * (q[1] - p.centre[1])) / r, (k * (q[0] - p.centre[0])) / r];
+};
+/** The kinks of a line, degrees, largest first. */
+const kinks = (pieces: Piece[], closed: boolean) => pieces.flatMap((p, i) => {
+  const next = pieces[i + 1] ?? (closed ? pieces[0]! : null);
+  if (!next) return [];
+  const a = way(p, true), b = way(next, false);
+  return [(Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])) * 180) / Math.PI];
+}).sort((a, b) => b - a);
+const whole = (s: SketchData) => {
+  const r = solveDrawing(s);
+  expect(r.status).toBe('ok');
+  const p = sketchProfile(r.sketch);
+  expect([p.regions.length, p.chains.length, p.issues]).toEqual([1, 0, []]);
+  return p.regions[0]!.outer;
+};
+
+describe('a line drawn by hand', () => {
+  it('a shaky circle that does not quite meet comes out round, closed and without a kink', () => {
+    const s = smoothStroke(shaky(ring(25, 5, 356)), O)!;
+    expect(s.closed).toBe(true);
+    expect(s.pieces.length).toBeLessThanOrEqual(24);
+    expect(kinks(s.pieces, true)[0]).toBeLessThan(0.5);
+    const outer = whole((addStroke(emptySketch(), shaky(ring(25, 5, 356)), O) as { sketch: SketchData }).sketch);
+    for (const [x, y] of outer.polygon) expect(Math.abs(Math.hypot(x, y) - 25)).toBeLessThan(0.7);
+  });
+
+  it.each([[0, 385], [0, 372], [0, 335]])('from %d to %d degrees: what is drawn past the start goes, a gap is closed', (a, b) => {
+    const r = addStroke(emptySketch(), shaky(ring(25, a, b), 0.2), O) as { sketch: SketchData; closed: boolean };
+    expect(r.closed).toBe(true);
+    expect(Math.abs(whole(r.sketch).area)).toBeGreaterThan(0.97 * Math.PI * 625);
+  });
+
+  it('a square keeps its four corners and gets four straight sides', () => {
+    const s = smoothStroke(shaky(walk([0, 0], [40, 1], [39, 40], [0, 40], [0.5, 1])), O)!;
+    expect([s.closed, s.pieces.map((p) => p.kind)]).toEqual([true, ['line', 'line', 'line', 'line']]);
+    for (const c of [[0, 0.5], [40, 1], [39, 40], [0, 40]] as P[]) expect(Math.min(...s.pieces.map((p) => Math.hypot(p.from[0] - c[0], p.from[1] - c[1])))).toBeLessThan(1);
+  });
+
+  it('a heart keeps its two points and is smooth everywhere else', () => {
+    const heart = Array.from({ length: 200 }, (_, i): P => { const t = (i / 200) * 2 * Math.PI; return [1.6 * 16 * Math.sin(t) ** 3, 1.6 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; });
+    const s = smoothStroke(shaky(heart, 0.25), O)!, k = kinks(s.pieces, true);
+    expect(s.closed).toBe(true);
+    expect(k.filter((d) => d > 1)).toHaveLength(2);
+    whole((addStroke(emptySketch(), shaky(heart, 0.25), O) as { sketch: SketchData }).sketch);
+  });
+
+  it('a smile and a wave stay open, a scribble there and back too', () => {
+    const smile = smoothStroke(shaky(ring(12, 200, 340)), O)!;
+    expect([smile.closed, smile.pieces.length < 8]).toEqual([false, true]);
+    expect(kinks(smile.pieces, false)[0]).toBeLessThan(0.5);
+    const back = walk([0, 0], [30, 0], [0, 0.4]);
+    expect([smoothStroke(back, O)!.closed, closesItself(back, O), closesItself(ring(25, 0, 355), O), closesItself(ring(25, 0, 200), O)]).toEqual([false, false, true, false]);
+  });
+
+  it('a dot is no line, and broken places are left out', () => {
+    expect(smoothStroke([[0, 0], [0.2, 0.1], [0.3, 0]], O)).toBeNull();
+    expect(addStroke(emptySketch(), [[1, 1]], O)).toBeNull();
+    expect(smoothStroke([...walk([0, 0], [10, 0]), [NaN, 0]] as P[], O)!.pieces).toHaveLength(1);
+  });
+
+  it('goes on from the loose end of another line, and closes the shape with it', () => {
+    const a = addPoint(emptySketch(), -20, 0), b = addPoint(a.sketch, 20, 0), l = addEntity(b.sketch, { kind: 'line', a: a.id, b: b.id });
+    const r = addStroke(l.sketch, shaky(ring(21, 3, 176)), O) as { sketch: SketchData };
+    expect(r.sketch.points.filter((p) => p.x === 20 || p.x === -20)).toHaveLength(2);
+    whole(r.sketch);
+    // Only one end near: it goes on from there and stays open.
+    const on = addStroke(l.sketch, walk([21, 1], [40, 20]), O) as { sketch: SketchData; closed: boolean };
+    expect([on.closed, sketchProfile(on.sketch).chains.length]).toEqual([false, 1]);
+  });
+
+  it('a drawing that is full says so and stays as it is', () => {
+    let s = emptySketch();
+    s = { ...s, points: Array.from({ length: 599 }, (_, i) => ({ id: `p${i}`, x: 900 + i, y: 900 })) };
+    expect(addStroke(s, ring(25), O)).toBe('full');
+  });
+
+  it('a long line with many bends is worked out and solved within two seconds', () => {
+    const wave = Array.from({ length: 1500 }, (_, i): P => { const t = (i / 1500) * 2 * Math.PI, r = 40 + 5 * Math.sin(9 * t); return [r * Math.cos(t), r * Math.sin(t)]; });
+    const from = performance.now(), r = addStroke(emptySketch(), shaky(wave), O) as { sketch: SketchData; ids: string[] };
+    whole(r.sketch);
+    expect(performance.now() - from).toBeLessThan(2000);
+    expect(r.ids.length).toBeLessThan(90);
+  });
+});
