@@ -11,7 +11,7 @@ export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './mes
 export * from './viewCube';
 export type { SizeShown } from './sizeBox';
 export { MOST_BOXES, type PartPlaces, type PlaceColour } from './placeColours';
-export { PartsView, type ChosenShape, type LaidOut, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem, type SeamShown, type Sight, type SkinMoved } from './partsView';
+export { PartsView, type ChosenShape, type CutAway, type LaidOut, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem, type SeamShown, type Sight, type SkinMoved } from './partsView';
 export { LayersView, type LineColours, type LinesShown, type PlateLines } from './layersView';
 export { DOT_REACH, LINE_REACH, dotsNear, dotsOnLine, gapOf, piecesNear, type PieceNear, type Px } from './dotsHit';
 export { type LitPoint, type LitShape } from './lightUp';

@@ -1,4 +1,5 @@
 /** "Paint with filaments": whether it is open, and what a click or a stroke on the model does while it is. The work is in `paintPart.ts`. */
+import type { CutAway } from '@charm-studio/mesh';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -96,13 +97,13 @@ export function showOriginal(original: boolean): void { set({ original }); if (u
 
 const deep = (size: number): number => splitterDefaults.fill.depthsMm[size]!;
 /** What the tool as it is set would do from here. */
-function asked(eye: Vec3, ways: Vec3[]): PaintAsk | null {
+function asked(eye: Vec3, ways: Vec3[], cut?: CutAway): PaintAsk | null {
   const { tool, brushMm, stays, size, turns } = get(), sizes = touchSizes();
   switch (tool) {
     case 'part': return { tool };
     case 'area': return { tool, eye, ways, most: useInks.getState().most, clean: colourAskNow() };
     case 'stripe': return { tool, eye, ways, leastMm: deep(size), turns, sizes };
-    case 'brush': return { tool, eye, ways, radiusMm: brushMm / 2, stays: stays ? { leastMm: deep(splitterDefaults.fill.usual) } : null, sizes };
+    case 'brush': return { tool, eye, ways, cut, radiusMm: brushMm / 2, stays: stays ? { leastMm: deep(splitterDefaults.fill.usual) } : null, sizes };
     default: return null;
   }
 }
@@ -138,8 +139,8 @@ export function paintSpot(part: string, from: Vec3, way: Vec3): boolean {
   if (part) { paintNow([part], ask); just = { from, way }; }
   return true;
 }
-export function paintStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
-  const ask = asked(eye, ways);
+export function paintStroke(part: string, eye: Vec3, ways: Vec3[], cut?: CutAway): boolean {
+  const ask = asked(eye, ways, cut);
   if (ask) paintNow([part], ask);
   return !!ask;
 }

@@ -7,6 +7,7 @@
  */
 import type { Vec3 } from './types';
 import { scaleOf, snapEdge, type RegionTree } from './regions';
+import { seenPast, type CutAway } from './cutAway';
 import type { TriTree } from './tree';
 
 interface Skin { positions: Float32Array; indices: Uint32Array }
@@ -110,11 +111,11 @@ export function takeFrom(mesh: Skin, near: Int32Array, masks: Masks, area: Uint8
   return out;
 }
 
-/** What a stroke of the brush goes over: the skin within `radiusMm` of it that is turned to the eye, never the far side of something thin. */
-export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, ways: readonly Vec3[], radiusMm: number, only?: Uint8Array): Uint8Array {
+/** What a stroke of the brush goes over: the skin within `radiusMm` of it that is turned to the eye, never the far side of something thin. `cut`: what is cut away of the view is not met. */
+export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, ways: readonly Vec3[], radiusMm: number, only?: Uint8Array, cut?: CutAway): Uint8Array {
   const on = new Uint8Array(mesh.indices.length / 3), at: Vec3[] = [], from: number[] = [];
   for (const w of ways) {
-    const t = seen(tree, eye, w, only);
+    const start = seenPast(tree, eye, w, cut), t = start ? seen(tree, start, w, only) : -1;
     if (t < 0) continue;
     const c = corner(mesh, t, 0), n = facing(mesh, t), f = dot(sub(c, eye), n) / dot(w, n);
     at.push([eye[0] + f * w[0], eye[1] + f * w[1], eye[2] + f * w[2]]);
@@ -165,6 +166,15 @@ export function settle(mesh: Skin, tree: RegionTree, masks: Masks, area: Uint8Ar
     has[after[t]! + 1]! += mm2[t]!;
   }
   return [...there].some((i) => has[i + 1]! < keepShare * had[i + 1]!) ? masks.map((m) => m) : out;
+}
+/** `settle` for a stroke of a brush so wide: one that would mostly go back again, as it was not beside a line, settles less far, or stays as it was painted. `was`: the parts before it. */
+export function settleStroke(mesh: Skin, tree: RegionTree, was: Masks, painted: (Uint8Array | null)[], area: Uint8Array, part: number, sizes: SettleSizes, radiusMm: number, locked: readonly number[] = []): (Uint8Array | null)[] {
+  const n = area.length, owner = ownersOf(was, n), to = ownersOf(painted, n);
+  const stays = (now: Masks): number => { const is = ownersOf(now, n); let all = 0, kept = 0; for (let t = 0; t < n; t++) if (to[t] !== owner[t]) { all++; if (is[t] === to[t]) kept++; } return all ? kept / all : 1; };
+  const first = settle(mesh, tree, painted, area, part, sizes, locked);
+  if (stays(first) >= sizes.keepShare) return first;
+  const less = settle(mesh, tree, painted, area, part, { ...sizes, slipMm: Math.min(sizes.slipMm, radiusMm / 3) }, locked);
+  return stays(less) >= sizes.keepShare ? less : painted;
 }
 /** How wide an area is where it is widest, mm; no more than `mostMm` is told. */
 export function widthOf(mesh: Skin, near: Int32Array, on: Uint8Array, mostMm: number): number {

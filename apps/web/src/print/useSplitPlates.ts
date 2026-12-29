@@ -29,6 +29,8 @@ const skipOf = ({ leave }: PrintJob, keys: readonly string[]): { skip?: number[]
 const useLook = create<{ last: Look | null; working: boolean }>(() => ({ last: null, working: false }));
 useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') { useLook.setState({ last: null }); dropFigureInWorker(); } });
 let looks = 0;
+/** So often it is asked again when other work ended it, before the page says so. */
+const MOST_TURNS = 10;
 const NO_OVER: readonly Over[] = [], NO_KEYS: readonly string[] = [], NO_NUMBERS: readonly number[] = [], NO_HOLDS: readonly Hold[] = [], NO_RISKS: readonly (Risk | null)[] = [], NO_STANDS: readonly (Stand | null)[] = [], NO_CRADLES: readonly CradleSaid[] = [], NO_TINY: readonly TinyColour[][] = [], NO_MORE: readonly MoreFilament[] = [];
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -56,7 +58,12 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
           look = await figureLookInWorker(way());
         }
         if (!look && !gone) {
-          const r = await partsToPrint({ ...job, leave: undefined, stays: undefined, painted: true } as PrintJob, () => gone);
+          // Nothing although it is still wanted: something else, such as saving, needed the same work and ended it. Then again, or the page would wait for ever.
+          let r: Awaited<ReturnType<typeof partsToPrint>> = null;
+          for (let turn = 0; !gone && !(r = await partsToPrint({ ...job, leave: undefined, stays: undefined, painted: true } as PrintJob, () => gone)); turn++) {
+            if (turn === MOST_TURNS) throw new Error('The plates could not be laid out, as other work kept coming between. Change something here to try again.');
+            await new Promise((next) => setTimeout(next, 300));
+          }
           if (!r || gone) return;
           own = r.list.filter((l) => l.held || l.brimMm).length;
           keys = r.list.map((l) => l.key);

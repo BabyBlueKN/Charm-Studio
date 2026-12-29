@@ -4,7 +4,7 @@
  */
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
-import { askModel, shownOf, useModel, type ModelPart, type ModelState, type PlanMark, type PlanState, type Quick, type QuickPiece } from './model';
+import { askModel, partsChosen, shownOf, useModel, type ModelPart, type ModelState, type PlanMark, type PlanState, type Quick, type QuickPiece } from './model';
 import { BODY, partOfPiece } from './quickPieces';
 import { BODY_TINT, goFor, planTints, rgbOf } from './apart';
 import type { QuickData } from './worker';
@@ -107,18 +107,19 @@ useModel.subscribe((s, was) => {
 });
 
 /** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole,
- * nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. Nor
+ * nor while a line is drawn across one, nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. Nor
  * from the moment that the plan is changed until its new pieces are there: old ones are never shown for a new plan, nor while that is cut. */
-export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? fits(s.quick, shownOf(s.plan)) : !!s.cutSoFar?.shown && fits(s.quick, s.cutSoFar.shown)) ? s.quick : null);
+export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !s.plan?.line && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? fits(s.quick, shownOf(s.plan)) : !!s.cutSoFar?.shown && fits(s.quick, s.cutSoFar.shown)) ? s.quick : null);
 
 const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`), css = (c: readonly number[], faint: boolean): string => rgbOf(c.map((v) => Math.round(faint ? 0.3 * v + 0.7 * 215 : v)));
 /** The piece of the preview that something in the view is; undefined for anything else. */
 export const quickPieceOf = (id: string): string | undefined => (id.startsWith('quick ') ? id.slice(6) : undefined);
 /** What stands in the view instead of the parts: the pieces, and in the place of each that is cut already its exact parts. */
 export function quickItems(s: ModelState, quick: Quick): { id: string; part?: ModelPart; shape: QuickPiece['shape']; way: Vec3; tint: string }[] {
-  const lit = s.plan ? s.plan.walk ?? (s.plan.lit && s.plan.litAt !== undefined ? s.plan.items[s.plan.litAt]?.id : undefined) : undefined, tints = planTints(quick.order), ready = s.cutSoFar?.ready ?? {};
+  // The part looked at or pointed at, else those chosen to be grouped or split.
+  const one = s.plan && (s.plan.walk ?? (s.plan.lit && s.plan.litAt !== undefined ? s.plan.items[s.plan.litAt]?.id : undefined)), lit = one ? [one] : s.plan ? partsChosen(s.plan) : [], tints = planTints(quick.order), ready = s.cutSoFar?.ready ?? {};
   return quick.pieces.flatMap((p) => {
-    const id = partOfPiece(p.id), tint = css(tints.get(id) ?? BODY_TINT, !!lit && lit !== id), exact = (ready[id] ?? []).flatMap((k) => s.now.parts.filter((q) => under(q.key, k)));
+    const id = partOfPiece(p.id), tint = css(tints.get(id) ?? BODY_TINT, lit.length > 0 && !lit.includes(id)), exact = (ready[id] ?? []).flatMap((k) => s.now.parts.filter((q) => under(q.key, k)));
     // The exact parts stand in the place of the first of its pieces.
     if (exact.length && p.id !== id) return [];
     return exact.length ? exact.map((part) => ({ id: part.key, part, shape: part.shape, way: p.way, tint })) : [{ id: `quick ${p.id}`, shape: p.shape, way: p.way, tint }];

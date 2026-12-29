@@ -163,3 +163,27 @@ it('keeps the print order that was chosen for the parts of one of two printers, 
   expect((await plates)!.parts.map((p) => p.own)).toEqual([{ print_turn: '2', wall_loops: '4' }]);
   expect([orderOf(shared).turnsWhereFree, orderOf(job).turnsWhereFree]).toEqual([true, undefined]);
 });
+
+it('two choices soon after one another: ending the first does not end the second', async () => {
+  // As the worker does it: only one at a time makes room, `noRooms` ends whichever that is, and it answers late.
+  const late = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 900));
+  let running: { end: () => void; done: () => void } | null = null, asked = 0;
+  workerForTest({
+    rooms: () => { asked++; running?.end(); return new Promise((r) => { let over = false; running = { end: () => { over = true; void late(null).then(r); }, done: () => { if (!over) r({ made: 1 }); } }; }); },
+    noRooms: async () => running?.end(),
+    twins: async () => [], links: async () => [], noHolding: async () => undefined,
+    painted: async (list: { key: string }[]) => list.map((l) => ({ name: l.key })),
+  } as never);
+  useModel.setState({ lay: { on: false, stay: [] }, now: { ...now().now, seats: [{ room: true }] } as never });
+  const first = open();
+  await later();
+  first.page.left = true;
+  const second = open();
+  await later(1000);
+  expect(asked).toBe(2);
+  running!.done();
+  await later(1000);
+  expect(await first.plates).toBeNull();
+  expect(await second.plates).not.toBeNull();
+  ways = () => undefined;
+});
