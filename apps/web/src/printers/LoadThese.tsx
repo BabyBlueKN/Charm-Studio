@@ -11,7 +11,7 @@ import { shortSpool } from '../print/words';
 import { useOwned } from '../printing/ownedFilaments';
 import { usePrinting } from '../printing/printing';
 import { planLoads, planWords, runsOut, spoolIn } from './load';
-import { rollName, type Placed } from './place';
+import { named, rollName, type Placed } from './place';
 import { printerOf, useLivePrinters } from './printers';
 import { rollsSaid, sayLoaded, useSaid, type SaidSlot } from './said';
 import type { Roll } from './status';
@@ -20,8 +20,9 @@ import './printers.css';
 const SLOTS = splitterDefaults.project.amsSlots;
 /** What is in the printer now. `from`: who says so. */
 export function useThere(printer: string): { rolls: Roll[] | null; from: 'printer' | 'person' | null } {
-  const { list } = useLivePrinters(), live = printerOf(list, printer), said = useSaid((s) => s.all[printer]);
-  if (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null)) return { rolls: live.rolls, from: 'printer' };
+  const { list } = useLivePrinters(), live = printerOf(list, printer), said = useSaid((s) => s.all[printer]), cat = usePrinting((s) => s.catalog);
+  const heard = useMemo(() => (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? named(live.rolls, cat) : null), [live, cat]);
+  if (heard) return { rolls: heard, from: 'printer' };
   const rolls = rollsSaid(said, SLOTS);
   return { rolls, from: rolls && 'person' };
 }

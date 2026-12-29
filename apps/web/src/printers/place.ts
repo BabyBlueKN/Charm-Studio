@@ -1,5 +1,5 @@
 /** Where the filaments of a print already are in the printer, and which slots are free for the others (W-85). Slots are named as on the printer. */
-import { colourDistance, colourTurn } from '@charm-studio/catalog';
+import { colourDistance, colourTurn, filamentById, type BambuCatalog } from '@charm-studio/catalog';
 import type { LoadRow } from '@charm-studio/bambu3mf/load';
 import { nearness } from '../printing/spools';
 import type { Roll } from './status';
@@ -39,10 +39,14 @@ export function materialOf(name: string): string | null {
   return /\bsupport\b|\b(pla|pa|pet|petg|abs) s\b/.test(s) ? null : /\b(pla|petg|pctg|pet|abs|asa|tpu|paht|pa6|ppa|pa|pc|pps|pva|bvoh|hips|pp|pe|eva)\b( (cf|gf|aero))?/.exec(s)?.[0] ?? null;
 }
 const alike = (want: Wanted, r: Roll): boolean => { const m = materialOf(want.name); return m !== null && m === materialOf(r.type); };
-/** The same filament as far as the printer can tell: a roll with a chip says its line, another one only its material. The colours have to look the same. */
+/** The plain one of its material: "PLA Basic", not "PLA Tough+" or "PLA Matte". */
+const isPlain = (name: string): boolean => { const m = materialOf(name); return m !== null && plain(name).split(' ').every((w) => m.split(' ').includes(w) || w === 'basic' || w === 'generic'); };
+/** A roll without a chip whose filament was chosen on the printer says only its number: its line is in the catalogue. */
+export const named = (rolls: readonly Roll[], cat: BambuCatalog | null): Roll[] => rolls.map((r) => { const p = cat && !r.line && r.code ? filamentById(cat, r.code) : undefined; return p ? { ...r, line: p.name.replace(/^Bambu /, '') } : r; });
+/** The same filament as far as the printer can tell: by its line. One that says only its material can be any line of it, so it counts for the plain one alone. The colours have to look the same. */
 export function sameRoll(want: Wanted, r: Roll): boolean {
   if (!r.filled || !r.type || !r.hex || !/^#[0-9a-f]{6}/i.test(want.hex)) return false;
-  return (r.line ? ` ${plain(want.name)} `.includes(` ${plain(r.line)} `) : alike(want, r)) && nearness(colourDistance(want.hex.slice(0, 7), r.hex)) === 'very close';
+  return (r.line ? ` ${plain(want.name)} `.includes(` ${plain(r.line)} `) : isPlain(want.name) && alike(want, r)) && nearness(colourDistance(want.hex.slice(0, 7), r.hex)) === 'very close';
 }
 
 /** One list of what goes where, with the printer's own slots. A roll that this list needs stays where it is; the others go into an empty slot first, then into their own number, then into any other. `later`: what is needed after it, and is taken out last. */
@@ -83,4 +87,14 @@ export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: re
     return { ...more, at: slotName(to, rolls), there: false, ...near.get(row), out: to.filled && to.type ? to : null, ...(to.filled && !to.type && { unknown: true as const }) };
   });
   return { rows: placed, after: rolls.map((r) => after.get(r) ?? r) };
+}
+/** One list after the other: what an earlier one has taken out is not there any more, and what it has put in is. */
+export function placeLists(lists: readonly { rows: readonly LoadRow[] }[], wanted: readonly Wanted[], rolls: readonly Roll[]): { rows: Placed[][]; after: Roll[] } {
+  let after = [...rolls];
+  const rows = lists.map((l, k) => {
+    const p = place(l.rows, wanted, after, lists.slice(k + 1).flatMap((n) => n.rows.flatMap((r) => wanted[r.filament - 1] ?? [])));
+    after = p.after;
+    return p.rows;
+  });
+  return { rows, after };
 }

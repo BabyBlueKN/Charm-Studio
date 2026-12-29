@@ -2,7 +2,7 @@
 import { colourDistance, filamentById, type BambuCatalog, type Spool } from '@charm-studio/catalog';
 import type { LoadList } from '@charm-studio/bambu3mf/load';
 import { nearness } from '../printing/spools';
-import { place, type Placed, type Wanted } from './place';
+import { placeLists, type Placed, type Wanted } from './place';
 import type { Roll } from './status';
 
 export interface LoadStep { /** Counted from 0. */ plates: number[]; rows: Placed[] }
@@ -14,14 +14,8 @@ const orders = (n: number): number[][] => (n < 2 ? [[...Array(n).keys()]] : orde
 
 const putsOf = (rows: readonly Placed[]): number => new Set(rows.filter((r) => !r.there).map((r) => `${r.filament} ${r.at}`)).size;
 function inOrder(order: readonly number[], lists: readonly LoadList[], wanted: readonly Wanted[], rolls: readonly Roll[]): { steps: LoadStep[]; puts: number; now: Roll[] } {
-  let now = [...rolls], puts = 0;
-  const steps = order.map((k, i) => {
-    const later = order.slice(i + 1).flatMap((j) => lists[j]!.rows.flatMap((r) => wanted[r.filament - 1] ?? [])), { rows, after } = place(lists[k]!.rows, wanted, now, later);
-    now = after;
-    puts += putsOf(rows);
-    return { plates: lists[k]!.plates, rows };
-  });
-  return { steps, puts, now };
+  const { rows, after } = placeLists(order.map((k) => lists[k]!), wanted, rolls);
+  return { steps: order.map((k, i) => ({ plates: lists[k]!.plates, rows: rows[i]! })), puts: rows.reduce((n, r) => n + putsOf(r), 0), now: after };
 }
 export function planLoads(lists: readonly LoadList[], wanted: readonly Wanted[], rolls: readonly Roll[]): LoadPlan {
   const plain = lists.map((_, k) => k);

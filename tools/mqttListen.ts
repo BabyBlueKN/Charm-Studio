@@ -11,8 +11,8 @@ const ASK = JSON.stringify({ pushing: { sequence_id: '0', command: 'pushall', ve
 /** Bytes of one message, seconds between two signs of life, and how long the printer may take to answer (ms). */
 export const LISTEN = { message: 512 * 1024, alive: 30, answer: 10_000 };
 
-/** `other`: the certificate names another printer. `changed`: it is not the one from the first time. `code`: the access code is wrong. */
-export type LostWhy = 'off' | 'code' | 'other' | 'changed';
+/** `other`: the certificate names another printer. `changed`: it is not the one from the first time. `code`: the access code is wrong. `unsaved`: its certificate could not be kept. */
+export type LostWhy = 'off' | 'code' | 'other' | 'changed' | 'unsaved';
 export interface ListenTo {
   address: string;
   port: number;
@@ -21,9 +21,9 @@ export interface ListenTo {
   code: string;
   /** SHA-256 of the certificate of the first time; null: this is the first time. */
   known: string | null;
-  onCertificate: (print: string) => void;
+  /** The first time only: whether the certificate is saved. The access code waits for it, and is not sent without it. */
+  onCertificate: (print: string) => Promise<boolean>;
   onReport: (message: unknown) => void;
-  onReady: () => void;
   /** Once, at the end. */
   onLost: (why: LostWhy) => void;
 }
@@ -74,15 +74,16 @@ export function listen(to: ListenTo): () => void {
     if (why) to.onLost(why);
   };
   const slow = setTimeout(() => end('off'), LISTEN.answer);
-  socket.once('secureConnect', () => {
+  socket.once('secureConnect', () => void (async () => {
     const raw = socket.getPeerX509Certificate();
     if (!raw || nameOn(raw) !== to.serial) return end('other');
     const print = raw.fingerprint256;
     if (to.known !== null && to.known !== print) return end('changed');
-    if (to.known === null) to.onCertificate(print);
+    if (to.known === null && !(await to.onCertificate(print).catch(() => false))) return end('unsaved');
+    if (ended) return;
     // User, password and a clean session.
     socket.write(packet(0x10, field('MQTT'), Buffer.from([4, 0xc2, 0, LISTEN.alive * 2]), field(`charm-${process.pid}-${Date.now().toString(36)}`), field('bblp'), field(to.code)));
-  });
+  })());
   socket.on('data', (d: Buffer) => {
     if (ended) return;
     heard = Date.now();
@@ -101,7 +102,6 @@ export function listen(to: ListenTo): () => void {
           socket.write(packet(0x30, field(`device/${to.serial}/request`), Buffer.from(ASK)));
           beat = setInterval(() => { if (Date.now() - heard > LISTEN.alive * 2500) end('off'); else socket.write(Buffer.from([0xc0, 0])); }, LISTEN.alive * 1000);
           beat.unref();
-          to.onReady();
         } else if (kind === 3) {
           const start = 2 + body.readUInt16BE(0) + ((head >> 1) & 3 ? 2 : 0);
           let said: unknown;

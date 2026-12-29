@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadLists } from '@charm-studio/bambu3mf/load';
-import { placeRows, rollName, sameRoll, slotName } from './place';
+import { bambuCatalog } from '@charm-studio/catalog/bambu';
+import { named, placeLists, placeRows, rollName, sameRoll, slotName } from './place';
 import { askPrinters, minutesWords, printerOf, stateWords, usePrinters, type Printer } from './printers';
 import { Reports, type Roll } from './status';
 
@@ -42,8 +43,10 @@ describe('the state of a printer', () => {
 
 describe('what goes where, with what is in the printer', () => {
   const rows = (n: number, outside: number | null = null) => loadLists([{ filaments: Array.from({ length: n }, (_, k) => k + 1), outside }], 4)[0]!.rows;
-  it('a roll with a chip has to be of the same line; another one only of the same material; both of the same look', () => {
-    expect([sameRoll(MINT, roll(1, 1, '#a3d8e1', 'PLA Matte')), sameRoll(MINT, roll(1, 1, '#a3d8e1', 'PLA Basic')), sameRoll(MINT, roll(1, 1, '#a3d8e1')), sameRoll(MINT, roll(1, 1, '#a3d8e1', '', 'PETG')), sameRoll(MINT, roll(1, 1, '#c12e1f', 'PLA Matte'))]).toEqual([true, false, true, false, false]);
+  it('a roll with a chip has to be of the same line; one that says only its material counts for the plain one; both of the same look', () => {
+    expect([sameRoll(MINT, roll(1, 1, '#a3d8e1', 'PLA Matte')), sameRoll(MINT, roll(1, 1, '#a3d8e1', 'PLA Basic')), sameRoll(MINT, roll(1, 1, '#a3d8e1')), sameRoll(MINT, roll(1, 1, '#a3d8e1', '', 'PETG')), sameRoll(MINT, roll(1, 1, '#c12e1f', 'PLA Matte'))]).toEqual([true, false, false, false, false]);
+    const white = (name: string) => sameRoll({ name, hex: '#ffffff' }, roll(1, 1, '#ffffff'));
+    expect(['Bambu PLA Basic', 'Generic PLA', 'Bambu PLA Tough+', 'Bambu PLA Silk', 'Bambu PLA-CF', 'Bambu Support for PLA', 'Bambu PETG Basic'].map(white)).toEqual([true, true, false, false, false, false, false]);
     // "PLA" is not in "PLA-CF" by its letters alone the other way round.
     expect(sameRoll(RED, roll(1, 1, '#c12e1f', 'PLA-CF', 'PLA-CF'))).toBe(false);
   });
@@ -56,6 +59,18 @@ describe('what goes where, with what is in the printer', () => {
   it('with no empty slot one comes out that this plate does not need, never one that it does', () => {
     const rolls = [roll(1, 1, '#ffffff'), roll(1, 2, '#00ff00'), roll(1, 3, '#a3d8e1', 'PLA Matte'), roll(1, 4, '#0000ff')];
     expect(placeRows(rows(3), [RED, MINT, WHITE], rolls).map((p) => [p.at, p.there, p.out?.hex])).toEqual([['Slot 2', false, '#00ff00'], ['Slot 3', true, undefined], ['Slot 1', true, undefined]]);
+  });
+  it('a filament that was chosen on the printer is known by its number', () => {
+    const tough = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Tough+')!, r = { ...roll(1, 1, '#ffffff'), code: tough.id };
+    expect(named([r, roll(1, 2, '#ffffff')], bambuCatalog).map((q) => q.line)).toEqual(['PLA Tough+', '']);
+    expect([named([r], bambuCatalog), named([r], null)].map(([q]) => [sameRoll({ name: tough.name, hex: '#ffffff' }, q!), sameRoll(WHITE, q!)])).toEqual([[true, false], [false, true]]);
+  });
+  it('what an earlier plate had taken out is not there for the next one, and what it had put in is', () => {
+    const wanted = [RED, BLACK, { name: 'Bambu PLA Basic', hex: '#0a2989' }, { name: 'Bambu PLA Basic', hex: '#00ae42' }, WHITE], lists = loadLists([[1, 2, 3, 4], [5, 1]].map((filaments) => ({ filaments, outside: null })), 4);
+    const { rows: placed } = placeLists(lists, wanted, [roll(1, 1, '#ffffff'), roll(1, 2), roll(1, 3), roll(1, 4)]);
+    expect(placed[0]!.map((p) => p.there)).toEqual([false, false, false, false]);
+    expect(placed[0]!.some((p) => p.out?.hex === '#ffffff')).toBe(true);
+    expect(placed[1]!.map((p) => [p.filament, p.there])).toEqual(lists[1]!.rows.map((r) => [r.filament, r.filament === 1]));
   });
   it('two of the same look do not share a roll, and a roll nobody named is not taken for empty', () => {
     const rolls = [roll(1, 1, '#ffffff'), { ...roll(1, 2), filled: true }];

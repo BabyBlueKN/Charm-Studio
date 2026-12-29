@@ -27,6 +27,9 @@ describe('a roll that looks nearly the same', () => {
     expect(near(roll(1, '#a82a1c'))).toMatchObject({ at: 'Slot 1', words: 'a bit darker' });
     // The very color, but another line: said, and left to the person.
     expect(near(roll(1, '#c12e1f', 'PLA Matte'))).toMatchObject({ at: 'Slot 1', words: 'very close' });
+    // It says only that it is PLA: for PLA Tough+ it is offered, and not taken for it.
+    const tough = placeRows(rows, [{ name: 'Bambu PLA Tough+', hex: '#ffffff' }], [roll(1, '#ffffff'), roll(2)])[0]!;
+    expect(tough).toMatchObject({ there: false, at: 'Slot 2', near: { at: 'Slot 1', words: 'very close' } });
     expect(near(roll(1, '#a82a1c', '', 'PETG'))).toBeUndefined();
     expect(near(roll(1, '#0a2989'))).toBeUndefined();
   });

@@ -29,7 +29,7 @@ export interface Pretended {
   certificate: { key: string; cert: string };
   close: () => Promise<void>;
 }
-export async function pretendPrinter({ serial, code, first, named = serial, port = 0 }: { serial: string; code: string; /** What it says when it is asked for everything. */ first: object; /** The name on its certificate. */ named?: string; port?: number }): Promise<Pretended> {
+export async function pretendPrinter({ serial, code, first, named = serial, port = 0 }: { serial: string; code: string; /** What it says when it is asked for everything. Null: nothing. */ first: object | null; /** The name on its certificate. */ named?: string; port?: number }): Promise<Pretended> {
   const certificate = pretendCertificate(named), told: Pretended['told'] = [], codes: string[] = [], on = new Set<TLSSocket>();
   const topicOf = (t: string): Buffer => { const b = Buffer.from(t), n = Buffer.alloc(2); n.writeUInt16BE(b.length); return Buffer.concat([n, b]); };
   const say = (s: TLSSocket, print: object): void => void s.write(packet(0x30, topicOf(`device/${serial}/report`), Buffer.from(JSON.stringify({ print }))));
@@ -51,7 +51,7 @@ export async function pretendPrinter({ serial, code, first, named = serial, port
         else if (kind === 3) {
           const n = body.readUInt16BE(0), message = body.toString('utf8', 2 + n);
           told.push({ topic: body.toString('utf8', 2, 2 + n), message });
-          if (message.includes('pushall')) say(s, first);
+          if (first && message.includes('pushall')) say(s, first);
         }
       }
     });
