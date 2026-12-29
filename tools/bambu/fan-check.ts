@@ -120,8 +120,8 @@ async function slice(name: string, m: Made, fan: { mesh: Mesh } | null, tree: bo
   const first = object.slice(object.indexOf('<vertices>'), object.indexOf('</vertices>')), at = (k: 'x' | 'y', i: number): number => { let v = Infinity; for (const q of first.matchAll(new RegExp(` ${k}="([-0-9.]+)"`, 'g'))) v = Math.min(v, Number(q[1])); return v + Number(move[i]) - low(m.positions, k === 'x' ? 0 : 1); };
   const sx = at('x', 1), sy = at('y', 2), inside = fan && insideOf(fan.mesh), t = touching(lines, (x, y, h) => {
     if (!inside) return false;
-    // The ends of a line may lie a little outside.
-    return [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([a, b]) => inside(x - sx + a! + 1.3e-4, y - sy + b! + 1.7e-4, h - 0.1));
+    // The ends of a line may lie a little outside, and a slanted bar only in some of the layer's height.
+    return [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([a, b]) => [0.1, 0.02, 0.18].some((down) => inside(x - sx + a! + 1.3e-4, y - sy + b! + 1.7e-4, h - down)));
   });
   const g = [...info.matchAll(/used_g="([0-9.]+)"/g)].reduce((a, q) => a + Number(q[1]), 0), min = Number(/key="prediction" value="([0-9.]+)"/.exec(info)?.[1]) / 60;
   return `${g.toFixed(2)} g ${min.toFixed(1)} min; part on support ${t.on.toFixed(1)} mm², one empty layer between ${t.empty.toFixed(1)} mm², side by side ${t.beside.toFixed(1)} mm; support ${((t.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g by its lines, ${t.foot.toFixed(0)} mm² of the plate${t.loose.length ? `, BEGINS IN THE AIR: ${t.loose.length} places, ${t.loose.join(', ')}` : ''}`;

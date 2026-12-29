@@ -1768,8 +1768,8 @@ export const fanDefaults = {
   gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, leastLongMm: 1.1, postMm: 1.25, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
   foot: { overMm: 0.63, share: 0.04, highMm: 0.2 }, tab: { nearMm: 12, longMm: 5, highMm: 6, thickMm: 0.42, offMm: 2, farMm: 30, asideMm: 12, barMm: 0.84, barHighMm: 0.8 }, point: { longMm: 1.1, apartMm: 8, slope: 0.3 }, eachMm3: 30, leastHeld: 0.85, points: 3, tallMm: 45,
   /** From sliced shapes (tools/bambu/fan-check.ts, A1): thin walls go slowly, the slicer's tree support faster. On seven shapes with 50 to 730 mm² that hang it took
-   * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: thin walls come out with 0.75 to 0.87 of the plastic that is drawn. */
-  cost: { printed: 0.85, minPerCm3: 15, tree: { mm3: 38, perMm2: 1.5, minPerCm3: 5.5, footMm2: 40 } },
+   * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: a single line comes out with about 1.17 of the plastic that is drawn. The tree support took 79 to 521 mm² of the plate. */
+  cost: { printed: 1.17, minPerCm3: 13, tree: { mm3: 38, perMm2: 1.5, minPerCm3: 5.5, footMm2: 75 } },
 } as const;
 
 /**

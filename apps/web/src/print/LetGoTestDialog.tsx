@@ -49,7 +49,7 @@ function LetGoTest() {
           </select></label>
         </div>
         <section>
-          <h3><b>1</b> Print the samples <small>under 45 min</small></h3>
+          <h3><b>1</b> Print the samples <small>about 45 min</small></h3>
           <div className="fit-save">
             <button type="button" className="btn btn-primary" disabled={!on || saving} data-testid="let-go-save" onClick={() => void save()}><Download aria-hidden /> {saving ? 'Making it…' : 'Save for Bambu Studio'}</button>
             <span className="hint">{on ? 'Print it as it lies.' : 'Choose your printer first.'}</span>
