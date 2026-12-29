@@ -1,7 +1,7 @@
 /**
  * Ways to arrange parts on plates that are printed one colour after another (W-83 b): which parts may share a plate. Within that, there are as few plates as can be (`colourPlates`).
  */
-import { colourPlates, type ColourArea, type ColourPart, type ColourPlate, type ColourRules } from './byColour';
+import { colourPlates, type ColourArea, type ColourPart, type ColourPlate, type ColourRules, type HighOf } from './byColour';
 import type { HeadRoom } from './purge';
 
 /** `plates`: any, so the fewest plates. `colour`: one filament on a plate. `small`: small parts by themselves. `height`: low, middle and tall by themselves. `figure`: those of one file. */
@@ -20,10 +20,10 @@ export function platemates(parts: readonly Arranged[], by: Arrange, r: ArrangeRu
 }
 
 /** `colourPlates` for each of these groups, one after the other. */
-export function platesApart(parts: readonly ColourPart[], groups: readonly number[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules): { plates: ColourPlate[] } | { plates: null; large: number[] } {
+export function platesApart(parts: readonly ColourPart[], groups: readonly number[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): { plates: ColourPlate[] } | { plates: null; large: number[] } {
   const plates: ColourPlate[] = [], large: number[] = [];
   for (const g of [...new Set(groups)].sort((a, b) => a - b)) {
-    const of = parts.flatMap((_, i) => (groups[i] === g ? [i] : [])), made = colourPlates(of.map((i) => parts[i]!), area, room, (list) => loads(list.map((k) => of[k]!)), r);
+    const of = parts.flatMap((_, i) => (groups[i] === g ? [i] : [])), made = colourPlates(of.map((i) => parts[i]!), area, room, (list) => loads(list.map((k) => of[k]!)), r, (list) => highOf(list.map((k) => of[k]!)));
     if (made.plates) plates.push(...made.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: of[m.part]! }))))); else large.push(...made.large.map((k) => of[k]!));
   }
   return large.length ? { plates: null, large: large.sort((a, b) => a - b) } : { plates };

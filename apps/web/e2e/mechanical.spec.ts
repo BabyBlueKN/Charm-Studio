@@ -96,7 +96,6 @@ test('every other kind can be placed, and a nut slides in from the side', async 
   await page.screenshot({ path: test.info().outputPath('4-kinds.png') });
   await sound(page, 'nut panel');
   await id(page, 'hole-done').click();
-  await page.getByRole('button', { name: /^Extra shaping/ }).click();
   await expect(id(page, 'feature-history')).toContainText('Flat head M3');
   await id(page, 'feature-history').getByTestId('feat-hardware-open').first().click();
   await expect(id(page, 'hole-panel')).toContainText('Screw hole');
@@ -115,9 +114,11 @@ test('an opened 3D model takes holes too, keeps them when saved, and is whole ag
   await look(page);
   await openTools(page, 'mechanical', 'rb-hole-counterbored');
   await id(page, 'rb-hole-counterbored').click();
-  const box = await page.evaluate(() => { const s = (window.__charmStudio!.useApp as unknown as { getState: () => { results: Map<string, { bounds: { min: number[]; max: number[] } }> } }).getState(); return [...s.results.values()][0]!.bounds; });
+  const box = await page.evaluate(() => { const s = (window.__charmStudio!.useApp as unknown as { getState: () => { results: Map<string, { bounds: { min: number[]; max: number[] }; localBounds: { max: number[] } }> } }).getState(), r = [...s.results.values()][0]!; return { ...r.bounds, top: r.localBounds.max[2]! }; });
   await page.mouse.click(...await seen(page, [(box.min[0]! + box.max[0]!) / 2, (box.min[1]! + box.max[1]!) / 2, box.max[2]!]));
   await expect.poll(() => holes(page), { timeout: 30_000 }).toMatchObject([{ type: 'counterbored', size: 'M3' }]);
+  // On the top that was clicked, not on the face behind it.
+  expect((await holes(page))[0]!.point[2]).toBeCloseTo(box.top, 3);
   await id(page, 'hole-size-M4').click();
   await expect.poll(async () => (await holes(page))[0]!.size, { timeout: 20_000 }).toBe('M4');
   await expect(id(page, 'hole-panel')).toHaveAttribute('aria-busy', 'false');

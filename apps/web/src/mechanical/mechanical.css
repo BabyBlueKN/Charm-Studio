@@ -6,3 +6,6 @@
 .hole-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .hole-list { display: flex; flex-direction: column; gap: 6px; }
 .hole-list .btn { justify-content: flex-start; min-height: 32px; }
+/* The names stand in full beside their short fields. */
+.hole-place .field { grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+.hole-place .field-label { white-space: nowrap; }
