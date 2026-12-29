@@ -3533,15 +3533,41 @@ function place(): Promise<void> {
 
 /* ------------------------------------------------------------------ the best way up */
 
-/** On the Print page the parts lie the best way up unless someone chose otherwise. The saved split stays as it is. */
+/** What the plates show, and how the parts lay before; kept, so that coming back to the same split finds the same plates and layers again. */
+let shownFor: { now: Shown; was: LayChoice; laid: LayChoice } | null = null;
+/** Files that are being made from how the parts lie now. While there are any, the parts stay as the plates showed them. */
+let making = 0, leftPlates = false;
+function layAsBefore(): void {
+  leftPlates = false;
+  if (shownFor && get().lay === shownFor.laid) set({ lay: shownFor.was });
+}
+/** Makes a file: how the parts lie is read more than once meanwhile, and must not change in between. */
+async function whileMade<T>(make: () => Promise<T>): Promise<T> {
+  making++;
+  try { return await make(); } finally {
+    making--;
+    // One file may follow at once, for the second printer.
+    if (leftPlates) setTimeout(() => { if (leftPlates && !making) layAsBefore(); });
+  }
+}
+/**
+ * On the Print page the parts lie the best way up unless someone chose otherwise. The saved split stays as it is. What comes back is called when
+ * the page is left: how the parts lie decides which of two gives room behind their seam, so they go back to how they lay, unless someone chose
+ * a way or a support meanwhile, and not before the files being made are done.
+ */
 export function layForPrint(): (() => void) | undefined {
   const { lay, now } = get();
+  // Back before the files were done.
+  if (shownFor && lay === shownFor.laid) { leftPlates = false; shownFor.now = now; return leavePlates; }
   if (lay.on || lay.auto !== undefined || !layOpen(lay) || !now.cuts.length) return;
-  const preview: LayChoice = { ...lay, on: true, flat: FLAT_NOW, auto: true };
-  set({ lay: preview });
-  // Orientation determines which part gives room behind a seam. Leaving the plates must
-  // restore the previous layout unless someone chose a layout or support in the meantime.
-  return () => { if (get().lay === preview) set({ lay }); };
+  if (shownFor?.now !== now || shownFor.was !== lay) shownFor = { now, was: lay, laid: { ...lay, on: true, flat: FLAT_NOW, auto: true } };
+  leftPlates = false;
+  set({ lay: shownFor.laid });
+  return leavePlates;
+}
+function leavePlates(): void {
+  if (making) leftPlates = true;
+  else layAsBefore();
 }
 /** Back to how the parts stand in the model, or the best way up again. */
 export function layFlat(on: boolean): void {
@@ -4197,7 +4223,8 @@ async function readyToSave(only?: string, gone?: () => boolean, job?: PrintJob):
   return { list: list.map((l): ToSave => ({ ...l, ...laidNowAs(get(), l.key) })), pegs, rooms };
 }
 
-export async function saveParts(only?: string): Promise<void> {
+export function saveParts(only?: string): Promise<void> { return whileMade(() => savePartsNow(only)); }
+async function savePartsNow(only?: string): Promise<void> {
   const s = get(), me = session;
   if (s.quick) return void toast(PREVIEW_ONLY, 'info', 8000);
   if (s.busy) return;
@@ -4227,7 +4254,8 @@ export async function saveParts(only?: string): Promise<void> {
 /** The ways the parts move apart: along their connectors, where these lean. */
 export const waysApart = (now: Shown, joined: Joined | null): Map<string, Vec3> => slantedWays(new Map(now.parts.map((p) => [p.key, p.way])), (joined?.now === now ? joined.joints : []).map(({ between, made }) => ({ between: made?.axis ? [made.on, made.into] as [string, string] : between, ...(made?.axis && made.way && { square: made.way, axis: made.axis }) })));
 /** What the assembly sheet is made of, once the pegs are worked out. Null when the model was closed meanwhile. */
-export async function sheetInput(): Promise<SheetInput | null> {
+export function sheetInput(): Promise<SheetInput | null> { return whileMade(sheetInputNow); }
+async function sheetInputNow(): Promise<SheetInput | null> {
   /** The way the second part goes off the first, where their connector leans. */
   const leans = ({ between: [a], made }: Joined['joints'][number]): { axis?: Vec3 } => (made?.axis ? { axis: made.on === a ? made.axis : (made.axis.map((v) => -v) as Vec3) } : {});
   const s = get(), me = session, { now } = s, keys = now.parts.map((p) => p.key);
@@ -4304,7 +4332,8 @@ export async function saveProject(job: PrintJob): Promise<string | null> {
 /** The parts that saving stopped at to ask how they are held, as long as nothing else was done since. */
 export const holdAsked = ({ askHold, now, problem }: Pick<ModelState, 'askHold' | 'now' | 'problem'>): readonly string[] | null => (askHold?.of === now && askHold.text === problem ? askHold.keys : null);
 /** The project of `saveProject`, made but not saved: also for looking at its layers. `text`: what to know about it. */
-export async function makeProject(job: PrintJob): Promise<(Made & { text: string }) | null> {
+export function makeProject(job: PrintJob): Promise<(Made & { text: string }) | null> { return whileMade(() => makeProjectNow(job)); }
+async function makeProjectNow(job: PrintJob): Promise<(Made & { text: string }) | null> {
   const s = get(), me = session;
   if (s.quick) return toast(PREVIEW_ONLY, 'info', 8000), null;
   if (s.busy) return null;
