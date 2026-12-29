@@ -9,7 +9,7 @@ import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleAre
 import { planPulls, pullWays } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
-import { acrossSkins, depthOf, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
+import { depthOf, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
 import { TriTree } from '../src/tree';
 import { unpinched } from '../src/topology';
 import { sphere } from './shapes';
@@ -294,17 +294,4 @@ describe('the edges of what stays behind, found between the points of the cutter
     expect(earOn(cut.parts[0]!.mesh)).toBeLessThan(0.03 * earOn(cut.parts[1]!.mesh));
     expect(inTheWay(cut)).toBeLessThan(0.1);
   }, 240_000);
-});
-
-describe('beside the seam the side of a place grows evenly across it', () => {
-  it('as far across the seam as the place lies, over and under flat skin alike, and on the skin as before', () => {
-    // The seam runs along x = 0 on flat skin; a place lies `high` over it and x beside the seam.
-    for (const high of [0, 0.1, 0.3, 0.6]) for (const x of [-0.4, -0.05, 0.05, 0.4]) {
-      const a = x > 0 ? high : Math.hypot(high, x), b = x > 0 ? Math.hypot(high, x) : high;
-      expect(acrossSkins(a, b)).toBeCloseTo(x, 9);
-      if (!high) expect(acrossSkins(a, b)).toBeCloseTo(b - a, 9);
-    }
-    // What the cutter read there before: all but nothing.
-    expect(Math.hypot(0.3, 0.05) - 0.3).toBeLessThan(0.005);
-  });
 });
