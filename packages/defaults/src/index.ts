@@ -1700,9 +1700,10 @@ export const holdDefaults = {
 /**
  * A brim by itself for a part with a small foot (packages/bambu3mf/src/smallBrim.ts), after small parts came off a real plate because the brim did not touch them (2026-12-27).
  * `gripMPa`, `knockN`: those of `standDefaults` for PLA. `slide`: a flat part goes without from 102 mm² on, about the 100 mm² that were the limit before. `tip`: twice what is asked
- * there, as they did come off: a cube goes without from 13 mm on. The brim is `leastMm` to `mostMm` wide, as narrow as will do. ALL CAREFUL GUESSES, NOT PROVEN BY A PRINT.
+ * there, as they did come off: a cube goes without from 13 mm on. The brim is `leastMm` to `mostMm` wide, as narrow as will do. `hangDeg`: skin nearer to flat than this
+ * looks down and may need support; the slicer itself counts from 30. ALL CAREFUL GUESSES, NOT PROVEN BY A PRINT.
  */
-export const smallBrimDefaults = { gripMPa: standDefaults.filaments.PLA.gripMPa, knockN: standDefaults.sizes.knockN, slide: 8, tip: 4, leastMm: 2, mostMm: 6, seenShare: 0.1 } as const;
+export const smallBrimDefaults = { gripMPa: standDefaults.filaments.PLA.gripMPa, knockN: standDefaults.sizes.knockN, slide: 8, tip: 4, leastMm: 2, mostMm: 6, seenShare: 0.1, hangDeg: 45 } as const;
 
 /** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;

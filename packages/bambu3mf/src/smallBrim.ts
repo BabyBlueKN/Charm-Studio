@@ -59,3 +59,20 @@ function seenEdges({ positions: p, indices: t }: Pick<Mesh, 'positions' | 'indic
   }
   return { out: all.out ? seen.out / all.out : 1, in: all.in ? seen.in / all.in : 1 };
 }
+
+/**
+ * Whether a part prints by itself as it lies: no skin nearer than `hangDeg` to flat looks down, and nothing starts in the air. The slicer sets support round a tiny foot all the
+ * same, and leaves the brim out where that stands (seen in Bambu Studio's files, tools/bambu/brim-check.ts), so such a part goes without.
+ */
+export function nothingHangs({ positions: p, indices: t }: Pick<Mesh, 'positions' | 'indices'>, hangDeg: number): boolean {
+  const at = new Map<string, number>(), of = Array.from({ length: p.length / 3 }, (_, v) => { const key = [0, 1, 2].map((k) => Math.round(p[3 * v + k]! * 1e4)).join(), known = at.get(key); if (known !== undefined) return known; at.set(key, v); return v; });
+  const low = boundsOf([{ positions: p }]).lo[2]! + 0.05, deep = -Math.cos((hangDeg * Math.PI) / 180), lower = new Uint8Array(of.length), higher = new Uint8Array(of.length), down = new Float64Array(of.length);
+  for (let q = 0; q < t.length; q += 3) {
+    const v = [of[t[q]!]!, of[t[q + 1]!]!, of[t[q + 2]!]!] as [number, number, number], [a, b, c] = v.map((i) => 3 * i) as [number, number, number];
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, wx = p[c]! - p[a]!, wy = p[c + 1]! - p[a + 1]!, wz = p[c + 2]! - p[a + 2]!, nz = ux * wy - uy * wx, l = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, nz);
+    if (l > 1e-9 && nz / l < deep && Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!) > low) return false;
+    for (const i of v) { down[i]! += nz; for (const j of v) { const d = p[3 * j + 2]! - p[3 * i + 2]!; if (d < -1e-4) lower[i] = 1; else if (d > 1e-4) higher[i] = 1; } }
+  }
+  // A lowest point of its own above the plate: a tip that starts in the air, unless it is the bottom of a dent.
+  return !lower.some((v, i) => !v && higher[i] && down[i]! < 0 && p[3 * i + 2]! > low);
+}

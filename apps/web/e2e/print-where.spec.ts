@@ -98,6 +98,9 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await expect(id(page, 'help-text')).toContainText('60 mm tall, on about 6 mm of width');
   await page.keyboard.press('Escape');
   await shot(warning, 'hold-before');
+  await id(page, 'small-brim-off').click();
+  await expect(id(page, 'small-brim')).toHaveCount(0, { timeout: 90_000 });
+  await expect(warning).toBeVisible({ timeout: 90_000 });
   // The only part on the plate is marked too, though it filled the view before.
   const canvas = id(page, 'print-view').locator('canvas').first();
   await expect(canvas).toHaveAttribute('data-marked', '');

@@ -17,7 +17,7 @@ export const helpable = (weak: readonly HeldPart[]): HeldPart[] => weak.filter((
 export const listed = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 export const weakWords = (weak: readonly HeldPart[]): string => `${listed(weak.map((p) => p.name))} may come off the plate while printing.`;
 /** What the button does, in its own words. */
-export const fixWords = (weak: readonly HeldPart[]): string => (weak.some((p) => p.hold.need === 'foot' && p.feet) ? (weak.some((p) => p.hold.need === 'brim' || !p.feet) ? 'Add brims and joined feet' : `Add a brim and a joined foot${weak.length > 1 ? ' to each' : ''}`) : weak.length > 1 ? 'Add a brim to each' : 'Add a brim');
+export const fixWords = (weak: readonly HeldPart[]): string => (weak.length && weak.every((p) => p.hold.has.brimMm && p.hold.need === 'foot' && p.feet) ? `Add a joined foot${weak.length > 1 ? ' to each' : ''}` : weak.some((p) => p.hold.need === 'foot' && p.feet) ? (weak.some((p) => p.hold.need === 'brim' || !p.feet) ? 'Add brims and joined feet' : `Add a brim and a joined foot${weak.length > 1 ? ' to each' : ''}`) : weak.length > 1 ? 'Add a brim to each' : 'Add a brim');
 /** Why one is named. */
 export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'name' | 'hold'>): string => {
   const wide = heightMm / lever;
@@ -35,7 +35,7 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
     'A small foot can come off the plate. The brim is one thin layer that touches the part all the way round. Peel it off after printing.',
     ...(small.length > 1 ? ['For one part only: choose the part under “For one part only” and set Brim to None.'] : []),
     ...(small.some((p) => p.hold.has.small === 'inside') ? ['Where only the inside of a ring is hidden later, the brim is in there.'] : []),
-    'Printed by color, all parts of one color get the same brim.',
+    'Printed by color, all parts of one color get it when one needs it. A part with Brim set to None stays without.',
     'How wide it is comes from the size of the foot and the height of the part. Not yet proven by a print.',
   )}</HelpMark></p>;
   if (weak.length) return (<>{ringed}

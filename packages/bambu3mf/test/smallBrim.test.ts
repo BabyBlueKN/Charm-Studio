@@ -6,7 +6,7 @@ import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { holdDefaults as H, smallBrimDefaults as R } from '@charm-studio/defaults';
 import { buildFigureProject, holdOf, type FigureInput, type FigurePart } from '../src';
-import { smallBrim, smallFoot, sureOf } from '../src/smallBrim';
+import { nothingHangs, smallBrim, smallFoot, sureOf } from '../src/smallBrim';
 
 type M = { positions: number[]; indices: number[]; hidden?: Uint8Array };
 const block = (w: number, d: number, h: number, x = 0): M => ({ positions: [x, 0, 0, x + w, 0, 0, x + w, d, 0, x, d, 0, x, 0, h, x + w, 0, h, x + w, d, h, x, d, h], indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7] });
@@ -58,6 +58,22 @@ describe('how small a foot is too small', () => {
   });
 });
 
+describe('support of the slicer, which takes the place of the brim', () => {
+  /** A tip down: `tipZ` is where the point starts. */
+  const top = (tipZ: number, x = 0): M => ({ positions: [x, 0, tipZ, x + 3, 3, tipZ + 12, x - 3, 3, tipZ + 12, x, -3, tipZ + 12], indices: [0, 2, 1, 0, 3, 2, 0, 1, 3, 1, 2, 3] });
+  const both = (a: M, b: M): M => ({ positions: [...a.positions, ...b.positions], indices: [...a.indices, ...b.indices.map((i) => i + a.positions.length / 3)] });
+  it('is needed where skin hangs, or a tip starts in the air', () => {
+    expect([nothingHangs(block(4, 4, 8), R.hangDeg), nothingHangs(top(0), R.hangDeg)]).toEqual([true, true]);
+    const shelf = block(20, 4, 2); shelf.positions = shelf.positions.map((v, i) => (i % 3 === 2 ? v + 8 : v));
+    expect(nothingHangs(both(block(4, 4, 8), shelf), R.hangDeg)).toBe(false);
+    expect(nothingHangs(both(block(4, 4, 8), top(5, 12)), R.hangDeg)).toBe(false);
+  });
+  it('does not take a dent in the top for a tip', () => {
+    const b = block(4, 4, 8), dent: M = { positions: [...b.positions, 2, 2, 6], indices: [...b.indices.slice(0, 6), ...b.indices.slice(12), 4, 5, 8, 5, 6, 8, 6, 7, 8, 7, 4, 8] };
+    expect(nothingHangs(dent, R.hangDeg)).toBe(true);
+  });
+});
+
 describe('in the file', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [slotFor(basic, basic.colours[0]!)];
   const part = (name: string, m: M, more: Partial<FigurePart> = {}): FigurePart => ({ name, filament: 1, positions: m.positions, indices: m.indices, ...more });
@@ -77,6 +93,9 @@ describe('in the file', () => {
     expect(brimOf(settings(r)[0]).slice(0, 3)).toEqual(['no_brim', undefined, undefined]);
     expect(r.holds![0]!.has).toEqual({ brimMm: 0, foot: false });
     expect(settings(make([part('Pin', pin)], { own: { brim_type: 'no_brim' } }))[0]!.get('brim_width')).toBeUndefined();
+    // Nothing of it hangs, so no support takes the place of the brim.
+    expect(settings(make([part('Pin', pin)]))[0]!.get('enable_support')).toBe('0');
+    expect(settings(make([part('Body', body)]))[0]!.get('enable_support')).not.toBe('0');
     // One that was chosen by hand stays as wide as it was chosen.
     expect(brimOf(settings(make([part('Pin', pin, { own: { brim_type: 'outer_only', brim_width: '9' } })]))[0])).toEqual(['outer_only', '9', '0', '0']);
   });
@@ -84,6 +103,8 @@ describe('in the file', () => {
     const r = ring(6, 5, 2), bodyRing = part('Ring', r, { hidden: r.inside }), type = (...parts: FigurePart[]) => { const all = settings(make(parts, { byColour: true })); expect(all).toHaveLength(1); return all[0]!.get('brim_type'); };
     expect(type(bodyRing, part('Body', body))).toBe('inner_only');
     expect(type(bodyRing, part('Pin', pin))).toBe('outer_only');
+    // One without a brim by hand is an object by itself.
+    expect(settings(make([part('Pin', pin, { own: { brim_type: 'no_brim' } }), part('Knob', block(5, 5, 8))], { byColour: true })).map((s) => s.get('brim_type')).sort()).toEqual(['no_brim', 'outer_only']);
   });
   it('is a ring inside holes where only those are hidden', () => {
     const r = ring(6, 5, 2), made = make([part('Ring', r, { hidden: r.inside })]);

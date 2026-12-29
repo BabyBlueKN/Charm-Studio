@@ -1,5 +1,5 @@
 /**
- * Whether the brim touches a small part all the way round, measured in the first layer that the installed Bambu Studio makes, on six shapes made here: how much of the outer
+ * Whether the brim touches a small part all the way round, measured in the first layer that the installed Bambu Studio makes, on shapes made here: how much of the outer
  * wall has brim right against it, and the free gap. "before": the same file without what `smallBrim` (packages/bambu3mf/src/smallBrim.ts) put into it. It says nothing about
  * how a part holds, or how the brim comes off: that needs a print.
  *
@@ -26,6 +26,8 @@ const shapes: Record<string, () => Solid> = {
   cone: () => M.cylinder(12, 0.8, 5, 64),
   crescent: () => M.cylinder(3, 6, 6, 96).subtract(M.cylinder(5, 5, 5, 96).translate([2.6, 0, -1])),
   post: () => M.cube([4, 4, 40]),
+  /** Needs support, close to its foot. */
+  hook: () => M.cube([4, 4, 12]).add(M.cube([12, 4, 2]).translate([0, 0, 10])),
   eye: () => M.sphere(5, 96).scale([0.8, 1, 0.5]).trimByPlane([0, 0, 1], -1.6).translate([0, 0, 1.6]),
 };
 interface Line { ax: number; ay: number; bx: number; by: number; wide: number; kind: string }
@@ -53,8 +55,8 @@ function firstLayer(code: string): Line[] {
 }
 const farOf = (x: number, y: number, l: Line): number => { const dx = l.bx - l.ax, dy = l.by - l.ay, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((x - l.ax) * dx + (y - l.ay) * dy) / q)) : 0; return Math.hypot(x - l.ax - t * dx, y - l.ay - t * dy); };
 /** Every 0.1 mm along the outermost walls, or those of holes: how far the nearest line of brim is, edge to edge. Below 0 they overlap. */
-function gaps(lines: Line[], holes: boolean): number[] {
-  const brim = lines.filter((l) => /brim/i.test(l.kind)), loops: Line[][] = [];
+function gaps(lines: Line[], holes: boolean, to = /brim/i): number[] {
+  const brim = lines.filter((l) => to.test(l.kind)), loops: Line[][] = [];
   for (const l of lines.filter((q) => /outer wall|overhang wall/i.test(q.kind))) { const last = loops.at(-1), end = last?.at(-1); if (end && Math.hypot(end.bx - l.ax, end.by - l.ay) < 0.05) last!.push(l); else loops.push([l]); }
   const within = (x: number, y: number, loop: Line[]): boolean => loop.reduce((on, l) => (l.ay > y !== l.by > y && x < l.ax + ((y - l.ay) / (l.by - l.ay)) * (l.bx - l.ax) ? !on : on), false);
   return loops.filter((a) => holes === loops.some((b) => a !== b && within(a[0]!.ax, a[0]!.ay, b))).flatMap((loop) => loop.flatMap((l) => {
@@ -62,7 +64,7 @@ function gaps(lines: Line[], holes: boolean): number[] {
     return Array.from({ length: n }, (_, k) => { const x = l.ax + ((k + 0.5) / n) * (l.bx - l.ax), y = l.ay + ((k + 0.5) / n) * (l.by - l.ay); return brim.reduce((m, b) => Math.min(m, farOf(x, y, b) - (b.wide + l.wide) / 2), Infinity); });
   }));
 }
-const KEYS = ['brim_type', 'brim_width', 'brim_object_gap', 'elefant_foot_compensation'];
+const KEYS = ['brim_type', 'brim_width', 'brim_object_gap', 'elefant_foot_compensation', 'enable_support'];
 /** The same file with these settings of its object instead of its own. */
 function changed(bytes: Uint8Array, put: readonly [string, string][]): Uint8Array {
   const z = unzipSync(bytes), at = 'Metadata/model_settings.config', text = strFromU8(z[at]!).replace(new RegExp(`\\s*<metadata key="(${KEYS.join('|')})" value="[^"]*"/>`, 'g'), '');
@@ -78,7 +80,7 @@ function slice(name: string, bytes: Uint8Array): string {
   const z = unzipSync(readFileSync(sliced)), code = strFromU8(z['Metadata/plate_1.gcode']!), info = strFromU8(z['Metadata/slice_info.config']!), lines = firstLayer(code);
   const say = (list: number[]): string => { if (!list.length) return 'none'; const s = [...list].sort((a, b) => a - b), q = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : 'none'); return `${((100 * s.filter((v) => v <= 0.02).length) / s.length).toFixed(0)} % touches, free gap ${q(s[s.length >> 1]!)} (most ${q(s.at(-1)!)})`; };
   const g = [...info.matchAll(/used_g="([0-9.]+)"/g)].reduce((a, m) => a + Number(m[1]), 0), min = Number(/key="prediction" value="([0-9.]+)"/.exec(info)?.[1]) / 60;
-  return `outside ${say(gaps(lines, false))}; holes ${say(gaps(lines, true))}; ${g.toFixed(2)} g, ${min.toFixed(1)} min`;
+  return `outside ${say(gaps(lines, false))}; holes ${say(gaps(lines, true))}; ${lines.some((l) => /support/i.test(l.kind)) ? `support of the slicer there: ${say(gaps(lines, false, /support/i))}; ` : ''}${g.toFixed(2)} g, ${min.toFixed(1)} min`;
 }
 for (const on of arg('--on', 'N6 0.4,N6 0.2,N2S 0.4').split(',')) for (const [name, make] of Object.entries(shapes)) {
   if (only.length && !only.includes(name)) continue;
