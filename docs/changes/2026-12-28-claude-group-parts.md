@@ -8,6 +8,7 @@
 - **Split this part** by colour, by shape, along a drawn line or with a straight cut. Only what works on that part is offered, with the number of parts, and a colour that is too thin or too small to print by itself is named before the cut, and so are parts that come out narrow. No other part changes. Each is one step of Undo.
 - **After a cut** the same split is under "Go over the parts", and only what changed is cut again. "Join with" there makes two parts one.
 - **The plan is kept with the model**, with its groups, names, locks and corrections, and is there again when the model is opened. Models kept before open as they did; a plan that cannot be read is left out. Steps to undo are not kept. "More ways to split" works out more or fewer parts, colours and shapes again.
+- **A gap set by hand stays**, also where it is the same as the other gap of the fit test, and in the connector panel while the gaps of a test are in use. A plan with gaps for connectors printed on their side is there again when the model is opened.
 
 ## Test results
 

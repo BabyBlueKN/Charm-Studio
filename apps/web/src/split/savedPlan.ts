@@ -43,7 +43,8 @@ export function readPlan(raw: unknown, cuts: number): SavedPlan | undefined {
   const p = raw as Partial<SavedPlan> | null | undefined;
   if (!p || typeof p !== 'object' || p.at !== cuts || !text(p.part) || !Array.isArray(p.items) || !p.items.length || p.items.length > 1000 || !p.items.every((i) => item(i))) return undefined;
   if (new Set(p.items.map((i) => i.id)).size !== p.items.length || !number(p.most) || !number(p.smoothed) || typeof p.straight !== 'boolean') return undefined;
-  const size = p.plate, gaps = p.gaps === undefined || (!!p.gaps && typeof p.gaps === 'object' && Object.values(p.gaps).every((g) => number(g) && g >= 0 && g <= 2)), plug = p.plug === undefined || (!!p.plug && number(p.plug.share) && number(p.plug.deepMm));
+  const size = p.plate, row = (v: unknown, also?: (k: string, g: unknown) => boolean): boolean => !!v && typeof v === 'object' && Object.entries(v).every(([k, g]) => (number(g) && g >= 0 && g <= 2) || !!also?.(k, g)),
+    gaps = p.gaps === undefined || row(p.gaps, (k, g) => k === 'lying' && row(g)), plug = p.plug === undefined || (!!p.plug && number(p.plug.share) && number(p.plug.deepMm));
   if (!size || !number(size.widthMm) || !number(size.depthMm) || !number(size.heightMm) || !gaps || !plug) return undefined;
   return { at: p.at, part: p.part, items: p.items, straight: p.straight, smoothed: p.smoothed, most: p.most, plate: size, ...(number(p.smoothedMm) && { smoothedMm: p.smoothedMm }), ...(p.every === true && { every: true as const }), ...(p.byShape === true && { byShape: true as const }), ...(p.undoes === true && { undoes: true as const }), ...(p.gaps && { gaps: p.gaps }), ...(p.plug && { plug: p.plug }) };
 }

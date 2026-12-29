@@ -268,6 +268,8 @@ export interface PlanItem extends PlanItemData {
   on: boolean; connector: ConnectorChoice | 'seat' | 'pin' | 'taper';
   /** The numbers of its connector that were chosen. */
   tune?: Tune;
+  /** The gap among them was chosen for this part, and is not that of a fit test for the whole plan. Kept from 2026-12-29 on; before that it is told by the number. */
+  ownGap?: true;
   /** Its line was changed by hand: the dots it goes through now. */
   drawn?: { points: Vec3[]; groove: boolean };
   /** Of a shell that can have its seam in two places: which. Missing: in the groove. */
@@ -4003,10 +4005,12 @@ async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
 const asItem = (i: PlanItemData): PlanItem => ({ ...i, on: true, connector: 'auto', given: i.name, id: planId() });
 /** With the gap of the fit test that was asked for in this plan, as every row has it. */
 const gapped = (i: PlanItem, { gaps }: Pick<PlanState, 'gaps'>): PlanItem => { const s = get(); return gaps ? { ...i, tune: withGap(i.tune, planJoin(i, s.pegs.all), gaps, !!s.plan && plannedSide(i, downOf(s, s.plan.part).down)) } : i; };
+const gapOf = (tune: Tune | undefined, kind: JoinKind): number | undefined => (kind === 'taper' ? tune?.taper?.gapMm : tune?.gapMm);
 /** Whether its connector has numbers chosen for it alone, and not only the gap that all of the plan got. */
 function tunedAlone(i: PlanItem, gaps: FitGaps | undefined): boolean {
   if (!i.tune) return false;
-  const kind = planJoin(i, get().pegs.all), gapMm = kind === 'taper' ? i.tune.taper?.gapMm : i.tune.gapMm;
+  if (i.ownGap) return true;
+  const kind = planJoin(i, get().pegs.all), gapMm = gapOf(i.tune, kind);
   if (Object.keys(withGap(i.tune, kind, undefined, false)).length > 0) return true;
   // Printed lying or standing: which of the two it got goes by how it was laid then.
   return ![false, true].some((lying) => gapMm === (kind === 'none' || !gaps ? undefined : testedGap(gaps, kind, lying)));
@@ -4146,7 +4150,7 @@ function heldFast(of: readonly PlanItem[]): string | null {
   return locked ? `“${locked.name || 'A part'}” is locked. Unlock it first, under “Go over the parts”.` : flat ? `“${flat.name || 'A part'}” is a straight cut through the model, so it stays by itself.` : null;
 }
 /** A part made of others or of a piece of one: what was only true of that one goes. */
-function asPiece({ tune: _t, locked: _l, group: _g, own: _o, mine: _m, limited: _i, ...item }: PlanItem, name: string, object: string, suggested: PlanItemData['suggested'], plan: PlanState): PlanItem {
+function asPiece({ tune: _t, ownGap: _w, locked: _l, group: _g, own: _o, mine: _m, limited: _i, ...item }: PlanItem, name: string, object: string, suggested: PlanItemData['suggested'], plan: PlanState): PlanItem {
   return gapped({ ...asArea(item), id: planId(), name, given: name, connector: 'auto', object, suggested, mine: true, chosen: true, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 }, plan);
 }
 /** The chosen parts become one, with the name and the colour of the largest. With the body among them they are not cut off. */
@@ -4387,9 +4391,11 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const taken = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
   const rims = plan.items.filter((it) => it.locked && ((taken !== null && !it.band && !it.on && it.object === taken) || (without !== null && it.on && it.band?.round === without)));
   if (rims.length) return void set({ problem: `“${rims[0]!.name || 'A part'}” is locked and goes with this part. Unlock it first.` });
-  const all = get().pegs.all, next = { ...item, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
-  // Another connector gets the gap that was asked for that kind.
-  if (plan.gaps && (change.connector !== undefined || planJoin(next, all) !== planJoin(item, all))) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps, plannedSide(next, downOf(get(), plan.part).down));
+  const all = get().pegs.all, { ownGap: had, ...plain } = item, next: PlanItem = { ...plain, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
+  const was = planJoin(item, all), kind = planJoin(next, all), gapMm = gapOf(next.tune, kind), own = gapMm !== undefined && (had || (!!change.tune && gapMm !== gapOf(item.tune, was))) && (!!change.tune || kind === was || !plan.gaps);
+  if (own) next.ownGap = true;
+  // Another connector gets the gap that was asked for that kind, but not in place of one chosen for this part.
+  else if (plan.gaps && (change.connector !== undefined || kind !== was)) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps, plannedSide(next, downOf(get(), plan.part).down));
   set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? next : taken !== null && !it.band && it.object === taken ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
 }
@@ -4437,9 +4443,9 @@ function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefin
 export function setPlanGaps(gaps: FitGaps | null): void {
   const s = get(), { plan } = s;
   if (!plan || plan.edit || s.busy) return;
-  const { gaps: _, hadGaps: __, ...rest } = plan, down = downOf(s, plan.part).down;
+  const { gaps: _, hadGaps: __, ...rest } = plan, down = downOf(s, plan.part).down, open = ({ ownGap: _o, ...it }: PlanItem): PlanItem => it;
   // The parts that Undo, Undo this split and Ungroup bring back have it too.
-  const all = (it: PlanItem): PlanItem => (it.locked ? it : { ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined, plannedSide(it, down)), ...(it.group && { group: { ...it.group, was: it.group.was.map(all) } }) }), { back, forth, unsplit } = rest;
+  const all = (it: PlanItem): PlanItem => (it.locked ? it : { ...open(it), tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined, plannedSide(it, down)), ...(it.group && { group: { ...it.group, was: it.group.was.map(all) } }) }), { back, forth, unsplit } = rest;
   set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map(all), ...(back && { back: back.map((l) => l.map(all)) }), ...(forth && { forth: forth.map((l) => l.map(all)) }), ...(unsplit && { unsplit: { ...unsplit, before: unsplit.before.map(all) } }) } });
 }
 // Keep dimensions already chosen, but stop applying or marking a test selected for another setup.
@@ -4519,8 +4525,8 @@ const asNow = (items: PlanItem[], now: readonly PlanItem[]): PlanItem[] => {
   return items.map((i) => {
     const n = by.get(i.id);
     if (!n || (n.name === i.name && n.locked === i.locked && n.connector === i.connector && n.tune === i.tune && n.shellSeam === i.shellSeam)) return i;
-    const { locked: _, tune: _t, shellSeam: _s, ...rest } = i;
-    return { ...rest, name: n.name, connector: n.connector, ...(n.locked && { locked: true }), ...(n.tune && { tune: n.tune }), ...(n.shellSeam && { shellSeam: n.shellSeam }) };
+    const { locked: _, tune: _t, ownGap: _o, shellSeam: _s, ...rest } = i;
+    return { ...rest, name: n.name, connector: n.connector, ...(n.locked && { locked: true }), ...(n.tune && { tune: n.tune }), ...(n.ownGap && { ownGap: true as const }), ...(n.shellSeam && { shellSeam: n.shellSeam }) };
   });
 };
 /** The same skin for the same parts, whatever they are called. */
