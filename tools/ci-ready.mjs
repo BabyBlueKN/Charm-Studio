@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const FULL = 'Full run / ', CLOSING = `${FULL}All checks passed`, NEEDED = ['test', 'build', 'browser'];
 
-/** What the jobs of one run say: 'ok', 'failed' (with names), 'waiting' (with names) or 'short'. Every machine of every part must be there: "browser (3/8)" asks for all eight. */
+/** What the jobs of one run say: 'ok', 'failed' (with names), 'waiting' (with names) or 'short'. Every machine of every part must be there: "browser (3/13)" asks for all thirteen. */
 export function verdictOf(jobs) {
   const full = jobs.filter((j) => j.name.startsWith(FULL)), closing = full.find((j) => j.name === CLOSING);
   if (!full.some((j) => j.conclusion !== 'skipped')) return { is: 'short', names: [] };

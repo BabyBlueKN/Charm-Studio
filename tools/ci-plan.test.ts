@@ -159,7 +159,7 @@ describe('the workflow', () => {
       // A step that is left out for documents names them; nothing else may switch the work off.
       for (const step of steps.slice(2)) {
         const when = /^ {8}if: (.*)$/m.exec(step)?.[1];
-        if (/npm test -- \$\(|ci-lanes|"e2e\/model-split"|npm run build/.test(step)) expect(when).toBe("steps.kind.outputs.documents != 'true'");
+        if (/npm test -- \$\(|ci-browser|"e2e\/model-split"|npm run build/.test(step)) expect(when).toBe("steps.kind.outputs.documents != 'true'");
       }
       expect(text).not.toContain('continue-on-error');
     }
@@ -171,7 +171,7 @@ describe('the workflow', () => {
 describe('the answer before merging', () => {
   type Job = { name: string; conclusion: string | null };
   const jobs = (o: Record<string, string | null> = {}): Job[] => {
-    const names = [['test', 3], ['build', 2], ['browser', 8]].flatMap(([p, n]) => Array.from({ length: n as number }, (_, i) => `${p} (${i + 1}/${n})`));
+    const names = [['test', 3], ['build', 2], ['browser', 13]].flatMap(([p, n]) => Array.from({ length: n as number }, (_, i) => `${p} (${i + 1}/${n})`));
     return Object.entries({ ...Object.fromEntries(names.map((n) => [n, 'success'])), ...o }).map(([n, conclusion]) => ({ name: `Full run / ${n}`, conclusion }));
   };
   const of = (j: Job[]) => verdictOf(j) as { is: string; names: string[] };
@@ -182,10 +182,10 @@ describe('the answer before merging', () => {
     expect(of(jobs({ 'What changed': 'success', Documents: 'skipped' })).is).toBe('ok');
   });
   it('is no while a machine works, is missing, failed or was stopped', () => {
-    expect(of(jobs({ 'browser (3/8)': null }))).toEqual({ is: 'waiting', names: ['browser (3/8)'] });
+    expect(of(jobs({ 'browser (3/13)': null }))).toEqual({ is: 'waiting', names: ['browser (3/13)'] });
     expect(of(jobs().filter((j) => !j.name.includes('test (2/3)')))).toEqual({ is: 'waiting', names: ['test (2/3)'] });
     expect(of(jobs().filter((j) => !j.name.includes('build')))).toEqual({ is: 'waiting', names: ['build'] });
-    for (const c of ['failure', 'cancelled', 'timed_out']) expect(of(jobs({ 'browser (3/8)': c }))).toEqual({ is: 'failed', names: ['browser (3/8)'] });
+    for (const c of ['failure', 'cancelled', 'timed_out']) expect(of(jobs({ 'browser (3/13)': c }))).toEqual({ is: 'failed', names: ['browser (3/13)'] });
     expect(of(jobs({ 'All checks passed': 'failure' })).is).toBe('failed');
     expect(of(jobs({ 'test (1/3)': 'skipped' })).is).toBe('waiting');
   });
