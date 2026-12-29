@@ -2,6 +2,7 @@
 import { openInEditor } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 
@@ -133,7 +134,7 @@ test('every way in from the welcome screen opens its page, and it can be left', 
 
 test('3D Editor: the welcome card steps aside for a drag and leaves the 3D view in use', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   const card = page.getByTestId('welcome');
   await expect(card).toBeVisible();
   const data = await page.evaluateHandle(() => new DataTransfer());
@@ -170,7 +171,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     bad.push(...(await scan(page, 'help')));
     await page.keyboard.press('Escape');
     for (const tab of ['splitter', 'editor', 'sketch', 'cookie']) {
-      await page.getByTestId(`tab-${tab}`).click();
+      if (tab === 'splitter') await toSplit(page); else if (tab === 'editor') await toEdit(page); else await page.getByTestId(`tab-${tab}`).click();
       await expectBarsFit(page);
       bad.push(...(await scan(page, tab)));
     }

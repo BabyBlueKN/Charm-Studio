@@ -1,6 +1,7 @@
 /** Make a 3D model from pictures (W-74): from the start page to the open model, against a stand-in for the rented computer. Nothing is rented, nothing leaves this computer. SHOTS=<folder> saves pictures. */
 import { rmSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { toSplit } from './places';
 import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { asGenerated } from '../../../tools/fixtures/generated-model';
@@ -80,7 +81,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
     const answer = await route.fetch();
     return route.fulfill({ response: answer, json: { ...(await answer.json()), wishes: true } });
   });
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/generate-start.png` });
   await page.getByTestId('generate-open').first().click();
   await expect(page.getByTestId('generate-start')).toBeDisabled();
@@ -116,7 +117,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   // Another window of the app shows it, and offers nothing that would end it.
   const other = await page.context().newPage();
   await other.goto('/');
-  await other.getByTestId('tab-splitter').click();
+  await toSplit(other);
   await other.getByTestId('generate-open').first().click();
   await expect(other.getByTestId('generate-run')).toContainText('front view');
   await expect(other.getByTestId('generate-page')).toContainText('This goes on in another window of the app.');
@@ -129,7 +130,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
 
   // The page is closed and opened anew: the run is still there, and goes on where it was with another computer.
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-earlier').click();
   // An earlier computer that does not answer is named, and no other one is asked for until somebody has looked.
@@ -164,7 +165,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
 
 test('brings a model that is there already to the asked width', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-way-own-file').click();
   await page.getByTestId('generate-input-model').setInputFiles({ name: 'figure.glb', mimeType: 'model/gltf-binary', buffer: model });

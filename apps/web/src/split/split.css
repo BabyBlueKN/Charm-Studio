@@ -5,9 +5,11 @@
 .parts-canvas { display: block; touch-action: none; }
 .parts-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .parts-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.parts-line line { stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; }
-.parts-loop polygon { fill-rule: evenodd; fill: rgb(224 36 36 / 0.12); stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; }
-.parts-stroke polyline { fill: none; stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; stroke-linecap: round; }
+.parts-line line { stroke: var(--cut-line); stroke-width: 3; stroke-dasharray: 8 5; }
+.parts-loop polygon { fill-rule: evenodd; fill: color-mix(in srgb, var(--cut-line) 12%, transparent); stroke: var(--cut-line); stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; }
+.parts-stroke polyline { fill: none; stroke: var(--cut-line); stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; stroke-linecap: round; }
+/* Lighter there, to show on the dark ground: a dark edge keeps it apart from skin. */
+[data-theme='dark'] .parts-line { filter: drop-shadow(0 0 1px #10151f); }
 .model-lost { margin: 20vh auto 0; max-width: 360px; text-align: center; }
 .model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; gap: var(--sp-2); justify-items: center; pointer-events: none; }
 /* The quick preview says what it is, and how many parts of it are ready. */

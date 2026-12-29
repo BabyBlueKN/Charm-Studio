@@ -78,6 +78,8 @@
 
 /* Pictures of parts and pieces. The cookie colours are the same in both themes. */
 .part-picture { display: block; flex: none; }
+/* A thin edge, as a part may have the colour of the paper. */
+.tree-icon:not(.picture) > svg, .part-picture:not(.piece) { filter: drop-shadow(0.6px 0 0 var(--picture-edge)) drop-shadow(-0.6px 0 0 var(--picture-edge)) drop-shadow(0 0.6px 0 var(--picture-edge)) drop-shadow(0 -0.6px 0 var(--picture-edge)); }
 .pp-dough { fill: var(--cookie-dough); stroke: var(--cookie-line); }
 .pp-line { fill: var(--cookie-line); }
 .pp-piece { fill: currentColor; stroke: currentColor; stroke-linejoin: round; }

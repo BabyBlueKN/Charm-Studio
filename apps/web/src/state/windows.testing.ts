@@ -39,7 +39,8 @@ function kernelHere(): object {
       update(): void { /* nothing is drawn */ }
       whenIdle(): Promise<boolean> { return Promise.resolve(true); }
       exportMeshes(p: Project, only: string[] = p.rootIds): Promise<unknown[]> {
-        return Promise.resolve(only.map((id) => {
+        // As the real one: what is hidden is not made.
+        return Promise.resolve(only.filter((id) => p.nodes[id]!.visible).map((id) => {
           const boxes: number[][] = [], add = (at: number[], n: Project['nodes'][string]): void => {
             const here = n.transform.position.map((v, k) => v + at[k]!);
             if (n.kind === 'group') n.childIds.forEach((c) => add(here, p.nodes[c]!)); else boxes.push(here);

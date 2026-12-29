@@ -257,7 +257,7 @@ describe('check before printing: how it runs', () => {
     const g = checkParts(list.map((mesh) => ({ mesh, ways: [] })), [], sizes), said: string[] = [];
     let turns = 0;
     for (let r = g.next(); !r.done; r = g.next()) { turns++; if (said.at(-1) !== r.value.what) said.push(r.value.what); }
-    expect(said).toEqual(['thin', 'overlap', 'stuck']);
+    expect(said).toEqual(['thin', 'ragged', 'overlap', 'stuck']);
     expect(turns).toBeGreaterThan(20);
     list.forEach((m, i) => { expect(m.positions).toEqual(before[i]![0]); expect(m.indices).toEqual(before[i]![1]); });
   });

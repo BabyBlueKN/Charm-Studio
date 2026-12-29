@@ -27,7 +27,7 @@ function build(artwork: { detail: Region[]; silhouette: Region[] }) {
     return [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
   };
   const s = buildStampNode(stamp), c = buildCutterNode(cutter, nodes);
-  return { stamp: measure(s), cutter: measure(c), errors: [...s.issues, ...c.issues].filter((i) => i.severity === 'error'), stampSettings: stamp.settings, cutterSettings: cutter.settings, cookie: cookiePreviewRegions(stamp, cutter.settings.clearanceMm).outline };
+  return { stamp: measure(s), cutter: measure(c), errors: [...s.issues, ...c.issues].filter((i) => i.severity === 'error'), stampSettings: stamp.settings, cutterSettings: cutter.settings, cookie: cookiePreviewRegions(stamp, cutter.settings).outline };
 }
 
 describe('a drawn outline', () => {
