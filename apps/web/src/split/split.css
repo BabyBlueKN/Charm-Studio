@@ -334,7 +334,9 @@
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
 .strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 190px; overflow-y: auto; }
 .strays li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
-.strays .check i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.strays .stray-show { flex: 1; justify-content: flex-start; }
+.strays .stray-show i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.strays .stray-show svg { width: 14px; height: 14px; }
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }

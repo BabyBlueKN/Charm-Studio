@@ -25,7 +25,7 @@ A figure of 100 mm was printed whose flowers, 9 mm wide, had a square peg undern
 - **A joint between a small part and another** takes no peg and no pin by itself (peg layout 10). One chosen by hand is made, on the large part where nothing else is asked for, and the panel says that one this small often prints badly and that flat and glued is better. The same line shows for one that was chosen while the part was larger.
 - **The list says why:** "Flat back in a shallow seat, prints without support", "Glued on flat, no support under it", "points up, needs no support". When a connector chosen by hand keeps its part from lying flat, a line says that it then needs support.
 - **Behind the "?"** of a joint stands why, by size and weight: "12 mm wide, light: flat and glued."
-- **New splits only.** New cuts carry cleanup 26 and new peg layouts 10. Splits kept before are made again with their own numbers.
+- **New splits only.** New cuts carry cleanup 26 and new peg layouts 10 (25 and 9 are those of grouped parts). Splits kept before are made again with their own numbers.
 - **Not done:** how colours are divided is unchanged, so the middle of a flower is as deep as it was. A flat back that is only glued has nothing to line it up by.
 - The numbers are NOT TESTED in print.
 

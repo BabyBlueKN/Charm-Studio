@@ -38,9 +38,10 @@ import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, looseIn
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, lyingFitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece, letGoPiece, type LetGoSample } from '@charm-studio/mesh';
 import { KeptDesk, type Spared } from './keptDesk';
+import { evenDesk } from './evenDesk';
 import { sculptDesk } from './sculptDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
-import { type FoldSizes, type RebuildSizes, fill, fillFind, staying, onShape, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, placesOf, putOn, sharesOf, type Coated } from './paintWork';
@@ -447,13 +448,13 @@ async function skinFound(key: string, ask: PaintAsk, hand: HandNow): Promise<Uin
   if (ask.tool === 'area') { const p = await paletteNow(ask.most); return p && areaAt((await partPaint.over(ask.clean))(key, mesh), p, coated(key, hand)?.of ?? null, at); }
   const { mostMm2 } = splitterDefaults.heal, bare = (on: Uint8Array): Uint8Array => on.map((v, t) => (v && mesh.source[t] !== -1 ? 1 : 0));
   if (ask.tool === 'stripe') {
-    const m = fitted(mesh, { ...mark, fill: ask.leastMm }, (l, fine) => platesFor(mesh, l, ask.sizes, fine), ask.sizes.fill, splitterDefaults.thinShapes), plates = platesFor(mesh, m.fill!, ask.sizes, m.fine), its = finer(ask.sizes.fill, m.fine), on = plateAt(mesh, plates, at, its).on;
+    const m = fitted(mesh, { ...mark, fill: ask.leastMm }, (l, fine, raised) => platesFor(mesh, l, ask.sizes, fine, raised), ask.sizes.fill, splitterDefaults.thinShapes), plates = platesFor(mesh, m.fill!, ask.sizes, m.fine, !!m.raised), its = sizesFor(ask.sizes.fill, m), on = plateAt(mesh, plates, at, its).on;
     // The others of its ring that have the same turn, whatever they are painted: their colours do not count here.
     if (ask.turns) { const shape = touchedFrom.get(mesh) ?? mesh; for (const s of stripesFrom(shape, plates, nearestTo(shape, spot!), () => 0.5, its.stripes)) if (s.first && s.triangle >= 0) { const t = shape === mesh ? s.triangle : nearestTo(mesh, centreOf(shape, s.triangle)); plateAt(mesh, plates, t, its).on.forEach((v, i) => { if (v) on[i] = 1; }); } }
     return bare(on);
   }
-  const inside = ask.stays && staying(mesh, mark, ask.stays.leastMm, (l, fine) => platesFor(mesh, l, ask.sizes, fine), ask.sizes.fill, splitterDefaults.thinShapes, mostMm2);
-  if (inside) return bare(strokeInside(mesh, inside, platesFor(mesh, inside.fill!, ask.sizes, inside.fine), finer(ask.sizes.fill, inside.fine), mostMm2));
+  const inside = ask.stays && staying(mesh, mark, ask.stays.leastMm, (l, fine, raised) => platesFor(mesh, l, ask.sizes, fine, raised), ask.sizes.fill, splitterDefaults.thinShapes, mostMm2);
+  if (inside) return bare(strokeInside(mesh, inside, platesFor(mesh, inside.fill!, ask.sizes, inside.fine, !!inside.raised), sizesFor(ask.sizes.fill, inside), mostMm2));
   const on = under(mesh, neighboursOf(mesh.indices, mesh.positions.length / 3), mark, 0);
   // A brush narrower than a triangle still paints the one it is on.
   if (!on.some(Boolean)) on[at] = 1;
@@ -518,25 +519,30 @@ function touchTree(mesh: Mesh): TriTree {
   return tree;
 }
 /** The grooves of the model, and the areas between them for each depth that was asked for: worked out once, on the shape as it was before any colour was changed. */
-const grooves = new WeakMap<Mesh, Map<number, { all: Grooves; by: Map<number, Plates> }>>();
-function platesFor(mesh: Mesh, leastMm: number, sizes: TouchSizes, fine = 1): Plates {
+const grooves = new WeakMap<Mesh, Map<number, { all: Grooves; by: Map<number, Plates>; raised: Map<number, Plates> }>>();
+function platesFor(mesh: Mesh, leastMm: number, sizes: TouchSizes, fine = 1, raised = false): Plates {
   const from = touchedFrom.get(mesh) ?? mesh;
   let each = grooves.get(from);
   if (!each) grooves.set(from, (each = new Map()));
   let known = each.get(fine);
-  if (!known) each.set(fine, (known = { all: groovesOf(from, finer(sizes.fill, fine)), by: new Map() }));
-  let plates = known.by.get(leastMm);
-  if (!plates) known.by.set(leastMm, (plates = platesOf(known.all, leastMm, sizes.fill)));
+  if (!known) each.set(fine, (known = { all: groovesOf(from, finer(sizes.fill, fine)), by: new Map(), raised: new Map() }));
+  const by = raised ? known.raised : known.by;
+  let plates = by.get(leastMm);
+  if (!plates) by.set(leastMm, (plates = raised ? shapesOf(known.all, leastMm) : platesOf(known.all, leastMm, sizes.fill)));
   return plates;
 }
 /** A mark as it is made and kept: on a shape too thin for the usual grooves, or on a bit that is no patch of its own, it goes by that shape (within.ts). */
 function fitMark(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, stays: boolean): HealMark {
-  const { heal: { mostMm2 }, fill: { depthsMm, usual }, thinShapes: thin } = splitterDefaults, plates = (least: number, fine?: number): Plates => platesFor(mesh, least, sizes, fine), least = depthsMm[usual]!;
+  const { heal: { mostMm2 }, fill: { depthsMm, usual }, thinShapes: thin } = splitterDefaults, plates = (least: number, fine?: number, raised?: boolean): Plates => platesFor(mesh, least, sizes, fine, raised), least = depthsMm[usual]!;
   if (m.fill !== undefined) return fitted(mesh, m, plates, sizes.fill, thin);
   if (m.radiusMm !== undefined) return (stays && staying(mesh, m, least, plates, sizes.fill, thin, mostMm2)) || m;
   const r = healFind(mesh, paint, m, sizes);
-  return (!r.ok && r.why === 'large' && onShape(mesh, paint, m, least, plates, sizes.fill, thin, mostMm2)) || m;
+  return (r.ok ? inPattern(mesh, paint, m, r, least, plates, sizes.fill, thin) : r.why === 'large' && onShape(mesh, paint, m, least, plates, sizes.fill, thin, mostMm2)) || m;
 }
+/** A place whose colour looks wrong, as the page has it. */
+export interface StrayPlace { id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark }
+/** Those found last: their triangles with the ones beside them, and what each of them showed. */
+let named: { places: Vec3[]; source: number[] }[] = [];
 /** Protected places of the model that is open. */
 const keptDesk = new KeptDesk(() => placed);
 const KEPT_WOULD_CHANGE = 'This would change the places you protected, so nothing was changed. Clear them first.';
@@ -550,7 +556,7 @@ function besideKept(mesh: Mesh, triangles: readonly number[], guard: Protection)
 }
 /** One mark on a model. */
 function touchUp(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, kept?: Protection | null): { mesh: Mesh; why?: HealWhy } {
-  const its = finer(sizes.fill, m.fine), r = m.fill === undefined ? heal(mesh, paint, m, sizes) : m.radiusMm !== undefined ? brushWithin(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines, sizes.picture.stepMm, sizes.mostMm2) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine), its, sizes.lines);
+  const its = sizesFor(sizes.fill, m), r = m.only ? paintOnly(mesh, m) : m.fill === undefined ? heal(mesh, paint, m, sizes) : m.radiusMm !== undefined ? brushWithin(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine, !!m.raised), its, sizes.lines, sizes.picture.stepMm, sizes.mostMm2) : m.turns !== undefined ? fillTurns(mesh, paint, m, platesFor(mesh, m.fill, sizes), touchedFrom.get(mesh) ?? mesh, sizes.fill, sizes.lines) : fill(mesh, paint, m, platesFor(mesh, m.fill, sizes, m.fine, !!m.raised), its, sizes.lines);
   if (!r.ok) return { mesh, why: r.why };
   const made = (kept ? kept.coloursBack(r.mesh as Mesh) : r.mesh) as Mesh;
   if (kept && samePaint(mesh, made)) return { mesh, why: 'kept' };
@@ -1623,14 +1629,32 @@ const api = {
     }
     return lines.length ? { lines, ...(radiusMm !== null && { radiusMm, eye: eye.map((v) => Math.round(1000 * v) / 1000) as Vec3 }), ...(to !== null && { to }) } : null;
   },
-  /** Patches that look out of place (packages/mesh/src/strays.ts), with what a click on each would take; only those a click can heal. */
-  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes): Promise<{ at: Vec3; way: Vec3; hex: string; mm2: number; shape: HealFound['shape'] }[]> {
+  /**
+   * Places whose colour looks wrong (packages/mesh/src/faults.ts and strays.ts), worst first, each with the mark that puts it right: just the triangles
+   * that are shown, in the colour that is shown.
+   */
+  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes, faults: FaultSizes): Promise<StrayPlace[]> {
     const mesh = part(key), paint = await paintToTouch(sizes), tree = touchTree(mesh);
+    named = [];
     if (!paint) return [];
-    return strayPatches(mesh, paint, by).flatMap(({ at, way, rgb, mm2 }) => {
-      const r = healFind(mesh, paint, { lines: [[at]] }, sizes);
-      return r.ok ? [{ at, way: seenFrom(tree, at, way), mm2, shape: r.shape, hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}` }] : [];
-    });
+    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), hex = (rgb: Vec3): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, found = findFaults(mesh, paint, faults, splitterDefaults.fill.depthsMm[splitterDefaults.fill.usual]!), taken = new Set(found.flatMap((f) => f.triangles)), out: StrayPlace[] = [];
+    const add = (f: Omit<Fault, 'kind' | 'weight' | 'areaMm2'>): void => {
+      const on = new Uint8Array(mesh.source.length), round = new Set(f.triangles);
+      for (const t of f.triangles) on[t] = 1;
+      // What it was judged by: itself and the skin right beside it.
+      for (const t of f.triangles) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0) round.add(o); }
+      const all = [...round];
+      named.push({ places: all.map((t) => middleAt(mesh, t)), source: all.map((t) => mesh.source[t]!) });
+      out.push({ id: named.length - 1, at: f.at, way: f.way, hex: hex(f.rgb), to: hex(f.to), mm2: f.mm2, shape: choiceShape(mesh, near, on), mark: faultMark(mesh, f) });
+    };
+    found.forEach(add);
+    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: seenFrom(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles) });
+    return out;
+  },
+  /** Which of these places are still as they were found: none that a click, a brush or another Fix has changed since, or the skin right beside it. */
+  touchStill: (key: string, ids: number[]): number[] => {
+    const mesh = part(key);
+    return ids.filter((id) => { const f = named[id]; return !!f && trianglesAt(mesh, f.places).every((t, i) => t >= 0 && mesh.source[t] === f.source[i]); });
   },
   /** Gets ready to fill areas between grooves this deep: some seconds the first time. */
   touchGrooves: (key: string, leastMm: number, sizes: TouchSizes): void => void platesFor(part(key), leastMm, sizes),
@@ -1643,7 +1667,7 @@ const api = {
   async touchFind(key: string, mark: HealMark, sizes: TouchSizes): Promise<HealFound['shape'] | null> {
     const mesh = part(key), paint = await paintToTouch(sizes);
     if (!paint) return null;
-    const m = fitMark(mesh, paint, mark, sizes, false), r = m.fill !== undefined ? fillFind(mesh, m, platesFor(mesh, m.fill, sizes, m.fine), finer(sizes.fill, m.fine)) : healFind(mesh, paint, m, sizes);
+    const m = fitMark(mesh, paint, mark, sizes, false), r = m.fill !== undefined ? fillFind(mesh, m, platesFor(mesh, m.fill, sizes, m.fine, !!m.raised), sizesFor(sizes.fill, m)) : healFind(mesh, paint, m, sizes);
     return r?.ok ? r.shape : null;
   },
   /**
@@ -2044,6 +2068,12 @@ const api = {
 
   /** Brushes on the shape. */
   ...sculptDesk({
+    part, paint: () => paintToTouch(touchSizes()), picture: (mesh, key) => partPicture(mesh, placed!, look, lookPlaces(key)), buffers: buffersOf, kept: keptDesk,
+    keep: (key, mesh, was) => { if (fixed.has(part(key))) fixed.add(mesh); setBrushed(key, mesh, was); parts.set(`${key}.1`, mesh); return dataOf(`${key}.1`); },
+    sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },
+  }),
+  /** Wide surfaces made even. */
+  ...evenDesk({
     part, paint: () => paintToTouch(touchSizes()), picture: (mesh, key) => partPicture(mesh, placed!, look, lookPlaces(key)), buffers: buffersOf, kept: keptDesk,
     keep: (key, mesh, was) => { if (fixed.has(part(key))) fixed.add(mesh); setBrushed(key, mesh, was); parts.set(`${key}.1`, mesh); return dataOf(`${key}.1`); },
     sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },

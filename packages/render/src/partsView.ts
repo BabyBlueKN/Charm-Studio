@@ -13,6 +13,7 @@ import { GLOW, GROUND, themeName } from './themeColours';
 import type { CameraView } from './viewport';
 import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
 import { flatColours, flatShape, type PrintedPaint } from './printedLook';
+import { goesOn, sendGoes, type Goes } from './goes';
 import { linear, reached, roomFor } from './skinRoom';
 import { SizeBox, type SizeShown } from './sizeBox';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
@@ -27,6 +28,8 @@ export interface PartShape {
   cut: { positions: Float32Array; indices: Uint32Array };
   /** While it is brushed there may be room for more: so many points and triangles of it are in use. */
   used?: { points: number; triangles: number };
+  /** Its points go a share of this way (`setShare`). */
+  goes?: Goes;
 }
 /** What changed on the skin of a part that is brushed. `at`: which points, in order, and what is known of each of them. */
 export interface SkinMoved {
@@ -303,6 +306,13 @@ export class PartsView implements TurnedView {
       this.shown.set(item.id, s);
     }
     this.restyle();
+  }
+
+  /** So much of its way a shape goes (`PartShape.goes`): one number for the graphics card, however large the model is. */
+  setShare(shape: PartShape, share: number): void {
+    if (!shape.goes) return;
+    shape.goes.share.value = share;
+    this.draw();
   }
 
   /**
@@ -1074,10 +1084,12 @@ export class PartsView implements TurnedView {
     if (shape.colours) g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true));
     if (shape.uv) g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2));
     g.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+    if (shape.goes) sendGoes(g, shape.goes);
     if (shape.used) g.setDrawRange(0, 3 * shape.used.triangles);
     const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: (shape.used?.triangles ?? shape.indices.length / 3) < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
+      goesOn(shader, shape.goes);
       shader.uniforms['cutPlane'] = this.plane;
       shader.uniforms['cutOn'] = (skin.userData['cutOn'] ??= { value: 0 }) as { value: number };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOwn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = position;');
@@ -1911,7 +1923,10 @@ const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
 
 /** What is protected (the numbers in `kept`) is drawn in stripes over its own colour. */
 function stripeKept(m: THREE.Material): void {
-  m.onBeforeCompile = (s) => {
+  // With what the skin does already: it may go a part of its way.
+  const before = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kept;\nvarying float vKept;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKept = kept;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKept;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vKept > 0.5) diffuseColor.rgb = mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) < 5.0 ? vec3(0.02, 0.09, 0.35) : mix(diffuseColor.rgb, vec3(1.0), 0.45);');
   };
