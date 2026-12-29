@@ -78,8 +78,8 @@ Why both walls and filling: `tools/bambu/solid-round-check.ts` slices a block at
 
 | Way | Ring round the hole, weakest layer | Just under the hole, weakest layer | Time and plastic |
 | --- | --- | --- | --- |
-| Nothing | about half filled | not solid | 21 min 39 s, 8.07 g |
-| Filling of 100 % alone | 80 % (M3), 86 % (M4) | | 25 min 5 s, 9.14 g |
+| Nothing | on average 59 % (M3), 40 % (M4) | not noted | 21 min 39 s, 8.07 g |
+| Filling of 100 % alone | 80 % (M3), 86 % (M4) | not noted | 25 min 5 s, 9.14 g |
 | Six walls alone | 100 % | 83 % (M3), 73 % (M4) | 25 min 32 s, 9.73 g |
 | **Both** | **100 %** | **100 %** | 25 min 34 s, 9.74 g |
 
