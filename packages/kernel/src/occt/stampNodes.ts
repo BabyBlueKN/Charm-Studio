@@ -312,6 +312,8 @@ export interface CookiePreviewRegions {
   top: Region[];
   /** Parts of the cookie so narrow that the dough may tear (advice). */
   thin: Region[];
+  /** Open space of the cookie behind a neck with no room for a wall (mm²): it is not cut out. Absent when there is none. */
+  behindMm2?: number;
 }
 
 /** `withCutter`: also the outer contours of the cutter, which take longer. */
@@ -326,6 +328,7 @@ export function cookiePreviewRegions(stamp: StampNode, settings: CutterSettings,
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
   const preview: CookiePreviewRegions = { outline, top, thin: thinDough(outline) };
   if (plan.edge) preview.cutter = { edge: unmirror(plan.edge), lip: unmirror(plan.lip) };
+  if (plan.behindMm2 > 0) preview.behindMm2 = plan.behindMm2;
   return preview;
 }
 

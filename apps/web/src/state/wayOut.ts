@@ -1,9 +1,10 @@
 /**
  * A part cannot be made: a small change with which it can. Each is tried on a copy of the cookie, the
- * smallest first, and only one that works is offered. Nothing of the standard changes, only the picture.
+ * smallest first, and only one that works is offered. The same for a cookie whose open space is not cut out:
+ * only a larger one can give its neck room for a wall. Nothing of the standard changes, only the picture.
  */
 import { designArtwork, offset, union, type Region } from '@charm-studio/contours';
-import { wayOutTrials } from '@charm-studio/defaults';
+import { closedSpaceAdvice, wayOutTrials } from '@charm-studio/defaults';
 import { commands, designFromOutlines, DocumentStore, isEffectivelyLocked, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { fonts } from '../text/fonts';
 import { docStore, kernel, toast } from './app';
@@ -12,6 +13,7 @@ import { designChecks } from './artworkSources';
 import { designBounds, resizeDesign } from './design';
 import { scaleSettings, scaleText } from './setScale';
 import { didNotWork } from './wording';
+import type { WayOutGoal } from '../ui/partNotices';
 
 export type WayOutKind = 'thicker' | 'smoother' | 'larger';
 export interface WayOut { kind: WayOutKind; label: string; apply: () => void }
@@ -35,9 +37,9 @@ const put = (id: NodeId, design: CookieDesign, label: string): Change => {
 };
 
 /** The changes worth trying on this stamp, one after the other. */
-async function* changes(n: StampNode): AsyncGenerator<{ kind: WayOutKind; label: string; change: Change }> {
+async function* changes(n: StampNode, goal: WayOutGoal): AsyncGenerator<{ kind: WayOutKind; label: string; change: Change }> {
   const words = n.artwork.text && !n.artwork.design ? n.artwork.text : null;
-  if (!words) {
+  if (!words && goal === 'made') {
     const design = designOf(n);
     delete design.sizing;
     if ((await designChecks().thinPieces(design)).length) {
@@ -65,16 +67,24 @@ async function* changes(n: StampNode): AsyncGenerator<{ kind: WayOutKind; label:
   }
 }
 
-/** The first small change with which the stamp and its cutter can be made; null when none of them helps. */
-export async function findWayOut(stampId: NodeId, live: () => boolean): Promise<WayOut | null> {
+/** The first small change with which the stamp and its cutter can be made, and for `opens` the open space is cut out too; null when none of them helps. */
+export async function findWayOut(stampId: NodeId, live: () => boolean, goal: WayOutGoal = 'made'): Promise<WayOut | null> {
   const p = docStore.project, n = p.nodes[stampId];
   if (n?.kind !== 'stamp') return null;
   const ids = [stampId, ...setPartsOf(p, stampId).cutterIds];
   if (ids.some((id) => isEffectivelyLocked(p, id)) || n.artwork.design?.entities.some((e) => e.locked)) return null;
-  const works = (store: DocumentStore) => kernel.canMake(Object.fromEntries(ids.map((id) => [id, store.project.nodes[id]!])));
+  const works = async (store: DocumentStore) => {
+    const nodes = store.project.nodes;
+    // The flat outline is quick, and answers first whether the space opens.
+    if (goal === 'opens') for (const id of ids) {
+      const c = nodes[id]!;
+      if (c.kind === 'cutter' && ((await kernel.cookiePreview(nodes[stampId] as StampNode, c.settings)).behindMm2 ?? 0) >= closedSpaceAdvice.sayMm2) return false;
+    }
+    return kernel.canMake(Object.fromEntries(ids.map((id) => [id, nodes[id]!])));
+  };
   // When the engine makes it now, the reason lies elsewhere and no change of the picture can be judged.
   if (await works(new DocumentStore(p))) return null;
-  for await (const { kind, label, change } of changes(n)) {
+  for await (const { kind, label, change } of changes(n, goal)) {
     if (!live()) return null;
     const trial = new DocumentStore(p);
     try { change(trial); } catch { continue; }

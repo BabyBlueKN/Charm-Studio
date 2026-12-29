@@ -6,8 +6,10 @@ import { commands, createProject, defaultTextSpec, type SceneNode, type StampNod
 /** The engine of these tests: a cookie can be made when `makes` says so. */
 let makes: (s: StampNode) => boolean = () => true;
 const tried: StampNode[] = [];
+let closedMm2: (s: StampNode) => number = () => 0;
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class {
   update() {}
+  cookiePreview(s: StampNode) { return Promise.resolve({ outline: [], top: [], thin: [], behindMm2: closedMm2(s) }); }
   canMake(nodes: Record<string, SceneNode>) { const s = Object.values(nodes).find((n) => n.kind === 'stamp') as StampNode; tried.push(s); return Promise.resolve(makes(s)); }
 } }));
 vi.mock('./artworkSources', async () => {
@@ -56,6 +58,18 @@ it('thin lines are made thicker first', async () => {
   expect(way.label).toBe('Make the thin lines thicker');
   way.apply();
   expect(area(stamp().artwork.detail)).toBeGreaterThan(5);
+});
+
+it('open space that is not cut out: the smallest larger cookie that opens it and can be made, nothing else', async () => {
+  const id = add([rect(-8, -0.1, 8, 0.1)]);
+  makes = (s) => longest(s) > 45;
+  closedMm2 = (s) => (longest(s) > 43 ? 0 : 450);
+  const way = (await findWayOut(id, () => true, 'opens'))!;
+  expect(way.label).toBe('Make the cookie 20% larger');
+  way.apply();
+  expect(longest(stamp())).toBeCloseTo(48, 6);
+  closedMm2 = () => 450;
+  expect(await findWayOut(id, () => true, 'opens')).toBeNull();
 });
 
 it('words stay words: their letters get larger', async () => {

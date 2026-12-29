@@ -32,9 +32,15 @@ describe('plain notices', () => {
   it('a lock that does not fit keeps its own sentence and can be turned off; a way out is looked for only when a part cannot be made', () => {
     const lock = plainNotice({ severity: 'error', code: 'lock-fit', message: 'The stamp is too small for the lock.' });
     expect(lock).toEqual({ severity: 'error', text: 'The stamp is too small for the lock.', fix: 'no-lock' });
-    expect([lock, ...partNotices({ error: 'boom' })].map(mayHaveWayOut)).toEqual([true, true]);
-    expect(mayHaveWayOut(plainNotice({ severity: 'warning', code: 'recess-no-room', message: 'x' }))).toBe(false);
-    expect(mayHaveWayOut(plainNotice({ severity: 'error', code: 'design-empty', message: 'x' }))).toBe(false);
+    expect([lock, ...partNotices({ error: 'boom' })].map(mayHaveWayOut)).toEqual(['made', 'made']);
+    expect(mayHaveWayOut(plainNotice({ severity: 'warning', code: 'recess-no-room', message: 'x' }))).toBeNull();
+    expect(mayHaveWayOut(plainNotice({ severity: 'error', code: 'design-empty', message: 'x' }))).toBeNull();
+  });
+
+  it('a large open space that is not cut out: a larger cookie is looked for; a small one is only told', () => {
+    const n = (severity: 'info' | 'warning') => plainNotice({ severity, code: 'cutter-space-closed', message: 'x' });
+    expect(n('warning').text).toContain('The open space behind it is not cut out');
+    expect([mayHaveWayOut(n('warning')), mayHaveWayOut(n('info'))]).toEqual(['opens', null]);
   });
 
   it('reports a failed part that has no notes of its own', () => {

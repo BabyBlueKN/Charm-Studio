@@ -69,11 +69,11 @@ export function Issues({ result, stamp = null, only, short = false }: { result: 
   return (
     <div className="notices" data-testid={only === 'notes' ? 'part-notes' : 'part-issues'}>
       {list.map((n, k) => {
-        const label = n.fix && fixLabel(n.fix, stamp), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
+        const goal = mayHaveWayOut(n), label = n.fix && fixLabel(n.fix, stamp), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
         return (
           <div key={`${k}:${n.text}`} className={`notice issue issue-${n.severity}`}>
             <p>{first ?? said}{first && <> <HelpMark name="What does this note mean?">{helpLines(said.slice(first.length).trim(), n.detail && L.text(n.detail))}</HelpMark></>}</p>
-            {stamp && mayHaveWayOut(n) && <WayOutButton stamp={stamp} />}
+            {stamp && goal && <WayOutButton stamp={stamp} goal={goal} />}
             {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp)}>{label}</button>}
             {n.detail && !first && <details><summary>Details</summary><p>{L.text(n.detail)}</p></details>}
           </div>
