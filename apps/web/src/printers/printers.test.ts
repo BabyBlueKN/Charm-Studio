@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadLists } from '@charm-studio/bambu3mf/load';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { named, placeLists, placeRows, rollName, sameRoll, slotName } from './place';
-import { askPrinters, chooseWhich, minutesWords, printerOf, stateWords, stopAsking, usePrinters, type Printer } from './printers';
+import { LINK_HELP, askPrinters, chooseWhich, minutesWords, printerOf, stateWords, stopAsking, usePrinters, type Printer } from './printers';
 import { Reports, type Roll } from './status';
 
 const roll = (ams: number | null, slot: number, hex: string | null = null, line = '', type = hex ? 'PLA' : ''): Roll => ({ ams, slot, filled: !!type, type, line, code: '', hex, left: null });
@@ -95,6 +95,7 @@ describe('the page', () => {
     expect(stateWords(one())).toBe('Printing 43 %, 1 h 20 min left');
     expect(stateWords(one({ status: said({ gcode_state: 'IDLE' }).status }))).toBe('Ready');
     expect(stateWords({ link: 'code' })).toBe('Wrong access code');
+    expect(LINK_HELP.code).toContain('npm run printers:add');
     expect([0, 59, 60, 125].map(minutesWords)).toEqual(['0 min', '59 min', '1 h', '2 h 5 min']);
   });
   it('finds the printer of a model; of two only the one that was chosen, also when it does not answer', () => {
