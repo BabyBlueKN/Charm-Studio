@@ -131,7 +131,7 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
         </div>
       )}
       {rowsOf(ask, hand).map(row)}
-      <TestGap kind={kind} value={ask.kind === 'taper' ? ask.shape.gapMm : ask.kind === 'none' ? 0 : ask.gapMm} usual={gapMm} disabled={disabled} onChoose={(v) => keep(kind === 'taper' ? { taper: v === null ? less(hand.taper) : { ...hand.taper, gapMm: v } } : { gapMm: v ?? undefined })} />
+      <TestGap of={of} kind={kind} value={ask.kind === 'taper' ? ask.shape.gapMm : ask.kind === 'none' ? 0 : ask.gapMm} usual={gapMm} disabled={disabled} onChoose={(v) => keep(kind === 'taper' ? { taper: v === null ? less(hand.taper) : { ...hand.taper, gapMm: v } } : { gapMm: v ?? undefined })} />
       {fold(<>
       {slant.map(row)}
       {!!tilt && <p className="hint">The parts go together along the connector.</p>}
