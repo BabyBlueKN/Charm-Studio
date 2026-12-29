@@ -33,7 +33,7 @@ test('A new exact box in Edit', async ({ page }) => {
   await page.mouse.click(centre[0]!, centre[1]!);
   await expect(desk).toContainText('20 mm');
   await desk.getByText('Show thin places').click();
-  await expect(desk).toContainText('No samples below limit');
+  await expect(desk).toContainText('No thin places found');
   await page.keyboard.press('Escape');
   await expect(desk).toHaveCount(0);
 });
@@ -84,12 +84,12 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 768]) {
     await click(0);
     await expect(desk).toContainText('0.6 mm');
     await desk.getByText('Show thin places').click();
-    await expect(desk).toContainText('Thinnest sample');
+    await expect(desk).toContainText('Thinnest wall');
     await page.screenshot({ path: 'test-results/measure-wall-' + theme + '-' + width + '.png' });
     await desk.getByText('Look here').click();
     await desk.getByRole('spinbutton').fill('0.4');
     await desk.getByText('Show thin places').click();
-    await expect(desk).toContainText('No samples below limit');
+    await expect(desk).toContainText('No thin places found');
     await page.keyboard.press('Escape');
     await expect(desk).toHaveCount(0);
     expect(await snapshot()).toBe(before);

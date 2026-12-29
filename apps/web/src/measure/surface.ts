@@ -10,6 +10,10 @@ export interface Scan { min?: Reading; thin: Float32Array; missed: number }
 const vector = (p: Vec3) => new Vector3(...p);
 const spot = (p: Vector3, n: Vector3, kind: Spot['kind'] = 'Face'): Spot => ({ point: p.toArray(), normal: n.toArray(), kind });
 const epsilon = 0.00001;
+/** Two sides make a wall when they face each other, up to about 37 degrees off. At a slanted edge the line leaves through the side next to it: that is no wall. */
+const FACING = -0.8;
+/** A wall just as thick as the limit is not thinner, whatever is rounded, mm. */
+const SAME = 0.001;
 
 export function gap(a: Spot, b: Spot) {
   const d = vector(b.point).sub(vector(a.point)), n = vector(a.normal);
@@ -134,10 +138,10 @@ export class Surface {
     return result;
   }
 
-  /** First exit from the same part, along the inward normal. Never bridge an air gap. */
+  /** First exit from the same part, along the inward normal, and whether that is the side across. Never bridge an air gap. */
   exit(p: Vector3, n: Vector3) {
-    const hit = this.tree.raycastFirst(new Ray(p, n.clone().negate()), DoubleSide, epsilon);
-    return hit?.face && hit.face.normal.dot(n) < -epsilon ? hit : null;
+    const hit = this.tree.raycastFirst(new Ray(p, n.clone().negate()), DoubleSide, epsilon), turned = hit?.face ? hit.face.normal.dot(n) : 0;
+    return hit?.face && turned < -epsilon ? { point: hit.point, normal: hit.face.normal, distance: hit.distance, across: turned < FACING } : null;
   }
 
   scan(limit: number): Scan {
@@ -152,11 +156,12 @@ export class Surface {
       tri.getNormal(n);
       const hit = this.exit(p, n);
       if (!hit) { missed++; continue; }
+      if (!hit.across) continue;
       if (hit.distance < least) {
         least = hit.distance;
-        min = { id, a: spot(p, n), b: spot(hit.point, hit.face!.normal) };
+        min = { id, a: spot(p, n), b: spot(hit.point, hit.normal) };
       }
-      if (hit.distance < limit) {
+      if (hit.distance < limit - SAME) {
         tri.a.toArray(thin, count);
         tri.b.toArray(thin, count + 3);
         tri.c.toArray(thin, count + 6);

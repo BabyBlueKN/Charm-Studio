@@ -35,8 +35,8 @@ const api = {
     const n = hit.face.normal;
     if (!wall) return { id, a: part.snap(hit.point, n, tolerance) };
     const exit = part.exit(hit.point, n);
-    if (!exit?.face) return null;
-    return { id, a: { point: hit.point.toArray(), normal: n.toArray(), kind: 'Face' }, b: { point: exit.point.toArray(), normal: exit.face.normal.toArray(), kind: 'Face' } };
+    if (!exit?.across) return null;
+    return { id, a: { point: hit.point.toArray(), normal: n.toArray(), kind: 'Face' }, b: { point: exit.point.toArray(), normal: exit.normal.toArray(), kind: 'Face' } };
   },
   scan(limit: number) {
     const result: Scan = { thin: new Float32Array(), missed: 0 };

@@ -28,6 +28,24 @@ test('box, corner, true edge, face and perpendicular gap', () => {
   expect(gap(a, s.snap(new Vector3(1, 2, -1.5), n.negate(), 0.2))).toEqual([0, 0, -1.5]);
 });
 test('slanted wall', () => check(new Surface(shape(new BoxGeometry(12, 11, 0.63).rotateX(0.58).rotateY(0.9))), 0.63));
+test('slanted edges are not walls: a handle with sloped sides, and a stamp with sloped lines', () => {
+  // Turned round shapes, their outline in steps of 0.3 mm: at such an edge a line straight in comes out through the side next to it.
+  const turned = (outline: number[][]) => new Surface(shape(new LatheGeometry(outline.slice(1).flatMap(([x, y], i) => {
+    const [u, v] = outline[i]!, n = Math.ceil(Math.hypot(x! - u!, y! - v!) / 0.3);
+    return Array.from({ length: n }, (_, k) => new Vector2(u! + (k + 1) * (x! - u!) / n, v! + (k + 1) * (y! - v!) / n));
+  }), 96)));
+  const handle = turned([[0, 0], [16, 0], [18, 2], [9, 13], [11, 20], [9, 22], [0, 22]]).scan(0.8);
+  expect(handle.thin.length).toBe(0);
+  expect(new Vector3(...handle.min!.a.point).distanceTo(new Vector3(...handle.min!.b!.point))).toBeGreaterThan(3);
+  // A plate of 3 mm with a raised ring, 1.5 mm wide above and 3.5 mm at its foot.
+  const stamp = turned([[0, 0], [24, 0], [25, 1], [25, 2], [24, 3], [16.75, 3], [15.75, 5], [14.25, 5], [13.25, 3], [0, 3]]);
+  expect(stamp.scan(0.8).thin.length).toBe(0);
+  // One with a wall of 0.6 mm is still found.
+  const wall = turned([[0, 0], [24, 0], [25, 1], [25, 3], [16.4, 3], [16.3, 6], [15.7, 6], [15.6, 3], [0, 3]]);
+  expect(wall.scan(0.8).thin.length).toBeGreaterThan(0);
+  // As thick as the limit is not thinner.
+  expect(new Surface(shape(new BoxGeometry(12, 11, 0.8).rotateX(0.58))).scan(0.8).thin.length).toBe(0);
+});
 test('sphere shell', () => check(new Surface(shape(new SphereGeometry(10, 128, 64), new SphereGeometry(9.28, 128, 64))), 0.72));
 test('tube and bore centre', () => {
   const profile = [[8, -10], [8, 10], [6.75, 10], [6.75, -10], [8, -10]].map(([x, y]) => new Vector2(x, y));

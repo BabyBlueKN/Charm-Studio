@@ -8,17 +8,17 @@ import { smallGapDefaults } from '@charm-studio/defaults';
 import { kernel, onShownSide, useApp, viewportRef } from '../state/app';
 import { arrived } from '../state/sharedModel';
 import { useAppTab } from '../state/uiMode';
+import { shownStep, toStored, useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { gap, type Reading, type Spot, type Scan } from './surface';
 import type { Inspect } from './inspect.worker';
 import './measure.css';
 
-const mm = (v: number) => Number(v.toFixed(2)) + ' mm';
 const length = (r: Reading) => vec3.length(vec3.sub(r.b!.point, r.a.point));
 const close = () => useApp.setState({ tool: 'select', measure: { a: null, b: null } });
 
 export function MeasureTile({ edit, disabled }: { edit: () => void; disabled: boolean }) {
-  const place = useAppTab(), project = useApp(s => s.project), measuring = useApp(s => s.tool === 'measure');
+  const place = useAppTab(), { unit } = useLengths(), project = useApp(s => s.project), measuring = useApp(s => s.tool === 'measure');
   const [active, setActive] = useState(false);
   const open = active && measuring && place === 'editor';
   async function toggle() {
@@ -32,17 +32,16 @@ export function MeasureTile({ edit, disabled }: { edit: () => void; disabled: bo
   }, [measuring, place]);
   return <>
     <button className="tile measure-tile" type="button" data-testid="tile-measure" disabled={disabled} aria-pressed={open} onClick={() => void toggle()}><Ruler aria-hidden /><span>Measure</span></button>
-    {open && createPortal(<Panel key={project.id} />, document.body)}
+    {open && createPortal(<Panel key={`${project.id} ${unit}`} />, document.body)}
   </>;
 }
 
 function Panel() {
-  const project = useApp(s => s.project), side = useApp(s => s.side);
-  const [wall, setWall] = useState(false), [limit, setLimit] = useState(String(smallGapDefaults.wallMm));
+  const project = useApp(s => s.project), side = useApp(s => s.side), L = useLengths(), size = (v: number) => L.len(v, 2);
+  const [wall, setWall] = useState(false), [limit, setLimit] = useState({ text: L.num(smallGapDefaults.wallMm), mm: smallGapDefaults.wallMm as number });
   const [reading, setReading] = useState<Reading | null>(null), [map, setMap] = useState<Scan | null>(null);
   const [busy, setBusy] = useState('Getting ready…'), [error, setError] = useState('');
   const scan = useRef<(limit: number) => void>(() => { });
-  const value = Number(limit);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('.help-text')) {
@@ -85,10 +84,11 @@ function Panel() {
       if (!ready) setError('Add a visible solid or open a model first.');
     }
     void load().catch(fail);
-    async function exact(id: string, s: Spot): Promise<Spot> {
+    // Null: too near an edge to say exactly which side was meant.
+    async function exact(id: string, s: Spot): Promise<Spot | null> {
       if (project.nodes[id]?.kind === 'mesh' || s.kind === 'Centre') return s;
       const hit = await kernel.resolveFace({ nodes: project.nodes, rootIds: project.rootIds, id, point: s.point, normal: s.normal, describe: true });
-      if (!hit) throw Error();
+      if (!hit) return null;
       return { ...s, point: hit.point, normal: hit.normal, kind: s.kind === 'Face' && !hit.face?.planar ? 'Surface' : s.kind };
     }
     vp.onPick = async (hit, ev) => {
@@ -102,9 +102,11 @@ function Panel() {
         const r = await api.pick(hit?.id ?? null, caster.ray.origin.toArray(), caster.ray.direction.toArray(), hit ? vp.mmPerPixel(hit.point) * 8 : 0, wall);
         if (!alive) return;
         if (!r && !hit) return;
-        if (!r) { setError('No reading here. Try the middle of a side.'); return; }
-        const a = await exact(r.id, r.a), b = r.b && await exact(r.id, r.b);
+        if (!r) { setError(wall ? 'No wall straight across here. Click another place.' : 'Click closer to the middle of a side.'); return; }
+        // How thick a wall is, is said as about: there the place on the picture will do.
+        const a = await exact(r.id, r.a) ?? (wall ? r.a : null), b = r.b && (await exact(r.id, r.b) ?? r.b);
         if (!alive) return;
+        if (!a) { setError('Click closer to the middle of a side.'); return; }
         if (wall || !first) {
           first = wall ? undefined : a;
           setReading({ id: r.id, a, b });
@@ -124,7 +126,7 @@ function Panel() {
         const result = await api.scan(limit);
         if (!alive) return;
         setMap(result);
-        if (!result.min) setError('No opposite sides found. Try a closed solid.');
+        if (!result.min && result.missed) setError('No opposite sides found. Try a closed solid.');
         setBusy('');
       } catch { fail(); }
       finally { picking = false; }
@@ -138,8 +140,8 @@ function Panel() {
   }, [project, side, wall]);
 
   useEffect(() => {
-    viewportRef.current?.setMeasure(reading?.a.point ?? null, reading?.b?.point ?? null, mm);
-  }, [reading]);
+    viewportRef.current?.setMeasure(reading?.a.point ?? null, reading?.b?.point ?? null, v => L.len(v, 2));
+  }, [reading, L]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -155,7 +157,7 @@ function Panel() {
   }, [map]);
 
   function look(r: Reading) {
-    const size = Math.max(3, length(r) * 3), pad: Vec3 = [size, size, size];
+    const room = Math.max(3, length(r) * 3), pad: Vec3 = [room, room, room];
     viewportRef.current?.fit({ min: vec3.sub(r.a.point, pad), max: vec3.add(r.a.point, pad) }, r.a.normal);
     setReading(r);
   }
@@ -165,25 +167,25 @@ function Panel() {
   return <section className="measure-desk" aria-label="Measure" data-testid="measure-desk">
     <div><strong>Measure</strong>
       <HelpMark what="Measure">{helpLines('Click near a corner or edge to snap. Click the rim or side of a round hole or pin for its centre and diameter. Parallel flat sides give the gap straight across.',
-        'Wall thickness goes straight in from the surface. Red marks sides thinner than your limit. The check samples each triangle in the model and can miss small details. Curves and diameters are approximate. Use closed parts.',
-        `The starting limit of ${smallGapDefaults.wallMm} mm leaves room for two ${smallGapDefaults.wallMm / 2} mm lines. Adjust it for your printer and material.`, 'Press Esc to finish.')}</HelpMark>
+        'Wall thickness goes straight in from the surface. Red marks walls thinner than your limit: places where two sides face each other. A slanted edge is not one. The check samples each triangle in the model and can miss small details. Curves and diameters are approximate. Use closed parts.',
+        `The starting limit of ${L.len(smallGapDefaults.wallMm)} leaves room for two lines of ${L.len(smallGapDefaults.wallMm / 2)}. Adjust it for your printer and material.`, 'Press Esc to finish.')}</HelpMark>
       <button className="icon-btn" aria-label="End measuring" onClick={close}><X size={16} /></button>
     </div>
     <div className="segmented">{['Distance', 'Wall thickness'].map((label, i) => <button type="button" key={label} aria-pressed={wall === !!i} className={wall === !!i ? 'on' : ''} onClick={() => setWall(!!i)}>{label}</button>)}</div>
     <output aria-live="polite">
       {busy || error || (!reading ? wall ? 'Click a wall' : 'Click the first place' : !d ? reading.a.kind + ' · Click the next place' : null)}
       {reading && !busy && !error && <>
-        {diameter && <div>Diameter <b>≈ {mm(diameter)}</b></div>}
-        {d && <><div>{wall ? 'Wall' : 'Distance'} <b>{wall ? '≈ ' : ''}{mm(vec3.length(d))}</b></div>
-          {!wall && ['Across', 'Deep', 'Up'].map((label, i) => <div key={label}>{label}<span>{mm(Math.abs(d[i]!))}</span></div>)}</>}
+        {diameter && <div>Diameter <b>≈ {size(diameter)}</b></div>}
+        {d && <><div>{wall ? 'Wall' : 'Distance'} <b>{wall ? '≈ ' : ''}{size(vec3.length(d))}</b></div>
+          {!wall && ['Across', 'Deep', 'Up'].map((label, i) => <div key={label}>{label}<span>{size(Math.abs(d[i]!))}</span></div>)}</>}
       </>}
     </output>
     {wall && <>
-      <label>Thinner than <input id="wall-guide" type="number" min="0.01" step="0.01" value={limit} disabled={!!busy} onChange={e => { setLimit(e.target.value); setMap(null); }} /> mm</label>
-      <button className="btn primary" disabled={!!busy || !(value > 0 && Number.isFinite(value))} onClick={() => map ? setMap(null) : scan.current(value)}>{map ? 'Hide thin places' : 'Show thin places'}</button>
+      <label>Thinner than <input id="wall-guide" type="number" min="0" step={shownStep(0.01, L.unit)} value={limit.text} disabled={!!busy} onChange={e => { setLimit({ text: e.target.value, mm: toStored(Number(e.target.value), L.unit) }); setMap(null); }} /> {L.unit}</label>
+      <button className="btn primary" disabled={!!busy || !(limit.mm > 0 && Number.isFinite(limit.mm))} onClick={() => map ? setMap(null) : scan.current(limit.mm)}>{map ? 'Hide thin places' : 'Show thin places'}</button>
+      {map && !error && <div>{map.thin.length ? 'Red · Thinner than your limit' : 'No thin places found'}</div>}
       {min && <>
-        <div>{map.thin.length ? 'Red · Below limit' : 'No samples below limit'}</div>
-        <span>Thinnest sample · {project.nodes[min.id]?.name} · <b>{mm(length(min))}</b></span>
+        <span>Thinnest wall found · {project.nodes[min.id]?.name} · <b>≈ {size(length(min))}</b></span>
         <button className="btn" onClick={() => look(min)}>Look here</button>
       </>}
       {!!map?.missed && <span>Some sides couldn’t be checked.</span>}
