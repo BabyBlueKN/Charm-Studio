@@ -1,6 +1,19 @@
 # 3D generator (W-74)
 
-Status 2026-12-27: planned, nothing built. Owner's request of 2026-12-27. Starts after the 3D Splitter's accuracy work, because the generator hands its result to the same repair, colour and splitting tools.
+Status 2026-12-28: step a is built and tested against a stand-in for the rented computer; no real run has been made with it. Owner's request of 2026-12-27.
+
+## What step a is (2026-12-28)
+
+`apps/web/src/generate/`. `Generate` (in `GeneratePage.tsx`) is the whole page without a frame, for the category "Generate" of the one 3D workspace; until then it opens from "Make a 3D model from pictures" on the start pages.
+
+- **A service is one file** (`Service` in `types.ts`): what it needs, which sides it takes, who gets the pictures, what it usually costs, its licence, its steps, and how to wait for its computer, make the model and end what costs money. It is added to the list in `services.ts`. There are two: `ownComputer.ts` (our worker on RunPod) and `ownFile` (a model that is there already).
+- **A run** (`run.ts`) is a list of steps: carry out the wishes in the pictures, get the graphics computer, make the model, remove the computer, bring to one form. It is stored in the browser with its pictures after each step (the newest 20), so it can be stopped, closed and taken up again. A stop, a fault or the limit removes the computer first. Only when the computer does not answer it is kept, so that the same model can be fetched later.
+- **Nobody but the owner's assistant can start a computer.** The page gives a text to copy; Claude Code or Codex names the price, waits for the yes and connects the computer (`docs/research/IMAGE_TO_3D.md`). The app's server on the PC (`generateServer.ts`) uses it, and the page never sees its address or token. So it works on the owner's PC only; opening a finished model works everywhere.
+- **The limit is kept three times**: by the page, by the gateway on the computer (`/until`), and by `stopAt` at RunPod.
+- **Wishes**: Codex draws the pictures again and compares them with the originals; pictures that show another figure are not used. Without Codex, or if the person prefers, the wishes stay a list to check by hand.
+- **One form**: the tools of "Get your model ready", as one step that can be undone, and then "Split it for me".
+- **Not in step a**: the figure is not described in words before the run, wishes are not checked on the finished model, only the height can be given, and the parts of the split are proposed but not cut by themselves (step b).
+- To look at it without cost: `node tools/fixtures/image-to-3d-stand-in.mjs <model.glb> <settings.json>`, then start the app with `CHARM_I23D_SETTINGS` set to that file.
 
 ## Goal
 

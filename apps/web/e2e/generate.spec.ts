@@ -1,0 +1,147 @@
+/** Make a 3D model from pictures (W-74): from the start page to the open model, against a stand-in for the rented computer. Nothing is rented, nothing leaves this computer. SHOTS=<folder> saves pictures. */
+import { rmSync, writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { loadEngine } from '@charm-studio/mesh';
+import { paintedFigure } from '../../../packages/mesh/test/figure';
+import { asGenerated } from '../../../tools/fixtures/generated-model';
+import { standIn, type StandIn } from '../../../tools/fixtures/image-to-3d-stand-in.mjs';
+import AxeBuilder from './axe';
+import { bare } from './bare';
+
+const settings = process.env.CHARM_I23D_SETTINGS!;
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1366, height: 768 } });
+test.setTimeout(240_000);
+let computer: StandIn | null = null, model: Buffer;
+const errors: string[] = [];
+test.beforeAll(async () => { model = asGenerated(paintedFigure(await loadEngine(), 3)); });
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  rmSync(settings, { force: true });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(async () => {
+  await computer?.end();
+  computer = null;
+  rmSync(settings, { force: true });
+  expect(errors, 'console errors').toEqual([]);
+});
+const rent = async (o: { loadMs?: number; workMs?: number }): Promise<StandIn> => { computer = await standIn({ model, ...o }); writeFileSync(settings, JSON.stringify(computer.settings)); return computer; };
+
+/** Both window sizes in light and dark, each looked at and checked for what stands out of it. */
+async function look(page: Page, name: string) {
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
+    for (const [width, height] of [[1366, 768], [1920, 1080]] as const) {
+      await page.setViewportSize({ width, height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/generate-${name}-${theme}-${width}.png` });
+    }
+    expect((await new AxeBuilder({ page }).include('[data-testid=generate-page]').analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);
+  }
+  await page.evaluate(() => { document.documentElement.dataset['theme'] = 'light'; });
+  await page.setViewportSize({ width: 1366, height: 768 });
+}
+/** A drawing of the figure on a plain ground: it stands from a tenth to nine tenths of the height. */
+const drawing = (page: Page, shoes = '#4d8c40'): Promise<Buffer> => page.evaluate((s) => {
+  const c = Object.assign(document.createElement('canvas'), { width: 600, height: 800 }), g = c.getContext('2d')!;
+  const oval = (color: string, x: number, y: number, a: number, b: number) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
+  g.fillStyle = '#f7f5f2'; g.fillRect(0, 0, 600, 800);
+  for (const x of [235, 365]) { oval('#4d8cd9', x, 610, 42, 90); oval(s, x, 690, 56, 30); }
+  for (const x of [130, 470]) oval('#4d8cd9', x, 400, 90, 34);
+  oval('#4d8cd9', 300, 440, 150, 175); oval('#f2e6b3', 300, 460, 100, 130); oval('#4d8cd9', 300, 200, 115, 120);
+  for (const x of [255, 345]) { oval('#fff', x, 200, 26, 30); oval('#111', x, 204, 12, 14); }
+  return c.toDataURL('image/png').split(',')[1]!;
+}, shoes).then((t) => Buffer.from(t, 'base64'));
+
+test('makes a model from pictures and opens it, with the receipt, after a stop', async ({ page }) => {
+  const c = await rent({ loadMs: 2000, workMs: 300_000 });
+  // Codex is played here: it would use the owner's allowance.
+  await page.goto('/');
+  const picture = await drawing(page), changed = await drawing(page, '#ffffff');
+  await page.route('**/__charm_generate', async (route) => {
+    const { action } = route.request().postDataJSON() as { action: string };
+    if (action === 'wishes') return route.fulfill({ json: { drawing: 'played' } });
+    if (action === 'drawn') return route.fulfill({ json: { state: 'done', pictures: { front: changed.toString('base64') }, wishes: [true, false], unsure: ['How the back of the shoes looks'] } });
+    if (action !== 'status') return route.continue();
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, json: { ...(await answer.json()), wishes: true } });
+  });
+  await page.getByTestId('tab-splitter').click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/generate-start.png` });
+  await page.getByTestId('generate-open').first().click();
+  await expect(page.getByTestId('generate-start')).toBeDisabled();
+  await expect(page.getByTestId('generate-missing')).toHaveText('Add a picture of the front.');
+  // The server looks at the stand-in, and at nothing else.
+  await expect.poll(() => c.seen.some((s) => s.url === '/health')).toBe(true);
+  await look(page, 'empty');
+
+  for (const side of ['front', 'back']) await page.getByTestId(`generate-input-${side}`).setInputFiles({ name: `${side} view.png`, mimeType: 'image/png', buffer: picture });
+  await expect(page.getByTestId('generate-slot-back').locator('img')).toBeVisible();
+  // The height ends at a line a fifth below the top: the whole has to be taller.
+  await page.getByTestId('generate-height').fill('80');
+  await page.getByTestId('generate-height').press('Enter');
+  await page.getByTestId('generate-to-line').click();
+  await page.getByTestId('generate-line').fill('0.2');
+  await expect(page.getByTestId('generate-whole')).toContainText('100 mm');
+  await page.getByTestId('generate-wishes').fill('White shoes\nNo hat');
+  await expect(page.getByTestId('generate-change')).toBeChecked();
+  await look(page, 'filled');
+  await page.getByTestId('generate-start').click();
+
+  const run = page.getByTestId('generate-run');
+  await expect(page.getByTestId('generate-step-model')).toHaveAttribute('data-state', 'running');
+  await expect(page.getByTestId('generate-spent')).toContainText('of at most $0.50');
+  await expect.poll(() => c.seen.some((s) => s.url === '/jobs')).toBe(true);
+  expect(c.how.until).toBeGreaterThan(2000);
+  // The new front goes alone: the old back shows other shoes.
+  const sent = c.seen.find((s) => s.url === '/jobs')!.sent as { image: string; views?: object; options: { heightMm: number } };
+  expect(sent.image).toBe(changed.toString('base64'));
+  expect(sent.views).toBeUndefined();
+  expect(sent.options.heightMm).toBeCloseTo(100);
+  await look(page, 'running');
+  await page.getByTestId('generate-stop').click();
+  await expect(run).toHaveAttribute('data-state', 'stopped');
+  expect(c.how.gone).toBe(true);
+  await look(page, 'stopped');
+
+  // The page is closed and opened anew: the run is still there, and goes on where it was with another computer.
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('generate-open').first().click();
+  await page.getByTestId('generate-earlier').click();
+  await page.getByTestId('generate-go-on').click();
+  await expect(page.getByTestId('generate-needs')).toBeVisible();
+  await look(page, 'needs');
+  await rent({ workMs: 1000 });
+  // As soon as the model is here it opens, and says that it did.
+  await expect(page.getByTestId('generate-page')).toHaveCount(0, { timeout: 90_000 });
+  await page.getByRole('button', { name: 'Receipt' }).click({ timeout: 90_000 });
+  await expect(run).toHaveAttribute('data-state', 'done');
+  expect(computer!.how.gone).toBe(true);
+  await expect(page.getByTestId('generate-result')).toContainText('100 mm');
+  await expect(page.getByTestId('generate-result')).toContainText('80 mm to your line');
+  await expect(page.getByTestId('generate-result')).toContainText('Closed');
+  await expect(page.getByTestId('generate-wish-list').locator('li')).toHaveText([/White shoes.*In the pictures/, /No hat.*Not done/]);
+  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(5); // ChatGPT, two computers, this computer, the sum
+  await look(page, 'done');
+  await page.getByTestId('generate-split').click();
+  await expect(page.getByTestId('generate-page')).toHaveCount(0);
+  await expect(page.getByTestId('plan-item').first()).toBeVisible({ timeout: 90_000 });
+  if (process.env.SHOTS) { await page.screenshot({ ...bare, path: `${process.env.SHOTS}/generate-split.png` }); }
+});
+
+test('brings a model that is there already to the asked height', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('generate-open').first().click();
+  await page.getByTestId('generate-way-own-file').click();
+  await page.getByTestId('generate-input-model').setInputFiles({ name: 'figure.glb', mimeType: 'model/gltf-binary', buffer: model });
+  await expect(page.getByTestId('generate-start')).toBeEnabled();
+  await look(page, 'file');
+  await page.getByTestId('generate-start').click();
+  await expect(page.getByTestId('generate-page')).toHaveCount(0);
+  await expect(page.getByTestId('model-height')).toHaveValue(/^100/, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Details' }).click({ timeout: 90_000 });
+  await expect(page.getByTestId('generate-total')).toHaveText('$0.00');
+});
