@@ -215,7 +215,9 @@ function bridged(p: readonly P[], smooth: number, step: number): P[] | null {
 /** Would a line drawn so far close by itself if it ended now? */
 export function closesItself(p: readonly P[], o: Pick<PencilOptions, 'closeMm' | 'closeShare'>): boolean {
   const long = lengthOf(p);
-  return p.length > 2 && dist(p[0]!, p.at(-1)!) <= Math.max(o.closeMm, o.closeShare * long) && areaOf(p) > 0.01 * long * long;
+  if (p.length < 3 || !(long > SAME)) return false;
+  const q = evenly(p, long / 120), m = meeting(q, long / 120), cut = q.slice(m.from, m.to + 1);
+  return m.gap <= Math.max(o.closeMm, o.closeShare * long) && areaOf(cut) > 0.01 * lengthOf(cut) ** 2;
 }
 
 /**

@@ -68,6 +68,10 @@ describe('a line drawn by hand', () => {
     expect([smoothStroke(back, O)!.closed, closesItself(back, O), closesItself(ring(25, 0, 355), O), closesItself(ring(25, 0, 200), O)]).toEqual([false, false, true, false]);
   });
 
+  it('says before the hand is lifted whether the line closes, also when it went past the start', () => {
+    for (const by of [200, 300, 335, 355, 372, 385]) expect([by, closesItself(shaky(ring(25, 0, by), 0.2), O)]).toEqual([by, smoothStroke(shaky(ring(25, 0, by), 0.2), O)!.closed]);
+  });
+
   it('a dot is no line, and broken places are left out', () => {
     expect(smoothStroke([[0, 0], [0.2, 0.1], [0.3, 0]], O)).toBeNull();
     expect(addStroke(emptySketch(), [[1, 1]], O)).toBeNull();

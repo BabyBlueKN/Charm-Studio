@@ -508,6 +508,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const addPicture = async (file: File) => {
     try {
       const { pic, ratio } = await readPicture(file);
+      // Gone to another drawing meanwhile: it does not belong there.
+      if (!svgRef.current) return;
       const box = sketchExtent(value), long = box ? Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], 1) : studioDefaults.stampFootprintMm, old = page!.trace;
       const t: Trace = old
         ? { ...old, pic, ratio, hidden: false }
@@ -1223,10 +1225,12 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       penMove(e);
       return penUp();
     }
-    if (tracing.current) {
+    const held = tracing.current;
+    if (held) {
+      // From the event, not from the last picture on the screen: letting go can come before it is drawn.
       tracing.current = null;
-      if (traceLive) setTrace(traceLive);
-      return;
+      const m = toMm(e), dx = m[0] - held.from[0], dy = m[1] - held.from[1];
+      return Math.hypot(dx, dy) > pxMm() ? setTrace(pulledTrace(held.base, held.grip, dx, dy)) : setTraceLive(null);
     }
     const line = stroke.current;
     stroke.current = null;

@@ -15,7 +15,7 @@
 
 Windows. Self-review only.
 
-- Unit, `pencil.test.ts` (11 tests): a shaky circle comes out closed, without a kink over 0.5 degrees and within 0.7 mm of the round one; drawn past its start or with a gap of 25 degrees it closes; a square gets four straight sides; a heart keeps its two points; a smile stays open; a line joins loose ends; a full drawing says so.
+- Unit, `pencil.test.ts` (12 tests): a shaky circle comes out closed, without a kink over 0.5 degrees and within 0.7 mm of the round one; drawn past its start or with a gap of 25 degrees it closes; a square gets four straight sides; a heart keeps its two points; a smile stays open; a line joins loose ends; a full drawing says so.
 - Unit, `trace.test.ts`, `drawings.test.ts`, `shapes.test.ts`: moving and resizing the picture, keeping it with an unfinished drawing and reading it back, refusing one that does not come from this app, and several corners moved at once.
 - Browser, `draw-hand.spec.ts` (5 tests), with the accessibility check: runs on GitHub with the pull request; its result is there.
 
