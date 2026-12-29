@@ -134,6 +134,7 @@ export const SHORTCUTS = def([
   { id: 'modelRight', label: 'Look at the model from the right', group: '3D Splitter', context: 'model', keys: ['4'], fixed: true },
   { id: 'modelTop', label: 'Look at the model from the top', group: '3D Splitter', context: 'model', keys: ['5'], fixed: true },
   { id: 'modelBottom', label: 'Look at the model from the bottom', group: '3D Splitter', context: 'model', keys: ['6'], fixed: true },
+  { id: 'modelBehind', label: 'Hold to look behind what is in the way, while dots are put', group: '3D Splitter', context: 'model', keys: ['B'], fixed: true },
   { id: 'importUndo', label: 'Undo the last area edit', group: 'Pages and fields', context: 'import', keys: ['Ctrl+Z'], fixed: true },
   { id: 'fieldUp', label: 'Increase the value (Shift: 10 steps)', group: 'Pages and fields', context: 'field', keys: ['ArrowUp'], fixed: true },
   { id: 'fieldDown', label: 'Decrease the value (Shift: 10 steps)', group: 'Pages and fields', context: 'field', keys: ['ArrowDown'], fixed: true },

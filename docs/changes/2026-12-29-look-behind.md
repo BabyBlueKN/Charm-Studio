@@ -2,7 +2,7 @@
 
 ### Draw around it: look behind what is in the way
 
-An arm before a skirt or a braid before a dress can be faded while the dots are put: hold B with the pointer over it, or press Look behind and click it, also with a finger. All that is nearer than the skin behind it is faded, and the dots go on that skin. Where nothing lies behind, it says so.
+An arm before a skirt or a braid before a dress can be faded while the dots are put: hold B with the pointer over it, or press Look behind and click it, also with a finger. All that is nearer than the skin behind it is faded, and the dots go on that skin. Where nothing lies behind, it says so. The key is in the list of shortcuts.
 
 ## Test results
 

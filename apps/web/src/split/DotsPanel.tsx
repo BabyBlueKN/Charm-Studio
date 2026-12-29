@@ -1,6 +1,7 @@
 /** Drawing and changing a seam dot by dot: under Cut straight, and for the line of a planned cut under Split it for me. */
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ArrowLeftRight, Check, CircleDot, Layers2, Redo2, Scissors, Trash2, Undo2 } from 'lucide-react';
+import { useKeyLabels } from '../state/keyBindings';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, goBehind, keepPlanLine, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
@@ -35,10 +36,11 @@ export function InTheWay() {
 
 /** Look behind what is in the way: for the mouse, a finger and the keyboard. */
 export function BehindSwitch() {
+  const { key } = useKeyLabels();
   const look = useLookBehind((s) => s.look), busy = useModel((s) => !!s.busy), on = look === 'on' || look === 'next';
   return (
     <div className="look-behind">
-      <button type="button" className={`btn${on ? ' on' : ''}`} aria-pressed={on} disabled={busy} title="Look behind what is in the way: hold B over it, or press here and click it" data-testid="look-behind" onClick={toggleBehind}><Layers2 aria-hidden /> Look behind</button>
+      <button type="button" className={`btn${on ? ' on' : ''}`} aria-pressed={on} disabled={busy} title={`Look behind what is in the way: hold ${key('modelBehind')} over it, or press here and click it`} data-testid="look-behind" onClick={toggleBehind}><Layers2 aria-hidden /> Look behind</button>
       <p className="hint" role="status" data-testid="look-behind-says">{look === 'next' ? 'Click what is in the way.' : look === 'on' ? 'It is faded: put your dots on the skin behind it.' : look === 'none' ? 'Nothing lies behind that place: the two are one piece there.' : ''}</p>
     </div>
   );
