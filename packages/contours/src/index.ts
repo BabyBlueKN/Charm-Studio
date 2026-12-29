@@ -29,3 +29,4 @@ export { fillSlots, linePlan, linesAt, MOST_GROWTH_MM, outerRing, PLAN_STEP_MM, 
 export { joinTouching } from './seams';
 export { breakLines } from './breakLines';
 export { pushPath, pushPoint, pushReaches, shareContacts, type Push } from './push';
+export { cookieShapes, nearestCookie } from './separate';
