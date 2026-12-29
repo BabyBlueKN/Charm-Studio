@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { toast } from '../state/app';
 import { unfold } from '../ui/Section';
 import { cameOff, cutPlanOf, dotsDone, editPlanLine, handJointsNow, handPlan, holdsDot, keepPlanLine, letGo, partsOf, recutPlan, reopenPlan, stopDots, useModel, type ModelState } from './model';
 
@@ -42,13 +43,28 @@ const dragged = (): boolean => !!useModel.getState().dots?.plan?.drag;
 /** Whether the line is another than the one that was cut. */
 export const seamChanged = (s: Pick<ModelState, 'dots'>): boolean => { const d = s.dots, was = d?.plan?.start.points; return !!d && !!was && (d.points.length !== was.length || d.points.some((p, i) => p !== was[i])); };
 
-let last: SeamJoint | null = null;
+/** How many joints hold by a peg, a pin or a taper; null while that is worked out. */
+const holding = ({ joined, now }: Pick<ModelState, 'joined' | 'now'>): number | null => (joined?.now === now ? joined.joints.filter((j) => j.pegs || j.built).length : null);
+/** Once the connectors of the parts as they are now are worked out: said when fewer fit than before the seam was moved. */
+function tellFewer(name: string, had: number | null): void {
+  const { now } = useModel.getState();
+  if (!had) return;
+  const stop = useModel.subscribe((s) => {
+    const has = s.now === now ? holding(s) : null;
+    if (s.now === now && has === null) return;
+    stop();
+    if (has !== null && has < had) toast(`The seam of “${name}” is moved, and fewer connectors fit now. Look under Join, or press Undo.`, 'warning', 10000);
+  });
+}
+
+let last: SeamJoint | null = null, held: number | null = null;
 /** Shows the two parts of this joint together, with the points on their seam. `edge`: which one, of a part with several. */
 export async function openSeam(joint: SeamJoint, edge = 0): Promise<void> {
   if (joint.not) return useModel.setState({ problem: joint.not });
   const { now, busy } = useModel.getState();
   if (busy) return;
   last = joint;
+  held = holding(useModel.getState());
   set({ name: joint.name, soon: false });
   let of: Awaited<ReturnType<typeof handPlan>> | undefined;
   if (joint.hand) try {
@@ -89,7 +105,9 @@ export async function cutSeam(): Promise<void> {
   const { plan } = useModel.getState();
   if (!plan?.cut) return;
   set(CLOSED);
+  const had = held, { past } = useModel.getState();
   await recutPlan(name, plan.items[index]?.id);
+  if (useModel.getState().past.length > past.length) tellFewer(name, had);
   // The next seam can be chosen where this one was.
   unfold('model-seam');
 }

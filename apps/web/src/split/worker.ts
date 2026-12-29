@@ -30,7 +30,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
-import { edgeLeg, edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
+import { edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, lostSkin, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -1840,6 +1840,11 @@ const api = {
   /** A dot of a seam drawn by hand: where a click meets the part. */
   seamDot(key: string, from: Vec3, way: Vec3, groove: boolean): Vec3 | null {
     return hitOn(seamSkinOf(key, groove).tree, from, way);
+  },
+  /** Places near the skin of a part, each moved onto it: a line that is shown while a dot is dragged goes round a belly, not through it. */
+  ontoSkin(key: string, line: Float32Array): Float32Array {
+    const skin = seamSkinOf(key, false);
+    return Float32Array.from(Array.from({ length: line.length / 3 }, (_, i) => placeOnSkin(skin, [line[3 * i]!, line[3 * i + 1]!, line[3 * i + 2]!]).at).flat());
   },
   /** The smooth seam through the dots of a part, along its grooves when `groove`; a closed one with the plane to cut it flat along. */
   seam(key: string, dots: Vec3[], closed: boolean, groove: boolean): SeamData {

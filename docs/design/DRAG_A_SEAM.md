@@ -18,14 +18,14 @@ Nothing new cuts. The pieces are those of "Go over the parts" (`reopenPlan`, `re
 |---|---|
 | Show the two parts together | `reopenPlan`: the model as it was before the cut, with the plan. The cut parts wait aside |
 | Points on the seam | `editPlanLine`: `planDots` for a line, `planEdgeDots` for an area of color |
-| Drag, snap, line | `dragDot`, `edgeDot`, `redrawSeam`. While a point moves, the two stretches beside it are drawn at once through the points; the exact line follows when it rests |
+| Drag, snap, line | `dragDot`, `edgeDot`, `redrawSeam`. While a point moves, the two stretches beside it are drawn at once through the points and laid on the skin (`ontoSkin`); the exact line follows when it rests |
 | Let go | `keepPlanLine`, then `recutPlan`: the two parts are joined where they met, and cut along the new line |
 
 **Only the stretch that was dragged changes.** The line through the points strays up to 0.6 mm from the seam that was cut, so taking all of it would move the seam all the way round. `seamMove.ts` tells the stretches beside a moved point from the others. Of an area of color, a triangle changes sides only where it lies nearer to a moved stretch than to one that stayed; of a line, the stretches that stayed are taken from the old line, point for point.
 
 **What stays.** Every other part, to the last corner, with its connectors, paint and name: `recutPlan` compares and otherwise puts everything back. A locked part cannot be moved, nor a seam beside it that would change it. When the new line cannot be cut, the parts are as before and the page says why. Where a joint of a planned split cannot be cut without all the others, nothing is cut either: the new line waits under Go over the parts, and the page says so. Parts beside it that had to be cut again with it are named.
 
-**Through the points as they were put.** A line that bends away from one plane by more than 0.2 mm is not cut straight. Behind it goes the flat floor for a peg, as for any line. Round a thick body such a floor does not always fit; then the cut is one smooth face through the line (`loopPlug`), which has no flat floor.
+**Through the points as they were put.** A line that bends away from one plane by more than 0.2 mm is not cut straight. Behind it goes the flat floor for a peg, as for any line. Round a thick body such a floor does not always fit; then the cut is one smooth face through the line (`loopPlug`), which has no flat floor. When fewer connectors fit after the move than before, the page says so.
 
 ## Cuts that have no plan
 

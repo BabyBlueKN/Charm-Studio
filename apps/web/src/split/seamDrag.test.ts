@@ -56,13 +56,17 @@ it('drags one point: the line follows at once, only that joint is cut again, and
   expect([keys(), s().dots, s().plan, useSeamDrag.getState().name, s().past.length]).toEqual([before, null, null, null, past]);
   expect(cutPlanOf(s())).not.toBeNull();
 
+  const joints = (pegs: number): void => useModel.setState({ joined: { now: s().now, shapes: {}, boxes: {}, pegs: [], joints: [{ between: ['a', 'b'], pegs, why: null }] } as never });
+  joints(1);
   await openSeam(joint);
   await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
   const drawn = s().dots!.seam!.line;
   const at = s().dots!.points[2]!;
-  // Held, not let go: the line goes through the point at once, and nothing is cut.
+  // Held, not let go: the line goes through the point at once, on the skin all along, and nothing is cut.
   await drag(2, 4);
-  const line = s().dots!.seam!.line, to = s().dots!.points[2]!;
+  const line = s().dots!.seam!.line, onto = (await (made.api as Asked).ontoSkin!(s().dots!.part, line)) as Float32Array;
+  expect(Math.max(...line.map((v, i) => Math.abs(v - onto[i]!)))).toBeLessThan(0.05);
+  const to = s().dots!.points[2]!;
   expect(Math.hypot(...to.map((v, k) => v - at[k]!))).toBeGreaterThan(0.5);
   expect(offOf(to, drawn)).toBeGreaterThan(0.4);
   expect(offOf(to, line)).toBeLessThan(0.2);
@@ -75,6 +79,9 @@ it('drags one point: the line follows at once, only that joint is cut again, and
   expect(corners(named(one))).not.toBe(was[one]);
   expect(corners(named('Body'))).not.toBe(was['Body']);
   expect(s().past.length).toBe(past + 1);
+  // The connector that was there does not fit any more: that is said.
+  joints(0);
+  expect(made.said.at(-1)).toContain('fewer connectors fit now');
   undoModel();
   await vi.waitFor(() => expect(keys()).toEqual(before));
   for (const n of [...names, 'Body']) expect(corners(named(n)), n).toBe(was[n]);

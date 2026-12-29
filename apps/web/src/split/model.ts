@@ -1369,7 +1369,11 @@ function goDrag(mine: Drag): void {
         changeDots(moved(loopOf(then), i, at), chosenIn(mine, i), false, false);
         // At once, through the dots; the one on the skin follows when the dot rests. No cut is made along this one (`seamFits`).
         const next = get().dots;
-        if (next?.closed && next.seam && next.points !== then.points) set({ dots: { ...next, seam: { ...next.seam, line: Float32Array.from(liveLine(threes(next.seam.line), then.points, next.points).flat()) } } });
+        if (next?.closed && next.seam && next.points !== then.points) {
+          const line = Float32Array.from(liveLine(threes(next.seam.line), then.points, next.points).flat()), on = await ask((a) => a.ontoSkin(part, line)).catch(() => line), shown = get().dots;
+          if (mine.me !== session) return;
+          if (shown?.seam && shown.points === next.points && shown.seam === next.seam) set({ dots: { ...shown, seam: { ...shown.seam, line: on } } });
+        }
         clearTimeout(resting);
         resting = setTimeout(() => { if (mine.me === session) redrawSeam(); }, REST_MS);
       }

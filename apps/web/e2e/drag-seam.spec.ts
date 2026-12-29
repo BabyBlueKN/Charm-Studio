@@ -77,6 +77,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await expect(parts).toHaveCount(3);
     await expect(page.getByText(/^The seam of .* is moved/)).toBeVisible();
     await expect.poll(() => sizes.allTextContents()).not.toEqual(before);
+    // Its connector is worked out again, and the seam can be moved once more.
+    await expect(choose).toBeEnabled({ timeout: 60_000 });
     await shot('moved');
     await fits(page);
 
