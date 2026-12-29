@@ -6,3 +6,4 @@ export * from './ratio';
 export * from './hold';
 export * from './parts';
 export * from './colour';
+export * from './letGo';

@@ -62,7 +62,12 @@ describe('all parts laid for a purpose', () => {
   it('lays all at once with one step to undo, but not a part that was left as it stands by hand', async () => {
     const was = now().lay, low = layOf(now(), LOW), top = layOf(now(), TOP);
     setGoal('looks');
-    expect(now().lay).toEqual({ on: true, stay: [LOW], props: true, goal: 'looks', hand: { [LOW]: 'own' } });
+    expect(now().lay).toEqual({ on: true, stay: [LOW], props: 'steady', goal: 'looks', hand: { [LOW]: 'own' } });
+    // Nothing of ours is put under a part until a person asks for it (owner, 2026-12-28).
+    await quiet();
+    expect(tiltNow(now(), TOP)).toBeNull();
+    expect(Object.keys(await files()).sort()).toEqual(['Base', 'Shell']);
+    setProps(true);
     expect([goalOf(now(), TOP), goalOf(now(), LOW)]).toEqual(['looks', null]);
     // A dome gets the better of its two ways of our own.
     await vi.waitFor(() => expect(tiltNow(now(), TOP)).not.toBeNull(), { timeout: 100_000 });
@@ -75,10 +80,13 @@ describe('all parts laid for a purpose', () => {
     expect(tiltNow(now(), TOP)).toBeNull();
     expect(layOf(now(), LOW)).toEqual(low);
     undoModel();
-    expect(now().lay.goal).toBe('looks');
+    expect(now().lay).toMatchObject({ goal: 'looks', props: true });
+    undoModel();
+    expect(now().lay).toMatchObject({ goal: 'looks', props: 'steady' });
     undoModel();
     expect(now().lay).toEqual(was);
     expect(layOf(now(), TOP)).toEqual(top);
+    redoModel();
     redoModel();
     expect(now().lay).toMatchObject({ goal: 'looks', hand: { [LOW]: 'own' } });
   }, 200_000);
@@ -127,7 +135,7 @@ describe('all parts laid for a purpose', () => {
     await vi.waitFor(() => { for (const k of [TOP, LOW]) expect(costNow(now(), k, 'simple')).not.toBeNull(); }, { timeout: 200_000 });
     expect(await files()).toEqual(before);
     setGoal('simple');
-    expect(now().lay).toEqual({ on: true, stay: [], props: true, goal: 'simple' });
+    expect(now().lay).toEqual({ on: true, stay: [], props: 'steady', goal: 'simple' });
     undoModel();
     expect(now().lay).toEqual({ on: false, stay: [] });
   }, 250_000);
@@ -155,6 +163,9 @@ describe('a part that leans', () => {
     await vi.waitFor(() => { for (const k of [TOP, LOW]) expect(costNow(now(), k, 'looks'), k).not.toBeNull(); }, { timeout: 100_000 });
     expect(await files()).toEqual(before);
     setGoal('looks');
+    // By itself it only lies the way that needs none of ours.
+    expect(Object.keys(await files()).sort()).toEqual(['Back', 'Front']);
+    setProps(true);
     const got = await files(), laid = holdsNow(now())[TOP]!.goals!.laid.looks!;
     // Exactly made, since it was chosen.
     expect(laid).toMatchObject({ what: 'own', now: { verdict: 'stands' } });
@@ -165,6 +176,7 @@ describe('a part that leans', () => {
     expect(run.said.at(-1)).toContain('Front has its own support: turn supports off for it there');
     setGoal('simple');
     expect(await files()).toEqual(before);
+    expect(holdsNow(now())[TOP]!.goals!.bare.looks?.what ?? 'nothing').toMatch(/nothing|brim/);
   }, 200_000);
 });
 
@@ -180,7 +192,7 @@ describe('the words', () => {
     expect(costLine({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('<1 g support, 20 mm high');
   });
   it('give a dome its brace to be simple or strong only when it would fall over without', () => {
-    const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false, dome: true }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });
+    const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, bare: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false, dome: true }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });
     const known = { goals, tilt: way(700), brace: way(100) };
     expect([domeFor('looks', known), domeFor('simple', known), domeFor('strong', known)]).toEqual(['brace', null, null]);
     expect(domeFor('simple', { ...known, goals: { ...goals, loose: true } })).toBe('brace');

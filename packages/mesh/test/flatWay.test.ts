@@ -81,6 +81,22 @@ describe('how parts lie for printing without help', () => {
     expect(dot(hollowSide(dress, hidden, F)!, UP)).toBeGreaterThan(0.9);
     expect([dot(w.down, [0, 0, -1]) > 0.999, w.supportMm3 > 1000]).toEqual([true, true]);
   });
+  it('lays a solid block with a pin on its side, so that the pin lies: a flat cut face is no hollow', () => {
+    // 30 x 20 x 25 mm, cut on top, a pin of 5 mm standing 6 mm out of the cut face. And the other half, with the hole.
+    for (const out of [6, -6]) {
+      const N = 24, p = [0, 0, 0, 30, 0, 0, 30, 20, 0, 0, 20, 0, 0, 0, 25, 30, 0, 25, 30, 20, 25, 0, 20, 25], x = [0, 2, 1, 0, 3, 2, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], hidden = Array<number>(10).fill(0), ring = (z: number): number => { const at = p.length / 3; for (let j = 0; j < N; j++) { const b = (2 * Math.PI * j) / N; p.push(15 + 2.5 * Math.cos(b), 10 + 2.5 * Math.sin(b), z); } return at; };
+      const low = ring(25), top = ring(25 + out), tip = p.push(15, 10, 25 + out) / 3 - 1, corner = [6, 7, 4, 5];
+      for (let j = 0; j < N; j++) { const k = (j + 1) % N, q = Math.floor(j / (N / 4)); x.push(corner[q]!, low + k, low + j, low + j, low + k, top + k, low + j, top + k, top + j, top + j, top + k, tip); hidden.push(1, 1, 1, 1); if (k % (N / 4) === 0) { x.push(corner[q]!, corner[(q + 1) % 4]!, low + k); hidden.push(1); } }
+      const block = { positions: Float32Array.from(p), indices: Uint32Array.from(x) } as TriMesh, w = flatWayUp(block, SIZES, F, Uint8Array.from(hidden));
+      expect(Math.abs(w.down[2]), `pin ${out}`).toBeLessThan(0.01);
+      expect(w.contactMm2).toBeGreaterThan(400);
+    }
+  });
+  it('takes a flat hidden face behind a rim for a hollow, as in hair that was cut flat inside', () => {
+    // Under the flat top with a rim that hangs in the air upside down; the face inside is flat, 6 mm deep.
+    const wide: [number, number][] = [...ball(20, 14).filter(([, z]) => z > 8.5), [18.3, 8], [27, 8], [27, 7], [18.8, 7], ...ball(20, 14).filter(([, z]) => z < 6.5)], { mesh, hidden } = lathe(wide, [[0, 6], [18.5, 6], [19.4, 0]]), w = flatWayUp(mesh, SIZES, F, hidden);
+    expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
+  });
   it('keeps the hollow side down when the top is round', () => {
     const { mesh, hidden } = lathe(ball(20, 20), ball(17, 17)), w = flatWayUp(mesh, SIZES, F, hidden);
     expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
