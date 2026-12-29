@@ -1,0 +1,26 @@
+## Changelog
+
+### 2026-12-29 - 3D Splitter - Round pins in holes of drill sizes
+
+Asked for by the owner: a round hole can be cleaned, or made wider, with an ordinary drill bit.
+
+- **A new connector, "Round pin"** (`packages/mesh/src/roundPin.ts`, kind `dowel`), beside None, Peg and Taper. Both parts get a straight round hole of one width, in line with each other. The holes are drill sizes: 1.5, 2, 2.5, 3, 4, 5 and 6 mm.
+- **The pin is printed as two halves** that lie on their flat side, without support, with the layers along the pin. Two halves fill the hole; one alone goes in too, but is looser. The halves are saved with the parts, all lying flat, with their number.
+- **What a half allows for:** the room in the hole, a line of glue between the halves, the wider first layer at the flat side, and what the printer makes smaller. All of it stands in one place (`splitterDefaults.pegs.loose.round`).
+- **Which drill bit:** the joint, the list of what to print and the assembly sheet say it, with the nearest inch bit and how much that one differs.
+- **Room for the bit:** 1.2 mm of wall stays round the hole also after drilling to the next size up, and nothing of the part stands in the way of the bit.
+- **Two pins where there is room.** With one the part can turn; the joint says so and offers the square peg.
+- **Sliders at once:** how many (1 to 3), drill size, depth and room.
+- **What goes in the holes** is chosen under Round pin: two halves, 1.75 mm filament (2 mm holes), or the built-in pins there were. The connectors of splits kept before stay as they were.
+- **A test piece for the pins:** a small block with holes and pins of three snugness steps; the longer a pin, the tighter it is.
+- Small parts still get no pin by themselves.
+- The sliders of connectors were only 20 px long; they have room again.
+- NOT TESTED in print.
+
+## Test results
+
+### 2026-12-29 - round pins - local verification
+
+- `roundPin.test.ts` (width and place of both holes, halves lying flat, wall after the next drill size, way for the bit, one pin and several, the test piece), and additions to `filamentPins.test.ts`, `sheet.test.ts`, `recipe.test.ts`.
+- In the browser by keyboard, with undo and axe, in both looks (`round-pins.spec.ts`).
+- NOT TESTED in print.
