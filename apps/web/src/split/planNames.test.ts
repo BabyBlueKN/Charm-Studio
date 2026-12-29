@@ -12,14 +12,36 @@ await import('./worker');
 
 const limbs = ['Head', 'Left arm', 'Left leg', 'Right arm', 'Right leg', 'Tail'];
 
-it.each(['plain', 'limbs'] as const)('a figure with a shell, a belly and two eyes gives those and its limbs, each once, however many parts are allowed (%s)', async (look) => {
-  const { size } = await api.open('figure.obj', new TextEncoder().encode(paintedFigure(await loadEngine(), 2, look)).buffer as ArrayBuffer);
-  // Standing up, 100 mm high.
+/** The figure standing up, 100 mm high, with what `red` says painted red; the rows of its plan. */
+async function rows(look: 'plain' | 'limbs', red?: (x: number, up: number) => boolean) {
+  const obj = paintedFigure(await loadEngine(), 2, look).replace(/^v (\S+) (\S+) (\S+) .*$/gm, (line, x: string, up: string, z: string) => (red?.(Number(x), Number(up)) ? `v ${x} ${up} ${z} 0.8 0.1 0.1` : line));
+  const { size } = await api.open('figure.obj', new TextEncoder().encode(obj).buffer as ArrayBuffer);
   api.settle(100 / size[1], 1);
-  const { items } = await api.plan('0', { widthMm: 256, depthMm: 256, heightMm: 256 }, 20), taken = items.filter((i) => i.chosen).map((i) => i.name);
-  // The end of the tail has a colour of its own; it may come off where that pays. The painted mouth of `limbs` is under `leastAreaMm2`: it stays on the head.
-  expect(taken.filter((n) => n !== 'Tail tip').sort()).toEqual([...limbs, 'Belly', 'Left eye', 'Right eye', 'Shell'].sort());
+  return (await api.plan('0', { widthMm: 256, depthMm: 256, heightMm: 256 }, 20)).items;
+}
+
+// Lead review of the names, 2026-12-29: a boot that covers more than half of a leg is the main colour of that leg, and was no longer offered.
+it.each([['boots', (_: number, up: number) => up < -44, 'foot'], ['high boots', (_: number, up: number) => up < -36, 'foot'], ['shoes', (_: number, up: number) => up < -50, 'foot'], ['gloves', (x: number) => Math.abs(x) > 40, 'hand']] as const)('%s in another colour than the limb are offered, each in one piece, and both or neither are in the plan', async (_, red, name) => {
+  const items = await rows('limbs', red), two = items.filter((i) => i.name === `Left ${name}` || i.name === `Right ${name}`);
+  expect(two.map((i) => i.name).sort()).toEqual([`Left ${name}`, `Right ${name}`]);
+  expect(two[0]!.chosen).toBe(two[1]!.chosen);
+  expect(two.every((i) => i.rgb[0] > 150 && i.rgb[1] < 80)).toBe(true);
+  // No other row for them.
+  expect(items.filter((i) => /^Part/.test(i.name))).toEqual([]);
+}, 300_000);
+
+it('gloves as long as the arms are the arms, and not two rows more', async () => {
+  const names = (await rows('limbs', (x) => Math.abs(x) > 30)).map((i) => i.name);
+  expect(names.filter((n) => /arm|hand|Part/.test(n)).sort()).toEqual(['Left arm', 'Right arm']);
+}, 300_000);
+
+it.each(['plain', 'limbs'] as const)('a figure with a shell, a belly and two eyes gives those and its limbs, each once, however many parts are allowed (%s)', async (look) => {
+  const items = await rows(look), taken = items.filter((i) => i.chosen).map((i) => i.name);
+  const ends = ['Tail tip', ...(look === 'plain' ? ['Left foot', 'Left hand', 'Right foot', 'Right hand'] : [])];
+  // Those have a colour of their own, and come off only where that pays. The painted mouth of `limbs` is under `leastAreaMm2`: it stays on the head.
+  expect(taken.filter((n) => !ends.includes(n)).sort()).toEqual([...limbs, 'Belly', 'Left eye', 'Right eye', 'Shell'].sort());
   expect(new Set(items.map((i) => i.name)).size).toBe(items.length);
-  // Beside them only what is another way to cut the same: the rim of the shell.
-  expect(items.filter((i) => !i.chosen).map((i) => i.name)).toEqual(['Shell rim']);
+  // Beside them only the rim of the shell, another way to cut the same.
+  expect(items.filter((i) => !ends.includes(i.name) && !i.chosen).map((i) => i.name)).toEqual(['Shell rim']);
+  expect(items.map((i) => i.name)).toEqual(expect.arrayContaining(ends));
 }, 300_000);

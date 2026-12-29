@@ -224,6 +224,17 @@ describe('areas round a corner', () => {
     const b = partOf(engine.Manifold.sphere(20, 96).scale([1, 0.8, 1.3])), on = paintBy(b, (c) => Number(c[1] > 4 && Math.abs(c[2]) < 18));
     expect(wrapped(b, on, sizes)).toEqual([on]);
   });
+  it('leaves a knob whole, whichever way it points', () => {
+    const b = partOf(engine.Manifold.sphere(20, 96));
+    for (const way of [[-1, -0.2, 0.3], [0.5, 0.1, 1], [1, 0.5, -0.1], [0.4, -1, 0.1]] as const) {
+      const l = Math.hypot(...way), on = paintBy(b, (c) => Number(c[0] * way[0] + c[1] * way[1] + c[2] * way[2] > 2 * l));
+      expect(wrapped(b, on, sizes), way.join()).toEqual([on]);
+    }
+  });
+  it('leaves a boot whole, whose two sides face opposite ways', () => {
+    const b = partOf(engine.Manifold.cylinder(40, 8, 8, 64).rotate([30, 0, 0])), on = paintBy(b, (c) => Number(c[2] < 20));
+    expect(wrapped(b, on, sizes)).toEqual([on]);
+  });
   it('never cuts a small area in two, such as the end of a tail', () => {
     const b = partOf(engine.Manifold.cube([40, 40, 40]).refine(40)), paint = paintBy(b, (c) => Number(Math.abs(c[0] - 20) < 5 && ((c[2] > 40 - 1e-3 && c[1] < 6) || (c[1] < 1e-3 && c[2] > 34))));
     expect(colourCandidates(b, paint, sizes)).toHaveLength(1);

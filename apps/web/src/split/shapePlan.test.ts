@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, type ShapePlanSizes } from './shapePlan';
+import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -50,6 +50,12 @@ it('a strip of skin at the end of a sleeve goes to the arm, so that the seam run
   expect(wrong(run((x) => (x < 20 || (x > 30 && x < 33) ? 7 : 4)), 20)).toBe(0);
   // Most of it is skin: then it is no strip.
   expect(wrong(run((x) => (x < 40 ? 7 : 4)), 20)).toBe(0);
+});
+it('cuts the sleeves after the arms, and what the hands hold still before them', () => {
+  const run = (...names: string[]): string[] => sleevesLast(names.map((_, i) => i), names).map((i) => names[i]!);
+  expect(run('Left eye', 'Left sleeve', 'Right sleeve', 'Red, front', 'Arms', 'Hair')).toEqual(['Left eye', 'Red, front', 'Arms', 'Left sleeve', 'Right sleeve', 'Hair']);
+  expect(run('Left sleeve', 'Left arm', 'Bodice', 'Right arm', 'Right sleeve')).toEqual(['Left arm', 'Bodice', 'Right arm', 'Left sleeve', 'Right sleeve']);
+  expect(run('Left sleeve', 'Bodice')).toEqual(['Left sleeve', 'Bodice']);
 });
 describe.each(['round', 'tall'] as const)('the %s doll', (look) => {
   it('has a short list with real names, each once', () => {

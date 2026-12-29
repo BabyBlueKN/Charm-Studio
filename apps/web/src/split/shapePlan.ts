@@ -276,6 +276,12 @@ export function rootsAt(f: ShapeFigure, count: number): number[] {
   const to = new Map(f.joins.slice(0, Math.max(0, f.most - Math.round(count))).map((j) => [j.from, j.to]));
   return f.pieces.map((_, i) => { while (to.has(i)) i = to.get(i)!; return i; });
 }
+/** The order of the cuts with each sleeve after the arms. The sleeve waits, and not the arms go first: what the hands hold, a flower, comes off before them. */
+export function sleevesLast(order: readonly number[], names: readonly string[]): number[] {
+  const last = order.reduce((m, i, k) => (/( arm|Arms|arms)$/.test(names[i]!) ? k : m), -1), waits = (i: number): boolean => / sleeve$/.test(names[i]!), head = order.slice(0, last + 1);
+  return [...head.filter((i) => !waits(i)), ...head.filter(waits), ...order.slice(last + 1)];
+}
+
 /** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
 export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], { smallShare, onShare }: Pick<ManyColourSizes, 'smallShare' | 'onShare'>): ShapePart[] {
   const live = f.pieces.map((_, i) => i).filter((i) => f.pieces[i]!.mm2 > 0), main = roots[f.body]!;
@@ -288,10 +294,9 @@ export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[],
   const at = new Map(parts.map((q, i) => [q.id, i]));
   parts.forEach((q, i) => { for (const k of q.pieces) for (const [o, l] of f.pieces[k]!.beside) { const j = at.get(roots[o]!); if (j !== undefined && j !== i) q.beside.set(j, (q.beside.get(j) ?? 0) + l); } });
   const names = nameParts(mesh, parts, colours, { front: f.front }, { facts: parts.map((q) => q.facts), sure: parts.map((q, i) => (i ? q.sure : '')) });
-  // Small things first, arms before their sleeves, then the smallest first; but nothing that something else hangs on.
+  // Small things first, sleeves after the arms, then the smallest first; but nothing that something else hangs on.
   const left = parts.map((_, i) => i).slice(1).sort((a, b) => Number(parts[b]!.kind === 'small') - Number(parts[a]!.kind === 'small') || parts[a]!.areaMm2 - parts[b]!.areaMm2), order = [0];
-  const sleeve = left.findIndex((i) => / sleeve$/.test(names[i]!)), arms = left.filter((i) => /( arm|Arms|arms)$/.test(names[i]!) && left.indexOf(i) > sleeve);
-  if (sleeve >= 0) { const rest = left.filter((i) => !arms.includes(i)); left.splice(0, left.length, ...rest.slice(0, rest.findIndex((i) => / sleeve$/.test(names[i]!))), ...arms, ...rest.slice(rest.findIndex((i) => / sleeve$/.test(names[i]!)))); }
+  left.splice(0, left.length, ...sleevesLast(left, names));
   const holds = (gone: number, rest: readonly number[]): boolean => { const seen = new Set([0]), list = [0]; for (const i of list) for (const j of parts[i]!.beside.keys()) if (j !== gone && rest.includes(j) && !seen.has(j)) { seen.add(j); list.push(j); } return rest.every((i) => i === gone || seen.has(i)); };
   while (left.length) order.push(...left.splice(Math.max(0, left.findIndex((i) => holds(i, left))), 1));
   const line = (q: { beside: Map<number, number> }): number[] => [...q.beside.values()], sum = (l: number[]): number => l.reduce((a, b) => a + b, 0);

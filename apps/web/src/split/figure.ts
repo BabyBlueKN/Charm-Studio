@@ -62,8 +62,9 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
   const named = new Set<number>(areas.flatMap((a, i) => (a.name ? [i] : [])));
   let k = 0, skin = 0;
   for (let t = 0; t < mesh.indices.length / 3; t++) skin += triangleArea(mesh.positions, mesh.indices, t);
-  // Two alike areas mirrored left and right are a pair.
-  const pairs: { i: number; j: number; z: number; area: number; eyes: boolean }[] = [], S = splitterDefaults.partNames;
+  // Two alike areas mirrored left and right are a pair. All that could be are looked at before any is taken: with a cheek as large as an eye
+  // the first found could be the eye of one side and the cheek of the other.
+  const could: { i: number; j: number; z: number; area: number; eyes: boolean; off: number }[] = [], S = splitterDefaults.partNames;
   for (let i = 0; i < areas.length; i++) for (let j = i + 1; j < areas.length; j++) {
     const a = facts[i]!, b = facts[j]!;
     if (named.has(i) || named.has(j) || a.front !== b.front) continue;
@@ -72,11 +73,13 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
     // limbs, so roughly: near it, a pair of eyes may lie a little to one side.
     const eyes = a.front && Math.min(a.mid[2], b.mid[2]) > zLo + tall / 2 && Math.max(a.area, b.area) < S.eyeShare * skin && Math.abs(a.x - b.x) < S.eyesApart * tall;
     if (Math.abs(a.x + b.x) > (eyes ? S.eyesAside : 0.15) * Math.abs(a.x - b.x)) continue;
-    pairs.push({ i, j, z: (a.mid[2] + b.mid[2]) / 2, area: a.area + b.area, eyes });
-    named.add(i).add(j);
+    // How far from a mirrored pair: not level, not of one size, not as far in front, not with the body in the middle; each up to about 1.
+    const off = Math.abs(a.mid[2] - b.mid[2]) / (0.1 * tall) + (Math.max(a.area, b.area) / Math.min(a.area, b.area) - 1) / 0.6 + Math.abs(a.y - b.y) / (0.1 * tall) + Math.abs(a.x + b.x) / (S.eyesAside * Math.abs(a.x - b.x));
+    could.push({ i, j, z: (a.mid[2] + b.mid[2]) / 2, area: a.area + b.area, eyes, off });
   }
+  const pairs = could.sort((a, b) => a.off - b.off).filter((q) => { if (named.has(q.i) || named.has(q.j)) return false; named.add(q.i).add(q.j); return true; });
   // One pair of them: the highest, but for one much smaller than another, such as the brows over the eyes.
-  const could = pairs.filter((q) => q.eyes), large = Math.max(0, ...could.map((q) => q.area)), eyes = could.filter((q) => q.area >= S.browShare * large).sort((a, b) => b.z - a.z)[0];
+  const small = pairs.filter((q) => q.eyes), large = Math.max(0, ...small.map((q) => q.area)), eyes = small.filter((q) => q.area >= S.browShare * large).sort((a, b) => b.z - a.z)[0];
   for (const q of pairs) {
     const n = ++k;
     for (const i of [q.i, q.j]) {

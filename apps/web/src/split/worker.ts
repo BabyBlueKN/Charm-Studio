@@ -2218,21 +2218,31 @@ const api = {
     }
     const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += skin.area[t]!; }); return a; };
     const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && !ends.has(c.triangles!) && areaOf(c.triangles) < D.partPlan.smallShare * total;
-    // The main colour of an area or a limb.
-    const hueOf = (on: Uint8Array): number => { const by = new Map<number, number>(); on.forEach((v, t) => { if (v && paint![t] !== 255) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); }); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
-    // A hand in the colour of its arm goes with the arm. The end of a tail in another colour comes off only when that pays.
+    // An area on a limb: a hand in the colour of its arm goes with the arm; a glove, a boot or the end of a tail in another colour is offered,
+    // and comes off where that pays. Compared with the limb without that area: a boot can cover more than half of a leg.
+    const onLimb = new Set<Uint8Array>(), hueOf = (on: (t: number) => boolean): number => { const by = new Map<number, number>(); for (let t = 0; t < n; t++) if (on(t) && paint![t] !== 255) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
     if (paint && !many) for (let k = candidates.length - 1; k >= 0; k--) {
       const c = candidates[k]!, mm2 = areaOf(c.triangles);
       if (c.own || c.flat) continue;
-      const l = joints.find((o) => !o.stays && c.triangles.reduce((s, v, t) => s + (v && o.triangles[t] ? skin.area[t]! : 0), 0) >= D.partPlan.inlayShare * mm2);
-      if (l && hueOf(l.triangles) === hueOf(c.triangles)) candidates.splice(k, 1);
-      else if (l?.kind === 'tail' && small(c)) Object.assign(c, { name: 'Tail tip', pays: true });
+      const lying = (o: PlanJoint): number => c.triangles.reduce((s, v, t) => s + (v && o.triangles[t] ? skin.area[t]! : 0), 0), leaves = (o: PlanJoint): number => areaOf(o.triangles) - lying(o), N = D.partNames;
+      const l = joints.find((o) => !o.stays && (lying(o) >= D.partPlan.inlayShare * mm2 || (lying(o) >= N.limbSame * mm2 && leaves(o) < N.limbRest * areaOf(o.triangles))));
+      if (!l) continue;
+      const rest = hueOf((t) => !!l.triangles[t] && !c.triangles[t]);
+      if (rest === hueOf((t) => !!c.triangles[t]) || leaves(l) < N.limbRest * areaOf(l.triangles)) { candidates.splice(k, 1); continue; }
+      // It is the end of the limb when it comes near where that ends: within `endShare` of the way there from the joint.
+      let far = Infinity;
+      for (let t = 0; t < n; t++) if (c.triangles[t]) far = Math.min(far, Math.hypot(...[0, 1, 2].map((q) => [0, 1, 2].reduce((m, w) => m + mesh.positions[3 * mesh.indices[3 * t + w]! + q]! / 3, 0) - l.tip[q]!)));
+      const what = { arm: 'hand', leg: 'foot', tail: 'tip' }[l.kind as string];
+      if (!what || far > N.endShare * Math.hypot(...l.tip.map((v, q) => v - l.plane.point[q]!))) continue;
+      onLimb.add(c.triangles);
+      Object.assign(c, { name: l.kind === 'tail' ? 'Tail tip' : l.name.replace(/ (arm|leg)$/, ` ${what}`), pays: true, ...(what !== 'tip' && { pair: what }) });
     }
     // No flat cut goes through a small area that is a part of its own, an eye or a mouth on a head: those come off whole.
     const whole = new Uint8Array(n), gone = new Uint8Array(n), stands = new Map<Uint8Array, { standsMm3?: number; touchesMm2?: number; turned?: boolean; line?: NonNullable<PlanItemData['line']>; lies?: NonNullable<PlanItemData['lies']>; shell?: NonNullable<PlanItemData['shell']>; notFlat?: NonNullable<PlanItemData['notFlat']> }>();
     if (paint) {
       const first = [...candidates, ...joints.map((l): PartCandidate => ({ kind: 'limb', name: '', triangles: l.triangles, ...(l.stays && { stays: true }) }))];
       for (const k of naturalParts(mesh, first, paint, D.partPlan)) if (small(first[k]!)) first[k]!.triangles.forEach((v, t) => { if (v) whole[t] = 1; });
+      for (const on of onLimb) on.forEach((v, t) => { if (v) whole[t] = 1; });
     }
     // A limb that goes into another colour, an arm into a shell, is cut along the edge of that colour (owner, 2026-12-21): the seam lies
     // where the figure has a line anyway, and behind it the cut runs inward to a flat floor for one large peg. The flat cut is kept
@@ -2279,7 +2289,7 @@ const api = {
     // connect using pegs"); the plane is kept for when that cut cannot be made. The plan shows what comes off along the rim.
     const shells: Uint8Array[] = [];
     if (paint && !many) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
-      const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
+      const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) && (c.own || areaOf(c.triangles) >= D.partNames.shellShare * total) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
       if (!cut) continue;
       if (cut.biteMm2 > D.flatCut.shellMostBite * areaOf(c.triangles)) {
         stands.set(c.triangles, { notFlat: { biteMm2: cut.biteMm2, unevenMm: cut.unevenMm } });
@@ -2351,7 +2361,7 @@ const api = {
     // The order of cutting, which is also the order the plan gives a triangle in two of them to the first: small areas of colour, limbs,
     // large areas such as a shell, and last a straight cut through what is left. Limbs come off before a shell (owner, 2026-12-21): a
     // tail that comes out from under a shell is then a part of its own, and the shell's plane cuts only what is left.
-    const rank = (i: { kind: string; triangles?: Uint8Array; flat?: boolean }): number => (i.kind === 'plane' ? 3 : small(i) ? 0 : i.kind === 'limb' ? 1 : strips.has(i.triangles!) ? 2.5 : 2);
+    const rank = (i: { kind: string; triangles?: Uint8Array; flat?: boolean }): number => (i.kind === 'plane' ? 3 : small(i) || onLimb.has(i.triangles!) ? 0 : i.kind === 'limb' ? 1 : strips.has(i.triangles!) ? 2.5 : 2);
     const arms = new Set<Uint8Array>(), sleeves = new Set<Uint8Array>();
     if (many) nameParts(mesh, many, colours, frame).forEach((name, i) => {
       if (!i) return;
@@ -2380,6 +2390,8 @@ const api = {
     candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)! || (many ? areaOf(a.triangles) - areaOf(b.triangles) : 0));
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
     const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
+    // A boot or a glove is in the plan when it clearly pays, as any cut has to; else it is only offered.
+    for (const i of ideas) if (i.chosen && onLimb.has(i.triangles!) && i.gainMm3 < D.autoSplit.leastSavedMm3) i.chosen = false;
     // The ones that pay, at most as many as allowed: limbs first, then the eyes and the mouth, then the ones that save most, a mirrored pair both or neither.
     const face = (i: PartIdea): boolean => /(^| )eye$|^Mouth$/.test(i.name) || ((!!many || (!!one && one.body >= 0)) && i.why === 'natural');
     // Of the things on a figure of several colours the largest first: with few parts allowed, hair and a dress before a flower.
@@ -2393,10 +2405,13 @@ const api = {
       for (const i of rest) { const mm2 = areaOf(i.triangles), colour = mainOf(i); if (taken.size < most - 1 && !taken.has(i) && things.some((q) => q.colour === colour && Math.max(q.mm2, mm2) <= D.manyColours.twinTimes * Math.min(q.mm2, mm2))) taken.add(i); }
     }
     const order = new Map(ideas.map((i, k) => [i, k]));
-    // What is not in the plan and lies for the most part on what is, is not offered: the list stays short.
-    const inPlan = new Uint8Array(n);
-    if (!many) for (const i of taken) i.triangles?.forEach((v, t) => { if (v) inPlan[t] = 1; });
-    const again = (i: PartIdea): boolean => !many && i.kind === 'colour' && !taken.has(i) && i.triangles!.reduce((s, v, t) => s + (v && inPlan[t] ? skin.area[t]! : 0), 0) > D.partNames.sameShare * areaOf(i.triangles);
+    // What is not in the plan and lies for the most part on what is, is not offered: the list stays short. Nor is one of which the parts that
+    // are cut before it leave next to nothing: a glove as long as the arm.
+    const inPlan = new Uint8Array(n), free = (i: PartIdea): number => i.triangles!.reduce((s, v, t) => s + (v && !inPlan[t] ? skin.area[t]! : 0), 0) / (areaOf(i.triangles) || 1);
+    if (!many) for (const i of [...taken].filter((q) => q.triangles).sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!)) {
+      if (i.kind === 'colour' && free(i) < D.partNames.limbRest) { taken.delete(i); i.chosen = false; } else i.triangles!.forEach((v, t) => { if (v) inPlan[t] = 1; });
+    }
+    const again = (i: PartIdea): boolean => !many && i.kind === 'colour' && !taken.has(i) && !onLimb.has(i.triangles!) && free(i) < 1 - D.partNames.sameShare;
     const list = ideas.filter((i) => !again(i)).sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     if (many && near) {
       // The band under a bun waits until the bun is off, so that nothing comes loose on the way.

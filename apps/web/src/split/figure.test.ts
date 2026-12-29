@@ -54,6 +54,21 @@ describe('a figure that faces any way', () => {
     expect(areas.slice(4).every((a) => /^Part \d+, (left|right)$/.test(a.name))).toBe(true);
   });
 
+  it('finds the eyes beside cheeks as large as they are, in every order of the list', () => {
+    const { mesh, areas } = face([0, -1, 0], [{ side: -0.62, up: -0.12, r: 3 }, { side: 0.62, up: -0.12, r: 3 }]);
+    const its = [['Right eye', areas[0]!], ['Left eye', areas[2]!], ['Mouth', areas[1]!], ['right cheek', areas[4]!], ['left cheek', areas[5]!]] as const;
+    const orders = (l: readonly number[]): number[][] => (l.length < 2 ? [[...l]] : l.flatMap((v, i) => orders([...l.slice(0, i), ...l.slice(i + 1)]).map((r) => [v, ...r])));
+    for (const order of orders([0, 1, 2, 3, 4])) {
+      const list = order.map((i): PartCandidate => ({ kind: 'colour', name: '', triangles: its[i]![1].triangles }));
+      nameAreas(mesh, list, { front: [0, -1, 0], centre: [0, 0, 20] });
+      const of = (what: number): PartCandidate => list[order.indexOf(what)]!;
+      expect([of(0).name, of(1).name, of(2).name], order.join()).toEqual(['Right eye', 'Left eye', 'Mouth']);
+      expect([of(3).name, of(4).name].map((n) => /^Part 2, (left|right)$/.exec(n)?.[1]), order.join()).toEqual(['right', 'left']);
+      expect(of(0).pair).toBe(of(1).pair);
+      expect(of(3).pair).toBe(of(4).pair);
+    }
+  }, 60_000);
+
   it('does not take two hands held out in the upper half for eyes, and says so by a number', () => {
     const solid = engine.Manifold.sphere(20, 64).add(engine.Manifold.cylinder(80, 4, 4, 48, true).rotate([0, 90, 0]).translate([0, -5, 12])), q = solid.getMesh();
     solid.delete();
