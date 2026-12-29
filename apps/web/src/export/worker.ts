@@ -5,7 +5,7 @@
 import * as Comlink from 'comlink';
 import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
-import type { PrintPlan } from '@charm-studio/printopt';
+import { withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
@@ -116,7 +116,7 @@ function withBeside(p: LookPart): LookPart {
 function lookOf(job: Laid, r: FigureResult): FigureLook {
   if (!r.ok) return { ok: false, issues: r.issues };
   const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ ...p, positions: r.places![i]!.spin ? Float32Array.from(spunPoints(p.positions, r.places![i]!.spin!)) : p.positions })).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
-  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }) };
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }) };
 }
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
 async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
@@ -173,10 +173,11 @@ const api = {
     const list = given.parts ?? partsOf(key);
     return list && lookAt({ ...given, parts: kept(listOf(list, plain, spots), skip) });
   },
-  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. */
-  async figureCost({ key, plain, spots, skip, set, post, as, turned, ...given }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[] }): Promise<PrintCost | null> {
-    const all = partsOf(key);
-    if (!all) return null;
+  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. `without`: as if none of these had been changed. */
+  async figureCost({ key, plain, spots, skip, set, post, as, turned, without, ...asked }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
+    const known = partsOf(key), bare = (own: OwnValues | undefined): { own?: OwnValues } => (own && without ? { own: withoutKeys(own, without) } : own ? { own } : {});
+    if (!known) return null;
+    const given = { ...asked, ...bare(asked.own) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : known;
     const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, positions: turnedPoints(p.positions, t.turn) } : p; }) : all;
     const list = listOf(as ? inOther(lying, as) : lying, plain, spots), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
     return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));
@@ -190,7 +191,8 @@ const api = {
   async figureShare({ key, plain, spots, skip, set, only: asked, look, ...given }: Way & { only: readonly number[]; look?: boolean }): Promise<FigureShare | null> {
     const all = partsOf(key);
     if (!all) return null;
-    const list = listOf(all, plain, spots), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
+    // An order was chosen for the plates of one printer: over two, the usual one counts.
+    const list = listOf(all, plain, spots).map((p) => (p.own?.print_turn ? { ...p, own: withoutKeys(p.own, ['print_turn']) } : p)), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
     const share: FigureShare = { cost: figuresOf(r), plates: r.ok ? r.plates.map((filaments, k) => ({ filaments, outside: r.outside?.[k] ?? null })) : [], given: r.ok ? r.given : [], outside: r.ok && !!r.outside, only: [...only], ...moreOf(more), ...(shown && { look: shown }) };
     return shown ? Comlink.transfer(share, buffersOf(shown)) : share;
   },
