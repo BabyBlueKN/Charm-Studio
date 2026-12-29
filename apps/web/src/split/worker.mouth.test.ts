@@ -37,6 +37,8 @@ beforeAll(async () => {
   add('strip', modelOf(M.revolve(engine.CrossSection.circle(7, 48).translate([60, 0]), 128, 80).rotate([0, 0, -40]).rotate([0, 90, 0]).refineToLength(1.5)), (c) => Math.hypot(c[1], c[2]) > 60 + 7 * Math.cos(Math.PI / 4));
   const ball = M.sphere(30, 96).refineToLength(1), eye = (c: Vec3): boolean => c[1] < 0 && Math.hypot(c[0], c[2]) < 7;
   add('eye', modelOf(ball), eye);
+  // A mouth of 3 by 5 mm with pointed corners, no hollow behind it.
+  add('small mouth', modelOf(M.sphere(12, 96).refineToLength(0.3)), (c) => c[1] < 0 && Math.abs(c[0]) < 2.8 && c[2] < 0.1 * c[0] ** 2 && c[2] > 0.784 - 2.6 * (1 - (c[0] / 2.8) ** 2));
   // A post near the edge of the eye with a lash on it that reaches 0.5 or 1.6 mm over the edge, where the cut takes its end off.
   for (const over of [0.5, 1.6]) {
     const y = -Math.sqrt(900 - 36), lash = M.cube([1 + over, 0.3, 0.3]).translate([6, y - 1, 0]).add(M.cube([0.5, 2, 0.3]).translate([6, y - 0.9, 0]));
@@ -130,3 +132,9 @@ it('makes no part of the speck that the cut of an eye leaves from cleanup 18 on;
   expect(await parts(0.5, 18)).toEqual(['eye 14.1', '60.0']);
   expect(await parts(1.6, 18)).toEqual(['eye 14.1', '60.0', '1.6']);
 }, 300_000);
+
+it('a very small mouth gets its seat along a finer outline, from cleanup 29 on', async () => {
+  const kinds = async (cleanup: number): Promise<string[]> => (await split('small mouth', cleanup)).data.parts.find((p) => p.chosen)!.clean!.connectors.map((c) => c.kind);
+  expect(await kinds(29)).toEqual(['seat']);
+  expect(await kinds(28)).not.toEqual(['seat']);
+}, 120_000);

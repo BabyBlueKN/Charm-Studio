@@ -601,6 +601,8 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /** An inlay smaller than this that would leave or take more than that is tried again with its outline followed in steps of `stepMm` (cleanup 29). NOT TESTED in print. */
+  inlayTiny: { mostMm2: 20, stepMm: 0.15 },
   /**
    * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
    * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge

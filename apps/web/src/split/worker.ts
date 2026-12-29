@@ -975,6 +975,12 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
   } catch (e) {
     if (isFatal(e)) throw e;
   }
+  // From cleanup 29 a very small one, a mouth of 3 by 5 mm, has its outline followed in finer steps where the usual ones miss too much of it.
+  if (!stand && !entire && pocketsIn(cleanup) && on.reduce((s, v, t) => (v ? s + triangleArea(mesh.positions, mesh.indices, t) : s), 0) < D.inlayTiny.mostMm2) try {
+    return seated(cutInlay(engine, mesh, on, { ...sizes, stepMm: D.inlayTiny.stepMm, mostAstray }, plug));
+  } catch (e) {
+    if (isFatal(e)) throw e;
+  }
   // From cleanup 8, what cannot come out the way it faces is cut along a way that it can: the inside of a mouth, under the upper jaw.
   if (stand || entire || !placedIn(cleanup)) return null;
   try {
