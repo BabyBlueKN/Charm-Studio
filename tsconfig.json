@@ -13,6 +13,7 @@
     "tools/designFolder.ts",
     "tools/slicer.ts",
     "tools/printers.ts",
+    "tools/openStudio.ts",
     "vitest.config.ts"
   ]
 }

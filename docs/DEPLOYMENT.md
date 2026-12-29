@@ -74,7 +74,7 @@ tailscale serve --bg 4180          # once: gives the app an https address on the
 certificates for the network. `tailscale serve status` shows what is shared, and `tailscale serve --bg 4180 off` ends it. Sharing comes back by itself after
 a restart of the PC; `npm run host` does not and has to be started again.
 
-`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs, slicing or the printers below are switched on. It has no assistant chat, MCP or photo redraw, so
+`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs, slicing, the printers or opening in Bambu Studio below are switched on. It has no assistant chat, MCP or photo redraw, so
 those do not work through it: they still need the app opened on the PC itself (`npm run mcp`). What Tailscale passes on is answered
 only when it says who is signed in, and never when it comes from Tailscale **Funnel**, which is public. Do not use Funnel. Anyone who
 is let into the private network, or whom this PC is shared with in Tailscale, can open the app.
@@ -158,6 +158,22 @@ npm run host
 - A printer that gets another address from the router is "Not reachable": give it a fixed one in the router, or add it again.
 - Nothing has to be changed at the printer: no LAN mode, no Developer Mode. The access code is a password: type it only on this PC, and do not send it to anyone.
 - To check it: `/__charm_status` at the `ts.net` address says `"printers":true` for you and for nobody else.
+
+### Opening a file in Bambu Studio
+
+**Off by default.** The Print page then has "Open on the computer" beside Save: the file opens in the Bambu Studio on this PC, also when the page is on another device. Nothing prints until somebody presses Print there. Its security is not reviewed yet, and it has been tried with a stand-in for Bambu Studio only.
+
+Set all three before `npm run host`:
+
+```powershell
+$env:CHARM_OPEN       = "$HOME\Downloads"      # a full path: the files are put there and stay there
+$env:CHARM_OPEN_LOGIN = "<your Tailscale login>"               # the only one that may use it
+$env:CHARM_OPEN_SITE  = "https://<PC name>.<network name>.ts.net"   # exactly the address of the app, no slash at the end
+npm run host
+```
+
+- It opens a window, so `npm run host` has to run as the person who is signed in at the PC, not as a service.
+- To check it: `/__charm_status` at the `ts.net` address says `"studio":true` for you and for nobody else.
 
 ## Before publishing
 

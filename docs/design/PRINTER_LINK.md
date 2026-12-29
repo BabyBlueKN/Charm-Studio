@@ -27,6 +27,14 @@ From away it is the same: the page asks the owner's own computer at home through
 
 Not yet: choosing filaments for a figure from what is in the printer; one printer of a kind only where there are several (the first that answers).
 
+## Built: "Open on the computer"
+
+- **On the Print page**, beside Save (`OpenThere.tsx`, `studio.ts`): the very file that Save would give, after the same look at its layers, opens in Bambu Studio on the owner's computer, also when the page is on another device. It is there only where it is switched on. It counts as saved for the Inventory; a file that did not open does not.
+- **Nothing prints.** The person looks at it there and presses Print there. The page says what to check first: the right printer, an empty plate, each filament in its slot. It cannot see whether a plate is empty.
+- **On the computer** (`tools/openStudio.ts`): puts the file into one folder by a name that is not there yet, and starts Bambu Studio with it.
+- **Bambu Connect is not built.** It takes only a sliced file, which we do not write, and it is not on the owner's computer. Bambu Studio does the same for a file that is not sliced.
+- Not there on the phone's own Save sheet yet.
+
 ## Security
 
 - **Who:** off unless `CHARM_PRINTERS` and its two companions are set ([DEPLOYMENT](../DEPLOYMENT.md)). Only the owner's sign-in, at the app's own address, from the app itself, never through Funnel: the same code as for the slicer (`ownerOnly.ts`).
@@ -35,10 +43,10 @@ Not yet: choosing filaments for a figure from what is in the printer; one printe
 - **The access code** is in one file on the computer, outside the folder of the app; the server does not start this part otherwise. `npm run printers:add` asks for it there and does not show it. It is in no answer, log or message of an error, and neither are the address and the serial number. Only addresses of a home network are taken.
 - **To whom the code is given:** the certificate of the printer has to be made out to its serial number, and be the same as the first time (kept in `<file>.seen.json`). Both are looked at before the code is sent. **Left:** the first time nobody can tell a printer from a device at home that pretends to be it, so the first connection should be made in a home network one trusts.
 - **What a printer says** is not trusted: 512 KB for a message, only known fields are kept, texts are cut and shown as text.
+- **Opening a file** (`POST /__charm_studio`) is a switch of its own (`CHARM_OPEN`), for the same person by the same checks, 12 times a minute at most and one at a time. No request names a folder, a program or an option. The project is read and written anew by the check of the slicer, which refuses settings that start programs, so Bambu Studio never gets the file that was sent. The name is cleaned; nothing is overwritten or deleted. Unlike the slicer it is the owner's own window, with the owner's own settings.
 - **Not covered:** a program on the owner's computer that can read the owner's files can read the access code too. It opens the view of the printer; with Developer Mode on, it opens everything.
 
 ## Next
 
-1. "Open in Bambu Studio" on the computer, with the file that was made; Bambu Connect for a sliced one.
-2. The camera picture of the A1. The X2D sends video, which needs a decoder on the computer: a decision for the lead.
-3. Sending by ourselves, only with Developer Mode and only if the owner wants it.
+1. The camera picture of the A1. The X2D sends video, which needs a decoder on the computer: a decision for the lead.
+2. Sending by ourselves, only with Developer Mode and only if the owner wants it.

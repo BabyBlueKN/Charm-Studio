@@ -63,10 +63,10 @@ export function warnedOf(result: string): Map<number, Warned[]> {
 const MOST_RESULT = 8 * MB;
 
 interface Job { id: string; state: State; why?: Why; of: number; plates: Progress['plates']; stop: AbortController; ended: boolean }
-class Ended extends Error { constructor(readonly why: Why) { super(why); } }
+export class Ended extends Error { constructor(readonly why: Why) { super(why); } }
 
 /** The settings that our own export can write. Any other in a project is refused. */
-function knownSettings(): string[] {
+export function knownSettings(): string[] {
   // What describes a profile and is not a setting; two of them can name other files.
   const about = new Set(['inherits', 'include', 'instantiation', 'type', 'setting_id', 'filament_id', 'description', 'compatible_printers', 'compatible_printers_condition', 'compatible_prints', 'compatible_prints_condition', 'renamed_from']);
   const all = new Set<string>([...Object.keys(PRINT_SETTINGS), ...Object.keys(FILAMENT_SETTINGS), ...Object.keys(CODE_NAMES), ...Object.keys(FILAMENT_CODE_NAMES),
@@ -98,6 +98,36 @@ function watchMemory(pid: number, most: number, over: (why: Why) => void): void 
     'try { $p = [Diagnostics.Process]::GetProcessById([int]$env:CHARM_SLICER_PID) } catch { exit 0 }; while (-not $p.WaitForExit(250)) { $p.Refresh(); if ($p.PrivateMemorySize64 -gt [long]$env:CHARM_SLICER_MOST) { exit 9 } }; exit 0'],
   { windowsHide: true, env: { SystemRoot: process.env.SystemRoot, CHARM_SLICER_PID: String(pid), CHARM_SLICER_MOST: String(most) } }, (e) => { if (e) over(e.code === 9 ? 'too-big' : 'failed'); });
 }
+
+/** Opens a project and writes it anew (slicerProject.ts), in a thread of its own: a large project would hold up the server, and a wicked one too. Rejects with `Ended`. */
+export function checkInThread(project: Uint8Array, settings: string[], limits: Pick<Limits, 'project' | 'checkMs'>, signal: AbortSignal): Promise<Exclude<CheckAnswer, { refused: unknown }>> {
+  const order: CheckOrder = { charmProject: project, settings, limits: limits.project };
+  const thread = new Worker(new URL('./slicerProject.ts', import.meta.url), { workerData: order, env: {}, execArgv: [], stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: 2048 } });
+  return new Promise<Exclude<CheckAnswer, { refused: unknown }>>((done, fail) => {
+    const timer = setTimeout(() => fail(new Ended('too-long')), limits.checkMs);
+    thread.once('message', (a: CheckAnswer) => { clearTimeout(timer); if ('refused' in a) fail(new Ended(a.refused)); else done(a); });
+    thread.once('error', () => { clearTimeout(timer); fail(new Ended('not-a-project')); });
+    thread.once('exit', () => { clearTimeout(timer); fail(new Ended('failed')); });
+    signal.addEventListener('abort', () => { clearTimeout(timer); fail(new Ended('failed')); }, { once: true });
+  }).finally(() => thread.terminate());
+}
+
+/** What was sent, up to `most` bytes. */
+export async function wholeBody(req: IncomingMessage, most: number): Promise<Uint8Array> {
+  const pieces: Buffer[] = [];
+  let size = 0;
+  for await (const piece of req as AsyncIterable<Buffer>) {
+    if ((size += piece.length) > most) throw new Refused(413, 'too-big');
+    pieces.push(piece);
+  }
+  return Buffer.concat(pieces);
+}
+/** Lets a project go by that is not taken now: cut off halfway, the browser of the owner would say only that the connection broke. Nothing of it is kept. */
+export const letPast = (req: IncomingMessage, most: number): Promise<void> => new Promise<void>((done) => {
+  let size = 0;
+  req.on('data', (piece: Buffer) => { if ((size += piece.length) > most) { req.pause(); done(); } }).once('end', done).once('close', done).once('error', () => done());
+  if (req.complete || req.destroyed) done();
+});
 
 export interface SlicerParts {
   /** The program, found by the host. */
@@ -225,7 +255,7 @@ export class Slicer {
       job.state = 'slicing';
       // Only one result at a time takes room on the disk.
       await this.forget();
-      const checked = await this.check(project, job.stop.signal);
+      const checked = await checkInThread(project, this.settings, this.limits, job.stop.signal);
       job.of = checked.plates;
       for (const f of [folder, join(folder, 'out'), join(folder, 'data'), join(folder, 'tmp')]) await mkdir(f, { mode: 0o700 });
       await writeFile(join(folder, 'in.3mf'), checked.project, { flag: 'wx' });
@@ -244,19 +274,6 @@ export class Slicer {
       if (job.state !== 'done') { job.plates = []; await this.remove(folder); }
       job.ended = true;
     }
-  }
-
-  /** In a thread of its own: a large project would hold up the server, and a wicked one too. */
-  private check(project: Uint8Array, signal: AbortSignal): Promise<Exclude<CheckAnswer, { refused: unknown }>> {
-    const order: CheckOrder = { charmProject: project, settings: this.settings, limits: this.limits.project };
-    const thread = new Worker(new URL('./slicerProject.ts', import.meta.url), { workerData: order, env: {}, execArgv: [], stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: 2048 } });
-    return new Promise<Exclude<CheckAnswer, { refused: unknown }>>((done, fail) => {
-      const timer = setTimeout(() => fail(new Ended('too-long')), this.limits.checkMs);
-      thread.once('message', (a: CheckAnswer) => { clearTimeout(timer); if ('refused' in a) fail(new Ended(a.refused)); else done(a); });
-      thread.once('error', () => { clearTimeout(timer); fail(new Ended('not-a-project')); });
-      thread.once('exit', () => { clearTimeout(timer); fail(new Ended('failed')); });
-      signal.addEventListener('abort', () => { clearTimeout(timer); fail(new Ended('failed')); }, { once: true });
-    }).finally(() => thread.terminate());
   }
 
   private async slice(job: Job, folder: string): Promise<void> {
@@ -317,7 +334,7 @@ export class Slicer {
 }
 
 export interface SlicerSettings extends Owner { program: string }
-const PROGRAM = 'C:\\Program Files\\Bambu Studio\\bambu-studio.exe';
+export const PROGRAM = 'C:\\Program Files\\Bambu Studio\\bambu-studio.exe';
 
 /** Null when it is off. Throws (without the values) when it is only half set, or set in a way that would not be safe. */
 export function slicerSettings(env: Record<string, string | undefined>): SlicerSettings | null {
@@ -338,30 +355,13 @@ export interface SlicerRequests {
 export function slicerRequests(owner: Owner, parts: SlicerParts): SlicerRequests {
   const slicer = new Slicer(parts), limits = parts.limits ?? LIMITS, who = ownerOnly(owner, 'x-charm-slicer', limits.requestsPerMinute);
 
-  const body = async (req: IncomingMessage): Promise<Uint8Array> => {
-    const pieces: Buffer[] = [];
-    let size = 0;
-    for await (const piece of req as AsyncIterable<Buffer>) {
-      if ((size += piece.length) > limits.file) throw new Refused(413, 'too-big');
-      pieces.push(piece);
-    }
-    return Buffer.concat(pieces);
-  };
-
-  /** Lets a project go by that is not taken now: cut off halfway, the browser of the owner would say only that the connection broke. Nothing of it is kept. */
-  const past = (req: IncomingMessage) => new Promise<void>((done) => {
-    let size = 0;
-    req.on('data', (piece: Buffer) => { if ((size += piece.length) > limits.file) { req.pause(); done(); } }).once('end', done).once('close', done).once('error', () => done());
-    if (req.complete || req.destroyed) done();
-  });
-
   const work = async (req: IncomingMessage, path: string): Promise<[code: number, said: object] | { file: string; bytes: number }> => {
     who.check(req);
     const [id, what, ...more] = path.split('/').slice(2);
     if (req.method === 'POST' && path === SLICER_PATH) {
       if (req.headers['content-type'] !== 'model/3mf' || req.headers['content-encoding']) throw new Refused(415, 'not-allowed');
       if (Number(req.headers['content-length'] ?? 0) > limits.file) throw new Refused(413, 'too-big');
-      return [202, { job: await slicer.add(() => body(req)).catch(async (e: unknown) => { if (e instanceof Refused && e.code !== 413) await past(req); throw e; }) }];
+      return [202, { job: await slicer.add(() => wholeBody(req, limits.file)).catch(async (e: unknown) => { if (e instanceof Refused && e.code !== 413) await letPast(req, limits.file); throw e; }) }];
     }
     if (req.method === 'POST' && what === 'stop' && !more.length) return [200, await slicer.stop(id!)];
     if (req.method !== 'GET' && req.method !== 'POST') throw new Refused(405, 'not-allowed');
