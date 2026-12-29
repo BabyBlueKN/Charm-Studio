@@ -4,6 +4,7 @@ import * as A from '../state/actions';
 import { openPage } from '../state/pages';
 import { KeptModels, OpenModel, useModelDrop } from '../split/OpenModel';
 import { LearnButton } from '../lessons/LearnPanel';
+import { MakeFromPictures } from '../generate/MakeFromPictures';
 import { goToTab } from './AppTabs';
 import { DesignPictureView, useDesigns } from './MyDesigns';
 import { useOpenProject } from './Welcome';
@@ -22,6 +23,7 @@ export function SplitStart() {
           <p>Open a 3D model, choose where to cut, and save the parts for printing. <LearnButton /></p>
         </header>
         <OpenModel />
+        <MakeFromPictures />
         <KeptModels />
         {!!cards?.length && <h2>Or cut one of your designs</h2>}
         {!!cards?.length && (
